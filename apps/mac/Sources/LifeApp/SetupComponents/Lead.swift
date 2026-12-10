@@ -8,7 +8,7 @@ struct Lead: View {
         Text(words)
             .font(Brand.sans(Brand.TextSize.body))
             .foregroundStyle(Brand.muted)
-            .lineSpacing(Brand.Spacing.multiline)
+            .lineSpacing(Brand.Spacing.tight)
             .frame(maxWidth: Brand.Size.readingWidth, alignment: .leading)
             .padding(.top, Brand.Spacing.leadLift)
     }

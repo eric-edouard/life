@@ -85,7 +85,10 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
             } catch {
                 // Its events are lost to the server; the file stays for the owner, never overwritten.
                 log("outbox unreadable, kept as outbox.json.unreadable: \(error)")
-                try? FileManager.default.moveItem(at: outboxFile, to: outboxFile.appendingPathExtension("unreadable"))
+                do {
+                    try FileManager.default.moveItem(
+                        at: outboxFile, to: outboxFile.appendingPathExtension("unreadable"))
+                } catch { log("outbox preservation failed: \(error.localizedDescription)") }
             }
             startAudio()
             // Ordered heartbeats every 10 s keep the server's privacy watermark fresh; a protocol ping every 30 s

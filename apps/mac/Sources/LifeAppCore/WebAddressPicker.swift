@@ -24,6 +24,8 @@ public final class WebAddressPicker {
         case ready(address: String)
         /// The address comes once the phone proves the install: the gateway signs up by itself.
         case waiting
+        /// Not finished now, whatever the cause (offline, no answer, no certificate yet): Life finishes it by itself.
+        case later
     }
 
     private let supervisor: Supervisor
@@ -39,7 +41,6 @@ public final class WebAddressPicker {
     public var passed: Set<WebAddressPickLine.Stage> = []
     /// The relay's refusal of the name he picked, at Continue: he picks another.
     public var refused: String?
-    public var failure: HelperReadFailure?
     private var checking: Task<Void, Never>?
 
     public init(supervisor: Supervisor, gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil) {
@@ -56,7 +57,12 @@ public final class WebAddressPicker {
 
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
     public func read() async {
-        guard let answer = await status?.webAddress() else { supervisor.report(.unreachable, for: .webAddress); return }
+        // Before init the gateway is not running; that is normal first-run setup.
+        guard supervisor.info?.started == true else { return }
+        guard let answer = await status?.webAddress() else {
+            supervisor.report(.unreachable, for: .webAddress)
+            return
+        }
         supervisor.report(nil, for: .webAddress)
         shown = answer.name.map { $0.replacing(suffix, with: "") }
         if let address = answer.readyAddress, phase != .picking { phase = .ready(address: address) }
@@ -86,7 +92,6 @@ public final class WebAddressPicker {
         let typed = WebAddressName.typed(raw)
         guard typed != name || check == .none || check == .unreachable else { return }
         name = typed
-        failure = nil
         refused = nil
         checking?.cancel()
         guard !typed.isEmpty else {
@@ -129,11 +134,9 @@ public final class WebAddressPicker {
     public func pick() async {
         stop()
         passed = []
-        failure = nil
         phase = .making
         guard let status else {
-            failure = .unreachable
-            phase = .picking
+            phase = .later
             return
         }
         await status.pickWebAddress(isOwn && !name.isEmpty ? name : nil) { [self] line in
@@ -145,10 +148,12 @@ public final class WebAddressPicker {
                 refused = why
                 check = .none
                 phase = .picking
-            case .error: failure = .unreachable; phase = .picking
+            case .error: phase = .later
             }
         }
-        if phase == .making { failure = .unreachable; phase = .picking }
+        if phase == .making { phase = .later }
+        // The gateway may have made it anyway (a sign-up the phone's proof started): its status says.
+        if phase == .later { await read() }
     }
 }
 

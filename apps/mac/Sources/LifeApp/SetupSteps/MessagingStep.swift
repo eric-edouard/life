@@ -53,20 +53,22 @@ struct MessagingStep: View {
     @ViewBuilder private func messagingRow(_ integration: Integration) -> some View {
         if integration.needsFullDiskAccess {
             // WhatsApp: reading comes from the Mac app under Full Disk Access; bridge QR pairing is optional for sending.
-            HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+            HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
                 VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     HStack(spacing: Brand.Spacing.s) {
                         Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
                         if integration.isSwitchedOn, !integration.isMissingFullDiskAccess {
                             Text(integration.bridgeLinked == true ? "✓ Reading & sending" : "✓ Reading")
-                                .font(Brand.sans(Brand.FontSize.smallChip, Brand.Weight.semibold))
+                                .font(Brand.sans(Brand.FontSize.small, Brand.Weight.semibold))
                                 .foregroundStyle(Brand.ok)
                         }
                     }
-                    if let value = integration.value {
-                        Text(value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
-                    }
+                    Text(
+                        "Reads from WhatsApp on this Mac under Full Disk Access. Optional QR link lets Life send approved drafts."
+                    )
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.muted)
                     if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                     } else {
@@ -77,13 +79,13 @@ struct MessagingStep: View {
                 whatsAppControl(integration).padding(.top, Brand.Spacing.xs)
             }
         } else {
-            HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+            HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
                 VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
-                    if let value = integration.value {
-                        Text(value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
-                    }
+                    Text(Self.methodNote(for: integration))
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
                     if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                     } else {
@@ -112,6 +114,19 @@ struct MessagingStep: View {
             ) {
                 setup.openNetworkSignIn(integration)
             }
+        }
+    }
+
+    private static func methodNote(for integration: Integration) -> String {
+        switch integration.network {
+        case "telegram":
+            "Uses your Telegram API keys and a QR code (or phone number)."
+        case "line":
+            "Sign in with your LINE email, password, and phone PIN."
+        case "instagram", "messenger", "linkedin":
+            "Signs in through a private window on this Mac, with your password or a code."
+        default:
+            "Connects locally through a bridge on this Mac."
         }
     }
 

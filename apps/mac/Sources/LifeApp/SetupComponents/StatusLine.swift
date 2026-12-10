@@ -17,7 +17,7 @@ struct StatusLine: View {
                 Image(systemName: "checkmark")
                     .font(Brand.system(size: Brand.FontSize.statusGlyph, weight: .bold))
                     .foregroundStyle(Brand.on)
-                    .frame(width: Brand.Size.stepSymbol, height: Brand.Size.stepSymbol)
+                    .frame(width: Brand.Size.statusSymbol, height: Brand.Size.statusSymbol)
                     .background(Brand.ok, in: Circle())
             }
             Text(words)

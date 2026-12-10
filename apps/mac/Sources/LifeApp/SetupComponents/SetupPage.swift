@@ -15,7 +15,7 @@ struct SetupPage<Parts: View>: View {
     var body: some View {
         VStack(spacing: Brand.Spacing.none) {
             ScrollView {
-                VStack(alignment: .leading, spacing: Brand.Spacing.iconText) { parts }
+                VStack(alignment: .leading, spacing: Brand.Spacing.content) { parts }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, Brand.Spacing.m)
             }

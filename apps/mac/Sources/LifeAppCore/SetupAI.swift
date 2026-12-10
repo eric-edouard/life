@@ -23,13 +23,16 @@ extension Setup {
         await runFlow("ai")
     }
 
+    public var hasInvalidPhone: Bool { PhoneNumber.isInvalid(phone) }
+
     /// The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name,
     /// his email, optional phone and the Mac's language.
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
         guard let memoryLanguage else { return nil }
-        let phoneArgs = phone.trimmed.isEmpty ? [] : ["--phone", phone.trimmed]
+        let normalized = PhoneNumber.cleaned(phone)
+        let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
         return ["init", "--name", name, "--engine", ai.rawValue, "--language", memoryLanguage]
             + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
             + phoneArgs

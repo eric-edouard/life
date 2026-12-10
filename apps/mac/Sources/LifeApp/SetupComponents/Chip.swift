@@ -9,10 +9,10 @@ struct Chip: View {
     var body: some View {
         Button(action: act) {
             Text(words)
-                .font(Brand.sans(small ? Brand.FontSize.smallChip : Brand.TextSize.line, Brand.Weight.semibold))
+                .font(Brand.sans(small ? Brand.FontSize.small : Brand.TextSize.line, Brand.Weight.semibold))
                 .foregroundStyle(Brand.fg)
-                .padding(.horizontal, small ? Brand.Spacing.m : Brand.Spacing.iconText)
-                .frame(height: small ? Brand.Size.smallIcon : Brand.Size.controlHeight)
+                .padding(.horizontal, small ? Brand.Spacing.m : Brand.Spacing.content)
+                .frame(height: small ? Brand.Size.compactControlHeight : Brand.Size.controlHeight)
                 .background(Brand.tint, in: Brand.pill)
         }
         .buttonStyle(.plain)

@@ -9,7 +9,7 @@ struct LanguagePill: View {
     var body: some View {
         Button(action: act) {
             Text(language)
-                .font(Brand.sans(Brand.FontSize.inviteLink, Brand.Weight.semibold))
+                .font(Brand.sans(Brand.FontSize.largeBody, Brand.Weight.semibold))
                 .foregroundStyle(on ? Brand.on : Brand.fg)
                 .padding(.horizontal, Brand.Spacing.l)
                 .frame(height: Brand.Size.languagePill)

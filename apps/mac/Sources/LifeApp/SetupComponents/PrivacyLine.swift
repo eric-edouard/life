@@ -14,7 +14,7 @@ struct PrivacyLine: View {
         HStack(alignment: .top, spacing: Brand.Spacing.compact) {
             Image(systemName: symbol).font(Brand.system(size: Brand.FontSize.compactMeta)).padding(
                 .top, Brand.Spacing.optical)
-            Text(words).font(Brand.sans(Brand.FontSize.smallChip)).lineSpacing(Brand.Spacing.optical)
+            Text(words).font(Brand.sans(Brand.FontSize.small)).lineSpacing(Brand.Spacing.optical)
         }
         .foregroundStyle(Brand.muted)
         .frame(maxWidth: .infinity, alignment: .leading)

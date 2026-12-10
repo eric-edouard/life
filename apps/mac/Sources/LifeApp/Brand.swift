@@ -51,18 +51,19 @@ enum Brand {
 
     /// xs/s/m/l/xl/xxl match the shared phone Metrics.Spacing scale; the other names preserve Mac optical roles.
     enum Spacing {
+        static let signInGutter: CGFloat = 28
         static let leadLift: CGFloat = -6
         static let headingLift: CGFloat = -4
         static let none: CGFloat = 0
-        static let rule: CGFloat = 1
+        static let hairlineGap: CGFloat = 1
         static let optical: CGFloat = 2
-        static let multiline: CGFloat = 3
+        static let tight: CGFloat = 3
         static let xs: CGFloat = 4
         static let compact: CGFloat = 6
         static let s: CGFloat = 8
         static let row: CGFloat = 10
         static let m: CGFloat = 12
-        static let iconText: CGFloat = 14
+        static let content: CGFloat = 14
         static let l: CGFloat = 16
         static let section: CGFloat = 18
         static let panelBottom: CGFloat = 22
@@ -78,6 +79,19 @@ enum Brand {
 
     /// Mac geometry by the role that owns it; typography and radii above follow the shared brand tokens.
     enum Size {
+        static let labelGap: CGFloat = 12
+        static let statusSymbol: CGFloat = 18
+        static let numberBadge: CGFloat = 22
+        static let compactIntegrationIcon: CGFloat = 20
+        static let optionDot: CGFloat = 8
+        static let optionIndicator: CGFloat = 20
+        static let mailBadge: CGFloat = 34
+        static let mailMark: CGFloat = 18
+        static let markInset: CGFloat = 22
+        static let compactControlHeight: CGFloat = 28
+        static let progressCurrentWidth: CGFloat = 18
+        static let revealOffset: CGFloat = 6
+        static let titleBarHeight: CGFloat = 32
         static let questionTracking: CGFloat = -0.4
         static let addressTracking: CGFloat = -0.3
         static let none: CGFloat = 0
@@ -89,7 +103,6 @@ enum Brand {
         static let minimumGap: CGFloat = 10
         static let actionSymbol: CGFloat = 12
         static let spinner: CGFloat = 14
-        static let stepSymbol: CGFloat = 18
         static let sourceCheckbox: CGFloat = 20
         static let stepRow: CGFloat = 22
         static let stepBadge: CGFloat = 24
@@ -122,10 +135,10 @@ enum Brand {
         static let statusGlyph: CGFloat = 9
         static let compactMeta: CGFloat = 10
         static let caption: CGFloat = 12
-        static let smallChip: CGFloat = 12.5
-        static let signInBody: CGFloat = 14
-        static let inviteLink: CGFloat = 14.5
-        static let inviteTitle: CGFloat = 20
+        static let small: CGFloat = 12.5
+        static let body: CGFloat = 14
+        static let largeBody: CGFloat = 14.5
+        static let title: CGFloat = 20
     }
 
     enum Opacity {

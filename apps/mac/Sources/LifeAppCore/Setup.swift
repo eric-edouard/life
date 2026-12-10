@@ -140,6 +140,7 @@ public final class Setup {
         polling?.cancel()
         polling = nil
         address.stop()
+        supervisor.clearSetupFailures()
     }
 
     /// The helper's own answer and its integrations, then what the steps do with a fresh read.

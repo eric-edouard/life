@@ -10,7 +10,7 @@ struct NumberedStep: View {
             Text("\(n)")
                 .font(Brand.sans(Brand.FontSize.caption, Brand.Weight.bold))
                 .foregroundStyle(Brand.fg)
-                .frame(width: Brand.Size.stepRow, height: Brand.Size.stepRow)
+                .frame(width: Brand.Size.numberBadge, height: Brand.Size.numberBadge)
                 .background(Brand.glass, in: Circle())
             Text(words).font(Brand.sans(Brand.TextSize.line)).fixedSize(horizontal: false, vertical: true)
         }

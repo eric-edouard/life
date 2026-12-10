@@ -57,9 +57,9 @@ func accessStatuses() -> [String: String] {
     case "photos":
         _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     case "contacts":
-        _ = try? await CNContactStore().requestAccess(for: .contacts)
+        do { _ = try await CNContactStore().requestAccess(for: .contacts) } catch { fail(error.localizedDescription) }
     case "calendars":
-        _ = try? await store.requestFullAccessToEvents()
+        do { _ = try await store.requestFullAccessToEvents() } catch { fail(error.localizedDescription) }
     case "automation":
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MobileSMS").isEmpty {
             _ = messagesAutomation(ask: true)

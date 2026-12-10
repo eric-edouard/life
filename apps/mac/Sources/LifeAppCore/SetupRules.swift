@@ -45,6 +45,20 @@ public enum SetupStep: String, Sendable {
     }
 }
 
+/// His phone number as setup takes it.
+public enum PhoneNumber {
+    /// Strips spaces and punctuation from a phone input.
+    public static func cleaned(_ raw: String) -> String {
+        raw.trimmed.replacingOccurrences(of: #"[\s().-]+"#, with: "", options: .regularExpression)
+    }
+
+    /// Whether what he typed can't be a phone: blank is fine (it is optional); else E.164 (`+<6–15 digits>`) once cleaned.
+    public static func isInvalid(_ raw: String) -> Bool {
+        guard !raw.trimmed.isEmpty else { return false }
+        return cleaned(raw).wholeMatch(of: /^\+\d{6,15}$/) == nil
+    }
+}
+
 extension String {
     /// The words without the blank lines a command's output carries.
     public var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }

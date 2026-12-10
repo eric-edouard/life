@@ -7,9 +7,9 @@ struct LabeledValue<Label: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.m) {
-            label.font(Brand.sans(Brand.FontSize.inviteLink)).foregroundStyle(Brand.muted)
-            Spacer(minLength: Brand.Size.actionSymbol)
-            Text(value).font(Brand.sans(Brand.FontSize.inviteLink, Brand.Weight.semibold)).multilineTextAlignment(
+            label.font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
+            Spacer(minLength: Brand.Size.labelGap)
+            Text(value).font(Brand.sans(Brand.FontSize.largeBody, Brand.Weight.semibold)).multilineTextAlignment(
                 .trailing)
         }
     }

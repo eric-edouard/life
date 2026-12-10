@@ -408,7 +408,7 @@ func nightlyTimerCadence() async throws {
 
 @MainActor
 @Test(
-    "mac-secondary-failures-visible: voice refresh and each archive action publish errors until that operation succeeds"
+    "mac-secondary-failures-visible: voice refresh and each archive action publish accurate, dismissible errors until recovery"
 )
 func secondaryOperationsSurfaceAndRecover() async throws {
     var voiceCode: Int32 = 1
@@ -422,6 +422,19 @@ func secondaryOperationsSurfaceAndRecover() async throws {
     await supervisor.perform(.voiceExport) { 1 }
     await supervisor.perform(.voiceImport) { -1 }
     #expect(supervisor.isBroken)
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceImport" && $0.reason == "Life couldn't import these recordings." && $0.canDismiss
+                && !$0.canRetry
+        })
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceExport" && $0.reason == "Life couldn't export these recordings." && $0.canDismiss
+        })
+    #expect(
+        supervisor.failures.contains {
+            $0.id == "voiceRefresh" && $0.reason == "Life couldn't refresh voice." && $0.canRetry
+        })
     #expect(supervisor.failures.filter { $0.id.hasPrefix("voice") }.count == 3)
     voiceCode = 0
     await supervisor.retry("voiceRefresh")

@@ -65,11 +65,7 @@ struct AddressStep: View {
 
     @ViewBuilder private var statusRow: some View {
         HStack(spacing: Brand.Spacing.row) {
-            if let failure = picker.failure {
-                StatusLine(.bad, failure.reason)
-                Spacer()
-                Chip(words: "Try again") { Task { await picker.pick() } }
-            } else if let why = picker.refused {
+            if let why = picker.refused {
                 StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
                 if !picker.isOwn {
                     Spacer()
@@ -136,6 +132,13 @@ struct AddressStep: View {
             Part(at: 2) {
                 Lead(
                     "Life gets the address once your iPhone finishes confirming this Mac. Nothing to do; you can close this window."
+                )
+            }
+        case .later:
+            Part(at: 1) { Question("It finishes by itself") }
+            Part(at: 2) {
+                Lead(
+                    "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
                 )
             }
         case .making, .picking:

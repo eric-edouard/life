@@ -18,6 +18,13 @@ struct YouStep: View {
             Part(at: 2) { Field(label: "Name", text: $setup.name) }
             Part(at: 3) { Field(label: "Email", text: $setup.email) }
             Part(at: 4) { Field(label: "Phone (optional, e.g. +33612345678)", text: $setup.phone) }
+            if setup.hasInvalidPhone {
+                Part(at: 5) {
+                    Text("Use international format, like +33612345678, or leave blank.")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.flag)
+                }
+            }
             Part(at: 6) {
                 PrivacyLine(
                     "Life uses your name and phone to know which messages are yours. The email is where your phone’s invite goes."

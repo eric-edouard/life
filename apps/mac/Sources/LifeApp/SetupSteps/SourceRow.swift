@@ -13,7 +13,7 @@ struct SourceRow: View {
     var fix: (() -> Void)?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+        HStack(alignment: .top, spacing: Brand.Spacing.content) {
             RoundedRectangle(cornerRadius: Brand.Radius.small)
                 .fill(ticked ? Brand.fg : Brand.tint)
                 .frame(width: Brand.Size.sourceCheckbox, height: Brand.Size.sourceCheckbox)
@@ -24,7 +24,7 @@ struct SourceRow: View {
                 }
                 .padding(.top, Brand.Spacing.s)
             Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
-            VStack(alignment: .leading, spacing: Brand.Spacing.multiline) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.tight) {
                 Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
                 if let value = integration.value {
                     Text("“\(value.ask)” ").font(Brand.sans(Brand.TextSize.line))

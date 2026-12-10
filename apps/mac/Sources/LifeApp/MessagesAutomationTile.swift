@@ -14,7 +14,7 @@ struct MessagesAutomationTile: View {
 
     var body: some View {
         Tile {
-            HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+            HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                     Text("Let Life react, reply and edit in Messages").font(
                         Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
@@ -117,7 +117,7 @@ struct MessagesAutomationTile: View {
                         .frame(width: Brand.Size.actionSymbol)
                     Text(row.words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
                     if let why = row.why {
-                        Text(why).font(Brand.sans(Brand.FontSize.smallChip)).foregroundStyle(Brand.muted).lineLimit(2)
+                        Text(why).font(Brand.sans(Brand.FontSize.small)).foregroundStyle(Brand.muted).lineLimit(2)
                     }
                 }
             }

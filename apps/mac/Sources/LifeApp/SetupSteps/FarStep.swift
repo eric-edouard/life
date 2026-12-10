@@ -23,7 +23,7 @@ struct FarStep: View {
                                 ForEach(setup.holdingSources) { integration in
                                     LabeledValue(value: integration.holds ?? "") {
                                         HStack(spacing: Brand.Spacing.s) {
-                                            Integration.icon(integration.icon, size: Brand.Size.sourceCheckbox)
+                                            Integration.icon(integration.icon, size: Brand.Size.compactIntegrationIcon)
                                             Text(integration.name)
                                         }
                                     }

@@ -18,7 +18,7 @@ struct Field: View {
             }
             .textFieldStyle(.plain)
             .font(Brand.sans(Brand.TextSize.title))
-            .padding(.horizontal, Brand.Spacing.iconText)
+            .padding(.horizontal, Brand.Spacing.content)
             .frame(height: Brand.Size.fieldHeight)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.control))
         }

@@ -69,12 +69,19 @@ extension Helper {
                 : ["CODEX_HOME": Summaries.codexHome.path])
         process.terminationHandler = { [self] _ in
             queue.async { [self] in
-                let read = { (file: URL) in String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self) }
+                let read = { (file: URL) -> String in
+                    do { return String(decoding: try Data(contentsOf: file), as: UTF8.self) } catch {
+                        self.log("llm output unreadable: \(error.localizedDescription)")
+                        return ""
+                    }
+                }
                 let reply = LLMOutput.ran(
                     id: request.id, stdout: read(output), stderr: read(errors),
                     final: request.engine == .codex ? read(final) : nil, status: process.terminationStatus,
                     timedOut: timedOut.remove(request.id) != nil)
-                try? FileManager.default.removeItem(at: folder)
+                do { try FileManager.default.removeItem(at: folder) } catch {
+                    log("llm cleanup failed: \(error.localizedDescription)")
+                }
                 done(reply)
             }
         }
@@ -89,7 +96,9 @@ extension Helper {
             process.standardError = try FileHandle(forWritingTo: errors)
             try process.run()
         } catch {
-            try? files.removeItem(at: folder)
+            log("llm launch failed: \(error.localizedDescription)")
+            do { try files.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
+            } catch { log("llm cleanup failed: \(error.localizedDescription)") }
             return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
         }
         queue.asyncAfter(deadline: .now() + request.timeout) { [self] in

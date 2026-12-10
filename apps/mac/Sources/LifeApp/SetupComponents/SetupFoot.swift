@@ -17,7 +17,7 @@ struct SetupFoot: View {
                     Brand.pill
                         .fill(step == setup.step ? Brand.fg : Brand.tint)
                         .frame(
-                            width: step == setup.step ? Brand.Size.stepSymbol : Brand.Size.progressDot,
+                            width: step == setup.step ? Brand.Size.progressCurrentWidth : Brand.Size.progressDot,
                             height: Brand.Size.progressDot)
                 }
             }

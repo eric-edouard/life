@@ -13,7 +13,10 @@ struct MenuBar: View {
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text(failure.reason).foregroundStyle(Brand.flag)
-                    if failure.canRetry { Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } } }
+                    HStack(spacing: Brand.Spacing.s) {
+                        if failure.canRetry { Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } } }
+                        if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
+                    }
                 }.menuRow()
             }
             if isLoadingIntegrations && supervisor.failures.isEmpty {
@@ -46,7 +49,7 @@ struct MenuBar: View {
                     )
                 }
             }
-            Color.clear.frame(height: Brand.Size.progressDot)
+            Color.clear.frame(height: Brand.Spacing.compact)
             actions
         }
         .padding(Brand.Spacing.compact)

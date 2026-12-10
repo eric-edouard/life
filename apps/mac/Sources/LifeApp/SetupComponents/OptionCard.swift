@@ -13,13 +13,13 @@ struct OptionCard: View {
 
     var body: some View {
         Button(action: act) {
-            HStack(alignment: .top, spacing: Brand.Spacing.iconText) {
+            HStack(alignment: .top, spacing: Brand.Spacing.content) {
                 Circle()
                     .fill(chosen ? Brand.fg : Brand.tint)
-                    .frame(width: Brand.Size.sourceCheckbox, height: Brand.Size.sourceCheckbox)
+                    .frame(width: Brand.Size.optionIndicator, height: Brand.Size.optionIndicator)
                     .overlay {
                         if chosen {
-                            Circle().fill(Brand.on).frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
+                            Circle().fill(Brand.on).frame(width: Brand.Size.optionDot, height: Brand.Size.optionDot)
                         }
                     }
                     .padding(.top, Brand.Spacing.optical)
@@ -40,12 +40,12 @@ struct OptionCard: View {
                 Spacer(minLength: Brand.Size.none)
                 if let fig {
                     VStack(alignment: .trailing, spacing: Brand.Spacing.optical) {
-                        Text(fig).font(Brand.sans(Brand.FontSize.signInBody, Brand.Weight.bold))
+                        Text(fig).font(Brand.sans(Brand.FontSize.body, Brand.Weight.bold))
                         if let figSmall { Text(figSmall).font(Brand.sans(Brand.TextSize.line)) }
                     }
                 }
             }
-            .padding(.vertical, Brand.Spacing.iconText)
+            .padding(.vertical, Brand.Spacing.content)
             .padding(.horizontal, Brand.Spacing.l)
             .background {
                 ZStack {

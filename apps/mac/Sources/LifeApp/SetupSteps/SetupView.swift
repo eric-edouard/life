@@ -8,7 +8,7 @@ struct SetupView: View {
     var body: some View {
         VStack(spacing: Brand.Spacing.none) {
             // The title bar is transparent: the traffic lights keep their band, and the page starts under it.
-            Color.clear.frame(height: Brand.Size.integrationIcon)
+            Color.clear.frame(height: Brand.Size.titleBarHeight)
             step
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

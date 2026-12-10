@@ -23,7 +23,7 @@ struct CommandBackoff {
 
 @MainActor @Observable
 public final class Supervisor {
-    /// Fixed helper operations bound the secondary status inventory; only that operation's success clears its failure.
+    /// Fixed helper operations bound secondary status; recovery, dismissal or closing setup clears its failure.
     public enum Operation: String, CaseIterable {
         case computer, settings, backupCheck, backupFolders, voiceStatus, automation, voiceRefresh, voiceExport,
             voiceImport, webAddress
@@ -32,9 +32,8 @@ public final class Supervisor {
     public struct Failure: Identifiable, Equatable {
         public let id: String
         public let reason: String
-        public var canRetry: Bool {
-            !Operation.allCases.contains { $0.rawValue == id } || id == Operation.voiceRefresh.rawValue
-        }
+        public var canRetry = true
+        public var canDismiss = false
     }
 
     private struct Command {
@@ -92,8 +91,19 @@ public final class Supervisor {
                         ? "Life keeps stopping. It will try again shortly." : failure.reason))
         }
         for operation in Operation.allCases {
-            if let failure = operationFailures[operation] {
-                rows.append(Failure(id: operation.rawValue, reason: failure.reason))
+            if operationFailures[operation] != nil {
+                let reason: String
+                switch operation {
+                case .computer, .automation: reason = "Life couldn't check this Mac."
+                case .voiceRefresh: reason = "Life couldn't refresh voice."
+                case .voiceExport: reason = "Life couldn't export these recordings."
+                case .voiceImport: reason = "Life couldn't import these recordings."
+                default: reason = "Life couldn't read its status."
+                }
+                rows.append(
+                    Failure(
+                        id: operation.rawValue, reason: reason,
+                        canRetry: operation == .voiceRefresh, canDismiss: true))
             }
         }
         if nightlyFailure != nil {
@@ -195,6 +205,20 @@ public final class Supervisor {
         operationFailures[operation] = failure
     }
 
+    /// Setup reads expire with their window; refresh/archive errors can also be dismissed explicitly.
+    public func clearSetupFailures() {
+        for operation: Operation in [
+            .computer, .settings, .backupCheck, .backupFolders, .voiceStatus, .automation, .webAddress,
+        ] {
+            operationFailures[operation] = nil
+        }
+    }
+
+    public func dismiss(_ id: String) {
+        guard let operation = Operation(rawValue: id) else { return }
+        operationFailures[operation] = nil
+    }
+
     public func perform(_ operation: Operation, command: @MainActor () async -> Int32) async {
         report(HelperRead.failure(code: await command()), for: operation)
     }
@@ -258,7 +282,7 @@ public final class Supervisor {
 
     /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
     public func retry(_ id: String) async {
-        if id == Operation.voiceRefresh.rawValue {
+        if Operation(rawValue: id) == .voiceRefresh {
             await perform(.voiceRefresh, command: refreshVoice)
             return
         }

@@ -6,7 +6,7 @@ struct Plate<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.iconText) { content }
+        VStack(alignment: .leading, spacing: Brand.Spacing.content) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, Brand.Spacing.panelTop)
             .padding(.bottom, Brand.Spacing.panelBottom)

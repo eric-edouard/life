@@ -12,7 +12,7 @@ struct Part<Content: View>: View {
     var body: some View {
         content
             .opacity(shown ? Brand.Opacity.opaque : Brand.Opacity.hidden)
-            .offset(y: shown ? Brand.Size.none : Brand.Size.progressDot)
+            .offset(y: shown ? Brand.Size.none : Brand.Size.revealOffset)
             .onAppear {
                 guard !shown else { return }
                 guard !still else {

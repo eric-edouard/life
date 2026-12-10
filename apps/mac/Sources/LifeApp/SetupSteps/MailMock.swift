@@ -13,25 +13,25 @@ struct MailMock: View {
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: Brand.Size.stepSymbol, height: Brand.Size.stepSymbol)
+                    .frame(width: Brand.Size.mailMark, height: Brand.Size.mailMark)
                     .foregroundStyle(Brand.mailInk)
-                    .frame(width: Brand.Size.controlHeight, height: Brand.Size.controlHeight)
+                    .frame(width: Brand.Size.mailBadge, height: Brand.Size.mailBadge)
                     .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: Brand.Radius.field))
-                VStack(alignment: .leading, spacing: Brand.Spacing.rule) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.hairlineGap) {
                     Text("Life").font(Brand.sans(Brand.TextSize.heading, Brand.Weight.bold))
                     Text("for iPhone").font(Brand.sans(Brand.TextSize.meta))
                 }
                 .foregroundStyle(Brand.Light.fg)
             }
             Text("View in TestFlight")
-                .font(Brand.sans(Brand.FontSize.smallChip, Brand.Weight.bold))
+                .font(Brand.sans(Brand.FontSize.small, Brand.Weight.bold))
                 .foregroundStyle(Brand.mailInk)
-                .padding(.horizontal, Brand.Spacing.iconText)
-                .frame(height: Brand.Size.smallIcon)
+                .padding(.horizontal, Brand.Spacing.content)
+                .frame(height: Brand.Size.compactControlHeight)
                 .background(Brand.Light.ai, in: Brand.pill)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Brand.Spacing.iconText)
+        .padding(Brand.Spacing.content)
         .background(Brand.Light.bg, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }

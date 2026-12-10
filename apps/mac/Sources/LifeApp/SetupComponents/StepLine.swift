@@ -18,7 +18,7 @@ struct StepLine: View {
                 .frame(width: Brand.Size.stepBadge, height: Brand.Size.stepBadge)
                 .overlay {
                     Text(state == .done ? "✓" : state == .failed ? "!" : "\(number)")
-                        .font(Brand.sans(Brand.FontSize.smallChip, Brand.Weight.bold))
+                        .font(Brand.sans(Brand.FontSize.small, Brand.Weight.bold))
                         .foregroundStyle(state == .later ? Brand.fg : Brand.on)
                 }
             Text(words).font(Brand.sans(Brand.TextSize.body)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
