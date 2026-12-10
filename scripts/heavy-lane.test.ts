@@ -391,7 +391,7 @@ test("heavy-default-three-slots: three default jobs run together and a fourth wa
     }
     const fourth = queuedJob(state.path);
     jobs.push(fourth);
-    await readUntil(fourth.stderr, "slot=check.lock");
+    await readUntil(fourth.stderr, "slots=3, slot=check.lock, holder=");
     expect(jobs.slice(0, 3).every((job) => job.exitCode === null)).toBe(true);
     await finishJob(jobs[1] as ReturnType<typeof queuedJob>);
     await readUntil(fourth.stdout, "READY");
@@ -454,6 +454,9 @@ for (const [label, free, swap] of [
   test(`default slots still block on ${label}`, async () => {
     using state = testWorkspace();
     memoryShims(state.path, free, swap);
+    // A holder in slot 1 must not hide the guard while two slots are free.
+    mkdirSync(join(state.path, "check.lock"));
+    writeFileSync(join(state.path, "check.lock/pid"), `${process.pid}\n`);
     const job = queuedJob(state.path);
     try {
       await readUntil(job.stderr, "guard=mem/swap/release/land");

@@ -161,8 +161,12 @@ else
     if [ -z "$L" ]; then
       if [ "$waited" -eq 0 ]; then
         waited=1
-        if [ -d "$D/check.lock" ]; then
-          echo "[heavy] waiting (lane=default, slot=check.lock, holder=$(holder_info "$D/check.lock"))" >&2
+        full=1
+        for ((slot=1; slot<=DEFAULT_SLOTS; slot++)); do
+          kill -0 "$(cat "$(default_slot "$slot")/pid" 2>/dev/null)" 2>/dev/null || { full=0; break; }
+        done
+        if [ "$full" -eq 1 ]; then
+          echo "[heavy] waiting (lane=default, slots=$DEFAULT_SLOTS, slot=check.lock, holder=$(holder_info "$D/check.lock"))" >&2
         elif [ -n "$first" ] && [ "$first" != "$me" ]; then
           echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
         else
