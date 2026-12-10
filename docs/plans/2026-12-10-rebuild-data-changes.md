@@ -8,10 +8,6 @@ Every change to a stored shape during the architecture rebuild is recorded here 
 - `derived/quick-suggestions/*.json` (rebuildable cache): its key names `messaging-quick-suggestions.v2` (v1's text,
   edited in place by #2947, renamed unchanged), so every cached suggestion is made again on next open. Map: nothing;
   delete the folder or let the 14-day sweep take the old files.
-# Rebuild data changes
-
-Every change to a stored shape during the 10 Dec 2026 rebuild, one line each: what changed, and how the owner's
-existing data maps to it. The final archive migration is written once, from this list.
 
 - Life's derived voice store (`derived/watch/voice.sqlite`): versioned by `PRAGMA user_version` (1); an unversioned
   file throws at open. The existing file maps as is: drop `conversations.title` and the unwritten `chapters` and `jobs`
@@ -29,3 +25,14 @@ existing data maps to it. The final archive migration is written once, from this
   removed). Counts from a copy of the archive, 10 Dec 2026.
 - Voice archive `intelligence_runs` of prompt versions before 6 still carry `speakerKinds` (581 runs): the naming
   queue reads them (`naming-queue.ts` `heardOf`), so they map as is.
+## Capture Archive Indexes (Batch H5)
+
+Live archive openers in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) and [archived.ts](../../apps/server/src/sources/archived.ts) keep `main`'s exact DDL so routine copy passes never migrate or alter the owner's existing live archive files. The one final rebuild migration applies each index change below (one line per index) when migrating the archive stores; `source-query-plans.test.ts` applies the same statements to its disposable fixtures:
+
+- `archive/whatsapp.sqlite`: `create index if not exists messages_by_at on messages (at);` so windowed reads (`whatsapp-window.ts`) seek instead of full-scanning `messages_by_chat_at`.
+- `archive/<bridged>.sqlite` (LINE, Instagram, Messenger, Telegram, LinkedIn, plus retired `github.sqlite`): `create index if not exists messages_by_at on messages (at);` so `LATEST_VERSIONS` and `readEndedBridgedCalls` seek by time instead of scanning `messages`.
+- `archive/gmail.sqlite`: `drop index if exists messages_at; create index if not exists messages_by_at on messages (at);` so Gmail drops the old `messages_at` index and creates `messages_by_at` without leaving a duplicate `(at)` index.
+- `archive/notes.sqlite` (`at`): `create index if not exists versions_by_at on versions (at);` so `readAppleNotes` seeks live edits by time instead of scanning `versions`.
+- `archive/notes.sqlite` (`seenAt`): `create index if not exists versions_by_seenAt on versions (seenAt);` so `readAppleNotes` seeks deletions and restores by `seenAt` via index union instead of scanning `versions`.
+- `archive/phone.sqlite`: `create index if not exists calls_by_at on calls (at);` so `readPhone` and `readEndedPhoneCalls` seek by call timestamp instead of scanning `calls`.
+- `archive/screen.sqlite`: `create index if not exists events_by_at on events (at);` so `readScreen` seeks the `[since - 1d, before + 1d)` window instead of scanning `events`.

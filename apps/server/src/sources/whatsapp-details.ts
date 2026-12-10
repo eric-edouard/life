@@ -1,10 +1,11 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { readJson } from "../core/files";
 import { fieldsOf } from "../core/protobuf";
+import { appendWhatsappDetails } from "./archive-store";
 import {
   archiveCheckpointPath,
   backfilledTo,
   backfillRangeOf,
-  insertDetails,
 } from "./archived";
 
 // WhatsApp's message details (docs/SCHEMA.md): a link's preview (type 7) and a reply's quoted message, read from the
@@ -91,7 +92,7 @@ function copyDetails(
       ? [[r.chat, r.id, stream, null, replyTo, null, preview, null, seenAt]]
       : [];
   });
-  return insertDetails(archive, "id", details);
+  return appendWhatsappDetails(archive, details);
 }
 
 /** The details of the rows a routine copy read (`ZMESSAGEDATE` after `since`, Apple seconds). */
@@ -101,6 +102,14 @@ export const copyWhatsappDetails = (
   since: number,
   seenAt: string
 ) => copyDetails(whatsapp, archive, "and m.ZMESSAGEDATE > ?", [since], seenAt);
+
+/** Whether the one-time WhatsApp details backfill still has an unfinished range (or has not started yet). */
+export function hasOpenWhatsappDetailsFill(dir: string) {
+  const stored = readJson<{ after: number; through: number }>(
+    archiveCheckpointPath("whatsapp-details", dir)
+  );
+  return !stored || stored.after < stored.through;
+}
 
 /**
  * One slice of the one-time fill: the details of the store's rows by `Z_PK` from the start, up to the newest when it

@@ -1,6 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
+import { withReadOnlyDb } from "../core/sqlite";
 import {
   type ChatFile,
   type ChatMessage,
@@ -19,14 +20,13 @@ import {
   shownChatNameOf,
 } from "./archived";
 import { CALL_CONTEXT, withCalls } from "./bridge-calls";
-import { bridgeContextOf } from "./bridged";
+import { bridgeContextOf } from "./bridged-copy";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf } from "./bridged-reads";
 import {
   changedMessagesOf,
   chatFileKindOf,
   chatListOf,
-  idPartsOf,
   kindOfFiles,
   mergedSide,
   type PageSide,
@@ -37,9 +37,8 @@ import {
   readTablesEnd,
   StoredChatPreview,
   textVersionsOf,
-  withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
+import { fileMimeOf, idPartsOf, type MessagingReads } from "./contract";
 import {
   mediaOf,
   OWNER,
@@ -153,9 +152,7 @@ function chatFileOf(
   is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
 ): ChatFile {
   const path = f.path ?? mediaOf(f.id, ctx.synapse);
-  const mime =
-    (f.mimeType !== "application/octet-stream" && f.mimeType) ||
-    Bun.file(f.fileName || path || "").type;
+  const mime = fileMimeOf(f.mimeType, f.fileName, path);
   return {
     kind: chatFileKindOf(mime, is),
     mime,

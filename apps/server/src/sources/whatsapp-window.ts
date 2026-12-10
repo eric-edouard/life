@@ -32,7 +32,7 @@ function windowSqlOf(
   const hasCalls = hasPhoneCallsTable(db);
   return `with touched as materialized (${
     touchedSql ??
-    `select distinct chat, id from messages
+    `select distinct +chat as chat, +id as id from messages
     where type not in (6, 14) and chat not like '%@newsletter' and chat not like '%@broadcast' and ${touched}`
   }),
   gone as materialized (select distinct g.chat, g.at, g.fromMe

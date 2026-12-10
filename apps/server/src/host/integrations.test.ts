@@ -451,14 +451,16 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
 
 test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
   const { readBridgeCheck } = await import("./bridge-check");
-  const matrixMod = await import("../sources/matrix-login");
+  const { matrixService } = await import("../sources/matrix-service");
   const wa = NETWORKS.find((n) => n.name === "whatsapp");
   if (!wa) {
     throw new Error("missing whatsapp network");
   }
-  const addedSpy = spyOn(matrixMod, "isBridgeAdded").mockReturnValue(true);
-  const linkedSpy = spyOn(matrixMod, "isBridgeLinked").mockReturnValue(false);
-  const loginsSpy = spyOn(matrixMod, "readLogins").mockResolvedValue([]);
+  const addedSpy = spyOn(matrixService, "isBridgeAdded").mockReturnValue(true);
+  const linkedSpy = spyOn(matrixService, "isBridgeLinked").mockReturnValue(
+    false
+  );
+  const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([]);
   try {
     expect(await readBridgeCheck(wa)).toBeUndefined();
     // Once a login exists and is signed out, it IS reported broken.

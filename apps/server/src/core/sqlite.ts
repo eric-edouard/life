@@ -29,6 +29,150 @@ export function openReadOnly(path: string) {
   return db;
 }
 
+/** Required tables and column names for an external SQLite store (validated once per open connection). */
+export type StoreShape = Record<string, readonly string[]>;
+
+/** Raised when an external app or OS SQLite store no longer has the tables or columns Life expects. */
+export class StoreShapeError extends Error {
+  readonly store: string;
+  constructor(store: string, message: string) {
+    super(`${store}: schema drift — ${message}`);
+    this.name = "StoreShapeError";
+    this.store = store;
+  }
+}
+
+const validatedShapes = new WeakMap<Database, Set<string>>();
+
+/**
+ * Verifies once per open connection that `db` has every table and column named in `shape` (case-insensitive, matching
+ * SQLite's identifier rules). Throws `StoreShapeError` on drift.
+ */
+export function assertSqliteShape(
+  db: Database,
+  store: string,
+  shape: StoreShape
+) {
+  const key = `${store}\0${Object.entries(shape)
+    .map(([t, cols]) => `${t}:${cols.join(",")}`)
+    .sort()
+    .join("|")}`;
+  const seen = validatedShapes.get(db);
+  if (seen?.has(key)) {
+    return;
+  }
+  const tables = new Map(
+    db
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type in ('table', 'view')"
+      )
+      .all()
+      .map((r) => [r.name.toLowerCase(), r.name])
+  );
+  for (const [table, cols] of Object.entries(shape)) {
+    const actual = tables.get(table.toLowerCase());
+    if (!actual) {
+      throw new StoreShapeError(store, `missing table ${table}`);
+    }
+    if (cols.length === 0) {
+      continue;
+    }
+    const existing = new Set(
+      db
+        .query<{ name: string }, []>(
+          `pragma table_info("${actual.replaceAll('"', '""')}")`
+        )
+        .all()
+        .map((c) => c.name.toLowerCase())
+    );
+    const missing = cols.filter((c) => !existing.has(c.toLowerCase()));
+    if (missing.length > 0) {
+      throw new StoreShapeError(
+        store,
+        `table ${table} missing column(s): ${missing.join(", ")}`
+      );
+    }
+  }
+  const next = seen ?? new Set<string>();
+  next.add(key);
+  validatedShapes.set(db, next);
+}
+
+/** Opens an external OS or app SQLite store read-only and asserts its required tables and columns before any query runs. */
+export function openNativeStore(
+  path: string,
+  store: string,
+  shape: StoreShape
+): Database {
+  const db = openReadOnly(path);
+  try {
+    assertSqliteShape(db, store, shape);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** Kept read-only connection (`readOnlyKept`) to an external SQLite store, asserting `shape` once per open connection. */
+export function readOnlyNativeKept(
+  path: string,
+  store: string,
+  shape: StoreShape
+): Database | undefined {
+  const db = readOnlyKept(path);
+  if (db) {
+    assertSqliteShape(db, store, shape);
+  }
+  return db;
+}
+
+const madeEmpty = new WeakMap<Database, Set<string>>();
+const CREATE_TABLE = /create table if not exists (\w+)/;
+
+function withMissingTablesEmpty(db: Database, schema: string) {
+  const isTable = db.query<unknown, [string]>(
+    "select 1 from sqlite_master where type = 'table' and name = ?"
+  );
+  for (const statement of schema.split(";")) {
+    const name = CREATE_TABLE.exec(statement)?.[1];
+    if (name && !isTable.get(name)) {
+      db.run(statement.replace("create table", "create temp table"));
+    }
+  }
+}
+
+/**
+ * `read` over the SQLite file at `file` (kept open, `readOnlyKept`), read-only and in one transaction (one consistent
+ * read, ended before it returns: no read is left open to pin the WAL); `none` when absent. With `schema` (`create table
+ * if not exists …` statements), each of its tables the file lacks (a stale export-only archive, a removed bridge's)
+ * reads as empty: an empty temp table of its shape, made once per connection, before the transaction. A real table
+ * made later opens the file again (`readOnlyKept`), so it is read.
+ */
+export function withReadOnlyDb<T>(
+  file: string,
+  read: (db: Database) => T,
+  none: T,
+  schema?: string,
+  native?: { shape: StoreShape; store: string }
+): T {
+  const db = readOnlyKept(file);
+  if (!db) {
+    return none;
+  }
+  if (native) {
+    assertSqliteShape(db, native.store, native.shape);
+  }
+  if (schema) {
+    const made = madeEmpty.get(db) ?? new Set();
+    if (!made.has(schema)) {
+      withMissingTablesEmpty(db, schema);
+      madeEmpty.set(db, made.add(schema));
+    }
+  }
+  return db.transaction(() => read(db))();
+}
+
 interface KeptStore {
   birthtimeMs: number;
   db: Database;

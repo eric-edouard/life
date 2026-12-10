@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execOk } from "../core/proc";
-import { BRIDGES, readYaml } from "../sources/matrix-homeserver";
+import { matrixService } from "../sources/matrix-service";
+
+const { BRIDGES, readYaml } = matrixService;
+
 import type { Network } from "../sources/networks";
 
 // A bridge that exits until he fills in his own keys (`appKeys` in `NETWORKS`): which keys are still the example's.

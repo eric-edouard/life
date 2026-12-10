@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openWhatsapp } from "../sources/whatsapp";
+import { openWhatsapp } from "../sources/archive-store";
 import { pausedImportsNow } from "./paused-imports";
 
 // The export copies Life cannot read yet, on made-up copies and a made-up archive: the read is pure, cached an hour.

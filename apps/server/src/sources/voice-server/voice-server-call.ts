@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { envSecret } from "../../core/env-secret";
 import { log } from "../../core/log";
 import { isOwnLife, WINDOWS } from "../../core/platform";
 import { refuseOutwardInCopy } from "../../core/replay";
@@ -41,7 +42,7 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
 const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
 const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "deviceToken") : undefined) ??
-  process.env.VOICE_TOKEN;
+  envSecret("VOICE_TOKEN");
 
 /** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
 export function voiceServerMissing() {

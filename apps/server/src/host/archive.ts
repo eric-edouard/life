@@ -28,8 +28,6 @@ import {
   MESSAGES_ARRIVED,
 } from "../sources/archived";
 import type { Copied } from "../sources/contract";
-import { copyWhatsapp } from "../sources/whatsapp";
-import { importWhatsappExports } from "../sources/whatsapp-export";
 import { addSub, type ExitSlot } from "./cli-output";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -425,19 +423,25 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
     printDeleted(Number(days));
     return 0;
   });
-  addSub(cmd, "whatsapp <folder>", slot, async (folder: string) => {
-    if (!existsSync(join(folder, "ChatStorage.sqlite"))) {
-      console.error(
-        "usage: bun life archive whatsapp <folder containing ChatStorage.sqlite>"
-      );
-      return 2;
+  for (const fullSource of ARCHIVED) {
+    const { copyFull, fullStoreFile } = fullSource.store;
+    if (!copyFull) {
+      continue;
     }
-    await hold("archive");
-    console.log(
-      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
-    );
-    return 0;
-  });
+    addSub(cmd, `${fullSource.name} <folder>`, slot, async (folder: string) => {
+      if (fullStoreFile && !existsSync(join(folder, fullStoreFile))) {
+        console.error(
+          `usage: bun life archive ${fullSource.name} <folder containing ${fullStoreFile}>`
+        );
+        return 2;
+      }
+      await hold("archive");
+      console.log(
+        `${copyFull(folder).messages} new ${fullSource.label} message versions`
+      );
+      return 0;
+    });
+  }
   return cmd;
 }
 
@@ -449,25 +453,34 @@ const triedExports = new Set<string>();
  * archive as export rows. A copy Life does not know is logged as its shape alone and skipped: no night fails on it.
  */
 function readWhatsappExports(ownerNames: string[]) {
-  try {
-    const { added, failed } = importWhatsappExports(triedExports, {
-      atWallOf: wallClockAt,
-      ownerNames,
-    });
-    if (added > 0) {
-      console.log(
-        `${clock().toISOString()} ${added} WhatsApp messages from an export`
-      );
+  for (const source of ARCHIVED) {
+    const drain = source.exports?.drainPending;
+    if (!drain) {
+      continue;
     }
-    for (const report of failed) {
-      log("run.error", { ...report.fields, step: "archive.whatsapp-export" });
+    try {
+      const { added, failed } = drain(triedExports, {
+        atWallOf: wallClockAt,
+        ownerNames,
+      });
+      if (added > 0) {
+        console.log(
+          `${clock().toISOString()} ${added} ${source.label} messages from an export`
+        );
+      }
+      for (const report of failed) {
+        log("run.error", {
+          ...report.fields,
+          step: `archive.${source.name}-export`,
+        });
+      }
+    } catch (error) {
+      // Not a shape Life can report (a disk, a store): an incident of the archive's own, as any store's.
+      console.error(clock().toISOString(), `${source.name} export`, error);
+      log("run.error", {
+        ...errorOf(error),
+        step: `archive.${source.name}-export`,
+      });
     }
-  } catch (error) {
-    // Not a shape Life can report (a disk, a store): an incident of the archive's own, as any store's.
-    console.error(clock().toISOString(), "whatsapp export", error);
-    log("run.error", {
-      ...errorOf(error),
-      step: "archive.whatsapp-export",
-    });
   }
 }

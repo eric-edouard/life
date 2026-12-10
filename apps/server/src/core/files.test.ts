@@ -3,6 +3,7 @@ import {
   appendFileSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   appendJsonl,
+  cloneFileAtomically,
   keptOver,
   keptReader,
   readAppended,
@@ -451,4 +453,18 @@ test("readLinesReverse matches linesOf reversed across chunk boundaries, UTF-8, 
     }
   }
   expect(taken).toEqual(["line-499", "line-498", "line-497"]);
+});
+
+test("capture-atomic-media-recopy: cloneFileAtomically leaves no partial file or stray temp on failure and succeeds on retry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-atomic-clone-"));
+  const src = join(dir, "src.bin");
+  const dst = join(dir, "sub", "dst.bin");
+  writeFileSync(src, "media-bytes-payload");
+  const missing = join(dir, "missing.bin");
+  expect(() => cloneFileAtomically(missing, dst)).toThrow();
+  expect(existsSync(dst)).toBe(false);
+  expect(readdirSync(join(dir, "sub"))).toEqual([]);
+  cloneFileAtomically(src, dst);
+  expect(readFileSync(dst, "utf8")).toBe("media-bytes-payload");
+  expect(readdirSync(join(dir, "sub"))).toEqual(["dst.bin"]);
 });

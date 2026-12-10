@@ -13,12 +13,12 @@ import { log } from "../core/log";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeKeysOf, shapeOf } from "../core/shape-report";
 import type { SourceEvent } from "../records/source";
-import {
-  type Descriptor,
-  type ExportDoor,
-  type Holding,
-  isWithin,
-  type Newest,
+import type {
+  Descriptor,
+  ExportDoor,
+  Holding,
+  JudgedImportPlan,
+  Newest,
 } from "./contract";
 
 // His conversations with AI assistants, from the exports of claude.ai and ChatGPT (~/Life/docs/
@@ -344,6 +344,42 @@ export function readAssistantExport(folder: string) {
   return { conversations: parsedExport(source, json), copy, source };
 }
 
+const sameAssistantMessages = (a: Conversation | undefined, b: Conversation) =>
+  a?.messages.length === b.messages.length &&
+  b.messages.every(
+    (m, i) => m.id === a.messages[i]?.id && m.text === a.messages[i]?.text
+  );
+
+/** Plans what importing `folder` into assistant `name` would change, merged across existing export copies. */
+function planAssistantExport(
+  name: Assistant,
+  folder: string
+): JudgedImportPlan {
+  const { conversations, copy, source } = readAssistantExport(folder);
+  if (source !== name) {
+    throw new Error(`${folder} is a ${source} export, not ${name}`);
+  }
+  const copies = exportCopiesOf(source);
+  const have = copies.find(
+    (c) =>
+      statSync(c.path).size === copy.length && readFileSync(c.path).equals(copy)
+  );
+  // Without the copy holding these bytes, so a rerun after a crash plans the same changes again.
+  const others = copies.filter((c) => c !== have);
+  const before = latestVersions(others);
+  const after = latestVersions([
+    ...others,
+    copyOf(have?.path ?? "", conversations),
+  ]);
+  const merged = pruned([...after.values()].map((v) => v.latest));
+  const changed = [...after]
+    .filter(
+      ([id, v]) => !sameAssistantMessages(before.get(id)?.latest, v.latest)
+    )
+    .map(([id, v]) => ({ before: before.get(id)?.latest, now: v.latest }));
+  return { after, changed, have: Boolean(have), merged, source };
+}
+
 /**
  * An assistant's export through `import`: a folder holding its conversations in its own format. Kept as a copy of its
  * own beside the older ones, never replacing or merging one; the import's judging (`memory/imports.ts`) runs before.
@@ -355,6 +391,10 @@ const assistantExportDoor = (name: Assistant): ExportDoor => ({
     return (
       files.length > 0 && formatOf(exportJsonOf(folder, files).json) === name
     );
+  },
+  judgeable: {
+    isKeptText: kept,
+    plan: (folder) => planAssistantExport(name, folder),
   },
   keep(folder) {
     const { copy } = exportJsonOf(folder);
@@ -491,30 +531,75 @@ export function latestVersions(copies: Copy[]) {
   return versions;
 }
 
+interface IndexedTurn {
+  atMs: number;
+  event: SourceEvent;
+}
+
 const mergedMemo = new Map<
   string,
-  { copies: Copy[]; result: Conversation[] }
+  { copies: Copy[]; result: Conversation[]; turns: IndexedTurn[] }
 >();
-/**
- * The conversations as memory reads them: each at its latest version, pruned. Merged again only when a copy was added
- * or changed (the copies are the memoised ones, so identity says so): status, search and every unit read this.
- */
-export function conversationsOf(source: Assistant, dir = exportsDir(source)) {
+
+function mergedOf(source: Assistant, dir = exportsDir(source)) {
   const copies = exportCopiesOf(source, dir);
-  const hit = mergedMemo.get(dir);
+  const key = `${source}\0${dir}`;
+  const hit = mergedMemo.get(key);
   if (
     hit &&
     hit.copies.length === copies.length &&
     hit.copies.every((c, i) => c === copies[i])
   ) {
-    return hit.result;
+    return hit;
   }
   const result = pruned(
     [...latestVersions(copies).values()].map((v) => v.latest)
   );
-  mergedMemo.set(dir, { copies, result });
-  return result;
+  const { label } = FORMATS[source];
+  const turns: IndexedTurn[] = result
+    .flatMap((c) =>
+      c.messages.map(
+        (m): IndexedTurn => ({
+          atMs: Date.parse(m.at),
+          event: {
+            at: m.at,
+            chat: `${source}:${c.id}`,
+            chatName: `Chat with ${label}: ${c.title}`,
+            fromMe: true,
+            id: `${source}:${c.id}/${m.id}`,
+            sender: "me",
+            source,
+            text: m.text,
+          },
+        })
+      )
+    )
+    .sort((a, b) => a.atMs - b.atMs || a.event.at.localeCompare(b.event.at));
+  const entry = { copies, result, turns };
+  mergedMemo.set(key, entry);
+  return entry;
 }
+
+const turnLowerBound = (turns: readonly IndexedTurn[], targetMs: number) => {
+  let lo = 0;
+  let hi = turns.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if ((turns[mid]?.atMs ?? 0) < targetMs) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+};
+
+/**
+ * The conversations as memory reads them: each at its latest version, pruned. Merged again only when a copy was added
+ * or changed (the copies are the memoised ones, so identity says so): status, search and every unit read this.
+ */
+export const conversationsOf = (source: Assistant, dir = exportsDir(source)) =>
+  mergedOf(source, dir).result;
 
 let lastRead: {
   conversation: Conversation;
@@ -551,49 +636,36 @@ export function readImportedConversation(key: string, dir?: string) {
 
 /**
  * His pruned messages since `since`, as events, oldest first: a conversation is a chat (its title says it was with an
- * assistant, so the memory steps read it as such), cut into a unit per local day.
+ * assistant, so the memory steps read it as such), cut into a unit per local day. Binary-searches the time-sorted
+ * projection in O(log N + K).
  */
 export const readAssistant =
   (source: Assistant) =>
-  (since: Date, before?: Date, { dir }: { dir?: string } = {}): SourceEvent[] =>
-    conversationsOf(source, dir)
-      .flatMap((c) =>
-        c.messages.map(
-          (m): SourceEvent => ({
-            at: m.at,
-            chat: `${source}:${c.id}`,
-            chatName: `Chat with ${FORMATS[source].label}: ${c.title}`,
-            fromMe: true,
-            id: `${source}:${c.id}/${m.id}`,
-            sender: "me",
-            source,
-            text: m.text,
-          })
-        )
-      )
-      .filter(isWithin(since, before))
-      .sort((a, b) => a.at.localeCompare(b.at));
+  (
+    since: Date,
+    before?: Date,
+    { dir }: { dir?: string } = {}
+  ): SourceEvent[] => {
+    const { turns } = mergedOf(source, dir);
+    const start = turnLowerBound(turns, since.getTime());
+    const end =
+      before === undefined
+        ? turns.length
+        : turnLowerBound(turns, before.getTime());
+    return turns.slice(start, end).map((t) => t.event);
+  };
 
 /** What an export holds: how many conversations and the first message among them. */
-export const readAssistantHolding = (source: Assistant): Holding => {
-  const conversations = conversationsOf(source);
-  return {
-    count: conversations.length,
-    earliest:
-      conversations.flatMap((c) => c.messages.map((m) => m.at)).sort()[0] ??
-      null,
-    noun: "conversations",
-  };
-};
+export const readAssistantHolding = (source: Assistant): Holding => ({
+  count: conversationsOf(source).length,
+  earliest: mergedOf(source).turns[0]?.event.at ?? null,
+  noun: "conversations",
+});
 
 /** When his newest imported message was. */
 export function newestAssistant(source: Assistant): Newest {
   return {
-    at:
-      conversationsOf(source)
-        .flatMap((c) => c.messages.map((m) => m.at))
-        .sort()
-        .at(-1) ?? null,
+    at: mergedOf(source).turns.at(-1)?.event.at ?? null,
   };
 }
 
@@ -621,6 +693,8 @@ export const assistantSources = (["claude", "chatgpt"] as const).map(
       name,
       newest: () => newestAssistant(name),
       read: readAssistant(name),
+      readConversation: (id) =>
+        id.startsWith(`${name}:`) ? readImportedConversation(id) : undefined,
       silentAfter: Number.POSITIVE_INFINITY,
     };
   }

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { FilePart } from "../core/chat-file-token";
 import { clock } from "../core/clock";
+import { withReadOnlyDb } from "../core/sqlite";
 import {
   type ChatFile,
   type ChatMessage,
@@ -23,7 +24,6 @@ import {
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
-  idPartsOf,
   type PageSide,
   pageOf,
   parseChatJson,
@@ -32,10 +32,14 @@ import {
   readTablesEnd,
   StoredChatPreview,
   textVersionsOf,
-  withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
-import { fromAppleS, toAppleS } from "./imessage";
+import {
+  fileMimeOf,
+  fromAppleS,
+  idPartsOf,
+  type MessagingReads,
+  toAppleS,
+} from "./contract";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
 import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
 import {
@@ -98,16 +102,28 @@ const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
     messageDetailsOf("id")
   );
 
+const WHATSAPP_STORE_SHAPE = {
+  ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
+  ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZISFROMME", "ZMESSAGEDATE"],
+};
+
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  withReadOnlyDb(join(ctx.whatsapp, "ChatStorage.sqlite"), read, none);
+  withReadOnlyDb(
+    join(ctx.whatsapp, "ChatStorage.sqlite"),
+    read,
+    none,
+    undefined,
+    { shape: WHATSAPP_STORE_SHAPE, store: "whatsapp" }
+  );
 
 /** A row's file as the page serves it, the one `read` makes (`readWhatsapp`), with what the chat page needs beside. */
 function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
   if (!(r.media || r.name || SENT_AS[r.type])) {
     return;
   }
-  const mime = (r.media && Bun.file(r.media).type) || SENT_AS[r.type] || "";
+  const mime =
+    fileMimeOf(r.media ? Bun.file(r.media).type : SENT_AS[r.type]) || "";
   const path = r.media ? join(ctx.archive, "media", r.media) : undefined;
   return {
     kind: chatFileKindOf(mime, {

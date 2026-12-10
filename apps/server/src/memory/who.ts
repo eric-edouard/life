@@ -16,7 +16,6 @@ import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
-import { readWhatsappLidPhones } from "../sources/whatsapp-lids";
 import { readAgentReports } from "./agent-source";
 import { type ContactNow, contactsNow } from "./contact-people";
 import {
@@ -48,7 +47,7 @@ import {
   latestInUseOf,
   organizationTestOf,
 } from "./ref-kinds";
-import { isSourceOn, kindOf, sourceOf } from "./sources";
+import { enabledSources, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
 import {
@@ -455,13 +454,19 @@ export const decisionOwnerOf =
     return named.size === 1 ? [...named][0] : undefined;
   };
 
-/** WhatsApp's one map of lids to phones (`readWhatsappLidPhones`: address book and bridge) while WhatsApp is a source he turned on; a store it cannot read is logged, and no lid reads as a phone. */
+/** Source-provided handle alias maps (`Descriptor.handleAliases`) for enabled sources; a store it cannot read is logged, and no alias resolves. */
 export function lidPhonesNow() {
-  if (!isSourceOn("whatsapp")) {
+  const aliases = enabledSources().flatMap((s) =>
+    s.handleAliases ? [s.handleAliases] : []
+  );
+  if (aliases.length === 0) {
     return new Map<string, string>();
   }
   try {
-    return readWhatsappLidPhones();
+    if (aliases.length === 1) {
+      return (aliases[0] as () => Map<string, string>)();
+    }
+    return new Map(aliases.flatMap((read) => [...read()]));
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "people.lid-phones" });
     return new Map<string, string>();

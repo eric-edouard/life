@@ -7,7 +7,7 @@ import { exec, readLoginEnv } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
 import { mailedTo } from "../../host/report";
-import { readOwnMailAddresses } from "../../sources/mail";
+import { ownMailAddressesNow } from "../../memory/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
 import {
   SEND_FACTS_ENV,
@@ -56,7 +56,7 @@ const SEND_GUARD = ["js", "ts"]
 /** His own addresses, as Mail and his Google accounts know them, and Life's mail to him (resend then goes nowhere without one). */
 const readOwnAddresses = () => {
   const to = mailedTo();
-  return [...readOwnMailAddresses(), ...(to ? [to] : [])];
+  return [...ownMailAddressesNow(), ...(to ? [to] : [])];
 };
 
 /** What the guard reads beside a call (`SendFacts`): the hook's environment at each spawn, the door's `/guard`. */

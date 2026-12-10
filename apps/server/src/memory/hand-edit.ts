@@ -2,7 +2,7 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { newId } from "../core/hash";
 import { log } from "../core/log";
-import { mentionsAt } from "../sources/matrix-content";
+import { mentionsAt } from "../sources/contract";
 import { takeMattersHeAnswered } from "./answered-himself";
 import {
   askedCopyOf,

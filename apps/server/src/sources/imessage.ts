@@ -4,12 +4,22 @@ import { join } from "node:path";
 import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { ChatReaction } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
-import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
-import { sourceFile } from "./contract";
+import {
+  APPLE_EPOCH_S,
+  type Holding,
+  INCOMING_LIMIT,
+  isMailAddress,
+  type MessageAt,
+  type Newest,
+  type NewRow,
+  PHONE_MARKS,
+  type Picture,
+  sourceFile,
+} from "./contract";
 import type { ChatOpenFacts } from "./networks";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
@@ -18,21 +28,46 @@ export const DB = join(HOME, "Library", "Messages", "chat.db");
 /** Messages' cache of what people share through Name and Photo Sharing. */
 const NICKNAMES = join(HOME, "Library", "Messages", "NickNameCache");
 const TILDE = /^~/;
-// Messages stores dates as nanoseconds since 2001-01-01.
-const APPLE_EPOCH_S = 978_307_200;
-
 /** An instant as Messages stores it, to the millisecond: a read's two bounds a millisecond apart never meet. */
 export const toAppleNs = (date: Date) =>
   BigInt(date.getTime() - APPLE_EPOCH_S * 1000) * 1_000_000n;
 export const fromAppleNs = (ns: number | bigint) =>
   new Date(Number(BigInt(ns) / 1_000_000n) + APPLE_EPOCH_S * 1000);
-// Notes and WhatsApp store seconds since 2001-01-01; `ms` is a JavaScript time.
-export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
-export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
+
+export const IMESSAGE_HOLDING_SHAPE: StoreShape = {
+  message: ["date", "item_type"],
+};
+export const IMESSAGE_READ_SHAPE: StoreShape = {
+  chat: ["ROWID", "chat_identifier", "display_name"],
+  chat_message_join: ["chat_id", "message_id"],
+  handle: ["ROWID", "id"],
+  message: [
+    "ROWID",
+    "guid",
+    "date",
+    "is_from_me",
+    "text",
+    "handle_id",
+    "item_type",
+  ],
+};
+const IMESSAGE_INCOMING_SHAPE: StoreShape = {
+  message: ["ROWID", "guid", "date", "item_type", "associated_message_type"],
+};
+const IMESSAGE_AT_SHAPE: StoreShape = {
+  message: ["guid", "date"],
+};
+const IMESSAGE_NICKNAME_SHAPE: StoreShape = {
+  kvtable: ["key", "value"],
+};
+const IMESSAGE_CHAT_PICTURES_SHAPE: StoreShape = {
+  attachment: ["guid", "filename"],
+  chat: ["chat_identifier", "style", "properties"],
+};
 
 /** What Messages holds: how many messages and the first, without loading text or attachments. */
 export function readImessageHolding(path = DB): Holding {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number | bigint | null; count: number }, []>(
@@ -98,16 +133,18 @@ interface Row {
 
 /** Whether a chat is a group: a group's identifier is `chat…`, a 1:1 chat's its handle. */
 export const isImessageGroup = (chat: string) => chat.startsWith("chat");
-const HANDLE = /^(\+\d+|[^@\s]+@[^@\s]+)$/;
+const PLUS_DIGITS = /^\+\d+$/;
+const isImessageHandle = (key: string) =>
+  PLUS_DIGITS.test(key) || isMailAddress(key);
 /** The handle a 1:1 chat's key is (a number or an address). */
-export const handleOf = (key: string) => (HANDLE.test(key) ? key : undefined);
-const SPACING = /[\s().-]/g;
+export const handleOf = (key: string) =>
+  isImessageHandle(key) ? key : undefined;
 const NUMBER = /^\d{7,}$/;
 /** Messages' own link to a 1:1 chat with a number or an address, `sms:<handle>`; none for anything else. */
 export const imessageLinkOf = (handle: string) => {
   // Only a number loses its spacing: an address keeps its dots.
-  const h = handle.includes("@") ? handle : handle.replace(SPACING, "");
-  return HANDLE.test(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
+  const h = handle.includes("@") ? handle : handle.replace(PHONE_MARKS, "");
+  return isImessageHandle(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
 };
 
 /** A chat open link (glossary): a 1:1 by its handle, a group by its members' handles; none when one can't be linked. */
@@ -134,7 +171,7 @@ export function readImessage(
     names = readContacts(),
   }: { path?: string; names?: Map<string, string> } = {}
 ): SourceEvent[] {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_READ_SHAPE);
   try {
     const columns = new Set(
       db
@@ -254,7 +291,7 @@ export const messageIdOf = (guid: string) => `imessage:${guid}`;
 
 /** When a message `readImessage` gives as `id` was written; none when Messages has no such message. */
 export function readImessageAt(id: string, path = DB): MessageAt | undefined {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_AT_SHAPE);
   try {
     const row = db
       .query<{ date: number | bigint }, [string]>(
@@ -271,9 +308,10 @@ export function readImessageAt(id: string, path = DB): MessageAt | undefined {
 /** The messages Messages first stored from row `from` on (`incoming`): an edit changes its row in place. */
 export function incomingImessage(
   from: number | undefined,
-  path = DB
+  path = DB,
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_INCOMING_SHAPE);
   try {
     const end = db
       .query<{ end: number }, []>(
@@ -283,11 +321,11 @@ export function incomingImessage(
     const rows = db
       .query<
         { date: number | bigint; guid: string; row: number },
-        [number | null]
+        [number | null, number]
       >(
-        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 and associated_message_type = 0 order by ROWID"
+        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 and associated_message_type = 0 order by ROWID limit ?"
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: fromAppleNs(r.date).toISOString(),
         id: messageIdOf(r.guid),
@@ -301,7 +339,7 @@ export function incomingImessage(
 
 /** When the newest message in Messages came. */
 export function newestImessage(): Newest {
-  const db = openReadOnly(DB);
+  const db = openNativeStore(DB, "imessage", { message: ["date"] });
   try {
     const r = db
       .query<{ date: number | bigint }, []>(
@@ -323,7 +361,11 @@ export function readSharedPictures(dir = NICKNAMES): Picture[] {
   if (!isThere(store)) {
     return [];
   }
-  const db = openReadOnly(store);
+  const db = openNativeStore(
+    store,
+    "imessage-nicknames",
+    IMESSAGE_NICKNAME_SHAPE
+  );
   let value: Uint8Array | undefined;
   try {
     value = db
@@ -373,7 +415,11 @@ export function readImessageChatPictures(path = DB): Picture[] {
   if (!isThere(path)) {
     return [];
   }
-  const db = openReadOnly(path);
+  const db = openNativeStore(
+    path,
+    "imessage-pictures",
+    IMESSAGE_CHAT_PICTURES_SHAPE
+  );
   try {
     const file = db.query<{ filename: string | null }, [string]>(
       "select filename from attachment where guid = ?"

@@ -1,17 +1,22 @@
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { WINDOWS } from "../core/platform";
-import { REFUSED } from "../sources/matrix-homeserver";
 import {
+  type MatrixLoginStep as LoginStep,
+  matrixService,
+} from "../sources/matrix-service";
+import { NETWORKS, type Network, networkNamed } from "../sources/networks";
+
+const {
   isBridgeAdded,
-  type LoginStep,
   readLogins,
+  REFUSED,
+  rememberForm,
   signInOf,
   startLogin,
   submitLoginStep,
-} from "../sources/matrix-login";
-import { NETWORKS, type Network, networkNamed } from "../sources/networks";
-import { rememberForm } from "../sources/remembered-sign-in";
+} = matrixService;
+
 import { pendingAppKeys } from "./app-keys";
 import {
   afterLinked,

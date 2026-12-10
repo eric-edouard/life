@@ -1,9 +1,15 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { toAppleS } from "./imessage";
+import { toAppleS } from "./contract";
 import {
   copyScreen,
   newestScreen,
@@ -333,4 +339,30 @@ test("month-end app and website stints contribute only their overlap with each m
     ["web: example.org", "00:06", "00:10"],
     ["com.example.chat", "00:30", "00:40"],
   ]);
+});
+
+test("capture-incremental-copies: copyScreen persists SEGB counts across restarts and parses only records from the saved index forward", () => {
+  const path = "ScreenTime.AppUsage/local/1";
+  const r1 = { data: macApp(0, "com.example.editor", true) };
+  const r2 = { data: macApp(10, "com.example.editor", false) };
+  const r3 = { data: macApp(20, "com.example.chat", true) };
+  const { archive, root, write } = biomeFixture({
+    [path]: segb([r1, r2]),
+  });
+  const checkpoint = join(archive, "screen-cp.json");
+  expect(copyScreen(root, archive, checkpoint)).toBe(2);
+  // Persisted checkpoint records the exact SEGB record count for the file.
+  const persisted = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<
+    string,
+    number
+  >;
+  const full = join(root, "streams/restricted", path);
+  expect(persisted[full]).toBe(2);
+  // parseSegb with fromIndex=2 on a 3-record segment yields only the 1 new record.
+  const updated = segb([r1, r2, r3]);
+  expect(parseSegb(updated, 2)).toHaveLength(1);
+  expect(parseSegb(updated, 0)).toHaveLength(3);
+  write(path, updated);
+  expect(copyScreen(root, archive, checkpoint)).toBe(1);
+  expect(copyScreen(root, archive, checkpoint)).toBe(0);
 });

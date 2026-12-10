@@ -35,6 +35,7 @@ import { OWNER } from "../memory/read-truth";
 import {
   deletedReadOf,
   enabledSources,
+  ownMailAccountsNow,
   readySources,
   SOURCES,
   sourceOf,
@@ -44,11 +45,7 @@ import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import type { Descriptor } from "../sources/contract";
-import {
-  accountsLineOf,
-  latestOwnMailAccounts,
-} from "../sources/mail-accounts";
+import { accountsLineOf, type Descriptor } from "../sources/contract";
 import { EVENT_CHANNELS } from "./event-channels";
 import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import { windowRefusalOf } from "./wait-filters";
@@ -486,7 +483,7 @@ export function eventTypes() {
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
-              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(latestOwnMailAccounts())}`
+              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(ownMailAccountsNow())}`
             ),
           }),
           { io: "input" }
@@ -542,13 +539,12 @@ function readNewMessages(s: ListenedSource, from: number | undefined) {
   const visible = later === -1 ? rows : rows.slice(0, later);
   const kept = visible.slice(0, MAX_PAGE);
   const since = kept.reduce((t, r) => (r.at < t ? r.at : t), kept[0]?.at ?? "");
-  // ponytail: `read` has no upper bound, so a cursor far behind (an agent's first, a long backlog) reads from its oldest
-  // kept row to now on each page; give `read` an `until` if an agent ever pages through months.
+  const until = kept.reduce((t, r) => (r.at > t ? r.at : t), kept[0]?.at ?? "");
+  const before = until ? new Date(Date.parse(until) + 1) : undefined;
   const byId = new Map(
-    (since ? deletedReadOf(s.name, s.read)(new Date(since)) : []).map((e) => [
-      e.id,
-      e,
-    ])
+    (since ? deletedReadOf(s.name, s.read)(new Date(since), before) : []).map(
+      (e) => [e.id, e]
+    )
   );
   // Rows past the clock are not a cut page: `hasMore` would spin on them until the clock passes.
   const isCut = visible.length > kept.length;

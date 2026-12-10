@@ -1,16 +1,21 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, HOUR, iso, SECOND } from "../core/clock";
 import { keptOver } from "../core/files";
 import { APP_DATA } from "../core/platform";
-import { openReadOnly, readStoreStamp } from "../core/sqlite";
+import {
+  openNativeStore,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
+import { appendPhoneCalls, openPhone } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
-  insertAll,
   newestArchived,
-  openArchive,
+  openArchiveReadOnly,
 } from "./archived";
 import {
   contactStoresStampOf,
@@ -18,8 +23,7 @@ import {
   readContacts,
   writtenContactKeyOf,
 } from "./contacts";
-import type { Descriptor } from "./contract";
-import { fromAppleS } from "./imessage";
+import { type Descriptor, fromAppleS } from "./contract";
 
 export const PHONE = join(APP_DATA, "CallHistoryDB/CallHistory.storedata");
 
@@ -37,19 +41,44 @@ const Call = z
   })
   .strict();
 
-/** The existing phone-call archive, initialized with its one schema. */
-export const openPhone = (dir: string) =>
-  openArchive(
-    dir,
-    "phone",
-    `create table if not exists calls (
-      id text not null, at text not null, payload text not null, seenAt text not null);
-      create index if not exists calls_id on calls (id)`
-  );
+const PHONE_STORE_SHAPE: StoreShape = {
+  Z_2REMOTEPARTICIPANTHANDLES: [
+    "Z_2REMOTEPARTICIPANTCALLS",
+    "Z_4REMOTEPARTICIPANTHANDLES",
+  ],
+  ZCALLRECORD: [
+    "Z_PK",
+    "ZUNIQUE_ID",
+    "ZDATE",
+    "ZADDRESS",
+    "ZORIGINATED",
+    "ZANSWERED",
+    "ZDURATION",
+    "ZCALLTYPE",
+    "ZSERVICE_PROVIDER",
+  ],
+  ZHANDLE: ["Z_PK", "ZVALUE"],
+};
+
+// `<source>\0<dir>` -> last completed copy's source+archive store stamp.
+const copiedPhoneStamp = new Map<string, string>();
 
 /** Copies every call still present, including updates and late syncs; Apple's deletions never delete a copy. */
 export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
-  const db = openReadOnly(source);
+  const stampKey = `${source}\0${dir}`;
+  const storeStamp = readStoreStamp(source);
+  const archiveFile = archiveDb("phone", dir);
+  if (
+    storeStamp &&
+    existsSync(archiveFile) &&
+    copiedPhoneStamp.get(stampKey) ===
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+  ) {
+    return 0;
+  }
+  copiedPhoneStamp.delete(stampKey);
+  let added = 0;
+  const db = openNativeStore(source, "phone", PHONE_STORE_SHAPE);
   try {
     const rows = db
       .query<
@@ -72,10 +101,8 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
       );
     const archive = openPhone(dir);
     try {
-      return insertAll(
+      added = appendPhoneCalls(
         archive,
-        `insert into calls (id, at, payload, seenAt) select ?, ?, ?, ?
-         where ? is not (select payload from calls where id = ? order by rowid desc limit 1)`,
         rows.map((r) => [
           r.id,
           fromAppleS(r.at).toISOString(),
@@ -91,6 +118,13 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
   } finally {
     db.close();
   }
+  if (storeStamp) {
+    copiedPhoneStamp.set(
+      stampKey,
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+    );
+  }
+  return added;
 }
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
@@ -122,12 +156,37 @@ function readCalls(
   contacts: Map<string, string>,
   by: "start" | "end"
 ): SourceEvent[] {
-  const db = openReadOnly(archiveDb("phone", dir));
+  const db = openArchiveReadOnly("phone", dir);
   try {
-    const window =
+    const sql =
       by === "start"
-        ? "at >= ?1 and (?2 is null or at < ?2)"
-        : "duration > 0 and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2";
+        ? `with touched as materialized (
+            select distinct +id as id from calls where at >= ?1 and (?2 is null or at < ?2)
+          ),
+          ranked as (
+            select c.at, c.id, c.payload, json_extract(c.payload, '$.duration') as duration,
+              row_number() over (partition by c.id order by c.rowid desc) as n
+            from touched t cross join calls c on c.id = t.id
+          )
+          select at, duration, payload, case when duration > 0 then max(1, round(duration))
+            when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
+          from ranked
+          where n = 1 and at >= ?1 and (?2 is null or at < ?2)
+          order by at, id`
+        : `with touched as materialized (
+            select distinct +id as id from calls where at <= ?2
+          ),
+          ranked as (
+            select c.at, c.id, c.payload, json_extract(c.payload, '$.duration') as duration,
+              row_number() over (partition by c.id order by c.rowid desc) as n
+            from touched t cross join calls c on c.id = t.id
+          )
+          select at, duration, payload, case when duration > 0 then max(1, round(duration))
+            when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
+          from ranked
+          where n = 1 and duration > 0
+            and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2
+          order by at, id`;
     return db
       .query<
         {
@@ -137,13 +196,7 @@ function readCalls(
           seconds: number | null;
         },
         [string, string | null]
-      >(`
-      select at, duration, payload, case when duration > 0 then max(1, round(duration))
-        when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
-      from (select rowid as version, at, id, payload, json_extract(payload, '$.duration') as duration from calls) c
-      where ${window} and version = (select max(rowid) from calls x where x.id = c.id)
-      order by at, id
-    `)
+      >(sql)
       .all(since.toISOString(), before?.toISOString() ?? null)
       .map((r) => {
         const c = Call.parse(JSON.parse(r.payload));
@@ -256,7 +309,6 @@ export const newestPhone = () =>
 export const phoneSource: Descriptor = {
   callsWith: (keys, since, before) => readPhoneCallsWith(keys, since, before),
   capturesOnItsOwn: true,
-  chatDays: 7,
   group: isPhoneGroup,
   hasPhoneHandles: true,
   integration: {

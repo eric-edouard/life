@@ -206,6 +206,35 @@ test("architecture-query-plan-ratchet: DML run, aliases and correlated scalar/li
         ["big"]
       )
     ).toEqual([]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SCAN b USING COVERING INDEX by_chat_at"],
+          sql: "select * from big b",
+        },
+        ["big"]
+      )
+    ).toEqual([]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SCAN b USING COVERING INDEX by_chat_at"],
+          sql: "select * from big b",
+        },
+        ["big"],
+        { flagIndexScans: true }
+      )
+    ).toEqual(["SCAN b USING COVERING INDEX by_chat_at"]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SEARCH b USING INDEX by_at (at>?)"],
+          sql: "select * from big b",
+        },
+        ["big"],
+        { flagIndexScans: true }
+      )
+    ).toEqual([]);
     expect(() =>
       explainedOf(() => {
         throw new Error("fixture");

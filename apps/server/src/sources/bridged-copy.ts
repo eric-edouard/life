@@ -1,0 +1,344 @@
+import { existsSync } from "node:fs";
+import { clock } from "../core/clock";
+import { log } from "../core/log";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
+import {
+  commitBridgedPass,
+  insertChatRows,
+  openBridged,
+} from "./archive-store";
+import {
+  ARCHIVE,
+  archiveCheckpointPath,
+  backfilledTo,
+  backfillRangeOf,
+} from "./archived";
+import {
+  addChatRowOf,
+  bridgedHandleOf,
+  COPIED_TYPES,
+  type DetailsContent,
+  type MatrixEvent,
+  noChatRows,
+  storedSenderOf,
+  versionDetailsOf,
+} from "./bridged-details";
+import type { Copied } from "./contract";
+import {
+  configOf,
+  ghostOf,
+  localpartOf,
+  OWNER,
+  SERVER,
+  SYNAPSE,
+  userOn,
+} from "./matrix-homeserver";
+import { isBridgeAdded, loginIdsOf } from "./matrix-login";
+
+// Bridged network archive copier: copies events from Synapse into each network's archive store.
+
+const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id as room, e.type, e.sender,
+    e.origin_server_ts as ts, j.json
+  from events e join event_json j on j.event_id = e.event_id`;
+
+interface Content {
+  body?: string;
+  filename?: string;
+  info?: { mimetype?: string };
+  "m.new_content"?: { body?: string };
+  "m.relates_to"?: { event_id?: string; rel_type?: string };
+  msgtype?: string;
+  name?: string;
+  redacts?: string;
+  url?: string;
+}
+
+/**
+ * A bridge as its homeserver shows it: its bot, its ghosts' common start (`@<template before its {{.}}>`), and his side
+ * (`mine`: his own account, and the ghosts of his logins, his messages from his phone), and `self`, his first login's
+ * ghost, the sender his own account's messages are stored as (`storedSenderOf`).
+ */
+export function bridgeContextOf(bridge: string) {
+  const { appservice } = configOf(bridge);
+  const ghosts = loginIdsOf(bridge).map((id) =>
+    ghostOf(bridge, localpartOf(id))
+  );
+  return {
+    bot: userOn(`${appservice?.bot?.username}`),
+    mine: new Set([OWNER, ...ghosts]),
+    prefix: ghostOf(bridge, "").slice(0, -`:${SERVER}`.length),
+    self: ghosts[0] ?? OWNER,
+  };
+}
+
+/** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
+const SYNAPSE_COPY_SHAPE: StoreShape = {
+  event_json: ["event_id", "json"],
+  events: [
+    "stream_ordering",
+    "event_id",
+    "room_id",
+    "type",
+    "sender",
+    "origin_server_ts",
+    "rejection_reason",
+    "outlier",
+  ],
+  room_memberships: [
+    "room_id",
+    "user_id",
+    "membership",
+    "display_name",
+    "event_stream_ordering",
+  ],
+};
+
+function roomNamer(
+  hs: ReturnType<typeof openNativeStore>,
+  bot: string,
+  mine: Set<string>
+) {
+  const names = new Map<string, string | null>();
+  return (room: string) => {
+    if (!names.has(room)) {
+      const named = hs
+        .query<{ json: string }, [string]>(
+          `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+            where c.room_id = ? and c.type = 'm.room.name'`
+        )
+        .get(room);
+      const members = hs
+        .query<{ name: string | null; user: string }, [string]>(
+          "select user_id as user, display_name as name from room_memberships where room_id = ? and membership = 'join'"
+        )
+        .all(room)
+        .filter((m) => m.user !== bot && !mine.has(m.user) && m.name);
+      names.set(
+        room,
+        (named && (JSON.parse(named.json).content as Content).name) ||
+          members.map((m) => m.name).join(", ") ||
+          null
+      );
+    }
+    return names.get(room) ?? null;
+  };
+}
+
+/** One event as the archive's rows: its version of a message, and its file; none for what changes no message. */
+function archivedVersion(
+  e: MatrixEvent,
+  ctx: {
+    bot: string;
+    isChat: (room: string) => boolean;
+    find: (id: string) => MatrixEvent | null;
+    mine: Set<string>;
+    nameOf: (room: string) => string | null;
+    prefix: string;
+    seenAt: string;
+    self: string;
+    senderName: (room: string, user: string) => string | null;
+  }
+) {
+  const version = versionOf(e, ctx.find);
+  // The bridge's own room with him (its commands, its notices) is no conversation.
+  if (
+    !version ||
+    version.original.sender === ctx.bot ||
+    !ctx.isChat(version.original.room)
+  ) {
+    return;
+  }
+  const { original: o, content: c, deleted } = version;
+  const sender = storedSenderOf(o.sender, ctx.self);
+  const row = [
+    ...[
+      o.stream,
+      o.id,
+      o.room,
+      ctx.nameOf(o.room),
+      bridgedHandleOf(sender, ctx.prefix),
+    ],
+    ctx.senderName(o.room, sender),
+    ctx.mine.has(o.sender) ? 1 : 0,
+    new Date(o.ts).toISOString(),
+    c.msgtype ?? "m.text",
+    deleted ? "" : (c["m.new_content"]?.body ?? c.body ?? ""),
+    ...[deleted ? 1 : 0, ctx.seenAt],
+  ];
+  const file = {
+    fileName: c.filename ?? c.body,
+    id: c.url,
+    mimeType: c.info?.mimetype,
+  };
+  return {
+    details: deleted
+      ? undefined
+      : versionDetailsOf(e, o, c as DetailsContent, ctx.seenAt),
+    files: !deleted && c.url ? [[o.room, o.id, JSON.stringify([file])]] : [],
+    row,
+  };
+}
+
+/** How many events one pass reads (the live copy's, and a backfill slice's): a first copy catches up a few passes in. */
+const SLICE = 5000;
+
+/**
+ * Copies the bridge's new events from the homeserver into the archive, by its event number (`copied`): a message is its
+ * own version, an edit a new version of the original, the redaction of a message a deleted version of it (a redacted
+ * edit changes nothing); a chat reaction or sticker, and its redaction, a row of its own table, never a message; a
+ * version with details its `message_details` row (`sources/bridged-details.ts`). Then one slice of the one-time
+ * backfill of those chat rows, for the events copied before they existed. An event that doesn't parse is skipped and
+ * logged.
+ */
+export function copyBridged(
+  bridge: string,
+  dir = ARCHIVE,
+  now = clock().getTime(),
+  synapse = SYNAPSE
+): Copied {
+  if (!(existsSync(synapse) && isBridgeAdded(bridge))) {
+    return { chatRows: 0, messages: 0 };
+  }
+  const { bot, mine, prefix, self } = bridgeContextOf(bridge);
+  const archive = openBridged(bridge, dir);
+  const hs = openNativeStore(synapse, `synapse:${bridge}`, SYNAPSE_COPY_SHAPE);
+  try {
+    const after =
+      archive
+        .query<{ n: number | null }, []>("select max(stream) as n from copied")
+        .get()?.n ?? 0;
+    const newest =
+      hs
+        .query<{ n: number | null }, []>(
+          "select max(stream_ordering) as n from events"
+        )
+        .get()?.n ?? 0;
+    if (after > newest) {
+      throw new Error(
+        `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
+      );
+    }
+    const eventsIn = hs.query<MatrixEvent, [number, number, string]>(
+      `${EVENTS} where e.stream_ordering > ? and e.stream_ordering <= ? and e.type in ${COPIED_TYPES}
+         and e.rejection_reason is null and not e.outlier
+         and e.room_id in (select room_id from room_memberships where user_id = ? and membership = 'join')
+       order by e.stream_ordering limit ${SLICE}`
+    );
+    const byId = hs.query<MatrixEvent, [string]>(
+      `${EVENTS} where e.event_id = ?`
+    );
+    const senderName = hs.query<{ name: string | null }, [string, string]>(
+      `select display_name as name from room_memberships where room_id = ? and user_id = ?
+        order by event_stream_ordering desc limit 1`
+    );
+    const others = hs.query<{ n: number }, [string, string, string]>(
+      "select count(*) as n from room_memberships where room_id = ? and user_id <> ? and user_id <> ?"
+    );
+    const ctx = {
+      bot,
+      find: (id: string) => byId.get(id),
+      isChat: (room: string) => (others.get(room, bot, OWNER)?.n ?? 0) > 0,
+      mine,
+      nameOf: roomNamer(hs, bot, mine),
+      prefix,
+      seenAt: new Date(now).toISOString(),
+      self,
+      senderName: (room: string, user: string) =>
+        senderName.get(room, user)?.name ?? null,
+    };
+    const rowsOf = (read: MatrixEvent[]) => {
+      const rows: (string | number | null)[][] = [];
+      const files: string[][] = [];
+      const chat = noChatRows();
+      for (const e of read) {
+        try {
+          if (addChatRowOf(e, ctx, chat)) {
+            continue;
+          }
+          const v = archivedVersion(e, ctx);
+          if (v) {
+            rows.push(v.row);
+            files.push(...v.files);
+            if (v.details) {
+              chat.details.push(v.details);
+            }
+          }
+        } catch (error) {
+          // Skipped for good: the cursor moves past it, so one event that never parses can't stop the copy.
+          log("run.error", {
+            error: `${e.id}: ${(error as Error).message}`,
+            step: `archive.${bridge}.event`,
+          });
+        }
+      }
+      return { chat, files, rows };
+    };
+    const events = eventsIn.all(after, newest, bot);
+    const live = rowsOf(events);
+    const last = events.at(-1)?.stream;
+    // One transaction: the versions, their chat rows and how far they were copied land together.
+    const copied = commitBridgedPass(
+      archive,
+      live.files,
+      live.rows,
+      live.chat,
+      last
+    );
+    // The backfill writes chat rows only, on its own cursor, up to where the live copier stood when it started.
+    const checkpoint = archiveCheckpointPath(`${bridge}-details`, dir);
+    const range = backfillRangeOf(checkpoint, last ?? after);
+    if (range) {
+      const slice = eventsIn.all(range.after, range.through, bot);
+      const { chat } = rowsOf(slice);
+      copied.chatRows += archive.transaction(() =>
+        insertChatRows(archive, chat)
+      )();
+      backfilledTo(
+        checkpoint,
+        slice.length === SLICE
+          ? (slice.at(-1)?.stream ?? range.through)
+          : range.through,
+        range.through
+      );
+    }
+    return copied;
+  } finally {
+    hs.close();
+    archive.close();
+  }
+}
+
+/**
+ * What one event makes of a message: its original event, the content of this version, and whether it deletes it. A
+ * message is itself; an edit (`m.replace`) a version of its original; a redaction deletes the message it removes, and
+ * only a message (never an edit or a reaction). None for anything else.
+ */
+export function versionOf(
+  e: MatrixEvent,
+  find: (id: string) => MatrixEvent | null
+) {
+  const content =
+    (JSON.parse(e.json) as { content?: Content; redacts?: string }).content ??
+    {};
+  if (e.type === "m.room.redaction") {
+    const target = find(
+      (JSON.parse(e.json) as { redacts?: string }).redacts ??
+        content.redacts ??
+        ""
+    );
+    const was =
+      target &&
+      ((JSON.parse(target.json) as { content?: Content }).content ?? {});
+    return target?.type === "m.room.message" &&
+      was &&
+      was["m.relates_to"]?.rel_type !== "m.replace"
+      ? { content: was, deleted: true, original: target }
+      : undefined;
+  }
+  const edit = content["m.relates_to"];
+  if (edit?.rel_type === "m.replace") {
+    const original = find(edit.event_id ?? "");
+    return original ? { content, deleted: false, original } : undefined;
+  }
+  return { content, deleted: false, original: e };
+}

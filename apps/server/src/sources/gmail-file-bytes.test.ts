@@ -2,7 +2,8 @@ import { expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gmailCopier, readGmailFileBytes } from "./gmail-archive";
+import { readGmailFileBytes } from "./gmail-archive";
+import { gmailCopier } from "./gmail-copy";
 
 const ME = "me@example.com";
 const T0 = Date.parse("2026-11-19T10:00:00.000Z");

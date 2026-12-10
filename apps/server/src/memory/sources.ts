@@ -1,8 +1,8 @@
-import { readEndOf } from "../core/clock";
+import { clock, readEndOf } from "../core/clock";
 import { unreadable } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
+import { SOURCE_NAMES, type SourceName } from "../core/names";
 import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
@@ -10,10 +10,16 @@ import { appleHealthSource } from "../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { assistantSources } from "../sources/assistants";
 import { bridgedSources } from "../sources/bridged-sources";
-import type { AppStore, Descriptor } from "../sources/contract";
+import {
+  type AppStore,
+  type Descriptor,
+  type ExportConversation,
+  mergeOwnMailAccounts,
+  type OwnMailAccount,
+} from "../sources/contract";
 import { githubSource, gitSource } from "../sources/github";
+import { imessageSource } from "../sources/imessage-source";
 import { gmailSource, mailSource } from "../sources/mail-sources";
-import { imessageSource } from "../sources/messages-app";
 import { notesSource } from "../sources/notes";
 import { phoneSource } from "../sources/phone";
 import { photosSource } from "../sources/photos";
@@ -23,34 +29,64 @@ import { whatsappSource } from "../sources/whatsapp-source";
 import { agentSource } from "./agent-source";
 import { deletedEventsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
-import { readFiles, showFiles } from "./message-files";
+import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
 import { toldLifeSource } from "./told-life";
 
 // The registry: every source's descriptor (`Descriptor`, `contract.ts`), each exported by its reader, listed here in cut
 // order. The tables of sources are derived from it (`tablesOf`, below).
 
 /**
- * Every source, in the order units are cut (`gather` cuts the voice units from the watcher's store first, then each other
- * source's in this order): of two with the same content, the first stays and the second is dropped as a duplicate.
+ * Cut order: of two units with the same content, the first stays and the second is dropped as a duplicate.
+ * Verified at runtime against `SOURCE_NAMES` so every source in `core/names.ts` is registered once.
  */
-const LISTED: Descriptor[] = [
-  voiceSource,
-  imessageSource,
-  whatsappSource,
-  phoneSource,
-  ...bridgedSources,
-  githubSource,
-  mailSource,
-  gmailSource,
-  notesSource,
-  ...assistantSources,
-  toldLifeSource,
-  agentSource,
-  gitSource,
-  screenSource,
-  appleHealthSource,
-  photosSource,
+const CUT_ORDER: readonly SourceName[] = [
+  "voice",
+  "imessage",
+  "whatsapp",
+  "phone",
+  ...bridgedSources.map((s) => s.name),
+  "github",
+  "mail",
+  "gmail",
+  "notes",
+  ...assistantSources.map((s) => s.name),
+  "told-life",
+  "agent",
+  "git",
+  "screen",
+  "apple-health",
+  "photos",
 ];
+
+const DESCRIPTORS: Record<SourceName, Descriptor> = Object.fromEntries(
+  [
+    voiceSource,
+    imessageSource,
+    whatsappSource,
+    phoneSource,
+    ...bridgedSources,
+    githubSource,
+    mailSource,
+    gmailSource,
+    notesSource,
+    ...assistantSources,
+    toldLifeSource,
+    agentSource,
+    gitSource,
+    screenSource,
+    appleHealthSource,
+    photosSource,
+  ].map((s) => [s.name, s])
+) as Record<SourceName, Descriptor>;
+
+if (
+  CUT_ORDER.length !== SOURCE_NAMES.length ||
+  SOURCE_NAMES.some((n) => !(n in DESCRIPTORS))
+) {
+  throw new Error("SOURCES registry does not match SOURCE_NAMES");
+}
+
+const LISTED: Descriptor[] = CUT_ORDER.map((name) => DESCRIPTORS[name]);
 
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
@@ -261,3 +297,60 @@ export async function safely<T>(
 /** `safely`, logging only a failure: a read repeated every few minutes (the watcher's sync of today). */
 export const quietly: typeof safely = (source, read, failed) =>
   safely(source, read, failed, false);
+
+let mailAccountsCache: { accounts: OwnMailAccount[]; at: number } | undefined;
+
+/**
+ * His mail accounts composed from every `Descriptor.ownAccounts` (Gmail active accounts first with Apple Mail's aliases,
+ * then Mail's remaining accounts), cached for one minute for synchronous wait filters (`events/`).
+ */
+export function ownMailAccountsNow(now = clock().getTime()): OwnMailAccount[] {
+  if (!mailAccountsCache || now - mailAccountsCache.at > 60_000) {
+    const parts = SOURCES.flatMap((s) =>
+      s.ownAccounts ? [s.ownAccounts()] : []
+    );
+    const accounts = mergeOwnMailAccounts(
+      parts.flatMap((p) => p.active),
+      parts.filter((p) => p.active.length === 0).flatMap((p) => p.accounts)
+    );
+    mailAccountsCache = { accounts, at: now };
+  }
+  return mailAccountsCache.accounts;
+}
+
+/** His own mail addresses across every mail source (`Descriptor.ownAccounts`), lower-cased. */
+export const ownMailAddressesNow = (): string[] => [
+  ...new Set(
+    SOURCES.flatMap((s) => s.ownAccounts?.().allOwnAddresses ?? []).map((a) =>
+      a.toLowerCase()
+    )
+  ),
+];
+
+/** Reads events from one enabled non-voice source over `[since, before)` (empty when off or voice). */
+export function readSource(
+  name: SourceName,
+  since: Date,
+  before?: Date
+): SourceEvent[] {
+  const s = sourceOf(name);
+  return isSourceOn(name) && s.kind !== "voice" && s.read
+    ? s.read(since, before)
+    : [];
+}
+
+/** Full imported conversation by id (`Descriptor.readConversation`). */
+export const readConversationFromSources = (
+  id: string
+): ExportConversation | undefined => {
+  for (const s of SOURCES) {
+    const conv = s.readConversation?.(id);
+    if (conv !== undefined) {
+      return conv;
+    }
+  }
+};
+
+registerFileByteReaders(
+  SOURCES.flatMap((s) => (s.readFileBytes ? [s.readFileBytes] : []))
+);

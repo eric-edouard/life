@@ -4,14 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SourceEvent } from "../records/source";
 import { readArchivedMessageAt } from "../sources/archived";
-import { copyBridged } from "../sources/bridged";
+import { copyBridged } from "../sources/bridged-copy";
 import { readBridged } from "../sources/bridged-reads";
 import { networkNamed } from "../sources/networks";
-import {
-  copyWhatsapp,
-  readWhatsapp,
-  readWhatsappMessageAt,
-} from "../sources/whatsapp";
+import { readWhatsapp, readWhatsappMessageAt } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { ANA, lineHomeserver } from "./matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "./store-fixtures";
 

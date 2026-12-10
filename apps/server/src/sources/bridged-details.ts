@@ -1,5 +1,4 @@
-import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { insertAll, insertDetails } from "./archived";
+import type { SQLQueryBindings } from "bun:sqlite";
 import { OWNER } from "./matrix-homeserver";
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
@@ -210,23 +209,4 @@ export function versionDetailsOf(
     isEdit ? new Date(e.ts).toISOString() : null,
     ...[replyTo, kind, preview, thumbnail, seenAt],
   ];
-}
-
-/** Writes a pass's chat rows (inside the copier's transaction): reactions and stickers by their unique keys, details deduped. How many were new. */
-export function insertChatRows(archive: Database, rows: ChatRows) {
-  return (
-    insertAll(
-      archive,
-      `insert or ignore into reactions (chat, eventId, onEventId, sender, fromMe, key, at, removed, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      rows.reactions
-    ) +
-    insertAll(
-      archive,
-      `insert or ignore into stickers (chat, eventId, stream, sender, fromMe, at, alt, file, removed, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      rows.stickers
-    ) +
-    insertDetails(archive, "eventId", rows.details)
-  );
 }

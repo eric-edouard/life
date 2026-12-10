@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { z } from "zod";
-import { digest } from "../core/hash";
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
-import { exec } from "../core/proc";
-import { call } from "./voice-server/voice-server-call";
-import { TimedWords } from "./voice-server/voice-server-transcript";
+import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { exec } from "../../core/proc";
+import { call } from "./voice-server-call";
+import { TimedWords } from "./voice-server-transcript";
 
 // A message's voice note, heard by the voice server's speech pipeline (`POST /voice-notes/transcript`): Ogg Opus in, words out.
 

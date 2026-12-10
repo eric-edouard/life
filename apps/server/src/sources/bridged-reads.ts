@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { DAY, SECOND } from "../core/clock";
-import { openReadOnly } from "../core/sqlite";
+import { withReadOnlyDb } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
@@ -10,11 +10,11 @@ import {
   BRIDGED_CHAT_TABLES,
   EXPORT_ROW,
   LATEST_VERSIONS,
+  openArchiveReadOnly,
   type Row,
   readArchived,
 } from "./archived";
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
-import { withReadOnlyDb } from "./chat-reads";
 import { isWithin, sourceFile } from "./contract";
 import { mediaOf, readHomeserverRooms, SYNAPSE } from "./matrix-homeserver";
 import type { CallNotice, Network } from "./networks";
@@ -116,7 +116,7 @@ export function readBridged(
   const edge = since.getTime() - context;
   const history = asReadOf(readHomeserverRooms(synapse));
   const isNotice = "instr(lower(m.type), 'notice') > 0";
-  const db = openReadOnly(archiveDb(bridge, archive));
+  const db = openArchiveReadOnly(bridge, archive);
   const read = (
     from: Date,
     to: Date | undefined,
@@ -231,7 +231,7 @@ export function readEndedBridgedCalls(
   let earliest = contextStart;
   const chats = new Set<string>();
   const versions: number[] = [];
-  const db = openReadOnly(file);
+  const db = openArchiveReadOnly(bridge, archive);
   try {
     return db.transaction(() => {
       const candidates = db.query<

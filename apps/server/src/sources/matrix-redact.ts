@@ -1,4 +1,4 @@
-import { windowProblemOf } from "./chat-takes";
+import { windowProblemOf } from "./contract";
 import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
 // His Undo of a message Life sent into a bridged room (`unsendDraft`), or his unsend of any message of his (a chat act): a Matrix redaction, which the bridge passes on as

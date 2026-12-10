@@ -12,13 +12,10 @@ import {
   ROOM,
   lineHomeserver as stores,
 } from "../test-data/matrix-homeserver-fixture";
+import { insertVersions, openBridged } from "./archive-store";
 import { BRIDGED_CHAT_TABLES, incomingArchived } from "./archived";
-import {
-  bridgedSource,
-  copyBridged,
-  insertVersions,
-  openBridged,
-} from "./bridged";
+import { bridgedSource } from "./bridged";
+import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";
 import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
 import {
@@ -580,6 +577,32 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
   expect(read()).toEqual(["from the export", "arrived"]);
   // A network whose bridge is not added yet is a quiet no-op even when the homeserver exists for other bridges.
   expect(copyBridged("telegram", ig, Date.now(), synapse).messages).toBe(0);
+});
+
+test("capture-atomic-media-recopy: bridged copy rolls back on mid-transaction failure and resumes cleanly without duplicates", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-interrupt-"));
+  const now = Date.UTC(2026, 11, 1, 12, 0);
+  event("m.room.message", ANA, { body: "first", msgtype: "m.text" });
+  event("m.room.message", ANA, { body: "second", msgtype: "m.text" });
+  const db = openBridged("line", archive);
+  db.run(
+    "create trigger fail_copied before insert on copied begin select raise(abort, 'simulated crash'); end"
+  );
+  db.close();
+  expect(() => copyBridged("line", archive, now, synapse)).toThrow(
+    "simulated crash"
+  );
+  const afterFail = openBridged("line", archive);
+  expect(
+    afterFail
+      .query<{ n: number }, []>("select count(*) as n from messages")
+      .get()
+  ).toEqual({ n: 0 });
+  afterFail.run("drop trigger fail_copied");
+  afterFail.close();
+  expect(copyBridged("line", archive, now, synapse).messages).toBe(2);
+  expect(copyBridged("line", archive, now, synapse).messages).toBe(0);
 });
 
 // Regression (#1897): `unique (chat, eventId, text, deleted)` dropped the third row on `A -> B -> A` reverts, leaving stale `B`.

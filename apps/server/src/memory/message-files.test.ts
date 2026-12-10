@@ -13,8 +13,10 @@ import { Correction } from "../records/observation";
 import type { SourceEvent, SourceFile } from "../records/source";
 import type { FileEntry } from "../records/unit";
 import { readImessage } from "../sources/imessage";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { readWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { imessageFixture, whatsappFixture } from "../test-data/store-fixtures";
+import "./sources";
 import { CORRECTIONS, FILES } from "./memory-files";
 import {
   asChatOrNot,

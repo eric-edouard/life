@@ -4,7 +4,6 @@ import { newestDays } from "../core/lists";
 import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import { readImportedConversation } from "../sources/assistants";
 import {
   type openStore,
   readStore,
@@ -43,6 +42,7 @@ import {
   isDirect,
   kindOf,
   listening,
+  readConversationFromSources,
   SOURCES,
   sourceOf,
   type Tables,
@@ -156,7 +156,7 @@ function wholeConversation(id: string, from: number, limit: number) {
   if (!source) {
     return null;
   }
-  const whole = readImportedConversation(id);
+  const whole = readConversationFromSources(id);
   if (!whole) {
     return asData([`(no conversation ${id})`]);
   }

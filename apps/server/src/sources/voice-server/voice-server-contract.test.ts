@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { Push } from "../../core/push";
 import { AppleHealthPage } from "../apple-health";
-import { VoiceNoteWords } from "../chat-voice-notes";
+import { VoiceNoteWords } from "./voice-notes";
 import { VOICE_SERVER_READS } from "./voice-server-call";
 import { Page } from "./voice-server-feed";
 import { Stays } from "./voice-server-places";

@@ -9,20 +9,25 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../core/clock";
+import { keptOver, readJson, writeJson } from "../core/files";
 import { HOME } from "../core/platform";
 import { type Field, fieldsOf } from "../core/protobuf";
 import { settings } from "../core/settings";
-import { openReadOnly } from "../core/sqlite";
+import {
+  openNativeStore,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
+import { appendScreenEvents, openScreen } from "./archive-store";
 import {
   ARCHIVE,
+  archiveCheckpointPath,
   archiveDb,
-  insertAll,
   newestArchived,
-  openArchive,
+  openArchiveReadOnly,
 } from "./archived";
-import type { Descriptor, Newest } from "./contract";
-import { fromAppleS } from "./imessage";
+import { type Descriptor, fromAppleS, type Newest, WEB } from "./contract";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
 // as Apple's Biome records them. Biome prunes them after a week or a few, so `copyScreen` keeps every record in the
@@ -40,21 +45,23 @@ const countOf = (b: Buffer) => b.readUInt32LE(4);
  * header, then protobuf), and at the end a table of 16-byte entries, the first record's last: where a record ends
  * (counted after the header), its state (1 kept; pruned ones are blanked; 0 not yet written) and its time.
  */
-export function parseSegb(bytes: Uint8Array) {
+export function parseSegb(bytes: Uint8Array, fromIndex = 0) {
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (b.toString("latin1", 0, 4) !== "SEGB") {
     throw new Error("not a SEGB v2 file");
   }
+  const total = countOf(b);
+  const skip = fromIndex > 0 && fromIndex <= total ? fromIndex : 0;
   const records: Uint8Array[] = [];
   let start = 0;
-  for (let i = 0; i < countOf(b); i += 1) {
+  for (let i = 0; i < total; i += 1) {
     const entry = b.length - 16 * (i + 1);
     const end = b.readUInt32LE(entry);
     const state = b.readUInt32LE(entry + 4);
     if (state === 0) {
       throw new Error("a record is still being written");
     }
-    if (state === 1) {
+    if (state === 1 && i >= skip) {
       records.push(b.subarray(32 + start + 8, 32 + end));
     }
     start = Math.ceil(end / 4) * 4;
@@ -133,23 +140,32 @@ const FEEDS = [
 }[];
 type Feed = (typeof FEEDS)[number];
 
-/** This Mac's device id and each synced device's platform (2 iOS, 3 macOS), from Biome's sync database. */
-function readPeers(biome = BIOME) {
-  const path = join(biome, "sync/sync.db");
-  if (!existsSync(path)) {
-    return [];
+const BIOME_SYNC_SHAPE: StoreShape = {
+  DevicePeer: ["device_identifier", "me", "platform"],
+};
+
+const keptPeers = keptOver(
+  (biome: string) => readStoreStamp(join(biome, "sync/sync.db")),
+  (biome: string) => {
+    const path = join(biome, "sync/sync.db");
+    if (!existsSync(path)) {
+      return [];
+    }
+    const db = openNativeStore(path, "screen-sync", BIOME_SYNC_SHAPE);
+    try {
+      return db
+        .query<{ id: string; me: number; platform: number | null }, []>(
+          "select device_identifier as id, me, platform from DevicePeer"
+        )
+        .all();
+    } finally {
+      db.close();
+    }
   }
-  const db = openReadOnly(path);
-  try {
-    return db
-      .query<{ id: string; me: number; platform: number | null }, []>(
-        "select device_identifier as id, me, platform from DevicePeer"
-      )
-      .all();
-  } finally {
-    db.close();
-  }
-}
+);
+
+/** This Mac's device id and each synced device's platform (2 iOS, 3 macOS), from Biome's sync database (stamp-cached). */
+const readPeers = (biome = BIOME) => keptPeers(biome);
 
 const PLATFORMS: Record<number, string> = { 2: "iOS device", 3: "Mac" };
 /** What he calls a device (the `devices` setting), else its platform. */
@@ -173,18 +189,28 @@ function filesOf(biome: string, feed: Feed, mac: string) {
     : files(root, mac);
 }
 
-export const openScreen = (dir: string) =>
-  openArchive(
-    dir,
-    "screen",
-    `create table if not exists events (device text not null, stream text not null, at text not null,
-      starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null,
-      unique (device, stream, at, bundle, domain, starting))`
-  );
-
-// A file is parsed again only when its record count moves, once copied; per process, so a restart reads each once more.
+// Persisted per-file SEGB record counts (`LIFE_STATE_DIR` via `archiveCheckpointPath`): a file is parsed again only
+// when its record count moves (and only from its previous count forward), surviving restarts cleanly.
 // Not its size or time: Biome writes records into a file made at full size, leaving both unchanged.
-const seen = new Map<string, number>();
+const seenByDir = new Map<string, Map<string, number>>();
+
+function readSeenCounts(dir: string, checkpointPath: string) {
+  if (!existsSync(archiveDb("screen", dir))) {
+    const fresh = new Map<string, number>();
+    seenByDir.set(checkpointPath, fresh);
+    return fresh;
+  }
+  const cached = seenByDir.get(checkpointPath);
+  if (cached) {
+    return cached;
+  }
+  const stored = readJson<Record<string, number>>(checkpointPath) ?? {};
+  const counts = new Map<string, number>(
+    Object.entries(stored).filter(([, n]) => typeof n === "number" && n >= 0)
+  );
+  seenByDir.set(checkpointPath, counts);
+  return counts;
+}
 
 /** A file's record count from its header alone; undefined when it can't be read, so its full read reports why. */
 function readHeadCount(path: string) {
@@ -207,7 +233,11 @@ function readHeadCount(path: string) {
  * iPhone syncs late, older than the newest copied, still lands. A file that fails is tried again next pass, after the
  * others are copied. How many were new.
  */
-export function copyScreen(biome = BIOME, dir = ARCHIVE) {
+export function copyScreen(
+  biome = BIOME,
+  dir = ARCHIVE,
+  checkpointPath = archiveCheckpointPath("screen", dir)
+) {
   if (!existsSync(join(biome, "sync/sync.db"))) {
     throw new Error("Biome is not readable: Life needs Full Disk Access");
   }
@@ -215,24 +245,26 @@ export function copyScreen(biome = BIOME, dir = ARCHIVE) {
   if (!mac) {
     throw new Error("Biome names no device of this Mac's own");
   }
-  const changed = FEEDS.flatMap((feed) => filesOf(biome, feed, mac)).filter(
-    (f) => {
-      const count = readHeadCount(f.path);
-      return count === undefined || seen.get(f.path) !== count;
-    }
-  );
+  const seen = readSeenCounts(dir, checkpointPath);
+  const allFiles = FEEDS.flatMap((feed) => filesOf(biome, feed, mac));
+  const changed = allFiles.filter((f) => {
+    const count = readHeadCount(f.path);
+    return count === undefined || seen.get(f.path) !== count;
+  });
   if (changed.length === 0) {
     return 0;
   }
   const seenAt = clock().toISOString();
   const failed: string[] = [];
   let copied = 0;
+  let dirty = false;
   const archive = openScreen(dir);
   try {
     for (const f of changed) {
       try {
         const bytes = readFileSync(f.path);
-        const rows: SQLQueryBindings[][] = parseSegb(bytes).flatMap((r) =>
+        const prev = seen.get(f.path) ?? 0;
+        const rows: SQLQueryBindings[][] = parseSegb(bytes, prev).flatMap((r) =>
           f.feed
             .record(fieldsOf(r))
             .map((x) => [
@@ -246,18 +278,24 @@ export function copyScreen(biome = BIOME, dir = ARCHIVE) {
               seenAt,
             ])
         );
-        copied += insertAll(
-          archive,
-          "insert or ignore into events values (?, ?, ?, ?, ?, ?, ?, ?)",
-          rows
-        );
+        copied += appendScreenEvents(archive, rows);
         seen.set(f.path, countOf(bytes));
+        dirty = true;
       } catch (e) {
         failed.push(`${f.path}: ${(e as Error).message}`);
       }
     }
   } finally {
     archive.close();
+  }
+  if (dirty) {
+    const active = new Set(allFiles.map((f) => f.path));
+    for (const path of seen.keys()) {
+      if (!active.has(path)) {
+        seen.delete(path);
+      }
+    }
+    writeJson(checkpointPath, Object.fromEntries(seen));
   }
   if (failed.length > 0) {
     throw new Error(`Screen Time: ${failed.join("; ")}`);
@@ -274,8 +312,6 @@ interface Stint {
   what: string;
 }
 
-/** How a website's stint is named: `web: <domain>`, beside the apps' bundle ids. */
-export const WEB = "web: ";
 // What only frames the apps (the lock and home screens, Finder, settings, sign-in prompts) and Life itself: each still
 // ends the stint before it. Call screens stay.
 const FRAME =
@@ -349,7 +385,7 @@ export function readScreen(
   if (!existsSync(path)) {
     return [];
   }
-  const db = openReadOnly(path);
+  const db = openArchiveReadOnly("screen", dir);
   // Reconstruct complete stints before clipping their overlap with the requested range.
   // ponytail: a day of records either side of the bounds; a stint longer than a day is cut there.
   const rows = (() => {

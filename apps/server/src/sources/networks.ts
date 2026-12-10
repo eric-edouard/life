@@ -1,5 +1,15 @@
 // Every network on a bridge, and how a bridge's notices say a call (`bun life bridge`, docs/use/bridges.md).
 
+/** Directory and Contacts handles fed into a source's `reach` capability (`memory/reach.ts`). */
+export interface ReachHandles {
+  cardMails: string[];
+  cardPhones: string[];
+  email: string[];
+  phone: string[];
+  telegram?: string;
+  whatsapp: string[];
+}
+
 /** What a bridge's notice says of a call: it started (its end comes later), it ended, or the whole call. */
 export interface CallNotice {
   ends?: true;
@@ -223,6 +233,10 @@ export const NETWORKS = [
     label: "Telegram",
     loginFlow: "qr",
     name: "telegram",
+    reach: {
+      handles: (d: ReachHandles) => (d.telegram ? [d.telegram] : []),
+      order: 3,
+    },
     ref: "v0.2611.0",
     repo: "mautrix/telegram",
   },
@@ -288,6 +302,7 @@ export type Network = (typeof NETWORKS)[number] & {
   /** The exact thread in its app on his phone (`Descriptor.chatOpenOf`); none: its `appOpenUrl`. */
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
+  reach?: { handles: (d: ReachHandles) => string[]; order: number };
   readByItsApp?: true;
   /** The login step whose answers Life keeps (`sources/remembered-sign-in.ts`), to sign the network back in itself. */
   remembersForm?: string;

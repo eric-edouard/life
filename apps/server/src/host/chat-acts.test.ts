@@ -6,8 +6,12 @@ import { setSettings } from "../core/settings";
 import type { StoredDraft } from "../memory/draft";
 import { unsendDraft } from "../memory/draft-unsend";
 import { chatRefOf } from "../memory/refs";
-import { NO_MESSAGE_ACTS, windowProblemOf } from "../sources/chat-takes";
-import type { Descriptor, SendPath } from "../sources/contract";
+import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
+import {
+  type Descriptor,
+  type SendPath,
+  windowProblemOf,
+} from "../sources/contract";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { fakeMessaging } from "../test-data/messaging-fake";
 import { actInChatByHisWord, CHAT_ACT_REFUSAL } from "./chat-acts";

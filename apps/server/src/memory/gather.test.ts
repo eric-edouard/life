@@ -4,7 +4,7 @@ import { readSettings, setSettings } from "../core/settings";
 import { Correction } from "../records/observation";
 import type { FileEntry } from "../records/unit";
 import { ARCHIVE } from "../sources/archived";
-import { copyWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import { gather } from "./gather";
 import { CORRECTIONS, FILES } from "./memory-files";

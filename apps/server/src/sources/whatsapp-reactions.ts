@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { eachField, fieldsOf } from "../core/protobuf";
-import { idPartsOf, withReadOnlyDb } from "./chat-reads";
-import { fromAppleS, toAppleS } from "./imessage";
+import { withReadOnlyDb } from "../core/sqlite";
+import { fromAppleS, idPartsOf, toAppleS } from "./contract";
 
 // Pinned by a read-only SQLite backup probe (10 Dec 2026): ZWAMESSAGEINFO.ZRECEIPTINFO field 7 holds reactions.
 // Its repeated field 1: stanza (1), sender JID (2), emoji (3), epoch ms (4); its field 2 is his own reaction,
@@ -127,7 +127,15 @@ export function readWhatsappReactions(
           reactions: whatsappReactionsOf(m.receipt),
         }));
     },
-    []
+    [],
+    undefined,
+    {
+      shape: {
+        ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
+        ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZMESSAGEDATE"],
+      },
+      store: "whatsapp-reactions",
+    }
   );
 }
 

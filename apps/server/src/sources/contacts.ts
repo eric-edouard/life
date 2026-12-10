@@ -5,8 +5,22 @@ import { isThere, keptOver } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { APP_DATA } from "../core/platform";
-import { openReadOnly, readOnlyKept, readStoreStamp } from "../core/sqlite";
+import {
+  openNativeStore,
+  readOnlyNativeKept,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import { Birthday } from "../records/fields";
+import {
+  type Contact,
+  digitsOf,
+  fromAppleS,
+  isMailAddress,
+  PHONE_WRITTEN,
+  stripDirectionMarks,
+} from "./contract";
+import { readGoogleContacts } from "./google-contacts";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
 // names the phone numbers and emails a source carries alone (iMessage), so a chat reads "Claire Dupont" rather than a
@@ -19,23 +33,17 @@ const FILE = "AddressBook-v22.abcddb";
  * this written both ways (a Thai landline) is missed, and reads as its number.
  */
 const PHONE_DIGITS = 9;
-/** Core Data's dates count seconds from 2001-01-01 UTC. */
-const EPOCH_2001 = Date.UTC(2001, 0, 1);
 /** A year Contacts stores for a birthday given without one (1604, or none). */
 const YEAR_KNOWN_FROM = 1800;
 /** A label Contacts names itself ("_$!<Home>!$_"); one he typed is plain. */
 const BUILT_IN_LABEL = /^_\$!<(.*)>!\$_$/;
 const NEWLINES = /\n/g;
-/** The invisible direction marks a phone app wraps a number in ("\u202d+33 6…\u202c"). */
-const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 /** A link to a site's front page alone ("Facebook: http://www.facebook.com/"): a profile with no one in it. */
 const SITE_ONLY = /: https?:\/\/[^/]+\/?$/;
 
 /** A handle as Contacts and a source both write it: an email lower-cased, a phone by its last digits. */
 export const handleKey = (h: string) =>
-  h.includes("@")
-    ? h.trim().toLowerCase()
-    : h.replace(/\D/g, "").slice(-PHONE_DIGITS);
+  h.includes("@") ? h.trim().toLowerCase() : digitsOf(h).slice(-PHONE_DIGITS);
 
 /**
  * The contact key of a handle known to be a phone or an email (a Contacts field, truth/'s `phone`, `whatsapp`,
@@ -47,11 +55,6 @@ export const contactKeyOf = (h: string) => {
   return key.includes("@") || key.length >= PHONE_DIGITS ? key : undefined;
 };
 
-/** A phone as people write it: digits, with `+`, spaces, dots, dashes or brackets. */
-export const PHONE_WRITTEN = /^\+?[\d\s().-]+$/;
-/** An email address: a domain with a dot (WhatsApp's `<n>@lid` is an id, not an address). */
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
 /**
  * The contact key of a name or handle of unknown kind (his words, a model's name, a handle copied out of its source):
  * an email address, or a phone written with its `+`; any other number is read exactly as written, since a network's
@@ -59,36 +62,17 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * whose senders are, `Descriptor.hasPhoneHandles`).
  */
 export const writtenContactKeyOf = (s: string, isNumberAPhone = false) => {
-  const h = s.replace(DIRECTION_MARKS, "").trim();
-  return EMAIL.test(h) ||
+  const h = stripDirectionMarks(s).trim();
+  return isMailAddress(h) ||
     (PHONE_WRITTEN.test(h) && (isNumberAPhone || h.startsWith("+")))
     ? contactKeyOf(h)
     : undefined;
 };
 
-/** One Contacts record, whole. */
-export interface Contact {
-  /** Postal addresses, one line each, with their label ("12 rue Neuve, 44000 Nantes, France (Home)"). */
-  addresses: string[];
-  /** `YYYY-MM-DD`, or `--MM-DD` when Contacts has no year. */
-  birthday: string | null;
-  /** A person's company as written ("Acme, Inc."); null for a company's own record. */
-  company: string | null;
-  /** Its phone numbers and emails, as written. */
-  handles: string[];
-  /** The card's own id, which Photos' People link to (`ZUNIQUEID`). */
-  id: string;
-  /** The label Contacts gives each phone or email that has one ("Mobile", "Work"), by the handle as written. */
-  labels: Record<string, string>;
-  /** The person's name, else the company's. */
-  name: string | null;
-  /** Social profiles ("Facebook: claire.d") and web addresses. */
-  profiles: string[];
-  /** Named relations: Contacts' label ("Mother"), if any, and the name as written ("Anne"). */
-  related: { label: string | null; name: string }[];
-  /** Job title, department and company of a person; null for a company's own record. */
-  work: string | null;
-}
+/** Google Contacts read through gog (`sources/google-contacts.ts`), exposed on the public `sources/contacts` service. */
+export const readGoogleDirectory = (
+  ...args: Parameters<typeof readGoogleContacts>
+) => readGoogleContacts(...args);
 
 interface RecordRow {
   birthday: number | null;
@@ -113,7 +97,7 @@ export function birthdayOf(seconds: number | null, year: number | null) {
   if (seconds === null) {
     return null;
   }
-  const day = new Date(EPOCH_2001 + seconds * 1000).toISOString().slice(5, 10);
+  const day = fromAppleS(seconds).toISOString().slice(5, 10);
   const full =
     year && year >= YEAR_KNOWN_FROM
       ? `${String(year).padStart(4, "0")}-${day}`
@@ -151,9 +135,39 @@ const linesBy = (db: Database, sql: string) =>
     (r) => r.owner
   );
 
+const CONTACTS_RECORDS_SHAPE: StoreShape = {
+  ZABCDEMAILADDRESS: ["ZOWNER", "ZADDRESS", "ZLABEL"],
+  ZABCDPHONENUMBER: ["ZOWNER", "ZFULLNUMBER", "ZLABEL"],
+  ZABCDPOSTALADDRESS: [
+    "ZOWNER",
+    "ZSTREET",
+    "ZZIPCODE",
+    "ZCITY",
+    "ZCOUNTRYNAME",
+    "ZLABEL",
+  ],
+  ZABCDRECORD: [
+    "Z_PK",
+    "ZFIRSTNAME",
+    "ZLASTNAME",
+    "ZORGANIZATION",
+    "ZJOBTITLE",
+    "ZDEPARTMENT",
+    "ZBIRTHDAY",
+    "ZBIRTHDAYYEAR",
+    "ZUNIQUEID",
+  ],
+  ZABCDRELATEDNAME: ["ZOWNER", "ZNAME", "ZLABEL"],
+  ZABCDSOCIALPROFILE: ["ZOWNER", "ZSERVICENAME", "ZUSERNAME", "ZURLSTRING"],
+  ZABCDURLADDRESS: ["ZOWNER", "ZURL"],
+};
+const CONTACTS_PICTURES_SHAPE: StoreShape = {
+  ZABCDRECORD: ["ZUNIQUEID", "ZIMAGEDATA", "ZTHUMBNAILIMAGEDATA"],
+};
+
 /** The records of one database that have a phone or an email. */
 function readFrom(file: string): Contact[] {
-  const db = readOnlyKept(file);
+  const db = readOnlyNativeKept(file, "contacts", CONTACTS_RECORDS_SHAPE);
   if (!db) {
     return [];
   }
@@ -170,9 +184,7 @@ function readFrom(file: string): Contact[] {
         )
         .all()
         .flatMap((r) =>
-          r.line
-            ? [{ ...r, line: r.line.replace(DIRECTION_MARKS, "").trim() }]
-            : []
+          r.line ? [{ ...r, line: stripDirectionMarks(r.line).trim() }] : []
         ),
       (r) => r.owner
     );
@@ -307,7 +319,11 @@ export function readContactPictures(dir = DIR) {
     return [];
   }
   return databases(dir).flatMap((file) => {
-    const db = openReadOnly(file);
+    const db = openNativeStore(
+      file,
+      "contacts-pictures",
+      CONTACTS_PICTURES_SHAPE
+    );
     try {
       return db
         .query<

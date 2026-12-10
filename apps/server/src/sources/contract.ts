@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import type { FilePart } from "../core/chat-file-token";
+import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
 import type { ShapeReport } from "../core/shape-report";
 import type {
@@ -11,8 +12,196 @@ import type {
   ReadThrough,
 } from "../records/chat-message";
 import type { IntegrationTerms } from "../records/integration";
-import type { SourceEvent, SourceFile } from "../records/source";
-import type { ChatOpenFacts, Network } from "./networks";
+import type { Photo, SourceEvent, SourceFile } from "../records/source";
+import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
+
+export const APPLE_EPOCH_S = 978_307_200;
+export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
+export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
+export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+export const stripDirectionMarks = (s: string) =>
+  s.replace(DIRECTION_MARKS, "");
+export const PHONE_MARKS = /[\s().-]/g;
+export const PHONE_WRITTEN = /^\+?[\d\s().-]+$/;
+export const digitsOf = (s: string) => s.replace(/\D/g, "");
+const MAIL_ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+export const isMailAddress = (handle: string) => MAIL_ADDRESS.test(handle);
+const MAIL_ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
+export const extractMailAddresses = (...headers: (string | undefined)[]) =>
+  headers.join(",").toLowerCase().match(MAIL_ADDRESSES) ?? [];
+export const normalizeMessageId = (header: string | null | undefined) =>
+  (header ?? "").trim().replace(/^<|>$/g, "");
+export const normalizedRecipientsOf = (raw: string | null | undefined) =>
+  (raw ?? "")
+    .toLowerCase()
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Resolves a file's MIME type, falling back from missing/generic `application/octet-stream` to its filename/path type. */
+export const fileMimeOf = (
+  mime: string | null | undefined,
+  ...fallbacks: (string | null | undefined)[]
+) =>
+  (mime && mime !== "application/octet-stream" ? mime : undefined) ||
+  Bun.file(fallbacks.find((f) => Boolean(f)) ?? "").type;
+
+/** One Contacts record, whole (shared by Apple Contacts and Google Contacts). */
+export interface Contact {
+  addresses: string[];
+  birthday: string | null;
+  company: string | null;
+  handles: string[];
+  id: string;
+  labels: Record<string, string>;
+  name: string | null;
+  profiles: string[];
+  related: { label: string | null; name: string }[];
+  work: string | null;
+}
+
+/** One of his mail accounts: the address its mail carries and every address of it, aliases included. */
+export interface OwnMailAccount {
+  address: string;
+  addresses: string[];
+}
+
+/** The account `address` is one of, by its address (`SourceEvent.account`): the account it names first, else one it is an alias of; any case. */
+export function accountOf(
+  address: string,
+  accounts: readonly OwnMailAccount[]
+) {
+  const x = address.toLowerCase();
+  return (
+    accounts.find((a) => a.address === x) ??
+    accounts.find((a) => a.addresses.includes(x))
+  )?.address;
+}
+
+/** His accounts as an agent reads them: each one's addresses, aliases joined by "or". */
+export const accountsLineOf = (accounts: readonly OwnMailAccount[]) =>
+  accounts.map((a) => a.addresses.join(" or ")).join(", ") || "none";
+
+/**
+ * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
+ * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
+ */
+export const idPartsOf = (source: string, id: string) => {
+  const at =
+    source === "github"
+      ? id.lastIndexOf("/")
+      : id.indexOf("/", source.length + 1);
+  return id.startsWith(`${source}:`) && at > source.length + 1
+    ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
+    : undefined;
+};
+
+/**
+ * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
+ * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
+ */
+export const messageIdOfMail = (id: string) => {
+  if (id.startsWith("mail:")) {
+    return id.slice(5);
+  }
+  const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
+  const at = gmail.indexOf("/");
+  return at > 0 ? gmail.slice(at + 1) : undefined;
+};
+
+/** What a chat takes, in words for the agent drafting into it (`read_chats` with its chat). */
+export const takesWordsOf = (t: ChatTakes) =>
+  `a draft into this chat takes text${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}; nothing else`;
+
+/** A window in seconds as he reads it: "15 minutes", "48 hours", "2 days". */
+function windowDurationOf(seconds: number) {
+  const [size, unit] =
+    [[86_400, "day"] as const, [3600, "hour"] as const].find(
+      ([s]) => seconds >= 2 * s
+    ) ?? ([60, "minute"] as const);
+  const whole = Math.round(seconds / size);
+  return `${whole} ${unit}${whole === 1 ? "" : "s"}`;
+}
+
+/**
+ * Why his `edit` or `unsend` of his own message sent at `sentAt` can't be done now, by the chat's takes (`edits`: how many
+ * times it was edited already); none when it can. The one window rule: the send path's own check before it acts and
+ * the check at ask both read it.
+ */
+export function windowProblemOf(
+  t: ChatTakes,
+  act: "edit" | "unsend",
+  sentAt: string,
+  now: Date,
+  edits = 0
+) {
+  const w = t[act];
+  const doing = act === "edit" ? "editing" : "unsending";
+  if (!w) {
+    return `this chat allows no ${doing}`;
+  }
+  if (
+    w.maxAgeS !== undefined &&
+    now.getTime() - Date.parse(sentAt) > w.maxAgeS * 1000
+  ) {
+    return `this chat allows ${doing} for ${windowDurationOf(w.maxAgeS)} after it was sent`;
+  }
+  if (act === "edit" && t.edit && t.edit.maxCount !== undefined) {
+    return edits >= t.edit.maxCount
+      ? `this chat allows ${t.edit.maxCount} edits of a message`
+      : undefined;
+  }
+}
+
+const MENTION_WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/**
+ * Where each mention's `@name` stands in `text`, in order: each searched after the one before, and a name only whole
+ * (`@Ann` isn't in `@Anna`). A mention with none is missing from the end of the list. The one place that finds them:
+ * the rules and the message sent both use it, so they never disagree.
+ */
+export function mentionsAt(text: string, mentions: { name: string }[]) {
+  const found: { at: number; length: number }[] = [];
+  let from = 0;
+  for (const m of mentions) {
+    const tag = `@${m.name}`;
+    let at = text.indexOf(tag, from);
+    while (at >= 0 && MENTION_WORD_CHAR.test(text[at + tag.length] ?? "")) {
+      at = text.indexOf(tag, at + 1);
+    }
+    if (at < 0) {
+      break;
+    }
+    found.push({ at, length: tag.length });
+    from = at + tag.length;
+  }
+  return found;
+}
+
+/** How a Screen Time website stint is named: `web: <domain>`, beside app bundle ids. */
+export const WEB = "web: ";
+
+/** The words found in photos, as shown, in characters at most. */
+const OCR_MAX = 300;
+
+/** The words found in photos as shown: the first that fit `OCR_MAX` characters. */
+export const ocrText = (words: string[]) =>
+  within(words, OCR_MAX, (w) => w.length + 1).join(" ");
+
+const PHOTO_ADDRESS_WORDS = /[\s,]+/;
+
+/** The address of a photo when it says more than its place: not when the place holds it, or all its words. */
+export function addressBeyond({
+  address,
+  place,
+}: Pick<Photo, "address" | "place">) {
+  const known = place?.toLowerCase() ?? "";
+  return address
+    ?.split(PHOTO_ADDRESS_WORDS)
+    .some((w) => w && !known.includes(w.toLowerCase()))
+    ? address
+    : undefined;
+}
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -56,7 +245,11 @@ export interface AppStore {
   copies: string;
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
   copy?: () => Copied | Promise<Copied>;
+  /** Single implementer (WhatsApp): imports a full older store folder via `bun life archive <source> <folder>` (`host/archive.ts`). */
+  copyFull?: (folder: string) => Copied;
   deleted?: { media?: string };
+  /** Single implementer (WhatsApp): validates whether `folder` holds a copyable backup store (`host/archive.ts`). */
+  fullStoreFile?: string;
 }
 /**
  * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),
@@ -252,6 +445,8 @@ export interface MessagingReads {
   readChatKeyOf: () => (key: string) => string;
   /** Read through, live from the network's own store, of each chat given (canonical keys). */
   readThrough: (chats: string[]) => Map<string, ReadThrough>;
+  /** Single implementer (iMessage): reads Messages.app typing indicator for open watch leases (`host/chat-sync.ts`). */
+  readTyping?: (chat: string) => Promise<boolean | undefined>;
   /** Every text version of one message, oldest first, each with its edit's instant; empty when it was never edited. */
   versions: (chat: string, id: string) => { at: string; text: string }[];
 }
@@ -277,8 +472,39 @@ export interface KeptExport {
   message?: string;
 }
 
+/** One conversation in an assistant export (`ExportDoor.judgeable`, `Descriptor.readConversation`). */
+export interface ExportConversation {
+  id: string;
+  messages: {
+    at: string;
+    fromMe: boolean;
+    id: string;
+    tags?: string[];
+    text: string;
+  }[];
+  title: string;
+  updatedAt: string;
+}
+
+/** What judging an assistant export folder would change and ask about (`memory/imports.ts`). */
+export interface JudgedImportPlan {
+  after: Map<string, { first: ExportConversation; latest: ExportConversation }>;
+  changed: { before?: ExportConversation; now: ExportConversation }[];
+  have: boolean;
+  merged: ExportConversation[];
+  source: SourceName;
+}
+
 /** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/imports.ts`) picks the source whose `isExport` says yes. */
 export interface ExportDoor {
+  /** Single implementer (WhatsApp): periodic archive loop drains dropped export files into the archive (`host/archive.ts`). */
+  drainPending?: (
+    tried: Set<string>,
+    ctx: {
+      atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
+      ownerNames: string[];
+    }
+  ) => { added: number; failed: ShapeReport[] };
   /** What importing it would bring, counted, nothing kept; `isUnreadable` when Life can't read its shape. None for an imported source: memory counts what its judging would read (`dryRun`). */
   dry?: (
     path: string,
@@ -291,6 +517,11 @@ export interface ExportDoor {
   filesOf?: (since: Date) => SourceEvent[];
   /** Whether `path` (a folder or a file) is this source's export. */
   isExport: (path: string) => boolean;
+  /** Assistant exports judged by the model (`claude`, `chatgpt`): plans changes and filters kept turns (`memory/imports.ts`). */
+  judgeable?: {
+    isKeptText: (text: string) => boolean;
+    plan: (folder: string) => JudgedImportPlan;
+  };
   /** Keeps it in his data, never replacing an earlier one. */
   keep: (path: string, ctx: ExportContext) => KeptExport;
   /** The kept copies Life cannot read now, each with its shape report and when it was copied: what the caretaker reports as paused. `dirs` names other places than his data's own (a test). */
@@ -302,18 +533,103 @@ export interface ExportDoor {
   writesArchive?: true;
 }
 
+/** A photo waiting for an AI description (`Descriptor.photos`). */
+export interface WaitingPhoto {
+  original?: string;
+  preview?: string;
+  uuid: string;
+}
+
+/** A photo description outcome written by `host/describe-photos.ts` (`Descriptor.photos`). */
+export interface PhotoDescriptionRow {
+  error?: string;
+  model: string;
+  outcome: "described" | "failed" | "no-image";
+  text?: string;
+  uuid: string;
+}
+
+/** A payment slip candidate found in Photos (`Descriptor.photos`). */
+export interface PaymentSlipCandidate {
+  amount: "seen" | "unread";
+  at: string;
+  path: string;
+  savedBy?: string;
+}
+
+/** On-demand file-byte reader for source-managed files (`mail` .emlx parts, `gmail` raw attachments). */
+export interface FileBytesReader {
+  /** Whether this source can fetch bytes for `file` even without a local `path` (Gmail attachments). */
+  canRead?: (file: SourceFile) => boolean;
+  /** Reads the bytes of `file`, or returns undefined if this source does not own it. */
+  read: (file: SourceFile) => Buffer | undefined | Promise<Buffer | undefined>;
+}
+
+/** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/mac-access.ts`). */
+export type AutomationProver = (ownHandles: readonly string[]) => Promise<
+  {
+    act: "edit" | "reaction" | "read" | "reply" | "typing" | "unsend";
+    why?: string;
+  }[]
+>;
+/** Historical time-zone sample returned by `Descriptor.zoneSamples` (`mail` Date headers or `photos` UTC offsets). */
+export type ZoneSample =
+  | { kind: "mail"; date?: string }
+  | { kind: "photos"; at: string; offset: number };
+
 export type Descriptor = {
   /** The app's root on his phone (`whatsapp://`), where a chat with no exact link lands (glossary "chat open link"). */
   appOpenUrl?: string;
+  /** Single implementer (Apple Health): watcher job syncs phone-uploaded measurements and auto-enables on first upload (`host/watch-jobs.ts`). */
+  backgroundSync?: {
+    hasLocalCopy: () => boolean;
+    hasRemoteData: () => Promise<boolean>;
+    sync: () => Promise<void>;
+  };
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
-  /** How many days back `chats --chat` reads it. */
-  chatDays?: number;
   /**
    * A source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in `[since, before)` whose other
    * party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
    */
   callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
+  /** On by default on a fresh install (`host/init.ts`, `DEFAULT_SOURCES`): needs nothing from the owner. */
+  defaultOn?: true;
+  /** Single implementer (WhatsApp): folds ephemeral `@lid` handles to phone numbers in `memory/who.ts`. */
+  handleAliases?: () => Map<string, string>;
+  /** How a person's directory/Contacts handles map to this source on the People page (`memory/reach.ts`), ordered by `order`. */
+  reach?: { handles: (d: ReachHandles) => string[]; order: number };
+  /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/sources.ts` for event filters and the send guard. */
+  ownAccounts?: () => {
+    accounts: { address?: string; addresses: string[] }[];
+    active: string[];
+    allOwnAddresses: string[];
+  };
+  /** Single implementer (Photos): exposes photo description queue and payment slip lookup (`host/describe-photos.ts`, `memory/payment-slip.ts`). */
+  photos?: {
+    descriptionPrompt: string;
+    descriptionsPath: string;
+    libraryDir: string;
+    readSlips: (
+      q: { amount: number; from: Date; until: Date },
+      library?: string
+    ) => PaymentSlipCandidate[];
+    waiting: (
+      limit: number,
+      since: Date,
+      library?: string,
+      descriptions?: string
+    ) => WaitingPhoto[];
+    writeDescriptions: (rows: PhotoDescriptionRow[], path?: string) => void;
+  };
+  /** Single implementer (iMessage): runs the live Messages.app automation self-test (`host/mac-access.ts`). */
+  proveAutomation?: AutomationProver;
+  /** Full imported conversation by id (`claude`, `chatgpt`), for `memory/find-refs.ts` and `memory/words.ts`. */
+  readConversation?: (id: string) => ExportConversation | undefined;
+  /** On-demand bytes of a source-managed file (`mail` .emlx parts, `gmail` raw attachments), for `memory/message-files.ts`. */
+  readFileBytes?: FileBytesReader;
+  /** Historical time-zone evidence in `[since, before)` (`mail` sent Date headers, `photos` UTC offsets), for `memory/historical-zones.ts`. */
+  zoneSamples?: (since: Date, before: Date) => ZoneSample[];
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
@@ -426,9 +742,35 @@ export const isSentToAny = (
   recipients: string | null,
   addresses: readonly string[]
 ) => {
-  const to = new Set(recipients?.toLowerCase().split("\n") ?? []);
+  const to = new Set(normalizedRecipientsOf(recipients));
   return addresses.some((a) => to.has(a.toLowerCase()));
 };
+
+/** Merges active Gmail accounts with Mail.app accounts so active addresses keep their aliases without duplicating across accounts. */
+export function mergeOwnMailAccounts(
+  active: readonly string[],
+  fromMail: readonly { address?: string; addresses: readonly string[] }[]
+): OwnMailAccount[] {
+  const read = [...new Set(active.map((a) => a.toLowerCase()))];
+  const mail = fromMail.map((a) => ({
+    address: a.address?.toLowerCase(),
+    addresses: a.addresses.map((x) => x.toLowerCase()),
+  }));
+  const own = (address: string, addresses: string[]): OwnMailAccount => ({
+    address,
+    addresses: addresses.filter((x) => x === address || !read.includes(x)),
+  });
+  return [
+    ...read.map((a) =>
+      own(a, mail.find((m) => m.address === a)?.addresses ?? [a])
+    ),
+    ...mail.flatMap((m) =>
+      m.address && !read.includes(m.address)
+        ? [own(m.address, m.addresses)]
+        : []
+    ),
+  ];
+}
 
 /** Whether an item is in a `read`'s window: from `since` on, before `before`. */
 export const isWithin = (since: Date, before?: Date) => {
@@ -436,6 +778,9 @@ export const isWithin = (since: Date, before?: Date) => {
   const to = before?.toISOString();
   return (item: { at: string }) => item.at >= from && (!to || item.at < to);
 };
+
+/** Default SQL LIMIT for `incoming` arrival queries (`MAX_PAGE + 1` so `events.ts` detects cut pages without reading unbounded backlogs). */
+export const INCOMING_LIMIT = 501;
 
 /**
  * A file as every reader makes one: typed by its name or path when the source gives no type (or only "bytes", as mail
@@ -447,9 +792,7 @@ export const sourceFile = (f: {
   path?: string | null;
   ref: string;
 }): SourceFile => ({
-  mime:
-    (f.mime !== "application/octet-stream" && f.mime) ||
-    Bun.file(f.name || f.path || "").type,
+  mime: fileMimeOf(f.mime, f.name, f.path),
   ...(f.name ? { name: f.name } : {}),
   ...(f.path && existsSync(f.path) ? { path: f.path } : {}),
   ref: f.ref,
