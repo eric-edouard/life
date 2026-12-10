@@ -84,7 +84,7 @@ conversation's turns) and checked by the nightly.
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
 | `drop` | Absent unless a code rule dropped the unit as obvious noise; then the rule's name (`no-summary` on an older voice unit, a conversation the voice server had not summarized: such a unit is replaced by conversation-days), `not-kept` (an imported assistant conversation the import step did not keep as about the owner's life, `imported.jsonl`), `life-output` (Life's own output: its chat, the `lifeChat` setting, and its nightly report and alerts, `Life · ` mail from the `mail` setting's sender), `duplicate` (same content as an earlier unit), `too-short`, `one-time-code` (a short message with a login code, or a mail whose subject says it is one), `newsletter` (Mail saw a list id or unsubscribe link and the owner never wrote in the thread that day), `automated` (mail in a thread the owner never wrote in that day where every message is automated, `isAutomatedOf`: a no-reply sender, a bulk header or a login code, and none a transaction; `search` still finds it; the owner's agents' reports, from the `agentReportSenders` setting, are left to the model; older units hold it from before 4 Nov 2026, the same kind of mail), `not-a-person` (older units only, 4 to 21 Nov 2026: mail from no one he knew in a thread he never wrote in; a stranger's mail is now read). A dropped unit is never judged or extracted. |
 
-`unit_quotes` inside `derived/memory/index.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words), maintained incrementally with `unit_lines` via `file_cursors`. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported (`unit-quotes.sqlite` is retired).
+`unit_quotes` inside `derived/memory/index.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words), maintained incrementally with `unit_lines` via the projection engine's cursors (`projection_cursors`). Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported (`unit-quotes.sqlite` is retired).
 
 WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
 
@@ -817,8 +817,8 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
-- **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
+`derived/memory/index.sqlite` (`PRAGMA user_version = 3`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). It is a projection (`core/projection.ts`, `openProjection`): any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+- **The engine's cursor & stamp tables:** `projection_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `projection_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
 - **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
 - **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
 `detail` it states), full-text table
@@ -853,10 +853,12 @@ The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cur
 
 ## The matter index (not in memory/)
 
-One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported, keyed on `PRAGMA user_version`; `memory/matters/matter-index.ts`):
+One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported, a projection keyed on
+`PRAGMA user_version = 14`; `memory/matters/matter-index.ts` over `core/projection.ts`):
 
-- `meta`: one row (`singleton = 1`) stamped with the byte the fold stopped at (`end_offset`), the log file's inode and
-  birth time, and `deletions`, a digest of only the deleted and cut refs that touch `log_refs`.
+- The engine's `projection_cursors` (the log's one cursor: where the fold stopped, its inode, birth time and tail digest)
+  and `projection_stamps` (`deletions`, a digest of only the deleted and cut refs that touch `log_refs`; a change
+  forgets the cursor, so the next sync rebuilds).
 - `matters`: one row per matter (`id`, `position` = first log offset, `status` `open`/`closing`/`closed`/`merged`,
   `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including its revision, his holds on it,
   and its accepted event ids), indexed on `(status, position)`, `(primary_ref, status)` and `latest_ref_at` where not null. The latter is null
@@ -866,8 +868,8 @@ One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WA
 - `log_refs`: every ref cited by the log (normalized via `refKeyOf`), so deletions that do not touch the matter log
   leave the deletions stamp unchanged and never trigger a rebuild.
 
-Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent processes
-never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
+Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading the cursor inside it so concurrent
+processes never interleave. Every connection and corrupt-file recovery holds the sibling `.lock` through close; a lock timeout
 or SQLite busy falls back to the log. The next read rebuilds a missing or corrupt index. Each custom log defaults to
 its own `<log>.sqlite`; an explicit cache path wins.
 
