@@ -22,6 +22,7 @@ import {
   register,
   setWait,
 } from "../assignments/assignment-writes";
+import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
 import { type Runtime, SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
@@ -48,8 +49,6 @@ import {
 } from "./run-agent-turn";
 import {
   markTurnBegun,
-  sessionAgentOf,
-  sessionSpeedOf,
   settleAgentTurn,
   watchTurnRun,
 } from "./settle-agent-turn";
@@ -540,14 +539,14 @@ test("runAgentTurn rolls back unstarted claim on SessionLive and settles uncerta
   expect(lastTurns(desk.db, s.id)[0]?.outcome).toBe("failed");
 });
 
-test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", () => {
+test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", async () => {
   const { desk } = setup();
   const main = register(desk, { brief: "Main", role: "main", runtime: "fake" });
   const mainRow = agentOf(desk.db, main);
   if (!mainRow) {
     throw new Error("Test: no main agent");
   }
-  expect(sessionAgentOf(mainRow).routeSpeed).toBe("fast");
+  expect((await sessionAgentFor(desk.db, mainRow)).routeSpeed).toBe("fast");
   expect(sessionSpeedOf(desk.db, mainRow, { session: null })).toBe("fast");
 
   const ownerAgent = register(desk, { brief: "User task", runtime: "fake" });

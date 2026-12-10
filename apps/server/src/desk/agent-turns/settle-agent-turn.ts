@@ -1,8 +1,6 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AgentRole } from "../../core/names";
-import { isOwnLife } from "../../core/platform";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -11,41 +9,35 @@ import {
   type COMPACTION,
   type CONTINUED_ON_MAC,
   currentAssignmentOf,
-  DESK_RUN,
   eventRefOf,
   handedCountOf,
   isWaiting,
   lastTurns,
   MAIN_ASK,
-  modelOf,
   type SelectedEvent,
   type TurnRow,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
-import { MAIN_QUESTION } from "../../events/events";
-import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { rulesOf } from "../assignments/agent-packet";
 import {
   commitAgentFiles,
   stopOpenRun,
 } from "../assignments/assignment-writes";
+import { sessionAgentFor } from "../assignments/session-agent";
 import {
   type Run,
   type RunEnd,
-  type Agent as SessionAgent,
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
   closeAssignmentRow,
   type Desk,
   recordMatterWorkTurn,
   writeWait,
 } from "../store/desk-writes";
-import { codingFolderOf } from "../t3/coding-worktree";
 import {
   defaultWaitOf,
   failuresOf,
@@ -68,124 +60,6 @@ const REMINDER =
   "Before you stop, call `set_wait` (what you wait for, until when) or `finish`.";
 
 const now = () => clock().toISOString();
-
-/** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
-const ROLE_NAMES: Record<AgentRole, string> = {
-  caretaker: "Caretaker",
-  main: "Ask Life",
-};
-
-/** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
-const MAIN_EFFORT = "low";
-
-/** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
-function isInteractiveStart(
-  db: Desk["db"],
-  a: Pick<AgentRow, "role">,
-  start: { assignmentId: string; at: string; cause: string }
-) {
-  if (
-    a.role === "main" ||
-    start.cause === MAIN_QUESTION ||
-    start.cause === "answer"
-  ) {
-    return true;
-  }
-  const handed = db
-    .query<{ n: number }, [string, string]>(
-      "select 1 as n from handed_work where assignment_id = ? and handed_at <= ? limit 1"
-    )
-    .get(start.assignmentId, start.at);
-  if (handed) {
-    return true;
-  }
-  return (
-    a.role === null &&
-    assignmentOf(db, start.assignmentId)?.opened_by === "owner"
-  );
-}
-
-/**
- * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
- * sticky to what started that session so a session never switches hosts mid-task (#1931).
- */
-export function sessionSpeedOf(
-  db: Desk["db"],
-  a: Pick<AgentRow, "id" | "role">,
-  start: {
-    assignmentId?: string;
-    at?: string;
-    cause?: string;
-    session: string | null;
-  }
-): "cheap" | "fast" {
-  if (a.role === "main") {
-    return "fast";
-  }
-  if (start.session) {
-    const first = db
-      .query<
-        { assignment_id: string; cause: string; started_at: string },
-        [string, string]
-      >(
-        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${DESK_RUN} order by id limit 1`
-      )
-      .get(a.id, start.session);
-    if (first) {
-      return isInteractiveStart(db, a, {
-        assignmentId: first.assignment_id,
-        at: first.started_at,
-        cause: first.cause,
-      })
-        ? "fast"
-        : "cheap";
-    }
-  }
-  if (start.assignmentId && start.cause) {
-    return isInteractiveStart(db, a, {
-      assignmentId: start.assignmentId,
-      at: start.at ?? now(),
-      cause: start.cause,
-    })
-      ? "fast"
-      : "cheap";
-  }
-  return "cheap";
-}
-
-/** What a session of `a` is given: its door, its folder (a coding agent's own worktree, `codingFolderOf`), its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
-export const sessionAgentOf = (
-  a: AgentRow,
-  routeSpeed?: "cheap" | "fast",
-  folder?: string
-): SessionAgent => {
-  const model = modelOf(a);
-  return {
-    ...model,
-    ...(routeSpeed ? { routeSpeed } : {}),
-    ...(a.role === "main"
-      ? {
-          effort: model.effort ?? MAIN_EFFORT,
-          isMainSession: true,
-          routeSpeed: "fast" as const,
-        }
-      : {}),
-    door: doorOf(a.id),
-    folder: folder ?? codingFolderOf(a),
-    id: a.id,
-    inForce: inForceOf(),
-    rules: rulesOf(a, isOwnLife()),
-    title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
-  };
-};
-
-/** `sessionAgentOf` with its sticky session routing speed (`sessionSpeedOf`). */
-export const sessionAgentFor = (
-  db: Desk["db"],
-  a: AgentRow,
-  start: Parameters<typeof sessionSpeedOf>[2] & { folder?: string }
-): SessionAgent =>
-  sessionAgentOf(a, sessionSpeedOf(db, a, start), start.folder);
 
 /**
  * Marks turn `turn` under way, once, and hands it the exact event rows frozen and dispatched to it
@@ -450,7 +324,7 @@ async function tryRemind(
     if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
       return { kind: "closed" as const };
     }
-    const runtime = curAgent && desk.runtimes[curAgent.runtime];
+    const runtime = curAgent && runtimeFor(desk, curAgent.runtime);
     if (
       cur.reminded_at ||
       curAgent?.status !== "active" ||
@@ -482,7 +356,7 @@ async function tryRemind(
     return { fallback: true, usageRecorded: false };
   }
   try {
-    const sessionAgent = sessionAgentFor(db, decision.agent, {
+    const sessionAgent = await sessionAgentFor(db, decision.agent, {
       assignmentId: t.assignment_id,
       at: t.started_at,
       cause: t.cause,

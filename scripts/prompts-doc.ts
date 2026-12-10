@@ -142,7 +142,7 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     input: "",
     subgroup: "Briefs",
-    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`).",
+    when: "The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/assignments/agent-packet.ts`).",
   },
   "main-session-carried": {
     frame: "brief",

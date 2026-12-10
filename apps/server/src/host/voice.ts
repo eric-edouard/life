@@ -38,8 +38,11 @@ import {
 } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
 import { isCapableHere } from "./computer";
-import { connector, connectorOrigin } from "./http/http";
-import type { MacLinkAddress } from "./http/mac-link";
+import {
+  connector,
+  connectorOrigin,
+  type MacLinkAddress,
+} from "./connector-http";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),

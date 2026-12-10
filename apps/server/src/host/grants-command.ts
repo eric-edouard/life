@@ -5,7 +5,7 @@ import {
   RegisteredAgentChange,
 } from "./change-registered-agent";
 import { printJson, refusingCommand } from "./cli-output";
-import { readPairedApps, revokePairedApp } from "./http/oauth";
+import { readPairedApps, revokePairedApp } from "./oauth-store";
 import { readRegisteredAgents } from "./registered-agents";
 
 // His grants from a shell, run by his own sessions on his words (`--said`), never by a desk agent (`host/cli.ts` refuses

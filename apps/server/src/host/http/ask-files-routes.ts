@@ -14,9 +14,9 @@ import {
 import { MAX_FILES } from "../../memory/draft";
 import { readVerifiedFile } from "../../memory/draft-send-parts";
 import { deletionsNow } from "../../memory/memory-files";
+import { text } from "../connector-http";
 import { isGoneOf } from "../life-thread";
 import { isHis, type Verify } from "./auth";
-import { text } from "./http";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his

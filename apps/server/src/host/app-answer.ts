@@ -4,10 +4,10 @@ import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
 import { readOwner } from "../memory/read-truth";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
-import { LOCAL_PORT } from "./http/http";
-import { localKey } from "./http/local-key";
-import { hasPairedPhone } from "./http/oauth";
+import { LOCAL_PORT } from "./connector-http";
 import { isSetUp } from "./init";
+import { localKey } from "./local-key";
+import { hasPairedPhone } from "./oauth-store";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,

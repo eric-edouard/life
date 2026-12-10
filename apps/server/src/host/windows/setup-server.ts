@@ -10,9 +10,9 @@ import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
 };
 import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
-import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
-import { keyRefusal, localKey } from "../http/local-key";
+import { connectorOrigin, phonePairProblemOf, text } from "../connector-http";
 import { integrationsNow } from "../integrations";
+import { keyRefusal, localKey } from "../local-key";
 import { SETUP_SETTINGS } from "../settings-command";
 import { parseSetupLanguages } from "../setup-languages";
 import {

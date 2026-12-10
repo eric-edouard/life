@@ -36,6 +36,7 @@ import type { MatterWatch } from "../../records/matter-event";
 import { watchOfWait } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
   closeAssignmentRow,
   type Desk,
@@ -284,7 +285,7 @@ export async function stopOpenRun(
   if (!turn?.session) {
     return;
   }
-  await desk.runtimes[agentOf(desk.db, id)?.runtime ?? ""]
+  await runtimeFor(desk, agentOf(desk.db, id)?.runtime ?? "")
     ?.stop(turn.session)
     .catch((error: unknown) =>
       log("desk.runtime", {

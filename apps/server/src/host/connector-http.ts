@@ -2,10 +2,17 @@
 // no referrer to other sites, fonts from Google Fonts only (Life's brand). Same-origin, not no-referrer: under no-referrer a browser posts a form with `Origin: null`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isOn, off } from "../../core/outputs";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { isOwnLife } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { isOn, off } from "../core/outputs";
+import { LIFE_CODE_DIR } from "../core/paths";
+import { isOwnLife } from "../core/platform";
+import { settings } from "../core/settings";
+
+/** What the pairing link carries for the Mac link. */
+export interface MacLinkAddress {
+  /** The Mac's endpoint id: the public half of its key. */
+  mac: string;
+  relay: string;
+}
 
 /** Life's brand tokens (assets/brand/tokens.css), for the pages that inline their styles. */
 export const TOKENS = readFileSync(

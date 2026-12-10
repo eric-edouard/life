@@ -40,6 +40,7 @@ import { insertAgent } from "../assignments/assignment-writes";
 import {
   isSessionDone,
   returnFromFallbacks,
+  runtimeFor,
   setRuntime,
   switchRuntime,
 } from "../runtimes/runtime-fallback";
@@ -111,7 +112,7 @@ function toRuntimeRefusalOf(
   facts: HandOverFacts
 ) {
   const runtime = m.to_runtime ?? "";
-  if (!desk.runtimes[runtime]) {
+  if (!runtimeFor(desk, runtime)) {
     return `name a runtime: ${Object.keys(desk.runtimes).join(", ")}`;
   }
   if (runtime === from.runtime) {
@@ -330,20 +331,23 @@ async function advanceCommit(desk: Desk, m: MoveRow) {
       : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
       prior &&
-      (await desk.runtimes[toRuntime]?.state(prior.ref).catch(() => null)) ===
-        "idle"
+      (await runtimeFor(desk, toRuntime)
+        ?.state(prior.ref)
+        .catch(() => null)) === "idle"
         ? prior
         : null;
     if (commitSwitch(desk, m, a, reusable) && a.session) {
       // The old runtime's kept process for that session would idle on for its keep-warm time: closed now.
-      await desk.runtimes[a.runtime]?.stop(a.session).catch((e) =>
-        log("desk.move", {
-          ask: m.ask,
-          ...errorOf(e),
-          ok: false,
-          what: "close",
-        })
-      );
+      await runtimeFor(desk, a.runtime)
+        ?.stop(a.session)
+        .catch((e) =>
+          log("desk.move", {
+            ask: m.ask,
+            ...errorOf(e),
+            ok: false,
+            what: "close",
+          })
+        );
     }
   }
 }
@@ -467,7 +471,7 @@ async function advanceStarting(desk: Desk, m: MoveRow) {
   );
   // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its door back.
   if (switched?.session) {
-    await desk.runtimes[switched.runtime]
+    await runtimeFor(desk, switched.runtime)
       ?.stop(switched.session)
       .catch((e: Error) =>
         log("desk.move", { ask: m.ask, ...errorOf(e), ok: false, what: "stop" })

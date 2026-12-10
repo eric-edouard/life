@@ -21,7 +21,8 @@ import { enabledSources } from "../../../memory/sources";
 import type { MainSessionAct } from "../../../records/main-session-wire";
 import { ConnectorDraft, withDraftFilesOf } from "../../draft-files";
 import { readSuggestion } from "../../quick-suggestions";
-import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
+import type { Caller } from "../../tool-call";
+import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 
 // A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds

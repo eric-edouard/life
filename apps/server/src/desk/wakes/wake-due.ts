@@ -21,23 +21,24 @@ import { monthBudgetOf } from "../../host/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
-import {
-  recordSpendTurn,
-  sessionAgentFor,
-} from "../agent-turns/settle-agent-turn";
+import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
+import {
+  codingWorkFolderOf,
+  sessionAgentFor,
+} from "../assignments/session-agent";
 import { spendingStopNow } from "../decisions/spending-stop";
 import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
 import { PrePromptCancelled } from "../runtimes/contract";
-import { blockOf, runnableAgentOf } from "../runtimes/runtime-fallback";
-import type { Desk } from "../store/desk-writes";
 import {
-  codingFolderOf,
-  isSessionElsewhere,
-  matterCodingRepoOf,
-} from "../t3/coding-worktree";
+  blockOf,
+  runnableAgentOf,
+  runtimeFor,
+} from "../runtimes/runtime-fallback";
+import type { Desk } from "../store/desk-writes";
+import { isSessionElsewhere } from "../t3/coding-worktree";
 import { unreadLinesOf } from "./desk-polls";
 import {
   assignmentWakeOf,
@@ -102,7 +103,7 @@ function dueOf(
  * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
  */
 function recordSpentOnMac(desk: Desk, a: AgentRow) {
-  const read = desk.runtimes[a.runtime]?.readSpentSince;
+  const read = runtimeFor(desk, a.runtime)?.readSpentSince;
   if (!(a.session && read)) {
     return;
   }
@@ -117,7 +118,7 @@ function recordSpentOnMac(desk: Desk, a: AgentRow) {
  */
 async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
   const { db } = desk;
-  const runtime = desk.runtimes[a.runtime];
+  const runtime = runtimeFor(desk, a.runtime);
   // null: the runtime can't say; the send then tells.
   const state =
     a.session && runtime
@@ -214,7 +215,7 @@ async function dispatchWake(
     throw new PrePromptCancelled("cancelled");
   }
   const { db } = desk;
-  const runtime = desk.runtimes[a.runtime];
+  const runtime = runtimeFor(desk, a.runtime);
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
@@ -222,11 +223,7 @@ async function dispatchWake(
   const since =
     isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
-  const repoPath = await matterCodingRepoOf(s.matter_id);
-  const workFolder = codingFolderOf(a, undefined, {
-    matterId: s.matter_id,
-    repoPath,
-  });
+  const workFolder = await codingWorkFolderOf(a, s.matter_id);
   const isElsewhere =
     session !== null && isSessionElsewhere(runtime, session, workFolder);
   if (isElsewhere) {
@@ -243,10 +240,9 @@ async function dispatchWake(
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
-  const agent = sessionAgentFor(db, a, {
+  const agent = await sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
-    folder: workFolder,
     session: isFresh ? null : session,
   });
   if (isFresh) {
@@ -318,7 +314,7 @@ export async function wakeDue(desk: Desk) {
     if (
       !(
         (await blockOnce(a.runtime)) ||
-        desk.runtimes[a.runtime]?.paused?.(modelOf(a).model)
+        runtimeFor(desk, a.runtime)?.paused?.(modelOf(a).model)
       )
     ) {
       started += (await wake(desk, a, d.s)) ? 1 : 0;

@@ -19,6 +19,7 @@ import {
   SessionLive,
 } from "../runtimes/contract";
 import { writeDoorFile } from "../runtimes/door-keys";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
   type Desk,
   recordSession,
@@ -258,7 +259,7 @@ async function finishLaunchedTurn(
     } else {
       const ref = session?.ref ?? options.agent.session;
       if (ref) {
-        await desk.runtimes[options.agent.runtime]
+        await runtimeFor(desk, options.agent.runtime)
           ?.stop(ref)
           .catch(() => undefined);
       }

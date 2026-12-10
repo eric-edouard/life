@@ -27,8 +27,8 @@ import {
 import { readAgentPostRepos } from "./agent-post-repos";
 import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
 import { automaticTranscriberOf } from "./computer";
-import { readPairedApps } from "./http/oauth";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
+import { readPairedApps } from "./oauth-store";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a

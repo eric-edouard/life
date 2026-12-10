@@ -8,8 +8,9 @@ import type {
   SendStream,
 } from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
-import { PUBLIC_PORT, WEB_PORT } from "./http";
-import { isPairedPhone, provePairing } from "./oauth";
+import { type MacLinkAddress, PUBLIC_PORT, WEB_PORT } from "../connector-http";
+import { isPairedPhone } from "../oauth-store";
+import { provePairing } from "./oauth";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
 // paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
@@ -51,13 +52,6 @@ const PHONE_ID = /^[0-9a-f]{64}$/;
  * before the first pairing (no key, no endpoint); off with the connector (`connector.off: true` in settings).
  */
 export const RELAY = "https://aps1-1.relay.n0.iroh.link./";
-
-/** What the pairing link carries for the Mac link. */
-export interface MacLinkAddress {
-  /** The Mac's endpoint id: the public half of its key. */
-  mac: string;
-  relay: string;
-}
 
 /** A stream's bytes in one read at most. */
 const CHUNK = 64 * 1024;

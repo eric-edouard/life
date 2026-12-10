@@ -1,9 +1,8 @@
 import { rmSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { exec } from "../../core/proc";
 import {
   type AgentRow,
   agentInRole,
@@ -17,7 +16,9 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
-import { sessionAgentFor } from "../agent-turns/settle-agent-turn";
+import { sessionAgentFor } from "../assignments/session-agent";
+import { isSessionHolderOf } from "../runtimes/host-sessions";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
@@ -55,7 +56,7 @@ export async function continueOnMac(
     // Ask Life is its door: it sits in his app's sidebar (`listInApp`), and his hold there is taken back once he left it.
     return { error: "the main session stays in Ask Life" };
   }
-  const runtime = desk.runtimes[a.runtime];
+  const runtime = runtimeFor(desk, a.runtime);
   if (!runtime?.continueOnMac) {
     return { error: `not for ${a.runtime} yet` };
   }
@@ -70,7 +71,7 @@ export async function continueOnMac(
   }
   try {
     await runtime.continueOnMac(
-      sessionAgentFor(desk.db, a, { session: a.session }),
+      await sessionAgentFor(desk.db, a, { session: a.session }),
       a.session
     );
     openSessions.add(`${a.id} ${a.session}`);
@@ -80,36 +81,13 @@ export async function continueOnMac(
   }
 }
 
-/** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */
-const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;
-
-/**
- * Whether record `r`'s pid still runs its holder, so a record outliving its process (its pid reused) never ends
- * another: Life's launcher by its script in the command line, Claude by its program's own name (`comm`), never words
- * anywhere in a command line. One `ps` read.
- */
-async function isHolderOf(r: { entrypoint: string; pid: number }) {
-  const isTerminal = r.entrypoint === TERMINAL_ENTRYPOINT;
-  const { stdout } = await exec([
-    "ps",
-    "-o",
-    isTerminal ? "command=" : "comm=",
-    "-p",
-    String(r.pid),
-  ]);
-  const line = stdout.trim();
-  return isTerminal
-    ? TERMINAL_LAUNCHER.test(line)
-    : basename(line) === "claude";
-}
-
 /** The holders ended, each once: a holder still ending stays in its record a moment. ponytail: grows by one pid per take-back, for the helper's life. */
 const takenBack = new Set<number>();
 
 /**
  * Takes agent `a`'s session back from his Mac once he left it (`hasLeftOf`, his ruling of 22 Nov 2026: no button, Life
  * takes control back by itself): its holder (Life's Terminal launcher, or his Claude app's process for it, checked by
- * `isHolderOf`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
+ * `isSessionHolderOf`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
  */
 export async function takeBackIfLeft(a: AgentRow) {
   const r = a.session ? readOpenSessionRecords().get(a.session) : undefined;
@@ -119,7 +97,7 @@ export async function takeBackIfLeft(a: AgentRow) {
   ) {
     return;
   }
-  if (!(await isHolderOf(r))) {
+  if (!(await isSessionHolderOf(r))) {
     // Life's own record outlived its launcher: dropped, so its pid's new owner never holds the agent's wakes.
     if (r.entrypoint === TERMINAL_ENTRYPOINT) {
       rmSync(join(TERMINAL_SESSIONS, `${r.pid}.json`), { force: true });

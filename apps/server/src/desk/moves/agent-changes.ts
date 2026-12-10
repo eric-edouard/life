@@ -37,7 +37,7 @@ import {
 } from "../assignments/assignment-writes";
 import { standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
-import { startBlockOf } from "../runtimes/runtime-fallback";
+import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
 import {
   closeAssignmentRow,
   type Desk,
@@ -146,7 +146,7 @@ export function startOnHisWords(
   if (repeat) {
     return { id: repeat };
   }
-  if (!desk.runtimes[runtime]) {
+  if (!runtimeFor(desk, runtime)) {
     return {
       error: `name a runtime: ${Object.keys(desk.runtimes).join(", ")}`,
     };
@@ -325,7 +325,7 @@ async function changeFactsOf(
     const { matter, runtime, steps } = c.data;
     const matterOf = steps && !matter ? await readMatterIdOf() : undefined;
     return {
-      blocked: runtime ? await desk.runtimes[runtime]?.block() : undefined,
+      blocked: runtime ? await runtimeFor(desk, runtime)?.block() : undefined,
       matter: steps ? (matter ?? matterOf?.(steps)) : undefined,
     };
   }
@@ -474,8 +474,10 @@ export async function followRuntimeSettings(desk: Desk) {
     }
     const a = seen ? standingAgentOf(db, role) : undefined;
     const isSwitch = a && a.runtime !== want;
-    // biome-ignore lint/performance/noAwaitInLoops: two roles, a runtime's block asked only on a change
-    const blocked = isSwitch ? await desk.runtimes[want]?.block() : undefined;
+    const blocked = isSwitch
+      ? // biome-ignore lint/performance/noAwaitInLoops: two roles, a runtime's block asked only on a change
+        await runtimeFor(desk, want)?.block()
+      : undefined;
     const done = db.transaction(() => {
       db.run(
         "insert or replace into role_runtime_seen (role, runtime, seen_at) values (?, ?, ?)",

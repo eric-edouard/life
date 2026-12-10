@@ -10,6 +10,8 @@ import {
 } from "../../desk-store/move-read";
 import { type Desk, forgetShownSteps } from "../store/desk-writes";
 
+import type { Runtime } from "./contract";
+
 // The runtime fallback (the owner's word of 22 Nov 2026: a new user may have no Claude or Codex, and everything must
 // still work through pi). A start is refused only when pi can't run either; an agent with no session yet whose runtime
 // can't run takes pi at its wake, its home runtime, model and effort kept (`runtime_fallback`), and goes back home to
@@ -18,9 +20,13 @@ import { type Desk, forgetShownSteps } from "../store/desk-writes";
 
 const now = () => clock().toISOString();
 
+/** The runtime `desk` drives for `name`, if registered: the one lookup every desk caller uses. */
+export const runtimeFor = (desk: Desk, name: string): Runtime | undefined =>
+  desk.runtimes[name];
+
 /** Why `runtime` can't run now: its own block, or none the desk drives by that name. */
 export const blockOf = async (desk: Desk, runtime: string) => {
-  const r = desk.runtimes[runtime];
+  const r = runtimeFor(desk, runtime);
   return r ? await r.block() : `no runtime ${runtime} the desk drives`;
 };
 
@@ -97,7 +103,7 @@ export async function isSessionDone(desk: Desk, a: AgentRow) {
   if (!a.session) {
     return true;
   }
-  const state = await desk.runtimes[a.runtime]
+  const state = await runtimeFor(desk, a.runtime)
     ?.state(a.session)
     .catch(() => null);
   return state === "idle" || state === "gone";
@@ -208,14 +214,16 @@ export async function returnFromFallbacks(desk: Desk) {
     });
     // pi's kept process for its parked session would idle on for its keep-warm time: closed now.
     if (a.session) {
-      await desk.runtimes[BUILT_IN_RUNTIME]?.stop(a.session).catch((e) =>
-        log("desk.runtime_fallback", {
-          agent: a.id,
-          ...errorOf(e),
-          ok: false,
-          what: "close",
-        })
-      );
+      await runtimeFor(desk, BUILT_IN_RUNTIME)
+        ?.stop(a.session)
+        .catch((e) =>
+          log("desk.runtime_fallback", {
+            agent: a.id,
+            ...errorOf(e),
+            ok: false,
+            what: "close",
+          })
+        );
     }
   }
 }

@@ -7,14 +7,21 @@ import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
+import {
+  connector,
+  HEADERS,
+  LOCAL_PORT,
+  PUBLIC_PORT,
+  WEB_PORT,
+} from "../connector-http";
+import { keyRefusal } from "../local-key";
+import { isPairedClient } from "../oauth-store";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
-import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT, WEB_PORT } from "./http";
-import { keyRefusal } from "./local-key";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
-import { createIssuer, isPairedClient } from "./oauth";
+import { createIssuer } from "./oauth";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
 import { forwardToVoice } from "./voice-forward";

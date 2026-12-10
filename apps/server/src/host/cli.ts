@@ -45,6 +45,7 @@ import { refusingCommand } from "./cli-output";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
+import { connectorOrigin, phonePairProblemOf } from "./connector-http";
 import { designCommand } from "./design-catalog-store";
 import { waitForEvents } from "./event-poll";
 import { stage } from "./export";
@@ -54,7 +55,6 @@ import {
   pairedAppsCommand,
   sendGuardCommand,
 } from "./grants-command";
-import { connectorOrigin, phonePairProblemOf } from "./http/http";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
