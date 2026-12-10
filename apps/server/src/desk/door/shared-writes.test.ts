@@ -16,7 +16,6 @@ import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
-import type { Caller } from "../../host/tool-call";
 import { OWNER_CHANGES } from "../../host/owner-changes";
 import type { Caller } from "../../host/tool-call";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";

@@ -23,9 +23,8 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
-import { exec, execOk, git, gitOut } from "@life/server/src/core/proc";
-import { spendGuard } from "@life/server/src/host/spending";
 import { exec, execOk } from "@life/server/src/core/proc";
+import { spendGuard } from "@life/server/src/host/spending";
 import { memoryLinesNow } from "@life/server/src/memory/doubts";
 import { episodes } from "@life/server/src/memory/episodes";
 import { extract } from "@life/server/src/memory/extract";

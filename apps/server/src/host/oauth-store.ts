@@ -3,7 +3,6 @@ import { dirname } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { withSyncLock } from "../core/lock";
-import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import { notDone } from "../core/refused";
 import { SECRETS, writeSecret } from "../core/secret";
 import type { OwnerChangeFrom } from "../records/owner-change";

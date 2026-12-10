@@ -13,7 +13,6 @@ import {
   messagingToolsOf,
 } from "../host/http/tools/messaging-tools";
 import { connectorWriteOf } from "../host/http/tools/shared-write";
-import { messagingToolsOf } from "../host/http/tools/messaging-tools";
 import { OWNER_CHANGES } from "../host/owner-changes";
 import type { SuggestionChat, SuggestionDeps } from "../host/quick-suggestions";
 import type { TranslateDeps } from "../host/translate-text";

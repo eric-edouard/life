@@ -13,9 +13,8 @@ import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
 import { addSub, type ExitSlot } from "../cli-output";
 import { LOCAL_PORT, text } from "../connector-http";
 import { localKey } from "../local-key";
-import { admitted, type Verify } from "./auth";
 import { recordOwnerChange } from "../owner-changes";
-import { isHis, type Verify } from "./auth";
+import { admitted, type Verify } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,

@@ -9,12 +9,6 @@ import { FILE_TOOLS } from "../../../../claude-plugin/door-wire";
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
-import {
-  AGENT_POST_SIGNATURE,
-  CONNECTOR_WRITES,
-  OWNER_WRITES,
-} from "../../core/names";
-import { FILE_TOOLS } from "../../../../claude-plugin/hooks/door";
 import { AGENT_POST_SIGNATURE } from "../../core/names";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
