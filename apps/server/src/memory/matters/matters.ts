@@ -1,7 +1,6 @@
 import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/files";
 import type { NextStep } from "../../records/matter";
-import type { MatterNow } from "../../records/matter-event";
 import type {
   Matter,
   MatterStep,
@@ -36,7 +35,11 @@ import {
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
 import { observationsNow, type People } from "../who";
 import { localDate } from "../zones";
-import { type MatterOverrides, matterGateOf } from "./matter-delivery";
+import {
+  type GateMatter,
+  type MatterOverrides,
+  matterGateOf,
+} from "./matter-delivery";
 import { snapshotWithOverridesOf } from "./matter-snapshot-attention";
 import {
   episodeAt,
@@ -234,7 +237,7 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 
 /** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
-  matters: readonly MatterNow[],
+  matters: readonly GateMatter[],
   now: Date,
   minImpact?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)

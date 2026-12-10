@@ -402,7 +402,10 @@ describe("matterGatesOf", () => {
 
     expect(isMatterMoveHidden(visible, now)).toBe(false);
     const gateOf = matterGatesOf(
-      [visible, priv, uncertain, low, snoozed].map(matterNowOfFixture),
+      [visible, priv, uncertain, low, snoozed].map((m) => ({
+        ...matterNowOfFixture(m),
+        delivered: undefined,
+      })),
       now
     );
     expect(

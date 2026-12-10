@@ -13,7 +13,7 @@ import { gather } from "../memory/gather";
 import { askItemsOf, pickIconsOnArrival } from "../memory/icon-picks";
 import { readStaleness, reindex, reindexUnits } from "../memory/index-writer";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
-import { markOfferedForInbox } from "../memory/matters/matter-store";
+import { recordInboxDelivered } from "../memory/matters/matter-delivery";
 import { isLocked, locked } from "../memory/memory-lock";
 import { describeFilesOnArrival } from "../memory/message-files";
 import type { Truth } from "../memory/read-truth";
@@ -374,7 +374,7 @@ function startArrivalReader(
     .then((v) => runMatterArrival({ ...evidence, voice: v }, people))
     .then((res) => {
       if (!isOn("desk")) {
-        markOfferedForInbox();
+        recordInboxDelivered();
       }
       // An appointment read made: his calendar now, not at the next half hour.
       return res.appointmentReads > 0 && appointmentsEvery();

@@ -11,6 +11,7 @@ import type {
   StoredMatterSource,
   StoredMatterState,
 } from "../../records/matter-version";
+import { type DeliveryMark, deliveredHoldsOf } from "./matter-delivery";
 import { isEveryStepEnded } from "./matter-state";
 import { isActionable } from "./matter-steps";
 
@@ -66,19 +67,11 @@ export function rawRefOfLegacy(m: Matter, ref: string, at = m.at): RawRef {
   };
 }
 
-/** Legacy version `m`'s marks as `MatterNow` holds them: his deferral, feedback and snooze, its fold, when it was shown. Pure. */
+/** Legacy version `m`'s marks as `MatterNow` holds them: his deferral, feedback and snooze, its fold. Pure. */
 const legacyMarksOf = (m: Matter): Partial<MatterNow> => ({
   ...(m.deferredAt && { deferredAt: m.deferredAt }),
   ...(m.feedback && { feedback: m.feedback }),
   ...(m.foldedInto && { mergedInto: m.foldedInto }),
-  ...(m.notifiedAt &&
-    m.notifiedVersions && {
-      notified: {
-        at: m.notifiedAt,
-        deadline: m.notifiedDeadline,
-        versions: m.notifiedVersions,
-      },
-    }),
   ...(m.rejectedClosures?.length && { rejectedClosures: m.rejectedClosures }),
   ...(m.snoozedUntil && { snoozedUntil: m.snoozedUntil }),
 });
@@ -177,13 +170,14 @@ const stepOf = (s: MatterNowStep): MatterStep => ({
 });
 
 /** `m`'s state as stored: its lifecycle's, a drop dismissed, an open one offered once shown to him. Pure. */
-function stateOf(m: MatterNow): StoredMatterState {
+function stateOf(
+  m: MatterNow,
+  shown: DeliveryMark | undefined
+): StoredMatterState {
   if (m.lifecycle === "closed") {
     return m.closed?.ending === "dropped" ? "dismissed" : "done";
   }
-  return m.lifecycle === "open" && m.notified
-    ? "offered"
-    : STATE_OF[m.lifecycle];
+  return m.lifecycle === "open" && shown ? "offered" : STATE_OF[m.lifecycle];
 }
 
 /** `life` when Life (a model or code) closed `m`. Pure. */
@@ -209,14 +203,14 @@ const readingOf = (m: MatterNow) => ({
 });
 
 /** `m`'s key, policy, next look and marks (shown, his feedback) as the legacy shape stores them. Pure. */
-const marksOf = (m: MatterNow) => ({
+const marksOf = (m: MatterNow, shown: DeliveryMark | undefined) => ({
   feedback: m.feedback ?? null,
   materialChange: m.materialChange ?? "none",
   matterKey: matterKeyOf(m),
   nextLook: m.nextLook ?? m.watch?.until ?? null,
-  notifiedAt: m.notified?.at ?? null,
-  notifiedDeadline: m.notified?.deadline ?? null,
-  notifiedVersions: m.notified?.versions ?? null,
+  notifiedAt: shown?.at ?? null,
+  notifiedDeadline: shown?.deadline ?? null,
+  notifiedVersions: shown?.versions ?? null,
   policyHash: m.policyHash ?? "0".repeat(16),
 });
 
@@ -228,22 +222,24 @@ function closingRefsOf(m: MatterNow) {
 
 /**
  * Matter `m` of the log in the shape Life's writers and the older readers read (`Matter`, the legacy snapshot's;
- * #2443): everything from its events, its marks too (shown: `notified`; his feedback and rejected closures: his pins),
+ * #2443): everything from its events, its marks too (shown: its delivery mark `delivered`, his snooze and Later as it
+ * spends them; his feedback and rejected closures: his pins),
  * its `rev` its accepted events' count (`revision`), which a writer counts from (`appendMatter`); a closing is asked of
  * him at once (`endingAskedAt`). A matter with no
  * reading yet reads its goal as its title, its primary as its source, strong unless inferred. Pure.
  */
-export function matterOfNow(m: MatterNow): Matter {
+export function matterOfNow(m: MatterNow, delivered?: DeliveryMark): Matter {
+  const holds = deliveredHoldsOf(m, delivered);
   return {
     ...readingOf(m),
     at: m.lastEventAt,
     closedAt: m.closed?.at,
     closedBy: closedByOf(m),
     closingRefs: closingRefsOf(m),
-    deferredAt: m.deferredAt,
+    deferredAt: holds.deferredAt,
     // The log surfaces a closing to him at once: its ending check shows (#2443).
     ...(m.lifecycle === "closing" && { endingAskedAt: m.lastEventAt }),
-    ...marksOf(m),
+    ...marksOf(m, holds.shown),
     foldedInto: m.mergedInto,
     goal: m.goal,
     id: m.id,
@@ -255,9 +251,9 @@ export function matterOfNow(m: MatterNow): Matter {
     projects: m.projects,
     rev: m.revision,
     schemaVersion: 1,
-    snoozedUntil: m.snoozedUntil ?? null,
+    snoozedUntil: holds.snoozedUntil ?? null,
     sources: sourcesOf(m),
-    state: stateOf(m),
+    state: stateOf(m, holds.shown),
     steps: m.steps.map(stepOf),
     wait: m.watch && {
       events: m.watch.triggers,

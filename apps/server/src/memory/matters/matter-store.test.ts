@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
-import type { MatterNow } from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { MatterUpsert } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
@@ -18,15 +17,15 @@ import {
   recordMatterControl,
   reopenMatter,
 } from "./matter-controls";
-import { readGateMatters, shouldInterrupt } from "./matter-delivery";
+import {
+  type GateMatter,
+  readGateMatters,
+  recordInboxDelivered,
+  shouldInterrupt,
+} from "./matter-delivery";
 import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import { applyUpsert } from "./matter-state";
-import {
-  appendMatter,
-  appendMatters,
-  findMatter,
-  markOfferedForInbox,
-} from "./matter-store";
+import { appendMatter, appendMatters, findMatter } from "./matter-store";
 import { matterBookOf } from "./matters";
 
 const dirs: string[] = [];
@@ -376,7 +375,7 @@ test("a version written after the deletion under the hidden key (a matter frozen
   expect(indexedMatters(d, file)[0]?.lifecycle).toBe("closed");
 });
 
-test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)", () => {
+test("recordInboxDelivered marks a matter shown when Desk is off (#1980)", () => {
   const file = tempLog();
   const created = applyUpsert(
     undefined,
@@ -404,15 +403,15 @@ test("markOfferedForInbox advances state and notifiedAt when Desk is off (#1980)
   }
   seedMatters([created.matter], file);
   const now = new Date("2026-12-01T08:05:00.000Z");
-  expect(markOfferedForInbox(now, file)).toBe(1);
+  expect(recordInboxDelivered(now, file)).toBe(1);
   // Second pass does not re-offer the same unchanged version.
-  expect(markOfferedForInbox(now, file)).toBe(0);
+  expect(recordInboxDelivered(now, file)).toBe(0);
   const live = findMatter(created.matter.id, file);
   expect(live?.state).toBe("offered");
   expect(live?.notifiedAt).toBe(now.toISOString());
 });
 
-test("markOfferedForInbox drops a mark on a matter he moved since it was read: his Dismiss stands", () => {
+test("recordInboxDelivered marks no matter he closed since it was read: his Dismiss stands", () => {
   const file = tempLog();
   const { rev1 } = deletedSecondVersion(tempLog());
   const read = seedMatters([rev1], file).map((m) => ({
@@ -422,10 +421,10 @@ test("markOfferedForInbox drops a mark on a matter he moved since it was read: h
   }));
   recordMatterControl(rev1.id, { kind: "dismiss" }, { file });
   expect(
-    markOfferedForInbox(
+    recordInboxDelivered(
       new Date("2026-12-01T12:00:00.000Z"),
       file,
-      read.map(matterNowOfFixture)
+      read.map((m) => ({ ...matterNowOfFixture(m), delivered: undefined }))
     )
   ).toBe(0);
   expect(findMatter(rev1.id, file)?.state).toBe("dismissed");
@@ -525,12 +524,12 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
   expect(live.map((m) => m.id).toSorted()).toEqual(
     [again.id, other.id].toSorted()
   );
-  const shown = live.find((m) => m.id === again.id) as MatterNow;
+  const shown = live.find((m) => m.id === again.id) as GateMatter;
   expect(shown.matterKey).toBe(again.matterKey);
   expect(shouldInterrupt(shown, now)).toBe(false);
   // Someone else on the same channel is no echo of his closure.
   expect(
-    shouldInterrupt(live.find((m) => m.id === other.id) as MatterNow, now)
+    shouldInterrupt(live.find((m) => m.id === other.id) as GateMatter, now)
   ).toBe(true);
   // Past the span, the same people's new matter on that thread may push again.
   const late = threadMatterOf(
@@ -541,7 +540,7 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
   seedMatters([late], file);
   const lateRead = readGateMatters(d, undefined, file).find(
     (m) => m.id === late.id
-  ) as MatterNow;
+  ) as GateMatter;
   expect(shouldInterrupt(lateRead, now)).toBe(true);
 });
 
@@ -599,7 +598,9 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
   const now = new Date("2026-12-03T08:05:00.000Z");
   const pushes = (id: string) =>
     shouldInterrupt(
-      readGateMatters(d, undefined, file).find((m) => m.id === id) as MatterNow,
+      readGateMatters(d, undefined, file).find(
+        (m) => m.id === id
+      ) as GateMatter,
       now
     );
   expect(pushes(quiet.id)).toBe(false);
@@ -644,7 +645,7 @@ test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () =
   seedMatters([next], file);
   const read = readGateMatters(d, undefined, file).find(
     (m) => m.id === next.id
-  ) as MatterNow;
+  ) as GateMatter;
   expect(shouldInterrupt(read, new Date("2026-12-03T08:05:00.000Z"))).toBe(
     true
   );

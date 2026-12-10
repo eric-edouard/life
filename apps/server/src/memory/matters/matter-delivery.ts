@@ -1,8 +1,12 @@
-import { DAY } from "../../core/clock";
-import { log } from "../../core/log";
+import { join } from "node:path";
+import { clock, DAY } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { withSyncLock } from "../../core/lock";
+import { readPreferences } from "../../core/settings";
 import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
 import type { Deletions } from "../deletions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { matterOverridesNow } from "../instructions";
+import { deletionsNow, MATTER_LOG, OUT } from "../memory-files";
 import {
   attentionGateOf,
   changedSinceShownOf,
@@ -11,33 +15,116 @@ import {
   type MinImpact,
   withAttentionInstructions,
 } from "./matter-attention";
-import { notifiedEventOf } from "./matter-controls";
-import { appendMatterEvent, isOpenMatter } from "./matter-events";
+import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf } from "./matter-filter";
 import {
   readHiddenClosuresIndexed,
-  readMatterByIdIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
 import { sourceVersionsOfMatter } from "./matter-state";
 
 export type { MatterOverrides } from "./matter-attention";
 
+/** Life's mark that it showed him a matter (offered, pushed, or his Later): when, and the deadline and sources shown. */
+export interface DeliveryMark {
+  at: string;
+  deadline: string | null;
+  versions: string;
+}
+
+/** A matter as the gate reads it: its latest delivery mark beside it (`readGateMatters`). */
+export type GateMatter = MatterNow & { delivered: DeliveryMark | undefined };
+
+// Delivery marks are Life's own record of telling him, never memory (#2443): derived state, not rebuildable.
+export const MATTER_DELIVERIES = join(OUT, "matter-deliveries.json");
+const deliveriesFileOf = (file: string) =>
+  file === MATTER_LOG ? MATTER_DELIVERIES : `${file}.deliveries.json`;
+
+/** Each matter's latest delivery mark by id; none when the file is missing or unreadable. */
+export const readMatterDeliveries = (
+  file = MATTER_LOG
+): Readonly<Partial<Record<string, DeliveryMark>>> =>
+  readJson<Partial<Record<string, DeliveryMark>>>(deliveriesFileOf(file)) ?? {};
+
+/**
+ * Marks `matters` shown to him at `at`, each with its deadline and sources now: the marks file's one writer. Only open
+ * matters keep a mark (a reopen makes an older one count as none), so one he closed since it was read gets none. How
+ * many it marked.
+ */
+export function recordMatterDelivered(
+  matters: readonly MatterNow[],
+  at: string,
+  file = MATTER_LOG
+): number {
+  if (matters.length === 0) {
+    return 0;
+  }
+  const path = deliveriesFileOf(file);
+  return withSyncLock(`${path}.lock`, () => {
+    const open = new Set(
+      readOpenMattersIndexed(deletionsNow(), file).map((m) => m.id)
+    );
+    const marked = matters.filter((m) => open.has(m.id));
+    writeJson(path, {
+      ...Object.fromEntries(
+        Object.entries(readMatterDeliveries(file)).filter(([id]) =>
+          open.has(id)
+        )
+      ),
+      ...Object.fromEntries(
+        marked.map((m) => [
+          m.id,
+          {
+            at,
+            deadline: m.deadline ?? null,
+            versions: sourceVersionsOfMatter(m),
+          },
+        ])
+      ),
+    });
+    return marked.length;
+  });
+}
+
+/**
+ * `m`'s holds against its delivery mark. Pure. `shown`: the mark, unless older than his last reopen. His Later
+ * (`deferredAt`) holds until a mark newer than it; an ended snooze (`snoozedUntil`) brings it back until a mark not
+ * older than its end.
+ */
+export function deliveredHoldsOf(
+  m: Pick<MatterNow, "deferredAt" | "reopenedAt" | "snoozedUntil">,
+  mark: DeliveryMark | undefined
+) {
+  const at = mark ? Date.parse(mark.at) : Number.NEGATIVE_INFINITY;
+  return {
+    deferredAt:
+      m.deferredAt && at <= Date.parse(m.deferredAt) ? m.deferredAt : undefined,
+    shown:
+      mark && !(m.reopenedAt && at < Date.parse(m.reopenedAt))
+        ? mark
+        : undefined,
+    snoozedUntil:
+      m.snoozedUntil && at < Date.parse(m.snoozedUntil)
+        ? m.snoozedUntil
+        : undefined,
+  };
+}
+
 /** His instructions applied at read, never written back as a reading. */
 export const withOverridesOf = (m: MatterNow, overrides: MatterOverrides) =>
   withAttentionInstructions(m, matterSubjectOf(m), overrides);
 
-export const hasChangedSinceShown = (m: MatterNow) =>
+export const hasChangedSinceShown = (m: GateMatter) =>
   changedSinceShownOf(
     sourceVersionsOfMatter(m),
-    m.notified,
+    deliveredHoldsOf(m, m.delivered).shown,
     m.materialChange,
     m.deadline
   );
 
-/** One matter's hidden/quiet attention gate, independent of its record-based book. */
+/** One matter's hidden/quiet attention gate, its holds read against its delivery mark. */
 export const matterGateOf = (
-  m: MatterNow,
+  m: GateMatter,
   now: Date,
   minImpact?: MinImpact,
   overrides: MatterOverrides = []
@@ -45,6 +132,7 @@ export const matterGateOf = (
   attentionGateOf(
     {
       ...withOverridesOf(m, overrides),
+      ...deliveredHoldsOf(m, m.delivered),
       evidence:
         m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
     },
@@ -55,27 +143,29 @@ export const matterGateOf = (
 
 /** Whether an indexed open matter may interrupt or wake its leased worker. */
 export const shouldInterrupt = (
-  m: MatterNow,
+  m: GateMatter,
   now: Date,
   minImpact?: MinImpact,
   overrides: MatterOverrides = []
-) =>
-  interruptsOf(
+) => {
+  const holds = deliveredHoldsOf(m, m.delivered);
+  return interruptsOf(
     isOpenMatter(m),
     m.control === "owner",
     matterGateOf(m, now, minImpact, overrides),
-    m.deferredAt !== undefined,
-    m.notified !== undefined,
-    m.snoozedUntil !== undefined,
+    holds.deferredAt !== undefined,
+    holds.shown !== undefined,
+    holds.snoozedUntil !== undefined,
     hasChangedSinceShown(m)
   );
+};
 
-/** Open/closing attention facts, with only echoes of truly hidden closures made private. */
+/** Open/closing attention facts with their delivery marks, only echoes of truly hidden closures made private. */
 export function readGateMatters(
   d: Deletions = deletionsNow(),
   refOf?: (ref: string) => string,
   file = MATTER_LOG
-) {
+): GateMatter[] {
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
   ];
@@ -83,8 +173,13 @@ export function readGateMatters(
     ...c,
     people: resolve(c.people),
   }));
+  const marks = readMatterDeliveries(file);
   return readOpenMattersIndexed(d, file).map((stored) => {
-    const m = { ...stored, people: resolve(stored.people) };
+    const m = {
+      ...stored,
+      delivered: marks[stored.id],
+      people: resolve(stored.people),
+    };
     const made = Date.parse(m.openedAt ?? m.lastEventAt);
     const urgent =
       (m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong")) ===
@@ -108,26 +203,19 @@ export function readGateMatters(
   });
 }
 
-/** Narrow delivery mark; a newer control/reading wins over a stale poll, as for the old writer. */
-export function appendMatterNotified(
-  m: MatterNow,
-  at: string,
-  file = MATTER_LOG
-): boolean {
-  const live = readMatterByIdIndexed(m.id, deletionsNow(), file)?.revision ?? 0;
-  if (live !== m.revision) {
-    log("matter.stale_write", { live, matter: m.id, rev: m.revision + 1 });
-    return false;
-  }
-  return (
-    "isWritten" in
-    appendMatterEvent(
-      {
-        at,
-        matterId: m.id,
-        ...notifiedEventOf(m),
-      },
-      { file }
-    )
+/** Marks the matters that would interrupt him shown when Desk is off, so the inbox never re-offers them; how many. */
+export function recordInboxDelivered(
+  now: Date = clock(),
+  file = MATTER_LOG,
+  matters = readGateMatters(deletionsNow(), undefined, file)
+): number {
+  const { minInterruptImpact } = readPreferences();
+  const overrides = matterOverridesNow(now);
+  return recordMatterDelivered(
+    matters.filter((m) =>
+      shouldInterrupt(m, now, minInterruptImpact, overrides)
+    ),
+    now.toISOString(),
+    file
   );
 }

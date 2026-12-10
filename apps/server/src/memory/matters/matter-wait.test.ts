@@ -5,10 +5,7 @@ import {
   MatterWait,
 } from "../../records/matter-version";
 import { afterHisControl } from "../../test-data/test-matters";
-import {
-  markOffered,
-  snapshotShouldInterrupt as shouldInterrupt,
-} from "./matter-snapshot-attention";
+import { snapshotShouldInterrupt as shouldInterrupt } from "./matter-snapshot-attention";
 import {
   applyResolve,
   applyUpsert,
@@ -158,7 +155,7 @@ test("the observer may close on a source the matter already cites once it is rea
   expect(drifted.ok && drifted.matter.sources).toEqual(m.sources);
 });
 
-test("Not now with no date defers: no lapse brings it back, only new evidence that changed something; offering ends the deferral", () => {
+test("Not now with no date defers: no lapse brings it back, only new evidence that changed something", () => {
   const m = created();
   expect(shouldInterrupt(m, new Date(T0))).toBe(true);
   const deferred = withNextLook(afterHisControl(m, { kind: "defer" }, T1));
@@ -190,9 +187,6 @@ test("Not now with no date defers: no lapse brings it back, only new evidence th
   expect(changed.ok && shouldInterrupt(changed.matter, new Date(T2))).toBe(
     true
   );
-  expect(
-    changed.ok && markOffered(changed.matter, T2).deferredAt
-  ).toBeUndefined();
 });
 
 test("a source read fresh in the run stays as read, so a newer version of a cited one advances the matter", () => {

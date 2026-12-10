@@ -13,8 +13,9 @@ import { cursorAt } from "../../memory/draft";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow, matterOverridesNow } from "../../memory/instructions";
 import {
-  appendMatterNotified,
+  type GateMatter,
   readGateMatters,
+  recordMatterDelivered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
 import { matterChatOfNow } from "../../memory/matters/matter-filter";
@@ -172,7 +173,7 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
 function loadArrivalNews(
   o: {
     matterFile?: string;
-    storedMatters?: MatterNow[];
+    storedMatters?: GateMatter[];
     units?: Unit[];
   },
   since: string,
@@ -285,7 +286,7 @@ export async function pollMatterWakes(
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
-    storedMatters?: MatterNow[];
+    storedMatters?: GateMatter[];
     units?: Unit[];
     waitsCursorFile?: string;
     /** Explicit watch wakes (tests); default reads `host/matter-waits.ts`'s persisted wakes. */
@@ -303,17 +304,29 @@ export async function pollMatterWakes(
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);
-  const matterFile = o.matterFile ?? MATTER_LOG;
-  const markMatterOffered = (m: MatterNow) =>
-    appendMatterNotified(m, now.toISOString(), matterFile);
-
-  for (const m of out) {
-    markMatterOffered(m);
+  const shown = [...out];
+  if (items.length > 0) {
+    shown.push(
+      ...routeArrivalNews(desk, items, o.sources, now, {
+        isOwnerHolding,
+        matterNow,
+      })
+    );
   }
-  if (items.length === 0) {
-    return;
-  }
+  recordMatterDelivered(shown, now.toISOString(), o.matterFile ?? MATTER_LOG);
+}
 
+/** Routes fresh arrival news to leased workers; the matters it showed him, to mark delivered. */
+function routeArrivalNews(
+  desk: Desk,
+  items: readonly { facts: ArrivalFacts; matter: MatterNow }[],
+  sources: Descriptor[] | undefined,
+  now: Date,
+  route: {
+    isOwnerHolding: (id: string | null | undefined) => boolean;
+    matterNow: (id: string) => string;
+  }
+) {
   const alreadySeen = new Set(
     desk.db
       .query<{ event_id: string }, string[]>(
@@ -322,30 +335,21 @@ export async function pollMatterWakes(
       .all(JSON.stringify(items.map((x) => x.facts.id)))
       .map((r) => r.event_id)
   );
-  const fresh = items.filter((item) => {
-    if (alreadySeen.has(item.facts.id)) {
-      markMatterOffered(item.matter);
-      return false;
-    }
-    return true;
-  });
+  const seen = items.filter((item) => alreadySeen.has(item.facts.id));
+  const fresh = items.filter((item) => !alreadySeen.has(item.facts.id));
   if (fresh.length === 0) {
-    return;
+    return seen.map((item) => item.matter);
   }
-
   const wrote = answersOf(
     fresh.map((x) => x.facts),
-    o.sources
+    sources
   );
   const { newsWakes, toMarkOffered } = classifyArrivalNews(desk, fresh, wrote, {
-    isOwnerHolding,
-    matterNow,
+    ...route,
     now,
   });
   if (newsWakes.length > 0) {
-    routeMatterWakes(desk, newsWakes, { isOwnerHolding, matterNow });
+    routeMatterWakes(desk, newsWakes, route);
   }
-  for (const m of toMarkOffered) {
-    markMatterOffered(m);
-  }
+  return [...seen.map((item) => item.matter), ...toMarkOffered];
 }

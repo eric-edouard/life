@@ -55,12 +55,14 @@ test("matter-wait-checks-current-state: closed matters remain, absent next looks
     {
       ...closed,
       closed: undefined,
+      delivered: undefined,
       id: "matter_00000000c903",
       lifecycle: "open" as const,
     },
     {
       ...closed,
       closed: undefined,
+      delivered: undefined,
       id: "matter_00000000c904",
       lifecycle: "open" as const,
       watch: {

@@ -30,7 +30,7 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
   sweep), which write a version as the narrow events that bring the log's matter to it
   (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
-  read) so his controls always win; arrival/inbox delivery uses `appendMatterNotified`, a narrow `notified` event guarded by the indexed revision; single-line synchronous appends of narrow `MatterEvent`s, read by
+  read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
   `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
   closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
   writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
@@ -40,7 +40,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   took whole leaves compact derived index rows (`HiddenClosure`: channels, people and close instant, never words). `hiddenClosuresOf` supplies rebuild and busy fallback; merely merged is not hidden, but merged and deleted whole is, so a new matter on those
   with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
   delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
-  `revised` events'; delivery marks are `notified` events, and his feedback, rejected closures and new-matter
+  `revised` events'; delivery marks are never memory (derived `matter-deliveries.json`, `recordMatterDelivered`; old
+  `notified` lines are parsed no-ops), and his feedback, rejected closures and new-matter
   dismissals are `control` events (`feedback`, `reject_close`, `dismissed`; legacy `pin` lines stay parse-only). A matter
   is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).

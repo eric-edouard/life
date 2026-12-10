@@ -291,8 +291,7 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       watch: MatterWatch.nullable(),
     })
     .strict(),
-  // Code's mark that it was shown to him (offered, pushed, or deferred by him): the deadline and the source versions
-  // shown, so only a change since interrupts again (`hasChangedSinceShown`).
+  // Retired: delivery marks live in derived state (`matter-deliveries.json`); old lines stay parsed, applied as no-ops.
   z
     .object({
       ...head,
@@ -460,8 +459,6 @@ export interface MatterNow {
   mergedInto?: string;
   nextLook?: string | null;
   nextStep?: NextStep;
-  /** When it was last shown to him, with the deadline and source versions shown (`notified`); none since a reopen. */
-  notified?: { at: string; deadline: string | null; versions: string };
   /** Its opening's instant; absent on a legacy version read as one. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
@@ -471,6 +468,8 @@ export interface MatterNow {
   projects: string[];
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];
+  /** His latest reopen's instant: a delivery mark older than it counts as none (`deliveredHoldsOf`). */
+  reopenedAt?: string;
   /** How many of its events were accepted: a writer working from an older count is stale (`appendMatter`). */
   revision: number;
   snoozedUntil?: string;

@@ -7,10 +7,7 @@ import { ledger, unit, verdict } from "../../test-data/record-fixtures";
 import { afterHisControl } from "../../test-data/test-matters";
 import { matterConfirmedUnitIds, toExtract } from "../extract";
 import type { Built } from "../units";
-import {
-  markOffered,
-  snapshotShouldInterrupt as shouldInterrupt,
-} from "./matter-snapshot-attention";
+import { snapshotShouldInterrupt as shouldInterrupt } from "./matter-snapshot-attention";
 import {
   applyResolve,
   applyUpsert,
@@ -77,9 +74,13 @@ test("delivery gate interrupts only on offer + strong + medium/high, respects sn
   expect(shouldInterrupt({ ...m, impact: "low" }, new Date(T0))).toBe(false);
 
   // After offering, same source versions do not re-interrupt.
-  const offered = markOffered(m, T0);
-  expect(offered.state).toBe("offered");
-  expect(offered.notifiedVersions).toBe(sourceVersionsOf(m.sources));
+  const offered = {
+    ...m,
+    notifiedAt: T0,
+    notifiedDeadline: m.deadline,
+    notifiedVersions: sourceVersionsOf(m.sources),
+    state: "offered" as const,
+  };
   expect(shouldInterrupt(offered, new Date(T1))).toBe(false);
 
   // New source version with materialChange = "none" still does not re-interrupt.

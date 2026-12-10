@@ -293,7 +293,7 @@ test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate
   expect(isEngineUnusableOf(0, [{ failure: "http_400", id: "e" }])).toBe(false);
 });
 
-test("runMatterFixture gates offers via shouldInterrupt/markOffered across batches and catches falsely closed initialMatters and split duplicates", async () => {
+test("runMatterFixture gates offers via shouldInterrupt across batches and catches falsely closed initialMatters and split duplicates", async () => {
   const initialOpen = makeInitialMatter("preexisting-open", "msg:gmail|pre-1");
   const fixture = MatterEvalFixture.parse({
     arm: "engine",

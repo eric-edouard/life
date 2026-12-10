@@ -9,7 +9,7 @@ import {
   recordMatterControl,
   restoreMatter,
 } from "./matter-controls";
-import { hasChangedSinceShown } from "./matter-delivery";
+import { hasChangedSinceShown, readMatterDeliveries } from "./matter-delivery";
 import { appendMatterEvent, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
@@ -81,11 +81,12 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   if (!result) {
     throw new Error("expected defer");
   }
-  expect(result.now.notified?.deadline).toBeNull();
-  expect(result.now.notified?.versions).toBe(
+  const delivered = readMatterDeliveries(opts.file)[ID];
+  expect(delivered?.deadline).toBeNull();
+  expect(delivered?.versions).toBe(
     sourceVersionsOf(matterOfNow(result.now).sources)
   );
-  expect(hasChangedSinceShown(result.now)).toBe(false);
+  expect(hasChangedSinceShown({ ...result.now, delivered })).toBe(false);
   expect(nextLookOfMatter(result.now)).toBe(recheckOf(matterOfNow(result.now)));
 });
 

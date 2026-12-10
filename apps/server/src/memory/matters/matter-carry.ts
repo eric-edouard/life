@@ -238,31 +238,6 @@ function addHis(legacy: MatterNow, logged: MatterNow | undefined, add: Add) {
   }
 }
 
-/**
- * When it was last shown to him, where the log's is older: at that instant (so it spends only a snooze or Later
- * that ended before it), never on a closed matter.
- */
-function addNotified(
-  legacy: MatterNow,
-  logged: MatterNow | undefined,
-  add: Add
-) {
-  const shown = legacy.notified;
-  const lastAt = logged?.notified?.at;
-  if (
-    shown &&
-    legacy.lifecycle !== "closed" &&
-    Date.parse(shown.at) > (lastAt ? Date.parse(lastAt) : -1)
-  ) {
-    add("code", {
-      at: shown.at,
-      deadline: shown.deadline,
-      kind: "notified",
-      versions: shown.versions,
-    });
-  }
-}
-
 /** Its lifecycle where the log's differs: merged, closed (on its raw closing refs), closing, or reopened. */
 function addLifecycle(
   m: Matter,
@@ -304,7 +279,7 @@ function addLifecycle(
 /**
  * The events that bring the log's matter (`logged`, none yet) to legacy version `m` as it reads (`matterNowOfLegacy`):
  * its opening (with the `legacy` version it came from, from history), Life's reading (`revised`), each step he owes,
- * its watch, his pins and controls (from history), its lifecycle, and when it was last shown to him. His pins and
+ * its watch, his pins and controls (from history), and its lifecycle. His pins and
  * controls are his events; the rest are Life's (`by`). Each
  * is checked by the log's fold when written (`appendCarriedEvents`). Its ids minted here.
  */
@@ -345,7 +320,6 @@ export function legacyEventsOf(
     addHis(legacy, logged, add);
   }
   addLifecycle(m, legacy, logged, add, o.by);
-  addNotified(legacy, logged, add);
   return out;
 }
 

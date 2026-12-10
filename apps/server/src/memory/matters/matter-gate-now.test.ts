@@ -1,6 +1,12 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
@@ -16,21 +22,22 @@ import { decisionsOf } from "../decisions/decisions";
 import { NO_DELETIONS } from "../deletions";
 import { INSTRUCTIONS, recordInstruction } from "../instructions";
 import { MATTER_LOG } from "../memory-files";
+import { recordMatterControl } from "./matter-controls";
 import {
-  appendMatterNotified,
+  type GateMatter,
   matterGateOf,
   readGateMatters,
+  readMatterDeliveries,
+  recordInboxDelivered,
+  recordMatterDelivered,
   shouldInterrupt,
 } from "./matter-delivery";
-import { readMatterLog } from "./matter-events";
 import { matterSubjectOf, subjectOfMatter } from "./matter-filter";
 import {
   readHiddenClosuresIndexed,
   readMatterByIdIndexed,
 } from "./matter-index-reads";
-import { markOffered } from "./matter-snapshot-attention";
 import { sourceVersionsOf, sourceVersionsOfMatter } from "./matter-state";
-import { appendMatter, markOfferedForInbox } from "./matter-store";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -140,7 +147,7 @@ test("gate-reads-matter-now: defaults, lifecycle, controls and interruption are 
   const s = setup();
   s.open(A);
   writeFileSync(join(s.dir, "matter-versions.jsonl"), "poisoned\n");
-  const m = s.current();
+  const m: GateMatter = { ...s.current(), delivered: undefined };
   expect(shouldInterrupt(m, new Date(NOW))).toBe(true);
   expect(matterSubjectOf(m)).toEqual(subjectOfMatter(snapshotOfFixture(m)));
   expect(sourceVersionsOfMatter(m)).toBe(
@@ -193,35 +200,85 @@ test("ending-check-unchanged-on-matter-now: old closing without ask, missing sou
   expect(ending({ ...m, closingRefs: [] })).toBeUndefined();
 });
 
-test("matter-delivery-notified-bytes-identical: arrival/inbox lines, stale revision and refused inbox count", () => {
-  for (const inbox of [false, true]) {
-    const s = setup();
-    s.open(A, { nextLook: NOW });
-    const baseline = join(s.dir, "baseline.jsonl");
-    copyFileSync(s.file, baseline);
-    const before = readMatterLog(baseline).length;
-    const m = s.current();
-    expect(
-      appendMatter(markOffered(snapshotOfFixture(m), NOW), baseline, "code")
-    ).toBeDefined();
-    if (inbox) {
-      expect(markOfferedForInbox(new Date(NOW), s.file)).toBe(1);
-    } else {
-      expect(appendMatterNotified(m, NOW, s.file)).toBe(true);
-    }
-    const withoutId = ({ id: _id, ...e }: MatterEvent) => e;
-    const oldLines = readMatterLog(baseline).slice(before);
-    const newLines = readMatterLog(s.file).slice(before);
-    // The old carry also materializes absent reading defaults in a revised event; the new mark does not.
-    expect(oldLines.map((e) => e.kind)).toEqual(["revised", "notified"]);
-    expect(newLines.map((e) => e.kind)).toEqual(["notified"]);
-    expect(newLines.map(withoutId)).toEqual(
-      oldLines.filter((e) => e.kind === "notified").map(withoutId)
+// Regression case: delivery-mark-outside-memory (#2881, PR 7b): a delivery mark was a line in the matter log.
+test("delivery-mark-outside-memory: a delivery leaves the matter log untouched and marks only derived state", () => {
+  const s = setup();
+  s.open(A, { nextLook: NOW });
+  const before = readFileSync(s.file, "utf8");
+  const interrupts = () =>
+    shouldInterrupt(
+      readGateMatters(NO_DELETIONS, undefined, s.file)[0] as GateMatter,
+      new Date(NOW)
     );
-    expect(appendMatterNotified(m, NOW, s.file)).toBe(false);
-    expect(markOfferedForInbox(new Date(NOW), s.file, [m])).toBe(0);
-    expect(shouldInterrupt(s.current(), new Date(NOW))).toBe(false);
-  }
+  expect(interrupts()).toBe(true);
+  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(1);
+  expect(readFileSync(s.file, "utf8")).toBe(before);
+  expect(readMatterDeliveries(s.file)).toEqual({
+    [A]: {
+      at: NOW,
+      deadline: null,
+      versions: sourceVersionsOfMatter(s.current()),
+    },
+  });
+  expect(interrupts()).toBe(false);
+  expect(recordInboxDelivered(new Date(NOW), s.file)).toBe(0);
+  // A closed matter's mark goes with the next write: a reopen would count it as none anyway.
+  s.add({ at: CLOSE, ending: "done", kind: "closed", matterId: A, refs: [] });
+  s.open(B);
+  recordMatterDelivered([s.current(B)], NOW, s.file);
+  expect(Object.keys(readMatterDeliveries(s.file))).toEqual([B]);
+});
+
+// Regression case: snooze-and-later-consumed-by-mark (#2881, PR 7b): the fold, not the gate, spent his snooze and Later.
+test("snooze-and-later-consumed-by-mark: a snoozed or Later matter re-pushes once and only once after its time", () => {
+  const s = setup();
+  const at = (h: number) => new Date(Date.parse(AT) + h * 3_600_000);
+  const pushes = (when: Date) => recordInboxDelivered(when, s.file);
+  s.open(A);
+  s.open(B);
+  expect(pushes(at(1))).toBe(2);
+  // His snooze until hour 5: nothing before it, one push after it, then nothing.
+  s.add({
+    action: "snooze",
+    at: at(2).toISOString(),
+    kind: "control",
+    matterId: A,
+    until: at(5).toISOString(),
+  });
+  expect(pushes(at(3))).toBe(0);
+  expect(pushes(at(6))).toBe(1);
+  expect(pushes(at(7))).toBe(0);
+  // His Later: its baseline mark hides it until new evidence, which pushes once, then nothing.
+  expect(
+    recordMatterControl(B, { kind: "defer" }, { file: s.file, now: at(8) })
+      ?.isWritten
+  ).toBe(true);
+  expect(readMatterDeliveries(s.file)[B]?.at).toBe(at(8).toISOString());
+  expect(pushes(at(9))).toBe(0);
+  s.add({
+    at: at(10).toISOString(),
+    by: "code",
+    kind: "revised",
+    materialChange: "new_option",
+    matterId: B,
+    refs: [
+      { at: at(10).toISOString(), channel: "gmail", ref: "msg:gmail|new" },
+    ],
+  });
+  expect(pushes(at(11))).toBe(1);
+  expect(pushes(at(12))).toBe(0);
+  expect(s.current(B).deferredAt).toBe(at(8).toISOString());
+  // His reopen: a mark older than it counts as none, so it is shown afresh once.
+  s.add({
+    at: at(13).toISOString(),
+    ending: "done",
+    kind: "closed",
+    matterId: A,
+    refs: [],
+  });
+  s.add({ at: at(14).toISOString(), kind: "reopened", matterId: A, refs: [] });
+  expect(pushes(at(15))).toBe(1);
+  expect(pushes(at(16))).toBe(0);
 });
 
 test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal preserve primary-first source bytes", () => {

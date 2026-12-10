@@ -11,6 +11,7 @@ import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
+import type { GateMatter } from "../../memory/matters/matter-delivery";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readMatterHolds } from "../../memory/matters/matter-list";
@@ -47,10 +48,16 @@ const agentIdsOf = (d: Desk) =>
 // to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
 
 const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
+/** A fixture as the gate reads it, never shown to him. */
+const gateMatterOf = (m: Matter): GateMatter => ({
+  ...matterNowOfFixture(m),
+  delivered: undefined,
+});
 
 afterEach(() => {
   setSystemTime();
   rmSync(ARRIVAL_FILE, { force: true });
+  rmSync(`${ARRIVAL_FILE}.deliveries.json`, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
 });
@@ -320,7 +327,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+      gateMatterOf
     ),
   });
   const woken = queuedEvents(s.desk.db, leasedAsg);
@@ -352,7 +359,7 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
     [unitOf()]
   );
   const [m] = seedMatters(arrivals.storedMatters, ARRIVAL_FILE) as [Matter];
-  const seeded = { ...arrivals, storedMatters: [matterNowOfFixture(m)] };
+  const seeded = { ...arrivals, storedMatters: [gateMatterOf(m)] };
   queue(s.desk.db, "message.received", [
     { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
   ]);
@@ -388,7 +395,7 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+      gateMatterOf
     ),
   });
   expect(queuedEvents(s.desk.db, kitAsg)).toEqual([]);
@@ -418,7 +425,7 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
     storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+      gateMatterOf
     ),
   });
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
@@ -584,7 +591,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
         [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString(), matterId]],
         [unitOf()]
       );
-      return { ...a, storedMatters: a.storedMatters.map(matterNowOfFixture) };
+      return { ...a, storedMatters: a.storedMatters.map(gateMatterOf) };
     })(),
     sources: [chat],
   });
@@ -674,10 +681,11 @@ test("a stopped agent holds no news: unleased news queues nothing, its matter of
     [unitOf()]
   );
   rmSync(ARRIVAL_FILE, { force: true });
+  rmSync(`${ARRIVAL_FILE}.deliveries.json`, { force: true });
   const seeded = {
     ...arrivals,
     storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+      gateMatterOf
     ),
   };
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);

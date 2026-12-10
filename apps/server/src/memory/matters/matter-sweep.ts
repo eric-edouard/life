@@ -18,6 +18,7 @@ import { recordMatterControl } from "./matter-controls";
 import {
   type MatterOverrides,
   readGateMatters,
+  readMatterDeliveries,
   shouldInterrupt,
 } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
@@ -343,9 +344,10 @@ export async function writeWaitChecks(
   const live = readGateMatters();
   const open = live.filter(isOpenMatter);
   const byId = new Map(live.map((m) => [m.id, m]));
+  const marks = readMatterDeliveries();
   const selected = only.flatMap((id) => {
     const m = byId.get(id) ?? readMatterByIdIndexed(id);
-    return m ? [m] : [];
+    return m ? [{ ...m, delivered: marks[id] }] : [];
   });
   writeJson(out, {
     matters: selected.map((m) => ({

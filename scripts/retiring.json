@@ -20,7 +20,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 201
+    "max": 171
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
@@ -82,12 +82,12 @@
       "apps/server/src/records/matter-event.ts"
     ],
     "issue": 2881,
-    "max": 2
+    "max": 1
   },
   {
     "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
     "issue": 2881,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["ByWhom<NextStep>", "apps/server/src"],
@@ -122,7 +122,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 11
+    "max": 10
   },
   {
     "args": [
@@ -334,6 +334,6 @@
   {
     "args": ["\\bappendMatterNotified\\b", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 8
+    "max": 0
   }
 ]

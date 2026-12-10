@@ -17,11 +17,8 @@ import {
   observeMatter,
 } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
-import {
-  markOffered,
-  snapshotShouldInterrupt,
-} from "./matter-snapshot-attention";
-import { isOpen } from "./matter-state";
+import { snapshotShouldInterrupt } from "./matter-snapshot-attention";
+import { isOpen, sourceVersionsOf } from "./matter-state";
 import type { FreshRead } from "./matter-support";
 
 // Population Precision/Recall evaluation harness for matters,
@@ -493,7 +490,18 @@ export async function runMatterFixture(
       const prev = byId.get(m.id);
       // The observer's own reading, scored without his overrides.
       if (snapshotShouldInterrupt(m, now, undefined, [])) {
-        const offered = markOffered(m, now.toISOString());
+        // Shown in the run's own memory only (the eval writes nothing), until the eval reads events (#2881, row 8).
+        const { deferredAt: _spent, ...rest } = m;
+        const offered: Matter = {
+          ...rest,
+          at: now.toISOString(),
+          notifiedAt: now.toISOString(),
+          notifiedDeadline: m.deadline,
+          notifiedVersions: sourceVersionsOf(m.sources),
+          rev: m.rev + 1,
+          snoozedUntil: null,
+          state: "offered",
+        };
         byId.set(offered.id, offered);
         offerCounts.set(offered.id, (offerCounts.get(offered.id) ?? 0) + 1);
         if (prev?.notifiedAt && m.materialChange === "none") {

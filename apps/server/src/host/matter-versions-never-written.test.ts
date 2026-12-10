@@ -4,14 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { recordMatterControl } from "../memory/matters/matter-controls";
+import { recordInboxDelivered } from "../memory/matters/matter-delivery";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import type { ObserverReaders } from "../memory/matters/matter-observer-readers";
-import {
-  markOfferedForInbox,
-  readMattersNow,
-} from "../memory/matters/matter-store";
+import { readMattersNow } from "../memory/matters/matter-store";
 import { MATTER_LOG } from "../memory/memory-files";
 import { readMatterTalk } from "./matter-talk-read";
 import { openWatchesOf, recordWaitMatches } from "./matter-waits";
@@ -120,7 +118,7 @@ test("matter-versions-never-written: arrival, offer mark, wait, his controls and
   const id = opened?.id ?? "";
 
   // The inbox's offer mark, a wait (`set_wait`'s event), its `until` passing, his take and his drop.
-  markOfferedForInbox(new Date("2026-12-02T10:30:00.000Z"));
+  recordInboxDelivered(new Date("2026-12-02T10:30:00.000Z"));
   appendMatterEvent({
     at: "2026-12-02T11:00:00.000Z",
     by: "code",

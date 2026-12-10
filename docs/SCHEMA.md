@@ -373,7 +373,7 @@ append-only, single-line synchronous appends by `appendMatterEvent`, and by the 
 `evidence`, `impact`, `delivery`, `deadline`), `revised` (Life's newer reading: any of `title`, `evidence`, `impact`,
 `delivery`, `deadline`, `areas`, `nextStep`, `unknowns`, `materialChange`, `matterKey`, `policyHash`, `nextLook` (the
 sweep's private recheck, never a reason to tell him), each replacing the one before, and `refs`, its 1–6 sources),
-`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`, or `null` once the matter has none: `expects`,
+`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (retired: delivery marks are derived state, below; old lines stay parsed and change nothing), `watch` (`watch`, or `null` once the matter has none: `expects`,
 `who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
 (`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
 (`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer` | `dismissed` (his No on a new-matter card) | `reject_close` (`rejectedRefs`: closing refs rejected for good on reopen) | `feedback` (`feedback`: `useful` | `not_useful` | `null`)), `pin` (legacy parse-only, no live writer: `goal` ignored at fold and reached by deletions; `feedback` and `rejectedClosures` still folded for older lines), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
@@ -895,6 +895,15 @@ door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. W
 settings (applied by his phone), the main session's `change_setting` door, through
 `recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.
+
+## Delivery marks (not in memory/)
+
+`derived/memory/matter-deliveries.json` (`memory/matters/matter-delivery.ts`): Life's own record of showing him a matter
+(offered, pushed, or his Later), never memory and not rebuildable. `{<matter id>: {at, deadline, versions}}`: when, and the
+deadline and source versions shown, open matters only. Written whole by its one writer, `recordMatterDelivered`, under
+its sibling `.lock`; read by `readMatterDeliveries` (the gate, `readGateMatters`; his Later, `readLaterUntil`). A mark
+older than the matter's last reopen counts as none; it spends his Later when newer than it, and an ended snooze when not
+older than its end (`deliveredHoldsOf`).
 
 ## Chat marks (not in memory/)
 

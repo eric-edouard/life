@@ -1,16 +1,9 @@
-import { clock } from "../../core/clock";
 import { log } from "../../core/log";
-import { readPreferences } from "../../core/settings";
 import type { Matter } from "../../records/matter-version";
 import type { Deletions } from "../deletions";
-import { matterOverridesNow } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";
-import {
-  appendMatterNotified,
-  readGateMatters,
-  shouldInterrupt,
-} from "./matter-delivery";
+import { readMatterDeliveries } from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import { matterOfNow } from "./matter-legacy";
 import { resolveMatterPeople, withNextLook } from "./matter-state";
@@ -77,7 +70,8 @@ export function appendMatters(
 
 /**
  * The matters as their readers and Life's writers read them (#2443): the matter log at `file`, folded with `d` applied
- * (`projectMatterLog`), each in the shape they read (`matterOfNow`), a merged one gone. People folded by `refOf`.
+ * (`projectMatterLog`), each in the shape they read (`matterOfNow`, with its delivery mark), a merged one gone. People
+ * folded by `refOf`.
  */
 // ponytail: folds the whole log per call (its lines parsed once per process), closed matters included, as `read_matters`
 // lists them; keep closed matters' last state in the matter index if a read ever costs.
@@ -86,31 +80,13 @@ export function readMattersNow(
   refOf?: (ref: string) => string,
   file = MATTER_LOG
 ): Matter[] {
+  const marks = readMatterDeliveries(file);
   return projectMatterLog(d, undefined, file)
     .matters.filter((m) => !m.mergedInto)
     .map((m) => {
-      const read = matterOfNow(m);
+      const read = matterOfNow(m, marks[m.id]);
       return refOf ? resolveMatterPeople(read, refOf) : read;
     });
-}
-
-/**
- * Marks offerable matters shown (`markOffered`: `notified`) when Desk is off, so inbox-only users do not re-trigger
- * `shouldInterrupt` indefinitely. A mark on a matter moved since `matters` was read is dropped (`appendMatter`).
- */
-export function markOfferedForInbox(
-  now: Date = clock(),
-  file = MATTER_LOG,
-  matters = readGateMatters(deletionsNow(), undefined, file)
-): number {
-  const at = now.toISOString();
-  const { minInterruptImpact } = readPreferences();
-  const overrides = matterOverridesNow(now);
-  return matters.filter(
-    (m) =>
-      shouldInterrupt(m, now, minInterruptImpact, overrides) &&
-      appendMatterNotified(m, at, file)
-  ).length;
 }
 
 /** Looks up one matter of the log by `id`, open or closed (undefined if absent, deleted or merged). */

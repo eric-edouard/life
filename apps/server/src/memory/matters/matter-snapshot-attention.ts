@@ -61,18 +61,3 @@ export const snapshotShouldInterrupt = (
     m.snoozedUntil !== null,
     changedOf(m)
   );
-
-/** Marks a matter as offered/notified at `at`, recording `notifiedVersions` and clearing `snoozedUntil`. */
-export function markOffered(m: Matter, at: string): Matter {
-  const { deferredAt: _d, ...rest } = m;
-  return {
-    ...rest,
-    at,
-    notifiedAt: at,
-    notifiedDeadline: m.deadline,
-    notifiedVersions: sourceVersionsOf(m.sources),
-    rev: m.rev + 1,
-    snoozedUntil: null,
-    state: "offered",
-  };
-}

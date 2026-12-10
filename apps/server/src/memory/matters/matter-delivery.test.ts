@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
-import type { MatterNow } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
 import {
   INSTRUCTIONS,
@@ -11,6 +10,7 @@ import {
 } from "../instructions";
 import { CORRECTIONS, MATTER_LOG } from "../memory-files";
 import {
+  type GateMatter,
   type MatterOverrides,
   matterGateOf,
   shouldInterrupt,
@@ -21,11 +21,11 @@ const NOW = new Date("2026-12-07T10:00:00.000Z");
 const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
   ({
     deadline: null,
+    delivered: undefined,
     delivery: "offer",
     evidence,
     impact,
     materialChange: "none",
-    notified: undefined,
     origin: "ask",
     primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
     snoozedUntil: undefined,
@@ -58,14 +58,14 @@ const quietOne = {
   people: ["person:kit"],
   projects: [],
 } as Parameters<typeof matterGateOf>[0];
-const live = (): MatterNow =>
+const live = (): GateMatter =>
   ({
     ...(quietOne as object),
     control: "life",
     deferredAt: undefined,
+    delivered: undefined,
     lifecycle: "open",
-    notified: undefined,
-  }) as unknown as MatterNow;
+  }) as unknown as GateMatter;
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 

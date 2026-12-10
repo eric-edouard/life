@@ -40,9 +40,9 @@ import {
   closeRetiredMatters,
 } from "../memory/matters/close-retired-matters";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
+import { recordInboxDelivered } from "../memory/matters/matter-delivery";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
 import { matterSituations } from "../memory/matters/matter-situations";
-import { markOfferedForInbox } from "../memory/matters/matter-store";
 import { sweepMatters } from "../memory/matters/matter-sweep";
 import {
   liveMatterBook,
@@ -295,7 +295,7 @@ async function runNightlyMatterSweep(now: Date) {
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("desk")) {
-    markOfferedForInbox(now);
+    recordInboxDelivered(now);
   }
 }
 
