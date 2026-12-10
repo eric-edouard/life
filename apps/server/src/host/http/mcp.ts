@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { connector, connectorOrigin, text } from "../connector-http";
-import { type Refused, SCOPE, type Verify } from "./auth";
+import { admitted, type Refused, SCOPE, type Verify } from "./auth";
 import { type LifeServer, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
@@ -111,14 +111,11 @@ export function createMcp(verify: Verify, issuer: string) {
   const handler = createMcpHandler(() => buildServer().mcp, {
     onerror: () => log("mcp.call", { error: true, refused: "rejected" }),
   });
-  /** The owner's token (its OAuth client, for the log), or why the request is refused; with the token either way. */
-  async function authorize(req: Request) {
-    const header = req.headers.get("authorization") ?? "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    return { ...(await verify(token)), token };
-  }
-  /** The 401 or 403 that answers a refused token. */
+  /** The 401 or 403 that answers a refused token, logged when one was given (never its body; none at all is OAuth discovery or a probe). */
   function denied({ refusal, token }: Refused & { token: string }) {
+    if (token) {
+      log("mcp.call", { error: true, refused: refusal });
+    }
     if (refusal === "forbidden") {
       return text("forbidden", 403);
     }
@@ -137,19 +134,11 @@ export function createMcp(verify: Verify, issuer: string) {
       scopes_supported: SCOPES,
     });
   const app = new Hono()
-    .all("/mcp", async (c) => {
+    .all("/mcp", admitted(verify, { deny: denied }), (c) => {
       const req = c.req.raw;
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout?.(req, 255);
-      const auth = await authorize(req);
-      if (!("refusal" in auth)) {
-        return handler.fetch(req, { authInfo: auth });
-      }
-      // A refused token is logged, never its body; none at all is OAuth discovery or a probe.
-      if (auth.token) {
-        log("mcp.call", { error: true, refused: auth.refusal });
-      }
-      return denied(auth);
+      return handler.fetch(req, { authInfo: c.get("auth") });
     })
     .all("/.well-known/oauth-protected-resource", resourceMetadata)
     .all("/.well-known/oauth-protected-resource/mcp", resourceMetadata);

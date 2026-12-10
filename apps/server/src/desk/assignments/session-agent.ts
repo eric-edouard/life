@@ -1,3 +1,4 @@
+import { AGENT_TITLE } from "../../../../claude-plugin/door-wire";
 import { clock } from "../../core/clock";
 import type { AgentRole } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
@@ -137,6 +138,6 @@ export function sessionAgentFor(
     id: a.id,
     inForce: inForceOf(),
     rules: rulesOf(a, isOwnLife()),
-    title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+    title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
 }

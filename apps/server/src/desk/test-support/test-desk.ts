@@ -1,4 +1,3 @@
-import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import "../../test-data/only-in-tests";
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -12,6 +11,7 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import type { ListenedSource } from "../../events/events";
+import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../../memory/memory-files";

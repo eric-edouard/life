@@ -17,3 +17,27 @@ export function keyRefusal(key = localKey()) {
     return Promise.resolve(same(given, key) ? null : text("local only", 401));
   };
 }
+
+const LOOPBACK = /^(?:127\.0\.0\.1|localhost)(?::(\d+))?$/;
+
+/**
+ * A loopback port's one admission: its own `Host` (127.0.0.1 or localhost, on `port` when given: blocks DNS
+ * rebinding), no browser `Origin` (blocks CSRF), then `refusal` (the local key, `keyRefusal`). Null: admitted.
+ */
+export function localAdmission(
+  port?: number,
+  refusal: (req: Request) => Promise<Response | null> = keyRefusal()
+) {
+  return async (req: Request) => {
+    const host = req.headers.get("host") ?? new URL(req.url).host;
+    const own = LOOPBACK.exec(host);
+    if (
+      !own ||
+      (port !== undefined && own[1] !== String(port)) ||
+      req.headers.get("origin")
+    ) {
+      return text("local only", 403);
+    }
+    return await refusal(req);
+  };
+}

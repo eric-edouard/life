@@ -1,5 +1,10 @@
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
+import {
+  type Door,
+  doorUrlsOf,
+  SESSION_ID,
+} from "../../../../claude-plugin/door-wire";
 import { SECRET_DIRS, secretIn, writePrivate } from "../../core/secret";
 import { DOOR_PORT } from "../../host/connector-http";
 import { SEND_GUARD_HOOK } from "./send-guard";
@@ -15,7 +20,7 @@ export const keyOf = (id: string) =>
 /** Where agent `id`'s session reaches its door, and the key it shows there. */
 export const doorOf = (id: string) => ({
   key: keyOf(id),
-  url: `http://127.0.0.1:${DOOR_PORT}/mcp/${id}`,
+  url: doorUrlsOf(`http://127.0.0.1:${DOOR_PORT}`, id).mcp,
 });
 
 /**
@@ -25,14 +30,15 @@ export const doorOf = (id: string) => ({
  * door rewrites them all at its start (`openDoor`); a secret, never exported (`SECRET_DIRS`).
  */
 export const DOORS_DIR = SECRET_DIRS.deskDoors;
-/** A session ref a door file may be named by: a runtime's session id. */
-const REF = /^[\w-]{1,100}$/;
-
 /** Writes the door file of agent `agent`'s session `ref` (`DOORS_DIR`); a ref no file can be named by gets none. */
 export function writeDoorFile(agent: string, ref: string, dir = DOORS_DIR) {
-  if (!REF.test(ref)) {
+  if (!SESSION_ID.test(ref)) {
     return;
   }
-  const door = { agent, ...doorOf(agent), matcher: SEND_GUARD_HOOK.matcher };
+  const door: Door = {
+    agent,
+    ...doorOf(agent),
+    matcher: SEND_GUARD_HOOK.matcher,
+  };
   writePrivate(join(dir, `${ref}.json`), JSON.stringify(door));
 }

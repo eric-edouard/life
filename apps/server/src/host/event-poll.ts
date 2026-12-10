@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { clock } from "../core/clock";
 import { foldersOf, onFileChange } from "../core/file-trigger";
 import { CHAT_CHANGES_WRITTEN } from "../core/paths";
+import { notDone } from "../core/refused";
 import {
   channelEventTypes,
   isChannelEvent,
@@ -141,7 +142,29 @@ export async function pollEventsHeld(
   if (!p.wait) {
     return await pollEvents(p, agent, reader);
   }
-  const { wait } = p;
+  if (heldPolls >= MAX_HELD_POLLS) {
+    throw notDone("too many polls are waiting; poll again shortly.");
+  }
+  heldPolls += 1;
+  try {
+    return await heldPollOf(p, p.wait, agent, reader, abort);
+  } finally {
+    heldPolls -= 1;
+  }
+}
+
+/** Polls held at once, across clients: each holds a file watch and a timer (as `MAX_EVENT_STREAMS` caps streams). */
+const MAX_HELD_POLLS = 32;
+let heldPolls = 0;
+
+/** `pollEventsHeld`'s hold of `wait` ms. */
+async function heldPollOf(
+  p: z.infer<typeof PollParams>,
+  wait: number,
+  agent: string | undefined,
+  reader: Reader,
+  abort: AbortSignal
+): Promise<Poll> {
   // The cursor moves with each re-poll.
   let { cursor } = p;
   /** The read under way: reads of one hold never overlap, and the hold's end answers it rather than read again. */

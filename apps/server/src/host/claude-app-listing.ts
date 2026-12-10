@@ -7,6 +7,7 @@ import {
   readSync,
 } from "node:fs";
 import { join } from "node:path";
+import { AGENTS_SECTION } from "../../../claude-plugin/door-wire";
 import { APP_DATA } from "../core/platform";
 import { deskClaudeHome } from "../core/settings";
 
@@ -19,8 +20,6 @@ const APP = join(APP_DATA, "Claude");
 /** One file per session the app lists (`local_<id>.json`), its `cliSessionId` near its start. */
 const SESSIONS = join(APP, "claude-code-sessions");
 const CONFIG = join(APP, "claude_desktop_config.json");
-/** The group his agents' sessions are filed in (the session that set it up named it). */
-export const AGENTS_GROUP = "Life Agents";
 /** How much of a session file holds its ids: they are its first keys; the files are large (their transcripts' summaries). */
 const HEAD_BYTES = 1024;
 
@@ -75,7 +74,7 @@ interface GroupScope {
   groups?: { id: string; name: string }[];
 }
 
-/** The local ids filed in the `AGENTS_GROUP` group, of every scope; none when it has no such group. */
+/** The local ids filed in the `AGENTS_SECTION` group, of every scope; none when it has no such group. */
 function readInGroup() {
   const prefs = JSON.parse(readFileSync(CONFIG, "utf8"))?.preferences
     ?.epitaxyPrefs?.["dframe-group-scopes"] as
@@ -83,7 +82,7 @@ function readInGroup() {
     | undefined;
   const filed = new Set<string>();
   for (const scope of Object.values(prefs ?? {})) {
-    const group = scope.groups?.find((g) => g.name === AGENTS_GROUP)?.id;
+    const group = scope.groups?.find((g) => g.name === AGENTS_SECTION)?.id;
     for (const [key, id] of Object.entries(scope.assignments ?? {})) {
       if (group && id === group) {
         filed.add(key.replace(CODE_PREFIX, ""));
