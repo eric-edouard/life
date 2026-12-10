@@ -6,7 +6,14 @@ type Iroh = typeof import("@number0/iroh");
 import { porkbunDns } from "./dns";
 import { DOMAIN, nameOfHost } from "./names";
 import { signupDesk } from "./signup";
-import { helloLengthOf, MAX_HELLO, sniOf } from "./sni";
+import { type Slot, slotsOf } from "./slots";
+import {
+  helloLengthOf,
+  MAX_HELLO,
+  MAX_PROXY_LINE,
+  proxySourceOf,
+  sniOf,
+} from "./sni";
 import { openStore, type Store } from "./store";
 
 // The web relay, `relay.hostedbyme.app` on Fly: it gives each Life install a web address, `<name>.hostedbyme.app`, and
@@ -26,9 +33,26 @@ const CHUNK = 64 * 1024;
 const HELLO_WAIT_MS = 10_000;
 /** A visitor's connection with nothing moving either way this long is closed (a connector's stream pings well within). */
 const IDLE_MS = 60 * 60_000;
-/** Macs connected for sign-up at once, and connections one Mac key may hold: past either, a new one is refused. */
+/**
+ * Visitors' connections on 443 at once (`fly.toml`'s hard limit sits above, so the relay sees the next one and makes
+ * room). Before its hello is routed a connection counts against its source; once routed, against its source and name,
+ * so many installs behind one address (a carrier's, a connector provider's) never crowd each other out.
+ */
+export const MAX_TLS = 2000;
+const HELLO_PER_SOURCE = 64;
+const ROUTED_PER_SOURCE_NAME = 256;
+/** Macs connected for sign-up at once, and connections one Mac key may hold: past the first the idlest goes. */
 const MAX_MACS = 500;
 const PER_MAC = 4;
+/** A sign-up connection's whole life: a Mac asks once and closes (`web-address.ts` `askRelay`). */
+const SIGNUP_LIFETIME_MS = 30_000;
+const STREAMS_PER_CONNECTION = 4;
+/** Open connections to Macs (two ALPNs each), above the names a year of sign-ups gives (40 a week). */
+const MAX_DIALED = 4096;
+/** Let's Encrypt's challenge asks on 80 at once: per host (its vantage points ask together), and in all. */
+const ACME_PER_HOST = 8;
+const ACME_IN_FLIGHT = 64;
+const ACME_WAIT_MS = 5000;
 const ACME_TOKEN = /^\/\.well-known\/acme-challenge\/([A-Za-z0-9_-]{16,128})$/;
 
 const need = (key: string) => {
@@ -41,14 +65,19 @@ const need = (key: string) => {
 
 /** The relay's iroh endpoint and the open connection to each Mac it reached. */
 export function macDialer(
-  endpoint: Endpoint,
-  { EndpointAddr, EndpointId }: Pick<Iroh, "EndpointAddr" | "EndpointId">
+  endpoint: Pick<Endpoint, "connect">,
+  { EndpointAddr, EndpointId }: Pick<Iroh, "EndpointAddr" | "EndpointId">,
+  maxDialed = MAX_DIALED
 ) {
   const open = new Map<string, Promise<Connection>>();
   const connectionTo = (macId: string, alpn: number[]) => {
     const key = `${macId} ${Buffer.from(alpn)}`;
     let connection = open.get(key);
     if (!connection) {
+      // Keys come from the store alone (one per name and ALPN), so this is a ceiling, never a queue.
+      if (open.size >= maxDialed) {
+        throw new Error("too many Macs dialed");
+      }
       connection = endpoint.connect(
         new EndpointAddr(EndpointId.fromString(macId), IROH_RELAY),
         alpn
@@ -76,19 +105,44 @@ export function macDialer(
 
 type Dialer = ReturnType<typeof macDialer>;
 
-/** One visitor on 443: the ClientHello read whole, routed by its name, then both ways piped unopened. */
-export function serveTls(store: Store, dialer: Dialer) {
+export interface Timings {
+  acmeWaitMs?: number;
+  helloMs?: number;
+  idleMs?: number;
+  lifetimeMs?: number;
+}
+
+/**
+ * One visitor on 443: Fly's PROXY line (its address), the ClientHello read whole, routed by its name, then both ways
+ * piped unopened. A connection that sends neither in time is closed quietly (Fly's TCP check is one).
+ */
+export function serveTls(
+  store: Store,
+  dialer: Dialer,
+  { helloMs = HELLO_WAIT_MS, idleMs = IDLE_MS }: Timings = {},
+  slots = slotsOf(
+    (key) =>
+      key.startsWith("routed ") ? ROUTED_PER_SOURCE_NAME : HELLO_PER_SOURCE,
+    MAX_TLS
+  )
+) {
   return createServer((socket) => {
-    let hello = Buffer.alloc(0);
-    const timer = setTimeout(() => socket.destroy(), HELLO_WAIT_MS);
-    socket.setTimeout(IDLE_MS, () => socket.destroy());
+    const opening: Opening = { bytes: Buffer.alloc(0) };
+    const timer = setTimeout(() => socket.destroy(), helloMs);
+    socket.setTimeout(idleMs, () => socket.destroy());
+    socket.on("close", () => {
+      clearTimeout(timer);
+      opening.slot?.release();
+    });
     const onData = async (chunk: Buffer) => {
-      hello = Buffer.concat([hello, chunk]);
-      const length = helloLengthOf(hello);
-      if (length === null || hello.length < length) {
-        if (hello.length > MAX_HELLO) {
-          socket.destroy();
-        }
+      const hello = openingStepOf(opening, chunk, (source) =>
+        slots.take(`hello ${source}`, () => socket.destroy())
+      );
+      if (hello === "wait") {
+        return;
+      }
+      if (hello === "refuse") {
+        socket.destroy();
         return;
       }
       socket.off("data", onData);
@@ -96,12 +150,15 @@ export function serveTls(store: Store, dialer: Dialer) {
       clearTimeout(timer);
       const host = sniOf(hello);
       const macId = host && store.macOfHost(nameOfHost(host), host);
-      if (!macId) {
+      const { slot } = opening;
+      if (!(macId && slot?.rekey(`routed ${opening.source} ${host}`))) {
         socket.destroy();
         return;
       }
       try {
-        await pipe(socket, hello, await dialer.stream(macId, WEB_ALPN));
+        await pipe(socket, hello, await dialer.stream(macId, WEB_ALPN), () =>
+          slot.touch()
+        );
       } catch {
         socket.destroy();
       }
@@ -111,10 +168,57 @@ export function serveTls(store: Store, dialer: Dialer) {
   });
 }
 
+/** What a visitor has sent before it is routed: Fly's PROXY line, then the ClientHello. */
+interface Opening {
+  bytes: Buffer;
+  slot?: Slot;
+  source?: string;
+}
+
+/**
+ * One more chunk of a visitor's opening: "wait" for more, "refuse", or the ClientHello whole. Its bytes are bounded
+ * before they grow (a PROXY line and one record at most), and a header claiming more than one record is refused at once.
+ */
+function openingStepOf(
+  opening: Opening,
+  chunk: Buffer,
+  takeSlot: (source: string) => Slot | null
+): Buffer | "wait" | "refuse" {
+  if (opening.bytes.length + chunk.length > MAX_PROXY_LINE + MAX_HELLO) {
+    return "refuse";
+  }
+  opening.bytes = Buffer.concat([opening.bytes, chunk]);
+  if (opening.source === undefined) {
+    const proxy = proxySourceOf(opening.bytes);
+    if (proxy === "short") {
+      return "wait";
+    }
+    const slot = proxy ? takeSlot(proxy.source) : null;
+    if (!(proxy && slot)) {
+      return "refuse";
+    }
+    opening.slot = slot;
+    opening.source = proxy.source;
+    opening.bytes = opening.bytes.subarray(proxy.length);
+  }
+  const length = helloLengthOf(opening.bytes);
+  if ((length ?? 0) > MAX_HELLO) {
+    return "refuse";
+  }
+  return length === null || opening.bytes.length < length
+    ? "wait"
+    : opening.bytes;
+}
+
 type BiStream = Awaited<ReturnType<Dialer["stream"]>>;
 
-/** The visitor's socket and the Mac's stream, each side read only as fast as the other takes it. */
-async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
+/** The visitor's socket and the Mac's stream, each side read only as fast as the other takes it; `moved` on each chunk. */
+async function pipe(
+  socket: Socket,
+  first: Buffer,
+  { recv, send }: BiStream,
+  moved: () => void
+) {
   let ended = false;
   let gone = socket.destroyed;
   socket.on("end", () => {
@@ -137,6 +241,7 @@ async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
   }
   await send.writeAll([...first]);
   socket.on("data", (chunk: Buffer) => {
+    moved();
     socket.pause();
     send.writeAll([...chunk]).then(
       () => socket.resume(),
@@ -151,6 +256,7 @@ async function pipe(socket: Socket, first: Buffer, { recv, send }: BiStream) {
       if (chunk.length === 0) {
         break;
       }
+      moved();
       if (!(socket.write(Uint8Array.from(chunk)) || gone)) {
         await drainedOrGone(socket);
       }
@@ -174,8 +280,19 @@ function drainedOrGone(socket: Socket) {
   });
 }
 
-/** Port 80: Let's Encrypt's HTTP-01 challenge for a known host, asked of its Mac; anything else to HTTPS. */
-export function acmeHandler(store: Store, dialer: Pick<Dialer, "stream">) {
+/**
+ * Port 80: Let's Encrypt's HTTP-01 challenge for a known host, asked of its Mac within `acmeWaitMs`; anything else to
+ * HTTPS. Port 80 is raw TCP on Fly, so no visitor's address is known here: asks are bounded per host (a stored name,
+ * never a free key) and in all.
+ * ponytail: a flood of tokens for one name can delay that name's validation while it lasts (Let's Encrypt retries and
+ * renews 30 days ahead); a per-address limit once Fly's `http` handler is proved to pass every Host with its address.
+ */
+export function acmeHandler(
+  store: Store,
+  dialer: Pick<Dialer, "stream">,
+  { acmeWaitMs = ACME_WAIT_MS }: Timings = {},
+  asks = slotsOf(ACME_PER_HOST, ACME_IN_FLIGHT)
+) {
   return async (req: Request) => {
     const url = new URL(req.url);
     const host =
@@ -192,80 +309,140 @@ export function acmeHandler(store: Store, dialer: Pick<Dialer, "stream">) {
     if (!macId) {
       return new Response("unknown", { status: 404 });
     }
+    const slot = asks.take(host);
+    if (!slot) {
+      return new Response("busy", { status: 503 });
+    }
+    const signal = AbortSignal.any([
+      req.signal,
+      AbortSignal.timeout(acmeWaitMs),
+    ]);
+    let stream: BiStream | undefined;
+    const ask = async () => {
+      stream = await dialer.stream(macId, ACME_ALPN);
+      await stream.send.writeAll([...Buffer.from(`${host}\n${token}`)]);
+      await stream.send.finish();
+      return Buffer.from(await stream.recv.readToEnd(1024)).toString("utf8");
+    };
+    const slow = new Promise<never>((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      })
+    );
     try {
-      const { recv, send } = await dialer.stream(macId, ACME_ALPN);
-      await send.writeAll([...Buffer.from(`${host}\n${token}`)]);
-      await send.finish();
-      const answer = Buffer.from(await recv.readToEnd(1024)).toString("utf8");
+      const answer = await Promise.race([ask(), slow]);
       return answer
         ? new Response(answer, {
             headers: { "content-type": "application/octet-stream" },
           })
         : new Response("unknown", { status: 404 });
     } catch {
-      return new Response("Mac offline", { status: 502 });
+      if (!signal.aborted) {
+        return new Response("Mac offline", { status: 502 });
+      }
+      stream?.send.reset(0n).catch(() => undefined);
+      stream?.recv.stop(0n).catch(() => undefined);
+      return new Response("Mac slow", { status: 504 });
+    } finally {
+      slot.release();
     }
   };
 }
 
 type Desk = ReturnType<typeof signupDesk>;
 
-/** Macs' requests on `life/signup/1`: one JSON request per stream, one JSON answer, the Mac known by its key. */
-async function serveSignups(endpoint: Endpoint, desk: Desk) {
-  let open = 0;
+/**
+ * Macs' requests on `life/signup/1`: one JSON request per stream, one JSON answer, the Mac known by its key. A Mac's key
+ * is free to make, so connections are slots: 4 per key, `MAX_MACS` in all, the idlest closed for a new one, each closed
+ * after `lifetimeMs`.
+ */
+export async function serveSignups(
+  endpoint: Pick<Endpoint, "acceptNext">,
+  desk: Pick<Desk, "answer">,
+  { lifetimeMs = SIGNUP_LIFETIME_MS }: Timings = {},
+  slots = slotsOf(PER_MAC, MAX_MACS)
+) {
+  let waiting = 0;
   for (;;) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
       return;
     }
-    if (open >= MAX_MACS) {
+    const held: Held = { isClosed: false };
+    const close = () => {
+      held.isClosed = true;
+      held.connection?.close(0n, [...Buffer.from("closed")]);
+    };
+    // Its Mac's key is known only after the handshake: until then the slot has a key of its own.
+    waiting += 1;
+    const slot = slots.take(`waiting ${waiting}`, close);
+    if (!slot) {
       incoming.refuse().catch(() => undefined);
       continue;
     }
-    open += 1;
-    serveMac(incoming, desk)
+    const timer = setTimeout(close, lifetimeMs);
+    serveMac(incoming, desk, slot, held)
       .catch(() => {
-        // The Mac left: nothing to do.
+        // The Mac left, or its time was up: nothing to do.
       })
       .finally(() => {
-        open -= 1;
+        clearTimeout(timer);
+        slot.release();
       });
   }
 }
 
-const perMac = new Map<string, number>();
+interface Held {
+  connection?: Connection;
+  isClosed: boolean;
+}
 
-async function serveMac(incoming: Incoming, desk: Desk) {
+async function serveMac(
+  incoming: Incoming,
+  desk: Pick<Desk, "answer">,
+  slot: Slot,
+  held: Held
+) {
   const connection = await (await incoming.accept()).connect();
+  held.connection = connection;
+  if (held.isClosed) {
+    connection.close(0n, [...Buffer.from("closed")]);
+    return;
+  }
   const macId = connection.remoteId().toString();
-  const held = perMac.get(macId) ?? 0;
-  if (held >= PER_MAC) {
+  if (!slot.rekey(macId)) {
     connection.close(429n, [...Buffer.from("too many connections")]);
     return;
   }
-  perMac.set(macId, held + 1);
-  connection
-    .closed()
-    .catch(() => undefined)
-    .finally(() => {
-      const left = (perMac.get(macId) ?? 1) - 1;
-      if (left > 0) {
-        perMac.set(macId, left);
-      } else {
-        perMac.delete(macId);
-      }
-    });
+  const closed = connection.closed().catch(() => undefined);
+  let inFlight = 0;
+  let freed: () => void = () => undefined;
   for (;;) {
-    // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is answered on its own
-    answerStream(await connection.acceptBi(), desk, macId);
+    if (inFlight >= STREAMS_PER_CONNECTION) {
+      // biome-ignore lint/performance/noAwaitInLoops: the next stream waits for one in flight to end
+      await Promise.race([
+        new Promise<void>((resolve) => {
+          freed = resolve;
+        }),
+        closed,
+      ]);
+    }
+    const stream = await connection.acceptBi();
+    inFlight += 1;
+    slot.busy(1);
+    answerStream(stream, desk, macId).finally(() => {
+      inFlight -= 1;
+      slot.busy(-1);
+      freed();
+    });
   }
 }
 
 /** One request answered; a request that isn't JSON, or a failure, is answered `refused`. */
 async function answerStream(
   { recv, send }: BiStream,
-  desk: Desk,
+  desk: Pick<Desk, "answer">,
   macId: string
 ) {
   let answer: unknown;
@@ -305,10 +482,7 @@ async function main() {
   const endpoint = await builder.bind();
   (globalThis as { relayEndpoint?: Endpoint }).relayEndpoint = endpoint;
   const dialer = macDialer(endpoint, iroh);
-  const tls = serveTls(store, dialer);
-  // ponytail: one cap for every visitor; per-name caps if one address ever crowds the others out.
-  tls.maxConnections = 2000;
-  tls.listen(443);
+  serveTls(store, dialer).listen(443);
   Bun.serve({ fetch: acmeHandler(store, dialer), port: 80 });
   console.log(`web relay for ${DOMAIN}: iroh id ${endpoint.id()}`);
   await serveSignups(endpoint, desk);

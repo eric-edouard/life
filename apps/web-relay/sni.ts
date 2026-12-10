@@ -60,3 +60,52 @@ export function sniOf(bytes: Uint8Array): string | null {
   }
   return null;
 }
+
+/** A PROXY v1 line's most bytes, its `\r\n` included (the spec's bound). */
+export const MAX_PROXY_LINE = 107;
+const LEADING_ZEROS = /^0+(?=.)/;
+const PROXY_START = Buffer.from("PROXY ");
+const PROXY_LINE = /^PROXY (?:(?:TCP4|TCP6) (\S+) \S+ \d+ \d+|UNKNOWN[^\r]*)$/;
+
+/**
+ * The visitor's address from the PROXY v1 line Fly's proxy writes before a visitor's bytes (`fly.toml`'s
+ * `proxy_proto`): its source keyed as limits count it (an IPv6 address by its /64, which one subscriber holds) and the
+ * line's length; "short" while the line is still arriving; null when the bytes are no PROXY line.
+ */
+export function proxySourceOf(
+  bytes: Uint8Array
+): { length: number; source: string } | "short" | null {
+  const head = Buffer.from(bytes.subarray(0, MAX_PROXY_LINE));
+  if (!PROXY_START.subarray(0, head.length).equals(head.subarray(0, 6))) {
+    return null;
+  }
+  const end = head.indexOf("\r\n");
+  if (end < 0) {
+    return bytes.length < MAX_PROXY_LINE ? "short" : null;
+  }
+  const line = PROXY_LINE.exec(
+    new TextDecoder().decode(bytes.subarray(0, end))
+  );
+  return line
+    ? { length: end + 2, source: sourceKeyOf(line[1] ?? "unknown") }
+    : null;
+}
+
+/** An IPv4 address as is; an IPv6 one as its /64 (`2001:db8:0:1::/64`). */
+function sourceKeyOf(address: string) {
+  if (!address.includes(":") || address.includes(".")) {
+    return address.slice(address.lastIndexOf(":") + 1);
+  }
+  const [head = "", tail] = address.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = [
+    ...left,
+    ...new Array<string>(8 - left.length - right.length).fill("0"),
+    ...right,
+  ];
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().replace(LEADING_ZEROS, ""))
+    .join(":")}::/64`;
+}
