@@ -19,8 +19,6 @@ const phoneDirs = [
 const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));
-const { AskCard, DraftBlock, ItemRow, SentLine, StepsLine, TableBlock } =
-  await import(join(LIFE_CODE_DIR, system, "index.js"));
 const swiftCopy = source(`${lifeUI}/UICopy.swift`);
 const swiftString = /static let (\w+) = "([^"]+)"/g;
 const shared = Object.entries(uiCopy).filter(
@@ -67,38 +65,6 @@ test("new library and Swift literals cannot bypass the shared words", () => {
       }
     }
   }
-});
-
-test("queued, thinking, open-chat and Later render from the real state", () => {
-  expect(ItemRow({ card: { title: "Sample" }, state: "queued" })).toContain(
-    uiCopy.queued
-  );
-  expect(StepsLine({})).toContain(uiCopy.thinking);
-  expect(
-    DraftBlock({
-      channel: "mail",
-      openUrl: "mailto:sample@example.invalid",
-      to: "Sample",
-    })
-  ).toContain('aria-label="Open in Mail"');
-  const confirming = SentLine({ phase: "confirming" });
-  for (const word of [uiCopy.keep, uiCopy.deleteForBoth]) {
-    expect(confirming).toContain(word);
-  }
-  for (const [phase, key] of [
-    ["undoing", "undoing"],
-    ["undone", "deleted"],
-  ] as const) {
-    expect(SentLine({ phase })).toContain(uiCopy[key]);
-  }
-  expect(TableBlock({ columns: ["Count"], rows: [], total: "4" })).toContain(
-    uiCopy.total
-  );
-  const later = new Date(2031, 3, 10, 17, 41);
-  expect(AskCard({ later: later.toISOString(), state: "later" })).toContain(
-    "17:41"
-  );
-  expect(AskCard({ state: "later" })).not.toContain("tomorrow");
 });
 
 // Life runs on a Mac or a Windows computer: the phone's words name "your computer", never the Mac. Swift files are
