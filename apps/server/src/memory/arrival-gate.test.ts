@@ -80,6 +80,20 @@ test("a quiet 1:1 chat with someone he knows is due; once read, it waits until a
   ).toEqual(["due"]);
 });
 
+test("reaction-not-an-arrival: a reaction is never fresh, and his own reaction is not his answer", () => {
+  const first = msg({ at: ago(20) });
+  const read = reads({ read: new Set([eventKey(first)]) });
+  const thumbs = (over: Partial<SourceEvent>) =>
+    msg({
+      isReaction: true,
+      reaction: { key: "👍", onId: first.id },
+      text: "",
+      ...over,
+    });
+  expect(gate([first, thumbs({ at: ago(3) })], read)).toEqual(["nothing-new"]);
+  expect(gate([first, thumbs({ at: ago(3), fromMe: true })])).toEqual(["due"]);
+});
+
 test("a recording is the night's: voice waits for a measured cut of its own", () => {
   expect(heard(talk(8))).toEqual(["night-only"]);
 });

@@ -440,7 +440,7 @@ export function readImessageTapbacks(
       `select m.guid, m.associated_message_guid as "on", m.associated_message_type as type, ${hasEmoji ? "m.associated_message_emoji" : "null"} as emoji,
           m.is_from_me as fromMe, h.id as sender
         from message m left join handle h on h.ROWID = m.handle_id
-        where m.associated_message_guid in (select value from json_each(?1)) order by m.date, m.ROWID`
+        where m.associated_message_guid is not null and m.associated_message_guid in (select value from json_each(?1)) order by m.date, m.ROWID`
     )
     .all(JSON.stringify(targets));
   const shown = new Map<string, Map<string, ChatReaction & { guid: string }>>();

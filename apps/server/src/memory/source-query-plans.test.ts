@@ -9,11 +9,8 @@ import {
   matrixArchive,
   openArchive,
 } from "../sources/archived";
-import {
-  openBridged,
-  readBridged,
-  readEndedBridgedCalls,
-} from "../sources/bridged";
+import { openBridged } from "../sources/bridged";
+import { readBridged, readEndedBridgedCalls } from "../sources/bridged-reads";
 import { readGmail, readGmailSentTo } from "../sources/gmail-archive";
 import { incomingImessage, readImessage } from "../sources/imessage";
 // biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
@@ -91,8 +88,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "instagram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "instagram.read": {
-    "instagram.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "instagram.read: CORRELATED SCALAR SUBQUERY 2": 1,
+    "instagram.read: CORRELATED SCALAR SUBQUERY 1": 2,
+    "instagram.read: CORRELATED SCALAR SUBQUERY 2": 2,
     "instagram.read: CORRELATED SCALAR SUBQUERY 3": 1,
     "instagram.read: CORRELATED SCALAR SUBQUERY 5": 1,
     "instagram.read: CORRELATED SCALAR SUBQUERY 9": 1,
@@ -105,8 +102,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "line.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "line.read": {
-    "line.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "line.read: CORRELATED SCALAR SUBQUERY 2": 1,
+    "line.read: CORRELATED SCALAR SUBQUERY 1": 2,
+    "line.read: CORRELATED SCALAR SUBQUERY 2": 2,
     "line.read: CORRELATED SCALAR SUBQUERY 3": 1,
     "line.read: CORRELATED SCALAR SUBQUERY 5": 1,
     "line.read: CORRELATED SCALAR SUBQUERY 9": 1,
@@ -119,8 +116,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "linkedin.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "linkedin.read": {
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 2": 1,
+    "linkedin.read: CORRELATED SCALAR SUBQUERY 1": 2,
+    "linkedin.read: CORRELATED SCALAR SUBQUERY 2": 2,
     "linkedin.read: CORRELATED SCALAR SUBQUERY 3": 1,
     "linkedin.read: CORRELATED SCALAR SUBQUERY 5": 1,
     "linkedin.read: CORRELATED SCALAR SUBQUERY 9": 1,
@@ -141,8 +138,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "messenger.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "messenger.read": {
-    "messenger.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "messenger.read: CORRELATED SCALAR SUBQUERY 2": 1,
+    "messenger.read: CORRELATED SCALAR SUBQUERY 1": 2,
+    "messenger.read: CORRELATED SCALAR SUBQUERY 2": 2,
     "messenger.read: CORRELATED SCALAR SUBQUERY 3": 1,
     "messenger.read: CORRELATED SCALAR SUBQUERY 5": 1,
     "messenger.read: CORRELATED SCALAR SUBQUERY 9": 1,
@@ -178,8 +175,8 @@ const BASELINE: Record<string, Record<string, number>> = {
     "telegram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "telegram.read": {
-    "telegram.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "telegram.read: CORRELATED SCALAR SUBQUERY 2": 1,
+    "telegram.read: CORRELATED SCALAR SUBQUERY 1": 2,
+    "telegram.read: CORRELATED SCALAR SUBQUERY 2": 2,
     "telegram.read: CORRELATED SCALAR SUBQUERY 3": 1,
     "telegram.read: CORRELATED SCALAR SUBQUERY 5": 1,
     "telegram.read: CORRELATED SCALAR SUBQUERY 9": 1,
