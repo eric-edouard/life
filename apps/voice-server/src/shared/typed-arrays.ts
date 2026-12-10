@@ -1,6 +1,8 @@
 /** Joins samples or bytes preserving values and respecting each view's bounds. */
-export const concatTypedArrays = <T extends Uint8Array | Float32Array>(
-  parts: T[],
+export const concatTypedArrays = <
+  T extends Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>,
+>(
+  parts: (Uint8Array | Float32Array)[],
   ArrayType: new (length: number) => T
 ): T => {
   const out = new ArrayType(parts.reduce((sum, part) => sum + part.length, 0));
