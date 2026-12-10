@@ -101,8 +101,9 @@ test("the phone's palette is tokens.css's, light and dark", async () => {
   }
 });
 
-test("the phone's tint, glass, wash, face hues, type scale and block radius are tokens.css's", async () => {
+test("mac-brand-token-parity: phone and Mac composited colours, phone faces, type and radii match tokens.css", async () => {
   const swift = await asset("apps/ios/Shared/Palette.swift");
+  const mac = await asset("apps/mac/Sources/LifeApp/Brand.swift");
   const faces = [
     ...tokens.matchAll(
       /--face-([a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g
@@ -122,7 +123,15 @@ test("the phone's tint, glass, wash, face hues, type scale and block radius are 
     const opacity = swift.match(
       new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
     )?.[1];
-    expect([name, Number(opacity)]).toEqual([name, Number(percent) / 100]);
+    const strength = Number(percent) / 100;
+    expect([name, Number(opacity)]).toEqual([name, strength]);
+    if (name !== "wash") {
+      const macOpacity = mac.match(
+        new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`, "u")
+      )?.[1];
+      expect(macOpacity).toBeDefined();
+      expect([name, Number(macOpacity)]).toEqual([name, strength]);
+    }
   }
   const type = await asset("apps/ios/LifeUI/Typography.swift");
   const textTokens = Object.fromEntries(
@@ -294,21 +303,4 @@ test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () =
     ".floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
   );
   expect(field).not.toContain(".background(Palette.tile,");
-});
-
-// mac-brand-token-parity: the adaptive palette, light palette, radii and type steps above also cover the Mac;
-// these composited colours complete the shared tokens Brand copies.
-test("mac-brand-token-parity: Mac tint and glass match tokens.css", async () => {
-  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
-  for (const name of ["tint", "glass"]) {
-    const percent = tokens.match(
-      new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
-    )?.[1];
-    const opacity = swift.match(
-      new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
-    )?.[1];
-    expect(percent).toBeDefined();
-    expect(opacity).toBeDefined();
-    expect(Number(opacity)).toBe(Number(percent) / 100);
-  }
 });
