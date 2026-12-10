@@ -30,7 +30,7 @@ test("switches and selections expose their values, and folding exposes expansion
     'isOpen ? "Expanded" : "Collapsed"'
   );
   // A row's switch is the system's Toggle, which exposes its title, value and switch trait itself.
-  expect(native("Pieces")).toContain(
+  expect(native("RowSwitch")).toContain(
     "Toggle(title, isOn: Binding(get: { isOn }, set: set))"
   );
   expect(native("SettingsControls")).toContain(
@@ -55,7 +55,7 @@ test("the minimum hit area is 44; large answer groups stack and labels wrap", ()
   expect(native("QuestionBlock")).toContain(
     "isStacked: size.isAccessibilitySize"
   );
-  expect(native("Pieces")).toContain(
+  expect(native("PillStyle")).toContain(
     "lineLimit(typeSize.isAccessibilitySize ? nil"
   );
   expect(native("PhraseBlock")).toContain(

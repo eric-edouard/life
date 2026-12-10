@@ -1,0 +1,84 @@
+import LifeConnector
+import LifeUI
+import SwiftUI
+
+/// One row of a `RowGroup`: a title, an optional second line, and one thing at the trailing edge (a `RowValue`, a
+/// `RowMenu`, a `RowSwitch`, a `StateMark`, a `RowButton`). The state sets the second line and the spinner.
+struct Row<Trailing: View>: View {
+    let title: String
+    /// A symbol in line style (`Image(symbol:)`: the system's or an agent's mark), in a 28 slot before the title.
+    var icon: String?
+    var iconTint = Palette.icon
+    var detail: String?
+    var state = RowState.known
+    /// His mark follows the name on its last line.
+    var isMarked = false
+    /// A list's row takes its height from its list (`groupedRow`); a settings row keeps 52 at least, one line or two.
+    var isInList = false
+    @ViewBuilder var trailing: Trailing
+
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFadedAsBlock) private var isFadedAsBlock
+
+    var body: some View {
+        let text = VStack(alignment: .leading, spacing: 2) {
+            titleText.font(.rowTitle).foregroundStyle(Palette.fg)
+            TapLine(state: state, detail: detail, isInRow: true)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // Disabled only the words fade, its control showing its own state (`RowSwitch`, `RowValue`); in a block that
+        // fades as one (`fadedAsBlock`), the block fades them.
+        .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
+        let end = HStack(spacing: 8) {
+            if state == .asking || state == .saving { StateGlyph.busy }
+            if state != .asking { trailing }
+        }
+        .tint(Palette.fg)
+        // The title wraps before its value is squeezed.
+        .fixedSize(horizontal: true, vertical: false)
+        // At the accessibility sizes the trailing control goes under the text, so no word is squeezed.
+        let stacked = size.isAccessibilitySize
+        return Group {
+            if stacked {
+                HStack(alignment: .top, spacing: 12) {
+                    iconView
+                    VStack(alignment: .leading, spacing: 8) {
+                        text; end
+                    }
+                }
+            } else {
+                HStack(spacing: 12) {
+                    iconView; text; end
+                }
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.s)
+        .frame(minHeight: isInList ? nil : 52)
+        .contentShape(.rect)
+    }
+
+    @ViewBuilder private var iconView: some View {
+        if let icon {
+            Image(systemName: icon).font(.system(size: 22, weight: .regular)).foregroundStyle(iconTint)
+                .frame(width: 28).accessibilityHidden(true)
+        }
+    }
+
+    /// The name, and his mark after it on its last line.
+    private var titleText: Text {
+        let flag = Text(Image(systemName: "flag.fill")).font(.system(size: 12)).foregroundStyle(Palette.icon)
+        return isMarked ? Text("\(title) \(flag)") : Text(verbatim: title)
+    }
+}
+
+extension Row where Trailing == EmptyView {
+    init(
+        title: String, icon: String? = nil, iconTint: Color = Palette.icon, detail: String? = nil,
+        state: RowState = .known, isInList: Bool = false
+    ) {
+        self.init(title: title, icon: icon, iconTint: iconTint, detail: detail, state: state, isInList: isInList) {}
+    }
+}

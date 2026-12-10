@@ -363,9 +363,7 @@ const checks: Record<string, () => void> = {
     const macSetup = read(
       "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift"
     );
-    const iosOnboarding = app(
-      "Onboarding/OnboardingFlowPrimitives"
-    );
+    const iosOnboarding = app("Onboarding/OnboardingFlowPrimitives");
     const oauth = read("apps/server/src/host/http/oauth.ts");
     const winTray = read("apps/server/src/host/windows/tray.ps1");
     const winSetup = read("apps/server/src/host/windows/setup/setup-steps.js");
@@ -441,7 +439,7 @@ const checks: Record<string, () => void> = {
     expect(app("Items/CardList")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
-    expect(app("DesignSystem/Pieces")).toContain(
+    expect(app("DesignSystem/TintPill")).toContain(
       ".background(Palette.wash, in: .capsule)"
     );
   },

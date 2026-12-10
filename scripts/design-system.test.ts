@@ -245,8 +245,18 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/ChatMessageParts.swift": {
     capsule: 1,
   },
+  "Life/DesignSystem/CheckLines.swift": {
+    width: 1,
+  },
+  "Life/DesignSystem/CountBadge.swift": {
+    capsule: 1,
+  },
   "Life/DesignSystem/DocumentBlock.swift": {
     blockRadius: 1,
+  },
+  "Life/DesignSystem/Field.swift": {
+    capsule: 1,
+    height: 1,
   },
   "Life/DesignSystem/LinkCard.swift": {
     blockRadius: 1,
@@ -261,17 +271,11 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/PageShell.swift": {
     capsule: 1,
   },
-  "Life/DesignSystem/Pieces.swift": {
-    blockRadius: 2,
-    capsule: 4,
-    font: 6,
-    height: 5,
-    opacity: 1,
-    padding: 3,
-    width: 5,
-  },
   "Life/DesignSystem/PlaceBlock.swift": {
     blockRadius: 1,
+  },
+  "Life/DesignSystem/QuietChip.swift": {
+    capsule: 1,
   },
   "Life/DesignSystem/ReactionBar.swift": {
     capsule: 1,
@@ -280,8 +284,34 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     height: 1,
     width: 1,
   },
+  "Life/DesignSystem/Row.swift": {
+    font: 2,
+    width: 1,
+  },
+  "Life/DesignSystem/RowButton.swift": {
+    padding: 1,
+    width: 1,
+  },
+  "Life/DesignSystem/RowGroup.swift": {
+    blockRadius: 1,
+  },
+  "Life/DesignSystem/RowValue.swift": {
+    font: 1,
+    height: 1,
+  },
   "Life/DesignSystem/SettingsControls.swift": {
     capsule: 5,
+  },
+  "Life/DesignSystem/Spinner.swift": {
+    padding: 1,
+  },
+  "Life/DesignSystem/StateDot.swift": {
+    opacity: 1,
+  },
+  "Life/DesignSystem/StateGlyph.swift": {
+    font: 3,
+    height: 2,
+    width: 2,
   },
   "Life/DesignSystem/SuggestionChips.swift": {
     capsule: 1,
@@ -290,6 +320,14 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/ThreadComponents.swift": {
     blockRadius: 2,
     opacity: 1,
+  },
+  "Life/DesignSystem/TintPill.swift": {
+    capsule: 1,
+    height: 1,
+  },
+  "Life/DesignSystem/View+groupedRow.swift": {
+    blockRadius: 1,
+    padding: 1,
   },
   "Life/DesignSystem/VoiceNoteBubble.swift": {
     capsule: 2,

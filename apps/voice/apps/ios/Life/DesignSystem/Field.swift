@@ -1,0 +1,25 @@
+import LifeConnector
+import LifeUI
+import SwiftUI
+
+/// A one-line field with the microphone (`DictationField`): 48 high capsule, no outline, its fill by the surface it
+/// sits on.
+struct Field: View {
+    let prompt: String
+    @Binding var text: String
+    var surface = Surface.page
+    /// A symbol leading the text, as a search field has.
+    var icon: String?
+    /// Its one submit, when it has one: the field's Send (`DictationField.send`).
+    var send: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let icon { Image(systemName: icon).foregroundStyle(Palette.muted).accessibilityHidden(true) }
+            DictationField(prompt: prompt, text: $text, send: send).font(.body15).foregroundStyle(Palette.fg)
+        }
+        .padding(.horizontal, Metrics.gutter)
+        .frame(minHeight: 48)
+        .background(surface.fill, in: .capsule)
+    }
+}
