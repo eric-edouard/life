@@ -48,6 +48,17 @@ public final class ChatPageStore {
     /// Life's quick suggestions for it (§7.2): read on open and on each `draft` change, never on a timer (Life makes
     /// them). Nil: none read; a merged page has none.
     public private(set) var suggestions: QuickSuggestions?
+    /// Each photo's, video's and link image's thumb read for this page, by token; a token that failed holds empty bytes.
+    /// Kept while the page is open, dropped on close.
+    public private(set) var thumbs: [String: Data] = [:]
+    /// A GIF's loop on the phone, by the page it shows on and its token: that page's own temp file (`PageTempFiles`).
+    private var loops: [LoopKey: URL] = [:]
+    /// The GIFs whose loop could not be read: their failure shows, not a spinner.
+    private var unreadLoops: Set<LoopKey> = []
+    private struct LoopKey: Hashable {
+        let page: UUID
+        let token: String
+    }
     /// The ticks' bounds, per chat: the newest of his messages the other side read, and received (1:1 only).
     private var theirs: [ChatRef: MessageRef] = [:]
     private var delivered: [ChatRef: MessageRef] = [:]
@@ -305,6 +316,7 @@ public final class ChatPageStore {
         (isOpen, onScreen, isReadingEarlier, isReadingLater) = (false, [], false, false)
         window?.cancel()
         window = nil
+        (thumbs, loops, unreadLoops) = ([:], [:], [])
         pages = later == nil ? Array(pages.suffix(1)) : []
         if pages.isEmpty { later = nil }
     }
@@ -489,6 +501,47 @@ public final class ChatPageStore {
     private func set(_ id: MessageRef, hidden: Bool) {
         for p in pages.indices {
             if let i = pages[p].messages.firstIndex(where: { $0.id == id }) { pages[p].messages[i].hidden = hidden }
+        }
+    }
+
+    // MARK: Files
+
+    /// A file's bytes in `form` (`read_chat_file`): a sticker, a voice note, a photo copied whole.
+    public func readFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await api.readChatFile(token: token, form: form)
+    }
+
+    /// Every photo's and video's thumb and the link's image of `message`, in memory, once per open. A read given up on
+    /// (its row gone) is asked again next time; a failed one holds empty bytes.
+    public func readThumbs(of message: ChatMessage) async {
+        let tokens =
+            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
+            + [message.link?.image].compactMap(\.self)
+        for token in tokens where thumbs[token] == nil {
+            let data = try? await api.readChatFile(token: token, form: .thumb)
+            guard data != nil || !Task.isCancelled else { return }
+            thumbs[token] = data ?? Data()
+        }
+    }
+
+    /// A GIF's loop on `page`, once read (`keepLoop`).
+    public func loop(of token: String, on page: UUID) -> URL? { loops[LoopKey(page: page, token: token)] }
+
+    /// Whether `token`'s loop could not be read on `page`.
+    public func isLoopUnread(_ token: String, on page: UUID) -> Bool {
+        unreadLoops.contains(LoopKey(page: page, token: token))
+    }
+
+    /// A file that needs a URL (a GIF's loop), into `page`'s own temp files. A page left mid-read tries again next time.
+    public func keepLoop(_ file: ChatFile, form: ChatFileForm, named name: String, on page: UUID) async {
+        let key = LoopKey(page: page, token: file.token)
+        guard file.present, loops[key] == nil, !unreadLoops.contains(key) else { return }
+        do {
+            loops[key] = try await PageTempFiles.shared.file("\(file.token)-\(form)", named: name, page: page) {
+                [api] in try await api.readChatFile(token: file.token, form: form)
+            }
+        } catch {
+            if !Task.isCancelled { unreadLoops.insert(key) }
         }
     }
 

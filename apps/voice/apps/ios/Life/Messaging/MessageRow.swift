@@ -22,12 +22,6 @@ struct MessageRow: View {
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var frame = CGRect.zero
-    /// Each photo, video and preview image's thumb, by token; a token that failed holds empty bytes.
-    @State private var thumbs: [String: Data] = [:]
-    /// A GIF's loop on the phone, by token.
-    @State private var files: [String: URL] = [:]
-    /// The GIFs whose loop could not be read, by token: their failure shows, not a spinner.
-    @State private var unreadFiles: Set<String> = []
     /// His reaction on its way: drawn at half strength until it went, then solid until the page reads it.
     @State private var reacting: ReactionChange?
     /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
@@ -78,7 +72,7 @@ struct MessageRow: View {
             }
         }
         .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.xs / 2)
-        .task(id: message.id) { await readThumbs() }
+        .task(id: message.id) { await page.readThumbs(of: message) }
     }
 
     // MARK: Kinds
@@ -132,7 +126,7 @@ struct MessageRow: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
-                        form in try await life.messaging.readChatFile(token: sticker.token, form: form)
+                        form in try await page.readFile(token: sticker.token, form: form)
                     }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
@@ -161,8 +155,8 @@ struct MessageRow: View {
                 }
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
-                        url: url, line: link.description, title: link.title, image: link.image.flatMap { thumbs[$0] },
-                        time: time, delivery: page.delivery(of: message)
+                        url: url, line: link.description, title: link.title,
+                        image: link.image.flatMap { page.thumbs[$0] }, time: time, delivery: page.delivery(of: message)
                     )
                     .messageSide(isMine: isMine)
                 }
@@ -239,11 +233,11 @@ struct MessageRow: View {
     @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
         if file.kind == .gif, file.present {
             Group {
-                if let url = files[file.token] {
+                if let pageID, let url = page.loop(of: file.token, on: pageID) {
                     LoopingVideo(
                         url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
                         radius: look.radius, time: time)
-                } else if unreadFiles.contains(file.token) {
+                } else if let pageID, page.isLoopUnread(file.token, on: pageID) {
                     FileBubble(
                         kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
                         failedWords: "Couldn’t load this GIF", open: chat.open, time: time)
@@ -254,15 +248,18 @@ struct MessageRow: View {
             }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .accessibilityLabel("GIF")
-            .task(id: file.token) { await keep(file, form: .playable, named: "loop.mp4") }
+            .task(id: file.token) {
+                guard let pageID else { return }
+                await page.keepLoop(file, form: .playable, named: "loop.mp4", on: pageID)
+            }
         } else if file.kind == .voice, file.present {
             VoiceNoteBubble(
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine,
-                read: { try await life.messaging.readChatFile(token: $0, form: .playable) },
+                read: { try await page.readFile(token: $0, form: .playable) },
                 loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
         } else {
-            let thumb = thumbs[file.token]
+            let thumb = page.thumbs[file.token]
             Button {
                 openFile(file)
             } label: {
@@ -284,30 +281,6 @@ struct MessageRow: View {
         let preview =
             reply.gone ? "Deleted" : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
         return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
-    }
-
-    // MARK: Reads
-
-    /// Every photo's and video's thumb and the link's image, in memory, once per message.
-    private func readThumbs() async {
-        let tokens =
-            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
-            + [message.link?.image].compactMap(\.self)
-        for token in tokens where thumbs[token] == nil {
-            thumbs[token] = (try? await life.messaging.readChatFile(token: token, form: .thumb)) ?? Data()
-        }
-    }
-
-    /// A file that needs a URL (a GIF's loop), into its page's own temp files.
-    private func keep(_ file: ChatFile, form: ChatFileForm, named name: String) async {
-        guard file.present, files[file.token] == nil, !unreadFiles.contains(file.token), let pageID else { return }
-        do {
-            files[file.token] = try await PageTempFiles.shared.file(
-                "\(file.token)-\(form)", named: name, page: pageID
-            ) { try await life.messaging.readChatFile(token: file.token, form: form) }
-        } catch {
-            if !Task.isCancelled { unreadFiles.insert(file.token) }  // a page left mid-read tries again next time
-        }
     }
 
     // MARK: Long press
@@ -500,7 +473,7 @@ struct MessageRow: View {
         Task {
             var images: [UIImage] = []
             for token in photos {
-                if let data = try? await life.messaging.readChatFile(token: token, form: .full),
+                if let data = try? await page.readFile(token: token, form: .full),
                     let image = UIImage(data: data)
                 {
                     images.append(image)

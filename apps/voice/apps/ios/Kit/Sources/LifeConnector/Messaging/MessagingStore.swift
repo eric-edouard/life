@@ -311,6 +311,20 @@ public final class MessagingStore {
         try await api.readChatFile(token: token, form: form)
     }
 
+    /// A suggestion push's quick suggestions (a draft-ready tap), from the Life `target` names, in memory; its answer
+    /// noted on the reach seam. Nil: an answer this build doesn't read.
+    public func suggestions(pushId: String, from target: PairingTarget) async throws -> QuickSuggestions? {
+        let asked = reads.now()
+        do {
+            let text = try await api.readQuickSuggestions(pushId: pushId, for: target)
+            reads.noteRead(.success(()), asked)
+            return QuickSuggestions.parsed(text)
+        } catch {
+            reads.noteRead(.failure(MCPError.of(error)), asked)
+            throw error
+        }
+    }
+
     /// An edited message's versions (`read_message_versions`), oldest first; nil when another pairing began meanwhile.
     public func versions(of message: MessageRef) async -> Result<MessageVersions, MCPError>? {
         guard

@@ -375,7 +375,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
 }
 
 /// A refresh after a change (news, his mark, a card's push) never joins a read asked before it: the newest applies.
-@Test @MainActor func aRefreshAfterAChangeReadsAgainAndTheNewestApplies() async throws {
+@Test @MainActor func aRefreshAfterAChangeReadsAgainAndCancelsTheReadItSupersedes() async throws {
     let life = FakeLife()
     let slow = Held<String>()
     life.listed = { _ in try await slow.wait() }
@@ -383,8 +383,7 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     let old = Task { await list.refresh() }
     try await until { slow.waiting == 1 }
     let new = Task { await list.refresh(isAfterChange: true) }
-    try await until { slow.waiting == 2 }
-    slow.give(.success(try listText(["old"])))
+    try await until { slow.calls == 2 && slow.waiting == 1 }
     slow.give(.success(try listText(["new"])))
     await old.value
     await new.value
