@@ -53,7 +53,7 @@ struct ThreadView: View {
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = opening.showsMore.contains(part.part)
             Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
-            AskList(rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
+            CardList(rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
                 Motion.animate { thread.showMore(part.part) }
             }
         }
@@ -118,7 +118,7 @@ struct ThreadView: View {
             .buttonStyle(.plain).frame(maxWidth: .infinity).frame(minHeight: Metrics.tapTarget)
         case .mark(let m): mark(m)
         case .opening: openingRows
-        case .brought(let rows): AskList(rows: rows, isBrought: true)
+        case .brought(let rows): CardList(rows: rows, isBrought: true)
         case .turn(let turn, let day, let isDayApart, let isApart):
             Group {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : 0) }

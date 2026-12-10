@@ -93,7 +93,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// An ask missing `isOpen` is read as open, never dropped (5 Dec 2026: a build that required it showed his thread
 /// empty). Every thread fixture of `fixtures/` (the server's `wire/life/`, the E2E's `e2e/`), its opening's asks
 /// included: `ThreadRead` drops an item it can't read.
-@Test func everyThreadAskDecodesWithOrWithoutIsOpen() throws {
+@Test func everyThreadCardDecodesWithOrWithoutIsOpen() throws {
     let root = lifeFixtures.deletingLastPathComponent().deletingLastPathComponent()
     let paths = try ["wire/life", "e2e"].flatMap { dir in
         try FileManager.default.subpathsOfDirectory(atPath: root.appending(path: dir).path())
@@ -182,7 +182,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 @Test func settledApifyRunNotRunning() throws {
     let text = try wireText("life/read_thread_closed_outcomes.json").replacing(
         /"added": \{[^}]*\},/, with: "")
-    func ask(_ state: String) throws -> ThreadAsk {
+    func ask(_ state: String) throws -> ThreadCard {
         let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
         return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
     }

@@ -6,7 +6,7 @@ import SwiftUI
 /// (`Sending…` / `Confirming…`, then `✓ Sent` / `✓ Done`), Later's time picker, and Undo. Every pill is an option's id;
 /// the screen answers it.
 struct AskActionsSection: View {
-    let ask: ThreadAsk
+    let ask: ThreadCard
     /// The card as Life has it, else as it was when he answered.
     let decision: Decision?
     let action: ActionState<ActionProof>

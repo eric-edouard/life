@@ -5,7 +5,7 @@ import Observation
 /// and his part in them: his answers kept while Life is out of reach, the ask he is naming, the draft he is editing.
 /// The phone's state alone: `LifeStore` reads Life and sends his answers; another pairing starts it over.
 @MainActor @Observable
-public final class ThreadAsks {
+public final class ThreadCards {
     /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
     public var items = ReadState<ThreadRead>()
     /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
@@ -156,11 +156,11 @@ public final class ThreadAsks {
     private var pushedCards = PushedCards()
     /// The asks he answered, as he left them: Life's own decisions leave its read once answered, and a row keeps its place
     /// settled, like an agent's card Life still lists.
-    private var answeredAsks: [String: ThreadAsk] = [:]
+    private var answeredAsks: [String: ThreadCard] = [:]
     /// Each matter page's checks the thread's read doesn't list, as the page's newest read has them, by matter id: its
     /// ending check and a hidden your-move card. The thread stays the one owner of the decisions it lists. Only
     /// `askOnAMatter` reads them.
-    private var matterChecks: [String: [ThreadAsk]] = [:]
+    private var matterChecks: [String: [ThreadCard]] = [:]
     private var isFlushing = false
     /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
     public private(set) var pairing = 0
@@ -231,19 +231,19 @@ public final class ThreadAsks {
 
     /// The ask `ref`: as he left it once Life took his answer (shown at once, before Life's next read says so), else as
     /// the newest read has it, else a tapped push's.
-    public func ask(_ ref: String) -> ThreadAsk? {
+    public func ask(_ ref: String) -> ThreadCard? {
         answeredAsks[ref] ?? items.value?.ask(ref) ?? pushedCards.asks.first { $0.ref == ref }
     }
 
     /// `ask(ref)`, else a check a matter page's newest read holds (`keep(matterChecks:of:)`): for the matter page and
     /// the Ask page opened from it only. Routing keeps `ask`, so a matter id still opens its matter.
-    public func askOnAMatter(_ ref: String) -> ThreadAsk? {
+    public func askOnAMatter(_ ref: String) -> ThreadCard? {
         ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
     }
 
     /// The checks `matter`'s newest read lists and the thread's doesn't, in place of those its last read did.
     public func keep(matterChecks decisions: [Decision], of matter: String) {
-        matterChecks[matter] = decisions.filter { items.value?.ask($0.ref) == nil }.map(ThreadAsk.init(decision:))
+        matterChecks[matter] = decisions.filter { items.value?.ask($0.ref) == nil }.map(ThreadCard.init(decision:))
     }
 
     /// Only the checks of the matter pages `kept` (`LifeStore.matters`) stay.
@@ -252,10 +252,10 @@ public final class ThreadAsks {
     }
 
     /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
-    public func latestRef(from ref: String) -> String { ThreadAsk.latestRef(from: ref, ask: ask) }
+    public func latestRef(from ref: String) -> String { ThreadCard.latestRef(from: ref, ask: ask) }
 
     /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
-    public var voiceAsks: [ThreadAsk] {
+    public var voiceAsks: [ThreadCard] {
         let pushed = pushedCards.asks.filter { $0.decision?.group == .voice && items.value?.ask($0.ref) == nil }
         return ((items.value?.voices ?? []) + pushed).filter {
             $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
@@ -315,7 +315,7 @@ public final class ThreadAsks {
     /// A tapped push's card, held until a read has it. Returns `false` if a newer authoritative thread read already
     /// confirmed the card is absent.
     @discardableResult
-    public func hold(_ ask: ThreadAsk, at: Date) -> Bool {
+    public func hold(_ ask: ThreadCard, at: Date) -> Bool {
         pushedCards.hold(ask, at: at)
     }
 
@@ -330,7 +330,7 @@ public final class ThreadAsks {
     public func notifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil,
         pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
-    ) -> ThreadAsk? {
+    ) -> ThreadCard? {
         if PairingStamp(life: origin, client: client).isMismatched(pairedWith) {
             return nil
         }
@@ -346,7 +346,7 @@ public final class ThreadAsks {
         else {
             return nil
         }
-        let ask = ThreadAsk(decision: decision)
+        let ask = ThreadCard(decision: decision)
         pushedCards.hold(ask, at: at)
         return ask
     }
@@ -355,14 +355,14 @@ public final class ThreadAsks {
 
     /// Whether his answer `request` to `shown`, ended as `state`, settled it: Life took it and nothing leaves it open
     /// (his side, the card's, or Life's look).
-    public static func settles(_ shown: ThreadAsk, by request: AnswerRequest, as state: ActionState<ActionProof>)
+    public static func settles(_ shown: ThreadCard, by request: AnswerRequest, as state: ActionState<ActionProof>)
         -> Bool
     {
         state.isConfirmed(isSend: false) && !request.leavesOpen
     }
 
     /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
-    public func keepAnswered(_ shown: ThreadAsk, by request: AnswerRequest, at: Date, pairing: Int) {
+    public func keepAnswered(_ shown: ThreadCard, by request: AnswerRequest, at: Date, pairing: Int) {
         guard pairing == self.pairing else { return }
         let answered = shown.answered(request, at: at)
         // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
@@ -379,7 +379,7 @@ public final class ThreadAsks {
     public func unsettle(_ ref: String) {
         answeredAsks[ref] = nil
         matterChecks = matterChecks.mapValues {
-            $0.map { $0.ref == ref ? $0.decision.map(ThreadAsk.init(decision:)) ?? $0 : $0 }
+            $0.map { $0.ref == ref ? $0.decision.map(ThreadCard.init(decision:)) ?? $0 : $0 }
         }
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-extension ThreadAsk {
+extension ThreadCard {
     /// Where the ask stands, under its title on the Ask screen, from the state Life gave it: nil while it needs him.
     /// `recipient`: who its draft went to; `waitingOn`: whom it waits on, when the card names one person.
     public func standingLine(now: Date, recipient: String?, waitingOn: String?) -> String? {

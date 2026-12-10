@@ -3,13 +3,13 @@ import LifeUI
 import SwiftUI
 
 /// Text-first link row for unnamed voices in the chat thread (`ChatLinkRow`).
-/// Tapping opens the full-screen voice naming view (`VoicesFullScreenContent` inside `AskFullScreenView`).
+/// Tapping opens the full-screen voice naming view (`VoicesFullScreenContent` inside `CardFullScreenView`).
 struct VoicesRow: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
 
-    private var asks: [ThreadAsk] { life.asks.voiceAsks }
+    private var asks: [ThreadCard] { life.asks.voiceAsks }
 
     var body: some View {
         if !asks.isEmpty {
@@ -48,7 +48,7 @@ struct PeopleRow: View {
     }
 }
 
-/// Full-screen voice naming experience inside `AskFullScreenView`: plays one short clip at a time, offers Life's
+/// Full-screen voice naming experience inside `CardFullScreenView`: plays one short clip at a time, offers Life's
 /// suggestion or person search (keyboard never opens unless the user explicitly taps "Someone else" / "Say who it is").
 struct VoicesFullScreenContent: View {
     let presentationID: UUID
@@ -62,7 +62,7 @@ struct VoicesFullScreenContent: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
-    private var asks: [ThreadAsk] { life.asks.voiceAsks }
+    private var asks: [ThreadCard] { life.asks.voiceAsks }
     private var current: Decision? {
         asks.first { $0.ref == (selectedRef ?? initialRef) }?.decision ?? asks.first?.decision
     }
@@ -179,7 +179,7 @@ struct VoicesFullScreenContent: View {
             .font(.line).foregroundStyle(Palette.muted)
     }
 
-    private func lastLine(_ last: ThreadAsks.NamedVoice) -> some View {
+    private func lastLine(_ last: ThreadCards.NamedVoice) -> some View {
         HStack(spacing: 0) {
             Text("\(last.who): named").foregroundStyle(Palette.muted)
             if life.asks.ask(last.ref)?.undoLine != nil {

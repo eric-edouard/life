@@ -12,7 +12,7 @@ struct MatterPresentation: Identifiable {
     let pairing: Int
 }
 
-/// Full-screen Matter view in the same editorial grammar as `AskFullScreenView` (`PageShell`):
+/// Full-screen Matter view in the same editorial grammar as `CardFullScreenView` (`PageShell`):
 /// shows the ending, who moves next ("I'm handling it" / "Hand back") and how it closed, active draft & open asks,
 /// what it waits for, its worker, durable conversation, steps, and cited evidence.
 struct MatterFullScreenView: View {
@@ -147,8 +147,8 @@ struct MatterFullScreenView: View {
         if !remainingDecisions.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
-                AskList(
-                    rows: AskRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.askOnAMatter),
+                CardList(
+                    rows: CardRow.rows(of: remainingDecisions.map(\.ref), ask: life.asks.askOnAMatter),
                     isOnTheirMatter: true)
             }
         }

@@ -25,7 +25,7 @@ public struct ThreadTimeline {
         /// The greeting, the setup and what waits on him (`OpeningScreen`).
         case opening
         /// Asks Life brought since the opening, between two turns of this sitting.
-        case brought([AskRow])
+        case brought([CardRow])
         /// A turn, after `day` when it starts one (`isDayApart`: a day stands above it, so the mark keeps a gap);
         /// `isApart`: a turn stands above it, so it keeps the turns' gap.
         case turn(Turn, day: Mark?, isDayApart: Bool, isApart: Bool)

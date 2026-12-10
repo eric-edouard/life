@@ -37,7 +37,7 @@ struct AskPresentation: Identifiable {
 /// Full-screen Ask view: clean editorial hierarchy with zero duplicated lines and zero generic icon-disc clutter.
 /// Draft Messages open with a spacious chat strip, inline hand-edit/dictation, matter jump link,
 /// and floating bottom action bar. Follows `replacedBy` on hand-edits and redrafts. Never auto-opens the keyboard.
-struct AskFullScreenView: View {
+struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -118,7 +118,7 @@ struct AskFullScreenView: View {
         }
     }
 
-    private var ask: ThreadAsk? { activeRef.flatMap { life.asks.askOnAMatter(life.asks.latestRef(from: $0)) } }
+    private var ask: ThreadCard? { activeRef.flatMap { life.asks.askOnAMatter(life.asks.latestRef(from: $0)) } }
 
     /// True when the notification or link is confirmed no longer waiting on the owner, including when a kept card was
     /// removed by a subsequent authoritative thread reconciliation.
@@ -335,7 +335,7 @@ struct AskFullScreenView: View {
 
     // MARK: Editorial Content
 
-    @ViewBuilder private func askBody(_ ask: ThreadAsk) -> some View {
+    @ViewBuilder private func askBody(_ ask: ThreadCard) -> some View {
         let decision = ask.decision
         // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
         // keeps its shape with its controls off.
@@ -455,7 +455,7 @@ struct AskFullScreenView: View {
     }
 
     /// The card's own body (its plan, needs, clips, people to pick) and, for an answer that takes his words, their field.
-    @ViewBuilder private func askExtras(ask: ThreadAsk, decision: Decision, look: AskLook?) -> some View {
+    @ViewBuilder private func askExtras(ask: ThreadCard, decision: Decision, look: AskLook?) -> some View {
         if let look {
             look.body { party in
                 guard let request = decision.answer(naming: .person(party.ref)) else { return }
@@ -505,7 +505,7 @@ struct AskFullScreenView: View {
     }
 
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
-    private func answer(_ id: String, ask: ThreadAsk) {
+    private func answer(_ id: String, ask: ThreadCard) {
         guard let decision = ask.decision ?? keptDecision else { return }
         if id == AnswerPills.later { return later(ask, until: nil) }
         if id == AskActionsSection.guess {
@@ -537,14 +537,14 @@ struct AskFullScreenView: View {
     }
 
     /// His Done on a multi-select card: every option he ticked, in one answer.
-    private func answerPicks(_ ids: [String], ask: ThreadAsk) {
+    private func answerPicks(_ ids: [String], ask: ThreadCard) {
         tap(
             AnswerRequest(ref: ask.ref, options: ids), on: ask.decision ?? keptDecision,
             showing: AskActionsSection.donePicks)
     }
 
     /// His Later until `until` (none: Life picks); the ask stays open on its new state with Undo, never closed under him.
-    private func later(_ ask: ThreadAsk, until: Date?) {
+    private func later(_ ask: ThreadCard, until: Date?) {
         tapped = AnswerPills.later
         let target = life.pairedLife
         Task { await life.later(ask.ref, until: until, for: target) }
@@ -560,7 +560,7 @@ struct AskFullScreenView: View {
         }
     }
 
-    private func undoTapped(_ ask: ThreadAsk) {
+    private func undoTapped(_ ask: ThreadCard) {
         if ask.undoLine?.isEmpty == false, !isConfirmingUndo {
             isConfirmingUndo = true
         } else {
@@ -572,7 +572,7 @@ struct AskFullScreenView: View {
     }
 
     /// What the header says of his answer (`AnswerOutcome.shown`).
-    private func outcome(of ask: ThreadAsk) -> AnswerOutcome? {
+    private func outcome(of ask: ThreadCard) -> AnswerOutcome? {
         AnswerOutcome.shown(
             live: AnswerOutcome.of(
                 life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
@@ -580,7 +580,7 @@ struct AskFullScreenView: View {
             ask: ask)
     }
 
-    private func itemState(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ItemState {
+    private func itemState(of ask: ThreadCard, outcome: AnswerOutcome?) -> ItemState {
         switch outcome?.state {
         case .looking: return .looking
         case .settled: return .settled
@@ -601,7 +601,7 @@ struct AskFullScreenView: View {
 
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
     /// Never duplicates `decision.question` under the title.
-    private func stateBadgeLine(of ask: ThreadAsk, look: AskLook?, outcome: AnswerOutcome?) -> String? {
+    private func stateBadgeLine(of ask: ThreadCard, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.asks.isQueued(ask.ref) { return UICopy.queued }
         // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
         if let outcome, outcome.state == .looking || outcome.state == .waitingOnSomeone { return outcome.line }
@@ -613,7 +613,7 @@ struct AskFullScreenView: View {
     }
 
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
-    private func endedBlock(of ask: ThreadAsk, outcome: AnswerOutcome?) -> ThreadAsk.Ended? {
+    private func endedBlock(of ask: ThreadCard, outcome: AnswerOutcome?) -> ThreadCard.Ended? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.asks.isQueued(ask.ref),
             var ended = ask.ended(now: life.now(), card: ask.decision ?? ask.asked ?? keptDecision)
         else { return nil }
@@ -621,7 +621,7 @@ struct AskFullScreenView: View {
         return ended
     }
 
-    private func hasRating(_ ask: ThreadAsk) -> Bool {
+    private func hasRating(_ ask: ThreadCard) -> Bool {
         guard !isRatingClosed else { return false }
         if rated != nil { return true }
         // Life offers it on one card a day, in its zone (`rateOffersOf`).

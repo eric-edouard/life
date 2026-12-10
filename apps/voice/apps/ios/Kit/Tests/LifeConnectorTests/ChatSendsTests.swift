@@ -290,7 +290,7 @@ private typealias Flag = Box<Bool>
     slot.value.text = "hey"
     (slot.value.seenUpTo, slot.value.fromSuggestion) = (msg(3), "sug_1")
     sends.giveBack = { slot.value.giveBack($0, file: \.id) }
-    let submission = ThreadAsks.DraftEditSubmission(
+    let submission = ThreadCards.DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_a", title: "To Ben", matter: "mat_1", kind: .byHand(original: ["Hi"])),
         words: ["Hello Ben"])
     let answer = Task { await sends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a") }
@@ -413,7 +413,7 @@ private typealias Flag = Box<Bool>
     outOfReach.value = true
     #expect(await store.answerSend(.typed(card("Hi")), in: page) == .outOfReach)
     #expect(life.typedAsks.withLock { $0 }.isEmpty)
-    let submission = ThreadAsks.DraftEditSubmission(
+    let submission = ThreadCards.DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_1", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi"])),
         words: ["Hello"])
     #expect(await store.answerSend(.editThenSend(submission, option: "send"), in: page) == .outOfReach)
@@ -484,7 +484,7 @@ private typealias Flag = Box<Bool>
         return .idle
     }
     store.commitDraftEdit = { _ in "dec_2" }
-    let submission = ThreadAsks.DraftEditSubmission(
+    let submission = ThreadCards.DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_1", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi"])),
         words: ["Hello"])
     _ = await store.answerSend(.editThenSend(submission, option: "send"), in: page)

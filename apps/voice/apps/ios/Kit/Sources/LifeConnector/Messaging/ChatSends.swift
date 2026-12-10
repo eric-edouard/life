@@ -10,7 +10,7 @@ public enum ChatAnswer: Sendable, Equatable {
     /// An answer on a card already asked that sends nothing ("Don't send", "Later"): only Life's reach is asked, never
     /// the chat's network (pick P6: a network down mutes only what touches it).
     case sendsNothing(AnswerRequest)
-    case editThenSend(ThreadAsks.DraftEditSubmission, option: String)
+    case editThenSend(ThreadCards.DraftEditSubmission, option: String)
 }
 
 /// How a Messaging answer ended. Out of reach (Life, or the chat's network): nothing more was called, and his words go
@@ -98,7 +98,7 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     /// The newest message of the chat a send goes into, as the page draws it now.
     private let newest: @MainActor (ChatRef) -> MessageRef?
-    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`).
+    /// Hands a matter back to Life (`ThreadCards.handBackMatter`).
     private let handBackMatter: @MainActor (String) async -> Void
     /// The cards whose message the page shows now (`sentByCard`).
     private var shownByCards: Set<String> = []

@@ -28,10 +28,10 @@ public final class MessagingStore {
     /// His answer on a card (`LifeStore.answer`, never queued): the one call every Messaging answer makes.
     @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
     /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref, or nil.
-    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadAsks.DraftEditSubmission) async -> String? = {
+    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadCards.DraftEditSubmission) async -> String? = {
         _ in nil
     }
-    /// Hands a matter back to Life (`ThreadAsks.handBackMatter`): a changed draft a new message stopped.
+    /// Hands a matter back to Life (`ThreadCards.handBackMatter`): a changed draft a new message stopped.
     @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
     @ObservationIgnored private let api: any LifeAPI

@@ -1,5 +1,5 @@
 /// The full-screen Ask view's own state: what resolving its link or push found, and whether a read is under way.
-/// `ThreadAsks` holds what the field may target on it; the door holds the order of pages.
+/// `ThreadCards` holds what the field may target on it; the door holds the order of pages.
 public struct AskViewResolution: Equatable, Sendable {
     /// What the view shows. One case at a time: an ask can't be at once not found and out of reach.
     public enum Phase: Equatable, Sendable {
@@ -15,7 +15,7 @@ public struct AskViewResolution: Equatable, Sendable {
         case failed(String)
     }
 
-    /// What the view's entry in `ThreadAsks` becomes once a resolution lands.
+    /// What the view's entry in `ThreadCards` becomes once a resolution lands.
     public enum OpenedAskChange: Equatable, Sendable {
         /// The ask is shown: the field targets it.
         case open(String)

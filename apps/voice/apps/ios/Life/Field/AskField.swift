@@ -50,8 +50,8 @@ struct AskField: View {
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
     /// Active hand-edit of a draft in the same persistent field.
-    var draftEdit: ThreadAsks.DraftEdit?
-    /// A hand edit's bubbles before the field's own text (`ThreadAsks.draftEditRows`), one row each above it.
+    var draftEdit: ThreadCards.DraftEdit?
+    /// A hand edit's bubbles before the field's own text (`ThreadCards.draftEditRows`), one row each above it.
     var draftRows: Binding<[String]> = .constant([])
     let send: () -> Void
     let stop: () -> Void

@@ -7,8 +7,8 @@ import SwiftUI
 /// block, a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
 /// as one pill, "Show N more"; its tap is `showMore`. A tap opens the ask's full-screen view; a card never unfolds in
 /// the thread.
-struct AskList: View {
-    let rows: [AskRow]
+struct CardList: View {
+    let rows: [CardRow]
     /// Life brought them to the bottom of the thread on its own: each led by its context.
     var isBrought = false
     var isOnTheirMatter = false

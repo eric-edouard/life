@@ -3,9 +3,9 @@ import LifeUI
 import SwiftUI
 
 /// An ask as a text-first link in the thread (`ChatLinkRow`: its state's dot, the title and its inline chevron);
-/// a tap zooms into `AskFullScreenView`.
+/// a tap zooms into `CardFullScreenView`.
 struct ItemRow: View {
-    let ask: ThreadAsk
+    let ask: ThreadCard
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
     var isOnTheirMatter = false
     /// Life brought it to the bottom of the thread on its own: led by a short sentence of why.

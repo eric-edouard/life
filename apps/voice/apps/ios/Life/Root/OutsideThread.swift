@@ -95,7 +95,7 @@ extension OutsideThread: TabbedPage {
     /// words, attachments and draft edit.
     var isFieldPage: Bool { if case .file = self { false } else { true } }
 
-    /// An Ask page's id: `ThreadAsks` reads the top one's ask from them (`openRef(onTop:)`).
+    /// An Ask page's id: `ThreadCards` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
 
     /// A chat page: its composer at the bottom, the tabs hide (in regular width the page hides the system's itself,
@@ -208,7 +208,7 @@ struct OverlayPage: View {
     private var content: some View {
         Group {
             switch page.what {
-            case .ask(let presentation): AskFullScreenView(presentation: presentation)
+            case .ask(let presentation): CardFullScreenView(presentation: presentation)
             case .matter(let presentation): MatterFullScreenView(presentation: presentation)
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
             case .file(let presentation): FilePage(presentation: presentation)

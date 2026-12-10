@@ -427,7 +427,7 @@ struct RootView: View {
     }
 
     private var askField: some View {
-        // While naming or editing a draft, the field binds directly to `ThreadAsks`'s own state (`namingWords` /
+        // While naming or editing a draft, the field binds directly to `ThreadCards`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
         let isNaming = life.asks.naming != nil
         let isEditingDraft = life.asks.draftEdit() != nil

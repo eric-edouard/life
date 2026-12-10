@@ -137,7 +137,7 @@ public final class LifeThread {
     /// The last state seen of each permission: a change is noted only when it differs; never shown.
     private var known: [PhoneChange.Key: PhoneChange.Value]
     /// The newest `read_thread` as Life sent it, and when it was asked: a cold start with no Mac in reach shows its asks
-    /// (`ThreadAsks`), and its text is kept as it came, so it reads across wire changes.
+    /// (`ThreadCards`), and its text is kept as it came, so it reads across wire changes.
     public private(set) var keptRead: (text: String, at: Date)?
     private static let key = "thread"
     private static let kept = 300

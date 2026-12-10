@@ -13,7 +13,7 @@ import {
 } from "./gate-source.test";
 
 const OLD_SWIFT_TYPE =
-  /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView))\b/g;
+  /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
 const PURE_SUFFIX = /Of$/;
 const DECISION_CONTEXT = /decision|inbox/i;
 const CHECK_NAME = /check/i;
@@ -219,18 +219,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/todo-list/backend.ts": {
     "async:sectionsOf": 1,
-  },
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Thread/OpeningScreen.swift": {
-    "swift:AskRow": 1,
-  },
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Thread/ThreadAsks.swift": {
-    "swift:ThreadAsks": 1,
-  },
-  "apps/voice/apps/ios/Life/Items/AskFullScreenView.swift": {
-    "swift:AskFullScreenView": 1,
-  },
-  "apps/voice/apps/ios/Life/Items/AskList.swift": {
-    "swift:AskList": 1,
   },
 };
 const LEDGERS = new Set([

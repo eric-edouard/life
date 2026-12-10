@@ -88,7 +88,7 @@ extension LifeStore {
     /// Instant synchronous lookup for a notification card (cached inbox, held push, or notification payload).
     func cachedNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
-    ) -> ThreadAsk? {
+    ) -> ThreadCard? {
         asks.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
             pairedWith: pairedTarget, at: now(), clearNaming: clearNaming)
@@ -114,7 +114,7 @@ extension LifeStore {
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
-                return asks.hold(ThreadAsk(decision: decision), at: at) ? .ask(decision.ref) : .notFound
+                return asks.hold(ThreadCard(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
         } else {
             targeted = .notFound

@@ -56,7 +56,7 @@
   "PendantView": "Pendant/PendantView.swift",
   "PersonCards": "DesignSystem/AskParts.swift",
   "PersonChips": "DesignSystem/AskParts.swift",
-  "PicturesBlock": "Items/AskList.swift",
+  "PicturesBlock": "Items/CardList.swift",
   "PlanSentence": "LifeUI/CardBlocks.swift",
   "PlatformFilterBar": "DesignSystem/MessagingComponents.swift",
   "ProfileView": "Profile/ProfileView.swift",

@@ -19,7 +19,7 @@ const app = (path: string) => phone(`Life/${path}.swift`);
 const ui = (name: string) => phone(`LifeUI/${name}.swift`);
 /** The Ask screen, its head and its two sections. */
 const askScreen = () =>
-  ["AskFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
+  ["CardFullScreenView", "AskHeader", "AskActionsSection", "DraftChangeSection"]
     .map((name) => app(`Items/${name}`))
     .join("\n");
 
@@ -402,7 +402,7 @@ const checks: Record<string, () => void> = {
     expect(field).toContain("if let draftEdit {");
     expect(field).toContain("AID.askHandEdit(");
     const ask = askScreen();
-    expect(ask).toContain("struct AskFullScreenView");
+    expect(ask).toContain("struct CardFullScreenView");
     expect(ask).toContain("DraftDelivery(action)");
     expect(ask).toContain("try? await Task.sleep(for: .seconds(1))");
     expect(ask).toContain("resignKeyboard()");
@@ -436,7 +436,7 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/ChatLinkRow")).not.toContain("Palette.flag");
   },
   "quiet-show-more": () => {
-    expect(app("Items/AskList")).toContain(
+    expect(app("Items/CardList")).toContain(
       'TintPill(title: "Show \\(more) more")'
     );
     expect(app("DesignSystem/Pieces")).toContain(

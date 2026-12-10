@@ -63,7 +63,7 @@ struct SituationView: View {
     }
 }
 
-/// Renders a fetched `life:` link (`LifeLinkRead`); shared by inline `LinkUnfold` and full-screen `AskFullScreenView`.
+/// Renders a fetched `life:` link (`LifeLinkRead`); shared by inline `LinkUnfold` and full-screen `CardFullScreenView`.
 struct FetchedLinkBody: View {
     let read: LifeLinkRead
     var paragraph: TypeStep = .body15
