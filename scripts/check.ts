@@ -85,12 +85,13 @@ END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
-// 6 workers: keeps Mac in the ~85-90% sweet spot instead of saturating 100% under concurrent builds. 30 s a test:
+// 6 workers on default pushes (up to 3 concurrent jobs) keeps Mac in the ~85-90% sweet spot; 8 on landing
+// (sole heavy-lane job) cuts ~8.6 s off the full suite without oversubscribing. 30 s a test:
 // bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
 const testStep = (paths: string[]) => [
   "bun",
   "test",
-  "--parallel=6",
+  `--parallel=${landing ? 8 : 6}`,
   "--timeout",
   "30000",
   ...noteTestFile,
@@ -107,8 +108,9 @@ const TEST_ROOTS = [
 const voiceTestStep = (extraArgs: string[] = []) => [
   "bun",
   "test",
-  // A fresh global per file, so the preload runs for each (`--parallel` below implies it).
-  "--isolate",
+  // A fresh global per file, so the preload runs for each (`--parallel` implies `--isolate`).
+  // On landing (sole heavy-lane job), 4 workers cut ~33 s off; default pushes stay sequential so 3 concurrent jobs don't oversubscribe.
+  landing ? "--parallel=4" : "--isolate",
   "--timeout",
   "60000",
   ...extraArgs,
@@ -118,11 +120,23 @@ const voiceTestStep = (extraArgs: string[] = []) => [
   `./${voice}/packages/`,
 ];
 
+mkdirSync(".build", { recursive: true });
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
   biome: BIOME,
   cases: ["bun", "scripts/cases-check.ts"],
-  "design types": ["bun", "x", "--bun", "tsc", "--noEmit", "-p", "apps/design"],
+  "design types": [
+    "bun",
+    "x",
+    "--bun",
+    "tsc",
+    "--noEmit",
+    "-p",
+    "apps/design",
+    "--incremental",
+    "--tsBuildInfoFile",
+    ".build/tsc-design.tsbuildinfo",
+  ],
   fallow: ["bun", "x", "--bun", "fallow", "--fail-on-issues"],
   // The identity service's real test needs the models (its AGENTS.md); these need none.
   "identity test": [
@@ -146,7 +160,16 @@ let steps: Record<string, string[]> = {
   // Vendored skills are upstream text.
   scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
   test: testStep(TEST_ROOTS),
-  types: ["bun", "x", "--bun", "tsc", "--noEmit"],
+  types: [
+    "bun",
+    "x",
+    "--bun",
+    "tsc",
+    "--noEmit",
+    "--incremental",
+    "--tsBuildInfoFile",
+    ".build/tsc.tsbuildinfo",
+  ],
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": [
     "bun",
