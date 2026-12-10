@@ -1,3 +1,4 @@
+import Wire
 import LifeMessaging
 import LifeNavigation
 import LifeWire
@@ -74,7 +75,9 @@ struct DraftLandingPage: View {
             guard let paired = life.pairedLife, PairingStamp(life: origin, client: client).matches(paired)
             else { return .list }
             let read = try await life.messaging.suggestions(pushId: pushId, from: paired.target)
-            let kept = kept.flatMap { try? JSONDecoder().decode(DraftReadyNotification.Kept.self, from: Data($0.utf8)) }
+            let kept = kept.flatMap {
+                try? JSONDecoder.json().decode(DraftReadyNotification.Kept.self, from: Data($0.utf8))
+            }
             return read.flatMap { NotifiedDraft.of($0, kept: kept) }
         }
     }

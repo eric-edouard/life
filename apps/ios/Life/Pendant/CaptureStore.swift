@@ -1,3 +1,4 @@
+import Wire
 import CaptureTypes
 import LifeWire
 import Capture
@@ -110,7 +111,9 @@ final class CaptureStore {
         root = support
         wakeLogURL = support.appending(path: "background-wakes.json")
         guard live else { return }
-        if let data = try? Data(contentsOf: wakeLogURL), let log = try? JSONDecoder().decode(WakeLog.self, from: data) {
+        if let data = try? Data(contentsOf: wakeLogURL),
+            let log = try? JSONDecoder.json().decode(WakeLog.self, from: data)
+        {
             wakeLog = log
         }
         #if DEBUG

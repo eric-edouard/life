@@ -27,4 +27,11 @@ extension JSONDecoder {
         }
         return decoder
     }()
+
+    /// A fresh decoder with Foundation defaults, for persisted JSON and caller-specific strategies.
+    public static func json(keyDecodingStrategy: KeyDecodingStrategy = .useDefaultKeys) -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = keyDecodingStrategy
+        return decoder
+    }
 }

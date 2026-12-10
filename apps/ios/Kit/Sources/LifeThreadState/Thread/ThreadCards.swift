@@ -1,3 +1,4 @@
+import Wire
 import LifeReadState
 import LifeTransport
 import LifeWire
@@ -171,13 +172,11 @@ public final class ThreadCards {
     }
 
     public struct NamedVoice: Equatable, Sendable {
-        public let ref: String
-        public let who: String
+        public let ref: String, who: String
     }
 
     public struct SentChange: Equatable, Sendable {
-        public let ref: String
-        public let words: String
+        public let ref: String, words: String
     }
 
     /// `cache` keeps `queued` across launches.
@@ -186,7 +185,7 @@ public final class ThreadCards {
         self.cache = cache
         lease.pairing = { [weak self] in self?.pairing ?? -1 }
         if let kept = cache?.load(Self.queuedKey),
-            let value = try? JSONDecoder().decode(QueuedAnswers.self, from: Data(kept.text.utf8))
+            let value = try? JSONDecoder.json().decode(QueuedAnswers.self, from: Data(kept.text.utf8))
         {
             queued = value
         }

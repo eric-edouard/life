@@ -1,3 +1,4 @@
+import Wire
 import CaptureTypes
 import CryptoKit
 import Foundation
@@ -350,7 +351,7 @@ public actor SourceStore: PageSink {
     /// unlike indices simply not received yet.
     public func gaps(deviceID: String) throws -> [UInt64: GapReason] {
         let rows = try db.query("SELECT page_index, reason FROM gaps WHERE device_id = ?1", [.text(deviceID)]) {
-            (UInt64($0.int(0)), try JSONDecoder().decode(GapReason.self, from: Data($0.text(1).utf8)))
+            (UInt64($0.int(0)), try JSONDecoder.json().decode(GapReason.self, from: Data($0.text(1).utf8)))
         }
         return Dictionary(rows, uniquingKeysWith: { first, _ in first })
     }

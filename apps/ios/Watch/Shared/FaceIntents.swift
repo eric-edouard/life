@@ -1,3 +1,4 @@
+import Wire
 import AppIntents
 import Foundation
 import Glance
@@ -80,7 +81,7 @@ nonisolated struct FaceNote: Codable, Equatable {
 
     static func stored() -> FaceNote? {
         AppGroup.defaults.data(forKey: AppGroup.Key.faceNote).flatMap {
-            try? JSONDecoder().decode(FaceNote.self, from: $0)
+            try? JSONDecoder.json().decode(FaceNote.self, from: $0)
         }
     }
 

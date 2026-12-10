@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import Glance
 
@@ -14,8 +15,8 @@ nonisolated enum WatchMessage {
 nonisolated extension RecordingGlance {
     /// On the Watch: the last glance the iPhone sent, for the app and its complications.
     static func stored() -> RecordingGlance? {
-        AppGroup.defaults.data(forKey: AppGroup.Key.recordingGlance).flatMap {
-            try? JSONDecoder().decode(RecordingGlance.self, from: $0)
+        AppGroup.defaults.data(forKey: AppGroup.Key.recordingGlance).flatMap { data in
+            try? JSONDecoder.json().decode(RecordingGlance.self, from: data)
         }
     }
 

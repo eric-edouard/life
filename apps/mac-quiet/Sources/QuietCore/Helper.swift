@@ -1,3 +1,4 @@
+import Wire
 import CoreAudio
 import Foundation
 import Network
@@ -52,7 +53,7 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         return URLSession(configuration: .default, delegate: self, delegateQueue: delegateQueue)
     }()
     private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    private let decoder = JSONDecoder.json()
 
     private let server: String
     private let outboxFile: URL

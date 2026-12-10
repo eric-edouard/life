@@ -1,3 +1,4 @@
+import Wire
 import BackgroundWork
 import Foundation
 
@@ -99,7 +100,7 @@ public actor HealthOutbox {
     }
 
     private func read(_ url: URL) -> Envelope? {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Envelope.self, from: $0) }
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder.json().decode(Envelope.self, from: $0) }
     }
 
     /// Readable in a background wake after the first unlock, like the rest of the app's support files.

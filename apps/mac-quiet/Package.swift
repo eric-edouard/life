@@ -7,8 +7,10 @@ let settings: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 let package = Package(
     name: "MacQuiet",
     platforms: [.macOS("15.0")],
+    dependencies: [.package(path: "../ios/LifeWire")],
     targets: [
-        .target(name: "QuietCore", swiftSettings: settings),
+        .target(
+            name: "QuietCore", dependencies: [.product(name: "Wire", package: "LifeWire")], swiftSettings: settings),
         .executableTarget(name: "voice-quiet", dependencies: ["QuietCore"], swiftSettings: settings),
         .testTarget(name: "QuietCoreTests", dependencies: ["QuietCore"], swiftSettings: settings),
     ]

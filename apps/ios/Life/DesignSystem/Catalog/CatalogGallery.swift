@@ -25,7 +25,7 @@
         var body: some View {
             let sections = filtered
             let pages = sections.flatMap(\.components)
-            NavigationStack(path: $path) {
+            PageRouter(path: $path) {
                 List {
                     ForEach(sections, id: \.name) { group in
                         Section(group.name) {

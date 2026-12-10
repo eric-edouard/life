@@ -1,3 +1,4 @@
+import Wire
 import AVFoundation
 import Synchronization
 import Timeline
@@ -133,7 +134,7 @@ public struct DerivedAudioDirectory: Sendable {
 
     /// One playback sidecar, by its file name (`sidecarFiles`).
     public func segment(deviceID: String, named name: String) throws -> PlaybackSegment {
-        try JSONDecoder().decode(
+        try JSONDecoder.json().decode(
             PlaybackSegment.self, from: Data(contentsOf: directory(deviceID).appending(path: name)))
     }
 
@@ -193,7 +194,7 @@ public struct DerivedAudioDirectory: Sendable {
     }
 
     func segment(_ deviceID: String, pages: ClosedRange<UInt64>) -> PlaybackSegment? {
-        try? JSONDecoder().decode(PlaybackSegment.self, from: Data(contentsOf: sidecarURL(deviceID, pages: pages)))
+        try? JSONDecoder.json().decode(PlaybackSegment.self, from: Data(contentsOf: sidecarURL(deviceID, pages: pages)))
     }
 
     func write(_ segment: PlaybackSegment) throws {
@@ -212,7 +213,7 @@ public struct DerivedAudioDirectory: Sendable {
         guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
         return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
             .filter { $0.lastPathComponent.hasSuffix(suffix) }
-            .map { try JSONDecoder().decode(T.self, from: Data(contentsOf: $0)) }
+            .map { try JSONDecoder.json().decode(T.self, from: Data(contentsOf: $0)) }
     }
 }
 

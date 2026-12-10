@@ -319,7 +319,7 @@ struct RootView: View {
 
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
-        NavigationStack(path: Bindable(door).lifePath) {
+        PageRouter(path: Bindable(door).lifePath) {
             ZStack {
                 Palette.bg.ignoresSafeArea()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)

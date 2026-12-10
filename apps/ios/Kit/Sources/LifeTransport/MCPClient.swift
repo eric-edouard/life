@@ -1,3 +1,4 @@
+import Wire
 import LifeWire
 import Foundation
 import MacLink
@@ -118,7 +119,7 @@ public struct MCPClient: Sendable {
         let data = try await files(
             method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
         struct Kept: Decodable { let id: String }
-        guard let kept = try? JSONDecoder().decode(Kept.self, from: data) else {
+        guard let kept = try? JSONDecoder.json().decode(Kept.self, from: data) else {
             throw MCPError.failed("Life’s answer holds no file.")
         }
         return kept.id
@@ -253,7 +254,7 @@ public struct MCPClient: Sendable {
     private static func message(
         _ data: Data, progressToken: String?, isToolCall: Bool, onProgress: (@Sendable (Data) -> Void)?
     ) throws -> String? {
-        guard let message = try? JSONDecoder().decode(Message.self, from: data) else {
+        guard let message = try? JSONDecoder.json().decode(Message.self, from: data) else {
             throw MCPError.failed("Life’s answer is not JSON-RPC.")
         }
         if message.method == "notifications/progress" {

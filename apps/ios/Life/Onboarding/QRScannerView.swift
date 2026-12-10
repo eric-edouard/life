@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UIKit
+import Synchronization
 
 /// Compact embedded live QR scanner preview for inline placement inside the onboarding Pair screen.
 /// Runs `AVCaptureSession` on a dedicated serial queue and automatically stops when `isActive` is false or view disappears.
@@ -18,8 +19,8 @@ struct InlineQRPreview: UIViewControllerRepresentable {
 }
 
 /// Serial-queue worker owning `AVCaptureSession` off the main actor so Swift 6 strict concurrency stays warning-free.
-private nonisolated final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
-    let session = AVCaptureSession()
+nonisolated private final class QRSessionWorker: NSObject, AVCaptureMetadataOutputObjectsDelegate, Sendable {
+    private let session = Mutex(AVCaptureSession())
     private let queue = DispatchQueue(label: "com.ericedouard.life.qr-session")
     private let onRawCode: @MainActor @Sendable (String) -> Void
 
@@ -28,62 +29,76 @@ private nonisolated final class QRSessionWorker: NSObject, AVCaptureMetadataOutp
         super.init()
     }
 
+    func makePreviewLayer() -> AVCaptureVideoPreviewLayer {
+        session.withLock { AVCaptureVideoPreviewLayer(session: $0) }
+    }
+
     func configure() {
         queue.async { [weak self] in
             guard let self else { return }
-            self.session.beginConfiguration()
-            defer { self.session.commitConfiguration() }
-            if self.session.canSetSessionPreset(.hd1920x1080) {
-                self.session.sessionPreset = .hd1920x1080
+            self.session.withLock { session in
+                configure(session)
             }
-            guard
-                let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
-                    ?? AVCaptureDevice.default(for: .video),
-                let input = try? AVCaptureDeviceInput(device: device),
-                self.session.canAddInput(input)
-            else { return }
-            self.session.addInput(input)
+        }
+    }
 
-            // Tune focus and gentle zoom so desktop-screen QR codes lock on smoothly from comfortable arm's length.
-            do {
-                try device.lockForConfiguration()
-                if device.isFocusModeSupported(.continuousAutoFocus) {
-                    device.focusMode = .continuousAutoFocus
-                }
-                if device.isAutoFocusRangeRestrictionSupported {
-                    device.autoFocusRangeRestriction = .near
-                }
-                if device.isSmoothAutoFocusSupported {
-                    device.isSmoothAutoFocusEnabled = true
-                }
-                let gentleZoom = min(CGFloat(1.6), device.activeFormat.videoMaxZoomFactor)
-                if gentleZoom > 1.0 {
-                    device.videoZoomFactor = gentleZoom
-                }
-                device.unlockForConfiguration()
-            } catch {}
+    private func configure(_ session: AVCaptureSession) {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if session.canSetSessionPreset(.hd1920x1080) {
+            session.sessionPreset = .hd1920x1080
+        }
+        guard
+            let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+                ?? AVCaptureDevice.default(for: .video),
+            let input = try? AVCaptureDeviceInput(device: device),
+            session.canAddInput(input)
+        else { return }
+        session.addInput(input)
 
-            let output = AVCaptureMetadataOutput()
-            guard self.session.canAddOutput(output) else { return }
-            self.session.addOutput(output)
-            output.setMetadataObjectsDelegate(self, queue: self.queue)
-            if output.availableMetadataObjectTypes.contains(.qr) {
-                output.metadataObjectTypes = [.qr]
+        // Tune focus and gentle zoom so desktop-screen QR codes lock on smoothly from comfortable arm's length.
+        do {
+            try device.lockForConfiguration()
+            if device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
             }
+            if device.isAutoFocusRangeRestrictionSupported {
+                device.autoFocusRangeRestriction = .near
+            }
+            if device.isSmoothAutoFocusSupported {
+                device.isSmoothAutoFocusEnabled = true
+            }
+            let gentleZoom = min(CGFloat(1.6), device.activeFormat.videoMaxZoomFactor)
+            if gentleZoom > 1.0 {
+                device.videoZoomFactor = gentleZoom
+            }
+            device.unlockForConfiguration()
+        } catch {}
+
+        let output = AVCaptureMetadataOutput()
+        guard session.canAddOutput(output) else { return }
+        session.addOutput(output)
+        output.setMetadataObjectsDelegate(self, queue: self.queue)
+        if output.availableMetadataObjectTypes.contains(.qr) {
+            output.metadataObjectTypes = [.qr]
         }
     }
 
     func start() {
         queue.async { [weak self] in
-            guard let self, !self.session.isRunning else { return }
-            self.session.startRunning()
+            guard let self else { return }
+            self.session.withLock { session in
+                if !session.isRunning { session.startRunning() }
+            }
         }
     }
 
     func stop() {
         queue.async { [weak self] in
-            guard let self, self.session.isRunning else { return }
-            self.session.stopRunning()
+            guard let self else { return }
+            self.session.withLock { session in
+                if session.isRunning { session.stopRunning() }
+            }
         }
     }
 
@@ -140,7 +155,7 @@ final class CameraQRController: UIViewController {
         }
         self.worker = worker
 
-        let layer = AVCaptureVideoPreviewLayer(session: worker.session)
+        let layer = worker.makePreviewLayer()
         layer.videoGravity = .resizeAspectFill
         layer.frame = view.bounds
         view.layer.addSublayer(layer)

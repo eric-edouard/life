@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import Incidents
 import Observation
@@ -30,7 +31,7 @@ public final class Settings {
         lightBrightnessCheck =
             defaults.string(forKey: Key.lightBrightnessCheck).flatMap(LightBrightnessCheck.init) ?? .unasked
         alerts =
-            group.data(forKey: Key.alerts).flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) }
+            group.data(forKey: Key.alerts).flatMap { try? JSONDecoder.json().decode(AlertSettings.self, from: $0) }
             ?? AlertSettings()
     }
 

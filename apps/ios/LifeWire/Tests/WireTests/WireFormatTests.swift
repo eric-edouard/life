@@ -42,3 +42,19 @@ private let words: [[Int64]] = [[0, 300, 3], [400, 600, 3], [700, 800, 3], [900,
     #expect(at.timeIntervalSince1970 == 1_796_724_000.123)
     #expect(Date(timeIntervalSince1970: 1_796_724_000).formatted(.wire) == "2026-12-08T10:00:00.000Z")
 }
+
+@Test internal func plainDecodersKeepFoundationDefaultsAndDoNotShareConfiguration() throws {
+    struct Kept: Decodable { let date: Date; let name: String }
+    let json: Data = .init(#"{"date":0,"name":"Kept"}"#.utf8)
+    let changed: JSONDecoder = .json(keyDecodingStrategy: .convertFromSnakeCase)
+    changed.dateDecodingStrategy = .iso8601
+    let plain: JSONDecoder = .json()
+    let kept: Kept = try plain.decode(Kept.self, from: json)
+    #expect(kept.date == Date(timeIntervalSinceReferenceDate: 0))
+    #expect(kept.name == "Kept")
+    struct Camel: Decodable { let fullName: String }
+    #expect(throws: DecodingError.self) {
+        try plain.decode(Camel.self, from: Data(#"{"full_name":"Kept"}"#.utf8))
+    }
+    #expect(try changed.decode(Camel.self, from: Data(#"{"full_name":"Kept"}"#.utf8)).fullName == "Kept")
+}

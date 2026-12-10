@@ -1,5 +1,6 @@
 import AVFoundation
 import PendantProtocol
+import Synchronization
 
 /// Pendant audio: Opus, 16 kHz mono, one 20 ms packet per chunk (research/pendant.md §2.5–2.6).
 public enum PendantAudio {
@@ -194,14 +195,15 @@ final class OpusPacketEncoder {
 }
 
 /// Hands one buffer to a converter input block, then nothing. Used synchronously within `convert`.
-private final class OneShot: @unchecked Sendable {
-    // Safety: `convert(to:error:withInputFrom:)` calls the block synchronously on the calling thread.
-    private var buffer: AVAudioBuffer?
+private final class OneShot: Sendable {
+    private let buffer: Mutex<AVAudioBuffer?>
 
-    init(_ buffer: AVAudioBuffer?) { self.buffer = buffer }
+    init(_ buffer: sending AVAudioBuffer?) { self.buffer = Mutex(buffer) }
 
     func take() -> AVAudioBuffer? {
-        defer { buffer = nil }
-        return buffer
+        buffer.withLock { buffer in
+            defer { buffer = nil }
+            return buffer
+        }
     }
 }

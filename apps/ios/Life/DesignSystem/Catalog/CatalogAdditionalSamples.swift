@@ -95,7 +95,7 @@ import LifeWire
                         false)
                 },
                 Sample("SheetHeader") {
-                    NavigationStack {
+                    SheetRouter {
                         VStack {
                             SheetHeader(title: "Settings") {}; SheetHeader {}
                         }
@@ -103,7 +103,7 @@ import LifeWire
                     .frame(height: 180)
                 },
                 Sample("CloseItem") {
-                    NavigationStack { Color.clear.toolbar { CloseItem {} } }.frame(height: 96)
+                    SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: 96)
                 },
                 Sample("TintPill") { TintPill(title: "Later") },
                 Sample("DurationText") {

@@ -1,3 +1,4 @@
+import Wire
 import LifeWire
 import CryptoKit
 import Foundation
@@ -177,7 +178,7 @@ public struct LifeOAuth: Sendable {
         guard response.statusCode == 200, let issued = try? Self.decoder.decode(Issued.self, from: data) else {
             // Only Life's own word that the grant is dead ends the pairing; a proxy's 400 or a 502 changes nothing.
             struct Refusal: Decodable { let error: String }
-            if response.statusCode == 400, let refusal = try? JSONDecoder().decode(Refusal.self, from: data),
+            if response.statusCode == 400, let refusal = try? JSONDecoder.json().decode(Refusal.self, from: data),
                 refusal.error == "invalid_grant"
             {
                 throw MCPError.refused(refusal.error)
@@ -189,11 +190,7 @@ public struct LifeOAuth: Sendable {
             expiresAt: now().addingTimeInterval(issued.expiresIn))
     }
 
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return decoder
-    }()
+    private static let decoder = JSONDecoder.json(keyDecodingStrategy: .convertFromSnakeCase)
 }
 
 extension Data {

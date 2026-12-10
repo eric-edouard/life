@@ -83,7 +83,7 @@ import LifeWire
                 Sample("ChatPageHead", route: ("messaging", 3)) {
                     ForEach([false, true], id: \.self) { isTyping in
                         // As a chat page draws it: the head in the bar, its link under it, 24 pt above the messages.
-                        NavigationStack {
+                        SheetRouter {
                             ScrollView {
                                 MessageBubble(tone: .theirs, look: isTyping ? whatsapp : .of("telegram")) {
                                     Text("We start at 10")

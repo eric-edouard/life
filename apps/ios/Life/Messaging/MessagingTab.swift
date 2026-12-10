@@ -12,7 +12,7 @@ struct MessagingTab: View {
     @State private var words = ""
 
     var body: some View {
-        NavigationStack(path: Bindable(door).messagingPath) {
+        PageRouter(path: Bindable(door).messagingPath) {
             Group {
                 if life.messaging.search.query.isEmpty {
                     ChatListScreen(list: life.messaging.list)

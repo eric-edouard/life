@@ -1,3 +1,4 @@
+import Wire
 import LifeTransport
 #if DEBUG
     import Foundation
@@ -38,7 +39,7 @@ import LifeTransport
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
         static func install() {
             guard isOn, let dir, let file = defaults.string(forKey: "e2eScenario"),
-                let scenario = try? JSONDecoder().decode(
+                let scenario = try? JSONDecoder.json().decode(
                     E2EScenario.self, from: Data(contentsOf: URL(filePath: file)))
             else { return }
             if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
@@ -127,6 +128,7 @@ import LifeTransport
     }
 
     // URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
+    // URLProtocol requires restating its unchecked conformance; scenario state is protected by its Mutex.
     nonisolated final class FakeLife: URLProtocol, @unchecked Sendable {
         /// Life's lead line over its asks: it counts them (the lab's "Five things wait on you:").
         static func lead(counting count: Int) -> String {

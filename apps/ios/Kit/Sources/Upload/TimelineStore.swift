@@ -1,3 +1,4 @@
+import Wire
 import AudioPipeline
 import Foundation
 import SourceStore
@@ -33,7 +34,7 @@ public struct PartRecord: Sendable, Equatable, Codable {
 final class TimelineStore {
     private let db: SQLite
     private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
+    private let decoder = JSONDecoder.json()
 
     /// `derived` and `deviceID`: the sidecars the migration that stopped listing them indexes once.
     init(file: URL, derived: DerivedAudioDirectory, deviceID: String) throws {

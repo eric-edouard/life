@@ -1,3 +1,4 @@
+import Wire
 import CryptoKit
 import Foundation
 
@@ -145,7 +146,7 @@ extension Manifest {
     }
 
     static var decoder: JSONDecoder {
-        let decoder = JSONDecoder()
+        let decoder = JSONDecoder.json()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
     }

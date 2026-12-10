@@ -1,3 +1,4 @@
+import Wire
 import Foundation
 import Library
 import SourceStore
@@ -115,7 +116,7 @@ extension LibraryStore {
             do {
                 return OutboxEntry(
                     id: UUID(uuidString: row.text(0)) ?? UUID(),
-                    intent: try JSONDecoder().decode(OwnerIntent.self, from: row.blob(1)),
+                    intent: try JSONDecoder.json().decode(OwnerIntent.self, from: row.blob(1)),
                     createdAt: CaptureInstant(millis: row.int(2)).date, refused: row.isNull(3) ? nil : row.text(3))
             } catch {
                 report(UndecodableRow(kind: "outbox", key: row.text(0), error: error))

@@ -1,3 +1,4 @@
+import Wire
 import CaptureTypes
 import CallKit
 import Capture
@@ -134,7 +135,7 @@ final class HealthReporter {
     /// The schedule as last saved, by this launch or one before.
     static var saved: HeartbeatSchedule? {
         UserDefaults.standard.data(forKey: scheduleKey).flatMap {
-            try? JSONDecoder().decode(HeartbeatSchedule.self, from: $0)
+            try? JSONDecoder.json().decode(HeartbeatSchedule.self, from: $0)
         }
     }
 

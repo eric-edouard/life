@@ -1,3 +1,4 @@
+import Wire
 import CryptoKit
 import Foundation
 
@@ -42,9 +43,9 @@ public enum WebAddressProof {
 
         public init(_ data: Data) {
             struct Done: Decodable { let done: String }
-            if (try? JSONDecoder().decode(Done.self, from: data)) != nil {
+            if (try? JSONDecoder.json().decode(Done.self, from: data)) != nil {
                 self = .done
-            } else if let challenge = try? JSONDecoder().decode(Challenge.self, from: data) {
+            } else if let challenge = try? JSONDecoder.json().decode(Challenge.self, from: data) {
                 self = .prove(challenge)
             } else {
                 self = .later
