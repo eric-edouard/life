@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// How the chat list shows his chats (the phone setting `messaging_rows`, "Show chats by"): one row per chat, or one per
+/// How the chat list shows his chats (the phone setting `phone.messagingRows` (`read_settings`), "Show chats by"): one row per chat, or one per
 /// person, their 1:1 chats merged.
 public enum MessagingRows: String, Sendable, CaseIterable {
     case chat, person
@@ -68,6 +68,7 @@ public final class ChatListStore {
     var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored var isUnpairedToSend: () -> Bool = { false }
     @ObservationIgnored var isPolling: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
     @ObservationIgnored let api: any LifeAPI

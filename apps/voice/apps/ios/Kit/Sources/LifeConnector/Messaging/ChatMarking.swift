@@ -42,7 +42,7 @@ public struct ChatRowActs: Equatable, Sendable {
 
     /// The swipe from the leading edge: Read or Unread. Empty: the row doesn't swipe that way.
     public let leadingSwipe: [Act]
-    /// The swipe from the trailing edge: Archive or Unarchive, then Mute or Unmute.
+    /// From the trailing edge: Archive nearest the edge (and on full swipe), then Mute and Pin; read as Pin, Mute, Archive.
     public let trailingSwipe: [Act]
     /// The long press: read, pin, mute, archive.
     public let menu: [Act]
@@ -53,9 +53,10 @@ public struct ChatRowActs: Equatable, Sendable {
         let read: Act = .tap(isUnread ? .read : .unread)
         let archive: Act = .tap(marks.archived ? .unarchive : .archive)
         let mute: Act = isMuted ? .tap(.unmute) : .mute
+        let pin: Act = .tap(marks.pinned == nil ? .pin : .unpin)
         return ChatRowActs(
-            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute] : [],
-            menu: [read, .tap(marks.pinned == nil ? .pin : .unpin), mute, archive], isEnabled: isActable)
+            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute, pin] : [],
+            menu: [read, pin, mute, archive], isEnabled: isActable)
     }
 }
 
@@ -137,6 +138,7 @@ extension ChatListStore {
 
     /// Each chat is marked once: its read act already records Life's read point; only the others need a mark write.
     private func recordRead(through chats: [ChatMarksChange.Chat], receipts: [ChatAct]) async throws -> String {
+        let receipts = isUnpairedToSend() ? [] : receipts
         let receipted = Set(receipts.map(\.chat))
         let remaining = chats.filter { !receipted.contains($0.chat) }
         return try await withThrowingTaskGroup(of: String.self) { group in

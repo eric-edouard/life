@@ -69,6 +69,8 @@ public final class MessagingStore {
         archived = ChatListStore(isArchived: true, rows: rows, api: api, reads: reads, calendar: calendar, sleep: sleep)
         chatPictures = PictureCache(directory: nil, api: api)
         search = ChatSearchStore(list: list, api: api, reads: reads, sleep: sleep)
+        list.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
+        archived.isUnpairedToSend = { [weak self] in self?.isUnpairedToSend == true }
         list.isPolling = { [weak self] in self?.poll != nil }
         list.didRead = { [weak self] in self?.prefetchPages() }
     }

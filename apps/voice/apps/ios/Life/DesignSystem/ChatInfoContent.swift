@@ -41,6 +41,7 @@ struct ChatInfoContent: View {
     let subline: String
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
+    var open: ChatOpen?
     /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
     var networkTrouble: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
@@ -64,6 +65,7 @@ struct ChatInfoContent: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.xl) {
             identity
+            if let open { ChatOpenLink(open: open) }
             if let networkTrouble {
                 NoticeBlock(title: networkTrouble, message: "Everything below still works here", mark: .alert)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,8 +161,8 @@ struct ChatInfoContent: View {
     }
 
     /// A notify pick's choices: Default with what it comes to ("Default (Quiet)"), then each level.
-    private static func notifyChoices(_ fallback: ChatNotify) -> [(choice: ChatNotify?, name: String)] {
-        [(nil, "Default (\(fallback.title))")] + ChatNotify.levels.map { ($0, $0.title) }
+    static func notifyChoices(_ fallback: ChatNotify? = nil) -> [(choice: ChatNotify?, name: String)] {
+        [(nil, fallback.map { "Default (\($0.title))" } ?? "Default")] + ChatNotify.levels.map { ($0, $0.title) }
     }
 
     private static func words(of mute: ChatMarkTap.Mute) -> String {

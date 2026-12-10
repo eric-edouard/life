@@ -216,8 +216,8 @@ At 10 years, plan for about 600k messages and 4k chats. A bench in PR A (`script
 
 | Read | p95 warm | Cold |
 |---|---|---|
-| `read_chat_list`, 50 rows | 20 ms (cache) | 250 ms |
-| `read_chat_page`, 50 messages | 15 ms | 40 ms |
+| `read_chat_list`, 50 rows | 4 ms (10 Dec 2026) | 250 ms |
+| `read_chat_page`, 50 messages | 2 ms (10 Dec 2026) | 40 ms |
 | Merged person (up to 4 chats) | 40 ms | 100 ms |
 | `search_chat_messages`, 30 hits | 50 ms | |
 | `chat.changed` latency, bridged typing or receipt | < 1 s | |
@@ -2264,7 +2264,7 @@ parts (`suggestionInputOf`, the output schema) sit beside it.
 
 - the newest message is theirs, unanswered (no `fromMe` after it);
 - the chat is not muted or archived in Life, nor its notifications off (on open too: one off switch);
-- 1:1, or a group whose newest message names him, replies to him or asks a question;
+- on arrival only, 1:1 or a group whose newest message names him, replies to him or asks a question; opening a chat is his explicit look, so the model decides for groups there (10 Dec 2026);
 - newest message less than 14 days old;
 - no card holding the chat (an open or sending agent card, or a sending typed card; an open typed card holds nothing,
   §5.1), except an agent card blocked by that newest message (`not sent: … wrote since`) with no `revises` card asked

@@ -176,7 +176,10 @@
       ]
     }
   ],
-  "communicationStyles": [],
+  "communicationStyles": [
+    "With gran (styleDigest: none: a draft here carries it):",
+    "With partner (styleDigest: none: a draft here carries it):"
+  ],
   "situation": [
     {
       "cites": ["obs_000000000005"],

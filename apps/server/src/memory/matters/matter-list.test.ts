@@ -167,7 +167,10 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     expect(JSON.parse(JSON.stringify(one))).toEqual({
       ...row,
       agents: [],
-      communicationStyles: [],
+      communicationStyles: [
+        "With gran (styleDigest: none: a draft here carries it):",
+        "With partner (styleDigest: none: a draft here carries it):",
+      ],
       situation: [],
       steps: [steps[0], { ...steps[1], with: party("person:partner") }],
     });

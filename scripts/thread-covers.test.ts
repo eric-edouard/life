@@ -13,7 +13,7 @@ import { Glob } from "bun";
 const APP = join(import.meta.dir, "../apps/voice/apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
-  /\.(sheet|fullScreenCover|popover|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
+  /\.(sheet|fullScreenCover|popover|popoverTip|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;

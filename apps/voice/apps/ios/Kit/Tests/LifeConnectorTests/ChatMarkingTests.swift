@@ -172,8 +172,12 @@ private func whatsappIs(_ state: String) throws -> String {
     let inReach = store.list.acts(of: row)
     #expect(inReach.isEnabled)
     #expect(inReach.leadingSwipe.count == 1)
-    #expect(inReach.trailingSwipe == [.tap(.archive), .mute])
+    #expect(inReach.trailingSwipe == [.tap(.archive), .mute, .tap(.pin)])
     #expect(inReach.menu.contains(.mute))
+    var pinned = store.list.marks(of: row)
+    pinned.pinned = 1
+    let pinnedActs = ChatRowActs.of(marks: pinned, isUnread: false, isMuted: true, isActable: true)
+    #expect(pinnedActs.trailingSwipe == [.tap(.archive), .tap(.unmute), .tap(.unpin)])
 
     isOut = true
     let out = store.list.acts(of: row)
@@ -547,4 +551,33 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(await sent.value)
     #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(life.chatActs.withLock { $0.count } == 2)
+}
+
+/// Regression case `chat-row-notifications`: the list menu writes its row's own chats through the mark writer.
+@Test @MainActor func chatRowNotifications() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    #expect(await store.list.mark(row, .notify(.quiet)))
+    #expect(
+        life.markChanges.withLock { $0.last }
+            == ChatMarksChange(.chats(row.chats.map { .init($0.chat) }), notify: .set(.quiet)))
+}
+
+/// Regression case `unpaired-phone-keeps-read-point`: a read-only phone records Life's read point without a network act.
+@Test @MainActor func unpairedPhoneKeepsReadPoint() async throws {
+    let life = FakeLife()
+    life.actAnswer = { _ in throw MCPError.refused("Pair again to send from Messaging") }
+    life.listed = { _ in try wireText("life/read_chat_list.json") }  // written without the phone's claim
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(store.isUnpairedToSend)
+    let through = try ChatMarksChange.Chat(
+        whatsapp, readInLifeThrough: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"))
+    let receipt = try ChatAct(
+        chat: whatsapp, act: .read, message: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"))
+    #expect(await store.list.readOnOpen(.chat(whatsapp), through: [through], receipts: [receipt]))
+    #expect(life.chatActs.withLock { $0.isEmpty })
+    #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats([through]), markedUnread: false))
 }

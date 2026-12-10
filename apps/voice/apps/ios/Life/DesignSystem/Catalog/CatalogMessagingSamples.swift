@@ -339,6 +339,7 @@
                     // sheet shows it, the notice first (since this morning); a merged chat no list holds.
                     ChatInfoContent(
                         faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
+                        open: Self.whatsApp,
                         networkTrouble: "WhatsApp is signed out on your computer",
                         marks: .init(isPinned: true, mute: "Until 21:04"),
                         person: .init(name: "Lena Moreau"), chatDefault: .quiet, personDefault: .quiet,

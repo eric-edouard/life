@@ -1,6 +1,7 @@
 import LifeConnector
 import LifeUI
 import SwiftUI
+import TipKit
 
 /// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root, and search
 /// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
@@ -114,6 +115,7 @@ struct ChatListScreen: View {
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)
             }
+            if !list.isArchived, !list.rows.isEmpty { TipView(ChatMarksTip()) }
             ForEach(list.rows, id: \.target) { row in
                 ChatRowCell(list: list, row: row)
                     .onAppear { Task { await list.appeared(row) } }
@@ -173,6 +175,7 @@ struct ChatListScreen: View {
 private struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -200,10 +203,29 @@ private struct ChatRowCell: View {
         .contextMenu {
             // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
             ForEach(acts.menu.filter(Self.isRead), id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
+            if let open = row.open,
+                open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
+            {
+                Button {
+                    Task { _ = await ChatOpenLink.opens(open) }
+                } label: {
+                    Label {
+                        Text(open.label)
+                    } icon: {
+                        Glyph.image(.open)
+                    }
+                }
+            }
             Section("Only in Life") {
                 ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
                     act($0, isInMenu: true).disabled(!acts.isEnabled)
                 }
+                Picker("Notifications…", selection: Binding(get: { marks.notify }, set: { tap(.notify($0)) })) {
+                    ForEach(ChatInfoContent.notifyChoices(), id: \.choice) { choice in
+                        Text(choice.name).tag(choice.choice)
+                    }
+                }
+                .disabled(!acts.isEnabled)
             }
         }
         .sensoryFeedback(.selection, trigger: marks)
@@ -310,4 +332,11 @@ private struct ChatRowCell: View {
         guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else { return nil }
         return ChatListStore.notSaved(failure)
     }
+}
+
+/// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
+private struct ChatMarksTip: Tip {
+    var title: Text { Text("Only in Life") }
+    var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
+    var options: [any TipOption] { [MaxDisplayCount(1)] }
 }

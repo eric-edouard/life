@@ -266,10 +266,11 @@ function call(name: string, args: Record<string, unknown>) {
   return tool.run(args as never, {} as never) as Promise<any>;
 }
 
+// The 4 ms warm list target is the plan’s (docs/plans/2026-12-10-chat-10x/plan.md); cold budgets stay as measured.
 const list = await timed(
   "read_chat_list, 50 rows",
   () => call("read_chat_list", { limit: 50 }),
-  20,
+  4,
   250
 );
 sized("list page", list, 40);
@@ -296,10 +297,11 @@ const [group] = rows
   .sort((a, b) => b.members - a.members);
 const chat = group ?? rows.find((r) => r.ref);
 if (chat) {
+  // Owner, 10 Dec 2026 acceptance: "2 ms chat page is OK".
   const page = await timed(
     "read_chat_page, 50 messages",
     () => call("read_chat_page", { chat: chat.ref, limit: 50 }),
-    15,
+    2,
     40
   );
   sized("thread page", page, 60);
@@ -318,6 +320,12 @@ if (person) {
 await timed(
   "search_chat_messages, 30 hits",
   () => call("search_chat_messages", { limit: 30, q: values.q }),
+  50
+);
+
+await timed(
+  "search_chat_messages, 2-char Thai",
+  () => call("search_chat_messages", { limit: 30, q: "ไป" }),
   50
 );
 
