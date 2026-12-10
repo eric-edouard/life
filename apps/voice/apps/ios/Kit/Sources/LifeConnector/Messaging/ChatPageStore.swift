@@ -520,7 +520,7 @@ public final class ChatPageStore {
     /// His Unsend, by message: true while it goes, false once gone; drawn at once, before the page reads it again.
     public private(set) var unsending: [MessageRef: Bool] = [:]
     /// Each message's last act: the next one goes once it ended, so two taps on one message never cross.
-    @ObservationIgnored private var acting: [MessageRef: Task<Void, Never>] = [:]
+    @ObservationIgnored private var acting: [MessageRef: Task<String?, Never>] = [:]
 
     /// His reaction `key` on `message`: pending at once, sent or taken back as `send` says (its failure's line, or nil
     /// once it went). `animate` draws the outcome.
@@ -574,19 +574,23 @@ public final class ChatPageStore {
         }
     }
 
-    /// Runs `send` once the message's act before it ended, then `ended` with its outcome.
+    /// Runs `send` once the message's act before it ended, then `ended` with its outcome, only while it is still the
+    /// message's latest act on the same open page: a later act's optimistic state and a closed page are never overwritten.
     private func after(
         _ message: MessageRef, _ send: @escaping () async -> String?, ended: @escaping (String?) -> Void
     ) {
         let before = acting[message]
+        let generation = opening
         let act = Task {
             await before?.value
-            ended(await send())
+            return await send()
         }
         acting[message] = act
         Task { [self] in
-            await act.value
-            if acting[message] == act { acting[message] = nil }
+            let failure = await act.value
+            guard acting[message] == act else { return }
+            acting[message] = nil
+            if opening == generation { ended(failure) }
         }
     }
 

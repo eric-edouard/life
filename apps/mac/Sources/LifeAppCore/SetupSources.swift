@@ -1,5 +1,4 @@
 import Foundation
-import LifeAppCore
 import LifeAppWire
 
 /// Steps 5 and 6, what Life reads: the sources and messaging apps setup offers, his ticks, Google's sign-in and Full

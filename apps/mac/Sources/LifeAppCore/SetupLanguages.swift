@@ -1,5 +1,4 @@
 import Foundation
-import LifeAppCore
 
 /// Step 4, his languages: what this Mac hears, voice's language mode and ElevenLabs' key. Its state lives on `Setup`
 /// (`Setup.swift`).

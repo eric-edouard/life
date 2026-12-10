@@ -20,7 +20,7 @@ public struct Face: View {
     public var body: some View {
         Group {
             if let id = pictureID, let image = pictures?.images[id] {
-                Image(decorative: image, scale: 1).resizable().scaledToFill()
+                Image(image, scale: 1, label: Text(name)).resizable().scaledToFill()
             } else {
                 // No picture: the initial in the face's own hue (a brand colour exception), the same for a name
                 // every time, so two faces side by side tell apart.

@@ -1,9 +1,3 @@
-# Rebuild data changes (10 Dec)
-
-One line per stored shape that changed, and how the owner's existing data maps.
-
-- Phone `library.sqlite`: the `feed_text` search table and the `feed_rows_conversation` index are dropped (a library
-  migration); no screen read them. The feed's rows, cursor and outbox stay as they are; nothing re-downloads.
 # Rebuild data changes (10 Dec 2026)
 
 Every change to a stored shape during the architecture rebuild is recorded here (what changed, and how the owner's existing data maps to it) so one final migration can be written at the end of the rebuild.
@@ -14,3 +8,5 @@ Every change to a stored shape during the architecture rebuild is recorded here 
 - `derived/quick-suggestions/*.json` (rebuildable cache): its key names `messaging-quick-suggestions.v2` (v1's text,
   edited in place by #2947, renamed unchanged), so every cached suggestion is made again on next open. Map: nothing;
   delete the folder or let the 14-day sweep take the old files.
+- Phone `library.sqlite`: the `feed_text` search table and the `feed_rows_conversation` index are dropped (a library
+  migration); no screen read them. The feed's rows, cursor and outbox stay as they are; nothing re-downloads.

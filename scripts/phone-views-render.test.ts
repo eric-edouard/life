@@ -1,21 +1,22 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Glob } from "bun";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { repoFiles } from "@life/server/src/core/proc";
+import { swiftCodeOf } from "./gate-source.test";
 
 // The phone's views render; its stores fetch (apps/voice/apps/ios/AGENTS.md, docs/architecture.md). A chat file or
 // quick suggestions read from a view under `Life/` fails here: the chat page's store (`ChatPageStore`) or
 // `MessagingStore` reads them. `Life/Connector/` is `LifeStore`, a store. An image decoded in a view's `body` fails
 // too: it is decoded once, off the main actor (`PictureCache.images`, a sticker's `load`).
 
-const APP = join(import.meta.dir, "../apps/voice/apps/ios/Life");
-const STORES = "Connector/";
+const APP = "apps/voice/apps/ios/Life";
+const STORES = `${APP}/Connector/`;
 const STORE_READS = /\b(readChatFile|readQuickSuggestions)\s*\(/;
 const DECODES = /\bUIImage\(data:/;
 const BODY = /\bvar body: some View \{/;
 
-const code = (text: string) =>
-  text.split("\n").filter((line) => !line.trim().startsWith("//"));
+const code = (text: string) => swiftCodeOf(text).split("\n");
 
 /** The lines of a view file that fetch what a store should. */
 function storeReadsIn(text: string): string[] {
@@ -41,20 +42,14 @@ function decodesInBody(text: string): string[] {
   return found;
 }
 
-const views = [...new Glob("**/*.swift").scanSync(APP)]
-  .filter((file) => !file.startsWith(STORES))
-  .sort();
-const drawn = [
-  ...new Glob("**/*.swift").scanSync(APP),
-  ...[...new Glob("**/*.swift").scanSync(join(APP, "../LifeUI"))].map(
-    (file) => `../LifeUI/${file}`
-  ),
-].sort();
+const views = repoFiles(LIFE_CODE_DIR, [APP], [".swift"]).filter(
+  (file) => !file.startsWith(STORES)
+);
+const drawn = repoFiles(LIFE_CODE_DIR, [APP, `${APP}UI`], [".swift"]);
+const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 
 test("no view under Life/ reads a chat file or quick suggestions", () => {
-  const fetching = views.filter(
-    (file) => storeReadsIn(readFileSync(join(APP, file), "utf8")).length > 0
-  );
+  const fetching = views.filter((file) => storeReadsIn(read(file)).length > 0);
   expect(fetching).toEqual([]);
 });
 
@@ -77,9 +72,7 @@ test("the scan refuses a view that fetches, and passes one naming the read in a 
 });
 
 test("no view body decodes an image", () => {
-  const decoding = drawn.filter(
-    (file) => decodesInBody(readFileSync(join(APP, file), "utf8")).length > 0
-  );
+  const decoding = drawn.filter((file) => decodesInBody(read(file)).length > 0);
   expect(decoding).toEqual([]);
 });
 

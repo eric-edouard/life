@@ -68,6 +68,7 @@ export const DESIGN_TESTS = [
 export const STATIC_TESTS = [
   "./scripts/setup-pages.test.ts",
   "./scripts/swift-toolchain.test.ts",
+  "./scripts/phone-views-render.test.ts",
   "./scripts/settings-complete.test.ts",
   "./scripts/whole-reads.test.ts",
   "./scripts/query-plans.test.ts",
