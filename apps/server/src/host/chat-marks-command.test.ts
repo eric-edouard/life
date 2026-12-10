@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { OWNER_CHANGES, readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { CHAT_MARKS, CHAT_READ_THROUGH, readChatMarks } from "./chat-marks";
 import { chatMarksCommand } from "./chat-marks-command";
 
@@ -16,13 +17,18 @@ test("chat-marks-his-words: the terminal's door marks on his words, and refuses 
   const change = JSON.stringify({ notify: "off", person: "person:ben" });
   expect(await chatMarksCommand([change])).toBe(2);
   expect(await chatMarksCommand(['{"notify":"loud"}', "--said", "x"])).toBe(2);
-  expect(readOwnerChanges()).toEqual([]);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toEqual([]);
   expect(
     await chatMarksCommand([change, "--said", "Never notify me about Ben"])
   ).toBe(0);
   expect(readChatMarks().people["person:ben"]).toEqual({ notify: "off" });
   expect(
-    readOwnerChanges().map((c) => [c.act, c.allowedBy, c.from, c.ref])
+    rowsOf(OWNER_CHANGES, OwnerChange).map((c) => [
+      c.act,
+      c.allowedBy,
+      c.from,
+      c.ref,
+    ])
   ).toEqual([
     ["chat-marks", "Never notify me about Ben", "terminal", "person:ben"],
   ]);

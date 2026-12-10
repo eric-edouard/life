@@ -1,11 +1,9 @@
-import { existsSync } from "node:fs";
 import type { z } from "zod";
 import { AgentAct } from "../core/agent-acts";
-import { clock } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { readLinesReverse } from "../core/files";
-import { off } from "../core/outputs";
 import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
-import { AGENT_ACTS, DESK_STORE } from "../core/paths";
+import { AGENT_ACTS } from "../core/paths";
 import {
   type ActTurn,
   actTurnsOf,
@@ -32,11 +30,13 @@ import { Correction } from "../records/observation";
 import { AgentChange } from "../records/registered-agent";
 
 // The action log (after Nod's `usage_get`): what Life did on the owner's word, each act with the words of his that
-// allowed it, newest first. Read from the records each act already keeps, never stored again: pure append logs in time
-// order (`ledger.jsonl`, `instructions.jsonl`, `owner-changes.jsonl`, `corrections.jsonl`, `appointment-events.jsonl`,
-// `agent-acts.jsonl`) stream backwards from EOF via `readLinesReverse` and merge k-way so a page of N reads only the
-// tail; stateful folds (`decisions.jsonl` via `agentQuestionsNow`, `fact-check-answers.jsonl` + `fact-checks.jsonl` via
-// `readAppended`) keep their incremental readers. What he deleted is left out. In host/: it reads the desk's store.
+// allowed it, newest first. Read from the records each act already keeps, never stored again: append-only logs
+// (`ledger.jsonl`, `instructions.jsonl`, `owner-changes.jsonl`, `corrections.jsonl`, `appointment-events.jsonl`,
+// `agent-acts.jsonl`) stream backwards from EOF via `readLinesReverse`, buffering a bounded `ORDER_SLACK_MS` window
+// so lines stamped before an await (`hear.ts`, `todo-list-read.ts`) or appended from another process still emit in
+// `at` order, then merge k-way so a page of N reads only the tail; stateful folds (`decisions.jsonl` via
+// `agentQuestionsNow`, `fact-check-answers.jsonl` + `fact-checks.jsonl` via `readAppended`) keep their incremental
+// readers. What he deleted is left out. In host/: it reads the desk's store.
 
 /** One act: when, what kind, what it did, the words or answer of his that allowed it, and its record's id. */
 export interface Act {
@@ -50,50 +50,86 @@ export interface Act {
 const MAX_WHAT = 300;
 const MIN_AGENT_BATCH = 16;
 const MAX_AGENT_BATCH = 256;
+/**
+ * Maximum delay between stamping `at` and appending to a log (`hear.ts`, `todo-list-read.ts`, cross-process desk
+ * appends): rows stay buffered until the reverse scan reads a row older than `at - ORDER_SLACK_MS`.
+ */
+const ORDER_SLACK_MS = 5 * MIN;
 
-interface ActCursor {
-  close: () => void;
-  next: () => Act | undefined;
+interface HeldRow<Row> {
+  ms: number;
+  row: Row;
+  seq: number;
 }
 
-const cursorOf = (gen: Generator<Act>): ActCursor => ({
-  close: () => {
-    gen.return(undefined);
-  },
-  next: () => {
-    const step = gen.next();
-    return step.done ? undefined : step.value;
-  },
-});
+const byNewestThenFile = <Row extends { at: string }>(
+  a: HeldRow<Row>,
+  b: HeldRow<Row>
+) => b.row.at.localeCompare(a.row.at) || a.seq - b.seq;
 
-/**
- * Yields rows of an append-only JSONL file from EOF backwards, grouped by identical `at` in their original forward file
- * order so same-instant ties and same-instant cancellations stay identical to a forward scan.
- */
-function* reverseGroupsOf<Row extends { at: string }>(
-  path: string,
-  schema: z.ZodType<Row>,
-  before?: string
+/** Groups already-sorted rows by identical `at`, preserving their order within each instant. */
+function* groupByInstant<Row extends { at: string }>(
+  rows: readonly HeldRow<Row>[]
 ): Generator<Row[]> {
   let group: Row[] = [];
   let groupAt: string | undefined;
-  for (const line of readLinesReverse(path)) {
-    if (!line) {
-      continue;
-    }
-    const row = schema.parse(JSON.parse(line));
-    if (before && !(row.at < before)) {
-      continue;
-    }
+  for (const { row } of rows) {
     if (groupAt !== undefined && row.at !== groupAt) {
-      yield group.reverse();
+      yield group;
       group = [];
     }
     group.push(row);
     groupAt = row.at;
   }
   if (group.length > 0) {
-    yield group.reverse();
+    yield group;
+  }
+}
+
+/**
+ * Reads an append-only JSONL file from EOF backwards, buffering rows until a line older than `at - ORDER_SLACK_MS` is
+ * read so late-appended lines still emit in newest-first `at` order, with same-instant ties in original forward file
+ * order.
+ */
+function* readReverseGroups<Row extends { at: string }>(
+  path: string,
+  schema: z.ZodType<Row>,
+  before?: string
+): Generator<Row[]> {
+  let held: HeldRow<Row>[] = [];
+  let minSeenMs = Number.POSITIVE_INFINITY;
+  let seq = 0;
+  for (const line of readLinesReverse(path)) {
+    if (!line) {
+      continue;
+    }
+    const row = schema.parse(JSON.parse(line));
+    const ms = Date.parse(row.at);
+    minSeenMs = Math.min(minSeenMs, ms);
+    seq -= 1;
+    if (!before || row.at < before) {
+      held.push({ ms, row, seq });
+    }
+    const readyAt = minSeenMs + ORDER_SLACK_MS;
+    if (!held.some((h) => h.ms > readyAt)) {
+      continue;
+    }
+    const ready: HeldRow<Row>[] = [];
+    const keep: HeldRow<Row>[] = [];
+    for (const h of held) {
+      if (h.ms > readyAt) {
+        ready.push(h);
+      } else {
+        keep.push(h);
+      }
+    }
+    held = keep;
+    ready.sort(byNewestThenFile);
+    yield* groupByInstant(ready);
+  }
+  if (held.length > 0) {
+    held.sort(byNewestThenFile);
+    yield* groupByInstant(held);
   }
 }
 
@@ -101,9 +137,9 @@ function* reverseGroupsOf<Row extends { at: string }>(
 function* ledgerActsGen(
   before: string | undefined,
   deleted: Deletions,
-  pendingChanges: Map<string, AgentChange>
+  pendingChanges: Map<Act, AgentChange>
 ): Generator<Act> {
-  for (const group of reverseGroupsOf(LEDGER, LedgerEntry, before)) {
+  for (const group of readReverseGroups(LEDGER, LedgerEntry, before)) {
     for (const e of group) {
       if (
         !(
@@ -119,14 +155,15 @@ function* ledgerActsGen(
       }
       const change = AgentChange.safeParse(e.after.agentChange).data;
       if (change) {
-        pendingChanges.set(e.id, change);
-        yield {
+        const act: Act = {
           act: `agent ${change.action}`,
           allowedBy: e.instruction.quote,
           at: e.at,
           ref: e.id,
           what: "",
         };
+        pendingChanges.set(act, change);
+        yield act;
         continue;
       }
       yield {
@@ -144,19 +181,16 @@ function* ledgerActsGen(
 /** Enriches any `agent <action>` ledger acts on the returned page with what the desk did, in one batched query. */
 function withAgentChangeOutcomes(
   acts: Act[],
-  pendingChanges: ReadonlyMap<string, AgentChange>
+  pendingChanges: ReadonlyMap<Act, AgentChange>
 ) {
-  const asks = acts.flatMap((a) =>
-    a.act !== "agent act" && pendingChanges.has(a.ref) ? [a.ref] : []
-  );
+  const asks = acts.flatMap((a) => (pendingChanges.has(a) ? [a.ref] : []));
   if (asks.length === 0) {
     return acts;
   }
   const read = readDesk((db) => agentChangesOf(db, asks), new Map());
   const desk = read.state === "ok" ? read.value : new Map();
   return acts.map((a) => {
-    const change =
-      a.act === "agent act" ? undefined : pendingChanges.get(a.ref);
+    const change = pendingChanges.get(a);
     if (!change) {
       return a;
     }
@@ -210,11 +244,8 @@ function* agentActsGen(
   deleted: Deletions,
   limit: number
 ): Generator<Act> {
-  if (off("desk") || !existsSync(DESK_STORE)) {
-    return;
-  }
   let batchSize = Math.max(limit + 1, MIN_AGENT_BATCH);
-  const groups = reverseGroupsOf(AGENT_ACTS, AgentAct, before);
+  const groups = readReverseGroups(AGENT_ACTS, AgentAct, before);
   try {
     let done = false;
     while (!done) {
@@ -255,7 +286,11 @@ function* instructionActsGen(
   before: string | undefined,
   deleted: Deletions
 ): Generator<Act> {
-  for (const group of reverseGroupsOf(INSTRUCTIONS, OwnerInstruction, before)) {
+  for (const group of readReverseGroups(
+    INSTRUCTIONS,
+    OwnerInstruction,
+    before
+  )) {
     for (const i of group) {
       if (isGone(i.id, deleted)) {
         continue;
@@ -338,7 +373,7 @@ function* ownerChangeActsGen(
   before: string | undefined,
   deleted: Deletions
 ): Generator<Act> {
-  for (const group of reverseGroupsOf(OWNER_CHANGES, OwnerChange, before)) {
+  for (const group of readReverseGroups(OWNER_CHANGES, OwnerChange, before)) {
     for (const { schemaVersion: _, ...c } of group) {
       if (isGone(c.ref, deleted)) {
         continue;
@@ -410,7 +445,7 @@ function* correctionActsGen(
   before: string | undefined,
   deleted: Deletions
 ): Generator<Act> {
-  for (const group of reverseGroupsOf(CORRECTIONS, Correction, before)) {
+  for (const group of readReverseGroups(CORRECTIONS, Correction, before)) {
     for (const c of group) {
       const act = correctionActOf(c, deleted);
       if (act) {
@@ -483,7 +518,7 @@ function* appointmentActsGen(
   deleted: Deletions
 ): Generator<Act> {
   let titles: Map<string, string> | undefined;
-  for (const group of reverseGroupsOf(
+  for (const group of readReverseGroups(
     APPOINTMENT_EVENTS,
     AppointmentEvent,
     before
@@ -495,9 +530,14 @@ function* appointmentActsGen(
   }
 }
 
-/** Merges newest-first cursors k-way (ties broken by cursor rank), pulling at most `limit + 1` acts. */
-function mergeCursors(cursors: readonly ActCursor[], limit: number) {
-  const heads = cursors.map((c) => c.next());
+const nextOf = (gen: Generator<Act>) => {
+  const step = gen.next();
+  return step.done ? undefined : step.value;
+};
+
+/** Merges newest-first generators k-way (ties broken by generator rank), pulling at most `limit + 1` acts. */
+function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
+  const heads = cursors.map(nextOf);
   const collected: Act[] = [];
   while (collected.length <= limit) {
     let best = -1;
@@ -514,7 +554,7 @@ function mergeCursors(cursors: readonly ActCursor[], limit: number) {
     if (collected.length > limit) {
       break;
     }
-    heads[best] = (cursors[best] as ActCursor).next();
+    heads[best] = nextOf(cursors[best] as Generator<Act>);
   }
   return collected;
 }
@@ -528,23 +568,23 @@ export function readActionLog(
   deleted = deletionsNow()
 ) {
   const limit = q.limit ?? 50;
-  const pendingChanges = new Map<string, AgentChange>();
+  const pendingChanges = new Map<Act, AgentChange>();
   const cursors = [
-    cursorOf(ledgerActsGen(q.before, deleted, pendingChanges)),
-    cursorOf(instructionActsGen(q.before, deleted)),
-    cursorOf(cardActsGen(q.before, deleted)),
-    cursorOf(ownerChangeActsGen(q.before, deleted)),
-    cursorOf(correctionActsGen(q.before, deleted)),
-    cursorOf(answeredCorrectionActsGen(q.before, deleted)),
-    cursorOf(appointmentActsGen(q.before, deleted)),
-    cursorOf(agentActsGen(q.before, deleted, limit)),
+    ledgerActsGen(q.before, deleted, pendingChanges),
+    instructionActsGen(q.before, deleted),
+    cardActsGen(q.before, deleted),
+    ownerChangeActsGen(q.before, deleted),
+    correctionActsGen(q.before, deleted),
+    answeredCorrectionActsGen(q.before, deleted),
+    appointmentActsGen(q.before, deleted),
+    agentActsGen(q.before, deleted, limit),
   ];
   let collected: Act[];
   try {
     collected = mergeCursors(cursors, limit);
   } finally {
     for (const c of cursors) {
-      c.close();
+      c.return(undefined);
     }
   }
   const acts = withAgentChangeOutcomes(

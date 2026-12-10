@@ -5,11 +5,7 @@ import { dirname } from "node:path";
 import { AgentAct } from "../core/agent-acts";
 import { clock, DAY } from "../core/clock";
 import { appendJsonl, rowsOf } from "../core/files";
-import {
-  OWNER_CHANGES,
-  OwnerChange,
-  readOwnerChanges,
-} from "../core/owner-changes";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
@@ -224,7 +220,7 @@ function referenceActionLog(
         }));
       }
     );
-    const ownerChanges = readOwnerChanges().map(
+    const ownerChanges = rowsOf(OWNER_CHANGES, OwnerChange).map(
       ({ schemaVersion: _, ...c }) => ({
         ...c,
         allowedBy: clip(c.allowedBy, MAX_WHAT),
@@ -755,7 +751,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
   // 10x more history (12,000+ JSONL rows and 2,000 turns vs 1,200 rows and 200 turns):
   // rows parsed and SQLite queries stay flat and bounded.
   expect(large.parsedRows).toBeLessThanOrEqual(small.parsedRows);
-  expect(large.parsedRows).toBeLessThan(150);
+  expect(large.parsedRows).toBeLessThan(400);
   expect(large.totalQueries).toBe(small.totalQueries);
   expect(small.domainQueries).toBe(2);
   expect(large.domainQueries).toBe(2);

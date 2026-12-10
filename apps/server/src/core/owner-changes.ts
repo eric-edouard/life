@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "./clock";
-import { appendJsonl, readAppended } from "./files";
+import { appendJsonl } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
 
 // The owner changes (`owner-changes.jsonl` in the state folder): each change to his settings, his directory, his chat
@@ -60,14 +60,3 @@ export const recordOwnerChange = (
   appendJsonl(join(state, "owner-changes.jsonl"), OwnerChange, [
     { ...c, at: clock().toISOString(), schemaVersion: 1 },
   ]);
-
-/** Every change, oldest first. */
-export const readOwnerChanges = () =>
-  readAppended(
-    OWNER_CHANGES,
-    OwnerChange,
-    (last?: OwnerChange[]) => [...(last ?? [])],
-    (all, c) => {
-      all.push(c);
-    }
-  );

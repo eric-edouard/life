@@ -3,7 +3,7 @@
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
 // on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
-// lives in `matter_work` (one row per leased `matter_id`). A new table needs no store step: `SCHEMA` makes it on open.
+// lives in `matter_work` (one row per leased `matter_id`). A new table or index needs no store step: `SCHEMA` makes it on open.
 
 /** The store's whole shape: `openDesk` runs it on every open, and the shape check (`desk-shape.ts`) derives each table's columns from it. */
 export const SCHEMA = `

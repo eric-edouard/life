@@ -8,7 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { defaultBasics } from "../records/design-basics";
 import {
@@ -339,7 +340,7 @@ test("design save refuses an unsupported building-block version", async () => {
 
 test("design-cli-basic-writes: validated CLI changes use one history and audit writer", async () => {
   const store = designCatalogAt();
-  const before = readOwnerChanges().length;
+  const before = rowsOf(OWNER_CHANGES, OwnerChange).length;
   expect(
     await designCommand([
       "set",
@@ -350,7 +351,7 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
     ])
   ).toBe(0);
   expect(store.read().basics["answer.body.size"]).toBe("23");
-  expect(readOwnerChanges().at(-1)).toMatchObject({
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
     act: "design",
     allowedBy: "Make the text larger",
     from: "terminal",
@@ -359,10 +360,10 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
   expect(await designCommand(["reset-all", "--said", "Reset the design"])).toBe(
     0
   );
-  const afterReset = readOwnerChanges().length;
+  const afterReset = rowsOf(OWNER_CHANGES, OwnerChange).length;
   expect(afterReset).toBeGreaterThan(before);
   expect(await designCommand(["reset-all", "--said", "Reset again"])).toBe(0);
-  expect(readOwnerChanges()).toHaveLength(afterReset);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(afterReset);
   for (const args of [
     ["set", "answer.body.size", "999", "--said", "Too large"],
     ["set", "answer.body.size", "23"],
@@ -371,12 +372,12 @@ test("design-cli-basic-writes: validated CLI changes use one history and audit w
     // biome-ignore lint/performance/noAwaitInLoops: preserve history ordering
     expect(await designCommand(args)).toBe(2);
   }
-  expect(readOwnerChanges()).toHaveLength(afterReset);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(afterReset);
 });
 
 test("design-audit-state-isolation: a custom catalog keeps its audit in that same state directory", async () => {
   const state = mkdtempSync(join(tmpdir(), "design-audit-"));
-  const before = readOwnerChanges().length;
+  const before = rowsOf(OWNER_CHANGES, OwnerChange).length;
   try {
     await designCatalogAt(state).change(
       { kind: "set", name: "answer.body.size", value: "23" },
@@ -390,7 +391,7 @@ test("design-audit-state-isolation: a custom catalog keeps its audit in that sam
       allowedBy: authorization.allowedBy,
       from: "terminal",
     });
-    expect(readOwnerChanges()).toHaveLength(before);
+    expect(rowsOf(OWNER_CHANGES, OwnerChange)).toHaveLength(before);
   } finally {
     rmSync(state, { force: true, recursive: true });
   }

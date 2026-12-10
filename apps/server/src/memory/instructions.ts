@@ -121,7 +121,7 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
   return line;
 }
 
-/** Every instruction line as recorded, oldest first, replaced and deleted ones too: the action log's (`host/action-log.ts`). */
+/** Every instruction line as recorded, oldest first, replaced and deleted ones too. */
 export const readInstructions = () =>
   readAppended(
     INSTRUCTIONS,

@@ -305,3 +305,60 @@ test("what his agents did beyond reading is an act, with the words he gave its a
     rmSync(dirname(DESK_STORE), { force: true, recursive: true });
   }
 });
+
+test("an act stamped before a later-appended line still sorts in at order and is never dropped by before paging", () => {
+  const baseMs = Date.parse("2026-12-01T10:00:00.000Z");
+  const older = Array.from({ length: 40 }, (_, i) =>
+    action({
+      at: new Date(baseMs + i * 60_000).toISOString(),
+      id: `entry_${(i + 1).toString(16).padStart(12, "0")}`,
+      why: `older ${i}`,
+    })
+  );
+  const laterAt = "2026-12-01T10:42:00.000Z";
+  const earlierAt = "2026-12-01T10:41:00.000Z";
+  const newestAt = "2026-12-01T10:43:00.000Z";
+  // `earlier` was stamped before `later` (as `hear.ts` or another process can), then appended after it.
+  appendJsonl(LEDGER, LedgerEntry, [
+    ...older,
+    action({ at: laterAt, id: "entry_aaaaaaaaaaaa", why: "later stamped" }),
+    action({
+      at: earlierAt,
+      id: "entry_bbbbbbbbbbbb",
+      why: "stamped earlier, appended later",
+    }),
+    action({ at: newestAt, id: "entry_cccccccccccc", why: "newest" }),
+  ]);
+
+  const none = deletionsOf([]);
+  const lastOlderId = older.at(-1)?.id ?? "";
+  expect(readActionLog({ limit: 4 }, none).acts.map((a) => a.ref)).toEqual([
+    "entry_cccccccccccc",
+    "entry_aaaaaaaaaaaa",
+    "entry_bbbbbbbbbbbb",
+    lastOlderId,
+  ]);
+
+  // Paging 1 act at a time across the inverted pair returns every act in order.
+  const page1 = readActionLog({ limit: 1 }, none);
+  const page2 = readActionLog({ before: page1.acts[0]?.at, limit: 1 }, none);
+  const page3 = readActionLog({ before: page2.acts[0]?.at, limit: 1 }, none);
+  const page4 = readActionLog({ before: page3.acts[0]?.at, limit: 1 }, none);
+  expect([
+    page1.acts[0]?.ref,
+    page2.acts[0]?.ref,
+    page3.acts[0]?.ref,
+    page4.acts[0]?.ref,
+  ]).toEqual([
+    "entry_cccccccccccc",
+    "entry_aaaaaaaaaaaa",
+    "entry_bbbbbbbbbbbb",
+    lastOlderId,
+  ]);
+  expect([page1.more, page2.more, page3.more, page4.more]).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ]);
+});

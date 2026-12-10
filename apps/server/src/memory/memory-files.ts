@@ -377,9 +377,6 @@ export function newSince(all: Observation[], at?: string) {
 }
 
 /** The owner's answers to the fact checks: the latest for each memory line (null: taken back). */
-export const latestFactCheckAnswers = (list: FactCheckAnswer[]) =>
-  latestBy(list, (r) => r.ref);
-
 export const readFactCheckAnswers = () =>
   readAppendedLatest(FACT_CHECK_ANSWERS, FactCheckAnswer, (r) => r.ref);
 

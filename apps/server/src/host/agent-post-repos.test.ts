@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import {
   readSettings,
   SETTINGS,
@@ -27,7 +28,7 @@ test("his repos for agents' posts change only through their own writer: added on
   expect(
     changeAgentPostRepos({ action: "add", repo: "Acme/Site" }, "again", "tap")
   ).toEqual(["Acme/Site"]);
-  expect(readOwnerChanges().at(-1)).toMatchObject({
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
     act: "agent-post-repos",
     allowedBy: "again",
     from: "tap",

@@ -171,6 +171,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   fold's `readMergedInto`) is applied after it, never inside.
 - Readers (a connector call, the status snapshot, the watcher's tick, the desk's poll, the withdrawal step) read an
   index, a cursor or a window, never a whole `memory/` folder or every recorded turn.
+- A reader never assumes an append log's file order is its `at` order unless every writer stamps at the append (`hear.ts`
+  and `todo-list-read.ts` stamp before awaits, and other processes append concurrently): buffer a slack window or fold.
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
