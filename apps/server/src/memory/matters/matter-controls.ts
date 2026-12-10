@@ -77,6 +77,14 @@ function appendHis(
   return { eventId, isWritten, matter };
 }
 
+/** The shown sources and deadline shared by his defer and a delivery mark. */
+export const notifiedEventOf = (m: MatterNow) => ({
+  by: "code" as const,
+  deadline: m.deadline ?? null,
+  kind: "notified" as const,
+  versions: sourceVersionsOfMatter(m),
+});
+
 /** His control on `current` as his events: his Later also marks what he was shown, his reopen rejects its closure. */
 function eventsOfControl(
   current: MatterNow,
@@ -98,15 +106,7 @@ function eventsOfControl(
       return [{ action: "snooze", kind: "control", until: control.until }];
     case "defer":
       // The deadline and sources as he deferred it: one moved earlier, or new evidence, brings it back.
-      return [
-        {
-          by: "code",
-          deadline: current.deadline ?? null,
-          kind: "notified",
-          versions: sourceVersionsOfMatter(current),
-        },
-        { action: "defer", kind: "control" },
-      ];
+      return [notifiedEventOf(current), { action: "defer", kind: "control" }];
     case "take":
     case "hand_back":
       return [{ action: control.kind, kind: "control" }];

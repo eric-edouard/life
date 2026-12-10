@@ -85,12 +85,7 @@
     "max": 2
   },
   {
-    "args": [
-      "kind: \"notified\"",
-      "apps/server/src",
-      ":!*.test.ts",
-      ":!**/memory/matters/matter-delivery.ts"
-    ],
+    "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
     "issue": 2881,
     "max": 2
   },
@@ -114,11 +109,10 @@
       ":!**/memory/matters/matter-index.ts",
       ":!**/memory/matters/matter-events.ts",
       ":!**/desk/store/store-step.ts",
-      ":!*.test.ts",
-      ":!**/memory/matters/matter-hidden-closures.ts"
+      ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 5
+    "max": 4
   },
   {
     "args": [

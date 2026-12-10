@@ -11,6 +11,7 @@ import {
   type MinImpact,
   withAttentionInstructions,
 } from "./matter-attention";
+import { notifiedEventOf } from "./matter-controls";
 import { appendMatterEvent, isOpenMatter } from "./matter-events";
 import { matterSubjectOf } from "./matter-filter";
 import {
@@ -123,11 +124,8 @@ export function appendMatterNotified(
     appendMatterEvent(
       {
         at,
-        by: "code",
-        deadline: m.deadline ?? null,
-        kind: "notified",
         matterId: m.id,
-        versions: sourceVersionsOfMatter(m),
+        ...notifiedEventOf(m),
       },
       { file }
     )

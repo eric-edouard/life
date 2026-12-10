@@ -5,15 +5,14 @@ import {
   type AcceptedMatterEvent,
   isClosingMatter,
   isOpenMatter,
-  readMatterLog,
-  recordInstantsNow,
 } from "./matter-events";
-import { type HiddenClosure, hiddenClosuresOf } from "./matter-hidden-closures";
 import {
   DEFAULT_BUSY_MS,
+  type HiddenClosure,
   indexFileOf,
   latestRefAtOf,
   MATTER_INDEX,
+  readHiddenClosuresFromLog,
   syncAndRead,
 } from "./matter-index";
 
@@ -267,7 +266,6 @@ export const readHiddenClosuresIndexed = (
         )
         .all()
         .map((r) => JSON.parse(r.closure_json) as HiddenClosure),
-    (fold) =>
-      hiddenClosuresOf(readMatterLog(file), d, recordInstantsNow(), fold),
+    (fold) => readHiddenClosuresFromLog(d, file, fold),
     busyMs
   ) ?? [];

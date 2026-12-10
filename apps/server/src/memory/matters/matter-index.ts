@@ -18,13 +18,20 @@ import {
   type MatterNow,
   sourcesOfMatter,
 } from "../../records/matter-event";
-import { type Deletions, isCut, refKeyOf } from "../deletions";
+import {
+  type Deletions,
+  isCut,
+  isGone,
+  NO_DELETIONS,
+  refKeyOf,
+} from "../deletions";
 import { MATTER_LOG, OUT } from "../memory-files";
 import {
   type AcceptedMatterEvent,
   emptyMatterFold,
   eventRefsOf,
   foldMatterEvents,
+  type InstantOf,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
@@ -32,7 +39,6 @@ import {
   readMatterLog,
   recordInstantsNow,
 } from "./matter-events";
-import { hiddenClosuresOf } from "./matter-hidden-closures";
 import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
 // One disposable SQLite projection of the matter log for open, due, by-id, merge and extraction-window reads.
 // Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction, re-reading `meta` inside it so concurrent
@@ -563,3 +569,60 @@ export function syncAndRead<T>(
     throw e;
   }
 }
+
+/** Ids only from an owner close or bad mark hidden whole by a deletion; never its words. */
+export interface HiddenClosure {
+  channels: string[];
+  closedAt: number;
+  id: string;
+  people: string[];
+}
+
+/** A merged matter still exists; only absence from the deletion-filtered fold is hidden whole. */
+function hiddenClosuresOf(
+  events: readonly MatterEvent[],
+  d: Deletions,
+  instants: InstantOf,
+  filtered?: MatterFold
+): HiddenClosure[] {
+  if (d.refs.size === 0 && d.cuts.size === 0) {
+    return [];
+  }
+  const kept =
+    filtered ??
+    foldMatterEvents(
+      emptyMatterFold(),
+      events.filter((e) => !isEventDeleted(e, d)),
+      instants,
+      d
+    );
+  const all = foldMatterEvents(
+    emptyMatterFold(),
+    events,
+    instants,
+    NO_DELETIONS
+  );
+  return [...all.byId.values()]
+    .filter(
+      (m) =>
+        !(kept.byId.has(m.id) || isGone(m.id, d)) &&
+        (m.closed?.proof === "owner" || m.feedback === "not_useful")
+    )
+    .map((m) => ({
+      channels: [
+        ...new Set(
+          sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : []))
+        ),
+      ],
+      closedAt: Date.parse(m.closed?.at ?? m.lastEventAt),
+      id: m.id,
+      people: m.people,
+    }));
+}
+
+/** The closure reader's exceptional fallback, folded by the index owner. */
+export const readHiddenClosuresFromLog = (
+  d: Deletions,
+  file: string,
+  filtered: MatterFold
+) => hiddenClosuresOf(readMatterLog(file), d, recordInstantsNow(), filtered);
