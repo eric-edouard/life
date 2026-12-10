@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "./matter-candidates";
-import { observeMatter } from "./matter-observer";
+import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";
 import { ObserverAction } from "./matter-observer-actions";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
@@ -298,6 +298,16 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
   expect(fromUnit.applied[0]?.lifecycle).toBe("closing");
   expect(fromUnit.applied[0]?.closingAskedAt).toBe(AT);
   expect(fromUnit.applied[0]?.closingRefs?.[0]?.ref).toBe("msg:whatsapp|m9");
+});
+
+test("observer-namesake-relative: the observer's prompt keeps the namesake-relative rule", async () => {
+  const prompt = await Bun.file(
+    `${import.meta.dir}/../../../../../prompts/${MATTER_OBSERVER_PROMPT}.md`
+  ).text();
+  expect(prompt).toContain("Others may share {{owner}}'s first name");
+  expect(prompt).toContain(
+    "give them a family tie to {{owner}} only when a source states it"
+  );
 });
 
 test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summary-quote-not-raw, todo-key-raw & upsert-policy-hash-unchanged", async () => {
