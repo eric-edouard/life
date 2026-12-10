@@ -22,7 +22,7 @@ Before adding a helper, use the one that exists: search `docs/helpers.md` (the h
   in code first. Core steps have no switch; the only feature switches are the personal add-ons (`core/add-ons.ts`), beside the outputs (`core/outputs.ts`), the voice naming's two flags, and his Messaging signals (`messaging.readReceipts`, `messaging.typing`, per network, off by default: they send a signal, so they are his); owner values are never defaults in code. Likewise **a new key in `truth/` lands in code first**: the
   schemas are `.strict()`, and a key the running code doesn't know stops the watcher, the nightly and the connector.
 
-- **A new configurable is a `SETTING_DEFINITIONS` entry in the same PR** (`core/setting-definitions.ts`: label,
+- **A new configurable is a `SETTING_DEFINITIONS` entry in the same PR** (`wire/settings/setting-definitions.ts`: label,
   section, info, the words written by Gemini); it then reaches the screen, Ask Life and `bun life settings` with no
   other code, through the one writer `changeSetting` (`host/settings/settings-gate.ts`). `scripts/settings-complete.test.ts`
   fails on a stored key with no definition. The gate re-reads settings.json under its lock and the next read picks up the change.

@@ -11,7 +11,7 @@ import {
   READS_PACKET,
 } from "../../host/http/tools/shared-write";
 import { PersonRef, slug } from "../../records/fields";
-import { AgentWaitAsk, QuietLine } from "../../records/registered-agent";
+import { QuietLine } from "../../records/registered-agent";
 import { readPacket } from "../assignments/agent-packet";
 import { finish, setWait, writeNotes } from "../assignments/assignment-writes";
 import { readComplaint } from "../caretaker/complaint-intake";
@@ -24,6 +24,7 @@ import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/desk-writes";
+import { AgentWaitAsk } from "../wakes/wake-rule";
 import { type DoorTool, doorTool } from "./door-tool";
 import { openMatter } from "./open-matter";
 import { admitAssignmentCall } from "./turn-refusal";

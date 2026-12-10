@@ -1,10 +1,15 @@
 import { z } from "zod";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import {
+  isObject,
+  isServiceOn,
+  SERVICE_DEFAULTS,
+  Settings,
+} from "../../core/settings";
 import { FIXED_MAC_STEPS } from "./mac-step-catalog";
-import { PREFERENCE_DEFAULTS } from "./preferences";
 import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json";
 import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
-import { isObject, isServiceOn, SERVICE_DEFAULTS, Settings } from "./settings";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
@@ -65,7 +70,7 @@ export interface SettingDefinition {
   /** Its settings.json path; also its screen link, `settings/<key>`. */
   key: string;
   label: string;
-  /** The Mac step that sets it up (`core/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
+  /** The Mac step that sets it up (`wire/settings/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
   macStep?: string;
   needs?: "pendant" | "pendantLight";
   rules: readonly SettingRule[];

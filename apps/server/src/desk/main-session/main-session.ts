@@ -10,7 +10,7 @@ import {
   hisOwnWordsOf,
   type MainSessionAnswer,
   type MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import {

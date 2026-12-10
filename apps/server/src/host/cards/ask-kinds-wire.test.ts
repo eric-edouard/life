@@ -24,13 +24,13 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { askRevision } from "../../memory/decisions/decision-revision";
 import { editDraftByHand } from "../../memory/decisions/hand-edit";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import { BLOCKS, parseBlock } from "../../wire/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
   type MainSessionLine,
-} from "../../records/main-session-wire";
-import { expectWire } from "../../test-data/connector/wire-fixture";
-import { BLOCKS, parseBlock } from "../../wire/answer-blocks";
+} from "../../wire/main-session-wire";
 
 // One made-up occurrence of each kind the phone is sent, for the phone's coverage test (`scripts/ask-coverage.test.ts`):
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.

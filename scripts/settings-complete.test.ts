@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Settings } from "@life/server/src/core/settings";
 import {
   controlOf,
   SETTING_DEFINITIONS,
   storedSchemaAt,
   unwrapOf,
   VOICE_VALUES,
-} from "@life/server/src/core/setting-definitions";
-import { Settings } from "@life/server/src/core/settings";
+} from "@life/server/src/wire/settings/setting-definitions";
 import { Glob } from "bun";
 import { z } from "zod";
 

@@ -11,7 +11,7 @@ import {
   readIconPicks,
 } from "../../apps/server/src/memory/ledger/icon-picks";
 import type { MatterView } from "../../apps/server/src/memory/matters/matters";
-import type { LifeIconKey } from "../../apps/server/src/records/life-icon";
+import type { LifeIconKey } from "../../apps/server/src/wire/life-icons";
 
 type Case = [name: string, goal: string | undefined, right: LifeIconKey[]];
 

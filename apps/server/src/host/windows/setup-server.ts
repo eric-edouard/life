@@ -8,8 +8,8 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
-import { SETUP_CATALOG } from "../../core/mac-step-catalog";
 import { settings } from "../../core/settings";
+import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { SETUP_SETTINGS } from "../commands/settings-command";
 import {
   connectorOrigin,

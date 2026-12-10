@@ -25,9 +25,9 @@ import {
   Line,
 } from "../../memory/decisions/agent-question-lines";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { MainSessionAsk } from "../../records/main-session-wire";
 import { Correction } from "../../records/observation";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
+import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";

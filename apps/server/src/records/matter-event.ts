@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { digest } from "../core/hash";
+import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
-import { GoalText, MatterId, NextStep } from "./matter";
+import { GoalText, NextStep } from "./matter";
 import {
   EventFilter,
   eventFilterOf,

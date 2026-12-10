@@ -69,8 +69,8 @@ import {
 } from "../../memory/reads/opening-part";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
-import { answerIconOf } from "../../records/answer-icon";
 import type { Correction } from "../../records/observation";
+import { answerIconOf } from "../../wire/answer-icon";
 import { undoOf } from "./answer-undo";
 import { withDecisionChatFiles } from "./decision-chat-files";
 import {

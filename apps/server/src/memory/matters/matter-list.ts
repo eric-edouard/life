@@ -1,8 +1,8 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
 import { isUnderway, type Project } from "../../records/truth";
+import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { agentQuestionsNow } from "../decisions/agent-questions";

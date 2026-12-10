@@ -22,8 +22,8 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
 | `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
 | `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/truth.ts` | the desk's agents, chat marks, source events, truth/ |
-| `records/fields.ts`, `records/answer-icon.ts`, `records/life-icon.ts` | parts the records share: field shapes, answer icons, Life's icons |
-| `records/main-session-wire.ts` | the main session's wire; never stored, it moves to `wire/` once matters' records do |
+| `records/fields.ts`, `records/icon-pick.ts` | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`) |
+| `wire/answer-icon.ts`, `wire/life-icons.ts`, `wire/matter-id.ts`, `wire/main-session-wire.ts` | never stored: the answer icons, Life's icon set, a matter's id shape, the main session's wire |
 
 The raw material stays in its own app (the voice server, Messages, Mail). These files hold ids, refs, hashes,
 metadata, the voice server's own chapter summaries (on the chapter units stored before conversation-days), short model verdicts and, in observations, short verbatim quotes; never
@@ -305,7 +305,7 @@ outside the lock, schemaVersion 3, by `kind`:
   (redacted; a mail's: the one message it replies to, its first body line, since Mail's thread key can mix threads; empty for a new chat or mail; cards asked
   before 21 Nov 2026 have none, which is true of them); `people`, how many people a group chat holds, him included, as its
   network keeps them (absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026). A mail draft has no `chat`: `from`, `to`, `cc` and `subject` as given are what it sends. `sendBlocked` (since 4 Dec 2026): why Life couldn't send into the chat when asked (its bridge isn't on this Mac); a draft that has it is his to copy, never sent. Life sends exactly
-  what is stored), `options` (2 to 4 `{id, label, icon?, outgoing?, ends?, looks?, adds?, takes?}`, 3 at most since 22 Nov 2026 (`answersProblemOf`), 4 on a card with `multiSelect: true` (8 Dec 2026: he ticks several, sent together), `icon` an answer icon (`records/answer-icon.ts`), labels one line, the
+  what is stored), `options` (2 to 4 `{id, label, icon?, outgoing?, ends?, looks?, adds?, takes?}`, 3 at most since 22 Nov 2026 (`answersProblemOf`), 4 on a card with `multiSelect: true` (8 Dec 2026: he ticks several, sent together), `icon` an answer icon (`wire/answer-icon.ts`), labels one line, the
   recommended one first; `outgoing: true` when it acts outside Life (sends, pays, books, deletes or changes something);
   `ends` (`step` or `matter`, never with `outgoing`) when his pick of it alone is his word that the subject step, or
   its whole matter, is done (on a matter's id, stored as its newest open step); lines before it have none), `context` (4,000 chars), `links`, `deadline` (1 hour to 14

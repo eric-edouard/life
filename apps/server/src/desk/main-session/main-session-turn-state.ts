@@ -7,7 +7,7 @@ import { folded, locate } from "../../memory/units/quote-check";
 import type {
   MainSessionAct,
   MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import type { Desk } from "../store/desk-writes";
 import { askEntryOf, react } from "./thread-entries";
 

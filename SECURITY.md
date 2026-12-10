@@ -155,7 +155,7 @@ key`, on stdin, never an argument).
 
 ## What leaves the Mac
 
-The one list; nothing else leaves. A setting that widens it (`leaves`, `core/setting-definitions.ts`) changes only on
+The one list; nothing else leaves. A setting that widens it (`leaves`, `wire/settings/setting-definitions.ts`) changes only on
 typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins are never settings: they are set on his
 Mac only, never through Ask Life or a phone field. The voice server (`apps/voice`), its own process, keeps its own in
 [apps/voice/SECURITY.md](apps/voice/SECURITY.md).

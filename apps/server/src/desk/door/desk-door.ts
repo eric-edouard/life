@@ -15,7 +15,7 @@ import {
   isAskOf,
   MainSessionAsk,
   type MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { spendingStopInTurn } from "../decisions/spending-stop";
 import {
   askMainSession,

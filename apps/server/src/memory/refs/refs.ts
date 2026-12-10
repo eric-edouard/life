@@ -1,6 +1,5 @@
 import { DAY } from "../../core/clock";
 import { SourceName } from "../../core/names";
-import { answerIconOf } from "../../records/answer-icon";
 import { AppointmentId } from "../../records/appointment";
 import {
   EpisodeId,
@@ -10,9 +9,10 @@ import {
   UnitId,
 } from "../../records/fields";
 import { LedgerEntry } from "../../records/ledger-entry";
-import { MatterId } from "../../records/matter";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { answerIconOf } from "../../wire/answer-icon";
+import { MatterId } from "../../wire/matter-id";
 import { shownRecipientOf } from "../asks/draft";
 import { AgentQuestionId } from "../decisions/agent-question-lines";
 import { isAskPage } from "../decisions/decision-request";

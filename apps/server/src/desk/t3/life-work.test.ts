@@ -12,7 +12,7 @@ import { join } from "node:path";
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
-import { hisOwnWordsOf } from "../../records/main-session-wire";
+import { hisOwnWordsOf } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import { openDesk } from "../store/desk-writes";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";

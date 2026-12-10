@@ -4,7 +4,6 @@ import { isMeasuredCopy } from "../../../core/clock";
 import { linesOf } from "../../../core/files";
 import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
-import { claudeExchangesOf } from "../../../core/session-exchanges";
 import {
   deskClaudeHome,
   isDeskInHisClaudeApp,
@@ -19,6 +18,7 @@ import {
   readOwnChildren,
   type SessionState,
 } from "../host-sessions";
+import { claudeExchangesOf } from "../../../core/session-exchanges";
 
 // Claude Code's host sessions: its transcripts under the desk's login, whether a process holds one, opening and listing
 // one in his Claude app, and where a frozen copy's turns go. The runtime is `claude-sdk-runtime.ts`.

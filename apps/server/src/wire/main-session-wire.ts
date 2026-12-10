@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { BlockKind } from "../wire/answer-blocks";
-import { MatterId } from "./matter";
+import type { BlockKind } from "./answer-blocks";
+import { MatterId } from "./matter-id";
 
 // The main session's wire (Ask Life, his decisions of 21 Nov 2026; Life v4): what his app sends it, the lines it streams
 // back and the answer it ends on: Markdown with Life's own blocks (`answer-blocks.ts`). Read by the desk

@@ -4,9 +4,6 @@ import { ContextMarkdown } from "./fields";
 // A matter's id and its direction's parts (the matters themselves: `records/matter-event.ts`; legacy snapshots:
 // `records/matter-event.ts`).
 
-/** A matter's id: minted by code, never by a model. */
-export const MatterId = z.string().regex(/^matter_[0-9a-f]{12}$/);
-
 /** A matter's goal in words: one line, where it is going (Life's draft or his word). */
 export const GoalText = z.string().trim().min(1).max(200);
 
@@ -31,6 +28,7 @@ export const NextStep = z
   })
   .strict()
   .refine((n) => n.kind === "do" || n.waitsOn, "a wait says what it waits on");
+
 export type NextStep = z.infer<typeof NextStep>;
 
 /**

@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { notDone } from "../../../core/refused";
-import type { MainSessionAct } from "../../../records/main-session-wire";
+import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";

@@ -52,13 +52,13 @@ import {
   VECTORS,
 } from "@life/server/src/memory/store/memory-paths";
 import { dayNow } from "@life/server/src/memory/time/zone-store";
-import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
 import {
   BLOCKS,
   type BlockKind,
   blockSplitter,
 } from "@life/server/src/wire/answer-blocks";
+import type { MainSessionAnswer } from "@life/server/src/wire/main-session-wire";
 import { z } from "zod";
 import {
   isTranscriptFolderNamedInFull,

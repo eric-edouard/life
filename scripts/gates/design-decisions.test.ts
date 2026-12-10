@@ -355,7 +355,7 @@ const checks: Record<string, () => void> = {
   // Regression case: pair-an-app-wording.
   "pair-an-app-wording": () => {
     const { steps } = JSON.parse(
-      read("apps/server/src/core/mac-step-words.json")
+      read("apps/server/src/wire/settings/mac-step-words.json")
     ) as { steps: { pair: { label: string } } };
     const { label } = steps.pair;
     expect(label).toBe("Pair an app");

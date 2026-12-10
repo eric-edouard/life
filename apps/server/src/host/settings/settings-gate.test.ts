@@ -3,12 +3,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { rowsOf } from "../../core/files";
-import type { MacStep, MacStepStatus } from "../../core/mac-step-catalog";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import {
-  changeRulesOf,
-  settingDefinitionOf,
-} from "../../core/setting-definitions";
 import {
   isBackupOn,
   isConnectorOn,
@@ -25,6 +20,14 @@ import { TRUTH } from "../../memory/identity/read-truth";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
+import type {
+  MacStep,
+  MacStepStatus,
+} from "../../wire/settings/mac-step-catalog";
+import {
+  changeRulesOf,
+  settingDefinitionOf,
+} from "../../wire/settings/setting-definitions";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { automaticTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";

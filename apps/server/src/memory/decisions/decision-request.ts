@@ -2,13 +2,13 @@ import { z } from "zod";
 import { HOUR } from "../../core/clock";
 import { SourceName } from "../../core/names";
 import { briefText } from "../../models/prompt-parts";
+import { ContextMarkdown, isoDateTime } from "../../records/fields";
 import {
   ANSWER_ICONS,
   AnswerIcon,
   isLifeActIcon,
   LIFE_ACT_ICONS,
-} from "../../records/answer-icon";
-import { ContextMarkdown, isoDateTime } from "../../records/fields";
+} from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
 import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from "../asks/needs";
 

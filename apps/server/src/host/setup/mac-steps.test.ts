@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { HOUR } from "../../core/clock";
-import { FIXED_MAC_STEPS, MAC_STEP_WORDS } from "../../core/mac-step-catalog";
 import { Settings } from "../../core/settings";
+import {
+  FIXED_MAC_STEPS,
+  MAC_STEP_WORDS,
+} from "../../wire/settings/mac-step-catalog";
 import {
   macStepStatusOf,
   macStepsOf,

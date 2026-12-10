@@ -15,11 +15,11 @@ import { gitOut } from "../../core/git";
 import type { SourceName } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { systemZone } from "../../core/platform";
-import type { SettingChange } from "../../core/setting-definitions";
 import type { Settings } from "../../core/settings";
 import { integrity, loadTruth } from "../../memory/identity/read-truth";
 import { noteZones, readZoneHere } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
+import type { SettingChange } from "../../wire/settings/setting-definitions";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.

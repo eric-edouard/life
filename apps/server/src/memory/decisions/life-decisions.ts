@@ -5,9 +5,9 @@
 import { z } from "zod";
 import { digest } from "../../core/hash";
 import type { DecisionGroup } from "../../core/names";
-import type { AnswerIcon } from "../../records/answer-icon";
 import { isoDateTime } from "../../records/fields";
-import type { LifeIconKey } from "../../records/life-icon";
+import type { AnswerIcon } from "../../wire/answer-icon";
+import type { LifeIconKey } from "../../wire/life-icons";
 import type { StoredDraft } from "../asks/draft";
 import type { needsShownOf } from "../asks/needs";
 import type { Party } from "../identity/party";

@@ -10,7 +10,6 @@ import { ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
-import type { SettingChange } from "../core/setting-definitions";
 import { settings } from "../core/settings";
 import { OWNER_WRITES } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
@@ -29,6 +28,7 @@ import { dayNow, dayRange } from "../memory/time/zone-store";
 import { DAYS } from "../memory/units/gather";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
+import type { SettingChange } from "../wire/settings/setting-definitions";
 import {
   changeDirectoryEntry,
   DirectoryEntryChange,

@@ -28,8 +28,7 @@ import {
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import { readMatterHolds } from "../../memory/matters/matter-list";
 import {
-  type AgentWait,
-  AgentWaitAsk,
+  AgentWait,
   eventFilterOf,
   type WaitFilter,
 } from "../../records/registered-agent";
@@ -38,6 +37,17 @@ import type { Desk } from "../store/desk-writes";
 // The wake rule (docs: the desk spec, section 6): when an assignment wakes and why, what holds it, and the wait
 // contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the desk above it.
 // The due wakes (`wake-due.ts`), the steering (`steer-running-turns.ts`), the turns and the agent's actions apply it.
+
+/** An agent's `set_wait`: its new wait, and whether he lifted his standing watch (`end_standing`, never stored). */
+export const AgentWaitAsk = AgentWait.extend({
+  end_standing: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Drop every standing filter not named again in `events`: he lifted a standing watch"
+    ),
+}).strict();
+export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 
 /** An agent wait ends 5 minutes to 7 days ahead. */
 const WAIT_FROM = 5 * MIN;

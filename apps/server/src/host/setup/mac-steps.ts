@@ -4,13 +4,6 @@ import { clock, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import {
-  FIXED_MAC_STEPS,
-  type MacStep,
-  type MacStepStatus,
-  macStepNotificationOf,
-  networkStepOf,
-} from "../../core/mac-step-catalog";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
@@ -22,6 +15,13 @@ import {
 } from "../../memory/asks/access";
 import { NETWORKS } from "../../sources/networks";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
+import {
+  FIXED_MAC_STEPS,
+  type MacStep,
+  type MacStepStatus,
+  macStepNotificationOf,
+  networkStepOf,
+} from "../../wire/settings/mac-step-catalog";
 import { readBackupTarget } from "../backups/backup";
 import { hasPairedPhone } from "../connector/oauth-store";
 import {
@@ -33,7 +33,7 @@ import { hasElevenLabsKeyOf } from "../processes/voice";
 import { openInBrowser, setupPageUrlOf } from "../windows/children";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 
-// The Mac steps on this computer (`core/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
+// The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
 // setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Nothing
 // leaves the computer; a key or sign-in is then taken on it, never on the phone.

@@ -1,6 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
 import { setSettings } from "../../core/settings";
-import type { MainSessionLine } from "../../records/main-session-wire";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { localKey } from "../connector/local-key";
 import { askDesk } from "./tools/agent-tools";
 

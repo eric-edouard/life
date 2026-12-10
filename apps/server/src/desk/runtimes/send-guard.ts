@@ -10,8 +10,8 @@ import { FILE_TOOLS } from "../../../../claude-plugin/door-wire";
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
 import { AGENT_POST_SIGNATURE } from "../../core/names";
-import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
+import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */

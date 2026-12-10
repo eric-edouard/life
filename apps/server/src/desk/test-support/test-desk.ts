@@ -20,14 +20,14 @@ import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readUnitsModule from "../../memory/units/read-units";
-import type {
-  MainSessionAsk,
-  MainSessionLine,
-} from "../../records/main-session-wire";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { TOP_AT } from "../../records/unit";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import type {
+  MainSessionAsk,
+  MainSessionLine,
+} from "../../wire/main-session-wire";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { finish, register, setWait } from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";

@@ -94,7 +94,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {};
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/agents/change-registered-agent.ts": 1,
   "apps/server/src/memory/asks/needs.ts": 5,
-  "apps/server/src/records/main-session-wire.ts": 1,
+  "apps/server/src/wire/main-session-wire.ts": 1,
   "scripts/bench.ts": 1,
 };
 

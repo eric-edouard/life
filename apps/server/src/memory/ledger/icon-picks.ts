@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { appendJsonl, readAppended } from "../../core/files";
 import { isOnline } from "../../models/llm";
-import { IconPick, LIFE_ICONS, LifeIconKey } from "../../records/life-icon";
+import { IconPick } from "../../records/icon-pick";
+import { LIFE_ICONS, LifeIconKey } from "../../wire/life-icons";
 import type { Decision } from "../decisions/life-decisions";
 import { isOpenMatter } from "../matters/matter-events";
 import {

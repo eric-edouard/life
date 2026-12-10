@@ -1,18 +1,6 @@
 import { z } from "zod";
-import { MAC_STEP_WORDS } from "../../core/mac-step-catalog";
 import { off } from "../../core/outputs";
 import { WINDOWS } from "../../core/platform";
-import {
-  changeRulesOf,
-  controlOf,
-  SETTING_DEFINITIONS,
-  type SettingChange,
-  type SettingDefinition,
-  settingDefinitionOf,
-  settingsWithOf,
-  settingValueOf,
-} from "../../core/setting-definitions";
-import { SETTING_SECTIONS } from "../../core/setting-sections";
 import { type Settings, setSettings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
 import {
@@ -28,6 +16,18 @@ import {
   call,
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
+import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
+import {
+  changeRulesOf,
+  controlOf,
+  SETTING_DEFINITIONS,
+  type SettingChange,
+  type SettingDefinition,
+  settingDefinitionOf,
+  settingsWithOf,
+  settingValueOf,
+} from "../../wire/settings/setting-definitions";
+import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
 import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
 import { readAgentPostRepos } from "../agents/agent-post-repos";
 import { readPairedApps } from "../connector/oauth-store";

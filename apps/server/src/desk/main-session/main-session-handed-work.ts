@@ -16,7 +16,7 @@ import type {
   MainSessionAnswer,
   MainSessionAsk,
   MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingDecisionsOf } from "../decisions/decision-asks";

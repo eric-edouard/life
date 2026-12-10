@@ -12,7 +12,7 @@ import {
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { DESK_STORE } from "../core/paths";
-import type { AskFile } from "../records/main-session-wire";
+import type { AskFile } from "../wire/main-session-wire";
 
 // The files he attaches to his asks (Ask Life's photos and files): their bytes, one file per sha256, beside the desk's
 // store; which ask carries which, in order with the name and type he gave, is the desk's `thread_entry_file`. The

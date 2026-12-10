@@ -31,10 +31,10 @@ import { deletionsNow } from "../../memory/corrections/corrections";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { readPeople } from "../../memory/people/read-people";
-import { MatterId } from "../../records/matter";
 import type { MatterWatch } from "../../records/matter-event";
 import { watchOfWait } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
+import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {

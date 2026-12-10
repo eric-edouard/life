@@ -200,14 +200,14 @@
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/life-icons.test.ts",
-    "reason": "named by apps/server/src/records/life-icon.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.test.ts with those lines"
+    "reason": "named by apps/server/src/wire/life-icons.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.test.ts with those lines"
   },
   {
     "due": "2026-12-17",
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/life-icons.ts",
-    "reason": "named by apps/server/src/records/life-icon.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.ts with those lines"
+    "reason": "named by apps/server/src/wire/life-icons.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.ts with those lines"
   },
   {
     "due": "2026-12-17",
@@ -368,7 +368,7 @@
     "gate": "script-folders",
     "issue": 3005,
     "path": "scripts/settings-complete.test.ts",
-    "reason": "named by apps/server/src/core/setting-definitions.ts; W1-MOVE moves it to scripts/gates/settings-complete.test.ts with those lines"
+    "reason": "named by apps/server/src/wire/settings/setting-definitions.ts; W1-MOVE moves it to scripts/gates/settings-complete.test.ts with those lines"
   },
   {
     "due": "2026-12-17",

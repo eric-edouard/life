@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// His preferences: how soon Life asks, pushes, wakes and adds, each a setting (`core/setting-definitions.ts`) changed
+// His preferences: how soon Life asks, pushes, wakes and adds, each a setting (`wire/settings/setting-definitions.ts`) changed
 // through `changeSetting` (`null` puts one back to its default). Only Life's pacing: a safety rule (the send guard,
 // a send only as the exact draft he tapped, what leaves the Mac) is never one.
 

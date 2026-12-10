@@ -261,7 +261,7 @@ export const Settings = z
       .optional(),
     /**
      * His phones' own settings, kept here so a new phone and every door read the same ones (`read_settings`); his phone
-     * reads them and applies them. Absent: the definition's default (`core/setting-rows.json`).
+     * reads them and applies them. Absent: the definition's default (`wire/settings/setting-rows.json`).
      */
     phone: z
       .object({

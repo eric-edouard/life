@@ -3,14 +3,14 @@ import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
 import { hasAskFiles } from "../../../desk-store/ask-files";
+import { BLOCKS } from "../../../wire/answer-blocks";
 import {
   isAskOf,
   type MainSessionAnswer,
   type MainSessionAsk,
   MainSessionAskFields,
   type MainSessionLine,
-} from "../../../records/main-session-wire";
-import { BLOCKS } from "../../../wire/answer-blocks";
+} from "../../../wire/main-session-wire";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
