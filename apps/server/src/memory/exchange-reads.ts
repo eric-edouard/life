@@ -8,7 +8,7 @@ import {
   isFinished,
   isTwoWay,
 } from "./exchanges";
-import { READ_REPLIES } from "./memory-files";
+import { READ_REPLIES } from "./memory-paths";
 import {
   type Asked,
   makeReplies,
@@ -20,7 +20,7 @@ import { directoryPartiesOf } from "./read-truth";
 import { begin, readsOf } from "./run";
 import { dayUnitId } from "./unit-ids";
 import type { People } from "./who";
-import { dayStart } from "./zones";
+import { dayStart } from "./zone-store";
 
 // The exchange reads (docs/glossary.md): the mentions read of every finished exchange of a person's two-way one-to-one
 // chats, each reply stored by `memory/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`),

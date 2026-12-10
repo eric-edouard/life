@@ -1,6 +1,6 @@
 import { readAppended } from "../core/files";
 import { digest } from "../core/hash";
-import { LEDGER } from "../memory/memory-files";
+import { LEDGER } from "../memory/memory-paths";
 import { normalize } from "../memory/unit-names";
 import { LedgerEntry, stands } from "../records/ledger-entry";
 import { openOf, type Snapshot } from "../todo-list/backend";

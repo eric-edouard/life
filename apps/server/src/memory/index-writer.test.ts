@@ -30,9 +30,9 @@ import {
   SUPERSESSIONS,
   UNITS,
   VERDICTS,
-} from "./memory-files";
+} from "./memory-paths";
 import { TRUTH } from "./read-truth";
-import { localDate } from "./zones";
+import { localDate } from "./zone-store";
 
 test("incremental reindex returns false when unchanged and ignores non-indexed ledgers, and detects truth/ changes", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-stale-")), "i.sqlite");

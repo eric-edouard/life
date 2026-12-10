@@ -28,7 +28,7 @@ const party = (ref: string) => ({
 });
 
 test("read_matters lists the open matters, of one project when asked; read_matter opens one with its steps", async () => {
-  const who = await import("../who");
+  const who = await import("../read-people");
   const matters = await import("./matters");
   const items = await import("../read-open-items");
   const rank = spyOn(items, "rankContextOf").mockReturnValue({
@@ -413,7 +413,7 @@ test("a matter is parked when it has projects and none is underway; one with no 
 });
 
 test("a matter he marked important comes first, with no open step too; its parked project still sinks it, first of the parked; a parked project's page counts its matters that wait", async () => {
-  const who = await import("../who");
+  const who = await import("../read-people");
   const matters = await import("./matters");
   const items = await import("../read-open-items");
   const rank = spyOn(items, "rankContextOf").mockReturnValue({

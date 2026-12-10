@@ -4,10 +4,10 @@ import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import { type ProjectShown, projectsShownOf } from "../../records/truth";
 import { readAppointments } from "../appointments";
-import { deletionsNow } from "../memory-files";
+import { deletionsNow } from "../corrections";
+import { readPeople } from "../read-people";
 import { search } from "../search";
-import { readPeople } from "../who";
-import { dayNow } from "../zones";
+import { dayNow } from "../zone-store";
 import {
   type ObserverReadResult,
   type ReadRequest,

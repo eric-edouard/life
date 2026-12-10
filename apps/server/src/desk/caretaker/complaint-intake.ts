@@ -11,13 +11,9 @@ import {
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/paused-imports";
 import { recordComplaints } from "../../memory/complaint-record";
-import {
-  askOf,
-  LEDGER,
-  parseLedgerEntry,
-  readLedger,
-} from "../../memory/memory-files";
+import { LEDGER } from "../../memory/memory-paths";
 import { locate } from "../../memory/quote-check";
+import { askOf, parseLedgerEntry, readLedger } from "../../memory/read-ledger";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import {
   caretakerBriefOf,

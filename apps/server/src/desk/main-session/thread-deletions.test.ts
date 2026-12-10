@@ -6,12 +6,13 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { quietLineOf } from "../../desk-store/thread-reads";
 import { deleteFromMemoryAndTodoItems } from "../../host/deletion-door";
+import { readCorrections } from "../../memory/corrections";
 import {
   INSTRUCTIONS,
   instructionsFor,
   recordInstruction,
 } from "../../memory/instructions";
-import { CORRECTIONS, readCorrections } from "../../memory/memory-files";
+import { CORRECTIONS } from "../../memory/memory-paths";
 import { Correction } from "../../records/observation";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";

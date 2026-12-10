@@ -5,7 +5,7 @@ import { writeWhole } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
-import { LEDGER } from "../memory/memory-files";
+import { LEDGER } from "../memory/memory-paths";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { reminders, unshared } from "../todo-list/remctl";
 import {

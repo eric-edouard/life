@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { partyOf, pictureChoicesOf } from "./party";
-import { readPeople } from "./who";
+import { readPeople } from "./read-people";
 
 // A party, over made-up people: the test data's directory, and made-up pictures.
 

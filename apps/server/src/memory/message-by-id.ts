@@ -3,7 +3,7 @@ import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { idPartsOf } from "../sources/contract";
 import { chatMessagesShownOf } from "./chat-deletions";
-import { deletionsNow } from "./memory-files";
+import { deletionsNow } from "./corrections";
 import { parseRef } from "./refs";
 import { deletedReadOf, enabledSources } from "./sources";
 import { isLifeOutput, speakerOf } from "./units";

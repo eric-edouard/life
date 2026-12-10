@@ -57,7 +57,7 @@ import {
   INDEX,
   PASSAGES,
   VECTORS,
-} from "@life/server/src/memory/memory-files";
+} from "@life/server/src/memory/memory-paths";
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
 import {

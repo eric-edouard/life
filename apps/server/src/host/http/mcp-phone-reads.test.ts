@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChangeStamp, writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG } from "../../memory/memory-paths";
 import { withNetworkIdentity } from "../../memory/network-identity";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
 import {
@@ -31,7 +31,7 @@ import type { WakeLine } from "../registered-agents";
 
 test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
   const checks = await import("../../memory/decisions/decisions");
-  const who = await import("../../memory/who");
+  const who = await import("../../memory/read-people");
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/icon-picks");
   const items = await import("../../memory/read-open-items");
@@ -377,7 +377,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     const inbox = await read("read_inbox");
     expectWire("read_inbox", inbox);
     const zone = spyOn(
-      await import("../../memory/zones"),
+      await import("../../memory/zone-store"),
       "readEventZone"
     ).mockReturnValue("Asia/Bangkok");
     try {

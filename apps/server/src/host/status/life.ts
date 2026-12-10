@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
-import { INDEX } from "../../memory/memory-files";
 import { processingSince } from "../../memory/memory-lock";
+import { INDEX } from "../../memory/memory-paths";
 import { latestRuns, PROCESSING_RUNS, type Run } from "../../memory/run-log";
 import {
   MAX_ATTEMPTS,

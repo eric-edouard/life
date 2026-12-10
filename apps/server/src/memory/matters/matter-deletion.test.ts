@@ -8,7 +8,7 @@ import { Correction } from "../../records/observation";
 import { copyMatchOf } from "../delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../deletions";
 import type { OwnerInstruction } from "../instructions";
-import { CORRECTIONS } from "../memory-files";
+import { CORRECTIONS } from "../memory-paths";
 import { applyRuleToOpenMatters } from "../rule-matches";
 import {
   eventRefsOf,

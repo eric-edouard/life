@@ -19,6 +19,7 @@ import {
 } from "../desk-store/thread-reads";
 import { decisionAnswerEventMatchOf } from "../events/events";
 import { type AccessStatuses, readAccessStatuses } from "../memory/access";
+import { deletionsNow, readCorrections } from "../memory/corrections";
 import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
 import {
   type AgentQuestion,
@@ -45,7 +46,6 @@ import {
   readMatterBook,
 } from "../memory/matters/matters";
 import { type MoveEnded, shownMoveEndsOf } from "../memory/matters/move-ended";
-import { deletionsNow, readCorrections } from "../memory/memory-files";
 import { withNetworkIdentity } from "../memory/network-identity";
 import {
   isInboxDecision,
@@ -53,9 +53,9 @@ import {
   openingPartOf,
 } from "../memory/opening-part";
 import { peopleStampOf } from "../memory/people-stamp";
+import { readPeople } from "../memory/read-people";
 import { shownCardOf, threadEntryRefOf } from "../memory/refs";
-import { readPeople } from "../memory/who";
-import { dayNow, readEventZone } from "../memory/zones";
+import { dayNow, readEventZone } from "../memory/zone-store";
 import { answerIconOf } from "../records/answer-icon";
 import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";

@@ -21,7 +21,7 @@ import {
 } from "../situation-parts";
 import { clip } from "../units";
 import type { People } from "../who";
-import { dayNow } from "../zones";
+import { dayNow } from "../zone-store";
 import { laterShownOf, matterPeopleOf } from "./matter-steps";
 import {
   type MatterView,

@@ -17,7 +17,7 @@ import { readWhatsapp } from "../sources/whatsapp";
 import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { imessageFixture, whatsappFixture } from "../test-data/store-fixtures";
 import "./sources";
-import { CORRECTIONS, FILES } from "./memory-files";
+import { CORRECTIONS, FILES } from "./memory-paths";
 import {
   asChatOrNot,
   describeFilesOnArrival,

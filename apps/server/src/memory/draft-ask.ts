@@ -38,10 +38,11 @@ import {
 } from "./draft-send-parts";
 import { findMessageIn } from "./message-by-id";
 import { fileKindOf, messageWordsOf } from "./message-files";
+import { readPeople } from "./read-people";
 import { parseRef } from "./refs";
 import { enabledSources, sourceOf } from "./sources";
 import { oneLineOf, speakerOf } from "./units";
-import { type People, readPeople } from "./who";
+import type { People } from "./who";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
 // the chat takes, checked and stamped when the card is asked (`resolveDraft`), and what the card shows beside it. The

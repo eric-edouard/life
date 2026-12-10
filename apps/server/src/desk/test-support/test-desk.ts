@@ -13,11 +13,13 @@ import {
 import type { ListenedSource } from "../../events/events";
 import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
-import * as memoryFiles from "../../memory/memory-files";
-import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-files";
+import * as observationStatusModule from "../../memory/observation-status";
 import { OWNER } from "../../memory/read-truth";
-import { dayNow } from "../../memory/zones";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readUnitsModule from "../../memory/read-units";
+import { dayNow } from "../../memory/zone-store";
 import type {
   MainSessionAsk,
   MainSessionLine,
@@ -379,10 +381,11 @@ export async function withBook(
       title: "Pay the plumber",
     }))
   );
-  const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
-    observations
-  );
-  const live = spyOn(memoryFiles, "readLiveUnits").mockResolvedValue(
+  const read = spyOn(
+    observationStatusModule,
+    "readObservations"
+  ).mockResolvedValue(observations);
+  const live = spyOn(readUnitsModule, "readLiveUnits").mockResolvedValue(
     new Set(observations.map((o) => o.unit))
   );
   try {

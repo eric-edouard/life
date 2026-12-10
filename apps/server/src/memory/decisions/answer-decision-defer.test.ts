@@ -5,6 +5,7 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
+import { readCorrections } from "../corrections";
 import { laterOf, laterTimeOf } from "../later-time";
 import { recordMatterControl } from "../matters/matter-controls";
 import {
@@ -14,7 +15,7 @@ import {
 } from "../matters/matter-delivery";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
 import { readMatterByIdIndexed } from "../matters/matter-index-reads";
-import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";

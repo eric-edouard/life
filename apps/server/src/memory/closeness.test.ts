@@ -31,7 +31,7 @@ import {
   voiceDays,
 } from "./closeness";
 import { LIFE_MAIL } from "./email";
-import { pagePath } from "./memory-files";
+import { pagePath } from "./memory-paths";
 import { organizationTestOf } from "./ref-kinds";
 import { foldsOf } from "./who";
 
@@ -502,7 +502,7 @@ test("the read with people leaves out bulk mail and Life's own mail, for every s
 });
 
 test("the people named get their one-to-one messages, in the order given; a name that is no one's gets none", async () => {
-  const { readPeople } = await import("./who");
+  const { readPeople } = await import("./read-people");
   const mine = (id: string, chatName: string): SourceEvent => ({
     at: "2026-10-01T12:00:00.000Z",
     chat: id,

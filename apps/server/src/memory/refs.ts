@@ -17,7 +17,7 @@ import { AgentQuestionId } from "./decisions/agent-question-lines";
 import { isAskPage } from "./decisions/decision-request";
 import { shownRecipientOf } from "./draft";
 import { parseReadPartRef, type ReadPartRef } from "./read-part";
-import { isDay } from "./zones";
+import { isDay } from "./zone-time";
 
 // The one grammar of what `fetch` opens (`openById`), which a card's `life:` links name and the phone is told the kind of
 // (`lifeLinksOf`). Pure: whether a ref names something that exists is its kind's reader's to say (`find-refs.ts`).

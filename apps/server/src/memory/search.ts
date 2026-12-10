@@ -7,11 +7,13 @@ import { readOwnerName } from "../models/prompt-parts";
 import { searchVoice } from "../sources/voice-server/voice-server-search";
 import { readStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
+import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
 import {
   currentSummaries,
   summaryLine,
   summaryTextOf,
 } from "./conversation-summaries";
+import { deletionsNow, readCorrections } from "./corrections";
 import { type Deletions, isCut, isDeleted, isGone } from "./deletions";
 import {
   COLUMNS,
@@ -25,27 +27,23 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
-import { deletionsNow, readCorrections } from "./memory-files";
 import { readEpisodesByIds, readEpisodesOverlapping } from "./memory-reads";
 import { readPassageCandidates } from "./passages";
+import { readPeople } from "./read-people";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { situationBlock } from "./situation-parts";
 import { readSituationNow, situated } from "./situations";
 import { listening } from "./sources";
+import { focus, holdsAll } from "./text-match";
 import { holdsName } from "./unit-names";
 import { embedQuery, readNearestGroups } from "./vectors";
-import { readPeople } from "./who";
-import { chatHits, focus, holdsAll, MAIL_HITS, mailHits } from "./words";
+import { dayNow, dayRanges, localDate, localTime } from "./zone-store";
 import {
   type DayRange,
-  dayNow,
-  dayRanges,
   daysMeet,
   type InstantRange,
   inDays,
-  localDate,
-  localTime,
-} from "./zones";
+} from "./zone-time";
 
 // `bun life memory search <words>` and the connector's `search`: episodes, observations and units matching the words
 // (from derived/memory/index.sqlite), the exact spoken words (the voice server's search), chats and mail, each ranked by meaning

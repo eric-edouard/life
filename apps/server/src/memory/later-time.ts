@@ -5,7 +5,7 @@ import { decisionInstructionsOf } from "./decisions/decision-problems";
 import type { Decision } from "./decisions/life-decisions";
 import type { StoredDraft } from "./draft";
 import { decidingOf } from "./instructions";
-import { dayStart, wall, zoneNow } from "./zones";
+import { dayStart, wall, zoneNow } from "./zone-store";
 
 // When his Later on a check ends (`laterOf`): the time his `later` instruction names, read on the same instructions the
 // gate reads (`decisionInstructionsOf`), else Life's own time.

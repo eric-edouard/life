@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { readJson } from "../core/files";
-import { OUT } from "./memory-files";
+import { OUT } from "./memory-paths";
 
 // His Later "when I'm home" (v4.1, bundle H): a `later` instruction naming home holds a check 24 hours (`laterOf`), and
 // his next arrival home ends it sooner, worked out when read (`laterUntilOf`) from the last arrival home the desk saw

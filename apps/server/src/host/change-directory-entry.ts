@@ -23,7 +23,7 @@ import { withoutMarks } from "../core/fold-text";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
-import { commitMemory } from "../memory/memory-files";
+import { commitMemory } from "../memory/commit-memory";
 import {
   ABOUT,
   directoryPartiesOf,

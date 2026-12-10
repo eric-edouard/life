@@ -11,15 +11,16 @@ import {
   withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import { isAnsweredCall } from "./call-line";
-import { CLOSENESS, writtenPeople } from "./memory-files";
+import { CLOSENESS, writtenPeople } from "./memory-paths";
 import { meContext } from "./model-context";
+import { readPeople } from "./read-people";
 import { OWNER, type Truth } from "./read-truth";
 import { readCloseness } from "./ref-kinds";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { kindOf, listening, safely, tables } from "./sources";
 import { chatPerson, isLifeOutput } from "./units";
-import { meant, type People, readPeople, voicePersonOf } from "./who";
-import { dayNow, localDate } from "./zones";
+import { meant, type People, voicePersonOf } from "./who";
+import { dayNow, localDate } from "./zone-store";
 
 /** Who a ref is now, whether it is an organization, and his corrections, read once by the caller (`readPeople`). */
 type Folds = Pick<People, "canon" | "corrections" | "isOrganization">;

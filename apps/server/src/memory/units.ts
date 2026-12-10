@@ -7,16 +7,8 @@ import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { messageIdOfMail } from "../sources/contract";
-import { voiceKey } from "../sources/voice-server/voice-server-speakers";
 import type { Store } from "../sources/voice-server/voice-store";
-import {
-  authorOf,
-  liveConversations,
-  parseTurnRef,
-  turnRef,
-  type VoiceConversation,
-  type VoiceTurn,
-} from "../sources/voice-server/voice-turns";
+import { liveConversations } from "../sources/voice-server/voice-turns";
 import {
   deviceDayText,
   measurementDayText,
@@ -24,11 +16,10 @@ import {
   screenDayStints,
 } from "./activity-days";
 import { callLine, storedCallLine } from "./call-line";
-import { cutsOn, type Deletions, isGone, NO_DELETIONS } from "./deletions";
 import { LIFE_MAIL } from "./email";
-import { keptConversations } from "./memory-files";
 import { readFiles, showFiles } from "./message-files";
-import { OWNER, type Truth } from "./read-truth";
+import { OWNER } from "./read-truth";
+import { keptConversations } from "./read-units";
 import {
   deletedReadOf,
   hasReader,
@@ -39,8 +30,8 @@ import {
   type Readable,
   sourceOf,
 } from "./sources";
-import { dayUnitId, voiceUnitId } from "./unit-ids";
-import { localDate, time, windowRanges } from "./zones";
+import { dayUnitId } from "./unit-ids";
+import { localDate, time } from "./zone-store";
 
 // Units (docs/architecture.md, "The pipeline"): one conversation-day, chat-day, mail thread-day, note-day or repo-day
 // (and the voice server's chapters, as stored before conversation-days: `isFrozen`). Built by code, nothing judged yet. A unit's
@@ -48,15 +39,22 @@ import { localDate, time, windowRanges } from "./zones";
 // reused only while the content is unchanged.
 
 const SHORT_CHARS = 12;
+
 const OTP_MAX = 200;
+
 export const PERSON = /^person:/;
+
 export const UNKNOWN = "unknown:";
+
 export const AGENT = "agent:";
+
 const OTP =
   /\b(otp|code|passcode|verification|vérification|รหัส)\b[^\n]*\d{4,8}|\d{4,8}[^\n]*\b(otp|code|รหัส)\b/i;
+
 // A login-code mail says so in its subject; the code itself sits on a line of its own, below the first 200 characters.
 const CODE_SUBJECT =
   /\b(?:verification|confirmation|security|login|sign-in|one-time) code\b|code de (?:vérification|confirmation|sécurité)|\bis your (?:\w+ )?code\b|\botp\b/i;
+
 const CODE_MAIL_MAX = 1500;
 
 export interface Message {
@@ -94,9 +92,10 @@ export interface Built {
   unit: Unit;
 }
 
-const contentHash = (s: string) => digest("sha256", s, 16);
+export const contentHash = (s: string) => digest("sha256", s, 16);
 
 type Hashed = Pick<Message, "fromMe" | "id" | "text" | "hashText">;
+
 const messagesHash = (messages: Hashed[], marked: string[]) =>
   contentHash(
     messages
@@ -176,125 +175,6 @@ export const frozenUnits = (store: Store, units: Unit[]) => {
 export function conversationLabel(start: string, names: string[]) {
   const who = [...new Set(names)].sort();
   return `Conversation at ${time(start)}${who.length > 0 ? ` with ${who.join(", ")}` : ""}`;
-}
-
-/**
- * What a deletion did to a turn, folded into its unit's hash so the unit is read again: its ref when the turn is gone whole,
- * each cut's digest (never its words) for one he cut words out of.
- */
-const deletionKeysOf = (t: VoiceTurn, deletions: Deletions) => {
-  const ref = turnRef(t.jobId, t.turnIndex, t.at);
-  return isGone(ref, deletions)
-    ? [`${ref} deleted`]
-    : cutsOn(ref, deletions).map((c) => `${ref} cut:${c.digest}`);
-};
-
-/** A turn's identity: its ref and who the voice server says spoke it (his, its person id, else its name). */
-export const turnKey = (t: VoiceTurn) =>
-  `${turnRef(t.jobId, t.turnIndex, t.at)} ${t.owner ? OWNER : (authorOf(t) ?? "")}`;
-
-/**
- * An unnamed turn's key for the voice naming read: its ref and its voice's label in its recording, so a guess is of that
- * voice and goes the moment a name is given to it, the voice server matches it or it is relabelled (`memory/voice-naming.ts`).
- */
-export const unnamedTurnKey = (ref: string, label: string) =>
-  `${ref} voice:${label}`;
-
-/** The turn ref a key starts with: of a `turnKey`, an `unnamedTurnKey` or a line of `messages`. */
-export const turnRefOf = (key: string) => key.split(" ")[0] ?? "";
-
-/** The voice (its recording and label, `voiceKey`) of an `unnamedTurnKey`. */
-export function voiceOfKey(key: string) {
-  const [ref = "", label = ""] = key.split(" voice:");
-  return voiceKey(parseTurnRef(ref)?.jobId ?? ref, label);
-}
-
-/**
- * `V1`, `V2`… for the distinct voices among `keys`, by first appearance: the one numbering of the voices of a part. A
- * key is `unnamedTurnKey`'s.
- */
-export function voiceTokensOf(keys: string[]) {
-  const tokens = new Map<string, string>();
-  for (const key of keys) {
-    const voice = voiceOfKey(key);
-    if (!tokens.has(voice)) {
-      tokens.set(voice, `V${tokens.size + 1}`);
-    }
-  }
-  return tokens;
-}
-
-/** A conversation's turns by local day: one voice unit's turns each (`voiceUnitId(c.id, day)`). */
-export const turnsByDayOf = (c: VoiceConversation) =>
-  Map.groupBy(c.turns, (t) => localDate(t.at));
-
-/**
- * Conversation-days: the turns of one conversation on one local day, cut by code alone (no model), for every
- * conversation that is not the `key` of a chapter unit in `frozenKeys`. Its people are the names the voice server gave them,
- * unresolved (`unknown:`, read by `refOf`), and him when he spoke. Life holds no words: its text is filled when it is
- * read (`voiceText`, words.ts), and its hash is its turns, who the voice server says spoke each (his, its person id, else its
- * name), its marks and what he deleted of it (`deletionKeysOf`), so a turn added, moved, marked or given to someone else
- * (29 Oct 2026: he named 96 voices, and their days kept the old names) or whose words he deleted has it read again.
- * ponytail: words transcribed again under the same turn refs keep the hash; hash the words if re-transcription matters.
- */
-export function voiceUnitsOf(
-  conversations: VoiceConversation[],
-  frozenKeys: Set<string>,
-  deletions: Deletions = NO_DELETIONS
-): Built[] {
-  return conversations
-    .filter((c) => !frozenKeys.has(c.id))
-    .flatMap((c) =>
-      [...turnsByDayOf(c)].map(([date, turns]): Built => {
-        const first = turns[0] as (typeof turns)[number];
-        const endOfDay = windowRanges({ from: date, to: date }).at(-1)?.to;
-        const marked = turns.flatMap((t) => t.marks);
-        const refs = turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at));
-        return {
-          messages: [],
-          text: "",
-          unit: {
-            date,
-            end: endOfDay && c.endedAt > endOfDay ? endOfDay : c.endedAt,
-            hash: contentHash(
-              [
-                ...turns.map(turnKey),
-                ...turns.flatMap((t) => deletionKeysOf(t, deletions)),
-                ...marked,
-              ].join("\n")
-            ),
-            id: voiceUnitId(c.id, date),
-            key: c.id,
-            ...(marked.length > 0 ? { marked } : {}),
-            people: [
-              ...new Set(
-                turns.flatMap((t) => {
-                  if (t.owner) {
-                    return [OWNER];
-                  }
-                  return t.name ? [`${UNKNOWN}${t.name}`] : [];
-                })
-              ),
-            ].sort(),
-            refs: [...new Set([refs[0], refs.at(-1)])].filter(
-              (r): r is string => !!r
-            ),
-            schemaVersion: 1,
-            source: "voice",
-            start: first.at,
-            stats: {
-              chars: 0,
-              fromMe: turns.filter((t) => t.owner).length,
-              items: turns.length,
-            },
-            title: conversationLabel(
-              first.at,
-              turns.flatMap((t) => (t.owner || !t.name ? [] : [t.name]))
-            ),
-          },
-        };
-      })
-    );
 }
 
 /** A chat's title when only one other person writes in it that day (a 1:1 chat names its other member). */
@@ -577,19 +457,23 @@ interface Thread {
     Partial<Pick<Message, "transaction">>)[];
   unit: Pick<Unit, "source" | "title">;
 }
+
 /** Mail the owner never wrote in on that day, other than his agents' reports (the model judges those: he asked for their to-dos). */
 const isMail = (t: Thread) =>
   kindOf(t.unit.source) === "mail" &&
   !t.messages.some((m) => m.fromMe || isAgentReport(m.sender));
+
 /**
  * Life's own mail, its nightly report and alerts, by sender and subject: reading it back would turn its own output into
  * facts. An agent's report, sent from the same address, is not.
  */
 const isLifeMail = (sender: string, subject: string) =>
   sender === LIFE_MAIL.from && subject.startsWith(LIFE_MAIL.subject);
+
 /** A row iMessage automation's live test made (`testRows`), by its id: never his words, whatever it says. */
 const isAutomationTestRow = (id: string) =>
   readImessageAutomation().testRows.includes(id);
+
 /** A message Life wrote: in its own chat, its own mail, or a row of iMessage automation's live test (by id, never by its text). */
 export const isLifeOutput = (
   m: Pick<SourceEvent, "chat" | "chatName" | "id" | "sender" | "source">
@@ -597,9 +481,11 @@ export const isLifeOutput = (
   m.chat === lifeChat() ||
   (kindOf(m.source) === "mail" && isLifeMail(m.sender, m.chatName ?? "")) ||
   isAutomationTestRow(m.id);
+
 const lifeMail = (t: Thread) =>
   kindOf(t.unit.source) === "mail" &&
   t.messages.every((m) => isLifeMail(m.sender, t.unit.title));
+
 /** A login code: a short message that says so, or a mail whose subject says it is one (a long mail with a promo code in it is not). */
 const isOneTimeCodeOf = (
   m: Pick<Message, "text">,
@@ -609,6 +495,7 @@ const isOneTimeCodeOf = (
   (kindOf(unit.source) === "mail" &&
     CODE_SUBJECT.test(unit.title) &&
     m.text.length <= CODE_MAIL_MAX);
+
 /**
  * An automated message, by what it says itself, true for anyone: a no-reply sender, a list or bulk header, or a login
  * code; a transaction (an order, a booking, a bank notice) never is: its facts and appointments are read.
@@ -619,8 +506,10 @@ export const isAutomatedOf = (
 ) =>
   !m.transaction &&
   (isNoReply(m.sender) || Boolean(m.bulk) || isOneTimeCodeOf(m, unit));
+
 /** A newsletter or marketing send (Mail saw a list id or an unsubscribe link) the owner never answered that day. */
 const newsletter = (t: Thread) => isMail(t) && t.messages.every((m) => m.bulk);
+
 /** The mail thread-days (each its messages) `search` shows: by the rules' own terms, neither Life's own mail nor a newsletter. */
 export const searchableMail = (events: SourceEvent[]) =>
   byDay(events).filter((list) => {
@@ -741,12 +630,3 @@ export function builtFor(unit: Unit, resolve: Resolve) {
     return cut(events, resolve);
   }
 }
-
-/** The voice server's person id -> the name in the directory, for the people `truth/people.yaml` holds a `voice` handle for. */
-export const voiceNames = (truth: Truth) =>
-  new Map(
-    truth.people.flatMap((p) => {
-      const id = p.handles.voice;
-      return id ? [[id, p.name]] : [];
-    })
-  );

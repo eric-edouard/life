@@ -20,14 +20,16 @@ import {
   episodeSpanOf,
   readEpisodeUnits,
 } from "./episode-span";
-import { episodesNow, readBy, readIndex } from "./memory-files";
 import { readEpisodeLinesForWindow, readEpisodesByIds } from "./memory-reads";
 import { stayOf, where } from "./places";
+import { episodesNow, readBy } from "./read-episodes";
+import { readIndex } from "./read-index";
+import { readPeople } from "./read-people";
 import { loadTruth } from "./read-truth";
 import { listening, safely } from "./sources";
-import { clip, conversationLabel, voiceNames } from "./units";
-import { readPeople } from "./who";
-import { localDate, time } from "./zones";
+import { clip, conversationLabel } from "./units";
+import { voiceNames } from "./voice-units";
+import { localDate, time } from "./zone-store";
 
 // The Past calendar (his request, 21 Oct): what it should hold. Every episode, as an event with what happened, who,
 // where he was (the voice server's stays), the conversations recorded, what Life noted and every unit it was read from. A

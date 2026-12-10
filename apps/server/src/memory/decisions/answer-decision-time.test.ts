@@ -1,10 +1,11 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
+import { readCorrections } from "../corrections";
 import { INSTRUCTIONS, recordInstruction } from "../instructions";
 import { laterOf } from "../later-time";
-import { CORRECTIONS, readCorrections, ZONES } from "../memory-files";
-import { localDate, noteZones } from "../zones";
+import { CORRECTIONS, ZONES } from "../memory-paths";
+import { localDate, noteZones } from "../zone-store";
 import { answerDecision } from "./answer-decision";
 import type { Decision } from "./life-decisions";
 

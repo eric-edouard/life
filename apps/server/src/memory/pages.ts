@@ -22,20 +22,10 @@ import {
   personallyClose,
   waitingOf,
 } from "./closeness";
-import {
-  CORRECTIONS,
-  type ObservationStatusInputs,
-  PAGE_KINDS,
-  PAGES,
-  pagePath,
-  readUnits,
-  readUnitsFor,
-  readVerdicts,
-  type Verdicts,
-  verdictOf,
-} from "./memory-files";
+import { CORRECTIONS, PAGE_KINDS, PAGES, pagePath } from "./memory-paths";
 import { readObservationsForSubjects } from "./memory-reads";
 import { involvedOf, refContext } from "./model-context";
+import type { ObservationStatusInputs } from "./observation-status";
 import {
   assemble,
   bare,
@@ -60,16 +50,19 @@ import {
   settle,
   wordsOf,
 } from "./page-format";
+import { readPeople } from "./read-people";
 import {
   OWNER,
   PROJECT_NOTES_MAX,
   projectHeaderOf,
   type Truth,
 } from "./read-truth";
+import { readUnits, readUnitsFor } from "./read-units";
 import { begin, inBatches, readsOf, type Step } from "./run";
 import { nameKey } from "./unit-names";
+import { readVerdicts, type Verdicts, verdictOf } from "./unit-verdicts";
 import { clip } from "./units";
-import { type People, readPeople, type Shown, unitNow, who } from "./who";
+import { type People, type Shown, unitNow, who } from "./who";
 
 // `bun life memory pages`: the pages step (docs/architecture.md, "The pipeline"). One page per person who has enough to
 // say and per area. Each observation has one home page (`homePageOf`). A page is rebuilt from its previous version: lines

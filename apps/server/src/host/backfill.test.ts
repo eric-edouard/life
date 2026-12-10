@@ -5,8 +5,8 @@ import { clock, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
 import { setSettings } from "../core/settings";
 import type { Evidence } from "../memory/gather";
-import { OUT } from "../memory/memory-files";
 import { isLocked } from "../memory/memory-lock";
+import { OUT } from "../memory/memory-paths";
 import type { Holding } from "../sources/contract";
 import {
   type BackfillState,

@@ -7,7 +7,7 @@ import {
   FACT_CHECK_ANSWERS,
   FACT_CHECKS,
   INFERRED,
-} from "./memory-files";
+} from "./memory-paths";
 import { PERSON_PICTURES_INDEX } from "./party";
 import { lidPhonesNow } from "./who";
 

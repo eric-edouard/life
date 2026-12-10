@@ -11,8 +11,8 @@ import {
   matterTextOf,
   readMatterBook,
 } from "./matters/matters";
-import { MEMORY } from "./memory-files";
 import { isLocked } from "./memory-lock";
+import { MEMORY } from "./memory-paths";
 import {
   begin,
   checkedEntries,
@@ -23,7 +23,7 @@ import {
 } from "./run";
 import { readCallsToday } from "./run-log";
 import type { People } from "./who";
-import { dayNow } from "./zones";
+import { dayNow } from "./zone-store";
 
 // Life's icon picks (docs/glossary.md: icon, ask line): the memory's fast tier is shown each open matter's name and goal,
 // or each open ask's words, and the icons' lines, and gives one key or none (a wrong icon is worse than none); for a

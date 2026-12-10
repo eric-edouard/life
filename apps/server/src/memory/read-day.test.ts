@@ -9,10 +9,10 @@ import { madeBy, unit as voiceUnit } from "../test-data/record-fixtures";
 import { dayRecords } from "./day-records";
 import { episodeLine } from "./index-rows";
 import { buildIndex } from "./index-writer";
-import { EPISODES, INDEX, UNITS, ZONES } from "./memory-files";
+import { EPISODES, INDEX, UNITS, ZONES } from "./memory-paths";
 import { dayLines, readDayParts, shownEpisode } from "./read-day";
 import type { Step } from "./run";
-import { noteZones } from "./zones";
+import { noteZones } from "./zone-store";
 
 test("day: its key observations in no episode, then its units, a recorded conversation among them", () => {
   const lines = dayLines({

@@ -26,7 +26,7 @@ import { type MatterView, matterGatesOf, nextStepNow } from "./matters/matters";
 import { amountOf, type Need, needsShownOf, parseAmount } from "./needs";
 import { askOfStep, HOW_ASKED, type HowAsked } from "./opening-part";
 import type { People } from "./who";
-import { dayStart, zoneNow } from "./zones";
+import { dayStart, zoneNow } from "./zone-store";
 
 // "Your move" (his yes of 21 Nov 2026): a matter's open step that is his stays asked, dormant or stuck, until it ended
 // (its evidence) or his word: done, dropped, his Later on it (`deferred`, any check's), or handed to an agent that can

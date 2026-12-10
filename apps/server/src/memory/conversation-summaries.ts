@@ -16,9 +16,10 @@ import {
   withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import { parseTurnRef, turnRef } from "../sources/voice-server/voice-turns";
+import { deletionsNow } from "./corrections";
 import { type Deletions, deletedAtOf, isCut, isGone } from "./deletions";
 import { exchangesOf } from "./exchanges";
-import { CORRECTIONS, deletionsNow, READ_REPLIES } from "./memory-files";
+import { CORRECTIONS, READ_REPLIES } from "./memory-paths";
 import { locate } from "./quote-check";
 import { type Asked, makeReplies, READS, readReplies } from "./read-replies";
 import { OWNER } from "./read-truth";
@@ -33,9 +34,10 @@ import {
 } from "./spoken-conversations";
 import { voiceUnitId } from "./unit-ids";
 import { transcripts } from "./unit-words";
-import { clip, turnKey, turnRefOf, voiceNames } from "./units";
+import { clip } from "./units";
+import { turnKey, turnRefOf, voiceNames } from "./voice-units";
 import type { People } from "./who";
-import { dayStart, localDate, time } from "./zones";
+import { dayStart, localDate, time } from "./zone-store";
 
 // The conversation summaries (docs/glossary.md): one per long conversation recorded in person, written by a model
 // from every line, stored by `memory/read-replies.ts` as one more read. What is pending and what shows is derived from

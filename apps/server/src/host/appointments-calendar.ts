@@ -32,7 +32,7 @@ import {
   mapLinksOf,
   reconcile,
 } from "../memory/calendar-events";
-import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/memory-files";
+import { APPOINTMENT_EVENTS, APPOINTMENTS } from "../memory/memory-paths";
 import {
   isAhead,
   isArrival,

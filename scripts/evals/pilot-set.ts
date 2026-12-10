@@ -17,8 +17,8 @@ import {
   isTwoWay,
 } from "@life/server/src/memory/exchanges";
 import { type CheckedExchange, checkedOf } from "@life/server/src/memory/moves";
+import { readPeople } from "@life/server/src/memory/read-people";
 import { READS, readReplies } from "@life/server/src/memory/read-replies";
-import { readPeople } from "@life/server/src/memory/who";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import {
   chatGroups,

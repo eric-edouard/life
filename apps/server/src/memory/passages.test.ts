@@ -10,7 +10,7 @@ import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { cutOf } from "./deletions";
 import { buildIndex } from "./index-writer";
-import { CORRECTIONS, PASSAGES } from "./memory-files";
+import { CORRECTIONS, PASSAGES } from "./memory-paths";
 import {
   passagesOf,
   preparePassages,
@@ -20,7 +20,7 @@ import {
   writePassages,
 } from "./passages";
 import { dayUnitId } from "./unit-ids";
-import { dayStart } from "./zones";
+import { dayStart } from "./zone-store";
 
 const pathOf = () =>
   join(mkdtempSync(join(tmpdir(), "life-passages-")), "passages.sqlite");

@@ -5,21 +5,18 @@ import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
+import { hiding, readCorrections } from "../corrections";
 import { sourceRefOf } from "../deletions";
 import { findIndexedObservation, findUnit } from "../find-refs";
-import {
-  episodesNow,
-  hiding,
-  readCorrections,
-  readEpisodeFiles,
-} from "../memory-files";
 import { findMessage } from "../message-by-id";
+import { episodesNow, readEpisodeFiles } from "../read-episodes";
+import { readPeople } from "../read-people";
 import { parseRef } from "../refs";
 import { outdatedBy } from "../retirements";
 import { kindOf } from "../sources";
+import { unitLines } from "../unit-lines";
 import { spokenLines } from "../unit-words";
-import { readPeople } from "../who";
-import { fetchOf, unitLines } from "../words";
+import { fetchOf } from "../words";
 import { type FreshRead, isQuoteFound, isQuoteIn } from "./matter-support";
 
 // What the observer reads again before a write rests on it (`observer-cites-what-it-searched`): a unit it opens, and

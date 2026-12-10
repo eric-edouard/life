@@ -19,7 +19,7 @@ import {
 import { recordIntent } from "../../core/replay";
 import { clip } from "../../memory/units";
 import type { Reader } from "../../memory/visibility";
-import { dayNow } from "../../memory/zones";
+import { dayNow } from "../../memory/zone-store";
 import type { Caller } from "../tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).

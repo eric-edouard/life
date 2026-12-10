@@ -20,7 +20,7 @@ import {
 import { decisionsOf } from "../decisions/decisions";
 import { NO_DELETIONS } from "../deletions";
 import { INSTRUCTIONS, recordInstruction } from "../instructions";
-import { MATTER_LOG } from "../memory-files";
+import { MATTER_LOG } from "../memory-paths";
 import { recordMatterControl } from "./matter-controls";
 import {
   deliveriesFileOf,

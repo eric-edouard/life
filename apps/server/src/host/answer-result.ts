@@ -54,9 +54,9 @@ import {
   openStepsOf,
 } from "../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../memory/matters/matters";
+import { readPeople } from "../memory/read-people";
 import { samePersonPairOf } from "../memory/same-person";
-import { readPeople } from "../memory/who";
-import { dayNow } from "../memory/zones";
+import { dayNow } from "../memory/zone-store";
 import {
   addDirectoryEntryByHisWord,
   addOrganizationPersonByHisWord,

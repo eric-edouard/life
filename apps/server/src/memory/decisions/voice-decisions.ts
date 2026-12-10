@@ -3,9 +3,9 @@ import {
   type NamingQueueItem,
   namingQueueGuessesOf,
 } from "../../sources/voice-server/voice-server-speakers";
+import { deletionsNow } from "../corrections";
 import type { Deletions } from "../deletions";
 import { plain } from "../doubts";
-import { deletionsNow } from "../memory-files";
 import { OWNER } from "../read-truth";
 import {
   type GuessedQueueItem,
@@ -13,7 +13,7 @@ import {
   voiceSuggestionOf,
 } from "../voice-guesses";
 import { type People, voicePersonOf } from "../who";
-import { localDate } from "../zones";
+import { localDate } from "../zone-store";
 import type { Quote } from "./decision-quotes";
 import { type Decision, LIFE_DECISIONS } from "./life-decisions";
 

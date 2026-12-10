@@ -13,7 +13,7 @@ import {
   piExchangesOf,
   turnsOf,
 } from "@life/server/src/core/session-exchanges";
-import { episodesNow } from "@life/server/src/memory/memory-files";
+import { episodesNow } from "@life/server/src/memory/read-episodes";
 import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "../replay";
 import { withScratchDir } from "../script-cli";

@@ -10,7 +10,7 @@ import {
 import { showFiles } from "./message-files";
 import { chatLines } from "./unit-words";
 import { applyRules, messageUnits } from "./units";
-import { dayStart, localDate } from "./zones";
+import { dayStart, localDate } from "./zone-store";
 
 /** The units of the notes copied to `dir`, read since `since`, their files shown. */
 const notesUnits = (since: Date, archive: string) =>

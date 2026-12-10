@@ -27,7 +27,7 @@ import { goalProjects } from "./read-truth";
 import { oneLineOf } from "./units";
 import type { People } from "./who";
 import { repliesOwed } from "./words";
-import { dayNow, dayStart, localDate } from "./zones";
+import { dayNow, dayStart, localDate } from "./zone-store";
 
 // The open items the read path shows, read from the matters, his owner steps and the chats: what `read_day` lists as due. `open-items.ts` times and ranks them.
 

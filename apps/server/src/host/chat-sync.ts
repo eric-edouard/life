@@ -12,9 +12,9 @@ import {
   type IndexedSource,
   indexChatsOnce,
 } from "../memory/chat-search-index";
+import { deletionsNow } from "../memory/corrections";
 import { messageRefOf } from "../memory/deletions";
 import { FRESHEN_MS } from "../memory/draft-send-parts";
-import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources, SOURCES } from "../memory/sources";
 import {

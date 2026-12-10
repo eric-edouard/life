@@ -11,11 +11,12 @@ import { findMessage } from "../message-by-id";
 import { readFiles, showFiles } from "../message-files";
 import type { Party } from "../party";
 import { paymentWordsOf, placedOn } from "../payments";
+import { readPeople } from "../read-people";
 import { chatOpenUrlOf, kindOf, sourceOf } from "../sources";
+import { asData } from "../unit-lines";
 import { speakerOf, textOf } from "../units";
-import { type People, readPeople } from "../who";
-import { asData } from "../words";
-import { dayNow } from "../zones";
+import type { People } from "../who";
+import { dayNow } from "../zone-store";
 import { episodeAt, type MatterStepNow, matterOfSteps } from "./matter-steps";
 import { readMatterBookAndRecords } from "./matters";
 

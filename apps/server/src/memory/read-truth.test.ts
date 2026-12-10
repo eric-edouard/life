@@ -21,7 +21,8 @@ import {
 import { SETTINGS } from "../core/settings";
 import { Chat, Organization, Person } from "../records/truth";
 import { WATCH } from "../sources/voice-server/voice-store";
-import { commitMemory, OUT } from "./memory-files";
+import { commitMemory } from "./commit-memory";
+import { OUT } from "./memory-paths";
 import {
   goalProjects,
   goalsOf,

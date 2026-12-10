@@ -10,13 +10,13 @@ import {
   stepsOf,
 } from "../../test-data/decisions-test-inputs";
 import { cutOf } from "../deletions";
-import { CORRECTIONS } from "../memory-files";
+import { CORRECTIONS } from "../memory-paths";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as words from "../unit-lines";
 import { holdsName } from "../unit-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWords from "../unit-words";
 import type { People } from "../who";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as words from "../words";
 import {
   type NameRow,
   nameGroupsOf,

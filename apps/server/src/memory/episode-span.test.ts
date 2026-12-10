@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import { episodeRangesOf, episodeSpanOf, span } from "./episode-span";
-import { ZONES } from "./memory-files";
-import { noteZones } from "./zones";
+import { ZONES } from "./memory-paths";
+import { noteZones } from "./zone-store";
 
 const day = "2025-10-26"; // Lisbon's 01:00 hour repeats in the test history.
 const edge = (hm: string) => `${day} ${hm}`;

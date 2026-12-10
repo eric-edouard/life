@@ -6,14 +6,15 @@ import { writeWhole } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { unit as unitFixture } from "../test-data/record-fixtures";
+import { chatHits, mailHits } from "./chat-hits";
 import { buildIndex, reindex } from "./index-writer";
-import { INDEX, UNITS, ZONES } from "./memory-files";
+import { INDEX, UNITS, ZONES } from "./memory-paths";
 import { writePassages } from "./passages";
 import { readChatsTitled } from "./person-units";
+import { readPeople } from "./read-people";
 import { lifeChat, messageUnits } from "./units";
-import { readPeople } from "./who";
-import { chatHits, chatsOf, mailHits } from "./words";
-import { localDate, noteZones } from "./zones";
+import { chatsOf } from "./words";
+import { localDate, noteZones } from "./zone-store";
 
 // Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
 // (they failed in the minutes after its midnight).

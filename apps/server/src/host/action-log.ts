@@ -10,6 +10,7 @@ import {
 } from "../desk-store/agent-reads";
 import { readDesk } from "../desk-store/desk-read";
 import { readAppointments } from "../memory/appointments";
+import { deletionsNow, readAnsweredCorrections } from "../memory/corrections";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { type Deletions, isCut, isGone } from "../memory/deletions";
@@ -18,10 +19,8 @@ import { INSTRUCTIONS, OwnerInstruction } from "../memory/instructions";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
-  deletionsNow,
   LEDGER,
-  readAnsweredCorrections,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
 import { clip } from "../memory/units";
 import { AppointmentEvent } from "../records/appointment";
 import { isListed, LedgerEntry, stands } from "../records/ledger-entry";

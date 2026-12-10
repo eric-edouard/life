@@ -12,7 +12,7 @@ import {
   exchangesOf,
   isTwoWay,
 } from "@life/server/src/memory/exchanges";
-import { readPeople } from "@life/server/src/memory/who";
+import { readPeople } from "@life/server/src/memory/read-people";
 import { chatGroups, type SourceEvent } from "@life/server/src/records/source";
 import { parseScriptArgs } from "../script-cli";
 

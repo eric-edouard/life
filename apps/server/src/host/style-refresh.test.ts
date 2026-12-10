@@ -7,14 +7,13 @@ import { DAY, HOUR, MIN } from "../core/clock";
 import { writeWhole } from "../core/files";
 import {
   communicationStylePath,
-  readStyleWants,
-  type StyleWant,
   styleForChat,
   styleOrWant,
 } from "../memory/communication-style-read";
 import type { StyleMade } from "../memory/communication-styles";
-import { COMMUNICATION_STYLES } from "../memory/memory-files";
+import { COMMUNICATION_STYLES } from "../memory/memory-paths";
 import { chatRefOf } from "../memory/refs";
+import { readStyleWants, type StyleWant } from "../memory/style-wants";
 import type { MessagingReads } from "../sources/contract";
 import type { ChatMessage, ChatSummary } from "../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";

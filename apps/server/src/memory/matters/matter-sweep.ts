@@ -6,14 +6,15 @@ import type { Engine } from "../../core/names";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
+import { deletionsNow } from "../corrections";
 import {
   matterOverridesNow,
   matterPolicyHash,
   matterRulesNow,
 } from "../instructions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { readPeople } from "../who";
-import { localDate } from "../zones";
+import { MATTER_LOG } from "../memory-paths";
+import { readPeople } from "../read-people";
+import { localDate } from "../zone-store";
 import { askLookAtOf, matterRecheckOf } from "./matter-attention";
 import { isActiveMatter } from "./matter-candidates";
 import { recordMatterControl } from "./matter-controls";

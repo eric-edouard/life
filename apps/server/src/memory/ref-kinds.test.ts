@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Closeness, Correction } from "../records/observation";
+import { readPeople } from "./read-people";
 import { latestInUseOf, organizationTestOf } from "./ref-kinds";
-import { readPeople } from "./who";
 
 const service = (person: string) =>
   [person, { person, service: true } as Closeness] as const;

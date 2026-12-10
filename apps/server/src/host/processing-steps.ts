@@ -36,6 +36,7 @@ import { writeMentions } from "../memory/mentions";
 import { pages } from "../memory/pages";
 import { rebuildPassages } from "../memory/passage-rebuild";
 import { projectSituations } from "../memory/project-situations";
+import { readPeople } from "../memory/read-people";
 import { writeRecordedDays } from "../memory/recorded-days";
 import { situations } from "../memory/situations";
 import { listening } from "../memory/sources";
@@ -45,14 +46,8 @@ import {
   VOICE_NAMING_CALLS,
   voiceNaming,
 } from "../memory/voice-naming";
-import { readPeople } from "../memory/who";
-import {
-  dayNow,
-  isDay,
-  lastDays,
-  localDate,
-  type Window,
-} from "../memory/zones";
+import { dayNow, lastDays, localDate } from "../memory/zone-store";
+import { isDay, type Window } from "../memory/zone-time";
 import {
   type PersonalHistoryWork,
   readHistoriesStepWork,

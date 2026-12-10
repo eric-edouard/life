@@ -7,9 +7,6 @@ import {
   communicationStylePath,
   communicationStylesOf,
   readStyleOf,
-  STYLE_WANTS,
-  sentDraftsOf,
-  styleSampleOf,
 } from "./communication-style-read";
 import {
   communicationStyles,
@@ -18,6 +15,8 @@ import {
   styleLines,
 } from "./communication-styles";
 import type { AgentQuestion } from "./decisions/agent-question-lines";
+import { sentDraftsOf, styleSampleOf } from "./style-samples";
+import { STYLE_WANTS } from "./style-wants";
 import { lifeChat } from "./units";
 
 /** A style's head, under its digest. */

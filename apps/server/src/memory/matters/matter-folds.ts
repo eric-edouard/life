@@ -1,5 +1,6 @@
 import type { MatterNow } from "../../records/matter-event";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { deletionsNow } from "../corrections";
+import { MATTER_LOG } from "../memory-paths";
 import { isOpenMatter } from "./matter-events";
 import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
 

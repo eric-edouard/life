@@ -11,15 +11,8 @@ import {
   chatStylesOf,
   communicationStylePath,
   draftStyleRefusalOf,
-  MIN_HIS_MESSAGES,
-  mailStyleRefOf,
-  readStyleWants,
-  STYLE_WANTS,
-  type StylePeople,
-  sentDraftsOf,
   styleForChat,
   styleOrWant,
-  styleTargetOfChat,
 } from "./communication-style-read";
 import { makeCommunicationStyle } from "./communication-styles";
 import {
@@ -32,10 +25,17 @@ import * as agentQuestions from "./decisions/agent-questions";
 import { requestDecision } from "./decisions/agent-questions";
 import { typedRequestOf } from "./decisions/decision-request";
 import { cursorAt, type MessageDraft, type StoredDraft } from "./draft";
-import { COMMUNICATION_STYLES } from "./memory-files";
+import { COMMUNICATION_STYLES } from "./memory-paths";
 import { chatRefOf } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "./sources";
+import {
+  MIN_HIS_MESSAGES,
+  type StylePeople,
+  sentDraftsOf,
+} from "./style-samples";
+import { mailStyleRefOf, styleTargetOfChat } from "./style-targets";
+import { readStyleWants, STYLE_WANTS } from "./style-wants";
 
 // Communication styles in every draft (chats-tab spec §7.3, D39), on made-up chats and people: which style a draft
 // takes, the want a read leaves, the refusal of an agent's draft without the style's digest, and what teaches a style.

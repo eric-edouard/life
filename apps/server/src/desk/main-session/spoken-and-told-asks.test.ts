@@ -9,7 +9,7 @@ import { setSettings } from "../../core/settings";
 import { agentInRole, agentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor } from "../../host/asks";
-import { LEDGER } from "../../memory/memory-files";
+import { LEDGER } from "../../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../../sources/voice-server/voice-server-push";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";

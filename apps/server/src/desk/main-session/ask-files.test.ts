@@ -24,7 +24,7 @@ import {
   DECISIONS_VERSION,
   Line,
 } from "../../memory/decisions/agent-question-lines";
-import { CORRECTIONS } from "../../memory/memory-files";
+import { CORRECTIONS } from "../../memory/memory-paths";
 import { MainSessionAsk } from "../../records/main-session-wire";
 import { Correction } from "../../records/observation";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";

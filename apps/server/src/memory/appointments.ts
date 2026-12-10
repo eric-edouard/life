@@ -31,16 +31,15 @@ import {
   readArrivalAppointments,
   remapLegacyArrival,
 } from "./arrival-appointments";
+import { APPOINTMENT_EVENTS, APPOINTMENTS } from "./memory-paths";
+import { readObservationsAhead } from "./memory-reads";
 import {
-  APPOINTMENT_EVENTS,
-  APPOINTMENTS,
   type ObservationStatusInputs,
   observationStatusOf,
-} from "./memory-files";
-import { readObservationsAhead } from "./memory-reads";
+} from "./observation-status";
+import { readPeople } from "./read-people";
 import { begin, checkedEntries, inputsOf, readsOf } from "./run";
-import { readPeople } from "./who";
-import { dayNow, dayStart, readEventZone, wall, zoneNow } from "./zones";
+import { dayNow, dayStart, readEventZone, wall, zoneNow } from "./zone-store";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
 // times them into appointments; code keeps the ids of those held, and takes over the id of an appointment the arrival

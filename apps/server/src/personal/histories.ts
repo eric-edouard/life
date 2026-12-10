@@ -19,6 +19,7 @@ import {
   currentSummaries,
   type HeldSummary,
 } from "../memory/conversation-summaries";
+import { deletionsNow } from "../memory/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../memory/deletions";
 import {
   batchLines,
@@ -26,13 +27,13 @@ import {
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
 } from "../memory/exchanges";
-import { deletionsNow, MEMORY } from "../memory/memory-files";
+import { MEMORY } from "../memory/memory-paths";
 import { foundQuotes } from "../memory/quote-check";
 import { begin, inBatches, inputsOf, readsOf, type Step } from "../memory/run";
 import { dayUnitId } from "../memory/unit-ids";
 import { clip } from "../memory/units";
 import type { People } from "../memory/who";
-import { localDate, time } from "../memory/zones";
+import { localDate, time } from "../memory/zone-store";
 import { callCharsOf } from "../models/llm";
 import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";

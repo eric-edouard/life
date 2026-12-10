@@ -4,10 +4,10 @@ import { daysBefore } from "../core/clock";
 import { readAppended } from "../core/files";
 import type { SourceName } from "../core/names";
 import { Published } from "../records/publication";
-import { PUBLICATIONS, UNITS } from "./memory-files";
+import { PUBLICATIONS, UNITS } from "./memory-paths";
 import { type RecordedDays, readRecordedDays } from "./recorded-days";
 import { earliestOf, enabledSources } from "./sources";
-import { dayNow, localDate } from "./zones";
+import { dayNow, localDate } from "./zone-store";
 
 // Coverage (docs/glossary.md): whether a source that captures on its own (`capturesOnItsOwn`) was captured on a local
 // day. A day is captured only when something says so: a unit of the source that day, or a publication of units that

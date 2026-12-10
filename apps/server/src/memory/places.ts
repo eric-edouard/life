@@ -8,9 +8,11 @@ import {
 } from "../sources/voice-server/voice-server-places";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { loadTruth } from "./read-truth";
-import { conversationLabel, voiceNames } from "./units";
-import { asData } from "./words";
-import { dayRanges, isDay, localTime, time } from "./zones";
+import { asData } from "./unit-lines";
+import { conversationLabel } from "./units";
+import { voiceNames } from "./voice-units";
+import { dayRanges, localTime, time } from "./zone-store";
+import { isDay } from "./zone-time";
 
 // `bun life memory places`, and the connector's `read_places_visited`: where the owner was (the voice server's stays, from the iPhone's
 // location history), each stay with the labels of the conversations recorded during it, joined here from Life's store.

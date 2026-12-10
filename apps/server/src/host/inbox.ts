@@ -24,7 +24,7 @@ import { inboxOf, isInboxDecision } from "../memory/opening-part";
 import { readObservationSource } from "../memory/read-appointments";
 import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
-import { readEventZone } from "../memory/zones";
+import { readEventZone } from "../memory/zone-store";
 import { withDecisionChatFiles } from "./decision-chat-files";
 import { monthBudgetOf } from "./spending";
 

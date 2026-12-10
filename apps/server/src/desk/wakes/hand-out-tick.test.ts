@@ -12,6 +12,7 @@ import { setSettings, settings } from "../../core/settings";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD, DECISION_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/answer-result";
+import { readCorrections } from "../../memory/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -23,7 +24,7 @@ import {
   handOutGateOf,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
-import { MATTER_LOG, readCorrections } from "../../memory/memory-files";
+import { MATTER_LOG } from "../../memory/memory-paths";
 import { readPacket } from "../assignments/agent-packet";
 import {
   finish,

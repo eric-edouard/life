@@ -22,7 +22,7 @@ import { readSyncState } from "@life/server/src/host/chat-changes";
 import { chatReadDepsNow } from "@life/server/src/host/chat-fold";
 import { messagingToolsOf } from "@life/server/src/host/http/tools/messaging-tools";
 import { indexChatsOnce } from "@life/server/src/memory/chat-search-index";
-import { deletionsNow } from "@life/server/src/memory/memory-files";
+import { deletionsNow } from "@life/server/src/memory/corrections";
 import { enabledSources } from "@life/server/src/memory/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archived";
 import { DB } from "@life/server/src/sources/imessage";

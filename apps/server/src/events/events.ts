@@ -31,6 +31,7 @@ import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../memory/draft-contest";
 import { hearVoiceNotes, readFiles, showFiles } from "../memory/message-files";
 import { slipRefOf } from "../memory/payment-slip";
+import { readPeople } from "../memory/read-people";
 import { OWNER } from "../memory/read-truth";
 import {
   deletedReadOf,
@@ -41,7 +42,7 @@ import {
   sourceOf,
 } from "../memory/sources";
 import { isLifeOutput, speakerOf } from "../memory/units";
-import { type People, readPeople } from "../memory/who";
+import type { People } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";

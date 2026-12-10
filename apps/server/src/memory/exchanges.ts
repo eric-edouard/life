@@ -1,9 +1,9 @@
 import { HOUR } from "../core/clock";
 import { packed } from "../core/lists";
 import type { SourceEvent } from "../records/source";
+import { messageLine } from "./unit-lines";
 import { textOf } from "./units";
-import { messageLine } from "./words";
-import { localDate, time } from "./zones";
+import { localDate, time } from "./zone-store";
 
 /** With no message for this long an exchange is over: the next message opens a new one. */
 export const EXCHANGE_ENDS_AFTER = 6 * HOUR;

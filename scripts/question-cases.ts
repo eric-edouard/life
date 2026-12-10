@@ -47,11 +47,11 @@ import {
   PASSAGES,
   RECORDED_DAYS,
   VECTORS,
-} from "@life/server/src/memory/memory-files";
+} from "@life/server/src/memory/memory-paths";
 import { parseReadPartRef } from "@life/server/src/memory/read-part";
 import { ended, metered } from "@life/server/src/memory/run";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
-import { dayNow } from "@life/server/src/memory/zones";
+import { dayNow } from "@life/server/src/memory/zone-store";
 import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
 import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
 import {

@@ -25,7 +25,7 @@ import {
   NO_DELETIONS,
   refKeyOf,
 } from "../deletions";
-import { MATTER_LOG, OUT } from "../memory-files";
+import { MATTER_LOG, OUT } from "../memory-paths";
 import {
   type AcceptedMatterEvent,
   emptyMatterFold,

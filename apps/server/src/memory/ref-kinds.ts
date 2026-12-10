@@ -8,7 +8,8 @@ import {
   isSettledGuess,
 } from "../records/observation";
 import type { Organization } from "../records/truth";
-import { CLOSENESS, latestBy } from "./memory-files";
+import { latestBy } from "./appended-reads";
+import { CLOSENESS } from "./memory-paths";
 
 // What a person ref (as folded today) is, by one rule each: only a guess, someone he knows, an organization.
 // `readPeople` (who.ts) gives them over its reads; personal steps skip organizations.

@@ -39,6 +39,7 @@ import { copyDb, openReadOnly } from "../core/sqlite";
 import { notesOutsideOf } from "../desk-store/desk-read";
 import { CHAT_SEARCH } from "../memory/chat-search-index";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
+import { LOCK, locked } from "../memory/memory-lock";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -46,8 +47,7 @@ import {
   PASSAGES,
   RECORDED_DAYS,
   VECTORS,
-} from "../memory/memory-files";
-import { LOCK, locked } from "../memory/memory-lock";
+} from "../memory/memory-paths";
 import { ARCHIVED } from "../memory/sources";
 import { ADDON_CURSORS } from "../personal/addon-cursors";
 import { ARCHIVE, archiveDb } from "../sources/archived";

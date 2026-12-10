@@ -13,21 +13,13 @@ import {
   type WithPeople,
 } from "./closeness";
 import {
-  chatOfRef,
   communicationStylePath,
-  hasWritingOf,
-  messagingOfSource,
-  REBUILD_AFTER,
   readStyleOf,
-  type StyleSample,
-  type StyleSampleMessage,
-  type StyleWant,
-  styleSampleFor,
-  styleSampleOf,
 } from "./communication-style-read";
 import { sentDraftsNow } from "./decisions/agent-questions";
 import { meContext } from "./model-context";
 import { foundQuotesAt } from "./quote-check";
+import { readPeople } from "./read-people";
 import { OWNER } from "./read-truth";
 import {
   begin,
@@ -39,8 +31,18 @@ import {
   replyLines,
   type Step,
 } from "./run";
-import { readPeople } from "./who";
-import { localTime } from "./zones";
+import {
+  chatOfRef,
+  hasWritingOf,
+  messagingOfSource,
+  REBUILD_AFTER,
+  type StyleSample,
+  type StyleSampleMessage,
+  styleSampleFor,
+  styleSampleOf,
+} from "./style-samples";
+import type { StyleWant } from "./style-wants";
+import { localTime } from "./zone-store";
 
 // `bun life memory communication-styles`: how each person with a page writes to him and he to them (docs/architecture.md,
 // "The pipeline"), for an agent drafting a message for him. One call per person reads their newest 1:1 chat messages and

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import { readPhoneZone } from "../sources/voice-server/voice-server-status";
 import { voiceServer } from "../test-data/store-fixtures";
-import { ZONES } from "./memory-files";
+import { ZONES } from "./memory-paths";
 import {
   cutAt,
   dayRanges,
@@ -18,7 +18,7 @@ import {
   wallMinuteRanges,
   zoneAt,
   zoneNow,
-} from "./zones";
+} from "./zone-store";
 
 test("a window is whole local days where he was, today included", () => {
   // 11 Oct in Berlin; 5 Oct began in Jakarta (UTC+7).

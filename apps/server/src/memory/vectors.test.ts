@@ -10,7 +10,7 @@ import {
   textHashOf,
   vectorOf,
 } from "../core/embedder";
-import { VECTORS } from "./memory-files";
+import { VECTORS } from "./memory-paths";
 import {
   embedNew,
   embedQuery,

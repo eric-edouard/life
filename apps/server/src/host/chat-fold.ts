@@ -4,6 +4,7 @@ import { oneAtATime } from "../core/lock";
 import type { SourceName } from "../core/names";
 import { readStoreStamp } from "../core/sqlite";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
+import { deletionsNow } from "../memory/corrections";
 import {
   DECISIONS,
   eventIdsOf,
@@ -11,13 +12,12 @@ import {
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import type { Deletions } from "../memory/deletions";
 import { openCardsByChat } from "../memory/draft-contest";
-import { deletionsNow } from "../memory/memory-files";
 import { readFiles } from "../memory/message-files";
 import { type Party, readChatPictureIndex } from "../memory/party";
 import { peopleStampOf } from "../memory/people-stamp";
+import { readPeople } from "../memory/read-people";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import { readPeople } from "../memory/who";
 import type { ChatMarks } from "../records/chat-mark";
 import type { Person } from "../records/truth";
 import type { Descriptor, MessagingReads } from "../sources/contract";

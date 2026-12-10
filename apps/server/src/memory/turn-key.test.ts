@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { MIN } from "../core/clock";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
-import { turnKey, voiceUnitsOf } from "./units";
+import { turnKey, voiceUnitsOf } from "./voice-units";
 
 const said = (
   n: number,

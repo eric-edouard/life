@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { filesIn } from "../core/files";
 import type { SourceEvent } from "../records/source";
-import { UNITS, ZONES } from "./memory-files";
+import { UNITS, ZONES } from "./memory-paths";
 import { rebuildPassages } from "./passage-rebuild";
 import { readPassages } from "./passages";
 import { tables } from "./sources";
 import { recordToldLife } from "./told-life";
-import { dayStart, localDate } from "./zones";
+import { dayStart, localDate } from "./zone-store";
 
 const TOLD_LIFE_NAME = "told-life";
 

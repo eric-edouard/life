@@ -7,9 +7,9 @@ import {
   APPOINTMENTS,
   readReplyPath,
   ZONES,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
 import { readAppointmentSheet } from "../memory/read-appointments";
-import { noteZone, noteZones } from "../memory/zones";
+import { noteZone, noteZones } from "../memory/zone-store";
 import { AppointmentEvent } from "../records/appointment";
 import {
   ARRIVAL_AT,

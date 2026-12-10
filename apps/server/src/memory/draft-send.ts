@@ -27,10 +27,10 @@ import {
   STEP,
   sendBubbles,
 } from "./draft-send-parts";
+import { readPeople } from "./read-people";
 import { OWNER } from "./read-truth";
 import { enabledSources } from "./sources";
 import { oneLineOf } from "./units";
-import { readPeople } from "./who";
 
 // A card's draft, sent, on his answer to its outgoing option (`answerAgentQuestion`, the only caller of `sendDraft`):
 // "someone wrote since" checked first (`wroteSince`). A source sends through its send path (`Descriptor.send`). What a

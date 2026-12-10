@@ -4,7 +4,7 @@ import { appendJsonl, readFileStamp } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
-import { draftStyleRefusalOf, sentDraftsOf } from "../communication-style-read";
+import { draftStyleRefusalOf } from "../communication-style-read";
 import { type Cursor, isNewMessageDraft } from "../draft";
 import { resolveDraft } from "../draft-ask";
 import {
@@ -26,7 +26,8 @@ import {
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
+import { sentDraftsOf } from "../style-samples";
 import {
   type AgentQuestion,
   type Asked,

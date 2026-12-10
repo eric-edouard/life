@@ -8,6 +8,7 @@ import { appendJsonl, rowsOf } from "../core/files";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
+import { readCorrections } from "../memory/corrections";
 import {
   Added,
   AnswerWithdrawn,
@@ -39,9 +40,8 @@ import {
   FACT_CHECK_ANSWERS,
   FACT_CHECKS,
   LEDGER,
-  readCorrections,
-  readLedger,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
+import { readLedger } from "../memory/read-ledger";
 import { clip } from "../memory/units";
 import { AppointmentEvent } from "../records/appointment";
 import { FactCheck, FactCheckAnswer } from "../records/fact-check";

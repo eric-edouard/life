@@ -5,19 +5,14 @@ import { join } from "node:path";
 import * as files from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { madeBy, unit, verdict } from "../test-data/record-fixtures";
+import { recordCorrection } from "./corrections";
 import { EPISODES_PROMPT, episodes } from "./episodes";
 import { type Evidence, gather } from "./gather";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as memoryFiles from "./memory-files";
-import {
-  appendVerdicts,
-  CORRECTIONS,
-  EPISODES,
-  INFERRED,
-  MEMORY,
-  recordCorrection,
-} from "./memory-files";
+import { CORRECTIONS, EPISODES, INFERRED, MEMORY } from "./memory-paths";
 import { loadTruth } from "./read-truth";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as memoryFiles from "./unit-verdicts";
+import { appendVerdicts } from "./unit-verdicts";
 
 // Regression case: empty-reread-keeps-day
 test("empty-reread-keeps-day: a reread whose reply judges none of its new units fails and leaves the stored day as it was (#1852)", async () => {

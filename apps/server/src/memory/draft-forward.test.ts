@@ -12,7 +12,7 @@ import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import { forwardDigestOf, type MessageDraft } from "./draft";
 import { resolveDraft } from "./draft-ask";
-import { CORRECTIONS } from "./memory-files";
+import { CORRECTIONS } from "./memory-paths";
 
 // A forward (D11): a typed card into the target chat whose words and files Life copies from the message it names when the
 // card is asked, only while they are still what his preview showed. And an edit: his own message's new text.

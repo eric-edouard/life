@@ -10,7 +10,7 @@ import { setSettings } from "../../core/settings";
 import { agentChangeOf } from "../../desk-store/desk-read";
 import { ask, asksFor } from "../../host/asks";
 import { requested } from "../../host/change-todo-item";
-import { CORRECTIONS } from "../../memory/memory-files";
+import { CORRECTIONS } from "../../memory/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { type Desk, openDesk, saveCursor } from "../store/desk-writes";

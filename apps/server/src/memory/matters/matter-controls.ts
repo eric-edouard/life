@@ -6,12 +6,9 @@ import {
   isOpenTodoItem,
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
-import {
-  deletionsNow,
-  MATTER_LOG,
-  readCorrections,
-  readLedger,
-} from "../memory-files";
+import { deletionsNow, readCorrections } from "../corrections";
+import { MATTER_LOG } from "../memory-paths";
+import { readLedger } from "../read-ledger";
 import { isDerivedRefOf } from "../refs";
 import { reopenedAtOf } from "../retirements";
 import { recordMatterDelivered } from "./matter-delivery";

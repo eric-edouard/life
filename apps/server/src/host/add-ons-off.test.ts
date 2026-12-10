@@ -4,13 +4,13 @@ import { dirname } from "node:path";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { buildIndex } from "../memory/index-writer";
-import { INDEX, situationPath } from "../memory/memory-files";
+import { INDEX, situationPath } from "../memory/memory-paths";
+import { readPeople } from "../memory/read-people";
 // biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
 import * as run from "../memory/run";
 import { readSituationNow } from "../memory/situations";
 // biome-ignore lint/performance/noNamespaceImport: test spies on source readers
 import * as sources from "../memory/sources";
-import { readPeople } from "../memory/who";
 import { promptNameOf } from "../models/prompt-parts";
 import {
   histories,

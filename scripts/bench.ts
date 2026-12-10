@@ -25,16 +25,16 @@ import {
 } from "@life/server/src/core/paths";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { spendGuard } from "@life/server/src/host/spending";
+import { answeredFactChecks } from "@life/server/src/memory/corrections";
 import { memoryLinesNow } from "@life/server/src/memory/doubts";
 import { episodes } from "@life/server/src/memory/episodes";
 import { extract } from "@life/server/src/memory/extract";
 import { gather } from "@life/server/src/memory/gather";
-import { answeredFactChecks } from "@life/server/src/memory/memory-files";
 import { locked } from "@life/server/src/memory/memory-lock";
+import { readPeople } from "@life/server/src/memory/read-people";
 import { modelCallsOf } from "@life/server/src/memory/run-log";
 import type { tally } from "@life/server/src/memory/tally";
 import { publishUnits } from "@life/server/src/memory/unit-writer";
-import { readPeople } from "@life/server/src/memory/who";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";

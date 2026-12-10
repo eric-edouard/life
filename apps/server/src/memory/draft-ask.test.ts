@@ -26,7 +26,7 @@ import { TAKES_ALL } from "../test-data/messaging-fake";
 import { StoredDraft } from "./draft";
 import { chatTakesLinesOf, resolveDraft } from "./draft-ask";
 import { sendDraft } from "./draft-send";
-import { readPeople } from "./who";
+import { readPeople } from "./read-people";
 
 useSendnetBridge();
 

@@ -5,7 +5,7 @@ import {
   meetingTimeOf,
   type PublishedMeeting,
 } from "./arrival-appointments";
-import { dayStart, zoneNow } from "./zones";
+import { dayStart, zoneNow } from "./zone-store";
 
 // One draft per meeting, from the night's appointments and the arrival's: what the calendar sync writes and what the
 // event sheet shows (`read-appointments.ts`), one rule for both.

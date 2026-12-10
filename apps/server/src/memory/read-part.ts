@@ -1,6 +1,6 @@
 import { SubjectRef } from "../records/fields";
 import { parseTurnRef } from "../sources/voice-server/voice-turns";
-import { isDay } from "./zones";
+import { isDay } from "./zone-time";
 
 // A read part: one bounded piece of what Life holds about a subject, opened by its ref through `fetch` (and `person
 // --part`), each ending with the exact refs of its deeper reads (`nextReads`). A ref is worked out, never stored.

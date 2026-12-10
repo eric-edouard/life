@@ -6,11 +6,12 @@ import {
   bridgedReactionDeletionFixture,
   whatsappReactionDeletionFixture,
 } from "../test-data/reaction-deletion-fixture";
+import { deletionsNow } from "./corrections";
 import { deleteFromMemory } from "./delete-from-memory";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
-import { deletionsNow, readUnitsOf } from "./memory-files";
 import { loadTruth } from "./read-truth";
+import { readUnitsOf } from "./read-units";
 import { search } from "./search";
 import { hasReader, sourceOf } from "./sources";
 import { publishUnits } from "./unit-writer";

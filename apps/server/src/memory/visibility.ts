@@ -1,5 +1,5 @@
+import { deletionsNow } from "./corrections";
 import type { Deletions } from "./deletions";
-import { deletionsNow } from "./memory-files";
 
 /**
  * Who a read is handed to: his own app (`owner`, proved at pairing), an agent (by the id its token or door proved), or

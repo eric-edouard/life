@@ -1,7 +1,7 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { readCorrections } from "../../memory/memory-files";
+import { readCorrections } from "../../memory/corrections";
 import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
 import { voiceServer } from "../../test-data/store-fixtures";

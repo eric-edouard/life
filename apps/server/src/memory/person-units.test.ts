@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import type { Unit } from "../records/unit";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import { buildIndex } from "./index-writer";
-import { INDEX } from "./memory-files";
+import { INDEX } from "./memory-paths";
 import { chatUnitsFor, readPersonUnits } from "./person-units";
 
 // Made-up people and chats only.

@@ -9,6 +9,7 @@ import {
   type MatterWake,
   readMatterWakes,
 } from "../../host/matter-waits";
+import { deletionsNow } from "../../memory/corrections";
 import { sourceRefOf } from "../../memory/deletions";
 import { cursorAt } from "../../memory/draft";
 import { wroteSince } from "../../memory/draft-send";
@@ -23,12 +24,9 @@ import { matterChatOfNow } from "../../memory/matters/matter-filter";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
-import {
-  deletionsNow,
-  MATTER_LOG,
-  readUnitsOf,
-} from "../../memory/memory-files";
-import { localDate } from "../../memory/zones";
+import { MATTER_LOG } from "../../memory/memory-paths";
+import { readUnitsOf } from "../../memory/read-units";
+import { localDate } from "../../memory/zone-store";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";

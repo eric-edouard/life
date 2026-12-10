@@ -5,8 +5,9 @@ import { clock, DAY, iso, MIN } from "../core/clock";
 import { CANDIDATES, EMBEDDER_MODEL, textHashOf } from "../core/embedder";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { chatGroups, eventKey, type SourceEvent } from "../records/source";
+import { deletionsNow } from "./corrections";
 import { type Deletions, deletedEventsOf, isGone } from "./deletions";
-import { deletionsNow, PASSAGES } from "./memory-files";
+import { PASSAGES } from "./memory-paths";
 import { parseRef } from "./refs";
 import {
   enabledSources,
@@ -19,14 +20,8 @@ import {
 import { dayUnitId } from "./unit-ids";
 import { normalize } from "./unit-names";
 import { isLifeOutput, searchableMail, textOf } from "./units";
-import {
-  type DayRange,
-  dayRanges,
-  inRanges,
-  localDate,
-  type Window,
-  windowRanges,
-} from "./zones";
+import { dayRanges, localDate, windowRanges } from "./zone-store";
+import { type DayRange, inRanges, type Window } from "./zone-time";
 
 // Rebuildable source text, independent of index.sqlite. Each passage belongs to its first message's unit.
 const GAP = 30 * MIN;

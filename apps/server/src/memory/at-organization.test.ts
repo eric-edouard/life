@@ -11,9 +11,10 @@ import {
   atOrganizationPairsOf,
   atOrganizationRefOf,
 } from "./at-organization";
+import { readCorrections } from "./corrections";
 import { answerDecision } from "./decisions/answer-decision";
 import { decisionsOf, type InboxDecision } from "./decisions/decisions";
-import { CORRECTIONS, readCorrections } from "./memory-files";
+import { CORRECTIONS } from "./memory-paths";
 import { openingPartOf } from "./opening-part";
 
 // Made-up people: someone of his directory whose Contacts card names an organization of his directory (life#874).

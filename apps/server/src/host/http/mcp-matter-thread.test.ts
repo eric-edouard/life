@@ -77,7 +77,7 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
   const refs = await import("../../memory/message-by-id");
   const matters = await import("../../memory/matters/matters");
   const payments = await import("../../memory/payments");
-  const who = await import("../../memory/who");
+  const who = await import("../../memory/read-people");
   const spies = [
     spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
       book: [matter],

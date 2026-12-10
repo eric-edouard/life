@@ -3,11 +3,11 @@ import { count } from "../core/lists";
 import { redact } from "../core/redact";
 import type { SourceEvent } from "../records/source";
 import { addressBeyond, ocrText, WEB } from "../sources/contract";
+import { deletionsNow } from "./corrections";
 import { deletedEventsOf, isGone } from "./deletions";
-import { deletionsNow } from "./memory-files";
 import { kindOf } from "./sources";
 import { dayUnitId } from "./unit-ids";
-import { localDate, offsetAt, time, windowRanges } from "./zones";
+import { localDate, offsetAt, time, windowRanges } from "./zone-store";
 
 /** A clipped stint still has the id and date of its original source record for deletion. */
 function visibleStint(

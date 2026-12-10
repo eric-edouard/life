@@ -25,10 +25,10 @@ import {
   summaryLine,
 } from "./conversation-summaries";
 import { cutOf } from "./deletions";
-import { CORRECTIONS } from "./memory-files";
+import { CORRECTIONS } from "./memory-paths";
 import { readReplies } from "./read-replies";
 import type { Step } from "./run";
-import { time } from "./zones";
+import { time } from "./zone-store";
 
 // Made-up conversations: turns of 1,000 characters, him then another voice, a minute apart. A conversation is `job-<n>`.
 const NOW = new Date("2026-10-20T10:00:00.000Z");

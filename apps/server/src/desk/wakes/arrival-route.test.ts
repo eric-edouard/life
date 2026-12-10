@@ -19,8 +19,8 @@ import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
-import { MATTER_LOG, UNITS } from "../../memory/memory-files";
-import { localDate } from "../../memory/zones";
+import { MATTER_LOG, UNITS } from "../../memory/memory-paths";
+import { localDate } from "../../memory/zone-store";
 import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
 import {

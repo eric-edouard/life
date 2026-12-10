@@ -24,7 +24,7 @@ import { gather } from "./gather";
 import { loadTruth } from "./read-truth";
 import { hasReader, sourceOf } from "./sources";
 import { builtFor } from "./units";
-import { localDate } from "./zones";
+import { localDate } from "./zone-store";
 
 async function expectReread(
   name: SourceName,

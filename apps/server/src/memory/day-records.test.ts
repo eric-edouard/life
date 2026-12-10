@@ -19,14 +19,14 @@ import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
 import { buildIndex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "./matters/matters";
-import { CORRECTIONS, EPISODES, INDEX } from "./memory-files";
+import { CORRECTIONS, EPISODES, INDEX } from "./memory-paths";
 import { PERSON_PICTURES_INDEX } from "./party";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";
+import { readPeople } from "./read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readReplyFiles from "./read-replies";
 import { makeReplies, readReplies, storeReply } from "./read-replies";
 import { readsOf, type Step } from "./run";
-import { readPeople } from "./who";
 
 // Made-up days: a dinner with a made-up person, one episode, one fact.
 

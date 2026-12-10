@@ -13,7 +13,7 @@ import {
   vectorOf,
 } from "../core/embedder";
 import { openReadOnly, openWritable } from "../core/sqlite";
-import { VECTORS } from "./memory-files";
+import { VECTORS } from "./memory-paths";
 import { listening } from "./sources";
 
 // Search by meaning's vectors (derived/memory/vectors.sqlite): one per text, kept under its hash (`textHashOf`), so a

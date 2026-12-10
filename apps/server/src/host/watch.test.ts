@@ -11,19 +11,20 @@ import * as answeredHimself from "../memory/answered-himself";
 import * as gatherModule from "../memory/gather";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as searchIndex from "../memory/index-writer";
-import { LEDGER, tasksOf } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
+import { LEDGER } from "../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "../memory/message-files";
+import { tasksOf } from "../memory/read-ledger";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as who from "../memory/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../memory/sources";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWriter from "../memory/unit-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as vectors from "../memory/vectors";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as who from "../memory/who";
 import { MESSAGES_ARRIVED } from "../sources/archived";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import {

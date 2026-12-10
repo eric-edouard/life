@@ -7,9 +7,10 @@ import { PAYMENTS_FIXTURE } from "../test-data/payments-fixture";
 import { madeBy, unit } from "../test-data/record-fixtures";
 import { type Draft, reconcile } from "./calendar-events";
 import { buildIndex } from "./index-writer";
-import { EPISODES, INDEX, readBy, UNITS } from "./memory-files";
+import { EPISODES, INDEX, UNITS } from "./memory-paths";
 import { described, drafts, readPastEvents, writtenOf } from "./past-events";
 import { dayLines, readDayParts } from "./read-day";
+import { readBy } from "./read-episodes";
 
 const episode = (over: Partial<Episode> = {}): Episode => ({
   copies: [],

@@ -9,10 +9,10 @@ import {
 } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { readStoreStamp } from "../core/sqlite";
-import { CORRECTIONS, READ_REPLIES } from "../memory/memory-files";
+import { CORRECTIONS, READ_REPLIES } from "../memory/memory-paths";
 import { peopleStampOf } from "../memory/people-stamp";
 import { readySources } from "../memory/sources";
-import { localDate } from "../memory/zones";
+import { localDate } from "../memory/zone-store";
 import type { SourceEvent } from "../records/source";
 import { archiveDb } from "../sources/archived";
 import type { ChangeCursor } from "../wire/chat-message";

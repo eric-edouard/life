@@ -14,7 +14,8 @@ import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { LOG_DIR } from "../core/log";
 import { setSettings, settings } from "../core/settings";
-import { OUT, standingReadings } from "../memory/memory-files";
+import { OUT } from "../memory/memory-paths";
+import { standingReadings } from "../memory/read-units";
 import { scheduleAt } from "../memory/schedule";
 import type { Extracted, Observation } from "../records/observation";
 import { unit } from "../test-data/record-fixtures";
@@ -143,7 +144,7 @@ test("the night skips publishUnits when a source failed and publishes before epi
     models: await import("../models/llm"),
     recorded: await import("../memory/recorded-days"),
     settings: await import("../core/settings"),
-    who: await import("../memory/who"),
+    who: await import("../memory/read-people"),
     writer: await import("../memory/unit-writer"),
   };
   const none = { failed: 0 } as never;
@@ -237,7 +238,7 @@ test("spoken-conversations-skip-when-not-listening: a voice naming that cannot r
   const [summaries, naming, who, logs, sources] = await Promise.all([
     import("../memory/conversation-summaries"),
     import("../memory/voice-naming"),
-    import("../memory/who"),
+    import("../memory/read-people"),
     import("../core/log"),
     import("../memory/sources"),
   ]);
@@ -355,7 +356,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       recorded: await import("../memory/recorded-days"),
       settings: await import("../core/settings"),
       sweep: await import("../memory/matters/matter-sweep"),
-      who: await import("../memory/who"),
+      who: await import("../memory/read-people"),
       writer: await import("../memory/unit-writer"),
     },
   ];

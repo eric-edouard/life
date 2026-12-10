@@ -5,7 +5,7 @@ import { writeWhole } from "../core/files";
 import type { SourceEvent } from "../records/source";
 import { reconcile } from "./calendar-events";
 import { NO_DELETIONS } from "./deletions";
-import { ZONES } from "./memory-files";
+import { ZONES } from "./memory-paths";
 import {
   isBeforeScreenWindow,
   SCREEN_OF,
@@ -15,7 +15,7 @@ import {
 } from "./screen-blocks";
 import { dayUnitId } from "./unit-ids";
 import { messageUnits } from "./units";
-import { localDate, noteZones, windowRanges } from "./zones";
+import { localDate, noteZones, windowRanges } from "./zone-store";
 
 const T0 = Date.parse("2026-10-09T10:00:00.000Z");
 const stint = (
@@ -130,7 +130,7 @@ test("a deleted original device-day cannot reappear as the clipped remainder of 
   const appSecond = { ...appRaw, at: iso(midnight) };
   expect(localDate(second.at)).not.toBe(localDate(raw.at));
   expect(messageUnits([second], () => null)).toHaveLength(1);
-  const files = await import("./memory-files");
+  const files = await import("./corrections");
   const deleted = spyOn(files, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,
     refs: new Set([dayUnitId(raw)]),

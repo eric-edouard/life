@@ -10,13 +10,12 @@ import { madeBy } from "../test-data/record-fixtures";
 import { pageDiffs, readObservation } from "./changes";
 import { withSpans } from "./index-rows";
 import { buildIndex } from "./index-writer";
+import { OBSERVATIONS, pagePath } from "./memory-paths";
 import {
   isCitedOnlyByFrozen,
-  OBSERVATIONS,
   observationStatusOf,
-  pagePath,
   shownOf,
-} from "./memory-files";
+} from "./observation-status";
 import {
   assemble,
   checkReply,

@@ -1,6 +1,6 @@
 import { iso, SECOND } from "../core/clock";
 import type { SourceEvent } from "../records/source";
-import { time } from "./zones";
+import { time } from "./zone-store";
 
 // A phone call's line in its chat and its span. A call has a second record when its reader gives `phoneCall.history`
 // (WhatsApp's call history; null when the reader has one but it is missing): its span is then the records' shared part.

@@ -4,6 +4,7 @@ import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-style-read";
+import { deletionsNow, readCorrections } from "../corrections";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { iconNow, readIconPicks } from "../icon-picks";
 import {
@@ -13,9 +14,10 @@ import {
   modeOf,
   readInstructions,
 } from "../instructions";
-import { deletionsNow, MATTER_LOG, readCorrections } from "../memory-files";
+import { MATTER_LOG } from "../memory-paths";
 import type { Party } from "../party";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
+import { readPeople } from "../read-people";
 import { goalsOf } from "../read-truth";
 import {
   projectOf,
@@ -25,9 +27,9 @@ import {
   readProjectSituationsNow,
 } from "../situation-parts";
 import { nameKey } from "../unit-names";
-import { meant, type People, readPeople } from "../who";
+import { meant, type People } from "../who";
 import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../your-move";
-import { dayNow } from "../zones";
+import { dayNow } from "../zone-store";
 import {
   type AgentHold,
   isHeldOf,

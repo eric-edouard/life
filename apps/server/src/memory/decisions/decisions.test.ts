@@ -18,8 +18,8 @@ import {
 import type { AgentHold } from "../matters/held-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../matters/matters";
-import { OBSERVATIONS, UNITS } from "../memory-files";
 import { locked } from "../memory-lock";
+import { OBSERVATIONS, UNITS } from "../memory-paths";
 import { openingPartOf } from "../opening-part";
 import type { GuessedQueueItem } from "../voice-guesses";
 import type { DecisionInputs } from "./decision-context";

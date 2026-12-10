@@ -26,8 +26,8 @@ import {
   isTypedCard,
 } from "../memory/decisions/agent-question-lines";
 import { messageRefOf } from "../memory/deletions";
+import { readPeople } from "../memory/read-people";
 import { chatRefOf, parseRef } from "../memory/refs";
-import { readPeople } from "../memory/who";
 import type { ChatNotify } from "../records/chat-mark";
 import { idPartsOf } from "../sources/contract";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";

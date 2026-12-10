@@ -1,7 +1,7 @@
 import { parentPort } from "node:worker_threads";
 import { search } from "../memory/search";
 import { hiddenFor, type Reader } from "../memory/visibility";
-import type { DayRange } from "../memory/zones";
+import type { DayRange } from "../memory/zone-time";
 import { situationReadingsNow } from "../personal/personal-add-ons";
 
 /** One search the worker answers: `words` over `range`, without what is hidden from `reader` (`hiddenFor`). */

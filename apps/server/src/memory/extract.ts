@@ -14,40 +14,37 @@ import { KEEP_AT, SEARCHABLE_AT } from "../records/unit";
 import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
+import { isRereadSince, rereadAt } from "./corrections";
 import type { Evidence } from "./gather";
 import { matterConfirmedUnitIds } from "./matter-confirmed-units";
 import { endStepsOnRecords } from "./matters/matter-controls";
 import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
   EXTRACTED,
-  episodesNow,
-  isRereadSince,
-  latestReading,
   OBSERVATIONS,
-  observationStatusOf,
-  readBy,
-  readVerdicts,
-  rereadAt,
   SUPERSESSIONS,
   UNRESOLVED,
-  type Verdicts,
-  verdictOf,
-} from "./memory-files";
+} from "./memory-paths";
 import {
   readEpisodeLinesForUnits,
   readObservationsForExtract,
 } from "./memory-reads";
 import { involvedOf, refContext } from "./model-context";
+import { observationStatusOf } from "./observation-status";
 import { parseObservations, type Reject, type Source } from "./quote-check";
+import { episodesNow, readBy } from "./read-episodes";
+import { readPeople } from "./read-people";
 import { readConfirmedArrivals } from "./read-replies";
 import { othersIn } from "./read-truth";
+import { latestReading } from "./read-units";
 import { begin, inBatches, readsOf } from "./run";
 import { isWithPeople, kindOf } from "./sources";
 import { areaLookup } from "./tags";
+import { readVerdicts, type Verdicts, verdictOf } from "./unit-verdicts";
 import { chatLines, spokenLines } from "./unit-words";
 import { type Built, linesHashOf, MARKED, UNKNOWN } from "./units";
-import { episodeNow, namedIn, readPeople, unitNow, who } from "./who";
-import { localTime } from "./zones";
+import { episodeNow, namedIn, unitNow, who } from "./who";
+import { localTime } from "./zone-store";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),
 // the deep-tier model reads the episode it belongs to (episodes.ts: its units not read yet, from every channel and

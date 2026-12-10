@@ -20,7 +20,7 @@ import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
 import { rateDecision } from "../memory/decisions/decision-after-answer";
 import { recordDelivered } from "../memory/decisions/decision-delivery";
 import { StoredDraft } from "../memory/draft";
-import { CORRECTIONS } from "../memory/memory-files";
+import { CORRECTIONS } from "../memory/memory-paths";
 import { HOW_ASKED } from "../memory/opening-part";
 import { shownCardOf } from "../memory/refs";
 import { Correction } from "../records/observation";
@@ -49,7 +49,7 @@ beforeEach(async () => {
   db.run(
     "insert into agent (id, status, created_at, brief, runtime, folder) values ('agt_a', 'active', '', '', 'claude', ''), ('agt_b', 'active', '', '', 'claude', ''), ('agt_p', 'active', '', '', 'claude', '')"
   );
-  const who = await import("../memory/who");
+  const who = await import("../memory/read-people");
   const people = await who.readPeople();
   spies.push(
     spyOn(await import("./inbox"), "openDecisionsNow").mockResolvedValue([]),
@@ -202,7 +202,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
   );
   spies.push(
     spyOn(
-      await import("../memory/memory-files"),
+      await import("../memory/corrections"),
       "deletionsNow"
     ).mockReturnValue({ refs: new Set(["obs_000000000001"]) } as never)
   );
@@ -222,7 +222,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
 test("a correction to an entry's event zone refreshes the thread version", async () => {
   entry("An earlier exchange", []);
   const zone = spyOn(
-    await import("../memory/zones"),
+    await import("../memory/zone-store"),
     "readEventZone"
   ).mockReturnValue("Asia/Bangkok");
   spies.push(zone);

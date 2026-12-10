@@ -9,23 +9,23 @@ import {
   titleOfMatter,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import { deletionsNow } from "../corrections";
 import { matterOverridesNow } from "../instructions";
 import {
-  deletionsNow,
   EPISODES,
   EXTRACTED,
-  episodesWhere,
   LEDGER,
   MATTER_LOG,
   OBSERVATIONS,
-  observationStatusOf,
-  readBy,
-  readLedger,
   SUPERSESSIONS,
   UNRESOLVED,
-} from "../memory-files";
+} from "../memory-paths";
+import { observationStatusOf } from "../observation-status";
+import { observationsNow } from "../observations-now";
 import { peopleStampOf } from "../people-stamp";
 import { inheritEndings, READ_AGAIN, succeedsOf } from "../re-read-succession";
+import { episodesWhere, readBy } from "../read-episodes";
+import { readLedger } from "../read-ledger";
 import { OWNER } from "../read-truth";
 import { parseRef } from "../refs";
 import {
@@ -35,8 +35,8 @@ import {
   reopenedAtOf,
 } from "../retirements";
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
-import { observationsNow, type People } from "../who";
-import { localDate } from "../zones";
+import type { People } from "../who";
+import { localDate } from "../zone-store";
 import {
   type GateMatter,
   type MatterOverrides,

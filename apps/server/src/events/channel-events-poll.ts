@@ -5,8 +5,9 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { decode, encode } from "../memory/changes";
 import type { Deletions } from "../memory/deletions";
+import { readPeople } from "../memory/read-people";
 import { enabledSources } from "../memory/sources";
-import { type People, readPeople } from "../memory/who";
+import type { People } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import {
   type CallPayload as CallRead,

@@ -17,7 +17,7 @@ import { cursorAt } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { readMatterByIdIndexed } from "./matters/matter-index-reads";
-import { MATTER_LOG } from "./memory-files";
+import { MATTER_LOG } from "./memory-paths";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
 // withdraws it by code, and its matter becomes his. Made-up chats, mail and people.

@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../core/files";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { COMPLAINTS, recordComplaints, stageOf } from "./complaint-record";
-import { INFERRED } from "./memory-files";
+import { INFERRED } from "./memory-paths";
 
 // The complaint record: one row per complaint in ledger order, a torn last line dropped first, a bad row (earlier, or
 // whole and last) shown, never rewritten. Made-up asks.

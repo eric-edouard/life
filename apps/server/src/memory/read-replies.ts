@@ -12,7 +12,7 @@ import {
   type ReadName,
   ReadReply,
 } from "../records/read-reply";
-import { READ_REPLIES, readReplyPath } from "./memory-files";
+import { READ_REPLIES, readReplyPath } from "./memory-paths";
 import { ExchangeEntry } from "./moves";
 import { checkedEntries, inBatches, type Step } from "./run";
 

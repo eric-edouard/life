@@ -21,7 +21,7 @@ import {
   readySources,
   SOURCES,
 } from "../memory/sources";
-import { localDate } from "../memory/zones";
+import { localDate } from "../memory/zone-store";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
 import { payments } from "../payments/backend";
 import type { Descriptor, Holding, Newest } from "../sources/contract";

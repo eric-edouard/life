@@ -27,8 +27,8 @@ import { screenSource } from "../sources/screen";
 import { voiceSource } from "../sources/voice-server/voice-server-feed";
 import { whatsappSource } from "../sources/whatsapp-source";
 import { agentSource } from "./agent-source";
+import { deletionsNow } from "./corrections";
 import { deletedEventsOf } from "./deletions";
-import { deletionsNow } from "./memory-files";
 import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
 import { toldLifeSource } from "./told-life";
 

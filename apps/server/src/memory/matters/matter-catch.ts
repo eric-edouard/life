@@ -4,20 +4,21 @@ import { errorOf } from "../../core/log-line";
 import { isOnline } from "../../models/llm";
 import type { Unit } from "../../records/unit";
 import { isArriving } from "../arrival-gate";
+import { deletionsNow } from "../corrections";
 import { type Evidence, gather } from "../gather";
 import {
   instructionsOn,
   matterRulesNow,
   type OwnerInstruction,
 } from "../instructions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
+import { MATTER_LOG } from "../memory-paths";
 import type { SourceLine } from "../quote-check";
+import { readPeople } from "../read-people";
 import type { Truth } from "../read-truth";
 import { kindOf, quietly } from "../sources";
 import { chatLines, spokenLines } from "../unit-words";
 import { isFrozen, type Resolve } from "../units";
-import { readPeople } from "../who";
-import { dayNow } from "../zones";
+import { dayNow } from "../zone-store";
 import {
   chatItemOf,
   chunkCharsOfMatters,

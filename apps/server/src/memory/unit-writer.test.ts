@@ -13,9 +13,10 @@ import {
 } from "../test-data/store-fixtures";
 import { heldDaysOf } from "./episodes";
 import { gather } from "./gather";
-import { PUBLICATIONS, readUnits, readUnitsOf, UNITS } from "./memory-files";
+import { PUBLICATIONS, UNITS } from "./memory-paths";
 import { showFiles } from "./message-files";
 import { loadTruth } from "./read-truth";
+import { readUnits, readUnitsOf } from "./read-units";
 import {
   diffUnits,
   publishTodayUnits,

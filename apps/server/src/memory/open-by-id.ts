@@ -8,8 +8,9 @@ import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
 import { parseRef, type Ref } from "./refs";
+import { asData } from "./unit-lines";
 import { textOf } from "./units";
-import { asData, chatsOf, fetchOf } from "./words";
+import { chatsOf, fetchOf } from "./words";
 
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by

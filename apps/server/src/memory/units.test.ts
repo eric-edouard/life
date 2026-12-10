@@ -27,8 +27,9 @@ import {
 } from "../test-data/store-fixtures";
 import { LIFE_MAIL } from "./email";
 import { gather } from "./gather";
-import { IMPORTED, keptConversations, readUnits, UNITS } from "./memory-files";
+import { IMPORTED, UNITS } from "./memory-paths";
 import { loadTruth } from "./read-truth";
+import { keptConversations, readUnits } from "./read-units";
 import { SOURCES } from "./sources";
 import { normalizeTopics } from "./tags";
 import { unitId } from "./unit-ids";
@@ -43,10 +44,10 @@ import {
   messageUnits,
   oneToOne,
   speakerOf,
-  voiceUnitsOf,
 } from "./units";
+import { voiceUnitsOf } from "./voice-units";
 import { foldsOf, unitNow } from "./who";
-import { dayRange, dayStart, time } from "./zones";
+import { dayRange, dayStart, time } from "./zone-store";
 
 const people = [
   {

@@ -29,7 +29,7 @@ import {
 import type { InboxDecision } from "../memory/decisions/decisions";
 import { needsShownOf } from "../memory/needs";
 import { openById } from "../memory/open-by-id";
-import { localDate } from "../memory/zones";
+import { localDate } from "../memory/zone-store";
 import type { Payment } from "../payments/contract";
 import { money } from "../payments/money";
 import { expectWire } from "../test-data/connector/wire-fixture";

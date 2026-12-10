@@ -19,7 +19,7 @@ import {
   type CopyingStore,
   keptStores,
 } from "../memory/sources";
-import { wallClockAt } from "../memory/zones";
+import { wallClockAt } from "../memory/zone-store";
 import {
   ARCHIVE,
   archiveDb,

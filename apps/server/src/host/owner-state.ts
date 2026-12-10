@@ -2,7 +2,7 @@ import { clock, iso, MIN } from "../core/clock";
 import { settings } from "../core/settings";
 import { readDesk } from "../desk-store/desk-read";
 import { latestAskedAtOf } from "../desk-store/thread-reads";
-import { localTime, time } from "../memory/zones";
+import { localTime, time } from "../memory/zone-store";
 import { readCalendarEvents } from "../sources/google-calendar-events";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { whereAt } from "../sources/voice-server/voice-server-places";

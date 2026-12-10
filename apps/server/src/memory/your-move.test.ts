@@ -6,7 +6,7 @@ import { holdOn, inputs, line } from "../test-data/decisions-test-inputs";
 import type { DecisionInputs } from "./decisions/decision-context";
 import { decisionsOf, decisionsOnMatterOf } from "./decisions/decisions";
 import type { Decision } from "./decisions/life-decisions";
-import { ZONES } from "./memory-files";
+import { ZONES } from "./memory-paths";
 import { Need, needsShownOf, parseAmount } from "./needs";
 import {
   HOW_ASKED,
@@ -22,7 +22,7 @@ import {
   observationPlacesOf,
   withPayeeAccountsOf,
 } from "./your-move";
-import { noteZones, wall, zoneNow } from "./zones";
+import { noteZones, wall, zoneNow } from "./zone-store";
 
 // Your move cards: a matter's step that is his stays in his inbox, dormant or not, until he does it, hands it to an
 // agent, or says Not now. Made-up matters only.

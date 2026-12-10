@@ -26,7 +26,7 @@ import {
 } from "../memory/imports";
 import { reindex } from "../memory/index-writer";
 import { integrity, loadTruth } from "../memory/read-truth";
-import { dayNow, dayRange } from "../memory/zones";
+import { dayNow, dayRange } from "../memory/zone-store";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";

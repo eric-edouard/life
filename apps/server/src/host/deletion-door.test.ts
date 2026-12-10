@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { readChats } from "../memory/chat-events";
+import { chatHits } from "../memory/chat-hits";
+import { readCorrections } from "../memory/corrections";
 import { deletionsOf, isDeleted, shownKeyOf } from "../memory/deletions";
 import { cursorAt } from "../memory/draft";
 import { wroteSince } from "../memory/draft-send";
@@ -12,20 +14,21 @@ import {
   CORRECTIONS,
   INDEX,
   OBSERVATIONS,
-  observationStatusOf,
-  readCorrections,
-  readIndex,
-  readObservationStatusInputs,
-  readUnitsOf,
   SITUATIONS,
   UNITS,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
+import {
+  observationStatusOf,
+  readObservationStatusInputs,
+} from "../memory/observation-status";
 import { writePassages } from "../memory/passages";
+import { readIndex } from "../memory/read-index";
+import { readUnitsOf } from "../memory/read-units";
 import { deletedReadOf, tablesOf } from "../memory/sources";
 import { transcripts } from "../memory/unit-words";
 import { writeUnits } from "../memory/unit-writer";
-import { chatHits, fetchOf } from "../memory/words";
-import { dayRange } from "../memory/zones";
+import { fetchOf } from "../memory/words";
+import { dayRange } from "../memory/zone-store";
 import { HISTORIES, readHistory } from "../personal/histories";
 import { PERSONAS, readPersona } from "../personal/personas";
 import {

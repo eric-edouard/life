@@ -1,4 +1,5 @@
 import { clock } from "../core/clock";
+import { deletionsNow } from "./corrections";
 import { isGone } from "./deletions";
 import {
   decidingOf,
@@ -19,7 +20,6 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matters/matter-index-reads";
-import { deletionsNow } from "./memory-files";
 import { directoryPartiesOf, loadTruth } from "./read-truth";
 
 // His instructions as he reads them (`read_instructions`, `bun life instructions list`): the lines in force grouped by

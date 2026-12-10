@@ -3,9 +3,10 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import { readCorrections } from "../corrections";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
 import { samePersonRefOf } from "../same-person";
 import { voiceDecisionRefOf } from "../voice-guesses";
 import { DECISIONS } from "./agent-question-lines";
@@ -19,6 +20,7 @@ import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";
 import { type Decision, isLaterOptions } from "./life-decisions";
 
+const readPeopleModule = await import("../read-people");
 const VER = "0000000000000000";
 const check = (ref: string, group: DecisionGroup, about: string[] = []) =>
   ({
@@ -107,7 +109,7 @@ test("his app may name the person as he typed it: only one person his truth/ or 
     // Two people in truth/ or his Contacts share "Sam": refused.
     Sam: { by: "contacts", isShared: true, ref: "person:con_sam" },
   };
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: (r: string) => (r === "person:kit" ? "Kit Moreau" : r),
     readingNow: (n: string) => readings[n] ?? null,
   } as never);
@@ -145,7 +147,7 @@ test("a new person he names on a name check is the one person his truth/ or Cont
     // Two people go by "Sam": his "New person" is a third.
     Sam: { by: "contacts", isShared: true, ref: "person:con_sam" },
   };
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     isOrganization: (r: string) => r === "person:atelier",
     nameOf: (r: string) => r,
     readingNow: (n: string) => readings[n] ?? null,
@@ -209,7 +211,7 @@ test("Organization on a name check adds it to his directory by his name for it (
     // Already his directory's: that organization, nothing added.
     "Test Bakery": { by: "truth", isShared: false, ref: "person:test-bakery" },
   };
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     isOrganization: (r: string) => r !== "person:kit-moreau",
     readingNow: (n: string) => readings[n] ?? null,
   } as never);
@@ -382,7 +384,7 @@ test("voice answers given at once are read and answered one at a time, and all l
       return now;
     }
   );
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     ...whoOf(resolve),
   } as never);
   const send = spyOn(voices, "answerNamingQueue").mockImplementation(
@@ -434,7 +436,7 @@ test("a voice answer naming someone by a typed name reads his people once", asyn
     await import("../../sources/voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Dana",
     readingNow: (typed: string) =>
       typed === "Dana"
@@ -469,7 +471,7 @@ test("a voice's answer goes to lifelog for every turn of it: a known person is a
     await import("../../sources/voice-server/voice-server-speakers"),
     "readNamingQueueNow"
   ).mockResolvedValue([item]);
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: (r: string) => (r === "person:dana" ? "Dana" : "Kofi"),
     ...whoOf(resolve),
   } as never);
@@ -587,7 +589,7 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
     id: matter.ref,
     steps: steps.map((ref) => ({ ref })),
   });
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue(
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     {} as never
   );
   const book = spyOn(
@@ -651,7 +653,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
     options: [{ id: "done" }, { id: "start" }, { id: "not-now" }],
     subject: steps[0],
   } as unknown as InboxDecision;
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue(
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     {} as never
   );
   const book = spyOn(
@@ -718,7 +720,7 @@ test("someone else, named as a person lifelog knows by an id the card does not l
   const names = spyOn(voices, "readVoiceNames").mockResolvedValue({
     [KOFI_ID]: "Kofi",
   });
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Kofi",
     ...whoOf(resolve),
   } as never);
@@ -755,7 +757,7 @@ test("a voice named him is assigned to lifelog's owner, and refused before lifel
   const owner = spyOn(voiceSpeakers, "readOwnerVoiceId").mockResolvedValue(
     "owner-id"
   );
-  const people = spyOn(await import("../who"), "readPeople").mockResolvedValue({
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue({
     nameOf: () => "Test Owner",
     ...whoOf(resolve),
   } as never);

@@ -1,12 +1,11 @@
 import { join } from "node:path";
 import { filesIn } from "../core/files";
 import type { Correction, Observation } from "../records/observation";
+import { PAGE_KINDS, PAGES } from "./memory-paths";
 import {
   type ObservationStatusInputs,
-  PAGE_KINDS,
-  PAGES,
   readObservationStatusInputs,
-} from "./memory-files";
+} from "./observation-status";
 import { frozenOnlyOf, layoutOf, type Parsed, parsePage } from "./page-format";
 import { OWNER } from "./read-truth";
 

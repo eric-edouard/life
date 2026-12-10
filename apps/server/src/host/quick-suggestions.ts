@@ -11,12 +11,8 @@ import type { Matchable } from "../events/event-match";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
   type ChatStyleRead,
-  canonicalChatRefOf,
   isBeingMade,
-  readOnce,
-  readStylePeople,
   styleOrWant,
-  styleTargetOfChat,
 } from "../memory/communication-style-read";
 import {
   type AgentQuestion,
@@ -33,10 +29,17 @@ import {
   readOwnerLanguages,
   readTranslateInto,
 } from "../memory/languages";
+import { readPeople } from "../memory/read-people";
 import { readOwnerEntry } from "../memory/read-truth";
 import { chatRefOf } from "../memory/refs";
 import { begin, readsOf } from "../memory/run";
-import { type People, readPeople } from "../memory/who";
+import { readStylePeople } from "../memory/style-samples";
+import {
+  canonicalChatRefOf,
+  readOnce,
+  styleTargetOfChat,
+} from "../memory/style-targets";
+import type { People } from "../memory/who";
 import type { ChatMarks, ChatNotify } from "../records/chat-mark";
 import { isoDateTime } from "../records/fields";
 import { firstNameOf } from "../records/truth";

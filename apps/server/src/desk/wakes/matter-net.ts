@@ -3,6 +3,7 @@ import {
   openAssignments,
 } from "../../desk-store/desk-read";
 import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
+import { deletionsNow } from "../../memory/corrections";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {
   isClosingMatter,
@@ -12,7 +13,6 @@ import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { deletionsNow } from "../../memory/memory-files";
 import type { MatterNow } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";

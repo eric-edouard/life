@@ -22,7 +22,7 @@ import {
   spendsOf,
   spendsOfVoice,
 } from "../memory/spends";
-import { dayNow, dayRanges, windowRanges } from "../memory/zones";
+import { dayNow, dayRanges, windowRanges } from "../memory/zone-store";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { readVoiceSpending } from "../sources/voice-server/voice-server-spending";
 

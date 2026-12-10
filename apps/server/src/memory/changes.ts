@@ -19,25 +19,22 @@ import {
   ObservationId,
   Supersession,
 } from "../records/observation";
+import { hides, hiding, readCorrections } from "./corrections";
+import { readInferred } from "./inferred-people";
 import {
   CORRECTIONS,
   FACT_CHECK_ANSWERS,
-  hides,
-  hiding,
   INFERRED,
-  isCitedOnlyByFrozen,
-  isCurrent,
   LEDGER,
   OBSERVATIONS,
-  observationStatusOf,
-  readCorrections,
-  readIndex,
-  readInferred,
-  readOrigins,
-  readUnit,
-  runAt,
   SUPERSESSIONS,
-} from "./memory-files";
+} from "./memory-paths";
+import {
+  isCitedOnlyByFrozen,
+  isCurrent,
+  observationStatusOf,
+  readOrigins,
+} from "./observation-status";
 import {
   frozenTitles,
   headingOf,
@@ -47,20 +44,18 @@ import {
   type Parsed,
   readLine,
 } from "./page-format";
+import { readIndex } from "./read-index";
+import { readPeople, readUnresolvedPeople } from "./read-people";
 import { directoryPartiesOf, OWNER } from "./read-truth";
+import { readUnit } from "./read-units";
+import { runAt } from "./run-ids";
 import { kindOf } from "./sources";
 import {
   hasFrozen,
   readParsedPages,
   readReaderStatusInputs,
 } from "./status-inputs";
-import {
-  aboutNow,
-  authorFrom,
-  chatHandles,
-  readPeople,
-  readUnresolvedPeople,
-} from "./who";
+import { aboutNow, authorFrom, chatHandles } from "./who";
 
 // What changed in the memory, and why to trust it, as JSON for the status reads: `read_memory_changes` (every observation, supersession,
 // correction, inferred person, action and page change, by cursor) and `read_observation` (one observation with its evidence).

@@ -8,10 +8,11 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
+import { recordCorrection } from "../corrections";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { matterConfirmedUnitIds } from "../matter-confirmed-units";
-import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
 import type { Built } from "../units";
 import {
   appendMatterEvent,

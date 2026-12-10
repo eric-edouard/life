@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import type { SourceEvent } from "../records/source";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import { buildIndex } from "./index-writer";
-import { INDEX, UNITS } from "./memory-files";
+import { INDEX, UNITS } from "./memory-paths";
 import {
   groupIdentityOf,
   type NetworkIdentified,

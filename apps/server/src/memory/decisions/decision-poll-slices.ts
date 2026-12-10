@@ -10,6 +10,7 @@ import { storeFiles } from "../../sources/voice-server/voice-store";
 import { ACCESS_STATUSES } from "../access";
 import { readAtOrganizationPairs } from "../at-organization";
 import { pagedNow } from "../closeness";
+import { deletionsNow } from "../corrections";
 import { ICON_PICKS } from "../icon-picks";
 import { INSTRUCTIONS } from "../instructions";
 import { readGateMatters } from "../matters/matter-delivery";
@@ -27,18 +28,17 @@ import {
 import {
   APPOINTMENTS,
   CLOSENESS,
-  deletionsNow,
   EPISODES,
   PAGES,
   READ_REPLIES,
-  readUnitsWithHisWords,
   ZONES,
-} from "../memory-files";
+} from "../memory-paths";
 import { peopleStampOf } from "../people-stamp";
+import { readPeople, readUnresolvedPeople } from "../read-people";
+import { readUnitsWithHisWords } from "../read-units";
 import { samePersonPairsOf } from "../same-person";
 import { PROJECT_SITUATIONS } from "../situation-parts";
 import { withConversations, withVoiceGuesses } from "../voice-guesses";
-import { readPeople, readUnresolvedPeople } from "../who";
 import { moveGateNow, readPlaces, yourMoveStepsOf } from "../your-move";
 import { DECISIONS } from "./agent-question-lines";
 import type { DecisionInputs, Where } from "./decision-context";

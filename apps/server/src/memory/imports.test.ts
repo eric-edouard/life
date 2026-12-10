@@ -28,7 +28,7 @@ import {
   keepExport,
   parseJudged,
 } from "./imports";
-import { IMPORTED } from "./memory-files";
+import { IMPORTED } from "./memory-paths";
 
 beforeEach(() =>
   rmSync(exportsDir("claude"), { force: true, recursive: true })
@@ -353,7 +353,7 @@ test("imports route quota and calls to the historical engine and keep import-kee
   const before = settings().backfillEngine;
   const schedule = await import("./schedule");
   const models = await import("../models/llm");
-  const zones = await import("./zones");
+  const zones = await import("./zone-store");
   const localDay = spyOn(zones, "localDate").mockImplementation(
     (at) => zones.wall(at, "Pacific/Kiritimati").day
   );

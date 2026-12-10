@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
+import { deletionsNow } from "../memory/corrections";
 import { type Deletions, deletedWordsOf } from "../memory/deletions";
-import { deletionsNow } from "../memory/memory-files";
 import { paymentDayOf, paymentWordsOf } from "../memory/payments";
 import { enabledSources } from "../memory/sources";
 import { transcripts } from "../memory/unit-words";
 import { type People, voicePersonOf } from "../memory/who";
-import { localDate } from "../memory/zones";
+import { localDate } from "../memory/zone-store";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";

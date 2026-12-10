@@ -13,12 +13,12 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { UNITS, ZONES } from "./memory-files";
+import { UNITS, ZONES } from "./memory-paths";
+import { readPeople } from "./read-people";
 import { spokenLines } from "./unit-words";
 import { builtFor } from "./units";
-import { readPeople } from "./who";
 import { fetchOf } from "./words";
-import { noteZones } from "./zones";
+import { noteZones } from "./zone-store";
 
 const date = "2030-04-02";
 const at = (clock: string) => `${date}T${clock}.000Z`;

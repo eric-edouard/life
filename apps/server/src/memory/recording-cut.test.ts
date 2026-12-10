@@ -11,7 +11,7 @@ import {
   voiceStore,
 } from "../test-data/store-fixtures";
 import { cutOf } from "./deletions";
-import { CORRECTIONS } from "./memory-files";
+import { CORRECTIONS } from "./memory-paths";
 import { openById } from "./open-by-id";
 import { NOT_TIMED, WITHIN_REFUSED, wordsWithin } from "./recording-cut";
 import { fetchOf } from "./words";

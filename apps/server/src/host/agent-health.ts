@@ -1,5 +1,5 @@
 import { HOUR, MIN } from "../core/clock";
-import { dayNow, localDate, localTime, time } from "../memory/zones";
+import { dayNow, localDate, localTime, time } from "../memory/zone-store";
 import type { AppListing } from "./claude-app-listing";
 import { OPEN_IN_WORDS, type SessionOpenIn } from "./open-session-records";
 

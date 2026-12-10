@@ -12,11 +12,11 @@ import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/spending";
 import { readConversationSummaryWork } from "@life/server/src/memory/conversation-summaries";
-import { READ_REPLIES } from "@life/server/src/memory/memory-files";
+import { READ_REPLIES } from "@life/server/src/memory/memory-paths";
+import { readPeople } from "@life/server/src/memory/read-people";
 import { READS, readReplies } from "@life/server/src/memory/read-replies";
 import { begin, chunks } from "@life/server/src/memory/run";
 import { transcripts } from "@life/server/src/memory/unit-words";
-import { turnRefOf } from "@life/server/src/memory/units";
 import {
   NON_PERSON,
   voiceGroupConsensusOf,
@@ -26,7 +26,8 @@ import {
   readVoiceNamingWork,
   voiceNaming,
 } from "@life/server/src/memory/voice-naming";
-import { readPeople, voicePersonOf } from "@life/server/src/memory/who";
+import { turnRefOf } from "@life/server/src/memory/voice-units";
+import { voicePersonOf } from "@life/server/src/memory/who";
 import { llmFor } from "@life/server/src/models/llm";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { ReadReply } from "@life/server/src/records/read-reply";

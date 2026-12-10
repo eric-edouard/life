@@ -6,8 +6,8 @@ import { writeWhole } from "../core/files";
 import { LOG_DIR } from "../core/log";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { ZONES } from "../memory/memory-files";
-import { dayStart, noteZones } from "../memory/zones";
+import { ZONES } from "../memory/memory-paths";
+import { dayStart, noteZones } from "../memory/zone-store";
 import {
   apifySpendsOf,
   budgetOf,

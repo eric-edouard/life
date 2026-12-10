@@ -3,16 +3,17 @@ import type { SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Episode } from "../records/episode";
 import { KEEP_AT } from "../records/unit";
+import { deletionsNow } from "./corrections";
 import { isDeleted } from "./deletions";
 import { episodeText } from "./doubts";
-import { deletionsNow, readIndex } from "./memory-files";
 import { generated, parsePage, renderLine, shownBody } from "./page-format";
 import { SURE_AT } from "./quote-check";
+import { readIndex } from "./read-index";
 import { OWNER } from "./read-truth";
 import { kindOf } from "./sources";
+import { asData } from "./unit-lines";
 import { clip } from "./units";
 import { who as named } from "./who";
-import { asData } from "./words";
 
 // The index's rows as the read path prints them (derived/memory/index.sqlite, written by index-writer.ts): an
 // observation's line, a unit's, an episode's, a page with its observations, and the read under the usual heading.

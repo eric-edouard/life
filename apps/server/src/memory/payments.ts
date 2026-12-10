@@ -12,7 +12,7 @@ import {
 import { amountWordsOf } from "./needs";
 import { stayOf, where } from "./places";
 import { clip } from "./units";
-import { localDate, time } from "./zones";
+import { localDate, time } from "./zone-store";
 
 // Payments placed in his day, at read time (`read_day`, `read_payments`): each one's day in his zone, the episode it
 // happened in and where he was. Money decides what a payment is and whether it counts; this only places it.

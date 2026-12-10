@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
+import { deletionsNow } from "../corrections";
 import {
   instructionsNow,
   instructionsOn,
@@ -8,7 +9,6 @@ import {
   isLiveOf,
   readInstructions,
 } from "../instructions";
-import { deletionsNow } from "../memory-files";
 import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
 

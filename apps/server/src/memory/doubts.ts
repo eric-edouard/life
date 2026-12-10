@@ -4,20 +4,21 @@ import type { FactCheck } from "../records/fact-check";
 import type { Observation } from "../records/observation";
 import { pagedNow } from "./closeness";
 import {
-  isCitedOnlyByFrozen,
-  observationStatusOf,
-  shows,
-} from "./memory-files";
-import {
   readEpisodesForUnits,
   readEpisodesOverlapping,
   readObservationsForUnits,
   readObservationsInRange,
 } from "./memory-reads";
+import {
+  isCitedOnlyByFrozen,
+  observationStatusOf,
+  shows,
+} from "./observation-status";
 import { placed } from "./page-format";
+import { readPeople } from "./read-people";
 import { forReaders } from "./status-inputs";
-import { type People, readPeople } from "./who";
-import { when } from "./zones";
+import type { People } from "./who";
+import { when } from "./zone-time";
 
 // What the memory holds in words (`memoryLinesNow`, which the eval judges too). Who he is asked about is `decisionsNow`'s
 // (`decisions.ts`).

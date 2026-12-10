@@ -7,9 +7,9 @@ import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import { directChats, type WithPeople } from "./closeness";
 import { exchangesOf } from "./exchanges";
-import { EXCHANGE_COUNTS } from "./memory-files";
+import { EXCHANGE_COUNTS } from "./memory-paths";
 import { tables } from "./sources";
-import { localDate, time } from "./zones";
+import { localDate, time } from "./zone-store";
 
 // What code counts between him and a person over their one-to-one chats and mail threads (`directChats`), one row per
 // exchange (`exchangesOf`). The sources are the truth: the night counts every year again and rewrites one derived file

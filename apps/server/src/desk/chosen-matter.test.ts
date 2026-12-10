@@ -9,7 +9,7 @@ import { matterWorkOf } from "../desk-store/move-read";
 import { asksFor } from "../host/asks";
 import { changeRegisteredAgent } from "../host/change-registered-agent";
 import { readRegisteredAgents } from "../host/registered-agents";
-import { CORRECTIONS } from "../memory/memory-files";
+import { CORRECTIONS } from "../memory/memory-paths";
 import { register } from "./assignments/assignment-writes";
 import { startOnHisWords } from "./moves/agent-changes";
 import { type Desk, openDesk, saveCursor } from "./store/desk-writes";

@@ -21,7 +21,7 @@ import {
   section,
   withIndex,
 } from "./index-rows";
-import { daysOf, pagePath } from "./memory-files";
+import { pagePath } from "./memory-paths";
 import { slugOf } from "./page-format";
 import { episodeTitlesOf } from "./person-episode-titles";
 import { readEpisodesWith, readStandingEpisodes } from "./person-episodes";
@@ -47,20 +47,17 @@ import {
   type ReadPart,
   type ReadPartRef,
 } from "./read-part";
+import { readPeople } from "./read-people";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { readSituationNow } from "./situations";
+import { holdsAll } from "./text-match";
+import { asData } from "./unit-lines";
 import { nameKey } from "./unit-names";
-import { conversationLabel, voiceNames } from "./units";
-import {
-  meant,
-  namedLike,
-  nearNames,
-  type People,
-  personFor,
-  readPeople,
-} from "./who";
-import { asData, holdsAll } from "./words";
-import { dayNow, localDate } from "./zones";
+import { conversationLabel } from "./units";
+import { voiceNames } from "./voice-units";
+import { meant, namedLike, nearNames, type People, personFor } from "./who";
+import { dayNow, localDate } from "./zone-store";
+import { daysOf } from "./zone-time";
 
 // `bun life memory person [name]` and the connector's `read_people_and_organizations`: the people and organizations Life
 // knows, and one of them: `now` and `latest` as data (`person-now.ts`), the page, what Life holds about them, their

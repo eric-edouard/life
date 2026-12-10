@@ -8,7 +8,7 @@ import { KEEP_AT } from "../records/unit";
 import { action } from "../test-data/record-fixtures";
 import { newestAgent, readAgent } from "./agent-source";
 import { importanceOf } from "./episode-reply";
-import { LEDGER } from "./memory-files";
+import { LEDGER } from "./memory-paths";
 import { chatLines } from "./unit-words";
 import { messageUnits } from "./units";
 

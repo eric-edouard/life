@@ -12,9 +12,7 @@ import type { Push } from "@life/push-relay/push";
 import { clock, DAY, MIN, SECOND } from "../core/clock";
 import {
   type ChatStyleRead,
-  canonicalChatRefOf,
   communicationStylePath,
-  STYLE_WANTS,
   styleDigestOf,
 } from "../memory/communication-style-read";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
@@ -25,6 +23,8 @@ import {
   NO_DELETIONS,
 } from "../memory/deletions";
 import { chatKeyOf } from "../memory/draft-contest";
+import { canonicalChatRefOf } from "../memory/style-targets";
+import { STYLE_WANTS } from "../memory/style-wants";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../test-data/messaging-fake";
 import {

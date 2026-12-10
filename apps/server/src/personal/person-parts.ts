@@ -17,7 +17,8 @@ import {
   person,
   readOf,
 } from "../memory/read-person-page";
-import { dayNow, localDate, monthsOf } from "../memory/zones";
+import { dayNow, localDate } from "../memory/zone-store";
+import { monthsOf } from "../memory/zone-time";
 import { readOwnerName } from "../models/prompt-parts";
 import type { History } from "../records/history";
 import { hasStoryNow, readHistory } from "./histories";

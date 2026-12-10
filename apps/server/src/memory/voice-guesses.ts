@@ -13,19 +13,17 @@ import {
   readVoiceNames,
   voiceKey,
 } from "../sources/voice-server/voice-server-speakers";
+import { readCorrections } from "./corrections";
 import { episodeSpanOf, readEpisodeUnits } from "./episode-span";
-import {
-  episodesNow,
-  READ_REPLIES,
-  readCorrections,
-  readEpisodeFiles,
-} from "./memory-files";
+import { READ_REPLIES } from "./memory-paths";
+import { episodesNow, readEpisodeFiles } from "./read-episodes";
 import { readReplies, readRepliesOfMonths } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
-import { UNKNOWN, unnamedTurnKey, voiceOfKey, voiceTokensOf } from "./units";
+import { UNKNOWN } from "./units";
+import { unnamedTurnKey, voiceOfKey, voiceTokensOf } from "./voice-units";
 import { type People, voicePersonOf } from "./who";
-import { localDate } from "./zones";
+import { localDate } from "./zone-store";
 
 // The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/voice-naming.ts`), read as
 // a guess for each turn nobody named. A guess is only ever shown: as "probably X" when the words of a conversation are

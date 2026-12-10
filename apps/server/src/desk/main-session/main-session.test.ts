@@ -30,7 +30,8 @@ import {
 } from "../../memory/decisions/decision-request";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-import { LEDGER, readLedger } from "../../memory/memory-files";
+import { LEDGER } from "../../memory/memory-paths";
+import { readLedger } from "../../memory/read-ledger";
 import { readToldLife } from "../../memory/told-life";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../records/main-session-wire";

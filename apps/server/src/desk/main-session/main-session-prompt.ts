@@ -3,13 +3,13 @@ import { askFilesLineOf } from "../../desk-store/ask-files";
 import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { reactedThreadEntriesOf } from "../../desk-store/thread-reads";
 import { isGoneOf } from "../../host/life-thread";
+import { deletionsNow } from "../../memory/corrections";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/decisions/agent-question-state";
 import { deliveredAtOf } from "../../memory/decisions/decision-delivery";
-import { deletionsNow } from "../../memory/memory-files";
-import { localTime } from "../../memory/zones";
+import { localTime } from "../../memory/zone-store";
 import { briefText } from "../../models/prompt-parts";
 import {
   hisOwnWordsOf,

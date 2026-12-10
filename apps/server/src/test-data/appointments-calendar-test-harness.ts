@@ -9,7 +9,7 @@ import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
   readReplyPath,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
 import { READS, storeReply } from "../memory/read-replies";
 import type { People } from "../memory/who";
 import type { Appointment } from "../records/appointment";
@@ -205,7 +205,7 @@ export async function readNightAppointments(
   readings: NightReading[]
 ) {
   const unit = "unit_0000000000aa";
-  const who = await import("../memory/who");
+  const who = await import("../memory/read-people");
   const reads = await import("../memory/memory-reads");
   const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
   const facts = spyOn(reads, "readObservationsAhead").mockResolvedValue({

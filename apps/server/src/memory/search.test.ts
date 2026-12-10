@@ -24,21 +24,21 @@ import {
   turnFixture,
 } from "../test-data/store-fixtures";
 import { currentSummaries } from "./conversation-summaries";
+import { deletionsNow } from "./corrections";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex, reindex } from "./index-writer";
 import {
   CORRECTIONS,
-  deletionsNow,
   INDEX,
   readReplyPath,
   situationPath,
   UNITS,
-} from "./memory-files";
+} from "./memory-paths";
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
-import { turnKey } from "./units";
+import { turnKey } from "./voice-units";
 
 const NO_EXTRA = () => [] as const;
 const searchPlain = (words: string, range = {}, hiddenOf = deletionsNow) =>

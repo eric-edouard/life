@@ -4,7 +4,7 @@ import { appendJsonl } from "../core/files";
 import { pushIdOf } from "../core/push-id";
 import { setSettings } from "../core/settings";
 import { readAppointmentEvents } from "../memory/appointments";
-import { APPOINTMENT_EVENTS, readReplyPath } from "../memory/memory-files";
+import { APPOINTMENT_EVENTS, readReplyPath } from "../memory/memory-paths";
 import { plannedOf } from "../memory/planned-appointments";
 import { readAppointmentSheet } from "../memory/read-appointments";
 import { type Appointment, AppointmentEvent } from "../records/appointment";

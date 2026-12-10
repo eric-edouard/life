@@ -26,7 +26,7 @@ import {
 } from "../core/restic";
 import { SECRETS, writeSecret } from "../core/secret";
 import { expand, setSettings, settings } from "../core/settings";
-import { localTime } from "../memory/zones";
+import { localTime } from "../memory/zone-store";
 import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
 import { recordOwnerChange } from "./owner-changes";

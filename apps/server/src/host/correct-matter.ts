@@ -1,5 +1,10 @@
 import { clock } from "../core/clock";
 import type { DecisionGroup } from "../core/names";
+import {
+  deletionsNow,
+  readCorrections,
+  recordCorrection,
+} from "../memory/corrections";
 import { answerDecision, LATER } from "../memory/decisions/answer-decision";
 import {
   endMatterSteps,
@@ -17,14 +22,9 @@ import {
 } from "../memory/matters/matter-steps";
 import { type MatterView, readMatterBook } from "../memory/matters/matters";
 import { itemsToReopenOf, moveEndToUndoOf } from "../memory/matters/move-ended";
-import {
-  deletionsNow,
-  readCorrections,
-  readLedger,
-  recordCorrection,
-} from "../memory/memory-files";
-import { readPeople } from "../memory/who";
-import { dayNow } from "../memory/zones";
+import { readLedger } from "../memory/read-ledger";
+import { readPeople } from "../memory/read-people";
+import { dayNow } from "../memory/zone-store";
 import { isoDateTime } from "../records/fields";
 import type { MatterControl, MatterNow } from "../records/matter-event";
 import {

@@ -7,9 +7,9 @@ import { ARCHIVE } from "../sources/archived";
 import { copyWhatsapp } from "../sources/whatsapp-copy";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import { gather } from "./gather";
-import { CORRECTIONS, FILES } from "./memory-files";
+import { CORRECTIONS, FILES } from "./memory-paths";
 import { loadTruth } from "./read-truth";
-import { localDate } from "./zones";
+import { localDate } from "./zone-store";
 
 // Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour
 // (they failed in the minutes after its midnight).

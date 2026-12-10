@@ -17,19 +17,20 @@ import {
   type RecentVoice,
   readableVoiceOf,
 } from "../arrival-intake";
+import { deletionsNow } from "../corrections";
 import { sourceRefOf } from "../deletions";
 import type { Evidence } from "../gather";
 import { matterRulesNow } from "../instructions";
-import { deletionsNow, MATTER_LOG, READ_REPLIES } from "../memory-files";
+import { MATTER_LOG, READ_REPLIES } from "../memory-paths";
 import { filesDueOnArrival, readFiles } from "../message-files";
 import type { SourceLine } from "../quote-check";
 import { type Asked, makeReplies } from "../read-replies";
 import { OWNER, type Truth } from "../read-truth";
 import { begin, readsOf } from "../run";
+import { messageLine } from "../unit-lines";
 import { chatLines, turnLines } from "../unit-words";
 import type { Built, Resolve } from "../units";
-import { messageLine } from "../words";
-import { dayNow, localDate, time, zoneNow } from "../zones";
+import { dayNow, localDate, time, zoneNow } from "../zone-store";
 import { type MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import { appendMatterEvents } from "./matter-events";
 import {

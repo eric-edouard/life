@@ -17,6 +17,7 @@ import {
   readMessageEvents,
 } from "../events/events";
 import { MAX_PAGE } from "../memory/changes";
+import { deletionsNow } from "../memory/corrections";
 import { sourceRefOf } from "../memory/deletions";
 import { readIsDirect, watchTriggersOf } from "../memory/matters/matter-direct";
 import {
@@ -24,8 +25,9 @@ import {
   isOpenMatter,
 } from "../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../memory/matters/matter-index-reads";
-import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
-import { type People, readPeople } from "../memory/who";
+import { MATTER_LOG } from "../memory/memory-paths";
+import { readPeople } from "../memory/read-people";
+import type { People } from "../memory/who";
 import {
   type MatterNow,
   MatterWatch,

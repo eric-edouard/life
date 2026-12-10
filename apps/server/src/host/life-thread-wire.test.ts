@@ -133,9 +133,10 @@ beforeEach(async () => {
           );
       }
     ),
-    spyOn(await import("../memory/who"), "readPeople").mockResolvedValue(
-      PEOPLE
-    ),
+    spyOn(
+      await import("../memory/read-people"),
+      "readPeople"
+    ).mockResolvedValue(PEOPLE),
     spyOn(
       await import("../memory/matters/matters"),
       "readMatterBook"

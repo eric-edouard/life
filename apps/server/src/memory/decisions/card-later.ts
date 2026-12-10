@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { readAppended } from "../../core/files";
 import { Correction } from "../../records/observation";
 import { readHomeArrival } from "../arrival-home";
+import { deletionsNow } from "../corrections";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import {
   baselineMarkOf,
@@ -12,7 +13,7 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "../matters/matter-index-reads";
-import { CORRECTIONS, deletionsNow } from "../memory-files";
+import { CORRECTIONS } from "../memory-paths";
 
 // His Later on cards and questions (`deferred` in `corrections.jsonl`, `home` included): one cached fold, outside
 // `matters.ts`. A matter's own card (`move:<id>/…`, `matter_<id>`) reads its Later from the matter log's `snooze` /

@@ -2,10 +2,10 @@ import { clock, DAY, daysBefore } from "../core/clock";
 import { type LogEvent, logDays } from "../core/log";
 import type { SourceName } from "../core/names";
 import type { Descriptor } from "../sources/contract";
-import { readIndex } from "./memory-files";
+import { readIndex } from "./read-index";
 import { assembleRuns, modelCallsOf, runEvents } from "./run-log";
 import { SOURCES, tablesOf } from "./sources";
-import { lastDays, localDate } from "./zones";
+import { lastDays, localDate } from "./zone-store";
 
 // `bun life memory source-use [--days 7]`: what each source costs a day, from the run log (each model call's `reads`,
 // tokens and cost) and the index (units and items a day). Bounded: the window's log days and one indexed query.

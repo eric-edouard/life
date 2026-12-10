@@ -2,7 +2,6 @@ import { isReadableHandle, type SourceName } from "../core/names";
 import { redact } from "../core/redact";
 import type { Unit } from "../records/unit";
 import { shownRecipientOf } from "./draft";
-import { readUnitsFor } from "./memory-files";
 import type { Party } from "./party";
 import {
   chatUnitsFor,
@@ -10,8 +9,10 @@ import {
   readPersonUnits,
 } from "./person-units";
 import { OWNER } from "./read-truth";
+import { readUnitsFor } from "./read-units";
 import { samePersonPairOf } from "./same-person";
 import { isDirect, SOURCES, sourceOf } from "./sources";
+import { unitLines } from "./unit-lines";
 import {
   conversationKeyOf,
   type HandleFrom,
@@ -20,7 +21,6 @@ import {
   UNKNOWN,
 } from "./units";
 import type { People } from "./who";
-import { unitLines } from "./words";
 
 // The network identity (docs/glossary.md): who a person check is about as their messaging network shows them, read from
 // their newest one-to-one chat Life holds. A person check asks "Is this <whole name>?" under it, and its context says in

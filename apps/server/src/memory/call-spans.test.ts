@@ -3,7 +3,7 @@ import { iso, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import { callLine, callSpanOf, callWindowsOf } from "./call-line";
 import { messageUnits } from "./units";
-import { dayStart } from "./zones";
+import { dayStart } from "./zone-store";
 
 test("conflicting call clocks keep both possible windows and the same stored unit hash", () => {
   const at = "2026-10-09T10:00:00.000Z";

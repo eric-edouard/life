@@ -12,8 +12,8 @@ import {
   settledDays,
   supersedingRuns,
 } from "./historical-zones";
-import { EPISODES, MEMORY, UNITS, ZONES } from "./memory-files";
-import { zoneAt, zones } from "./zones";
+import { EPISODES, MEMORY, UNITS, ZONES } from "./memory-paths";
+import { zoneAt, zones } from "./zone-store";
 
 const sent = (day: string, offset: string) => ({
   date: `${day} 12:00:00 ${offset}`,

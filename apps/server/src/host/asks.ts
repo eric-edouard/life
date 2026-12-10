@@ -2,12 +2,8 @@ import { clock, iso } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { AGENT_WORD } from "../core/names";
 import { feedPage, fileSource, PAGE, parseCursor } from "../memory/changes";
-import {
-  askOf,
-  LEDGER,
-  parseLedgerEntry,
-  tasksOf,
-} from "../memory/memory-files";
+import { LEDGER } from "../memory/memory-paths";
+import { askOf, parseLedgerEntry, tasksOf } from "../memory/read-ledger";
 import { clip } from "../memory/units";
 import {
   type Instruction,

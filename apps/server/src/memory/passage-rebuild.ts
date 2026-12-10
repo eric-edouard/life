@@ -1,9 +1,10 @@
 import { filesIn } from "../core/files";
 import { readEvidence, readHistoricalZones } from "./historical-zones";
-import { UNITS } from "./memory-files";
+import { UNITS } from "./memory-paths";
 import { preparePassages } from "./passages";
 import { type Tables, tables } from "./sources";
-import { dayNow, dayRanges, isDay, monthsOf, type Window } from "./zones";
+import { dayNow, dayRanges } from "./zone-store";
+import { isDay, monthsOf, type Window } from "./zone-time";
 
 /** Explicit model-free passage rebuilding, one month per transaction; repeating completed months is safe. */
 export async function rebuildPassages(

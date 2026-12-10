@@ -5,6 +5,7 @@ import type { Correction } from "../records/observation";
 import type { Unit } from "../records/unit";
 import type { Verdict } from "../records/verdict";
 import { ledger, madeBy, unit, verdict } from "../test-data/record-fixtures";
+import { isRereadSince, rereadAt } from "./corrections";
 import { parseDay } from "./episode-reply";
 import {
   agreement,
@@ -17,10 +18,11 @@ import {
   heldDaysOf,
   unread,
 } from "./episodes";
-import { daysOf, episodesNow, isRereadSince, rereadAt } from "./memory-files";
+import { episodesNow } from "./read-episodes";
 import type { Truth } from "./read-truth";
 import { areaLookup } from "./tags";
 import type { Built } from "./units";
+import { daysOf } from "./zone-time";
 
 const built = (id: string, over: Parameters<typeof unit>[0] = {}): Built => ({
   messages: [],

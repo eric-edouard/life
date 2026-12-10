@@ -5,7 +5,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { HOME_ARRIVAL, readHomeArrival } from "../../memory/arrival-home";
 import { readCardLaters } from "../../memory/decisions/card-later";
-import { dayStart, wall, zoneNow } from "../../memory/zones";
+import { dayStart, wall, zoneNow } from "../../memory/zone-store";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import {
   visits,

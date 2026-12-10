@@ -8,7 +8,8 @@ import {
   type MatterSeed,
   matterNowFixture,
 } from "../../test-data/test-matters";
-import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
+import { readCorrections } from "../corrections";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
 import { OWNER } from "../read-truth";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";

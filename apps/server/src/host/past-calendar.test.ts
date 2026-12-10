@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { buildIndex } from "../memory/index-writer";
-import { CORRECTIONS, EPISODES, INDEX, UNITS } from "../memory/memory-files";
+import { CORRECTIONS, EPISODES, INDEX, UNITS } from "../memory/memory-paths";
 import { Episode } from "../records/episode";
 import { Correction } from "../records/observation";
 import { Unit } from "../records/unit";

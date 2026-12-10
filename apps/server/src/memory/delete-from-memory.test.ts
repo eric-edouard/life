@@ -22,6 +22,7 @@ import {
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
+import { deletionsNow, readCorrections } from "./corrections";
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
@@ -30,17 +31,15 @@ import {
   readMatterByIdIndexed,
   readOpenMattersIndexed,
 } from "./matters/matter-index-reads";
+import { LOCK } from "./memory-lock";
 import {
   CORRECTIONS,
-  deletionsNow,
   INDEX,
   MATTER_LOG,
   OBSERVATIONS,
   PASSAGES,
-  readCorrections,
   UNITS,
-} from "./memory-files";
-import { LOCK } from "./memory-lock";
+} from "./memory-paths";
 import { writePassages } from "./passages";
 import { search } from "./search";
 import { matterSituationPath, readShownSituations } from "./situation-parts";

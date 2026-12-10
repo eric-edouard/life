@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { voiceStore } from "../test-data/store-fixtures";
 import { readNamingContext } from "./naming-day";
-import { readPeople } from "./who";
+import { readPeople } from "./read-people";
 
 test("voice-refold-naming-context-rejected: naming cannot use a partially replayed voice context", async () => {
   const sources = await import("./sources");

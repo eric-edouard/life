@@ -8,7 +8,7 @@ import {
   matterOverridesNow,
   recordInstruction,
 } from "../instructions";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../memory-paths";
 import {
   askLookAtOf,
   matterRecheckOf,

@@ -6,11 +6,11 @@ import type { DetailLine } from "./details";
 import { languageNameOf } from "./languages";
 import { OWNER, projectPeopleAndChatsOf, type Truth } from "./read-truth";
 import { sourceOf } from "./sources";
+import { messageLine } from "./unit-lines";
 import { holdsName } from "./unit-names";
 import { chatPerson, clip, UNKNOWN } from "./units";
 import type { People } from "./who";
-import { messageLine } from "./words";
-import { offsetAt, time } from "./zones";
+import { offsetAt, time } from "./zone-store";
 
 // What the voice naming read (`memory/voice-naming.ts`) is told about a conversation, made by code from his rules and
 // never by a model (docs/glossary.md: calls, possible speaker, naming brief). Pure: the caller reads the data.

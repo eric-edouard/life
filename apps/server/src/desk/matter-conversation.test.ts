@@ -20,7 +20,7 @@ import * as draftAsk from "../memory/draft-ask";
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
-import { MATTER_LOG } from "../memory/memory-files";
+import { MATTER_LOG } from "../memory/memory-paths";
 import type { MainSessionLine } from "../records/main-session-wire";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";

@@ -8,7 +8,7 @@ import {
   readExchangeCounts,
   writeExchangeCounts,
 } from "./exchange-counts";
-import { EXCHANGE_COUNTS } from "./memory-files";
+import { EXCHANGE_COUNTS } from "./memory-paths";
 
 const msg = (
   day: string,

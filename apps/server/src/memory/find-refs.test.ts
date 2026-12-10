@@ -40,6 +40,8 @@ import {
   turnFixture,
   voiceStore,
 } from "../test-data/store-fixtures";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as correctionsModule from "./corrections";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { requestDecision } from "./decisions/agent-questions";
 import { extraUnitRefsOf, resolvedTargetOf } from "./deletion-targets";
@@ -52,12 +54,18 @@ import {
 } from "./find-refs";
 import { reindex } from "./index-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as memoryFiles from "./memory-files";
+import * as memoryPathsModule from "./memory-paths";
 import { findMessageIn } from "./message-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as messageFiles from "./message-files";
 import { openById } from "./open-by-id";
 import { readEpisode } from "./person-episodes";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readEpisodesModule from "./read-episodes";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readIndexModule from "./read-index";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readUnitsModule from "./read-units";
 import { parseRef, type Ref } from "./refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "./sources";
@@ -175,7 +183,7 @@ test("openable-matches-fetchable: every ref a card's link may name (`isOpenableR
 });
 
 test("an observation by its index row, a unit, a file's line", async () => {
-  spyOn(memoryFiles, "readIndex").mockImplementation(((
+  spyOn(readIndexModule, "readIndex").mockImplementation(((
     read: (db: unknown) => unknown
   ) =>
     read({
@@ -183,8 +191,8 @@ test("an observation by its index row, a unit, a file's line", async () => {
         get: (id: string) =>
           id === OBS ? { date: "2026-10-14", id, text: "Kit fixed it" } : null,
       }),
-    })) as typeof memoryFiles.readIndex);
-  spyOn(memoryFiles, "readUnit").mockImplementation((id) =>
+    })) as typeof readIndexModule.readIndex);
+  spyOn(readUnitsModule, "readUnit").mockImplementation((id) =>
     Promise.resolve(id === "unit_000000000001" ? unit() : undefined)
   );
   spyOn(messageFiles, "readFiles").mockReturnValue(
@@ -279,8 +287,8 @@ test("fetch-opens-an-episode: an episode id opens the episode as it stands, a de
     what: "Fixed the hull.",
     within: null,
   } satisfies Episode;
-  const path = join(memoryFiles.EPISODES, `${episode.day}.jsonl`);
-  mkdirSync(memoryFiles.EPISODES, { recursive: true });
+  const path = join(memoryPathsModule.EPISODES, `${episode.day}.jsonl`);
+  mkdirSync(memoryPathsModule.EPISODES, { recursive: true });
   writeFileSync(path, `${JSON.stringify(episode)}\n`);
   try {
     expect(await found(episode.id)).toBe(true);
@@ -442,7 +450,7 @@ test("bridged-sticker-deletable: a bridged sticker is found by its id through Me
     text && dayUnitId(text),
   ]);
   expect([...extraUnitRefsOf(targets.slice(0, 1), []).keys()]).toEqual([]);
-  spyOn(memoryFiles, "deletionsNow").mockReturnValue({
+  spyOn(correctionsModule, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,
     refs: new Set([messageRefOf("line", id)]),
   });
@@ -468,8 +476,9 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
       what: "Sailed overnight.",
       within: null,
     } satisfies Episode)}\n`;
-  const file = (day: string) => join(memoryFiles.EPISODES, `${day}.jsonl`);
-  mkdirSync(memoryFiles.EPISODES, { recursive: true });
+  const file = (day: string) =>
+    join(memoryPathsModule.EPISODES, `${day}.jsonl`);
+  mkdirSync(memoryPathsModule.EPISODES, { recursive: true });
   writeFileSync(
     file("2031-03-05"),
     line("2031-03-05", "Night sail", ["unit_0000000000f1"])
@@ -478,10 +487,10 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
     file("2031-03-06"),
     line("2031-03-06", "Night sail", ["unit_0000000000f2"])
   );
-  mkdirSync(dirname(memoryFiles.INDEX), { recursive: true });
+  mkdirSync(dirname(memoryPathsModule.INDEX), { recursive: true });
   try {
     await reindex();
-    const everyDay = spyOn(memoryFiles, "episodesWhere");
+    const everyDay = spyOn(readEpisodesModule, "episodesWhere");
     const read = await readEpisode("ep_0000000000f1");
     expect(read?.units).toEqual(["unit_0000000000f1", "unit_0000000000f2"]);
     expect(await readEpisode("ep_0000000000f9")).toBeUndefined();
@@ -497,7 +506,7 @@ test("fetch-episode-reads-its-days: an episode is read from the day files the in
       "Night sail, then the harbour"
     );
     // Deleted: a miss, before and after the reindex.
-    appendJsonl(memoryFiles.CORRECTIONS, Correction, [
+    appendJsonl(memoryPathsModule.CORRECTIONS, Correction, [
       {
         at: new Date().toISOString(),
         cuts: [],

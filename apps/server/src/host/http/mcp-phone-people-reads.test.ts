@@ -5,13 +5,13 @@ import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
 import { reindex } from "../../memory/index-writer";
-import { INDEX, situationPath, UNITS } from "../../memory/memory-files";
+import { INDEX, situationPath, UNITS } from "../../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/party";
+import { readPeople } from "../../memory/read-people";
 import { promptNameNow } from "../../memory/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as sources from "../../memory/sources";
-import { readPeople } from "../../memory/who";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";

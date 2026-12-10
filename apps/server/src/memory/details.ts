@@ -7,7 +7,7 @@ import { handlesOf, phonesAndEmailsOf } from "./read-truth";
 import { nameKey } from "./unit-names";
 import { PERSON } from "./units";
 import type { People } from "./who";
-import { when } from "./zones";
+import { when } from "./zone-time";
 
 // A person's details: what his directory and his Contacts already hold about someone as fields (docs/glossary.md, "detail").
 // Everything else known about them is a line of their page. This module is the one place that merges the two, and

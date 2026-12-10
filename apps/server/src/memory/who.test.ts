@@ -8,34 +8,21 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl } from "../core/files";
-import { AGENT_WORD } from "../core/names";
-import { LedgerEntry } from "../records/ledger-entry";
-import { Unresolved } from "../records/observation";
-import type { SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
 import { BRIDGES } from "../sources/matrix-homeserver";
 import { readWhatsappLidPhones } from "../sources/whatsapp-lids";
-import {
-  action,
-  inferred,
-  people as mapped,
-  said,
-} from "../test-data/record-fixtures";
-import { readAgent } from "./agent-source";
-import { LEDGER, UNRESOLVED } from "./memory-files";
+import { inferred, people as mapped, said } from "../test-data/record-fixtures";
+import { LEDGER, UNRESOLVED } from "./memory-paths";
 import { PERSON_PICTURES_INDEX } from "./party";
 import { inferredId } from "./people";
 import { peopleStampOf } from "./people-stamp";
 import { nameKey } from "./unit-names";
-import { messageUnits } from "./units";
 import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
 import {
   foldsOf,
   meant,
   namedLike,
   nearNames,
-  readUnresolvedPeople,
   voicePersonOf,
   who,
 } from "./who";
@@ -407,57 +394,6 @@ test("an inferred id from a Thai name is still a plain slug", () => {
 afterAll(() => {
   rmSync(LEDGER, { force: true });
   rmSync(UNRESOLVED, { force: true });
-});
-
-test("an agent's own name opening its report is no unresolved person; other names and other units keep their row", () => {
-  mkdirSync(dirname(LEDGER), { recursive: true });
-  rmSync(LEDGER, { force: true });
-  rmSync(UNRESOLVED, { force: true });
-  appendJsonl(LEDGER, LedgerEntry, [
-    action({
-      after: { agent: "Orbit", confidence: "high" },
-      id: "entry_aaaaaaaaaaaa",
-      instruction: {
-        at: "2026-10-20T14:50:00.000Z",
-        quote: "find it",
-        ref: "j:1",
-      },
-      kind: "ask",
-      target: AGENT_WORD,
-      via: "watch",
-    }),
-    action({
-      after: { outcome: "found", state: "done" },
-      at: "2026-10-20T14:55:00.000Z",
-      id: "entry_bbbbbbbbbbbb",
-      kind: "update",
-      target: "entry_aaaaaaaaaaaa",
-      via: "connector",
-    }),
-  ]);
-  const [report] = readAgent(new Date(0));
-  const agentUnit = messageUnits([report as SourceEvent], () => null)[0]?.unit
-    .id as string;
-  const row = (unit: string, nameAsWritten: string) => ({
-    at: "2026-10-21T10:00:00.000Z",
-    date: "2026-10-20",
-    nameAsWritten,
-    observation: "obs_000000000001",
-    schemaVersion: 1 as const,
-    unit,
-    via: "model" as const,
-  });
-  appendJsonl(UNRESOLVED, Unresolved, [
-    row(agentUnit, "orbit"),
-    row(agentUnit, "Mira"),
-    row("unit_000000000009", "Orbit"),
-  ]);
-  return readUnresolvedPeople().then((rows) =>
-    expect(rows.map((r) => [r.unit, r.nameAsWritten])).toEqual([
-      [agentUnit, "Mira"],
-      ["unit_000000000009", "Orbit"],
-    ])
-  );
 });
 
 test("a lifelog person id is who the id resolves to, else who the name lifelog gave it resolves to", () => {

@@ -9,8 +9,8 @@ import {
 import { turnRef } from "../sources/voice-server/voice-turns";
 import type { RecentVoice } from "./arrival-intake";
 import { exchangesOf } from "./exchanges";
-import { READ_REPLIES } from "./memory-files";
 import { isLocked } from "./memory-lock";
+import { READ_REPLIES } from "./memory-paths";
 import { wordsOf } from "./page-format";
 import { READS, readRepliesSince } from "./read-replies";
 import { readCallsToday } from "./run-log";
@@ -19,12 +19,12 @@ import {
   type SpokenTurn,
   spokenPartsOf,
 } from "./spoken-conversations";
-import { voiceOfKey } from "./units";
 import {
   readVoiceNamingWork,
   recordingJobOf,
   voiceNaming,
 } from "./voice-naming";
+import { voiceOfKey } from "./voice-units";
 import type { People } from "./who";
 
 // The voice naming on arrival (docs/glossary.md, "voice naming"): the watcher's daytime pass of the night's voice naming,

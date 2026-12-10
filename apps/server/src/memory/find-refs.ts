@@ -7,12 +7,12 @@ import type { Unit } from "../records/unit";
 import type { Descriptor } from "../sources/contract";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
+import { deletionsNow } from "./corrections";
 import { isPaidDecisionOf, readAll } from "./decisions/agent-question-state";
 import { askPageOf, noAskPageOf } from "./decisions/decision-request";
 import { isDeleted } from "./deletions";
 import { matterOfSteps } from "./matters/matter-steps";
 import { readMatterBook } from "./matters/matters";
-import { deletionsNow, readIndex, readUnit } from "./memory-files";
 import {
   cantOpenById,
   findMessage,
@@ -27,7 +27,10 @@ import {
   type AppointmentSheet,
   readAppointmentSheet,
 } from "./read-appointments";
+import { readIndex } from "./read-index";
 import { partErrorOf, type ReadPartRef } from "./read-part";
+import { readPeople } from "./read-people";
+import { readUnit } from "./read-units";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
 import {
   readConversationFromSources,
@@ -35,8 +38,8 @@ import {
   type Tables,
   tables,
 } from "./sources";
-import { meant, type People, personFor, readPeople } from "./who";
-import { dayNow } from "./zones";
+import { meant, type People, personFor } from "./who";
+import { dayNow } from "./zone-store";
 
 // Whether a ref `fetch` takes (`refs.ts`) names something that exists, each kind by its own reader: a hit with what was
 // found, or a miss with why. Only `openById` renders a hit; a card's `life:` links must all hit (`requestDecision`).

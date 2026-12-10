@@ -7,7 +7,7 @@ import {
   agentQuestionsNow,
   requestDecision,
 } from "../memory/decisions/agent-questions";
-import { CORRECTIONS } from "../memory/memory-files";
+import { CORRECTIONS } from "../memory/memory-paths";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { afterAnswer } from "./answer-undo";

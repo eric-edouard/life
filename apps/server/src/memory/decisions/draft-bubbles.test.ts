@@ -9,7 +9,7 @@ import { cursorAt, type MessageDraft, type StoredDraft } from "../draft";
 import { sendDraft } from "../draft-send";
 import { FRESHEN_MS, sendLimitMs } from "../draft-send-parts";
 import { editDraftByHand } from "../hand-edit";
-import { MATTER_LOG } from "../memory-files";
+import { MATTER_LOG } from "../memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../sources";
 import { DECISIONS } from "./agent-question-lines";

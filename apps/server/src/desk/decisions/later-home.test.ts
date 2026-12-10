@@ -3,13 +3,10 @@ import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { HOME_ARRIVAL, isHomeLaterOf } from "../../memory/arrival-home";
+import { recordCorrection } from "../../memory/corrections";
 import { laterUntilOf } from "../../memory/decisions/card-later";
-import {
-  CORRECTIONS,
-  recordCorrection,
-  ZONES,
-} from "../../memory/memory-files";
-import { noteZones } from "../../memory/zones";
+import { CORRECTIONS, ZONES } from "../../memory/memory-paths";
+import { noteZones } from "../../memory/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

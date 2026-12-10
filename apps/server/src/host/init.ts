@@ -19,7 +19,7 @@ import type { SettingChange } from "../core/setting-definitions";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";
 import { SOURCES } from "../memory/sources";
-import { noteZones, readZoneHere } from "../memory/zones";
+import { noteZones, readZoneHere } from "../memory/zone-store";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
 // the nightly commits to. Everything else is learned from his sources; goals, people and projects come when he says.

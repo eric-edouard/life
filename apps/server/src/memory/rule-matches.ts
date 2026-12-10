@@ -7,15 +7,16 @@ import {
   sourcesOfMatter,
   titleOfMatter,
 } from "../records/matter-event";
+import { deletionsNow } from "./corrections";
 import { instructionsOn, type OwnerInstruction } from "./instructions";
 import { recordMatterControl } from "./matters/matter-controls";
 import { isOpenMatter } from "./matters/matter-events";
 import { matterSubjectOf } from "./matters/matter-filter";
 import { readOpenMattersIndexed } from "./matters/matter-index-reads";
-import { deletionsNow, MATTER_LOG } from "./memory-files";
+import { MATTER_LOG } from "./memory-paths";
+import { readPeople } from "./read-people";
 import { begin, readsOf } from "./run";
 import { clip } from "./units";
-import { readPeople } from "./who";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule

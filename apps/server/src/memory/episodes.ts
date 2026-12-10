@@ -13,26 +13,16 @@ import { KEEP_AT } from "../records/unit";
 import type { Verdict } from "../records/verdict";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
-import { parseDay } from "./episode-reply";
-import type { Evidence } from "./gather";
 import {
-  appendVerdicts,
-  daysOf,
-  EPISODES,
-  episodesNow,
   hiding,
-  INFERRED,
   isRereadSince,
   readCorrections,
   readLabels,
-  readUnitsFor,
-  readUnitsOf,
-  readVerdicts,
   rereadAt,
-  runAt,
-  type Verdicts,
-  verdictOf,
-} from "./memory-files";
+} from "./corrections";
+import { parseDay } from "./episode-reply";
+import type { Evidence } from "./gather";
+import { EPISODES, INFERRED } from "./memory-paths";
 import { readEpisodeLinesForWindow } from "./memory-reads";
 import {
   emailNameOf,
@@ -49,14 +39,25 @@ import {
   unknownIn,
 } from "./people";
 import { staysOf, where } from "./places";
+import { episodesNow } from "./read-episodes";
+import { readPeople } from "./read-people";
 import type { Truth } from "./read-truth";
+import { readUnitsFor, readUnitsOf } from "./read-units";
 import { begin, readsOf } from "./run";
+import { runAt } from "./run-ids";
 import { areaLookup } from "./tags";
+import {
+  appendVerdicts,
+  readVerdicts,
+  type Verdicts,
+  verdictOf,
+} from "./unit-verdicts";
 import { voiceText } from "./unit-words";
 import { publishUnits } from "./unit-writer";
 import type { Built } from "./units";
-import { episodeNow, namedIn, nearNames, readPeople, unitNow } from "./who";
-import { localTime } from "./zones";
+import { episodeNow, namedIn, nearNames, unitNow } from "./who";
+import { localTime } from "./zone-store";
+import { daysOf } from "./zone-time";
 
 // `bun life memory episodes`: what happened in the owner's life, day by day. For each day of the window with a unit not yet
 // judged on its current content, the deep-tier model reads the day (`EPISODES_PROMPT`): those units in full, the ones

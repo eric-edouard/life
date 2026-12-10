@@ -22,9 +22,9 @@ import {
 import { OWNER } from "./read-truth";
 import { deepLinkOf } from "./refs";
 import { chatOpenUrlOf, kindOf, sourceOf } from "./sources";
+import { unitLines } from "./unit-lines";
 import type { People } from "./who";
-import { unitLines } from "./words";
-import { localDate } from "./zones";
+import { localDate } from "./zone-store";
 
 // A person's or an organization's read as data (`read_people_and_organizations`, the People tab): the list, ordered by
 // closeness, and one of them `now`, bounded like every part. `person()` (`read-person-page.ts`) gathers; this shapes.

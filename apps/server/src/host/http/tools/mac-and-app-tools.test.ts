@@ -9,7 +9,8 @@ import {
   setSettings,
   writeSettings,
 } from "../../../core/settings";
-import { LEDGER, readLedger } from "../../../memory/memory-files";
+import { LEDGER } from "../../../memory/memory-paths";
+import { readLedger } from "../../../memory/read-ledger";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";

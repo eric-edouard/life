@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { Correction, WritableCorrection } from "../records/observation";
-import { CORRECTIONS, recordCorrection } from "./memory-files";
+import { recordCorrection } from "./corrections";
+import { CORRECTIONS } from "./memory-paths";
 
 test("matter-reopened is refused by recordCorrection while historical lines remain readable", async () => {
   const historical = {

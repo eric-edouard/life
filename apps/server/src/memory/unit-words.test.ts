@@ -13,9 +13,10 @@ import {
 import type { Truth } from "./read-truth";
 import { OWNER } from "./read-truth";
 import { spokenLines, transcripts, voiceLines, voiceText } from "./unit-words";
-import { type Built, conversationLabel, MARKED, voiceUnitsOf } from "./units";
+import { type Built, conversationLabel, MARKED } from "./units";
+import { voiceUnitsOf } from "./voice-units";
 import { fetchOf } from "./words";
-import { time } from "./zones";
+import { time } from "./zone-store";
 
 const words = ["Allo", "Salut", "", "Fin"];
 let server: ReturnType<typeof voiceServer> | undefined;

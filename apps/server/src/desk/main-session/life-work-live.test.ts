@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
-import { CORRECTIONS } from "../../memory/memory-files";
+import { CORRECTIONS } from "../../memory/memory-paths";
 import { Correction } from "../../records/observation";
 import { lifeWorkIdOf } from "../t3/life-work";
 import { setup } from "../test-support/test-desk";

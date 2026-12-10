@@ -11,7 +11,7 @@ import {
   type ObservationStatusInputs,
   observationStatusOf,
   shows,
-} from "./memory-files";
+} from "./observation-status";
 import { OWNER, othersIn, type Truth } from "./read-truth";
 import { normalize } from "./unit-names";
 

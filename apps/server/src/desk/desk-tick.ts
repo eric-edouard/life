@@ -13,7 +13,7 @@ import {
   LEDGER,
   MATTER_LOG,
   MEMORY,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
 import {
   endLostTurns,
   endUnbegunTurns,

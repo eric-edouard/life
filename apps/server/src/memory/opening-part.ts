@@ -1,7 +1,7 @@
 import { clock, daysBefore } from "../core/clock";
 import type { DecisionGroup } from "../core/names";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
-import { wall, zoneNow } from "./zones";
+import { wall, zoneNow } from "./zone-store";
 
 /**
  * Where an open check stands on his opening screen (his words of 4 Dec 2026), the one rule for what needs him: `now`

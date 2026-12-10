@@ -15,12 +15,12 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import { READ_REPLIES } from "./memory-files";
+import { READ_REPLIES } from "./memory-paths";
 import { READS, storeReply } from "./read-replies";
 import type { Truth } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
 import { voiceLines, voiceText } from "./unit-words";
-import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
+import type { Built } from "./units";
 import {
   conversationOf,
   NON_PERSON,
@@ -31,6 +31,7 @@ import {
   withGuessesShown,
   withVoiceGuesses,
 } from "./voice-guesses";
+import { unnamedTurnKey, voiceUnitsOf } from "./voice-units";
 import { fetchOf } from "./words";
 
 // Made-up people and recordings. Stored guesses are written as lines of a trial folder, as the voice naming writes them.

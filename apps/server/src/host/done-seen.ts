@@ -26,7 +26,7 @@ import {
   isToPayee,
   payeeNamesOf,
 } from "../memory/needs";
-import { dayStart, localDate } from "../memory/zones";
+import { dayStart, localDate } from "../memory/zone-store";
 import type { EventFilter } from "../records/registered-agent";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 

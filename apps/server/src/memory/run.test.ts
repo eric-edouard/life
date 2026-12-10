@@ -128,7 +128,7 @@ test("a processing run's selected engine reaches collection, attachments, episod
   const { gather } = await import("./gather");
   const { episodes } = await import("./episodes");
   const { extract } = await import("./extract");
-  const { readPeople } = await import("./who");
+  const { readPeople } = await import("./read-people");
   const ready = spyOn(sources, "readySources").mockReturnValue([]);
   const described = spyOn(files, "describeFiles").mockResolvedValue({
     calls: 0,

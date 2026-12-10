@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import type { z } from "zod";
 import { appendJsonl, writeJson } from "../core/files";
 import { newId } from "../core/hash";
+import { deletionsNow } from "../memory/corrections";
 import { NO_DELETIONS } from "../memory/deletions";
 import {
   type DeliveryMark,
@@ -15,7 +16,7 @@ import {
   recordInstantsNow,
 } from "../memory/matters/matter-events";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
-import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
+import { MATTER_LOG } from "../memory/memory-paths";
 import type { NextStep } from "../records/matter";
 import {
   type MaterialChange,

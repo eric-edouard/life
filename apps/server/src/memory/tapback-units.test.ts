@@ -18,8 +18,8 @@ import {
   proto,
   whatsappFixture,
 } from "../test-data/store-fixtures";
-import { styleSampleOf } from "./communication-style-read";
 import { cutOf, deletedEventsOf, NO_DELETIONS } from "./deletions";
+import { styleSampleOf } from "./style-samples";
 import { chatLines } from "./unit-words";
 import { messageUnits } from "./units";
 

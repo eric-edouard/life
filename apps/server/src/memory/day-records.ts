@@ -10,7 +10,7 @@ import {
   matterBookAndRecordsOf,
   readMatterRecords,
 } from "./matters/matters";
-import { READ_REPLIES } from "./memory-files";
+import { READ_REPLIES } from "./memory-paths";
 import {
   type DayParts,
   dayLines,
@@ -18,11 +18,13 @@ import {
   readDayRecord,
 } from "./read-day";
 import { doneOnOf } from "./read-open-items";
+import { readPeople } from "./read-people";
 import { makeReplies, READS } from "./read-replies";
 import { begin, inputsOf, readsOf, type Step } from "./run";
 import { projectOf } from "./situation-parts";
-import { type People, readPeople } from "./who";
-import { dayNow, dayStart, inDays, localDate } from "./zones";
+import type { People } from "./who";
+import { dayNow, dayStart, localDate } from "./zone-store";
+import { inDays } from "./zone-time";
 
 // The day records (docs/glossary.md): one model call per closed day, the night after it, writing what the day was —
 // its headline, its summary, who took part and in what role, the projects it moved, where he was and what continued

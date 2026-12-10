@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import type { NamingQueueItem } from "../sources/voice-server/voice-server-speakers";
 import type { SpokenPart } from "./spoken-conversations";
-import { unnamedTurnKey } from "./units";
 import {
   isGroupDue,
   LIVE_GROUP_WORDS,
@@ -10,6 +9,7 @@ import {
   type Outside,
   recentConversationsOf,
 } from "./voice-naming-on-arrival";
+import { unnamedTurnKey } from "./voice-units";
 
 const words = (n: number) => Array.from({ length: n }, () => "word").join(" ");
 

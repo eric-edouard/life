@@ -1,15 +1,11 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { applyInstruction } from "../../../memory/apply-instruction";
+import { deletionsNow, readCorrections } from "../../../memory/corrections";
 import { isGone } from "../../../memory/deletions";
 import { INSTRUCTIONS, instructionsNow } from "../../../memory/instructions";
 import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index-reads";
-import {
-  CORRECTIONS,
-  deletionsNow,
-  MATTER_LOG,
-  readCorrections,
-} from "../../../memory/memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../../../memory/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 import {

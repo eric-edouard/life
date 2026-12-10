@@ -15,6 +15,7 @@ import {
   summaryLine,
   summaryRefOf,
 } from "./conversation-summaries";
+import { deletionsNow, readCorrections } from "./corrections";
 import { readCoverage, type SourceDay } from "./coverage";
 import { isDeleted, isGone } from "./deletions";
 import { BIRTHDAY_DAYS, readBirthdaysNear } from "./details";
@@ -31,23 +32,20 @@ import {
 } from "./index-rows";
 import { readLedgerNearDay } from "./ledger-store";
 import type { MatterBookAndRecords } from "./matters/matters";
-import {
-  daysOf,
-  deletionsNow,
-  READ_REPLIES,
-  readBy,
-  readCorrections,
-} from "./memory-files";
+import { READ_REPLIES } from "./memory-paths";
 import { readEpisodesOverlapping } from "./memory-reads";
 import { type Mention, readMentionsOn, talkedAboutOf } from "./mentions";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 import { stayOf, staysOf, where as whereOf } from "./places";
+import { readBy } from "./read-episodes";
 import { dueContext, dueOf } from "./read-open-items";
+import { readPeople } from "./read-people";
 import { READS, readRepliesOfMonths } from "./read-replies";
 import { tiesNow } from "./ties";
-import { type People, placementOf, readPeople } from "./who";
-import { asData } from "./words";
-import { localDate, time } from "./zones";
+import { asData } from "./unit-lines";
+import { type People, placementOf } from "./who";
+import { localDate, time } from "./zone-store";
+import { daysOf } from "./zone-time";
 
 // `bun life memory day <date>` and the connector's `read_day`: what happened that day (its episodes), what is due, its
 // units (recorded conversations among them), its key observations and what Life changed.

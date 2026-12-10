@@ -13,7 +13,7 @@ import {
   listSource,
   matchesFilter,
 } from "./changes";
-import { LEDGER } from "./memory-files";
+import { LEDGER } from "./memory-paths";
 
 /** A feed source of `lines` as they are now. */
 const asSource = (s: { lines: string[]; name: string }) =>

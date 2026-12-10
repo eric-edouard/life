@@ -3,21 +3,7 @@ import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { type FileCursor, readLogSince } from "../core/files";
 import { CHAT_CHANGES } from "../core/paths";
 import { withReadOnlyDb } from "../core/sqlite";
-import {
-  canonicalChatRefOf,
-  chatOfRef,
-  dropStyleWants,
-  messagingOfSource,
-  readOnce,
-  readStyleOf,
-  readStylePeople,
-  readStyleWants,
-  STYLE_WANTS,
-  type StylePeople,
-  type StyleWant,
-  styleTargetOfChat,
-  WANT_KEPT,
-} from "../memory/communication-style-read";
+import { readStyleOf } from "../memory/communication-style-read";
 import {
   makeCommunicationStyle,
   type StyleMade,
@@ -27,6 +13,24 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { isLocked, locked } from "../memory/memory-lock";
 import { chatRefOf } from "../memory/refs";
+import {
+  chatOfRef,
+  messagingOfSource,
+  readStylePeople,
+  type StylePeople,
+} from "../memory/style-samples";
+import {
+  canonicalChatRefOf,
+  readOnce,
+  styleTargetOfChat,
+} from "../memory/style-targets";
+import {
+  dropStyleWants,
+  readStyleWants,
+  STYLE_WANTS,
+  type StyleWant,
+  WANT_KEPT,
+} from "../memory/style-wants";
 import type { MessagingReads } from "../sources/contract";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 

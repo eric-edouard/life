@@ -9,7 +9,7 @@ import { kindOf } from "./sources";
 import { areaOf } from "./tags";
 import { normalize } from "./unit-names";
 import { AGENT, clip, UNKNOWN } from "./units";
-import { localDate, zoneAt } from "./zones";
+import { localDate, zoneAt } from "./zone-store";
 
 // The pure parts of extraction (docs/architecture.md, "The pipeline"): what the extractor may return, the quote check, entity
 // resolution cheapest first, and the observation records. No network or clock.

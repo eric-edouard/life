@@ -20,7 +20,6 @@ import {
 import { callWindowsOf, isAnsweredCall } from "./call-line";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
 import { readDetailsOf } from "./details";
-import { observationStatusOf, readUnitsOf } from "./memory-files";
 import { readObservationsForDays } from "./memory-reads";
 import {
   companyMessagesOf,
@@ -28,12 +27,14 @@ import {
   HEARD_WITHIN,
   scheduledOf,
 } from "./naming-context";
+import { observationStatusOf } from "./observation-status";
 import { staysOnDays } from "./places";
+import { readUnitsOf } from "./read-units";
 import { chunks } from "./run";
 import { isSourceOn, kindOf, listening, sourceOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
 import type { People } from "./who";
-import { dayStart, localDate } from "./zones";
+import { dayStart, localDate } from "./zone-store";
 
 /** Adds `v` to the set of `k` in `m`. */
 export const addTo = <K, V>(m: Map<K, Set<V>>, k: K, v: V) =>

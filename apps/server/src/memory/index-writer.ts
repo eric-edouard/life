@@ -21,6 +21,7 @@ import {
   type HeldSummary,
   summaryTextOf,
 } from "./conversation-summaries";
+import { deletionsNow } from "./corrections";
 import { deletionsOf } from "./deletions";
 import {
   CURRENT,
@@ -29,24 +30,12 @@ import {
   UNIT_TEXT,
 } from "./index-rows";
 import {
-  daysOf,
-  deletionsNow,
-  episodesNow,
   INDEX,
-  isCitedOnlyByFrozen,
-  isCurrent,
-  type ObservationStatusInputs,
-  observationStatusOf,
   PAGES,
   READ_REPLIES,
-  readVerdicts,
-  shownOf,
-  standingReadings,
   UNRESOLVED,
   VERDICTS,
-  type Verdicts,
-  verdictOf,
-} from "./memory-files";
+} from "./memory-paths";
 import {
   deleteFileCursor,
   MEMORY_STORE_SCHEMA,
@@ -61,20 +50,28 @@ import {
   writeFileCursor,
   writeStateStamp,
 } from "./memory-store";
+import {
+  isCitedOnlyByFrozen,
+  isCurrent,
+  type ObservationStatusInputs,
+  observationStatusOf,
+  shownOf,
+} from "./observation-status";
+import { projectObservationsNow } from "./observations-now";
 import { readPassageTexts } from "./passages";
 import { peopleStampOf } from "./people-stamp";
 import { onlyHisWithOf } from "./person-units";
+import { episodesNow } from "./read-episodes";
+import { readPeople } from "./read-people";
 import { OWNER, TRUTH } from "./read-truth";
+import { standingReadings } from "./read-units";
 import { outdatedBy, retiredBy } from "./retirements";
 import { kindOf } from "./sources";
 import { forReaders } from "./status-inputs";
-import {
-  type People,
-  projectObservationsNow,
-  readPeople,
-  unitNow,
-} from "./who";
-import { localDate } from "./zones";
+import { readVerdicts, type Verdicts, verdictOf } from "./unit-verdicts";
+import { type People, unitNow } from "./who";
+import { localDate } from "./zone-store";
+import { daysOf } from "./zone-time";
 
 // derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), `buildIndex` (for isolated tests),
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).

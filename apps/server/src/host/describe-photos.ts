@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { log } from "../core/log";
 import { toJpeg } from "../memory/message-files";
 import { sourceOf } from "../memory/sources";
-import { dayStart, zoneAt } from "../memory/zones";
+import { dayStart, zoneAt } from "../memory/zone-store";
 import { DESCRIBER_MODEL, startDescriber } from "../models/describer";
 import { promptText } from "../models/prompt-parts";
 import type { PhotoDescriptionRow } from "../sources/contract";

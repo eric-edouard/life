@@ -16,7 +16,7 @@ import {
 } from "../../todo-list/todo-items-from-ledger";
 import { successorsOf } from "../re-read-succession";
 import { OWNER } from "../read-truth";
-import { dayStart, localDate } from "../zones";
+import { dayStart, localDate } from "../zone-store";
 
 // A matter's steps as the records read them now (docs/glossary.md: matter, matter status, owner step): worked out here
 // from a matter line's step refs and the records as they stand, never stored. One rule for "open": a matter is open

@@ -16,7 +16,7 @@ import {
   wantedScreen,
 } from "../memory/screen-blocks";
 import { isSourceOn } from "../memory/sources";
-import { dayNow } from "../memory/zones";
+import { dayNow } from "../memory/zone-store";
 import { googleCalendar } from "./google-calendar";
 
 // The Past calendar's writes: what `memory/past-events.ts` says it should hold, brought into the `past` setting's calendar,

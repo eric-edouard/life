@@ -8,6 +8,7 @@ import { appendJsonl } from "../core/files";
 import { AGENT_ACTS, DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { SCHEMA } from "../desk-store/desk-schema";
+import { readCorrections } from "../memory/corrections";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { requestDecision } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
@@ -17,8 +18,7 @@ import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,
   LEDGER,
-  readCorrections,
-} from "../memory/memory-files";
+} from "../memory/memory-paths";
 import { AppointmentEvent } from "../records/appointment";
 import { LedgerEntry } from "../records/ledger-entry";
 import { Correction } from "../records/observation";

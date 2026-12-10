@@ -15,7 +15,7 @@ import {
   isSameMeeting,
   meetingKeyOf,
 } from "./arrival-appointments";
-import type { ObservationStatusInputs } from "./memory-files";
+import type { ObservationStatusInputs } from "./observation-status";
 import { READS } from "./read-replies";
 
 const checkedAppointments = (

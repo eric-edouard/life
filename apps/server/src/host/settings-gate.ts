@@ -15,9 +15,9 @@ import {
 import { SETTING_SECTIONS } from "../core/setting-sections";
 import { type Settings, setSettings, settings } from "../core/settings";
 import { readOwnerLanguages } from "../memory/languages";
-import { readLedger } from "../memory/memory-files";
+import { readLedger } from "../memory/read-ledger";
 import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
-import { dayNow } from "../memory/zones";
+import { dayNow } from "../memory/zone-store";
 import type { OwnerChangeFrom } from "../records/owner-change";
 import { ownerNameOf } from "../records/truth";
 import {

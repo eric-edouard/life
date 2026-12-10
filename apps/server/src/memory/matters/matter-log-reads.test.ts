@@ -9,7 +9,7 @@ import { action } from "../../test-data/record-fixtures";
 import { copyMatchOf } from "../delete-from-memory";
 import { NO_DELETIONS } from "../deletions";
 import type { OwnerInstruction } from "../instructions";
-import { LEDGER } from "../memory-files";
+import { LEDGER } from "../memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
 import * as messageById from "../message-by-id";
 import { applyRuleToOpenMatters } from "../rule-matches";

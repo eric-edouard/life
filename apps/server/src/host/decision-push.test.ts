@@ -17,9 +17,9 @@ import { typedRequestOf } from "../memory/decisions/decision-request";
 import * as checks from "../memory/decisions/decisions";
 import { cursorAt } from "../memory/draft";
 import { INSTRUCTIONS, recordInstruction } from "../memory/instructions";
-import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../memory/memory-lock";
+import { CORRECTIONS, MATTER_LOG } from "../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
 import { seedMatterEvents } from "../test-data/test-matters";

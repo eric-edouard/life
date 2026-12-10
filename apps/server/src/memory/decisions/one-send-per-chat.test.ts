@@ -14,7 +14,7 @@ import { chatKeyOf } from "../draft-contest";
 import { sendDraft } from "../draft-send";
 import { sendLimitMs } from "../draft-send-parts";
 import { readMatterByIdIndexed } from "../matters/matter-index-reads";
-import { MATTER_LOG } from "../memory-files";
+import { MATTER_LOG } from "../memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../sources";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";

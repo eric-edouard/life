@@ -3,7 +3,7 @@
 // words. Pure: no reads, no clock; the tone rule is the status card's (`toneOf`).
 
 import { daysBefore, HOUR } from "../core/clock";
-import { dayStart, wall } from "../memory/zones";
+import { dayStart, wall } from "../memory/zone-store";
 import type { Newest } from "../sources/contract";
 import type { Requirement } from "../wire/integration";
 import type { Tone } from "./status/card";

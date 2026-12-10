@@ -14,6 +14,7 @@ import {
   atOrganizationRefOf,
   readAtOrganizationPairs,
 } from "../at-organization";
+import { recordCorrection } from "../corrections";
 import type { Freshen } from "../draft-send-parts";
 import {
   laterInstructionOf,
@@ -26,7 +27,7 @@ import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import { appendMatterEvent } from "../matters/matter-events";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
-import { recordCorrection } from "../memory-files";
+import { readPeople } from "../read-people";
 import { OWNER } from "../read-truth";
 import { samePersonPairOf } from "../same-person";
 import {
@@ -35,8 +36,8 @@ import {
   voiceIdOf,
   withVoiceGuesses,
 } from "../voice-guesses";
-import { type People, readPeople } from "../who";
-import { dayNow, dayStart, wall, zoneNow } from "../zones";
+import type { People } from "../who";
+import { dayNow, dayStart, wall, zoneNow } from "../zone-store";
 import {
   answerAgentQuestion,
   type EndByHisWord,

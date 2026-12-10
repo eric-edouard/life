@@ -10,15 +10,8 @@ import {
 import type { Tables } from "./sources";
 import { isLifeOutput, UNKNOWN } from "./units";
 import type { People } from "./who";
-import {
-  type DayRange,
-  dayRanges,
-  type InstantRange,
-  inRanges,
-  localDate,
-  wall,
-  windowRanges,
-} from "./zones";
+import { dayRanges, localDate, wall, windowRanges } from "./zone-store";
+import { type DayRange, type InstantRange, inRanges } from "./zone-time";
 
 // Reading chat messages from their sources for `read_chats` (`chatsOf`, words.ts): a range of days, or one person's.
 

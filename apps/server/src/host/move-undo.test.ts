@@ -4,6 +4,9 @@ import { dirname } from "node:path";
 import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as correctionsModule from "../memory/corrections";
+import { readCorrections, recordCorrection } from "../memory/corrections";
 import { NO_DELETIONS } from "../memory/deletions";
 import {
   endMatterSteps,
@@ -23,15 +26,9 @@ import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { oneMatter } from "../memory/matters/matter-list";
 import { matterBookOf } from "../memory/matters/matters";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
+import { CORRECTIONS, LEDGER, MATTER_LOG } from "../memory/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as files from "../memory/memory-files";
-import {
-  CORRECTIONS,
-  LEDGER,
-  MATTER_LOG,
-  readCorrections,
-  recordCorrection,
-} from "../memory/memory-files";
+import * as readLedgerModule from "../memory/read-ledger";
 import { outdatedBy } from "../memory/retirements";
 import { LedgerEntry } from "../records/ledger-entry";
 import { action } from "../test-data/record-fixtures";
@@ -160,12 +157,14 @@ test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the 
 // followed at once by its `move-ended`.
 test("move-ended-right-after-close: a failure before the close leaves the matter log open", async () => {
   ledger({ completed: true });
-  const write = spyOn(files, "recordCorrection").mockImplementation((said) => {
-    if ((said as { kind?: string }).kind === "outdated") {
-      throw new Error("disk full");
+  const write = spyOn(correctionsModule, "recordCorrection").mockImplementation(
+    (said) => {
+      if ((said as { kind?: string }).kind === "outdated") {
+        throw new Error("disk full");
+      }
+      return Promise.resolve(said as never);
     }
-    return Promise.resolve(said as never);
-  });
+  );
   try {
     await expect(tap()).rejects.toThrow("disk full");
   } finally {
@@ -183,7 +182,7 @@ test("move-ended-right-after-close: a failure before the close leaves the matter
 // stays the matter's last revision and his Undo is still offered.
 test("step-ending-written-same-minute: his tick ends the item's step in the log at once; after his close, nothing; his Undo stays offered", async () => {
   ledger({ completed: true });
-  todo.endStepsOfTodoLines(files.readLedger().slice(-1));
+  todo.endStepsOfTodoLines(readLedgerModule.readLedger().slice(-1));
   const logged = projectMatterLog(NO_DELETIONS, undefined, MATTER_LOG).matters;
   expect(logged.find((m) => m.id === M)).toMatchObject({
     lifecycle: "open",

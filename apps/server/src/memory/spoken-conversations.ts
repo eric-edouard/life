@@ -8,16 +8,12 @@ import {
 import { exchangesOf, isFinished } from "./exchanges";
 import { OWNER } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
+import { messageLine } from "./unit-lines";
 import { isTalkingWithOwner, turnLines } from "./unit-words";
-import {
-  conversationKeyOf,
-  turnKey,
-  unnamedTurnKey,
-  voiceTokensOf,
-} from "./units";
+import { conversationKeyOf } from "./units";
+import { turnKey, unnamedTurnKey, voiceTokensOf } from "./voice-units";
 import type { People } from "./who";
-import { messageLine } from "./words";
-import { localDate, time } from "./zones";
+import { localDate, time } from "./zone-store";
 
 // The spoken conversations (docs/glossary.md): the owner's recorded speech cut where nobody speaks for
 // `CONVERSATION_ENDS_AFTER`, whoever was there, and the parts a long one is read in. Cut by code from the voice server's turns

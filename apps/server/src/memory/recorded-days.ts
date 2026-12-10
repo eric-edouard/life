@@ -9,8 +9,8 @@ import {
   type Recorded,
   readRecorded,
 } from "../sources/voice-server/voice-server-recorded";
-import { RECORDED_DAYS } from "./memory-files";
-import { localDate } from "./zones";
+import { RECORDED_DAYS } from "./memory-paths";
+import { localDate } from "./zone-store";
 
 // The recorded days (docs/glossary.md): the local days the pendant recorded on, with or without speech, as the voice server
 // says (`GET /recorded`), kept in Life's state (`RECORDED_DAYS`, never his data) so no read asks the voice server: coverage's

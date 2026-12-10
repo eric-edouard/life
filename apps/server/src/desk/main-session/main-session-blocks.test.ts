@@ -3,11 +3,11 @@ import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeThread from "../../host/life-thread";
+import { readCorrections } from "../../memory/corrections";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-import { readCorrections } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../../memory/open-by-id";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";

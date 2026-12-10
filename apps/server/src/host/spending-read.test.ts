@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { writeJson } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { dayNow } from "../memory/zones";
+import { dayNow } from "../memory/zone-store";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { readSpending } from "./spending-read";
 
@@ -20,7 +20,7 @@ const sum = { billedUsd: 0, calls: 1, equivalentUsd: 0, tokens: 0 };
 
 test("read_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
   const book = await import("../memory/matters/matters");
-  const who = await import("../memory/who");
+  const who = await import("../memory/read-people");
   const desk = await import("../desk-store/desk-read");
   const spending = await import("./spending");
   writeJson(join(DIR, "2020-02-01.json"), {

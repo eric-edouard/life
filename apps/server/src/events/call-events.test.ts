@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
-import { readPeople } from "../memory/who";
+import { readPeople } from "../memory/read-people";
 import { openBridged } from "../sources/archive-store";
 import { readEndedBridgedCalls } from "../sources/bridged-reads";
 import { NETWORKS } from "../sources/networks";

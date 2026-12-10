@@ -16,8 +16,8 @@ import {
   turnsBetween,
   type VoiceTurn,
 } from "../sources/voice-server/voice-turns";
+import { deletionsNow } from "./corrections";
 import { deletedWordsOf } from "./deletions";
-import { deletionsNow } from "./memory-files";
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
 import { kindOf, listening } from "./sources";
@@ -32,9 +32,9 @@ import {
   reactionQuoteOf,
   speakerOf,
   UNKNOWN,
-  voiceNames,
 } from "./units";
-import { localDate } from "./zones";
+import { voiceNames } from "./voice-units";
+import { localDate } from "./zone-store";
 
 const FETCHES = 8;
 

@@ -1,13 +1,14 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
+import { readCorrections } from "../memory/corrections";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import type { InboxDecision } from "../memory/decisions/decisions";
-import { CORRECTIONS, readCorrections } from "../memory/memory-files";
+import { CORRECTIONS } from "../memory/memory-paths";
 import { answerWithResult } from "./answer-result";
 
 // His answer to a decision's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.

@@ -29,7 +29,8 @@ import { MAX_PAGE } from "../../memory/changes";
 import { eventIdsOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/draft-contest";
-import { type People, readPeople } from "../../memory/who";
+import { readPeople } from "../../memory/read-people";
+import type { People } from "../../memory/who";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { type Desk, queue, saveCursor } from "../store/desk-writes";
 import {

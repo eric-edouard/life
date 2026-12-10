@@ -12,9 +12,10 @@ import {
   personallyClose,
 } from "./closeness";
 import { shownKeyOf } from "./deletions";
-import { daysOf, pagePath, SITUATIONS, situationPath } from "./memory-files";
+import { pagePath, SITUATIONS, situationPath } from "./memory-paths";
 import { readRecentEpisodesForPeople } from "./memory-reads";
 import { refContext } from "./model-context";
+import { readPeople } from "./read-people";
 import { OWNER, readMayKeep } from "./read-truth";
 import {
   begin,
@@ -29,7 +30,7 @@ import {
   situationPartsNow,
   situationPartsOf,
 } from "./situation-parts";
-import { readPeople } from "./who";
+import { daysOf } from "./zone-time";
 
 // `bun life memory situations`: the situation step (docs/architecture.md, "The pipeline"). For him, each person with a
 // page and each organization of his directory, one call reads the page, their story and persona (while the `histories`

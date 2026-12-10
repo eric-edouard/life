@@ -3,52 +3,35 @@ import { expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { appendJsonl, writeWhole } from "../core/files";
-import { FactCheck, FactCheckAnswer } from "../records/fact-check";
+import { join } from "node:path";
+import { writeWhole } from "../core/files";
+import type { FactCheckAnswer } from "../records/fact-check";
 import {
   type Correction,
   Extracted,
   type Observation,
   type Supersession,
 } from "../records/observation";
-import { madeBy, unit as unitFixture } from "../test-data/record-fixtures";
+import { latestBy } from "./appended-reads";
+import { answeredFactCheckCorrections } from "./corrections";
 import { type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex } from "./index-writer";
+import { OBSERVATIONS } from "./memory-paths";
 import {
-  answeredFactCheckCorrections,
-  answeredFactChecks,
-  EPISODES,
-  FACT_CHECK_ANSWERS,
-  FACT_CHECKS,
-  hiding,
-  INDEX,
   isCurrent,
-  latestBy,
-  liveUnits,
   newSince,
-  OBSERVATIONS,
   type ObservationStatusInputs,
   observationStatusOf,
-  readEpisodes,
-  readFactCheckAnswers,
-  readIndex,
-  readLiveUnits,
-  readObservationStatusInputs,
   readObservations,
-  readOrigins,
-  readUnit,
-  readUnits,
-  readUnitsFor,
   shownOf,
-  standingReadings,
-  UNITS,
-} from "./memory-files";
+} from "./observation-status";
 import { knownOn } from "./page-format";
+import { standingReadings } from "./read-units";
 import { outdatedBy, retiredBy } from "./retirements";
 
 const obs = (id: string, unit: string, unitHash: string, run = "r1") =>
   ({ id, madeBy: { run, unitHash }, unit }) as Observation;
+
 const read = (unit: string, unitHash: string, run = "r1") =>
   ({ run, unit, unitHash }) as Extracted;
 
@@ -163,6 +146,7 @@ test("new since the last good night means a line first cited since: a re-read is
 // everywhere, hidden on one page, an id written again by a re-extraction, retired (the first supersession wins),
 // retired and hidden on a page, a unit never extracted, a unit gone, a claim he rated outdated (retired by itself).
 const JEROME = "person:jerome";
+
 const line = (id: string, unit: string, unitHash = "h1", run = "r1") =>
   ({
     ...obs(id, unit, unitHash, run),
@@ -170,6 +154,7 @@ const line = (id: string, unit: string, unitHash = "h1", run = "r1") =>
     subjects: [],
     validTo: null,
   }) as unknown as Observation;
+
 const fixture = {
   corrections: [
     { at: "t", kind: "wrong", observations: ["B"] },
@@ -414,57 +399,12 @@ test("hidden beats gone beats replaced beats retired beats active", () => {
   ).toMatchObject({ correction: "wrong", state: "hidden" });
 });
 
-test("hiding gives each correction hiding an id once, in his order, from one index per list", () => {
-  const c = (at: string, observations: string[], kind = "wrong") =>
-    ({ at, kind, observations }) as Correction;
-  const list = [
-    c("t1", ["A", "A", "B"]),
-    c("t2", ["A"], "outdated"),
-    c("t3", ["A"], "not-important"),
-  ];
-  expect(hiding(list, "A").map((h) => h.at)).toEqual(["t1", "t3"]);
-  expect(hiding(list, "B").map((h) => h.at)).toEqual(["t1"]);
-  expect(hiding(list, "C")).toEqual([]);
-});
-
 test("a retirement stands only while its replacement is current; the first one recorded wins", () => {
   const s = (observation: string, by: string) =>
     ({ by, observation }) as Supersession;
   const list = [s("A", "gone"), s("A", "B"), s("A", "C"), s("D", "gone")];
   const retired = retiredBy(list, new Set(["B", "C"]));
   expect([...retired].map(([id, x]) => [id, x.by])).toEqual([["A", "B"]]);
-});
-
-test("a claim he rated false or partly is hidden as wrong, with his why, until an undo or a later answer takes it back", () => {
-  const at = "2026-10-19T08:00:00Z";
-  const rate = (
-    claim: string,
-    answer: FactCheckAnswer["answer"],
-    note?: string
-  ) => ({ answer, at, note, ref: claim, schemaVersion: 1 }) as FactCheckAnswer;
-  const wrong = answeredFactCheckCorrections(
-    latestBy(
-      [
-        rate("obs_a", "false"),
-        rate("obs_b", "false"),
-        rate("obs_b", null),
-        rate("obs_c", "false"),
-        rate("obs_c", "true"),
-        rate("ep_d", "skip"),
-        rate("ep_e", "false"),
-        rate("obs_f", "partly", "it was Tuesday, not Monday"),
-      ],
-      (r) => r.ref
-    )
-  );
-  expect(
-    wrong.flatMap((c) => (c.kind === "wrong" ? c.observations : []))
-  ).toEqual(["obs_a", "ep_e", "obs_f"]);
-  expect(wrong.map((c) => c.note)).toEqual([
-    "rated false",
-    "rated false",
-    "rated partly: it was Tuesday, not Monday",
-  ]);
 });
 
 test("audit-7-close-kept-promise: a promise he says he kept is retired by itself with his words, as history, not wrong or hidden", () => {
@@ -546,181 +486,6 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
   ).toMatchObject({ by: "obs_b", state: "retired" });
 });
 
-test("a fact check is rated only once he was shown it, with his why; the eval reads partly and skip as nothing, outdated as true", async () => {
-  const shown = (ref: string) => ({
-    at: "2026-10-29T21:00:00Z",
-    date: "2026-10-28",
-    group: "episodes" as const,
-    kind: "fact" as const,
-    ref,
-    schemaVersion: 1 as const,
-    source: null,
-    text: `fact ${ref}`,
-    units: ["unit_000000000000"],
-  });
-  const [right, half, old, passed] = [
-    "obs_fac700000001",
-    "obs_fac700000002",
-    "obs_fac700000003",
-    "obs_fac700000004",
-  ] as const;
-  await appendJsonl(FACT_CHECKS, FactCheck, [
-    shown(right),
-    shown(half),
-    shown(old),
-    shown(passed),
-  ]);
-  const answer = (ref: string, a: FactCheckAnswer["answer"], note?: string) =>
-    appendJsonl(FACT_CHECK_ANSWERS, FactCheckAnswer, [
-      {
-        answer: a,
-        at: "2026-10-30T09:00:00.000Z",
-        ...(note ? { note } : {}),
-        ref,
-        schemaVersion: 1,
-      },
-    ]);
-  answer(right, "true");
-  answer(half, "partly", "it was Tuesday");
-  answer(old, "outdated");
-  answer(passed, "skip");
-  expect(readFactCheckAnswers().get(half)?.note).toBe("it was Tuesday");
-  const facts = new Map(answeredFactChecks().map((f) => [f.id, f]));
-  expect([right, half, old, passed].map((r) => facts.get(r)?.true)).toEqual([
-    true,
-    undefined,
-    true,
-    undefined,
-  ]);
-  expect(facts.get(old)?.outdated).toBe(true);
-});
-
-test("the live units read only each line's id and drop: the same set as the whole units parsed, dropped ones left out", async () => {
-  const days = [
-    [
-      unitFixture({ date: "2026-10-01", id: "unit_0000000000a1" }),
-      unitFixture({
-        date: "2026-10-01",
-        drop: "noise",
-        id: "unit_0000000000a2",
-      }),
-      unitFixture({
-        date: "2026-10-01",
-        id: "unit_0000000000a3",
-        marked: ["conv-1#1"],
-      }),
-    ],
-    [
-      unitFixture({
-        date: "2026-10-02",
-        drop: "noise",
-        id: "unit_0000000000b1",
-      }),
-    ],
-    [
-      unitFixture({
-        date: "2026-10-03",
-        id: "unit_0000000000c1",
-        summary: "a chapter",
-      }),
-      unitFixture({ date: "2026-10-03", id: "unit_0000000000c2" }),
-    ],
-  ];
-  mkdirSync(UNITS, { recursive: true });
-  try {
-    for (const units of days) {
-      writeFileSync(
-        join(UNITS, `${units[0]?.date}.jsonl`),
-        `${units.map((u) => JSON.stringify(u)).join("\n\n")}\n`
-      );
-    }
-    const live = await readLiveUnits();
-    expect(live).toEqual(liveUnits(await readUnits()));
-    expect([...live].sort()).toEqual([
-      "unit_0000000000a1",
-      "unit_0000000000a3",
-      "unit_0000000000c1",
-      "unit_0000000000c2",
-    ]);
-  } finally {
-    rmSync(UNITS, { force: true, recursive: true });
-  }
-});
-
-test("unit references read only indexed or cited days; a missing index entry checks only recent days; origins preserve standing", async () => {
-  const indexed = unitFixture({ date: "2001-10-20", id: "unit_00000000000a" });
-  const newer = unitFixture({ date: "2026-10-21", id: "unit_00000000000b" });
-  mkdirSync(UNITS, { recursive: true });
-  mkdirSync(dirname(INDEX), { recursive: true });
-  try {
-    for (const u of [indexed, newer]) {
-      writeFileSync(join(UNITS, `${u.date}.jsonl`), `${JSON.stringify(u)}\n`);
-    }
-    // Historical files unrelated to a reference must never be opened, including for a missing id.
-    writeFileSync(join(UNITS, "1999-01-01.jsonl"), "not JSON\n");
-    for (let day = 1; day <= 7; day += 1) {
-      writeFileSync(
-        join(UNITS, `2026-10-${String(day + 10).padStart(2, "0")}.jsonl`),
-        "\n"
-      );
-    }
-    const statusInputs = {
-      corrections: [],
-      live: new Set<string>(),
-      retired: new Map(),
-      standing: new Map(),
-    };
-    buildIndex([], INDEX, statusInputs, [{ unit: indexed }]);
-    expect(
-      readUnitsFor([indexed.id, newer.id], [newer.date, newer.date])
-    ).toEqual([indexed, newer]);
-    expect(readUnitsFor(["unit_00000000000c"])).toEqual([]);
-    expect(await readUnit(indexed.id)).toEqual(indexed);
-    expect(await readUnit(newer.id)).toEqual(newer);
-    expect(await readUnit("unit_00000000000c")).toBeUndefined();
-    rmSync(join(UNITS, "1999-01-01.jsonl"));
-    const fact = (id: string, unitId: string): Observation => ({
-      area: null,
-      at: "2026-10-20T10:00:00.000Z",
-      confidence: 1,
-      date: "2026-10-20",
-      id,
-      importance: 2,
-      madeBy: { ...madeBy, unitHash: indexed.hash },
-      quote: "q",
-      schemaVersion: 1,
-      source: { channel: "voice", ref: "j:0@x" },
-      speaker: "person:me",
-      subjects: [],
-      text: "t",
-      type: "to_do",
-      tz: "UTC",
-      unit: unitId,
-      validFrom: null,
-      validTo: null,
-      when: null,
-    });
-    const facts = [
-      fact("obs_00000000000a", indexed.id),
-      fact("obs_00000000000b", "unit_0000000000ff"),
-    ];
-    mkdirSync(OBSERVATIONS, { recursive: true });
-    writeFileSync(
-      join(OBSERVATIONS, "2026-10.jsonl"),
-      `${facts.map((o) => JSON.stringify(o)).join("\n\n")}\n`
-    );
-    const origins = await readOrigins();
-    expect(origins.get("2026-10.jsonl")?.map((o) => o.n)).toEqual([0, 2]);
-    expect(await readObservationStatusInputs([])).toEqual(
-      await readObservationStatusInputs([], Promise.resolve(facts))
-    );
-  } finally {
-    rmSync(UNITS, { force: true, recursive: true });
-    rmSync(OBSERVATIONS, { force: true, recursive: true });
-    rmSync(INDEX, { force: true });
-  }
-});
-
 test("readObservations reads an observation month once, then its new lines, and a rewrite whole", async () => {
   const monthLine = (id: string, text: string) =>
     `${JSON.stringify({
@@ -764,28 +529,5 @@ test("readObservations reads an observation month once, then its new lines, and 
     expect(await texts()).toEqual(["uno", "dos"]);
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
-  }
-});
-
-test("readIndex takes no async read: the index closes when the read returns", () => {
-  // @ts-expect-error a promise would settle after the index is closed (`bun run check` types this file)
-  const refused = () => readIndex(async () => 1);
-  expect(refused).toBeFunction();
-});
-
-test("an episode day is parsed again once rewritten, and an unchanged one hands back the same rows", async () => {
-  const dayLine = (title: string) =>
-    `${JSON.stringify({ copies: [], day: "2026-10-20", end: null, id: "ep_000000000001", importance: 1, madeBy, people: [], place: null, schemaVersion: 1, start: null, title, units: ["unit_000000000001"], what: "They talk.", within: null })}\n`;
-  const path = join(EPISODES, "2026-10-20.jsonl");
-  mkdirSync(EPISODES, { recursive: true });
-  try {
-    writeFileSync(path, dayLine("Lunch"));
-    const first = await readEpisodes();
-    expect(first.map((m) => m.title)).toEqual(["Lunch"]);
-    expect((await readEpisodes())[0]).toBe(first[0]);
-    writeFileSync(path, dayLine("Dinner out"));
-    expect((await readEpisodes()).map((m) => m.title)).toEqual(["Dinner out"]);
-  } finally {
-    rmSync(EPISODES, { force: true, recursive: true });
   }
 });

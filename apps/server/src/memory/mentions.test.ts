@@ -6,7 +6,7 @@ import { eventKey, type SourceEvent } from "../records/source";
 import { Person } from "../records/truth";
 import { said } from "../test-data/record-fixtures";
 import { episodeText } from "./doubts";
-import { MENTIONS, mentionsPath, READ_REPLIES } from "./memory-files";
+import { MENTIONS, mentionsPath, READ_REPLIES } from "./memory-paths";
 import {
   type Mention,
   mentionsOf,

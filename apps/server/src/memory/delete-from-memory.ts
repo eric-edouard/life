@@ -12,6 +12,7 @@ import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
+import { readCorrections, recordCorrection } from "./corrections";
 import {
   readAgentQuestionsForRefs,
   withdrawDeletedDecisions,
@@ -41,23 +42,19 @@ import { instructionsHolding } from "./instructions";
 import { readLedgerForTodoPrefix } from "./ledger-store";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
-import {
-  readCorrections,
-  readUnitsOf,
-  recordCorrection,
-  SITUATIONS,
-} from "./memory-files";
 import { locked } from "./memory-lock";
+import { SITUATIONS } from "./memory-paths";
 import { readObservationsForRefs } from "./memory-reads";
 import { readUnitQuoteDaysIndexed } from "./memory-store";
 import { locate } from "./quote-check";
+import { readPeople } from "./read-people";
+import { readUnitsOf } from "./read-units";
 import { lifeRefsOf, parseRef } from "./refs";
 import { search } from "./search";
 import { readShownSituations } from "./situation-parts";
 import { publishUnits } from "./unit-writer";
 import { isFrozen } from "./units";
 import { hiddenFor } from "./visibility";
-import { readPeople } from "./who";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and

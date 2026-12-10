@@ -17,7 +17,7 @@ import {
   INFERRED,
   situationPath,
   UNITS,
-} from "./memory-files";
+} from "./memory-paths";
 import { openById } from "./open-by-id";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as kept from "./party";

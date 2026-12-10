@@ -13,10 +13,10 @@ import { agentQuestionVersionOf } from "../memory/decisions/agent-question-card"
 import { closingStepsForVersion } from "../memory/decisions/decision-context";
 import { messageRefOf } from "../memory/deletions";
 import { readMatterBookAndRecords } from "../memory/matters/matters";
+import { readPeople } from "../memory/read-people";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
-import { readPeople } from "../memory/who";
-import { dayNow } from "../memory/zones";
+import { dayNow } from "../memory/zone-store";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";

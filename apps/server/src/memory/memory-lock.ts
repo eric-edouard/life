@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { held, releasePath, takeOwned } from "../core/lock";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { OUT } from "./memory-files";
+import { OUT } from "./memory-paths";
 
 // Memory's one lock: everything that writes memory/ holds it (.claude/rules/memory.md, "One lock").
 

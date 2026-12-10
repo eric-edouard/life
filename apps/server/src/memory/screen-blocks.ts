@@ -5,7 +5,7 @@ import { WEB } from "../sources/contract";
 import { screenDayStintRuns, screenDayStints } from "./activity-days";
 import type { Draft } from "./calendar-events";
 import { sourceOf } from "./sources";
-import { dayStart, localDate, time } from "./zones";
+import { dayStart, localDate, time } from "./zone-store";
 
 // Screen blocks in the Past calendar (his yes, 22 Nov 2026): per device-day, the stints (`readScreen`, `deviceDayText`'s
 // source) joined into blocks, each an event "Mac · Claude, Chrome, Xcode", free like every Past event. Model-free. A

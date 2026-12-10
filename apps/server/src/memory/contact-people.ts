@@ -13,12 +13,9 @@ import {
   writtenContactKeyOf,
 } from "../sources/contacts";
 import type { Contact } from "../sources/contract";
-import {
-  CONTACT_PEOPLE,
-  readContactLines,
-  readIndex,
-  readInferred,
-} from "./memory-files";
+import { readContactLines, readInferred } from "./inferred-people";
+import { CONTACT_PEOPLE } from "./memory-paths";
+import { readIndex } from "./read-index";
 import { isSourceOn, sourceOf } from "./sources";
 import { nameKey } from "./unit-names";
 import { UNKNOWN } from "./units";

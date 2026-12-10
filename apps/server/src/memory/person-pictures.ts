@@ -26,10 +26,10 @@ import {
   readChatPictureIndex,
   readPictureIndex,
 } from "./party";
+import { readPeople } from "./read-people";
 import { chatRefOf, parseRef } from "./refs";
 import { enabledSources } from "./sources";
 import type { Resolve } from "./units";
-import { readPeople } from "./who";
 
 // The person pictures (docs/glossary.md): every picture a person shows, from his Contacts (his own choice) first, then
 // each source in `SOURCES`' order, and each group chat's own (a chat picture), kept per Mac (`MACHINE_DIR`, never exported or backed up) for the apps, each once as

@@ -13,7 +13,7 @@ import { gitOut } from "../../core/git";
 import { DESK_WORKTREES, LIFE_STATE_DIR } from "../../core/paths";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG } from "../../memory/memory-paths";
 import {
   type MatterSeed,
   seedMatterEvents,

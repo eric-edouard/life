@@ -6,9 +6,10 @@ import { digest, newId } from "../core/hash";
 import { briefText, readOwnerName } from "../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../records/fields";
 import { MatterMode } from "../records/matter-event";
+import { deletionsNow } from "./corrections";
 import { type HoldsDeleted, isGone } from "./deletions";
 import { readMergedInto } from "./matters/matter-index-reads";
-import { deletionsNow, MEMORY } from "./memory-files";
+import { MEMORY } from "./memory-paths";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
 // scope and, when code enforces it, one effect of a closed list. Append-only, one synchronous line each, outside the

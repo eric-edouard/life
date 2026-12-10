@@ -6,7 +6,7 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
-import { pagePath } from "./memory-files";
+import { pagePath } from "./memory-paths";
 import { loadTruth, projectHeaderOf, type Truth } from "./read-truth";
 import { normalizeTopics } from "./tags";
 import { nameKey } from "./unit-names";

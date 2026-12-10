@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { LEDGER } from "../memory/memory-files";
+import { LEDGER } from "../memory/memory-paths";
 import { ask, asksFor } from "./asks";
 
 const said = (quote: string, agent: string) =>
