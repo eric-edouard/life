@@ -813,6 +813,8 @@ full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict
 
 Messaging search (`derived/chat-search.sqlite`, user_version 2) holds each message's source, chat, id and instant, with Unicode prefix and Thai trigram FTS tables. Time-ordered rowids use millisecond buckets with ties. It is rebuildable: an old schema answers no hits until chat-sync rebuilds it. Every shown hit is checked against its source in a batched read, and deletions apply before it is returned.
 
+Add-on cursors (`derived/memory/addon-cursors.json`, schemaVersion 1, rebuildable, never exported; `personal/addon-cursors.ts`) store only `MessagingReads` `ChangeCursor`s, mail archive stamps, `FileCursor`s for `read-replies/` and `corrections.jsonl`, `peopleStamp`, `pagedRefs`, `from`, `closedMonth`, cap backlog (`pendingMonths`), and opaque per-`(person, month)` input digests (never summaries or words of his writing).
+
 ## The archive's chat rows (not in memory/)
 
 Beside each chat archive's `messages` (`archive/<source>.sqlite`), appended by the archive process only, read only by

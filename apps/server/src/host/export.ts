@@ -49,6 +49,7 @@ import {
 } from "../memory/memory-files";
 import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
+import { ADDON_CURSORS } from "../personal/addon-cursors";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
 import { isEmpty } from "./init";
@@ -77,6 +78,7 @@ const KEPT_OUT = [
   EXCHANGE_COUNTS,
   MENTIONS,
   RECORDED_DAYS,
+  ADDON_CURSORS,
   MATTER_INDEX,
   `${MATTER_INDEX}-wal`,
   `${MATTER_INDEX}-shm`,

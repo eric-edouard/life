@@ -38,6 +38,13 @@ import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";
 import { History, type HistoryMonth, HistoryPart } from "../records/history";
 import type { SourceEvent } from "../records/source";
+import {
+  ADDON_CURSORS,
+  monthInputDigestsOf,
+  readAddonCursors,
+  scanAddonSourceCursors,
+  writeAddonCursors,
+} from "./addon-cursors";
 
 // A history (docs/glossary.md): a person's past months with him, each summarised once from their one-to-one chats and
 // mail threads (`directChats`, the stream the exchange counts count), and the story of the years. The present month
@@ -227,20 +234,23 @@ interface PersonWork {
 export type HistoryWork = Awaited<ReturnType<typeof readHistoryWork>>;
 
 /**
- * What the histories have to read, from a read of every year (`readWithPeople(new Date(0))`): for whoever has a page,
- * the closed months from `from` on whose stored `inputs` differ from what would be shown now, the newest months first
- * across everyone, up to `NIGHT_CALLS` calls. Null when a source failed (a month must never be summarised without
- * one). `counts` is the whole of what is pending, before the cap: what a run would cost.
+ * What the histories have to read, from a read of every year: for whoever has a page, the closed months from `from` on
+ * whose stored `inputs` differ from what would be shown now, newest months first across everyone, up to `NIGHT_CALLS`
+ * calls. Uses durable cursors + lossless per-(person, month) digests (`addon-cursors.ts`) to skip `monthCallsOf` for
+ * every unchanged closed month, and reads each person's history JSON at most once. Null when a source failed.
  */
 export async function readHistoryWork(
   { events, failed }: Pick<WithPeople, "events" | "failed">,
   people: People,
-  o: { from: string; today: string },
+  o: { cursorPath?: string; from: string; today: string },
   readSummaries: () => Promise<HeldSummary[]> = currentSummaries
 ) {
   if (failed.length > 0) {
     return null;
   }
+  const cursorPath = o.cursorPath ?? ADDON_CURSORS;
+  const prevCursors = readAddonCursors(cursorPath);
+  const scanned = scanAddonSourceCursors(prevCursors);
   const direct = directChats(events, people.resolve);
   // Each conversation in person under everyone heard in it (`heardPersonOf`).
   const inPerson = new Map<string, InPerson[]>();
@@ -254,24 +264,60 @@ export async function readHistoryWork(
       }
     }
   }
-  const everyone = [...(await pagedNow(people))];
-  // A history in an unknown shape is logged once and left out of the work: no month of that person is read, so none is
-  // written over it, and no story call fails for it again.
-  const paged = everyone.filter((ref) => {
+  const everyone = [...(await pagedNow(people))].toSorted();
+  // Read each person's history ONCE (no double readHistory); an unknown shape is logged once and skipped.
+  const loadedHistories = new Map<string, History>();
+  const paged: string[] = [];
+  for (const ref of everyone) {
     try {
-      readHistory(ref);
-      return true;
+      loadedHistories.set(ref, readHistory(ref));
+      paged.push(ref);
     } catch (e) {
       log("run.error", { ...errorOf(e), step: "memory.history" });
-      return false;
     }
-  });
+  }
+  const nextMonthIndex: Record<
+    string,
+    Record<string, { digest: string; inputs: string }>
+  > = {};
   const pending = paged.flatMap((ref) => {
     const name = people.nameOf(ref);
-    const built = new Map(readHistory(ref).months.map((m) => [m.month, m]));
-    return monthCallsOf(direct.get(ref) ?? [], name, o, inPerson.get(ref))
-      .filter((m) => built.get(m.month)?.inputs !== m.inputs)
-      .map((m) => ({ m, name, ref }));
+    const history = loadedHistories.get(ref) as History;
+    const built = new Map(history.months.map((m) => [m.month, m]));
+    const personEvents = direct.get(ref) ?? [];
+    const personSummaries = inPerson.get(ref) ?? [];
+    const digests = monthInputDigestsOf(personEvents, personSummaries, name, o);
+    const prevPerson = prevCursors?.monthIndex[ref];
+    const personIndex: Record<string, { digest: string; inputs: string }> = {};
+    const dirtyMonths = new Set<string>();
+    for (const [month, digest] of digests) {
+      const kept = prevPerson?.[month];
+      if (
+        kept &&
+        kept.digest === digest &&
+        built.get(month)?.inputs === kept.inputs
+      ) {
+        personIndex[month] = kept;
+      } else {
+        dirtyMonths.add(month);
+      }
+    }
+    nextMonthIndex[ref] = personIndex;
+    if (dirtyMonths.size === 0) {
+      return [];
+    }
+    const calls = monthCallsOf(personEvents, name, o, personSummaries);
+    const out: { m: MonthCalls; name: string; ref: string }[] = [];
+    for (const m of calls) {
+      const d = digests.get(m.month);
+      if (d) {
+        personIndex[m.month] = { digest: d, inputs: m.inputs };
+      }
+      if (built.get(m.month)?.inputs !== m.inputs) {
+        out.push({ m, name, ref });
+      }
+    }
+    return out;
   });
   const calls = pending.flatMap((p) => p.m.calls);
   const taken = newestWithin(pending, NIGHT_CALLS, {
@@ -279,8 +325,23 @@ export async function readHistoryWork(
     size: (p) => p.m.calls.length,
   });
   const took = new Set(taken);
-  const waiting = new Set(
-    pending.filter((p) => !took.has(p)).map((p) => p.ref)
+  const waitingList = pending.filter((p) => !took.has(p));
+  const waiting = new Set(waitingList.map((p) => p.ref));
+  writeAddonCursors(
+    {
+      closedMonth: o.today.slice(0, 7),
+      correctionsCursor: scanned.correctionsCursor,
+      from: o.from,
+      mailStamps: scanned.mailStamps,
+      messagingCursors: scanned.messagingCursors,
+      monthIndex: nextMonthIndex,
+      pagedRefs: paged,
+      pendingMonths: waitingList.map((p) => `${p.ref}|${p.m.month}`),
+      peopleStamp: scanned.peopleStamp,
+      readRepliesCursors: scanned.readRepliesCursors,
+      schemaVersion: 1,
+    },
+    cursorPath
   );
   const mine = Map.groupBy(taken, (p) => p.ref);
   // Everyone with a page: one with no month to read may still owe a story (a year closed).

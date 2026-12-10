@@ -189,9 +189,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
     "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
   },
-  "apps/server/src/personal:readUnits": {
-    "apps/server/src/personal/personas.ts": 1,
-  },
   "apps/voice/apps/server/src/intelligence:voice-unfiltered-all": {
     "apps/voice/apps/server/src/intelligence/voices-input.ts": 1,
   },
@@ -220,7 +217,6 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/watch.ts": 2,
   "apps/server/src/memory/historical-zones.ts": 1,
   "apps/server/src/memory/who.ts": 1,
-  "apps/server/src/personal/personas.ts": 1,
   "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/mac/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,

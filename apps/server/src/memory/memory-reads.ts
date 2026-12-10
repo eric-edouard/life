@@ -765,7 +765,7 @@ export function readVoiceUnitsForPeople(
     }
     return db
       .query<{ raw_json: string }, [string]>(
-        "select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes') and p.person in (select value from json_each(?)) order by u.date, u.id"
+        "select distinct u.raw_json from unit_lines u join unit_people_raw p on p.unit = u.id where u.is_drop = 0 and u.source in ('voice', 'voice-notes', 'lifelog') and p.person in (select value from json_each(?)) order by u.date, u.id"
       )
       .all(JSON.stringify(rawRefs))
       .map((r) => JSON.parse(r.raw_json) as Unit)

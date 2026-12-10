@@ -19,8 +19,8 @@ import {
   PERSONAS,
   pagePath,
   personaPath,
-  readUnits,
 } from "../memory/memory-files";
+import { readVoiceUnitsForPeople } from "../memory/memory-reads";
 import { meContext } from "../memory/model-context";
 import { foundQuotesAt } from "../memory/quote-check";
 import { OWNER } from "../memory/read-truth";
@@ -33,11 +33,18 @@ import {
   readsOf,
   replyLines,
 } from "../memory/run";
-import { isDirect, kindOf, safely, tables } from "../memory/sources";
+import {
+  earliestOf,
+  isDirect,
+  kindOf,
+  readySources,
+  safely,
+  tables,
+} from "../memory/sources";
 import { dayUnitId } from "../memory/unit-ids";
 import { spokenLines } from "../memory/unit-words";
 import { clip, isFrozen, speakerOf, textOf } from "../memory/units";
-import { type People, readPeople, unitNow } from "../memory/who";
+import { type People, readPeople } from "../memory/who";
 import { messageLine } from "../memory/words";
 import { localDate, time } from "../memory/zones";
 import { callCharsOf } from "../models/llm";
@@ -471,23 +478,73 @@ const readPage = async (ref: string) =>
     PAGE_MAX
   );
 
-export async function personas({ events, failed }: WithPeople) {
-  const step = await begin("persona", "main", { prompt: PERSONA_PROMPT });
-  // His own writing, over the same years, for his own persona.
-  const unread = [...failed];
-  const own = (
+const isTimeEligible = (last: Persona | null, now: Date) =>
+  !last || now.getTime() - Date.parse(last.built) >= REBUILD_AFTER;
+
+async function readOwnWriting(now: Date, unread: string[]) {
+  const floorByName = new Map<string, Date>(
+    readySources()
+      .filter((s) => s.kind === "own_writing")
+      .map((s) => {
+        const earliest = earliestOf(s);
+        return [
+          s.name,
+          earliest
+            ? new Date(earliest)
+            : new Date(
+                `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
+              ),
+        ] as const;
+      })
+  );
+  return (
     await Promise.all(
       Object.entries(tables().OWN_WRITING).map(([name, read]) =>
-        safely(name, () => read(new Date(0)), unread)
+        safely(
+          name,
+          () =>
+            read(
+              floorByName.get(name) ??
+                new Date(
+                  `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
+                )
+            ),
+          unread
+        )
       )
     )
   ).flat();
-  // A source that could not be read would look like they stopped writing there: nothing is written or removed.
+}
+
+export async function personas({ events, failed }: WithPeople) {
+  const step = await begin("persona", "main", { prompt: PERSONA_PROMPT });
+  const unread = [...failed];
   if (unread.length > 0) {
     return step.end({ unread, written: 0 });
   }
   const people = await readPeople();
   const paged = await pagedNow(people);
+  const existing = new Map([...paged].map((ref) => [ref, readPersona(ref)]));
+  const eligible = [...paged].filter((ref) =>
+    isTimeEligible(existing.get(ref) ?? null, step.now)
+  );
+  const writer = derivedRecordWriter();
+  // When every paged person's persona is within `REBUILD_AFTER` (not due), skip `OWN_WRITING`, voice-unit reads,
+  // `groupDaysOf`, `personaShownOf`, and `exchangeCountsOf` completely; still prune unpaged files.
+  if (eligible.length === 0) {
+    const counts = await writer.prune(
+      PERSONAS,
+      new Set([...paged].map(personaPath))
+    );
+    return step.end({ ...counts, personas: paged.size });
+  }
+  // Read his own writing only when `OWNER` is time-eligible for a rebuild (never on every night).
+  const own = eligible.includes(OWNER)
+    ? await readOwnWriting(step.now, unread)
+    : [];
+  if (unread.length > 0) {
+    return step.end({ unread, written: 0 });
+  }
   const direct = directChats(events, people.resolve);
   const said = new Map(
     events.map((e) => [e, speakerOf(e.source, e, people.resolve)])
@@ -504,11 +561,18 @@ export async function personas({ events, failed }: WithPeople) {
       whoOf,
       (e) => `${e.chatName ?? e.chat} (group)`
     );
-  const units = (await readUnits()).flatMap((u) =>
-    u.drop ? [] : [unitNow(u, people.refOf)]
-  );
+  // Voice units come from index.sqlite (`unit_lines` + `unit_people_raw`), never whole `readUnits()`.
+  const voiceRefs = eligible.includes(OWNER)
+    ? [...paged].filter((r) => r !== OWNER)
+    : eligible;
+  const units = readVoiceUnitsForPeople(voiceRefs, people);
   const others = new Set([...paged].filter((ref) => ref !== OWNER));
-  const targets = [...paged].flatMap((ref) => {
+  const keepPaths = new Set(
+    [...paged]
+      .filter((ref) => !eligible.includes(ref) && existing.get(ref) !== null)
+      .map(personaPath)
+  );
+  const targets = eligible.flatMap((ref) => {
     // His own reads him with everyone who has a page, each day named by whom it is with.
     const refs = ref === OWNER ? others : new Set([ref]);
     const written = [...refs].flatMap((r) =>
@@ -526,11 +590,12 @@ export async function personas({ events, failed }: WithPeople) {
         : [];
     const recordings = personaRecordingsOf(units, refs);
     const days = personaWindowOf({ groups, recordings, writing, written });
-    return Object.values(days).some((list) => list.length > 0)
-      ? [{ ...days, ref, refs }]
-      : [];
+    if (Object.values(days).some((list) => list.length > 0)) {
+      keepPaths.add(personaPath(ref));
+      return [{ ...days, ref, refs }];
+    }
+    return [];
   });
-  const writer = derivedRecordWriter();
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
@@ -545,7 +610,9 @@ export async function personas({ events, failed }: WithPeople) {
         // What was said decides whether it is due, not the page (rewritten most nights); a recording's words are read
         // only then.
         const inputs = inputsOf(PERSONA_PROMPT, shown);
-        if (!isDue(readPersona(t.ref), inputs, step.now, REBUILD_AFTER)) {
+        if (
+          !isDue(existing.get(t.ref) ?? null, inputs, step.now, REBUILD_AFTER)
+        ) {
           return;
         }
         const spoken = await spokenOf(
@@ -602,9 +669,6 @@ export async function personas({ events, failed }: WithPeople) {
     )
   );
   // A persona whose person lost their page, or with whom nothing was written or said, goes.
-  const counts = await writer.prune(
-    PERSONAS,
-    new Set(targets.map((t) => personaPath(t.ref)))
-  );
-  return step.end({ ...counts, personas: targets.length });
+  const counts = await writer.prune(PERSONAS, keepPaths);
+  return step.end({ ...counts, personas: keepPaths.size });
 }
