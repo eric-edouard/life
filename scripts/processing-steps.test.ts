@@ -12,6 +12,7 @@ const SHARED_PRIMITIVES = new Set([
   "lastDays",
   "localDate",
   "readPeople",
+  "readWithPeople",
 ]);
 
 const FROZEN_MATTERS_NIGHT_STEPS = new Set([

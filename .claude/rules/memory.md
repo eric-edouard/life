@@ -96,9 +96,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
 
-- Renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one migration in
-  `host/migrate.ts` (each step removed once run on his data), with his OK on the list. The app runs it at its next
-  start, under the lock, before anything appends (the lock-free appenders never wait on it); never by hand or from a worktree (a checkout only on a copy). Machine-folder migrations guard positively on `!isCheckout && isOwnLife(dir)` (never a double-negated checkout check that leaks onto copies/demos) and preserve launchd plists (`keepPlist: true`) when stopping jobs before a move so `voice start --refresh` restarts them.
+- Under the 10 Dec 2026 rebuild ruling, live-data release steps (`host/migrate.ts`) are deleted once run; record every stored-shape change in `docs/plans/2026-12-10-rebuild-data-changes.md` for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
 - It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code

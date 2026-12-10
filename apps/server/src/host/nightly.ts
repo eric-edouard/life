@@ -7,7 +7,7 @@ import { holder, isOtherLife } from "../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { pagedNow } from "../memory/closeness";
+import { pagedNow, readWithPeople } from "../memory/closeness";
 import { readBirthdaysNear } from "../memory/details";
 import { type Evidence, gather } from "../memory/gather";
 import { askItemsOf, matterItemOf, pickIcons } from "../memory/icon-picks";
@@ -609,6 +609,7 @@ export async function runNight(
     // Who is close decides who has a page: judged before the pages and the report's homes.
     // The days the pendant recorded, for coverage (derived; a failure is logged and the last file stands).
     await runProcessingStep("recorded-days", stepCtx);
+    stepCtx.everyYear = await readWithPeople(new Date(0));
     const { everyYear, pending, reads } = await prepareYearWork(
       stepCtx,
       window.from

@@ -1,0 +1,5 @@
+# Rebuild data changes (10 Dec 2026)
+
+Every change to a stored shape during the architecture rebuild is recorded here (what changed, and how the owner's existing data maps to it) so one final migration can be written at the end of the rebuild.
+
+- **Retired startup release steps deleted (`apps/server/src/host/migrate.ts`):** all six already-run live-data steps (`migrateSettingsFile`, `migrateCorrections`, `migrateMatterNames`, `migrateDecisionNames`, `migrateDraftFiles`, `migrateMessageSenders`, `migrateDecisionEventTags`) and `runReleaseMigrations` were removed under the rebuild ruling. If any unmigrated pre-Dec-2026 files are ever replayed or restored: drop retired `settings.json` keys (`agents`, `notifications`, `aura`), rewrite `corrections.jsonl` (`not-worth-naming` -> `decision-dismissed` `name:<key>`, `check-dismissed` -> `decision-dismissed`, `attention:` -> `matter:`), `ledger.jsonl`/`complaints.jsonl` (`card`/`decision` kinds), `decisions.jsonl` (`draft.file` -> `draft.files`), `matter-log.jsonl` cited-message senders, and calendar `lifeOutput=card` -> `decision`.

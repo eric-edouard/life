@@ -8,7 +8,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { OWNER_WRITES, ROLE_ASKERS } from "../core/names";
 import { off } from "../core/outputs";
-import { IS_COMPILED_HELPER } from "../core/paths";
 import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import type { SettingChange } from "../core/setting-definitions";
@@ -75,7 +74,6 @@ import {
 import { buildInstructionsCommand } from "./instructions-command";
 import { buildImessageAutomationCommand } from "./mac-access";
 import { buildMemoryCommand, runLockedStep } from "./memory-command";
-import { migrateSettingsFile, runReleaseMigrations } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
 import { buildSettingsCommand } from "./settings-command";
@@ -311,10 +309,7 @@ export function buildProgram(
     .command("app")
     .description("Print app startup answer JSON")
     .action(
-      setExit(slot, async () => {
-        if (IS_COMPILED_HELPER) {
-          await runReleaseMigrations();
-        }
+      setExit(slot, () => {
         console.log(JSON.stringify(appAnswer()));
         return 0;
       })
@@ -745,8 +740,6 @@ export async function main(extra: readonly ExtraCommandBuilder[] = []) {
   const program = buildProgram(extra, slot);
 
   try {
-    // Only retired settings keys (never memory migrations) before a command reads settings.json (host/migrate.ts).
-    migrateSettingsFile();
     await program.parseAsync(userArgs, { from: "user" });
     process.exit(slot.code);
   } catch (e) {

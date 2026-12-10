@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
@@ -70,34 +70,18 @@ function migrationsOf(source: string) {
   };
 }
 
-const LEGACY_EXPORTS = [
-  "migrateCorrections",
-  "migrateDecisionEventTags",
-  "migrateDecisionNames",
-  "migrateDraftFiles",
-  "migrateMatterNames",
-  "migrateMessageSenders",
-];
-const LEGACY_RELEASE = LEGACY_EXPORTS.filter(
-  (name) => name !== "migrateDecisionEventTags"
-);
-
-// Existing unmarked steps are debt under #2872. A new exported repair or release step must use onMemoryOnce.
-test("architecture-migration-legacy-ratchet: all exported repairs and release steps use the one marker or the shrinking legacy list", () => {
-  const source = readFileSync(
-    join(LIFE_CODE_DIR, "apps/server/src/host/migrate.ts"),
-    "utf8"
-  );
-  expect(migrationsOf(source)).toEqual({
-    exports: LEGACY_EXPORTS,
-    release: LEGACY_RELEASE,
-    rewrites: {
-      migrateCorrections: 1,
-      migrateDecisionNames: 3,
-      migrateDraftFiles: 1,
-      migrateMatterNames: 1,
-      migrateMessageSenders: 1,
-    },
+// Under the rebuild ruling (docs/plans/2026-12-10-rebuild-data-changes.md), all already-run release steps
+// in host/migrate.ts are deleted. If host/migrate.ts is ever re-introduced, every exported repair/release step
+// must use a completion marker (zero unmarked legacy steps).
+test("architecture-migration-legacy-ratchet: no unmarked release steps remain in host/migrate.ts", () => {
+  const path = join(LIFE_CODE_DIR, "apps/server/src/host/migrate.ts");
+  if (!existsSync(path)) {
+    return;
+  }
+  expect(migrationsOf(readFileSync(path, "utf8"))).toEqual({
+    exports: [],
+    release: [],
+    rewrites: {},
   });
 });
 

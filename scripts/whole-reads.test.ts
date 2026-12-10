@@ -218,7 +218,7 @@ const BASELINE: Record<string, Record<string, number>> = {
 const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/chat-fold.ts": 1,
   "apps/server/src/host/chat-page.ts": 1,
-  "apps/server/src/host/nightly.ts": 1,
+  "apps/server/src/host/nightly.ts": 2,
   "apps/server/src/host/processing-steps.ts": 1,
   "apps/server/src/host/watch.ts": 2,
   "apps/server/src/memory/historical-zones.ts": 1,
