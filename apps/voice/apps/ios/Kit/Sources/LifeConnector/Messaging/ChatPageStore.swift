@@ -317,6 +317,7 @@ public final class ChatPageStore {
         window?.cancel()
         window = nil
         (thumbs, loops, unreadLoops) = ([:], [:], [])
+        (reacting, actFailures, unsending) = ([:], [:], [:])
         pages = later == nil ? Array(pages.suffix(1)) : []
         if pages.isEmpty { later = nil }
     }
@@ -501,6 +502,91 @@ public final class ChatPageStore {
     private func set(_ id: MessageRef, hidden: Bool) {
         for p in pages.indices {
             if let i = pages[p].messages.firstIndex(where: { $0.id == id }) { pages[p].messages[i].hidden = hidden }
+        }
+    }
+
+    // MARK: His acts on a message
+
+    /// His reaction on its way, by message: drawn at half strength until it went, then solid until the page reads it.
+    public enum ReactionChange: Equatable, Sendable {
+        case adding(String, isSent: Bool)
+        case removing(isSent: Bool)
+    }
+
+    /// His reactions on their way, by message.
+    public private(set) var reacting: [MessageRef: ReactionChange] = [:]
+    /// Why his last act on a message didn't go ("Reaction not sent: …"), under it until his next.
+    public private(set) var actFailures: [MessageRef: String] = [:]
+    /// His Unsend, by message: true while it goes, false once gone; drawn at once, before the page reads it again.
+    public private(set) var unsending: [MessageRef: Bool] = [:]
+    /// Each message's last act: the next one goes once it ended, so two taps on one message never cross.
+    @ObservationIgnored private var acting: [MessageRef: Task<Void, Never>] = [:]
+
+    /// His reaction `key` on `message`: pending at once, sent or taken back as `send` says (its failure's line, or nil
+    /// once it went). `animate` draws the outcome.
+    public func react(
+        _ key: String, on message: MessageRef, animate: @escaping (() -> Void) -> Void,
+        send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        reacting[message] = .adding(key, isSent: false)
+        after(message, send) { [self] failure in
+            animate {
+                reacting[message] = failure == nil ? .adding(key, isSent: true) : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// His reaction on `message` taken back, as `react`.
+    public func unreact(
+        on message: MessageRef, animate: @escaping (() -> Void) -> Void, send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        reacting[message] = .removing(isSent: false)
+        after(message, send) { [self] failure in
+            animate {
+                reacting[message] = failure == nil ? .removing(isSent: true) : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// His Unsend of `message`, after his yes: "Unsending…" at once, then gone, or back with Life's reason.
+    public func unsend(
+        _ message: MessageRef, animate: @escaping (() -> Void) -> Void, send: @escaping () async -> String?
+    ) {
+        actFailures[message] = nil
+        animate { [self] in unsending[message] = true }
+        after(message, send) { [self] failure in
+            animate {
+                unsending[message] = failure == nil ? false : nil
+                actFailures[message] = failure
+            }
+        }
+    }
+
+    /// The page read `message`'s reactions again: his sent change is in them now.
+    public func reactionsRead(on message: MessageRef) {
+        switch reacting[message] {
+        case .removing(isSent: true), .adding(_, isSent: true): reacting[message] = nil
+        default: break
+        }
+    }
+
+    /// Runs `send` once the message's act before it ended, then `ended` with its outcome.
+    private func after(
+        _ message: MessageRef, _ send: @escaping () async -> String?, ended: @escaping (String?) -> Void
+    ) {
+        let before = acting[message]
+        let act = Task {
+            await before?.value
+            ended(await send())
+        }
+        acting[message] = act
+        Task { [self] in
+            await act.value
+            if acting[message] == act { acting[message] = nil }
         }
     }
 

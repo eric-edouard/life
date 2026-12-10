@@ -22,21 +22,17 @@ struct MessageRow: View {
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var frame = CGRect.zero
-    /// His reaction on its way: drawn at half strength until it went, then solid until the page reads it.
-    @State private var reacting: ReactionChange?
-    /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
-    @State private var actFailure: String?
     /// Translate on: its words or transcript in his language under it.
     @State private var translationVisibility = MessageTranslationVisibility.automatic
-    /// His Unsend: true while it goes, false once gone; drawn at once, before the page reads it again.
-    @State private var unsending: Bool?
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
     @State private var isPickingEmoji = false
 
-    private enum ReactionChange: Equatable {
-        case adding(String, isSent: Bool)
-        case removing(isSent: Bool)
-    }
+    /// His reaction on its way (`ChatPageStore.reacting`).
+    private var reacting: ChatPageStore.ReactionChange? { page.reacting[message.id] }
+    /// Why his last act on it didn't go (`ChatPageStore.actFailures`).
+    private var actFailure: String? { page.actFailures[message.id] }
+    /// His Unsend (`ChatPageStore.unsending`).
+    private var unsending: Bool? { page.unsending[message.id] }
 
     private var message: ChatMessage { item.message }
     /// His edit of it on its way (`ChatSends.edits`): its new words drawn here, pending until it went.
@@ -163,9 +159,7 @@ struct MessageRow: View {
             }
             .reactions(reactions, isOnMine: isMine)
             .background { if isPickingEmoji { EmojiKeyboard(picked: react, ended: { isPickingEmoji = false }) } }
-            .onChange(of: message.reactions) {
-                if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
-            }
+            .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
                     text: words, languages: life.messaging.list.read.value?.owner?.languages,
@@ -179,8 +173,6 @@ struct MessageRow: View {
             }
         }
     }
-
-    private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }
 
     /// Its reactions as the page read them, his own as he just changed it.
     private var reactions: [ReactionPills.Reaction] {
@@ -405,28 +397,16 @@ struct MessageRow: View {
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
     private func react(_ key: String) {
-        actFailure = nil
-        reacting = .adding(key, isSent: false)
-        Task {
-            let why = await life.messaging.react(key, on: message, in: page.target).whyNotSent
-            Motion.animate(Motion.react) {
-                reacting = why == nil ? .adding(key, isSent: true) : nil
-                actFailure = why.map { "Reaction not sent: \($0)" }
-            }
+        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message, page] in
+            await life.messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
         }
     }
 
     /// His reaction taken back (`act_in_chat` unreact).
     private func unreact() {
         guard let key = mine else { return }
-        actFailure = nil
-        reacting = .removing(isSent: false)
-        Task {
-            let why = Self.why(await life.messaging.act(.unreact(key, on: message)))
-            Motion.animate(Motion.react) {
-                reacting = why == nil ? .removing(isSent: true) : nil
-                actFailure = why.map { "Reaction not removed: \($0)" }
-            }
+        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message] in
+            Self.why(await life.messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
         }
     }
 
@@ -445,15 +425,9 @@ struct MessageRow: View {
                     message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend",
                     isDestructive: true
                 ) {
-                    actFailure = nil
-                    Motion.animate(Motion.standard) { unsending = true }
-                    Task {
-                        let why = Self.why(await life.messaging.act(.unsend(message)))
-                        // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
-                        Motion.animate(Motion.standard) {
-                            unsending = why == nil ? false : nil
-                            actFailure = why.map { "Not unsent: \($0)" }
-                        }
+                    // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
+                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [life, message] in
+                        Self.why(await life.messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
                 }))
     }
