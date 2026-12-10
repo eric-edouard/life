@@ -89,8 +89,10 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// Each `read_chat_list` asked, and what it answers (the fixtures by default).
     let listAsks = Mutex<[ChatListAsk]>([])
+    /// Fakes a phone paired to send (the fixtures were written without its claim); a test of the unpaired phone sets its own.
     var listed: @Sendable (ChatListAsk) async throws -> String = {
         try wireText($0.archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json")
+            .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
         async throws -> String
