@@ -1,3 +1,4 @@
+import CaptureTypes
 import Capture
 import Foundation
 import Incidents
@@ -11,9 +12,9 @@ enum Recovery: Equatable {
 
     var title: String {
         switch self {
-        case .openSettings: "Open Settings"
+        case .openSettings: GlanceCopy.openSettings
         case .reconnect: PhoneCopy.tryAgain
-        case .syncNow: "Sync now"
+        case .syncNow: GlanceCopy.syncNow
         }
     }
 }
@@ -24,31 +25,31 @@ extension CaptureCondition {
     var means: String {
         switch self {
         case .protectedDataUnavailable:
-            "This iPhone restarted and hasn't been unlocked yet, so Life can't open its recordings. The Pendant keeps recording."
+            "This iPhone restarted and hasn’t been unlocked yet, so Life can’t open its recordings. The Pendant keeps recording."
         case .archiveUnavailable:
             "Capture is off so nothing goes into a new, empty archive. Your recordings are untouched."
         case .bluetoothPermissionNotDetermined: "Life needs Bluetooth to reach your Pendant."
-        case .bluetoothDenied: "Bluetooth is off for Life, so it can't reach your Pendant. It keeps recording."
+        case .bluetoothDenied: "Bluetooth is off for Life, so it can’t reach your Pendant. It keeps recording."
         case .bluetoothRestricted:
-            "Screen Time or a device profile blocks Bluetooth for apps, so Life can't reach your Pendant."
-        case .bluetoothUnsupported: "This device can't talk to a Pendant."
+            "Screen Time or a device profile blocks Bluetooth for apps, so Life can’t reach your Pendant."
+        case .bluetoothUnsupported: "This device can’t talk to a Pendant."
         case .bluetoothOff: "Bluetooth is off. The Pendant keeps recording, and Life syncs when it is back."
         case .neverConfigured: "No Pendant is set up on this iPhone yet."
         case .noPendantFound(let since):
-            "Searching since \(since.formatted(date: .omitted, time: .shortened)). A Pendant paired to another phone doesn't show up."
+            "Searching since \(since.formatted(date: .omitted, time: .shortened)). A Pendant paired to another phone doesn’t show up."
         case .pairingPending: "The Pendant is waiting for this iPhone to accept pairing."
         case .busyElsewhere:
-            "Another app, probably the Limitless app, holds the Pendant. Life let go so it doesn't fight it."
+            "Another app, probably the Limitless app, holds the Pendant. Life let go so it doesn’t fight it."
         case .checking(let since):
             "Waiting since \(since.formatted(date: .omitted, time: .shortened)) for its first report."
         case .notReady(let since):
-            "Connected since \(since.formatted(date: .omitted, time: .shortened)), but it hasn't finished setting up."
-        case .outOfReach: "The phone can't reach it. It keeps recording by itself."
+            "Connected since \(since.formatted(date: .omitted, time: .shortened)), but it hasn’t finished setting up."
+        case .outOfReach: "The phone can’t reach it. It keeps recording by itself."
         case .staleTelemetry(let lastContact):
             "\(Self.lastContact(lastContact)) What is shown is last known, not current."
         case .transferIncomplete(let index):
-            "Page \(index) didn't arrive. Nothing past it is cleared from the Pendant; the next sync asks for it again."
-        case .noReply: "The Pendant didn't answer a status request."
+            "Page \(index) didn’t arrive. Nothing past it is cleared from the Pendant; the next sync asks for it again."
+        case .noReply: "The Pendant didn’t answer a status request."
         case .storageWriteFailed(let detail):
             "Nothing is deleted from the Pendant until it is saved here. Details: \(detail)"
         case .phoneStorageLow(let free):
@@ -57,7 +58,7 @@ extension CaptureCondition {
             "\(fraction.formatted(.percent.precision(.fractionLength(0)))) free. It stops recording when full."
         case .pendantStorageFull: "Recording has stopped. Audio is leaving the pendant now."
         case .recordingStopped:
-            "It reported it isn't recording, and nobody paused it from Life or with a long press."
+            "It reported it isn’t recording, and nobody paused it from Life or with a long press."
         case .recordingControlFailed(.rejected(_, let message)): "The Pendant refused the command: \(message)"
         case .recordingControlFailed(.unconfirmed):
             "The Pendant never confirmed the change, so it may or may not have happened."
@@ -76,7 +77,7 @@ extension CaptureCondition {
         case .neverConfigured: "Pair your pendant."
         case .noPendantFound: "Keep it close and charged."
         case .pairingPending: "Accept the pairing request."
-        case .busyElsewhere: "Close the other app's connection, then try again."
+        case .busyElsewhere: "Close the other app’s connection, then try again."
         case .checking: "Wait a moment."
         case .notReady: "Wait, or try again."
         case .outOfReach: "Bring it within a few metres."

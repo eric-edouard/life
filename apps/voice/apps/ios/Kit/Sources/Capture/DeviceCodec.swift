@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 
@@ -26,22 +27,22 @@ extension DeviceKind {
     /// drops its audio while a phone is connected without streaming it live (3.0.21, `transport.c` `pusher`); 3.0.24
     /// keeps it (`transport.c`, live persist), but its records still come only by a drain, so the phone lets go once
     /// a drain settles and connects again for the next one.
-    var holdsLink: Bool { self == .limitless }
+    var holdsLink: Bool { traits.holdsLink }
 
     /// A Limitless page carries the Pendant's uptime, so a clock set anchors the pages after it (`ClockModel`). An Omi
     /// record carries a UTC second only: a set anchors nothing, so it isn't recorded.
-    var anchorsClock: Bool { self == .limitless }
+    var anchorsClock: Bool { traits.anchorsClock }
 
     /// An Omi on firmware older than 3.0.24 has freed what it sent: when a record clashes at a re-used ring number (a
     /// cleared ring), the drain may carry on into a new flash life instead of dropping its queue and reading again, if
     /// its firmware frees on delivery (`DrainCoordinator.carriesDrainIntoNewLife`). Custody firmware and the Limitless
     /// Pendant keep every page until ACKed, so they start over.
-    var carriesDrainIntoNewLife: Bool { self == .omi }
+    var carriesDrainIntoNewLife: Bool { traits.carriesDrainIntoNewLife }
 
     /// An Omi's ring restarts its numbers at 0 when cleared and never lowers them otherwise, so a write number at or
     /// below what the phone holds is a new ring. The Limitless Pendant's newest page is the one being written, so the
     /// same test could misfire; it relies on a clash instead.
-    var restartsNumbersWhenCleared: Bool { self == .omi }
+    var restartsNumbersWhenCleared: Bool { traits.restartsNumbersWhenCleared }
 }
 
 struct LimitlessCodec: DeviceCodec {

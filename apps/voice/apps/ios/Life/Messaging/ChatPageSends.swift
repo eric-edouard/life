@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -19,7 +20,7 @@ struct ChatPageSends: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs) {
             ForEach(sends.outgoing) { one in outgoing(one).transition(Motion.appears) }
-            if let draft = page.read.value?.draft, life.asks.draftEdit(in: target)?.ref != draft.decision {
+            if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.decision {
                 agentDraft(draft).transition(Motion.appears)
             }
         }
@@ -117,7 +118,8 @@ struct ChatPageSends: View {
                         text: words[i],
                         outcome: i == words.count - 1
                             ? .mayHaveGone(
-                                app: chat.open?.appName ?? Channel.name(one.card.draft.channel), open: chat.open?.url)
+                                app: chat.open?.appName ?? NetworkName.name(one.card.draft.channel),
+                                open: chat.open?.url)
                             : .restOfRun,
                         look: look)
                 } else {
@@ -137,7 +139,7 @@ struct ChatPageSends: View {
     /// every option of the card under it, then "See card". Shimmering while Life redrafts after the thread moved. Once
     /// he sends it here: his sent bubbles, each with its clock until it went, "Sending 1 of 3…" in the options' place,
     /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
-    private func agentDraft(_ draft: LifeConnector.ChatPage.Draft) -> some View {
+    private func agentDraft(_ draft: LifeWire.ChatPage.Draft) -> some View {
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
         let isRedrafting = sends.redrafting == draft.decision
         let answer = life.state(of: .answer(ref: draft.decision))
@@ -176,7 +178,7 @@ struct ChatPageSends: View {
                         .foregroundStyle(Palette.muted)
                     Button {
                         guard draft.canHandEdit else { return }
-                        life.asks.beginDraftEdit(
+                        life.cards.beginDraftEdit(
                             .init(
                                 ref: draft.decision, title: chat.name, matter: draft.matter,
                                 kind: .byHand(original: draft.bubbles), cardVersion: draft.cardVersion),
@@ -227,7 +229,7 @@ struct ChatPageSends: View {
 
     /// Every option of its card, from the page's own draft (no `read_thread` needed), the one that sends filled, then
     /// "See card". Only the one that sends waits on the chat's network (`canSend`); the others on Life alone.
-    private func options(of draft: LifeConnector.ChatPage.Draft, canSend: Bool, isMuted: Bool) -> some View {
+    private func options(of draft: LifeWire.ChatPage.Draft, canSend: Bool, isMuted: Bool) -> some View {
         EditChips(edits: []) {
             ForEach(draft.options ?? [], id: \.id) { option in
                 let isOutgoing = option.outgoing == true
@@ -259,7 +261,7 @@ private struct SentMark: View {
     var body: some View {
         HStack(spacing: Metrics.Spacing.xs) {
             Glyph(.tick, size: Metrics.Chat.badge * 0.75)
-            Text("Sent")
+            Text(GlanceCopy.sent)
         }
         .font(.meta).foregroundStyle(Palette.ok)
         .opacity(isShown ? 1 : 0)

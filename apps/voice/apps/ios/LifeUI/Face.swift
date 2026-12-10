@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import SwiftUI
 
 /// Someone's face: their picture when Life gave one and it is on hand, else their initial in their hue. One size, a disc.
@@ -15,11 +15,11 @@ public struct Face: View {
     public init(name: String, pictureID: String? = nil, size: CGFloat = 36) {
         (self.name, self.pictureID, self.size) = (name, pictureID, size)
     }
-    @Environment(PictureCache.self) private var pictures: PictureCache?
+    @Environment(\.facePictures) private var pictures
 
     public var body: some View {
         Group {
-            if let id = pictureID, let image = pictures?.images[id] {
+            if let id = pictureID, let image = pictures[id] {
                 Image(image, scale: 1, label: Text(name)).resizable().scaledToFill()
             } else {
                 // No picture: the initial in the face's own hue (a brand colour exception), the same for a name

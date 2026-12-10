@@ -1,9 +1,9 @@
+@testable import LifeTransport
 import Foundation
 import MacLink
 import Synchronization
 import Testing
 
-@testable import LifeConnector
 @testable import ServerAPI
 
 /// Each pairing carries its own Mac link: Life paired with another Mac at the same address leaves the voice server's

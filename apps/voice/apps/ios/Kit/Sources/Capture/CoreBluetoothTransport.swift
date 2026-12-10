@@ -1,3 +1,4 @@
+import CaptureTypes
 // CoreBluetooth isn't annotated for Sendable. Safety invariant: the central is created in `init` with `queue` held
 // suspended; after that every CB object is called back and used only on `queue`, which is this actor's executor;
 // `assumeIsolated` traps if a callback ever arrives elsewhere.

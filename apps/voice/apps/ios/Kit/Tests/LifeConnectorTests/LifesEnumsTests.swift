@@ -1,5 +1,5 @@
+@testable import LifeWire
 import Foundation
-import LifeConnector
 import Testing
 import Wire
 

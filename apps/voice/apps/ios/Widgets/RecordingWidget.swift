@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Incidents
 import SwiftUI
 import WidgetKit
@@ -17,7 +17,7 @@ struct RecordingWidget: Widget {
         StaticConfiguration(kind: PendantSnapshot.widgetKind, provider: SnapshotProvider()) { entry in
             RecordingWidgetView(entry: entry)
         }
-        .configurationDisplayName("Pendant Recording")
+        .configurationDisplayName(GlanceCopy.pendantRecording)
         .description("Whether your Pendant is recording, and how recently it said so.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryInline])
     }
@@ -88,9 +88,9 @@ struct RecordingWidgetView: View {
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
+            HStack(spacing: Metrics.Spacing.s) {
                 StatusDot(state: snapshot.dot(now: now))
-                Text("Pendant")
+                Text(GlanceCopy.pendant)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -103,12 +103,12 @@ struct RecordingWidgetView: View {
             }
             Spacer(minLength: 0)
             Text(word)
-                .font(.system(size: 30, design: .serif))
+                .font(AccessoryType.headline)
                 .foregroundStyle(reading.microphone == nil && pending == nil ? .secondary : .primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             evidence
-                .font(.system(.footnote, design: .monospaced))
+                .font(AccessoryType.time)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.top, Metrics.Spacing.xs)
@@ -117,7 +117,7 @@ struct RecordingWidgetView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.top, 2)
+                .padding(.top, Metrics.Spacing.xs / 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(Palette.fg)
@@ -129,11 +129,11 @@ struct RecordingWidgetView: View {
     }
 
     private var word: String {
-        if let pending { return pending == .pause ? "Pausing…" : "Resuming…" }
+        if let pending { return pending == .pause ? GlanceCopy.pausing : GlanceCopy.resuming }
         return switch reading.microphone {
-        case .recording?: "Recording."
+        case .recording?: GlanceCopy.recordingLabel
         case .paused?: "Paused."
-        case .unrecognized?, nil: "Unknown."
+        case .unrecognized?, nil: GlanceCopy.unknown
         }
     }
 
@@ -163,13 +163,13 @@ struct RecordingWidgetView: View {
 
     private var circular: some View {
         Gauge(value: Double(snapshot.battery?.value ?? 0), in: 0...100) {
-            Text("Pendant")
+            Text(GlanceCopy.pendant)
         } currentValueLabel: {
-            VStack(spacing: 1) {
+            VStack(spacing: Metrics.Spacing.xs / 4) {
                 Image(systemName: circularSymbol)
                     .font(.caption.weight(.semibold))
                 Text(circularCaption)
-                    .font(.system(.caption2, design: .monospaced))
+                    .font(AccessoryType.small)
                     .minimumScaleFactor(0.6)
             }
         }
@@ -226,7 +226,7 @@ private struct BatteryFigure: View {
         HStack(spacing: Metrics.Spacing.xs) {
             BatteryGlyph(percent: percent, tone: isLow ? Palette.flag : Palette.fg, isCurrent: isCurrent, width: 22)
             Text("\(percent)%")
-                .font(.system(.caption, design: .monospaced))
+                .font(AccessoryType.caption)
                 .foregroundStyle(isLow ? Palette.flag : .secondary)
         }
         .accessibilityHidden(true)

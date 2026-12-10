@@ -19,12 +19,12 @@ struct BatteryGlyph: View {
         let height = (width * 0.47).rounded()
         let inset = (height * 0.09).rounded()
         let fraction = Double(min(max(percent ?? 0, 0), 100)) / 100
-        HStack(spacing: 1) {
+        HStack(spacing: Metrics.Spacing.xs / 4) {
             RoundedRectangle(cornerRadius: height * 0.27).fill(Palette.tint)
                 .overlay(alignment: .leading) {
                     if fraction > 0 {
                         RoundedRectangle(cornerRadius: height * 0.18).fill(
-                            isCurrent ? tone : Palette.faint.opacity(0.5)
+                            isCurrent ? tone : Palette.faint.opacity(Metrics.Opacity.dim)
                         )
                         .frame(width: (width - 2 * inset) * fraction, height: height - 2 * inset)
                         .padding(.leading, inset)
@@ -32,7 +32,8 @@ struct BatteryGlyph: View {
                 }
                 .overlay {
                     if charging && isCurrent {
-                        Image(systemName: "bolt.fill").font(.system(size: height * 0.62, weight: .heavy))
+                        Image(systemName: "bolt.fill").resizable().scaledToFit()
+                            .frame(width: height * 0.62, height: height * 0.62)
                             .foregroundStyle(Palette.fg).shadow(color: Palette.bg, radius: 0.5)
                     }
                 }

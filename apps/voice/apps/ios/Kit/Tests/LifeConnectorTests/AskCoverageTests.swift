@@ -1,8 +1,8 @@
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
     try JSONDecoder.wire.decode(type, from: Data(wireText("life/\(name).json").utf8))
@@ -10,7 +10,7 @@ private func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
 
 private let kit = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent()
-private let kitSources = kit.appending(path: "Sources/LifeConnector")
+private let kitSources = kit.appending(path: "Sources/LifeWire")
 private let lifeFixtures = kit.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "fixtures/wire/life")
 
@@ -29,15 +29,19 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// A fixture the server wrote holds a key no Kit type names: the phone would drop what Life sent.
 @Test func noAskFixtureKeyIsDroppedByTheKit() throws {
-    let source = try FileManager.default.subpathsOfDirectory(atPath: kitSources.path).filter { $0.hasSuffix(".swift") }
-        .map { try String(contentsOf: kitSources.appending(path: $0), encoding: .utf8) }.joined(separator: "\n")
+    let source = try ["LifeWire", "LifeThreadState", "LifeActions"].flatMap { target in
+        let root = kit.appending(path: "Sources/\(target)")
+        return try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".swift") }
+            .map { try String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+    }.joined(separator: "\n")
+    let namedKeys = Set(source.matches(of: /\b[A-Za-z_][A-Za-z_0-9]*\b/).map { String($0.output) })
     let names = try FileManager.default.contentsOfDirectory(atPath: lifeFixtures.path)
     var dropped: [String] = []
     for name in names where name.hasPrefix("ask_") || name.hasPrefix("read_thread") || name.hasPrefix("answer_decision")
     {
         let object = try JSONSerialization.jsonObject(with: Data(wireText("life/\(name)").utf8))
         for key in keys(in: object).subtracting(notFields)
-        where source.range(of: "\\b\(key)\\b", options: .regularExpression) == nil {
+        where !namedKeys.contains(key) {
             dropped.append("\(name): \(key)")
         }
     }
@@ -116,9 +120,9 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         }
         let old = try JSONDecoder.wire.decode(
             ThreadRead.self, from: JSONSerialization.data(withJSONObject: object))
-        #expect(read.asks.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
-        #expect(old.asks.map(\.ref) == read.asks.map(\.ref), "\(path)")
-        #expect(old.asks.allSatisfy { $0.closed == nil }, "\(path)")
+        #expect(read.cards.count >= items.filter { $0["kind"] as? String == "ask" }.count, "\(path)")
+        #expect(old.cards.map(\.ref) == read.cards.map(\.ref), "\(path)")
+        #expect(old.cards.allSatisfy { $0.closed == nil }, "\(path)")
         #expect(old.entries.count == items.filter { $0["kind"] as? String == "entry" }.count, "\(path)")
         checked += 1
     }
@@ -138,7 +142,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 
 /// An answered draft card stays the card he was asked: its draft and chat beside his answer and what came of it.
 @Test func anAnsweredCardKeepsTheCardHeWasAsked() throws {
-    let ask = try #require(decoded(ThreadRead.self, "read_thread_settled_imessage").asks.first)
+    let ask = try #require(decoded(ThreadRead.self, "read_thread_settled_imessage").cards.first)
     #expect(ask.decision == nil)
     #expect(ask.closed?.sent != nil)
     #expect(ask.asked?.draft?.text == "Can you come Friday?")
@@ -169,11 +173,11 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
 /// Regression closed-card-keeps-outcome: a closed card's calendar add and paid run were drawn only from the live answer,
 /// so a reopened page lost them; Life's read now keeps them on the closed card.
 @Test func closedCardKeepsOutcome() throws {
-    let ask = try #require(decoded(ThreadRead.self, "read_thread_closed_outcomes").asks.first)
+    let ask = try #require(decoded(ThreadRead.self, "read_thread_closed_outcomes").cards.first)
     #expect(ask.closed?.added?.eventId == "ev-made-up")
     #expect(ask.closed?.ran?.runId == "run-made-up")
     #expect(AnswerOutcome.of(closed: ask.closed, asked: ask.asked)?.state == .settled)
-    let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").asks.first)
+    let outdated = try #require(decoded(ThreadRead.self, "read_thread_outdated").cards.first)
     #expect(outdated.closed?.added == nil && AnswerOutcome.of(closed: outdated.closed, asked: outdated.asked) == nil)
 }
 
@@ -184,7 +188,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
         /"added": \{[^}]*\},/, with: "")
     func ask(_ state: String) throws -> ThreadCard {
         let json = text.replacingOccurrences(of: #""state": "settled""#, with: #""state": "\#(state)""#)
-        return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+        return try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).cards.first)
     }
     let running = AnswerOutcome(state: .running, line: "Running")
     #expect(AnswerOutcome.shown(live: nil, ask: try ask("settled")) == nil)
@@ -203,7 +207,7 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
             json = json.replacingOccurrences(
                 of: #""withdrawn": \{[^}]*\}"#, with: #""withdrawn": null"#, options: .regularExpression)
         }
-        let ask = try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).asks.first)
+        let ask = try #require(JSONDecoder.wire.decode(ThreadRead.self, from: Data(json.utf8)).cards.first)
         #expect(ask.asked?.doneSeen?.line == "Paid on Tue")
         #expect((ask.closed?.withdrawn == nil) == !withdrawn)
         return AnswerOutcome.of(closed: ask.closed, asked: ask.asked)

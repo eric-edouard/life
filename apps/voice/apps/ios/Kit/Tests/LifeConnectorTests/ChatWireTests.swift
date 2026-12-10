@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 // The Messaging tab's wire read with Kit's models, over what Life's server tests wrote (`fixtures/wire/life/`): a chat
 // read that changes shape fails there first, then here.

@@ -1,0 +1,25 @@
+import Foundation
+import LifeWire
+import Wire
+
+enum MainSessionResult: Equatable {
+    case reply(entry: Int, text: String, refs: [String], reaction: String?, acts: [MainSessionAct])
+    case error(what: String, entry: Int?, code: MainSessionErrorCode?)
+    /// The server's replay of a key it has not answered yet: Life is still on it.
+    case working
+
+    init(_ text: String) {
+        let o = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+        if o["kind"] == nil, o["entry"] is Int { self = .working; return }
+        if o["kind"] as? String == "reply", let entry = o["entry"] as? Int {
+            self = .reply(
+                entry: entry, text: o["text"] as? String ?? "", refs: o["refs"] as? [String] ?? [],
+                reaction: o["reaction"] as? String,
+                acts: (o["acts"] as? [[String: Any]] ?? []).compactMap(MainSessionAct.init))
+        } else {
+            self = .error(
+                what: o["what"] as? String ?? "Life did not say why.", entry: o["entry"] as? Int,
+                code: (o["code"] as? String).map { MainSessionErrorCode(rawValue: $0) ?? .unknown })
+        }
+    }
+}

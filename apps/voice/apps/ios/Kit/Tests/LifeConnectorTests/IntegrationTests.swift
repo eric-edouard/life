@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// Every integration as Life sends it (`status_integrations.json`, written by the server's tests and read by Life.app
 /// too), with fields this build doesn't read (`howFarBack`, `holds`, `backfill`): every group of the server's union.

@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// A reaction to a message that is a file alone (#807): the quote carries the file, the notification names it.
 @Test func aReactionToAFileAloneNamesTheFile() throws {

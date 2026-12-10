@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -12,7 +11,7 @@ struct StateDot: View {
 
     var body: some View {
         Circle().fill(color).frame(width: Metrics.dot, height: Metrics.dot)
-            .shadow(color: isLit ? color.opacity(0.5) : .clear, radius: 4)
+            .shadow(color: isLit ? color.opacity(Metrics.Opacity.dim) : .clear, radius: 4)
             .opacity(isLit && isDim ? 0.45 : 1)
             .animation(
                 isLit && !reduceMotion ? Motion.breath : nil, value: isDim

@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// A defaults of its own, empty.
 private func freshDefaults() -> UserDefaults {

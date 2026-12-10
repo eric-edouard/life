@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import MacLink
 import ServerAPI
 import SwiftUI
@@ -8,7 +8,7 @@ enum Connection: Hashable, Identifiable {
     case life, server
 
     var id: Self { self }
-    var name: String { self == .life ? "Life" : "Pendant server" }
+    var name: String { self == .life ? GlanceCopy.life : "Pendant server" }
     /// Who answers, as a line says it.
     fileprivate var answerer: String { self == .life ? "Your computer" : "The server" }
 }
@@ -36,7 +36,7 @@ enum CheckOutcome: Equatable {
 extension LifeStore {
     var outcome: CheckOutcome {
         guard isPaired else { return .notPaired }
-        return switch asks.items.phase {
+        return switch cards.read.phase {
         case .unreachable: .unreachable
         case .notPaired: .notPaired
         case .failed(let reason): .unreadable(reason)
@@ -63,7 +63,7 @@ enum ConnectionCheck {
     static func lines(_ connection: Connection, _ outcome: CheckOutcome?) -> [CheckLine] {
         let words =
             ["\(connection.answerer) answers", "It knows this phone"]
-            + (connection == .life ? ["Your thread is ready"] : [])
+            + (connection == .life ? [GlanceCopy.yourThreadIsReady] : [])
         let failedAt: Int? =
             switch outcome {
             case .unreachable: 0
@@ -96,7 +96,7 @@ enum ConnectionCheck {
         case is MacDidNotPairThisPhone:
             ("Your computer did not pair this phone. Make a new link on your computer.", false)
         case ServerClient.ClientError.server(401, _, _):
-            ("The server did not accept this link's token. Make a new one on your computer.", false)
+            ("The server did not accept this link’s token. Make a new one on your computer.", false)
         case is Pairing.NotKept: ("This iPhone could not keep the pairing.", false)
         case is ServerClient.ClientError, is URLError: (SyncStore.sentence(error), false)
         default: (MCPError.of(error).reason, false)

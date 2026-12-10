@@ -170,7 +170,7 @@ test("the thread is only turns: its scroll content draws the turn list and the o
     children(
       thread,
       "private func threaded(_ timeline: ThreadTimeline) -> some View {",
-      'VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
+      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
     // The timeline's lines (Show earlier, marks, the opening, turns, brought asks), then the notices.
@@ -198,9 +198,9 @@ test("setup interview visibility belongs to its current question, not Later", ()
 });
 
 test("navigating to another voice cannot leave the field naming the previous one", () => {
-  const voices = code("Items/VoicesRow.swift").join("\n");
+  const voices = code("Items/VoicesFullScreenContent.swift").join("\n");
   expect(voices).toContain(
-    ".onChange(of: decision.ref) { previous, _ in\n                    clip = 0\n                    if life.asks.naming == previous { life.asks.naming = nil }"
+    ".onChange(of: decision.ref) { previous, _ in\n                    clip = 0\n                    if life.cards.naming == previous { life.cards.naming = nil }"
   );
 });
 
@@ -221,7 +221,7 @@ test("external deep links close open modals before opening the target (deep-link
   // Every modal and the target tab's pages close (Life's for a modal target), a pushed target's tab is selected and kept
   // as the launch tab's target (a modal has no tab), then it opens.
   const pages = readFileSync(
-    join(APP, "../Kit/Sources/LifeConnector/Navigation/TabbedPages.swift"),
+    join(APP, "../Kit/Sources/LifeNavigation/Navigation/TabbedPages.swift"),
     "utf8"
   );
   expect(pages).toContain(
@@ -235,17 +235,15 @@ test("external deep links close open modals before opening the target (deep-link
 const STACKS: Record<string, string> = {
   "DesignSystem/Sheets.swift":
     "sheetStack(): a sheet's own bar and Close (Pendant, Edited versions)",
-  "Messaging/ForwardSheet.swift":
-    "Forward…'s chats, then the picked one's preview, inside its sheet",
   "Messaging/MessagingTab.swift":
     "the Messaging tab's stack, on the door's messagingPath",
   "Root/RootView.swift": "the Life tab's stack, on the door's lifePath",
-  "Settings/SettingsScreen.swift":
-    "the Settings sheet pushes its pages (SettingsPath) on its own path",
 };
 const CATALOG = "DesignSystem/Catalog/"; // debug only
 const CLOSURE_LINK = /\bNavigationLink\s*(\{|\(\s*destination:)/;
 const STACK = /\bNavigationStack\s*[({]/;
+const MODEL_PATH =
+  /NavigationStack\(path: Binding\(get: \{ door\.(settingsPath|forwardPath) \}, set: \{ door\.\1 = \$0 \}\)\)/;
 
 function navigationOutsideTheDoor(file: string, lines: string[]): string[] {
   if (file.startsWith(CATALOG)) {
@@ -255,7 +253,7 @@ function navigationOutsideTheDoor(file: string, lines: string[]): string[] {
     ...(CLOSURE_LINK.test(line)
       ? [`${file}: a link holding its destination`]
       : []),
-    ...(STACK.test(line) && !(file in STACKS)
+    ...(STACK.test(line) && !(file in STACKS) && !MODEL_PATH.test(line)
       ? [`${file}: its own NavigationStack`]
       : []),
   ]);
@@ -288,4 +286,13 @@ test("the navigation scan refuses a closure link and a stack of its own", () => 
       "NavigationStack {",
     ])
   ).toEqual([]);
+});
+
+test("modal navigation uses the model path, never a local path with a familiar name", () => {
+  expect(
+    MODEL_PATH.test(
+      "NavigationStack(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))"
+    )
+  ).toBe(true);
+  expect(MODEL_PATH.test("NavigationStack(path: $settingsPath)")).toBe(false);
 });

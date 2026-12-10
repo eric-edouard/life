@@ -18,7 +18,7 @@ struct RecordingComplication: Widget {
         StaticConfiguration(kind: "RecordingComplication", provider: GlanceProvider()) { entry in
             ComplicationView(entry: entry)
         }
-        .configurationDisplayName("Pendant Recording")
+        .configurationDisplayName(GlanceCopy.pendantRecording)
         .description("Whether your Pendant is recording, and its battery. Pause and resume from here.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryCorner, .accessoryInline])
     }
@@ -91,18 +91,18 @@ struct ComplicationView: View {
     /// The small slots: the state in the middle, the battery as the ring around it, its last level when not current.
     @ViewBuilder
     private func circular(_ glance: RecordingGlance) -> some View {
-        let state = VStack(spacing: 1) {
+        let state = VStack(spacing: Metrics.Spacing.xs / 4) {
             Image(systemName: glance.symbol(now: now))
                 .font(glance.battery == nil ? .title3 : .body)
                 .widgetAccentable()
             Text(glance.shortWord(now: now))
-                .font(.system(.caption2, design: .monospaced))
+                .font(AccessoryType.small)
                 .minimumScaleFactor(0.6)
         }
         Group {
             if let battery = glance.battery {
                 Gauge(value: Double(battery), in: 0...100) {
-                    Text("Battery")
+                    Text(GlanceCopy.battery)
                 } currentValueLabel: {
                     state
                 }
@@ -123,7 +123,7 @@ struct ComplicationView: View {
     /// a tap only opens the app.
     private func remote(_ glance: RecordingGlance) -> some View {
         AccessoryWidgetGroup {
-            HStack(spacing: 4) {
+            HStack(spacing: Metrics.Spacing.xs) {
                 StatusDot(state: glance.dot(now: now), size: 8)
                     .widgetAccentable()
                 Text(note?.text ?? glance.headline(now: now))
@@ -142,7 +142,7 @@ struct ComplicationView: View {
                     Image(systemName: request == .pause ? "pause.fill" : "record.circle")
                         .widgetAccentable()
                 }
-                .accessibilityLabel(request == .pause ? "Pause recording" : "Resume recording")
+                .accessibilityLabel(request == .pause ? GlanceCopy.pauseRecording : GlanceCopy.resumeRecording)
             } else {
                 Image(systemName: glance.symbol(now: now))
                     .accessibilityLabel("\(glance.headline(now: now)) Opens Life.")
@@ -190,7 +190,7 @@ struct ComplicationView: View {
             date: .now,
             glance: RecordingGlance(
                 connected: true, microphone: .recording, reportedAt: .now, currentUntil: .now + 300, battery: 82),
-            note: FaceNote(text: "Sent · not confirmed", until: .now + 60))
+            note: FaceNote(text: GlanceCopy.sentNotConfirmed, until: .now + 60))
         GlanceEntry(
             date: .now, glance: RecordingGlance(connected: false, microphone: .recording, reportedAt: .now - 900))
     }

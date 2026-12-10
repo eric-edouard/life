@@ -1,8 +1,9 @@
+@testable import LifeMessaging
+@testable import LifeNavigation
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 // Case `draft-ready-opens-chat` (the Kit half): the landing resolver ends, always. Made-up chat: Mai's.
 

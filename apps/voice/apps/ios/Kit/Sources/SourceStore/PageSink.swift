@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import Timeline
 
@@ -55,26 +56,6 @@ public enum PersistOutcome: Sendable, Equatable {
     /// Same key, another device time: the Pendant restarted its indices. Kept as incident evidence like a conflict;
     /// capture then starts a new flash life instead of matching this life's receipts.
     case indexReused
-}
-
-/// Why a page could not be kept. A gap is recorded with its evidence before sync may move past it.
-public enum GapReason: Sendable, Equatable, Codable {
-    case deviceReadFailed
-    case deviceCorrupt
-    /// A page we couldn't decode, which the owner chose to let go from the Pendant (`HeldReason.undecodable`).
-    case undecodable(detail: String)
-    /// Encrypted audio the owner chose to let go from the Pendant. The encrypted bytes are the evidence.
-    case encrypted
-
-    /// Plain words for the incident that records it.
-    var detail: String {
-        switch self {
-        case .deviceReadFailed: "the Pendant couldn't read it"
-        case .deviceCorrupt: "the Pendant reported it corrupt"
-        case .undecodable(let detail): "it arrived unreadable: \(detail)"
-        case .encrypted: "encrypted"
-        }
-    }
 }
 
 /// Why a page that arrived is kept on the Pendant instead of stored: it holds the ACK until the owner accepts it as a

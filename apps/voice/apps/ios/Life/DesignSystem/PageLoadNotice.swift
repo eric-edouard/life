@@ -1,0 +1,38 @@
+import LifeWire
+import LifeUI
+import SwiftUI
+import UIKit
+
+struct PageLoadNotice: View {
+    let title: String
+    var message: String? = nil
+    var isDisabled = false
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            NoticeBlock(title: title, message: message)
+            Button(PhoneCopy.tryAgain, action: retry)
+                .buttonStyle(.pill(.quiet))
+                .disabled(isDisabled)
+        }
+        .padding(.top, Metrics.Spacing.xl)
+    }
+
+    static func unreachable(isDisabled: Bool = false, retry: @escaping () -> Void) -> Self {
+        Self(
+            title: GlanceCopy.canTReachYourComputer,
+            message: "It’ll open once your computer answers.",
+            isDisabled: isDisabled,
+            retry: retry
+        )
+    }
+
+    static func failed(
+        _ message: String = "Life didn’t open it.", isDisabled: Bool = false, retry: @escaping () -> Void
+    )
+        -> Self
+    {
+        Self(title: "Couldn’t open", message: message, isDisabled: isDisabled, retry: retry)
+    }
+}

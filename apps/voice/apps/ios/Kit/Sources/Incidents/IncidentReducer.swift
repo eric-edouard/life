@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 
 /// One owner-facing alert. Each is notified at most once, and cleared only when that specific problem recovers.

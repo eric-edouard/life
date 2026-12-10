@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -133,10 +133,10 @@ struct ChatInfoContent: View {
                     }
                     if marks.mute != nil { Button(PhoneCopy.unmute) { tap(.unmute) } }
                 } label: {
-                    RowValue(text: marks.mute ?? "Off")
+                    RowValue(text: marks.mute ?? GlanceCopy.off)
                 }
                 .accessibilityLabel(PhoneCopy.mute)
-                .accessibilityValue(marks.mute ?? "Off")
+                .accessibilityValue(marks.mute ?? GlanceCopy.off)
             }
             Row(title: PhoneCopy.archive, state: state(.archive)) {
                 RowSwitch(title: PhoneCopy.archive, isOn: marks.isArchived) { tap($0 ? .archive : .unarchive) }

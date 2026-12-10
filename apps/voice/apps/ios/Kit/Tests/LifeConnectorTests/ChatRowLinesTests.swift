@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 private func list(_ name: String) throws -> ChatList {
     try JSONDecoder.wire.decode(ChatList.self, from: Data(wireText("life/\(name).json").utf8))

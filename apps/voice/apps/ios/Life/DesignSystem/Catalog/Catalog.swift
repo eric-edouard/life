@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeThreadState
+import LifeWire
 import ContextMarkdown
 import LifeUI
 import SwiftUI

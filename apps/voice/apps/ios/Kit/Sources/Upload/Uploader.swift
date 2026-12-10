@@ -1,3 +1,4 @@
+import BackgroundWork
 import AudioPipeline
 import Foundation
 import Library
@@ -33,6 +34,7 @@ public actor Uploader {
         public init() {}
     }
 
+    var backupInFlight = false
     let source: SourceStore
     let scanner: TimelineScanner
     let client: ServerClient
@@ -208,6 +210,8 @@ public actor Uploader {
             unsentSpeech = .zero
             return nil
         }
+        var meter = BackgroundBudgetMeter(.speech)
+        defer { event("background.budget", meter.fields) }
         let deadline = ContinuousClock.now + configuration.budget
         var span = Self.windowMillis
         var refused: UInt64?
@@ -238,7 +242,8 @@ public actor Uploader {
                 kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough)
             {
                 if !fragment.segments.isEmpty {
-                    guard canRunHeavyWork(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now
+                    guard canRunHeavyWork(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
+                        meter.admit()
                     else { return waiting() }
                     switch try await send(fragment, cursor: cursor, timeline: timeline) {
                     case .sent: break
@@ -247,7 +252,7 @@ public actor Uploader {
                     case .held:
                         // Read the server's pages again and render without them; refused twice, it waits.
                         guard refused != cursor else {
-                            fail(fragment, cursor: cursor, status: 409, "the server holds pages it doesn't list")
+                            fail(fragment, cursor: cursor, status: 409, "the server holds pages it doesn’t list")
                             return waiting()
                         }
                         refused = cursor

@@ -13,6 +13,9 @@ import {
   textOf,
 } from "./gate-source.test";
 
+const VIEW_DECLARATION = /\b(?:struct|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/;
+const VIEW_OWNED_READ = /\blife\.api\.|@State[^\n]*ReadState</;
+
 const SWIFT_DEPENDENCY =
   /\bimport\s+(?:ServerAPI|MacLink|Capture|Upload)\b|\b(?:LifeStore|SyncStore|CaptureStore)\b/g;
 
@@ -497,4 +500,28 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   ] as const) {
     expect(readCode(file), file).toContain(token);
   }
+});
+
+const viewFetchErrors = (files: Record<string, string>) =>
+  Object.entries(files).flatMap(([file, text]) =>
+    VIEW_DECLARATION.test(text) && VIEW_OWNED_READ.test(text) ? [file] : []
+  );
+test("phone views project read stores instead of owning network lifecycles", () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/voice/apps/ios/Life"],
+    [".swift"]
+  );
+  expect(
+    viewFetchErrors(
+      Object.fromEntries(files.map((file) => [file, readCode(file)]))
+    )
+  ).toEqual([]);
+  expect(
+    viewFetchErrors({
+      "Also.swift":
+        "struct Also: View { var body: some View { life.api.readPeople() } }",
+      "Bad.swift": "struct Bad: View { @State var read = ReadState<Page>() }",
+    })
+  ).toEqual(["Also.swift", "Bad.swift"]);
 });

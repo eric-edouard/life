@@ -1,7 +1,7 @@
+@testable import LifeWire
+@testable import LifeMessaging
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// A message as a chat page has it: no zone of its own.
 private struct Line: RunItem {

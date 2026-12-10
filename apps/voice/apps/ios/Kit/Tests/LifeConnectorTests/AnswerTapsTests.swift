@@ -1,6 +1,5 @@
+@testable import LifeWire
 import Testing
-
-@testable import LifeConnector
 
 private let yes = AnswerRequest(ref: "c1", options: ["yes"])
 

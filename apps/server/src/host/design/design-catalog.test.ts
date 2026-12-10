@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import lifeCatalog from "../../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
+import lifeCatalog from "../../../../voice/apps/ios/Kit/Sources/LifeWire/Resources/life-catalog.json";
 import { BLOCKS } from "../../wire/answer-blocks";
 import {
   A2UINode,

@@ -7,12 +7,12 @@ import WidgetKit
 struct RecordingControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "RecordingControl", provider: Provider()) { value in
-            ControlWidgetToggle("Recording", isOn: value.isOn, action: SetRecordingIntent()) { _ in
+            ControlWidgetToggle(GlanceCopy.recording, isOn: value.isOn, action: SetRecordingIntent()) { _ in
                 Label(value.label, systemImage: value.symbol)
             }
             .tint(Palette.flag)
         }
-        .displayName("Pendant Recording")
+        .displayName(LocalizedStringResource(stringLiteral: GlanceCopy.pendantRecording))
         .description("Shows and toggles recording on your Pendant.")
     }
 
@@ -23,7 +23,7 @@ struct RecordingControl: ControlWidget {
     }
 
     nonisolated struct Provider: ControlValueProvider {
-        var previewValue: Value { Value(isOn: true, label: "Recording", symbol: "record.circle.fill") }
+        var previewValue: Value { Value(isOn: true, label: GlanceCopy.recording, symbol: "record.circle.fill") }
 
         func currentValue() async throws -> Value {
             let now = Date.now

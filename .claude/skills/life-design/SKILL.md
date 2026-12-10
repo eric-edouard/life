@@ -16,7 +16,7 @@ description: >
 
 ## Answer blocks are native views
 
-- Every answer block kind (place and question included) is its own SwiftUI view in `apps/voice/apps/ios/Life/DesignSystem/`, drawn with Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`); the app has no A2UI renderer (owner, 5 Dec 2026). Preview them in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
+- Every answer block kind (place and question included) is its own SwiftUI view in `apps/voice/apps/ios/Life/Thread/` and `apps/voice/apps/ios/LifeUI/`, drawn with Life's tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillStyle`); the app has no A2UI renderer (owner, 5 Dec 2026). Preview them in the iPhone app's Component Gallery. The legacy HTML library in `docs/design/system/` is archived for history only.
 
 ## Look, chrome, and motion
 
@@ -46,6 +46,6 @@ description: >
 |---|---|
 | Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/voice/apps/ios/Shared/Palette.swift`, `apps/voice/apps/ios/Shared/Metrics.swift` |
 | Answer blocks | `apps/server/src/wire/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
-| Messaging tab | `Life/Messaging/`, `Messaging/MessagingComponents.swift`, `Messaging/ChatInfoContent.swift`, `DesignSystem/ChatMedia.swift`, `LifeUI/MessageBubble.swift` |
+| Messaging tab | `Life/Messaging/`, `Messaging/MessagingComponents.swift`, `Messaging/ChatInfoContent.swift`, `Messaging/ChatMedia.swift`, `LifeUI/MessageBubble.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |
 | Cards, drafts & rules | `apps/server/src/memory/decisions/decision-request.ts` → `Ask`, `LifeUI/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |

@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 
 extension CaptureStatus {

@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeThreadState
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -25,7 +26,7 @@ struct ThreadView: View {
     /// A quick answer is sent as his words, flying from the tapped answer into his bubble.
     private var actions: BlockActions {
         BlockActions(say: { words in
-            let screen = life.asks.threadScreen(onTop: door?.askPages ?? [])
+            let screen = life.cards.threadScreen(onTop: door?.askPages ?? [])
             guard let sent = thread.ask(words, screen: screen) else { return false }
             sendFlight?.launch(entryID: sent)
             return true
@@ -140,7 +141,7 @@ struct ThreadView: View {
                         words: entry.words, files: entry.files ?? [],
                         state: entry.phase == .waiting ? .waiting : entry.phase == .failed ? .failed : .sent,
                         reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
-                    ) { thread.askAgain(entry.id, screen: life.asks.threadScreen(onTop: door?.askPages ?? [])) }
+                    ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
                     .id(entry.id)
                     .sendFlightLanding(id: entry.id, words: entry.words, files: entry.files ?? [])
                 }
@@ -159,43 +160,40 @@ struct ThreadView: View {
     }
 
     var body: some View {
-        threaded(
-            ThreadTimeline(
-                entries: thread.entries, lateReplies: thread.lateReplies(to:), opening: opening, calendar: calendar)
-        )
-        // First launch, or back after five minutes away (relaunch included), opens clean; back sooner, the sitting
-        // continues (scrolled to the latest on relaunch). Record leaving on active -> inactive too so a force close
-        // straight from the app switcher keeps its time, without overwriting an earlier leave when returning.
-        .onChange(of: scenePhase, initial: true) { old, phase in
-            if old != phase, phase == .background || (old == .active && phase == .inactive) {
-                thread.left()
+        threaded(thread.timeline(calendar: calendar))
+            // First launch, or back after five minutes away (relaunch included), opens clean; back sooner, the sitting
+            // continues (scrolled to the latest on relaunch). Record leaving on active -> inactive too so a force close
+            // straight from the app switcher keeps its time, without overwriting an earlier leave when returning.
+            .onChange(of: scenePhase, initial: true) { old, phase in
+                if old != phase, phase == .background || (old == .active && phase == .inactive) {
+                    thread.left()
+                }
+                guard phase == .active else { return }
+                let isClean = thread.came()
+                if let read = life.cards.read.value {
+                    let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
+                    thread.takeOpening(read, at: at)
+                }
+                if isClean {
+                    thread.scroll.go(.follow(nil))
+                    position.scrollTo(edge: .top)
+                }
             }
-            guard phase == .active else { return }
-            let isClean = thread.came()
-            if let read = life.asks.items.value {
-                let at = isClean ? life.now() : max(life.now(), thread.entries.last?.at ?? .distantPast)
-                thread.takeOpening(read, at: at)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
+                if scenePhase == .active { thread.left() }
             }
-            if isClean {
-                thread.scroll.go(.follow(nil))
-                position.scrollTo(edge: .top)
+            // A new ask lands at the bottom: after every row already there.
+            .onChange(of: life.cards.read.value) {
+                guard let read = life.cards.read.value else { return }
+                thread.takeOpening(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
-            if scenePhase == .active { thread.left() }
-        }
-        // A new ask lands at the bottom: after every row already there.
-        .onChange(of: life.asks.items.value) {
-            guard let read = life.asks.items.value else { return }
-            thread.takeOpening(read, at: max(life.now(), thread.entries.last?.at ?? .distantPast))
-        }
     }
 
     private func threaded(_ timeline: ThreadTimeline) -> some View {
         let target = target(latest: timeline.latest)
         let move = move(latest: timeline.latest)
         return ScrollView {
-            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 ForEach(timeline.lines) { line($0, of: timeline, target: target) }
                 Notices()
             }
@@ -277,7 +275,7 @@ private struct EntryView: View {
             .matter(
                 MatterPresentation(
                     matterId: matter, title: nil, origin: life.pairedOrigin?.absoluteString,
-                    client: life.pairedClientID, pairing: life.asks.pairing)),
+                    client: life.pairedClientID, pairing: life.cards.pairing)),
             zoomFrom: zoomID(zoomScope, "\(offset)"))
     }
 
@@ -310,8 +308,8 @@ private struct EntryView: View {
                     }
                 }
                 .frame(maxWidth: .infinity).appears(Motion.arrives)
-            } else if let answer = entry.answer {
-                AnswerView(parts: AnswerPart.parts(of: answer), actions: actions, arrives: wasLive && !wasStreamed)
+            } else if entry.answer != nil {
+                AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
                     // A long press selects his words in place; his reaction is in the selection's menu.
                     .selectionMenu { _ in
                         [
@@ -341,7 +339,7 @@ private struct EntryView: View {
             } else if entry.phase == .failed {
                 Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
             } else if entry.phase == .stopped {
-                Text("Stopped").font(.threadCaption).foregroundStyle(Palette.muted)
+                Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

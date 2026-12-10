@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -11,7 +10,7 @@ struct RowMenu<Choice: Hashable>: View {
 
     var body: some View {
         Menu {
-            Picker(title, selection: Binding(get: { selection }, set: set)) {
+            Picker(title, selection: Binding(get: { selection }, set: { set($0) })) {
                 ForEach(choices, id: \.choice) { Text($0.name).tag($0.choice) }
             }
         } label: {

@@ -26,6 +26,7 @@ import {
 export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/design-system.test.ts", "CAPS"],
   ["scripts/gates/design-system.test.ts", "SYSTEM_CAPS"],
+  ["scripts/gates/design-system.test.ts", "APPLE_PRIMITIVES"],
   ["scripts/gates/design-system.test.ts", "EXEMPT_FILES"],
   ["scripts/gates/design-system.test.ts", "EXEMPT_DIRS"],
   ["scripts/gates/bounded-caches.test.ts", "BOUNDED_BY_CONSTRUCTION"],
@@ -41,6 +42,7 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/script-helpers.test.ts", "SPAWN_SYNC_EXEMPT"],
   ["scripts/gates/surfaces.test.ts", "CAPS"],
   ["scripts/gates/swift-toolchain.test.ts", "ESCAPES"],
+  ["scripts/gates/swift-toolchain.test.ts", "APPLE_TARGET_LIMITS"],
   ["scripts/gates/swift-toolchain.test.ts", "MAC_EXCEPTIONS"],
   ["scripts/gates/test-only-exports.test.ts", "KNOWN_TEST_ONLY_EXPORTS"],
   ["scripts/gates/tool-names.test.ts", "CAPS"],
@@ -368,6 +370,32 @@ export function baselineRisesOf(
         )
       );
     }
+  }
+  // Marks keep their semantic allowance when a Swift view moves to its own file.
+  const controlsPath = "docs/design/control-exceptions.json";
+  const controls = both(read, controlsPath);
+  if (controls) {
+    const counts = (text: string) => {
+      const out: Record<string, number> = {};
+      for (const row of JSON.parse(text) as {
+        count: number;
+        detail: string;
+        rule: string;
+        view: string;
+      }[]) {
+        const key = JSON.stringify([row.rule, row.view, row.detail]);
+        out[key] = (out[key] ?? 0) + row.count;
+      }
+      return out;
+    };
+    problems.push(
+      ...risesOf(
+        counts(controls.base),
+        counts(controls.head),
+        controlsPath,
+        existedAtBase
+      )
+    );
   }
   // A line cap's key removed while its files remain uncaps them (the other tables are exact: a key goes at zero).
   const caps = both(read, LINE_CAPS);

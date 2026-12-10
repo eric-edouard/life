@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeNavigation
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -6,9 +7,7 @@ import SwiftUI
 // from `read_settings`' `profile`, each change one `change_directory_entry` (his directory's one writer).
 
 /// One of Profile's editors.
-enum ProfilePart: String, CaseIterable, Hashable {
-    case called, about, goals, mayKeep, languages
-
+extension ProfilePart {
     var title: String {
         switch self {
         case .called: "What Life calls you"
@@ -64,7 +63,7 @@ struct ProfilePage: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             Field(prompt: prompt, text: $text)
-            Button("Save") {
+            Button(GlanceCopy.save) {
                 let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 (isSaving, failure) = (true, nil)
                 Task {
@@ -100,14 +99,14 @@ private struct GoalsEditor: View {
                         Row(title: goal.text) {
                             move(index, by: -1, label: "Move up")
                             move(index, by: 1, label: "Move down")
-                            RowButton(title: "Edit") {
+                            RowButton(title: GlanceCopy.edit) {
                                 editing = goal.number; edited = goal.text
                             }
-                            RowButton(title: "Remove") { remove(goal) }
+                            RowButton(title: GlanceCopy.remove) { remove(goal) }
                         }
                         if editing == goal.number {
                             Field(prompt: "Goal", text: $edited)
-                            RowButton(title: "Save") {
+                            RowButton(title: GlanceCopy.save) {
                                 let text = edited.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !text.isEmpty else { return }
                                 write(.editGoal(number: goal.number, text: text)) { editing = nil }
@@ -151,7 +150,8 @@ private struct GoalsEditor: View {
         door?.open(
             .confirm(
                 .init(
-                    title: "Remove this goal?", message: "Life stops steering toward this goal.", action: "Remove",
+                    title: "Remove this goal?", message: "Life stops steering toward this goal.",
+                    action: GlanceCopy.remove,
                     isDestructive: true
                 ) {
                     editing = nil; write(.removeGoal(goal))
@@ -181,7 +181,7 @@ private struct LanguagesEditor: View {
         RowGroup {
             ForEach(codes, id: \.self) { code in
                 Row(title: code) {
-                    RowButton(title: "Remove") { codes.removeAll { $0 == code } }
+                    RowButton(title: GlanceCopy.remove) { codes.removeAll { $0 == code } }
                 }
             }
         }
@@ -192,7 +192,7 @@ private struct LanguagesEditor: View {
             codes.append(code)
             added = ""
         }
-        Button("Save") {
+        Button(GlanceCopy.save) {
             (isSaving, failure) = (true, nil)
             Task {
                 failure = await life.changeDirectoryEntry(.languages(codes))

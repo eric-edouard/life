@@ -1,8 +1,9 @@
+@testable import LifeActions
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 /// His Done on a row, Life recorded it but did not end its step. Its end says so in Life's words,
 /// and the answer stands, never offered again (#753).

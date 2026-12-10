@@ -1,5 +1,7 @@
+import LifeNavigation
+import CaptureTypes
+import LifeWire
 import Capture
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -19,7 +21,11 @@ struct DiagnosticsView: View {
             ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
         let isConnected = if case .ready = capture.shown.connection { true } else { false }
-        rows.append(("Pendant connected", StateMark(glyph: isConnected ? .ok : .off, word: isConnected ? "Yes" : "No")))
+        rows.append(
+            (
+                "Pendant connected",
+                StateMark(glyph: isConnected ? .ok : .off, word: isConnected ? GlanceCopy.yes : GlanceCopy.no)
+            ))
         if let uploads = sync.uploads {
             rows.append(
                 (
@@ -50,7 +56,7 @@ struct DiagnosticsView: View {
                 .buttonStyle(.pill(.filled, isBusy: isChecking))
             readingsGroup(flagged, title: "Needs checking")
             readingsGroup(readings.filter { $0.mark.glyph != .flag }, title: "Other readings")
-            Button(copied ? "Copied" : "Copy report") {
+            Button(copied ? GlanceCopy.copied : "Copy report") {
                 UIPasteboard.general.string =
                     ([version] + rows.map { "\($0.title): \($0.mark.word)" })
                     .joined(separator: "\n")
@@ -104,20 +110,21 @@ struct DiagnosticsView: View {
 
         var body: some View {
             let status = capture.status
-            Section("Status") {
+            Section(GlanceCopy.status) {
                 LabeledContent("Availability", value: String(describing: capture.availability))
-                LabeledContent("Connection", value: String(describing: status.connection))
-                LabeledContent("Recording", value: String(describing: status.recording))
+                LabeledContent(GlanceCopy.connection, value: String(describing: status.connection))
+                LabeledContent(GlanceCopy.recording, value: String(describing: status.recording))
                 LabeledContent("Last known recording", value: describe(status.lastKnownRecording))
                 LabeledContent("Sync", value: String(describing: status.sync))
                 LabeledContent("Backlog", value: describe(status.backlog))
-                LabeledContent("Battery", value: describe(status.batteryPercent))
+                LabeledContent(GlanceCopy.battery, value: describe(status.batteryPercent))
                 LabeledContent("Charging", value: describe(status.charging))
                 LabeledContent("Pendant storage", value: describe(status.storage))
                 LabeledContent("Last contact", value: describe(status.lastContact))
                 LabeledContent("Last button", value: describe(status.lastButton))
                 LabeledContent("Last ACK", value: status.lastAcknowledgedIndex.map(String.init) ?? "none")
-                LabeledContent("Incidents", value: status.incidents.map { "\($0)" }.sorted().joined(separator: ", "))
+                LabeledContent(
+                    GlanceCopy.incidents, value: status.incidents.map { "\($0)" }.sorted().joined(separator: ", "))
                 LabeledContent(
                     "Phone free",
                     value: capture.phoneFreeBytes.map { $0.formatted(.byteCount(style: .file)) } ?? "unknown")
@@ -143,7 +150,7 @@ struct DiagnosticsView: View {
             let wakes = capture.wakeLog.wakes
             Section("Background wakes") {
                 LabeledContent("Wakes logged", value: "\(wakes.count)")
-                LabeledContent("File", value: capture.wakeLogURL.path(percentEncoded: false))
+                LabeledContent(GlanceCopy.file, value: capture.wakeLogURL.path(percentEncoded: false))
                 ForEach(wakes.indices.reversed().prefix(30), id: \.self) { index in
                     let wake = wakes[index]
                     let seconds = wake.end.timeIntervalSince(wake.start)
@@ -162,9 +169,9 @@ struct DiagnosticsView: View {
 
         var body: some View {
             Section("Intents") {
-                Button("Pause recording") { Task { await capture.pause() } }
-                Button("Resume recording") { Task { await capture.resume() } }
-                Button("Sync now") { Task { await capture.syncNow() } }
+                Button(GlanceCopy.pauseRecording) { Task { await capture.pause() } }
+                Button(GlanceCopy.resumeRecording) { Task { await capture.resume() } }
+                Button(GlanceCopy.syncNow) { Task { await capture.syncNow() } }
                 Button("Reconnect") { Task { await capture.reconnect() } }
                 // In 3 s, time to go to the screen to see it on.
                 if let fake = capture.fake {

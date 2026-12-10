@@ -1,4 +1,6 @@
-import LifeConnector
+import LifeMessaging
+import LifeNavigation
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -109,17 +111,3 @@ struct DraftLandingLine: Equatable {
 
 /// A draft-ready tap's ending words atop the Messaging screen it ended on (spec §9.1): "That draft was already
 /// handled", or "Couldn't open that draft: <reason>". Leaving that screen clears them.
-struct DraftLandingNotice: View {
-    /// The chat page showing it; nil on Messaging's list.
-    let chat: ChatPageTarget?
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        if let line = door.draftLandingLine, line.chat == chat {
-            NoticeBlock(title: line.words, mark: .alert)
-                .padding(.vertical, Metrics.Spacing.s)
-                .transition(Motion.appears)
-                .onDisappear { if door.draftLandingLine == line { door.draftLandingLine = nil } }
-        }
-    }
-}

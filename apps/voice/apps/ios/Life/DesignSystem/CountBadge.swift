@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -12,7 +11,7 @@ struct CountBadge: View {
         Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
             .padding(.horizontal, Metrics.Spacing.xs + 1)
             .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
-            .background(color, in: .capsule).fixedSize()
+            .pillFill(color).fixedSize()
             .accessibilityHidden(true)
     }
 }

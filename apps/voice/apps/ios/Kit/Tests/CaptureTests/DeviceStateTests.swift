@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import SourceStore
@@ -311,5 +312,23 @@ import Testing
             #expect(await harness.fake.isScanning)
         }
         #expect(await harness.sink.pages.count == 5, "what was saved stays saved")
+    }
+}
+
+@Test("capture-poll-low-power-backoff") func liveStatusPollingWaitsLongerInLowPowerMode() async {
+    let harness = Harness(.observe, isLowPowerModeEnabled: { true })
+    await harness.run {
+        #expect(await eventually { await harness.status().recording.isRecording })
+        let watching = Task { await harness.coordinator.watchLive() }
+        defer { watching.cancel() }
+        // Let the initial drain/query settle, then observe the live poll's next scheduled wake.
+        // Both the heartbeat and live poll are waiting, so the initial sync cannot race the assertions.
+        #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(25)...(.seconds(30)), atLeast: 2) })
+        #expect(await eventually { await harness.coordinator.session?.queries.isEmpty == true })
+        let before = await harness.fake.commands.filter { $0 == .getDeviceStatus }.count
+        await harness.advanceClock(by: .seconds(6))
+        #expect(await harness.fake.commands.filter { $0 == .getDeviceStatus }.count == before)
+        await harness.advanceClock(by: .seconds(25))
+        #expect(await eventually { await harness.fake.commands.filter { $0 == .getDeviceStatus }.count > before })
     }
 }

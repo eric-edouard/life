@@ -8,10 +8,3 @@ enum DurationText {
         return duration.formatted(.units(allowed: units, width: width))
     }
 }
-
-extension View {
-    /// The card surface: `surface1`, no edge. Content sits on cards; glass stays for the controls.
-    func card(radius: CGFloat = Metrics.Radius.block) -> some View {
-        background(Palette.card, in: .rect(cornerRadius: radius))
-    }
-}

@@ -36,8 +36,8 @@ extension Date {
 nonisolated extension RecordingGlance.Microphone {
     var word: String {
         switch self {
-        case .recording: "Recording"
-        case .paused: "Paused"
+        case .recording: GlanceCopy.recording
+        case .paused: GlanceCopy.paused
         case .unrecognized: "Unrecognized state"
         }
     }
@@ -61,7 +61,7 @@ nonisolated extension RecordingGlance.Reading {
         switch self {
         case .confirmed(let microphone, _): microphone.word + "."
         case .lastKnown(let microphone, _): "Last known: \(microphone.word.lowercased())"
-        case .unknown: "Unknown."
+        case .unknown: GlanceCopy.unknown
         }
     }
 
@@ -85,7 +85,9 @@ nonisolated extension RecordingGlance.Reading {
 nonisolated extension RecordingGlance {
     /// "Recording.", "Pausing…", "Last known: recording", "Unknown."
     func headline(now: Date) -> String {
-        if let pending = pendingRequest(now: now) { return pending == .pause ? "Pausing…" : "Resuming…" }
+        if let pending = pendingRequest(now: now) {
+            return pending == .pause ? GlanceCopy.pausing : GlanceCopy.resuming
+        }
         return reading(now: now).headline
     }
 
@@ -94,7 +96,7 @@ nonisolated extension RecordingGlance {
         if pendingRequest(now: now) != nil { return "…" }
         return switch reading(now: now) {
         case .confirmed(.recording, _): "Rec"
-        case .confirmed(.paused, _): "Paused"
+        case .confirmed(.paused, _): GlanceCopy.paused
         case .confirmed, .lastKnown, .unknown: "?"
         }
     }
@@ -112,7 +114,7 @@ nonisolated extension RecordingGlance {
     /// How we know, in a few words; the relative time keeps counting on its own.
     func evidence(now: Date) -> Text {
         if pendingRequest(now: now) != nil { return Text("Waiting for the Pendant to confirm") }
-        if let failed { return Text("\(failed == .pause ? "Pause" : "Resume") not confirmed") }
+        if let failed { return Text("\(failed == .pause ? GlanceCopy.pause : GlanceCopy.resume) not confirmed") }
         return switch reading(now: now) {
         case .confirmed(_, let at): Text("Confirmed \(Text(.currentDate, format: .ago(at)))")
         case .lastKnown(_, let at):
@@ -123,7 +125,7 @@ nonisolated extension RecordingGlance {
 
     /// "Heard sound at 14:02", "Quiet at 14:05": the detector's last word with its time, never "now".
     var soundLine: String? {
-        heard.map { "\($0.sound == .hearing ? "Heard sound" : "Quiet") at \($0.at.moment)" }
+        heard.map { "\($0.sound == .hearing ? "Heard sound" : GlanceCopy.quiet) at \($0.at.moment)" }
     }
 
     /// "82%", "18% low", "~73%" when last known, as the iPhone's Lock Screen widget says it.
@@ -135,14 +137,15 @@ nonisolated extension RecordingGlance {
     func sentence(now: Date) -> String {
         var parts = [headline(now: now)]
         if let pending = pendingRequest(now: now) {
-            parts.append("\(pending == .pause ? "Pause" : "Resume") requested, not confirmed yet.")
+            parts.append("\(pending == .pause ? GlanceCopy.pause : GlanceCopy.resume) requested, not confirmed yet.")
         } else if let failed {
-            parts.append("\(failed == .pause ? "Pause" : "Resume") not confirmed.")
+            parts.append("\(failed == .pause ? GlanceCopy.pause : GlanceCopy.resume) not confirmed.")
         }
         switch reading(now: now) {
         case .confirmed(_, let at): parts.append("Confirmed at \(at.moment).")
         case .lastKnown(_, let at):
-            parts.append("Reported at \(at.moment), \(connected ? "not confirmed since" : "Pendant not connected").")
+            parts.append(
+                "Reported at \(at.moment), \(connected ? "not confirmed since" : GlanceCopy.pendantNotConnected).")
         case .unknown: parts.append(connected ? "No report yet." : "Pendant not connected.")
         }
         if let soundLine { parts.append(soundLine + ".") }

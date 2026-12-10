@@ -1,9 +1,10 @@
+@testable import LifeActions
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Testing
 
 import Wire
-
-@testable import LifeConnector
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {
     try JSONDecoder.wire.decode(type, from: Data(text.utf8))
@@ -29,9 +30,9 @@ private func failed(_ send: String) throws -> ActionFailure? {
     let unsure = try #require(try failed(#"{"state":"may_have_gone"}"#))
     #expect(
         unsure.line(sends: true, checking: "WhatsApp")
-            == "Life isn't sure if this sent. Check WhatsApp before sending again.")
+            == "Life isn’t sure if this sent. Check WhatsApp before sending again.")
     #expect(
-        unsure.line(sends: true, checking: "") == "Life isn't sure if this sent. Check the chat before sending again.")
+        unsure.line(sends: true, checking: "") == "Life isn’t sure if this sent. Check the chat before sending again.")
     let parts = try #require(try failed(#"{"state":"may_have_gone","reason":"may have gone: 1 of its 2 parts"}"#))
     #expect(
         parts.line(sends: true, checking: nil) == "may have gone: 1 of its 2 parts Check the chat before sending again."

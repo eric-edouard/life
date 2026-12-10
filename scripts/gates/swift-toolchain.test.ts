@@ -4,6 +4,27 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
+const SWIFT_TARGET_DEFINITION =
+  /\.target\(\s*name:\s*"(\w+)",\s*dependencies:\s*\[([^\]]*)\]/g;
+const SWIFT_DEPENDENCY_NAME = /"(\w+)"/g;
+const RETIRED_CONNECTOR_TARGET = /name:\s*"LifeConnector"/;
+const CAPTURE_RUNTIME_IMPORT = /\bimport\s+Capture\b/;
+const PRESENTATION_RUNTIME_IMPORT =
+  /\bimport\s+(?:LifeTransport|LifeReadState|LifeMessaging|LifeThreadState|MacLink)\b/;
+const YAML_TARGET_BOUNDARY = /\n {2}[A-Z]\w*:/;
+const FORBIDDEN_ACCESSORY_LINK =
+  /product:\s*(?:LifeMessaging|LifeThreadState|LifeTransport|LifeReadState|Capture|MacLinkFramework)\b/;
+const BACKGROUND_CASES = /^\s*case (discovery, capturePoll[^\n]*)/gm;
+const CASE_SEPARATOR = /,\s*/;
+const LOSSY_EVENT_BUFFER = /buffering(?:Newest|Oldest)/;
+const OPTIONAL_PAIRING_TARGET = /for target: PairingTarget\?/;
+const BOOLEAN_DELIVERY = /mayQueue:\s*Bool/;
+const OPTION_ID_POLICY = /(?:option|\$0)\.id\s*[!=]=\s*"/;
+const EXPENSIVE_RENDER =
+  /(?:ThreadTimeline\(|ContextMarkdown\.blocks\(|UIImage\(data:|Data\(contentsOf:)/;
+const VIEW_BODY_START = /(?:public )?var body: some View \{/;
+const VIEW_HELPER_START = /\n {4}(?:private|@concurrent)/;
+
 /** Every Swift file in the repo is formatted and linted by one config, the root's: `swift format` reads the nearest
  * `.swift-format` above a file, so a second one would quietly give a folder its own style. */
 const strayFormatConfigsOf = (files: string[]) =>
@@ -45,8 +66,8 @@ const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
  * shrinks. Each needs its reason in a comment on its line or right above it. */
 const ESCAPES: Record<string, number> = {
   "apps/voice/apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": 1,
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/LifeToken.swift": 1,
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Messaging/MemoryAudioAsset.swift": 1,
+  "apps/voice/apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift": 1,
+  "apps/voice/apps/ios/Kit/Sources/LifeTransport/LifeToken.swift": 1,
   "apps/voice/apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 3,
   "apps/voice/apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
   "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
@@ -157,4 +178,253 @@ test("the Mac decodes Life's answers only in LifeAppWire and runs processes only
     "apps/mac/Sources/LifeApp/SetupWindow.swift: Decodable",
     "apps/mac/Sources/LifeApp/SetupWindow.swift: restic",
   ]);
+});
+
+// Each split target has one measured lower-only line allowance. Registration in baselines.ts rejects a raised budget.
+const APPLE_TARGET_LIMITS: Record<string, number> = {
+  BackgroundWork: 76,
+  CaptureTypes: 303,
+  LifeActions: 294,
+  LifeMessaging: 2783,
+  LifeNavigation: 407,
+  LifeOnboarding: 112,
+  LifeReadState: 558,
+  LifeThreadState: 1953,
+  LifeTransport: 1546,
+  LifeWire: 10_026,
+};
+const APPLE_SOURCES = "apps/voice/apps/ios/Kit/Sources/";
+const APPLE_DEPENDENCIES: Record<string, string[]> = {
+  BackgroundWork: [],
+  CaptureTypes: ["PendantProtocol"],
+  LifeActions: ["LifeReadState", "LifeTransport", "LifeWire"],
+  LifeMessaging: [
+    "BackgroundWork",
+    "LifeActions",
+    "LifeNavigation",
+    "LifeReadState",
+    "LifeTransport",
+    "LifeWire",
+  ],
+  LifeNavigation: ["LifeWire"],
+  LifeOnboarding: ["LifeWire"],
+  LifeReadState: ["LifeTransport", "LifeWire"],
+  LifeThreadState: [
+    "LifeActions",
+    "LifeNavigation",
+    "LifeReadState",
+    "LifeTransport",
+    "LifeWire",
+  ],
+  LifeTransport: ["LifeWire", "MacLink", "Wire"],
+  LifeWire: ["Wire"],
+};
+const lineBudgetErrors = (
+  actual: Record<string, number>,
+  limits: Record<string, number>
+) => Object.entries(actual).filter(([name, count]) => count !== limits[name]);
+const dependencyErrors = (
+  graph: Record<string, string[]>,
+  allowed: Record<string, string[]>
+) =>
+  Object.entries(graph).flatMap(([name, dependencies]) =>
+    dependencies
+      .filter((dependency) => !(allowed[name] ?? []).includes(dependency))
+      .map((dependency) => `${name} -> ${dependency}`)
+  );
+
+test("split Kit targets have exact line budgets and compiler-enforced one-way responsibilities", () => {
+  const counts: Record<string, number> = {};
+  for (const name of Object.keys(APPLE_DEPENDENCIES)) {
+    counts[name] = repoFiles(
+      LIFE_CODE_DIR,
+      [`${APPLE_SOURCES}${name}`],
+      [".swift"]
+    ).reduce(
+      (sum, path) =>
+        sum +
+        readFileSync(`${LIFE_CODE_DIR}/${path}`, "utf8").trimEnd().split("\n")
+          .length,
+      0
+    );
+  }
+  expect(lineBudgetErrors(counts, APPLE_TARGET_LIMITS)).toEqual([]);
+  expect(lineBudgetErrors({ A: 11 }, { A: 10 })).toEqual([["A", 11]]);
+  expect(lineBudgetErrors({ A: 9 }, { A: 10 })).toEqual([["A", 9]]);
+  const manifest = readFileSync(
+    `${LIFE_CODE_DIR}/apps/voice/apps/ios/Kit/Package.swift`,
+    "utf8"
+  );
+  const graph = Object.fromEntries(
+    [...manifest.matchAll(SWIFT_TARGET_DEFINITION)]
+      .filter(([, name]) => name && name in APPLE_DEPENDENCIES)
+      .map(([, name, body]) => [
+        name,
+        [...(body ?? "").matchAll(SWIFT_DEPENDENCY_NAME)]
+          .map((m) => m[1] as string)
+          .sort(),
+      ])
+  );
+  graph.BackgroundWork = [];
+  expect(graph).toEqual(APPLE_DEPENDENCIES);
+  expect(
+    dependencyErrors({ LifeWire: ["LifeReadState"] }, APPLE_DEPENDENCIES)
+  ).toEqual(["LifeWire -> LifeReadState"]);
+  expect(manifest).not.toMatch(RETIRED_CONNECTOR_TARGET);
+});
+
+const forbiddenPresentationImports = (files: Record<string, string>) =>
+  Object.entries(files).flatMap(([file, text]) => {
+    const forbidden = file.includes("Widgets/")
+      ? CAPTURE_RUNTIME_IMPORT
+      : PRESENTATION_RUNTIME_IMPORT;
+    return forbidden.test(swiftCodeOf(text)) ? [file] : [];
+  });
+test("accessory and shared UI targets cannot reach capture or connector runtime", () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    [
+      "apps/voice/apps/ios/LifeUI",
+      "apps/voice/apps/ios/Widgets",
+      "apps/voice/apps/ios/NotificationContent",
+    ],
+    [".swift"]
+  );
+  expect(
+    forbiddenPresentationImports(
+      Object.fromEntries(
+        files.map((file) => [
+          file,
+          readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf8"),
+        ])
+      )
+    )
+  ).toEqual([]);
+  expect(
+    forbiddenPresentationImports({
+      "LifeUI/bad.swift": "import LifeReadState",
+      "Widgets/bad.swift": "import Capture",
+    })
+  ).toEqual(["LifeUI/bad.swift", "Widgets/bad.swift"]);
+  const yaml = readFileSync(
+    `${LIFE_CODE_DIR}/apps/voice/apps/ios/project.yml`,
+    "utf8"
+  );
+  for (const target of ["LifeUI", "LifeNotificationContent", "LifeWidgets"]) {
+    const body =
+      yaml.split(`  ${target}:`)[1]?.split(YAML_TARGET_BOUNDARY)[0] ?? "";
+    expect(body.length).toBeGreaterThan(0);
+    expect(body).not.toMatch(FORBIDDEN_ACCESSORY_LINK);
+  }
+});
+
+const BACKGROUND_WORKERS: Record<string, string> = {
+  backup: "Upload/Uploader+Backup.swift",
+  capturePoll: "Capture/DrainCoordinator.swift",
+  derivedAudio: "AudioPipeline/DerivedAudioWorker.swift",
+  discovery: "Capture/DrainCoordinator.swift",
+  health: "Health/HealthOutbox.swift",
+  messaging: "LifeMessaging/Messaging/MessagingStore.swift",
+  speech: "Upload/Uploader.swift",
+  sync: "Upload/Driver.swift",
+};
+const missingBudgetWorkers = (
+  table: Record<string, string>,
+  sources: Record<string, string>
+) =>
+  Object.entries(table)
+    .filter(
+      ([activity, file]) =>
+        !sources[file]?.match(
+          new RegExp(`BackgroundBudgetMeter\\(\\.${activity}(?:,|\\))`)
+        )
+    )
+    .map(([activity]) => activity);
+test("every background activity is admitted by its worker and crash proof is never shipped", () => {
+  const sources = Object.fromEntries(
+    Object.values(BACKGROUND_WORKERS).map((file) => [
+      file,
+      readFileSync(`${LIFE_CODE_DIR}/${APPLE_SOURCES}${file}`, "utf8"),
+    ])
+  );
+  expect(missingBudgetWorkers(BACKGROUND_WORKERS, sources)).toEqual([]);
+  expect(
+    missingBudgetWorkers(
+      { health: "Health.swift" },
+      { "Health.swift": "func flush() {}" }
+    )
+  ).toEqual(["health"]);
+  const budget = readFileSync(
+    `${LIFE_CODE_DIR}/${APPLE_SOURCES}BackgroundWork/BackgroundBudget.swift`,
+    "utf8"
+  );
+  expect(
+    [...budget.matchAll(BACKGROUND_CASES)]
+      .flatMap((m) => (m[1] ?? "").split(CASE_SEPARATOR))
+      .sort()
+  ).toEqual(Object.keys(BACKGROUND_WORKERS).sort());
+  const manifest = readFileSync(
+    `${LIFE_CODE_DIR}/apps/voice/apps/ios/Kit/Package.swift`,
+    "utf8"
+  );
+  expect(manifest.split("dependencies:")[0]).not.toContain(
+    "DurabilityCrashHelper"
+  );
+  expect(
+    readFileSync(`${LIFE_CODE_DIR}/apps/voice/apps/ios/project.yml`, "utf8")
+  ).not.toContain("DurabilityCrashHelper");
+  const stream = readFileSync(
+    `${LIFE_CODE_DIR}/${APPLE_SOURCES}Capture/CoreBluetoothTransport.swift`,
+    "utf8"
+  );
+  expect(stream).toContain(".unbounded");
+  expect(stream).not.toMatch(LOSSY_EVENT_BUFFER);
+});
+
+const appleContractErrors = (text: string) =>
+  [
+    OPTIONAL_PAIRING_TARGET.test(text) && "optional target",
+    BOOLEAN_DELIVERY.test(text) && "boolean delivery",
+    OPTION_ID_POLICY.test(text) && "option id policy",
+  ].filter(Boolean);
+test("Apple pairing and wire semantics cannot fall back to implicit targets or option IDs", () => {
+  const root = "apps/voice/apps/ios/Kit/Sources";
+  const api = readFileSync(
+    `${LIFE_CODE_DIR}/${root}/LifeTransport/LifeAPI.swift`,
+    "utf8"
+  );
+  const route = readFileSync(
+    `${LIFE_CODE_DIR}/${root}/LifeWire/AnswerRoute.swift`,
+    "utf8"
+  );
+  expect(appleContractErrors(api + route)).toEqual([]);
+  expect(
+    appleContractErrors(
+      'func f(for target: PairingTarget? = nil, mayQueue: Bool) { option.id == "start" }'
+    )
+  ).toEqual(["optional target", "boolean delivery", "option id policy"]);
+});
+
+const renderBodyErrors = (text: string) => EXPENSIVE_RENDER.test(text);
+test("Apple render bodies cannot rebuild timelines or decode images and markdown", () => {
+  for (const file of [
+    "Life/Thread/ThreadView.swift",
+    "Life/Messaging/ChatPage.swift",
+    "LifeUI/MarkdownView.swift",
+  ]) {
+    const source = readFileSync(
+      `${LIFE_CODE_DIR}/apps/voice/apps/ios/${file}`,
+      "utf8"
+    );
+    const body =
+      source.split(VIEW_BODY_START)[1]?.split(VIEW_HELPER_START)[0] ?? "";
+    expect(body.length).toBeGreaterThan(0);
+    expect(renderBodyErrors(body)).toBe(false);
+  }
+  expect(
+    renderBodyErrors("var body: some View { ThreadTimeline(entries) }")
+  ).toBe(true);
+  expect(renderBodyErrors("var body: some View { UIImage(data: bytes) }")).toBe(
+    true
+  );
 });

@@ -1,5 +1,6 @@
+import LifeTransport
+import LifeWire
 import Foundation
-import LifeConnector
 import MacLink
 import UserNotifications
 
@@ -88,7 +89,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
     private static let readBudgetSeconds: TimeInterval = 20
 
     /// Retries once on a transient transport drop (cold Mac Link dial reset) before falling back.
-    private static func readWithRetry(_ read: @Sendable () async throws -> String) async throws -> String {
+    private static func readWithRetry<Value: Sendable>(_ read: @Sendable () async throws -> Value) async throws -> Value
+    {
         do {
             return try await read()
         } catch {
@@ -170,9 +172,9 @@ extension UNNotificationContent {
     /// A suggestion's push with its words ("Draft for Ben is ready", every bubble), its ids kept for Send and the tap with
     /// its pairing `(life, client)`, and Send; stamped, its fixed words and no Send, when the read holds none.
     nonisolated fileprivate func written(
-        bySuggestions read: String?, life: URL?, client: String?
+        bySuggestions read: QuickSuggestions?, life: URL?, client: String?
     ) -> UNNotificationContent {
-        guard let read, let suggestions = QuickSuggestions.parsed(read),
+        guard let suggestions = read,
             let written = DraftReadyNotification.written(suggestions),
             let content = mutableCopy() as? UNMutableNotificationContent
         else { return stamped(life: life, client: client) }

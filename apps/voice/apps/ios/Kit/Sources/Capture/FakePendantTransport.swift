@@ -1,3 +1,4 @@
+import CaptureTypes
 // Debug only: compiled out of Release builds by `#if DEBUG`, so it can never ship. SwiftPM and Xcode both define
 // DEBUG for the Debug configuration of package targets. One file and no extra target keeps the app wiring trivial.
 #if DEBUG

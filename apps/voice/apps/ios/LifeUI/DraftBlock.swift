@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import SwiftUI
 import Translation
 import UIKit
@@ -90,7 +90,7 @@ public struct DraftBlock: View {
         }
         .padding(isBoxed ? Metrics.Spacing.l : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isBoxed ? Palette.paper : .clear, in: .rect(cornerRadius: Metrics.Radius.block))
+        .card(isBoxed ? Palette.paper : .clear)
         .motion(Motion.rise, value: delivery)
         .accessibilityElement(children: .contain)
     }
@@ -117,9 +117,11 @@ public struct DraftBlock: View {
             // it, the emoji on its corner.
             quote(quoted).padding(.top, Metrics.Spacing.s)
                 .overlay(alignment: .bottomTrailing) {
-                    Text(reaction).font(.line).padding(.horizontal, 7).padding(.vertical, 1)
-                        .background(look.sent, in: .capsule)
-                        .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
+                    Text(reaction).font(.line).padding(.horizontal, Metrics.Spacing.s).padding(
+                        .vertical, Metrics.Spacing.xs / 4
+                    )
+                    .pillFill(look.sent)
+                    .offset(x: -Metrics.Spacing.s, y: Metrics.Spacing.m)
                 }
                 .padding(.bottom, Metrics.Spacing.m)
         } else {
@@ -140,7 +142,7 @@ public struct DraftBlock: View {
         }
     }
 
-    private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
+    private var network: String { decision.head?.network ?? NetworkName.name(draft.channel) }
 
     /// Where the send stands, under his last bubble (or the mail) where the app draws its ticks: nothing while it waits
     /// for him.
@@ -149,14 +151,14 @@ public struct DraftBlock: View {
         case .notSent: EmptyView()
         case .handed:
             Label {
-                Text("Confirming…")
+                Text(GlanceCopy.confirming)
             } icon: {
                 Glyph(.clock, size: 12)
             }.foregroundStyle(Palette.muted)
                 .modifier(DeliveryLineStyle())
         case .sent:
             Label {
-                Text("Sent")
+                Text(GlanceCopy.sent)
             } icon: {
                 Glyph(.tick, size: 12)
             }.foregroundStyle(Palette.ok)
@@ -173,13 +175,13 @@ public struct DraftBlock: View {
             // Never sent again from here: he checks the chat itself.
             VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                 Label {
-                    Text("May have gone")
+                    Text(GlanceCopy.mayHaveGone)
                 } icon: {
                     Glyph(.alert, size: 12)
                 }
                 .foregroundStyle(Palette.flag)
                 if let url = decision.networkIdentity?.openUrl {
-                    OpenInAppLink("Check in \(Channel.app(network))", url: url)
+                    OpenInAppLink("Check in \(NetworkName.app(network))", url: url)
                 }
             }
             .modifier(DeliveryLineStyle())
@@ -255,7 +257,7 @@ public struct DraftBlock: View {
 
     /// The draft's own bubble: its subject (a new issue's title), the message it replies to, its first file, its words.
     private var draftContent: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if let subject = draft.subject { Text(subject).font(.bodyBold) }
             if let quoted = draft.quoted { quote(quoted, onSent: !isDrafted) }
             if let file = draft.files?.first {
@@ -269,14 +271,17 @@ public struct DraftBlock: View {
     /// its whole text, in the platform's quote (WhatsApp's with its bar).
     private func quote(_ quoted: Decision.Draft.Quoted, onSent: Bool = false) -> some View {
         let accent = onSent ? look.bar : look.accent
-        return VStack(alignment: .leading, spacing: 1) {
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 4) {
             Text(quoted.sender).font(.heading).foregroundStyle(accent)
             if let file = quoted.file { receivedFile(file).font(.line) }
             if !quoted.text.isEmpty {
-                Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(0.9)
+                Text(quoted.text).font(.line).fixedSize(horizontal: false, vertical: true).opacity(
+                    Metrics.Opacity.dim + Metrics.Opacity.faded)
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.s).frame(
+            maxWidth: .infinity, alignment: .leading
+        )
         .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay(alignment: .leading) { if look.hasQuoteBar { accent.frame(width: 3) } }
         .clipShape(.rect(cornerRadius: Metrics.Radius.control))
@@ -334,17 +339,18 @@ public struct DraftBlock: View {
             Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(sheet?.fields ?? [], id: \.label) { field in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(field.label).foregroundStyle(Palette.muted).frame(width: 52, alignment: .leading)
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                    Text(field.label).foregroundStyle(Palette.muted).frame(
+                        width: Metrics.Chat.rowFace, alignment: .leading)
                     Text(field.value).fontWeight(field.isBold ? .semibold : nil)
                 }
                 .font(.line)
             }
             if !draft.bubbleWords.isEmpty {
                 copyable(
-                    words.font(.body15).padding(.top, 2).textSelection(.enabled)
+                    words.font(.body15).padding(.top, Metrics.Spacing.xs / 2).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading),
                     draft.bubbleWords.first, beside: .trailing)
             }
@@ -352,7 +358,7 @@ public struct DraftBlock: View {
                 opens(index, file) {
                     Label("\(file.name) · \(file.size.formatted(.byteCount(style: .file)))", systemImage: file.glyph)
                         .font(.line)
-                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
                         .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
                 }
             }
@@ -371,12 +377,15 @@ public struct DraftBlock: View {
     // MARK: Parts
 
     private func fileRow(_ name: String, size: Int?, glyph: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: glyph).frame(width: 36, height: 36)
+        HStack(spacing: Metrics.Spacing.m) {
+            Image(systemName: glyph).frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
                 .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
             VStack(alignment: .leading, spacing: 0) {
                 Text(name).fontWeight(.semibold)
-                if let size { Text(size.formatted(.byteCount(style: .file))).font(.line).opacity(0.75) }
+                if let size {
+                    Text(size.formatted(.byteCount(style: .file))).font(.line).opacity(
+                        Metrics.Opacity.faded + Metrics.Opacity.earlier)
+                }
             }
         }
     }
@@ -417,7 +426,7 @@ private struct ChatHead: View {
         let url = decision.networkIdentity?.openUrl
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             head(url)
-            if isUnopened { Text("Couldn’t open the chat.").font(.line).foregroundStyle(Palette.flag) }
+            if isUnopened { Text(GlanceCopy.couldnTOpenTheChat).font(.line).foregroundStyle(Palette.flag) }
         }
         .motion(Motion.standard, value: isUnopened)
     }
@@ -445,7 +454,7 @@ private struct ChatHead: View {
                             open(url)
                         } label: {
                             Label {
-                                Text(UICopy.openChat(Channel.app(network)))
+                                Text(UICopy.openChat(NetworkName.app(network)))
                             } icon: {
                                 Glyph.image(.open)
                             }
@@ -461,7 +470,7 @@ private struct ChatHead: View {
                 } label: {
                     arrow
                 }
-                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(Channel.app(network)))
+                .buttonStyle(.plain).accessibilityLabel(UICopy.openChat(NetworkName.app(network)))
             }
         }
     }
@@ -499,7 +508,7 @@ private struct ChatHead: View {
         openURL(url) { isUnopened = !$0 }
     }
 
-    private var network: String { decision.head?.network ?? Channel.name(draft.channel) }
+    private var network: String { decision.head?.network ?? NetworkName.name(draft.channel) }
 
     /// Who it goes to, mail as any chat: a face is a person's.
     private var name: String {

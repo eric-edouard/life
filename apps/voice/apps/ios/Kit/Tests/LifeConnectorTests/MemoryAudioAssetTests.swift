@@ -1,10 +1,9 @@
+@testable import LifeMessaging
 #if os(macOS)
     import AVFoundation
     import CoreServices
     import Foundation
     import Testing
-
-    @testable import LifeConnector
 
     /// Regression case `voice-note-plays-from-memory`: a chat note's bytes play from memory, and no file created under
     /// Caches or tmp while it plays holds them. The folders are watched (FSEvents names each file created), never listed:

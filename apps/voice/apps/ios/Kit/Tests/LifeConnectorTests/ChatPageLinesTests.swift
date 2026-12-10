@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 // A chat page's words (§10.4): its head's subline, its first line, its day pills, calls and times.
 

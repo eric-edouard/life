@@ -1,8 +1,9 @@
+@testable import LifeActions
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 private final class Clock: Sendable {
     private let time = Mutex(Date(timeIntervalSince1970: 0))

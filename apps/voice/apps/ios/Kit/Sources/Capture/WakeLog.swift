@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 
 /// A small rolling record of background wakes for the hardware test: when the app ran in the background, for how

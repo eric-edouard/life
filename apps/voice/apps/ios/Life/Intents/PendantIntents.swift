@@ -1,3 +1,4 @@
+import CaptureTypes
 import AppIntents
 import Capture
 import Incidents
@@ -83,7 +84,7 @@ nonisolated struct LifeShortcuts: AppShortcutsProvider {
 
 extension CaptureStore.RequestOutcome {
     nonisolated func sentence(for intent: RecordingIntent) -> String {
-        let verb = intent == .pause ? "Pause" : "Resume"
+        let verb = intent == .pause ? GlanceCopy.pause : GlanceCopy.resume
         switch self {
         case .confirmed:
             return intent == .pause
@@ -91,12 +92,12 @@ extension CaptureStore.RequestOutcome {
         case .pending:
             return "\(verb) requested — waiting for the Pendant to confirm."
         case .failed(.rejected(_, let reason)):
-            return "The Pendant refused the \(verb.lowercased()) (\(reason)). Open Life to check what it's doing."
+            return "The Pendant refused the \(verb.lowercased()) (\(reason)). Open Life to check what it’s doing."
         case .failed(.unconfirmed):
-            return "The Pendant didn't confirm the \(verb.lowercased()). Open Life to check what it's doing."
+            return "The Pendant didn’t confirm the \(verb.lowercased()). Open Life to check what it’s doing."
         case .notConnected:
             return
-                "The Pendant isn't connected, so nothing was sent. Holding its button about 2 s also toggles recording."
+                "The Pendant isn’t connected, so nothing was sent. Holding its button about 2 s also toggles recording."
         }
     }
 }

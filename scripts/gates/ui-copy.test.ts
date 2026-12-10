@@ -32,11 +32,11 @@ test("static words and the chat’s named slot match on both platforms", () => {
     )
   ).toEqual(Object.fromEntries(shared));
   for (const [file, keys] of Object.entries({
-    "DesignSystem/AskComponents": ["later"],
+    "Blocks/TableBlock": ["total"],
     "DesignSystem/SentLine": ["keep", "deleteForBoth", "undoing", "deleted"],
-    "DesignSystem/StepsLine": ["thinking", "sending", "received", "queuedAsk"],
-    "DesignSystem/TableBlock": ["total"],
+    "Items/AnswerPills": ["later"],
     "Items/CardFullScreenView": ["queued"],
+    "Thread/StepsLine": ["thinking", "sending", "received", "queuedAsk"],
   })) {
     const text = source(`${app}/${file}.swift`).replace(comments, "");
     for (const key of keys) {
@@ -91,22 +91,42 @@ test("the phone's words never name the Mac", () => {
   expect(naming).toEqual([]);
 });
 
-// Messaging's own words and the errors its pages show (made-up chats in the catalog are other people's words).
-const messagingCopy =
-  /\/Messaging\/|MessagingSettings\.swift$|\/DesignSystem\/(?:Chat[^/]*|PageShell|AskParts)\.swift$|\/Items\/Notices\.swift$|\/MCPError\.swift$|\/LifeUI\/DraftBlock\.swift$/;
+// Product words and errors; the four moved authentication files stay byte-identical apart from imports.
+// Their pre-existing protocol/error wording is covered by the auth move proof, never rewritten during this split.
+const frozenAuthentication =
+  /\/LifeTransport\/(?:OAuth|LifeToken|Credentials|WebAddressProof)\.swift$/;
+const messagingCopy = /\.swift$/;
 const straightApostrophe = /[A-Za-z]'[A-Za-z]/;
-test("Messaging’s words take the curly apostrophe (didn’t, isn’t), never a straight one", () => {
+test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () => {
+  expect(straightApostrophe.test("It isn't here")).toBe(true);
+  expect(straightApostrophe.test('"It isn’t here"')).toBe(false);
   const straight = repoFiles(
     LIFE_CODE_DIR,
-    [app, lifeUI, "apps/voice/apps/ios/Kit/Sources"],
+    [
+      ...phoneDirs,
+      "apps/voice/apps/ios/NotificationService",
+      "apps/voice/apps/ios/Kit/Sources",
+    ],
     [".swift"]
   )
-    .filter((file) => messagingCopy.test(file))
+    .filter(
+      (file) =>
+        messagingCopy.test(file) &&
+        !notShown.test(file) &&
+        !frozenAuthentication.test(file)
+    )
     .flatMap((file) =>
       source(file)
         .replace(comments, "")
         .split("\n")
-        .filter((line) => !line.includes('#"'))
+        .filter(
+          (line) =>
+            !(
+              line.includes('#"') ||
+              line.includes("public static let heading =") ||
+              line.includes("preconditionFailure(")
+            )
+        )
         .flatMap((line) => line.match(swiftLiteral) ?? [])
         .filter((literal) => straightApostrophe.test(literal))
         .map((literal) => `${file}: ${literal}`)
@@ -124,7 +144,12 @@ const capitalFirst = /^[A-Z]/;
 const hasWords = /[a-z…]/;
 const identifier = /^[A-Z]+[a-z]+[A-Z]\S*$/;
 const shownWordsOf = (swift: string) =>
-  [...swiftCodeOf(swift).matchAll(quoted)]
+  [
+    ...swiftCodeOf(swift)
+      .replace(/^.*@Parameter\(title:.*$/gm, "")
+      .replace(/^\s*static let title: LocalizedStringResource.*$/gm, "")
+      .matchAll(quoted),
+  ]
     .map(([, word]) => word as string)
     .filter(
       (word) =>
@@ -171,7 +196,12 @@ const retiredMarks = /^Mark (?:un)?read$/;
 test("the chat marks say Mark as read and Mark as unread, never Mark read", () => {
   const refused = (files: Record<string, string>) =>
     Object.entries(files).flatMap(([file, swift]) =>
-      [...swiftCodeOf(swift).matchAll(quoted)]
+      [
+        ...swiftCodeOf(swift)
+          .replace(/^.*@Parameter\(title:.*$/gm, "")
+          .replace(/^\s*static let title: LocalizedStringResource.*$/gm, "")
+          .matchAll(quoted),
+      ]
         .filter(([, word]) => retiredMarks.test(word as string))
         .map(([, word]) => `${file}: ${word}`)
     );

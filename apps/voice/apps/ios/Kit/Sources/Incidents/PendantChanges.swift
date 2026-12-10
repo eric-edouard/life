@@ -1,4 +1,4 @@
-import Capture
+import CaptureTypes
 import Foundation
 
 /// Tells changes made on the Pendant (its button, going out of reach and coming back) from those asked for in
@@ -88,7 +88,7 @@ public struct PendantChangeReducer: Sendable, Codable, Equatable {
         case .discovering, .pairingPending, .scanning:
             // On the way back (or still looking): neither a new loss nor a recovery.
             break
-        case .idle, .bluetoothOff, .unauthorized, .unsupported, .busyElsewhere, .disconnected, .resting:
+        case .scanTimedOut, .idle, .bluetoothOff, .unauthorized, .unsupported, .busyElsewhere, .disconnected, .resting:
             // The phone's side, which the app shows: Bluetooth off, another app holding the Pendant, the app
             // letting go. Not something the Pendant did.
             wasConnected = false

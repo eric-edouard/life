@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -30,7 +30,7 @@ struct DraftChangeSection: View {
 
     @ViewBuilder private var content: some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
-        let change = decision.change(sent: life.asks.sentChange(ask.ref))
+        let change = decision.change(sent: life.cards.sentChange(ask.ref))
         if let change {
             changeAbove(change)
         }
@@ -47,7 +47,7 @@ struct DraftChangeSection: View {
     @ViewBuilder private func controls(_ change: Decision.DraftChange?) -> some View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
-        let isOpen = (ask.isAnswerable || isAnswering) && !life.asks.isQueued(ask.ref) && !isEditingThisDraft
+        let isOpen = (ask.isAnswerable || isAnswering) && !life.cards.isQueued(ask.ref) && !isEditingThisDraft
         let canEdit = isOpen && decision.canHandEdit && change?.state != .redoing
         let canChange = isOpen && decision.canRevise && change?.state != .redoing
         let availableEdits = (decision.edits ?? []).filter {
@@ -66,15 +66,15 @@ struct DraftChangeSection: View {
                 if canChange {
                     QuietChip("Change something…", isMuted: true) {
                         tapped = nil
-                        life.asks.beginDraftEdit(
+                        life.cards.beginDraftEdit(
                             .init(ref: ask.ref, title: title, matter: decision.conversationMatter, kind: .byWords))
                     }
                     .fixedSize()
                 }
                 if canEdit, let words = decision.draft?.bubbleWords {
-                    QuietChip("Edit", symbol: "pencil", isMuted: true) {
+                    QuietChip(GlanceCopy.edit, symbol: "pencil", isMuted: true) {
                         tapped = nil
-                        life.asks.beginDraftEdit(
+                        life.cards.beginDraftEdit(
                             .init(
                                 ref: ask.ref, title: title, matter: decision.conversationMatter,
                                 kind: .byHand(original: words), cardVersion: decision.cardVersion))

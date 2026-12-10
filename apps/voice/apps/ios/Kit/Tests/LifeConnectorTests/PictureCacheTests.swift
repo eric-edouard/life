@@ -1,7 +1,6 @@
+@testable import LifeReadState
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private let kept = "00000000000000000000000000000a02"
 private let gone = "00000000000000000000000000000b01"

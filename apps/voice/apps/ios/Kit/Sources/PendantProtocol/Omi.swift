@@ -105,6 +105,12 @@ public struct OmiCustody: Equatable, Sendable {
 }
 
 /// One notification on `OmiGATT.storageControl`: an opcode byte, then its payload, numbers big-endian.
+/// Legacy INFO and custody extension byte layout from docs/research/omi.md.
+private enum OmiInfoLayout {
+    static let capacity = 17..<21
+    static let custodySize = 41
+}
+
 public enum OmiNotification: Equatable, Sendable {
     case ack(status: UInt8)
     case info(OmiRingInfo)
@@ -122,9 +128,9 @@ public enum OmiNotification: Equatable, Sendable {
             self = .info(
                 OmiRingInfo(
                     read: OmiCommand.uint64(bytes, at: 1), write: OmiCommand.uint64(bytes, at: 9),
-                    capacity: bytes[17..<21].reduce(0) { $0 << 8 | UInt32($1) },
+                    capacity: bytes[OmiInfoLayout.capacity].reduce(0) { $0 << 8 | UInt32($1) },
                     dropped: OmiCommand.uint64(bytes, at: 21),
-                    custody: bytes.count >= 41
+                    custody: bytes.count >= OmiInfoLayout.custodySize
                         ? OmiCustody(caps: bytes[31], version: bytes[32], ringID: OmiCommand.uint64(bytes, at: 33))
                         : nil))
         case (0x03, _): self = .data(Data(bytes.dropFirst()))

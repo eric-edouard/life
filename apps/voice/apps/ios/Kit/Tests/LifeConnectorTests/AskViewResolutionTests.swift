@@ -1,14 +1,14 @@
+@testable import LifeThreadState
+@testable import LifeWire
 import Testing
-
-@testable import LifeConnector
 
 /// Each resolution the Ask view can get: what it shows next, and what the field may target on it.
 @Test func theAskViewTakesEachResolution() {
     let latest = { (ref: String) in ref == "dec_old" ? "dec_new" : ref }
     func applied(_ resolution: LifeLinkRead.Resolution, link: String? = "obs_1", fetched: LifeLinkRead? = nil)
-        -> (AskViewResolution.Phase, AskViewResolution.OpenedAskChange?)
+        -> (CardViewResolution.Phase, CardViewResolution.OpenedAskChange?)
     {
-        var view = AskViewResolution()
+        var view = CardViewResolution()
         let change = view.apply(resolution, link: link, fetched: fetched, latest: latest)
         return (view.phase, change)
     }
@@ -26,11 +26,11 @@ import Testing
 
 /// Regression case `ask-view-stale-pairing`: a resolution for another pairing changes nothing on the Ask view.
 @Test func aStalePairingLeavesTheAskViewAsItWas() {
-    var view = AskViewResolution()
+    var view = CardViewResolution()
     _ = view.apply(.ask("dec_1"), link: nil, fetched: nil, latest: { $0 })
     #expect(view.apply(.stalePairing, link: nil, fetched: nil, latest: { $0 }) == nil)
     #expect(view.phase == .ask("dec_1") && view.ref == "dec_1")
-    var loading = AskViewResolution()
+    var loading = CardViewResolution()
     #expect(loading.apply(.stalePairing, link: nil, fetched: nil, latest: { $0 }) == nil)
     #expect(loading.phase == .loading && loading.ref == nil)
 }

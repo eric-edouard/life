@@ -1,3 +1,4 @@
+import BackgroundWork
 import AVFoundation
 import Foundation
 import SourceStore
@@ -9,9 +10,12 @@ import Timeline
 /// touch ACK or capture: the job goes back to the queue with backoff (`SourceStore.failJob`). Each finished playback
 /// file has a sidecar written last, which is the checkpoint: a retried job skips finished files.
 public actor DerivedAudioWorker {
+    private var backgroundMeter: BackgroundBudgetMeter?
+    private let event: @Sendable (String, [String: String]) -> Void
     private let store: SourceStore
     private let output: DerivedAudioDirectory
     private let canRunHeavyWork: @Sendable () -> Bool
+    private let wall: @Sendable () -> Double
     /// Decoded audio held at once: 30 s.
     static let chunkMillis: Int64 = 30_000
     /// Playback files are kept this long after their audio ends: a week.
@@ -21,8 +25,12 @@ public actor DerivedAudioWorker {
 
     public init(
         store: SourceStore, output: DerivedAudioDirectory,
-        canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork
+        canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
+        wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
+        self.event = event
+        self.wall = wall
         self.store = store
         self.output = output
         self.canRunHeavyWork = canRunHeavyWork
@@ -40,15 +48,23 @@ public actor DerivedAudioWorker {
     /// a crash in between leaves the job to run again, and it hands them again.
     @discardableResult
     public func run(finished: @Sendable (PlaybackSegment) async throws -> Void) async -> Int {
+        guard backgroundMeter == nil else { return 0 }
+        backgroundMeter = BackgroundBudgetMeter(.derivedAudio, wall: wall)
+        defer {
+            if let meter = backgroundMeter { event("background.budget", meter.fields) }
+            backgroundMeter = nil
+        }
         var completed = 0
-        while !Task.isCancelled, canRunHeavyWork(), let job = try? await store.claimJob() {
+        while !Task.isCancelled, canRunHeavyWork(), backgroundMeter?.admit() == true,
+            let job = try? await store.claimJob()
+        {
             do {
                 try await process(job, finished: finished)
                 try await store.completeJob(job.id)
                 completed += 1
             } catch {
                 // Cancellation (capture needs the phone, the background task expired) is not the job's fault.
-                if Task.isCancelled {
+                if Task.isCancelled || error is CancellationError {
                     try? await store.releaseJob(job.id)
                 } else {
                     try? await store.failJob(job.id, error: String(describing: error))
@@ -152,6 +168,7 @@ public actor DerivedAudioWorker {
             interleaved: false)
         for start in stride(from: interval.lowerBound, to: interval.upperBound, by: Self.chunkMillis) {
             try Task.checkCancellation()
+            guard canRunHeavyWork(), backgroundMeter?.admit() != false else { throw CancellationError() }
             let chunk = try await source.samples(start..<min(start.advanced(by: Self.chunkMillis), interval.upperBound))
             try file.write(from: PendantAudio.buffer(chunk.samples))
             try analyze(chunk, start)

@@ -1,5 +1,4 @@
 import Library
-import LifeConnector
 import LifeUI
 import MacLink
 import ServerAPI
@@ -22,7 +21,7 @@ struct ConnectionPage: View {
     private var address: URL? { connection == .life ? life.pairedOrigin : sync.server }
     private var link: LinkState { connection == .life ? life.link : sync.link }
     private var outcome: CheckOutcome { connection == .life ? life.outcome : sync.outcome }
-    private var checkedAt: Date? { connection == .life ? life.asks.items.loadedAt : sync.feed.pulledAt }
+    private var checkedAt: Date? { connection == .life ? life.cards.read.loadedAt : sync.feed.pulledAt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
@@ -78,7 +77,7 @@ struct ConnectionPage: View {
 
     @ViewBuilder private var waiting: some View {
         let summary = sync.summary
-        RowGroup(label: "Waiting", surface: .sheet) {
+        RowGroup(label: GlanceCopy.waiting, surface: .sheet) {
             if let uploads = sync.uploads, uploads.unsent > .zero {
                 Row(title: "Audio to upload") {
                     Text(DurationText.string(uploads.unsent, width: .wide)).font(.line).foregroundStyle(Palette.muted)
@@ -157,8 +156,8 @@ struct ConnectionPage: View {
                 }.buttonStyle(.pill(.quiet))
             }
             RowGroup(surface: .sheet) {
-                Row(title: address != nil ? "Pair again" : "Pair") {
-                    RowButton(title: "Pair") {
+                Row(title: address != nil ? GlanceCopy.pairAgain : GlanceCopy.pair) {
+                    RowButton(title: GlanceCopy.pair) {
                         if let onPair {
                             onPair()
                         } else {

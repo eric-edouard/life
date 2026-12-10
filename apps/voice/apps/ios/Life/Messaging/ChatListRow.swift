@@ -1,0 +1,181 @@
+import LifeReadState
+import LifeWire
+import LifeUI
+import SwiftUI
+import UIKit
+
+struct ChatListRow: View {
+    /// One face: a person, or a group's own picture; more: a group's members.
+    let faces: [ChatFace]
+    /// The row's networks, newest first (a merged row's two marks at most).
+    var networks: [String] = []
+    let name: String
+    /// "08:12", "Tue", "3 Dec".
+    let time: String
+    /// "Ben: see you at 6", "You: thanks!", "Missed call".
+    let preview: String
+    /// The mark before the preview when it stands for a file ("Voice message" takes the bubble's wave).
+    var previewMark: Glyph.Mark?
+    var unread = 0
+    /// Marked unread in Life with nothing new: the dot alone.
+    var isMarkedUnread = false
+    /// "Mai is typing", in place of the preview.
+    var typing: String?
+    /// His unsent words in this chat.
+    var draft: String?
+    var isPinned = false
+    var isMuted = false
+    /// Why the last mark he tapped did not hold ("Not archived: your computer isn't answering").
+    var failure: String?
+    /// A group's members past the faces Life sent (its `more`).
+    var more = 0
+
+    private var isUnread: Bool { unread > 0 || isMarkedUnread }
+    /// What new looks like here: `unread` ink, grey on a muted chat (it asks nothing of him).
+    private var newColour: Color { isMuted ? Palette.faint : Palette.unread }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Metrics.Spacing.m) {
+            face
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                    HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                        Text(name).font(isUnread ? .rowTitle : .titleLight).foregroundStyle(Palette.fg).lineLimit(1)
+                        if isMuted {
+                            Glyph(.muted, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if isPinned {
+                        Glyph(.pinned, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
+                            .accessibilityHidden(true)
+                    }
+                    Text(time).font(.line).monospacedDigit().lineLimit(1)
+                        .foregroundStyle(isUnread ? newColour : Palette.muted)
+                }
+                HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+                    // Two lines' room on every row, whatever fills it.
+                    Text(verbatim: " ").font(.body15).lineLimit(2, reservesSpace: true).hidden()
+                        .frame(maxWidth: .infinity)
+                        .overlay(alignment: .topLeading) { second }
+                    marks
+                }
+                .motion(Motion.standard, value: typing)
+            }
+        }
+        .padding(.vertical, Metrics.Spacing.s + Metrics.Spacing.xs / 2)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityWords)
+    }
+
+    private var face: some View {
+        let slot = Metrics.Chat.rowFace
+        return Group {
+            if faces.count > 1 {
+                // A group with no picture of its own: two members, one up-left and one down-right, in a person's square.
+                let small = slot * 0.6
+                // The rest ("+N") on the empty corner opposite the network's mark, on a ring of the page's ground.
+                ZStack {
+                    Face(name: faces[0].name, pictureID: faces[0].pictureID, size: small)
+                        .cutUnder(size: small, at: CGSize(width: slot - small, height: slot - small))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    Face(name: faces[1].name, pictureID: faces[1].pictureID, size: small)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    if rest > 0 {
+                        Text("+\(rest)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.muted)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.horizontal, Metrics.Spacing.xs)
+                            .frame(minWidth: Metrics.Chat.badge + Metrics.Spacing.xs, minHeight: Metrics.Chat.badge)
+                            .pillFill(Palette.tint)
+                            .padding(Metrics.Spacing.xs / 2).pillFill(Palette.bg)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.xs / 2)
+                    }
+                }
+            } else if let face = faces.first {
+                Face(name: face.name, pictureID: face.pictureID, size: slot)
+            } else {
+                // A number no one is known by.
+                Glyph(.person, size: slot / 2).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.tint, in: .circle)
+            }
+        }
+        .frame(width: slot, height: slot)
+        .overlay(alignment: .bottomTrailing) {
+            // Each network's mark, newest first, on a ring of the page's ground: a merged row shows its two.
+            if !networks.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(networks.prefix(2), id: \.self) { network in
+                        NetworkMark(network: network, size: Metrics.Chat.badge)
+                            .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
+                    }
+                }
+                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
+            }
+        }
+    }
+
+    @ViewBuilder private var second: some View {
+        if let failure {
+            Text(failure).font(.body15).foregroundStyle(Palette.flag).lineLimit(2).appears(Motion.fade)
+        } else if let typing {
+            HStack(spacing: Metrics.Spacing.s) {
+                TypingDots()
+                Text(typing).font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
+            }
+            .appears(Motion.fade)
+        } else if let draft {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
+                Text(GlanceCopy.draft).font(.metaStrong).foregroundStyle(Palette.ai)
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+                    .overlay { Capsule().strokeBorder(Palette.ai, style: ChatLook.dashed) }
+                Text(draft).font(.body15).foregroundStyle(Palette.ai).lineLimit(2)
+            }
+            .appears(Motion.fade)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
+                if let previewMark { Glyph(previewMark, size: Metrics.Chat.badge * 0.85) }
+                Text(preview).font(.body15).lineLimit(2)
+            }
+            .foregroundStyle(Palette.muted)
+            .appears(Motion.fade)
+        }
+    }
+
+    /// The trailing column's foot, under the time: the count, or the dot.
+    private var marks: some View {
+        Group {
+            if unread > 0 {
+                Text(unread > 999 ? "999+" : "\(unread)").font(.metaStrong).monospacedDigit()
+                    .foregroundStyle(Palette.on)
+                    .padding(.horizontal, Metrics.Spacing.xs + Metrics.Spacing.xs / 2)
+                    .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
+                    .pillFill(newColour)
+                    .transition(.scale.combined(with: .opacity))
+            } else if isMarkedUnread {
+                Circle().fill(newColour).frame(width: Metrics.dot + Metrics.Spacing.xs / 2)
+                    .frame(height: Metrics.countBadge)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .padding(.top, Metrics.Spacing.xs / 2)
+        .motion(Motion.rise, value: unread)
+        .motion(Motion.rise, value: isMarkedUnread)
+    }
+
+    /// The members past the two faces drawn.
+    private var rest: Int { faces.count > 1 ? faces.count - 2 + more : 0 }
+
+    private var accessibilityWords: String {
+        let second = failure ?? typing ?? draft.map { "Draft: \($0)" } ?? preview
+        let marks = [
+            rest > 0 ? "\(faces.count + more) people" : nil, isPinned ? "Pinned" : nil, isMuted ? "Muted" : nil,
+            unread > 0 ? "\(unread) unread" : isMarkedUnread ? "Unread" : nil,
+            networks.isEmpty ? nil : networks.map(NetworkName.name).formatted(.list(type: .and)),
+        ]
+        return ([name, time, second] + marks).compactMap(\.self).joined(separator: ", ")
+    }
+}

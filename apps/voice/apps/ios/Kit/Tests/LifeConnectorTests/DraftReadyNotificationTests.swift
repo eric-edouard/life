@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 // Case `draft-ready-opens-chat` (the Kit half): the notification's words, and what it keeps.
 

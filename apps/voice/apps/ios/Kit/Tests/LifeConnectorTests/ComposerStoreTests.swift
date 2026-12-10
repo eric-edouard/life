@@ -1,7 +1,8 @@
+@testable import LifeMessaging
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private let mira = ChatPageTarget.chat(ChatRef(source: "whatsapp", key: "mira"))
 private let ben = ChatPageTarget.person("person:ben")
@@ -108,4 +109,27 @@ private typealias Store = ComposerStore<String>
     #expect(ComposerOwner.ask(one, ref: "obs_1").canSend)
     #expect(ComposerOwner.matter(one, resolved: true).canSend && ComposerOwner.profile(one, resolved: true).canSend)
     #expect(ComposerOwner.chat(mira).canSend && ComposerOwner.chat(ben).canSend && ComposerOwner.thread.canSend)
+}
+
+/// Superseded work and a pairing reset cannot restore an old translation or overwrite newly typed words.
+@Test @MainActor func composerTranslationAndRewordingRespectTheirSlotGeneration() async throws {
+    let store = Store(sleep: { _ in })
+    let old = Held<String>()
+    store[mira].text = "Please send the note"
+    let first = Task { await store.translate(in: mira, into: "de", his: "en") { _, _, _ in try await old.wait() } }
+    try await until { old.waiting == 1 }
+    store[mira].text = "The newer note is ready"
+    _ = await store.translate(in: mira, into: "de", his: "en") { _, _, _ in "Neue Nachricht" }
+    old.give(.success("Old translation"))
+    _ = await first.value
+    #expect(store[mira].bubbles.first?.translated == "Neue Nachricht")
+    let held = Held<Result<String, MCPError>>()
+    let wording = Task { await store.betterWording(in: mira) { _ in (try? await held.wait()) ?? .failure(.cancelled) } }
+    try await until { held.waiting == 1 }
+    store.startOver()
+    store[mira].text = "Another pairing’s words"
+    held.give(.success(.success("Old wording")))
+    _ = await wording.value
+    #expect(store[mira].text == "Another pairing’s words")
+    #expect(store[mira].bubbles.first?.translated == nil && store.rewording.isEmpty)
 }

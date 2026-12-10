@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeThreadState
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -12,17 +13,6 @@ struct ProfilePresentation: Identifiable {
 }
 
 /// Full-screen Person profile wrapped in `PageShell`.
-struct ProfileFullScreenView: View {
-    let presentation: ProfilePresentation
-
-    var body: some View {
-        PageShell {
-            ProfileView(
-                ref: presentation.ref, name: presentation.name, origin: presentation.origin, client: presentation.client
-            )
-        }
-    }
-}
 
 /// Someone's profile: their face and what they are to him; his open asks about them and their open matters;
 /// Life's reading of them (their situation, as the night wrote it); their details and how to reach them.
@@ -49,7 +39,7 @@ struct ProfileView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.asks.ask)) }
+                if !read.asks.isEmpty { CardList(rows: CardRow.rows(of: read.asks, ask: life.cards.ask)) }
                 matters(read.openShown(isAll: false, all: nil))
                 SituationView(parts: read.situation)
                 details(read.details)

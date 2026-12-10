@@ -1,8 +1,9 @@
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 private let t0 = Date(timeIntervalSince1970: 1_795_111_200)
 private let minute: TimeInterval = 60
@@ -230,7 +231,7 @@ private extension OpeningScreen {
         }
     }
     // His earlier turn waits behind Show earlier; Life brought d2 between his two turns of this sitting.
-    #expect(kinds == ["earlier", "opening", "First", "brought [LifeConnector.CardRow.ask(\"d2\")]", "Second apart"])
+    #expect(kinds == ["earlier", "opening", "First", "brought [LifeThreadState.CardRow.ask(\"d2\")]", "Second apart"])
     #expect(timeline.latest == second.id && !timeline.isOpeningOnly)
 }
 

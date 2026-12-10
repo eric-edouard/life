@@ -20,7 +20,7 @@ struct SheetHeader: View {
             // Out of a bar the role alone draws the word "Close": Life's own close mark is given, as the bar's xmark.
             Button(role: .close, action: close) {
                 Label {
-                    Text("Close")
+                    Text(GlanceCopy.close)
                 } icon: {
                     Glyph(.close)
                 }.labelStyle(.iconOnly)

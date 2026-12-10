@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeNavigation
 import LifeUI
 import SwiftUI
 
@@ -20,9 +20,9 @@ struct CompactTabBar: View {
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.xl) {
-            item(.life, title: "Life", image: "tab.life")
+            item(.life, title: GlanceCopy.life, image: "tab.life")
             let messaging = selection == .messaging ? "tab.messaging" : "tab.messaging.outline"
-            item(.messaging, title: "Messaging", image: messaging)
+            item(.messaging, title: GlanceCopy.messaging, image: messaging)
                 .accessibilityValue(unreadChats > 0 ? "\(unreadChats) unread" : "")
                 .accessibilityIdentifier(AID.messagingTab)
         }
@@ -82,39 +82,10 @@ extension EnvironmentValues {
 /// The compact tabs, drawn once over the tab view at its bottom (one bar: its pill slides between tabs), in the room each
 /// tab keeps for them (`CompactTabsSlot`). Never moved by the keyboard: they leave by fading in place, never moving
 /// through the field, as the keyboard lifts it, and come back as it lowers it.
-struct CompactTabs: View {
-    @Environment(\.areCompactTabsShown) private var isShown
-    @Environment(OutsideThreadDoor.self) private var door
-    @Environment(LifeStore.self) private var life
-
-    var body: some View {
-        ZStack {
-            if isShown {
-                CompactTabBar(selection: Bindable(door).selectedTab, unreadChats: life.messaging.list.unreadChats ?? 0)
-                {
-                    door.closeOverlays()
-                }
-                .appears(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.yields)))
-            }
-        }
-        .ignoresSafeArea(.keyboard)
-        .motion(Motion.keyboard, value: isShown)
-    }
-}
 
 /// The compact tabs' room, last in each tab's own bottom bar (under Life's field; alone on Messaging's pages), since a
 /// tab view passes no bar of its own down to its tabs' content: the tabs themselves are drawn once over the tab view
 /// (`CompactTabs`). Gone while `areCompactTabsShown` is off, on the keyboard's spring, so the field takes the room.
-struct CompactTabsSlot: View {
-    @Environment(\.areCompactTabsShown) private var isShown
-
-    var body: some View {
-        Color.clear.frame(height: isShown ? CompactTabBar.height : 0)
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
-            .motion(Motion.keyboard, value: isShown)
-    }
-}
 
 #if DEBUG
     #Preview("Compact tabs") {

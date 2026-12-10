@@ -1,23 +1,21 @@
-import LifeConnector
+import LifeNavigation
+import LifeWire
 import LifeUI
 import SwiftUI
 
 /// The pages Settings holds on the phone itself, not settings of Life's: how it reaches the Mac and the server, what it
 /// allows. `settings/<page>` opens one.
-enum PhonePage: String, Hashable, CaseIterable {
-    case permissions, connection, diagnostics, pair
-    case phoneBackup = "phone-backup"
-
+extension PhonePage {
     /// The root's rows, in order (Pair opens from Connection and from pairing links).
     static let listed: [PhonePage] = [.permissions, .connection, .diagnostics, .phoneBackup]
 
     var title: String {
         switch self {
         case .permissions: "This phone allows"
-        case .connection: "Connection"
+        case .connection: GlanceCopy.connection
         case .diagnostics: "Diagnostics"
         case .phoneBackup: "Backup"
-        case .pair: "Pair with your computer"
+        case .pair: GlanceCopy.pairWithYourComputer
         }
     }
 
@@ -109,11 +107,11 @@ private struct PermissionsPage: View {
                     }
                 }
             } else if PhoneAccess.needsSettings(status) {
-                RowButton(title: "Settings") {
+                RowButton(title: GlanceCopy.settings) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
             } else if status == .allowed || status == .asked {
-                StateMark(glyph: .ok, word: "On")
+                StateMark(glyph: .ok, word: GlanceCopy.on)
             }
         }
         .accessibilityIdentifier("pendant.settings.\(access.rawValue)")

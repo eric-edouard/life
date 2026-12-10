@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -11,7 +10,7 @@ enum RowState: Equatable {
     /// The change did not go: the control is back on the old value, the line says why.
     case refused(String)
 
-    static let saved = RowState.done("Saved")
+    static let saved = RowState.done(GlanceCopy.saved)
 
     /// A tap: `saving` while `work` runs, then what it ends on, a `done` word for 2 s or a `refused` reason.
     @MainActor static func tap(_ state: Binding<RowState>, _ work: () async -> RowState) async {

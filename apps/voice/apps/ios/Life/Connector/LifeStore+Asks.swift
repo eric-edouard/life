@@ -1,10 +1,11 @@
+import LifeNavigation
+import LifeWire
 import Foundation
-import LifeConnector
 
 extension LifeStore {
     // MARK: Files
 
-    /// Where the photos and files of his asks are kept on the phone: a folder per Life id, the file under its name, so
+    /// Where the photos and files of his cards are kept on the phone: a folder per Life id, the file under its name, so
     /// Quick Look reads its type. A cache: the system may clear it, and a file then comes from Life again.
     nonisolated static func keptFile(_ file: ThreadFile) -> URL {
         let name = (file.name as NSString).lastPathComponent
@@ -89,7 +90,7 @@ extension LifeStore {
     func cachedNotifiedAsk(
         pushId: String, kept: String?, origin: String?, client: String? = nil, clearNaming: Bool = true
     ) -> ThreadCard? {
-        asks.notifiedAsk(
+        cards.notifiedAsk(
             pushId: pushId, kept: kept, origin: origin, client: client,
             pairedWith: pairedTarget, at: now(), clearNaming: clearNaming)
     }
@@ -105,7 +106,7 @@ extension LifeStore {
             return .notFound
         }
         let at = now()
-        let startPairing = asks.pairing
+        let startPairing = cards.pairing
         // The card's own read (one card) and the whole thread's go side by side: the card shows as soon as its read lands.
         let whole = Task { await refreshItemsChecked() }
         let targeted: DecisionNotification.Lookup
@@ -114,14 +115,14 @@ extension LifeStore {
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
-                return asks.hold(ThreadCard(decision: decision), at: at) ? .ask(decision.ref) : .notFound
+                return cards.hold(ThreadCard(decision: decision), at: at) ? .ask(decision.ref) : .notFound
             }
         } else {
             targeted = .notFound
         }
         let outcome = await whole.value
-        guard asks.pairing == startPairing else { return .stalePairing }
-        let matchedAsk = asks.items.value?.asks.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
+        guard cards.pairing == startPairing else { return .stalePairing }
+        let matchedAsk = cards.read.value?.cards.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
         let threadRef = matchedAsk?.decision != nil ? matchedAsk?.ref : nil
         let threadUnreadable = matchedAsk != nil && matchedAsk?.decision == nil
         return LifeLinkRead.finalizeNotificationMiss(
@@ -132,7 +133,7 @@ extension LifeStore {
     // MARK: Notifications
 
     /// The card a notification names, as the Life paired now has it (`DecisionNotification.card`): every answer from a
-    /// notification's button asks it first, so none reaches another Life's card.
+    /// notification's button cards it first, so none reaches another Life's card.
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
     ) async -> (decision: Decision, life: PairedLife)? {

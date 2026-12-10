@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import PhotosUI
 import SwiftUI
@@ -107,103 +107,10 @@ nonisolated struct AskAttachment: Identifiable, Equatable {
 /// The tray over the field's words, as Claude's app draws it: each photo a rounded square, each other file a card with
 /// its name and size, each with its remove disc; a spinner while it uploads, the reason and a retry if it failed. It
 /// scrolls sideways past the field's width.
-struct AttachmentTray: View {
-    @Binding var attachments: [AskAttachment]
-    let retry: (AskAttachment.ID) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Metrics.Spacing.s) {
-                ForEach(attachments) { attachment in
-                    tile(attachment)
-                        .overlay { state(attachment) }
-                        .overlay(alignment: .topTrailing) { remove(attachment) }
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
-            .padding(.top, Metrics.Spacing.m).padding(.horizontal, Metrics.Spacing.m)
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-    }
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
-    }
-
-    @ViewBuilder private func tile(_ attachment: AskAttachment) -> some View {
-        Group {
-            if let thumbnail = attachment.thumbnail {
-                Image(uiImage: thumbnail).resizable().scaledToFill()
-                    .frame(width: Metrics.attachTile, height: Metrics.attachTile)
-            } else {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
-                    Spacer(minLength: 0)
-                    Text(attachment.name).font(.bodyStrong).lineLimit(2).truncationMode(.middle)
-                    Text(attachment.size).font(.meta).foregroundStyle(Palette.muted)
-                }
-                .padding(Metrics.Spacing.m)
-                .frame(width: Metrics.attachTile * 1.6, height: Metrics.attachTile, alignment: .leading)
-                .background(Palette.tint)
-            }
-        }
-        .clipShape(shape)
-        .opacity(attachment.isUploading || attachment.failure != nil ? Metrics.Opacity.dim : 1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(attachment.name)
-        .accessibilityValue(attachment.failure ?? (attachment.isUploading ? "Uploading" : ""))
-    }
-
-    @ViewBuilder private func state(_ attachment: AskAttachment) -> some View {
-        if attachment.isUploading {
-            Spinner().foregroundStyle(Palette.fg)
-        } else if let failure = attachment.failure {
-            Button {
-                retry(attachment.id)
-            } label: {
-                Glyph(.undo, size: 18).foregroundStyle(Palette.fg)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Try again: \(failure)")
-        }
-    }
-
-    private func remove(_ attachment: AskAttachment) -> some View {
-        Button {
-            Motion.animate { attachments.removeAll { $0.id == attachment.id } }
-        } label: {
-            Glyph(.close, size: 10).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.attachRemove, height: Metrics.attachRemove)
-                .floatingGlass(in: .circle)
-                .padding(Metrics.Spacing.xs)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget, alignment: .topTrailing)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(attachment.name)")
-    }
-}
 
 /// The photos and files of his sent ask, over his words: the phone's copy, else Life's, each opening in Quick Look.
-struct SentFiles: View {
-    let files: [ThreadFile]
 
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: Metrics.Spacing.s) {
-                ForEach(files) { SentFileTile(file: $0) }
-            }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-        .defaultScrollAnchor(.trailing)
-        .fixedSize(horizontal: files.count < 3, vertical: false)
-    }
-}
-
-private struct SentFileTile: View {
+struct SentFileTile: View {
     let file: ThreadFile
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -225,7 +132,7 @@ private struct SentFileTile: View {
                 } else {
                     HStack(spacing: Metrics.Spacing.s) {
                         Glyph(.doc, size: 20).foregroundStyle(Palette.muted)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                             Text(file.name).font(.bodyStrong).lineLimit(1).truncationMode(.middle)
                             if let size = file.size {
                                 Text(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))

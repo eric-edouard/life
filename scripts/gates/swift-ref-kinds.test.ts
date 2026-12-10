@@ -5,8 +5,8 @@ import { join } from "node:path";
 // The phone and the Macs tell a ref's kind by one reader, `LifeRef` (and the page it opens by `LifeRefPage`): a bare
 // prefix check elsewhere misses the kinds the grammar folds in (`entry_` opens a matter, `matter_…/thread` is none).
 const READERS = [
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/LifeRef.swift",
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Items/ThreadItem.swift",
+  "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/LifeRef.swift",
+  "apps/voice/apps/ios/Kit/Sources/LifeWire/Cards/ThreadCard.swift",
 ];
 const ROOT = join(import.meta.dir, "../..");
 const BARE = /hasPrefix\("(matter_|person:)"\)/;

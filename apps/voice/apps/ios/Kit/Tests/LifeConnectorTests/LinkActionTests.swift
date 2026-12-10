@@ -1,7 +1,6 @@
+@testable import LifeNavigation
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 @Test func aPairingLinkIsAskedAndASecondOneWaitsForTheFirst() {
     let pair = URL(string: "life://pair?url=https://a.test&token=t")!

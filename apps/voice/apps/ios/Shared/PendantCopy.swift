@@ -28,7 +28,7 @@ nonisolated extension PendantSnapshot {
                 "Last known: \(microphone.word.lowercased()) at \(at.moment)\(link == .connected ? "" : " — Pendant not connected")"
             case .unknown:
                 link == .connected
-                    ? "Unknown — waiting for the Pendant's first report" : "Unknown — Pendant not connected"
+                    ? "Unknown — waiting for the Pendant’s first report" : "Unknown — Pendant not connected"
             }
         let pending = pendingRequest(now: now).map {
             $0 == .pause ? "Pause requested, not confirmed yet. " : "Resume requested, not confirmed yet. "

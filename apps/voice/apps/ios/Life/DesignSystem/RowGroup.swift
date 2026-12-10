@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -12,7 +11,7 @@ struct RowGroup<Content: View>: View {
     var body: some View {
         Group(subviews: content) { rows in
             if !rows.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     if let label {
                         Caps(label, color: labelColor).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(
                             .isHeader)

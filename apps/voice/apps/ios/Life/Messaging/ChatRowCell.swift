@@ -1,0 +1,173 @@
+import LifeMessaging
+import LifeWire
+import LifeUI
+import SwiftUI
+import TipKit
+
+struct ChatRowCell: View {
+    let list: ChatListStore
+    let row: ChatRow
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+
+    private var marks: ChatMarks { list.marks(of: row) }
+    private var acts: ChatRowActs { list.acts(of: row) }
+
+    var body: some View {
+        Button {
+            door.open(
+                .chatPage(ChatPagePresentation(target: row.target, name: row.name)), zoomFrom: zoomID)
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .pageZoomSource(zoomID)
+        .accessibilityIdentifier(AID.chatRow)
+        .accessibilityHint(acts.isEnabled ? "" : OutOfReachNotice.of(isOffline: life.isOffline).messagingWords)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            ForEach(acts.leadingSwipe, id: \.self) { act($0).tint(Palette.muted) }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            // One calm fill, never `ai` (Life's guess or a link, never a mark of his): each act's mark tells them apart.
+            ForEach(acts.trailingSwipe, id: \.self) { act($0).tint(Palette.muted) }
+        }
+        .contextMenu {
+            // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
+            ForEach(acts.menu.filter(Self.isRead), id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
+            if let open = row.open,
+                open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
+            {
+                Button {
+                    Task { _ = await ChatOpenLink.opens(open) }
+                } label: {
+                    Label {
+                        Text(open.label)
+                    } icon: {
+                        Glyph.image(.open)
+                    }
+                }
+            }
+            Section(PhoneCopy.onlyInLife) {
+                ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
+                    act($0, isInMenu: true).disabled(!acts.isEnabled)
+                }
+                Picker("Notifications…", selection: Binding(get: { marks.notify }, set: { tap(.notify($0)) })) {
+                    ForEach(ChatInfoContent.notifyChoices(), id: \.choice) { choice in
+                        Text(choice.name).tag(choice.choice)
+                    }
+                }
+                .disabled(!acts.isEnabled)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: marks)
+    }
+
+    /// The page grows out of its row and shrinks back into it.
+    private var zoomID: String { "chat \(row.target)" }
+
+    private var label: some View {
+        ChatListRow(
+            faces: faces, networks: row.networks, name: row.name,
+            time: chatRowTimeOf(row.last.at, now: list.now, calendar: .autoupdatingCurrent), preview: row.previewLine,
+            previewMark: previewMark, unread: list.unread(of: row), isMarkedUnread: marks.markedUnread,
+            typing: typing, draft: row.draft?.preview, isPinned: marks.pinned != nil, isMuted: list.isMuted(row),
+            failure: failure, more: more
+        )
+        // A group's own picture is the chat's, held in memory only; everyone else's face is a person's.
+        .environment(\.facePictures, (isOwnPicture ? life.messaging.chatPictures : life.parties.pictures).images)
+    }
+
+    private static func isRead(_ act: ChatRowActs.Act) -> Bool { act == .tap(.read) || act == .tap(.unread) }
+
+    /// One act as a button. Mute is its own menu of choices, or, off, a plain entry that opens nothing.
+    @ViewBuilder private func act(_ act: ChatRowActs.Act, isInMenu: Bool = false) -> some View {
+        switch act {
+        case .mute where acts.isEnabled:
+            Menu {
+                ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
+                    Button(PhoneCopy.mute(mute)) { tap(.mute(mute)) }
+                }
+            } label: {
+                Label {
+                    Text(PhoneCopy.mute)
+                } icon: {
+                    Glyph.image(.muted)
+                }
+            }
+        case .mute:
+            Button {
+            } label: {
+                Label {
+                    Text(PhoneCopy.mute)
+                } icon: {
+                    Glyph.image(.muted)
+                }
+            }
+        case .tap(let mark):
+            let (title, image) = Self.words(of: mark, isInMenu: isInMenu)
+            Button {
+                tap(mark)
+            } label: {
+                Label {
+                    Text(title)
+                } icon: {
+                    Glyph.image(image)
+                }
+            }
+        }
+    }
+
+    /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `Glyph.image`), never a system symbol.
+    private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
+        switch mark {
+        case .read: (isInMenu ? UICopy.markAsRead : GlanceCopy.read, .tick)
+        case .unread: (isInMenu ? UICopy.markAsUnread : GlanceCopy.unread, .bubble)
+        case .pin: (PhoneCopy.pin, .pinned)
+        case .unpin: ("Unpin", .pinned)
+        case .mute: (PhoneCopy.mute, .muted)
+        case .unmute: (PhoneCopy.unmute, .bell)
+        case .archive: (PhoneCopy.archive, .archive)
+        case .unarchive: ("Unarchive", .unarchive)
+        case .notify: ("Notifications", .bell)
+        }
+    }
+
+    private func tap(_ mark: ChatMarkTap) { Task { await list.mark(row, mark) } }
+
+    private var isOwnPicture: Bool { !row.pictureIDs.chat.isEmpty }
+
+    /// Its faces, and a group's members past them.
+    private var faces: [ChatFace] { ChatFace.of(row.picture, name: row.name).faces }
+    private var more: Int { ChatFace.of(row.picture, name: row.name).more }
+
+    private var typing: String? {
+        let names = list.typing(in: row)
+        guard !names.isEmpty else { return nil }
+        guard row.isGroup else { return "typing…" }
+        return names.count == 1 ? "\(names[0]) is typing" : "\(names.formatted(.list(type: .and))) are typing"
+    }
+
+    private var previewMark: Glyph.Mark? {
+        switch row.last.kind {
+        case .photo, .gif: .photo
+        case .video: .camera
+        case .voice: .wave
+        case .file: .doc
+        default: nil
+        }
+    }
+
+    /// The last mark he tapped here, when Life refused it.
+    private var failure: String? {
+        guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else { return nil }
+        return ChatListStore.notSaved(failure)
+    }
+}
+
+/// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
+struct ChatMarksTip: Tip {
+    var title: Text { Text(PhoneCopy.onlyInLife) }
+    var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
+    var options: [any TipOption] { [MaxDisplayCount(1)] }
+}

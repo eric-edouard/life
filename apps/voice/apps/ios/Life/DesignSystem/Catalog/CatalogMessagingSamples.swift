@@ -1,8 +1,8 @@
+import LifeWire
 #if DEBUG
     import AVFoundation
     import ImageIO
     import Incidents
-    import LifeConnector
     import LifeUI
     import SwiftUI
     import UniformTypeIdentifiers

@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -27,7 +27,7 @@ struct StructuredSettingEditor: View {
                         }
                     }))
         case .boolean:
-            RowSwitch(title: "On", isOn: value.isOn) { value = .bool($0) }
+            RowSwitch(title: GlanceCopy.on, isOn: value.isOn) { value = .bool($0) }
         case .choice(let choices):
             RowMenu(title: "Value", choices: choices.map { ($0, $0) }, selection: value.text ?? choices.first ?? "") {
                 value = .string($0)
@@ -39,9 +39,9 @@ struct StructuredSettingEditor: View {
                     if field.required || parts[field.key] != nil {
                         StructuredSettingEditor(
                             editor: field.editor, value: part(field.key, fallback: field.editor.emptyValue))
-                        if !field.required { RowButton(title: "Remove") { put(field.key, nil) } }
+                        if !field.required { RowButton(title: GlanceCopy.remove) { put(field.key, nil) } }
                     } else {
-                        RowButton(title: "Add") { put(field.key, field.editor.emptyValue) }
+                        RowButton(title: GlanceCopy.add) { put(field.key, field.editor.emptyValue) }
                     }
                 }
             }
@@ -50,7 +50,7 @@ struct StructuredSettingEditor: View {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(name).font(.rowTitle)
                     StructuredSettingEditor(editor: item, value: part(name, fallback: item.emptyValue))
-                    RowButton(title: "Remove") { put(name, nil) }
+                    RowButton(title: GlanceCopy.remove) { put(name, nil) }
                 }
             }
             if let keys {
@@ -59,7 +59,7 @@ struct StructuredSettingEditor: View {
                 }
             } else {
                 Field(prompt: "Name", text: $key)
-                RowButton(title: "Add") {
+                RowButton(title: GlanceCopy.add) {
                     let name = key.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !name.isEmpty, parts[name] == nil else { return }
                     put(name, item.emptyValue)
@@ -79,7 +79,7 @@ struct StructuredSettingEditor: View {
                                 items[index] = $0
                                 value = .list(items)
                             }))
-                    RowButton(title: "Remove") {
+                    RowButton(title: GlanceCopy.remove) {
                         var items = value.items
                         guard items.indices.contains(index) else { return }
                         items.remove(at: index)
@@ -87,7 +87,7 @@ struct StructuredSettingEditor: View {
                     }
                 }
             }
-            RowButton(title: "Add") { value = .list(value.items + [item.emptyValue]) }
+            RowButton(title: GlanceCopy.add) { value = .list(value.items + [item.emptyValue]) }
         case .union(let variants):
             let index = variants.firstIndex { $0.acceptsVariant(value) } ?? 0
             let labels = variants.map(\.variantLabel)
@@ -100,7 +100,7 @@ struct StructuredSettingEditor: View {
                     }))
             if variants.indices.contains(index) { StructuredSettingEditor(editor: variants[index], value: $value) }
         case .unknown:
-            Text("Unavailable").font(.line).foregroundStyle(Palette.muted)
+            Text(GlanceCopy.unavailable).font(.line).foregroundStyle(Palette.muted)
         }
     }
 

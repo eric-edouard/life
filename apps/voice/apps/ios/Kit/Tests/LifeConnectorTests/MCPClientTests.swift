@@ -1,8 +1,8 @@
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 private func client(
     host: String, access: String = "access-1",
@@ -100,7 +100,7 @@ private func progress(_ token: String, _ message: String) -> String {
     }
     await #expect(throws: MCPError.failed("Invalid arguments")) { try await rpc.call("read_inbox") }
     let garbage = client(host: newHost()) { _ in .json("<html>") }
-    await #expect(throws: MCPError.failed("Life's answer is not JSON-RPC.")) { try await garbage.call("read_inbox") }
+    await #expect(throws: MCPError.failed("Life’s answer is not JSON-RPC.")) { try await garbage.call("read_inbox") }
 }
 
 @Test(arguments: [
@@ -161,14 +161,15 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
 
 @Test func aPushReadAsksLifeForThatOneCardAndTheThreadReadForItsPageAndVersion() async throws {
     let sent = Mutex<[Data]>([])
-    let mcp = client(host: newHost()) { request in
+    let host = newHost()
+    let mcp = client(host: host) { request in
         let params = request.json["params"] as? [String: Any]
         let arguments = params?["arguments"] as? [String: Any] ?? [:]
         sent.withLock { $0.append((try? JSONSerialization.data(withJSONObject: arguments)) ?? Data()) }
-        return .json(resultMessage("{}"))
+        return .json(resultMessage(#"{"items":[],"earlier":null}"#))
     }
     let api = MCPLifeAPI(client: mcp)
-    _ = try await api.readInbox(pushId: "0123456789abcdef", for: nil)
+    _ = try await api.readInbox(pushId: "0123456789abcdef", for: PairingTarget(origin: testURL("https://\(host)")))
     _ = try await api.readThread(before: nil, ifNot: nil)
     _ = try await api.readThread(before: "2026-11-20", ifNot: "v1")
     let arguments = try sent.withLock {
@@ -320,11 +321,13 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         let method = request.json["method"] as? String
         return .json(
             method == "events/poll"
-                ? #"{"jsonrpc":"2.0","id":1,"result":\#(poll)}"# : resultMessage("{}"))
+                ? #"{"jsonrpc":"2.0","id":1,"result":\#(poll)}"#
+                : resultMessage(
+                    #"{"chats":[],"networkReach":[],"unreadChats":0,"archivedCount":0,"earlier":null,"version":"v1"}"#))
     }
     let api = MCPLifeAPI(client: mcp)
     let text = try await api.pollChatChanges(cursor: "c1", wait: .seconds(50))
-    #expect(try JSONDecoder.wire.decode(ChatChangedPoll.self, from: Data(text.utf8)).events.count == 4)
+    #expect(text.events.count == 4)
     _ = try await api.readChatList(archived: false, before: nil, ifNot: nil, merged: true, sources: nil)
     let requests = seen.withLock { $0 }
     // The poll's 401, then its retry with the fresh token, then the read: one request path for both methods.

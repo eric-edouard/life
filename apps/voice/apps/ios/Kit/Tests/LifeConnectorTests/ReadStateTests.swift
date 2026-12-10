@@ -1,8 +1,8 @@
+@testable import LifeReadState
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 private let then = Date(timeIntervalSince1970: 1_000)
 

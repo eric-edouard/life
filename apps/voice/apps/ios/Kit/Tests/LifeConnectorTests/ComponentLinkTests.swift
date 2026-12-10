@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 @Test func aComponentLinkOpensOnlyInADebugBuildAndOnlyWhole() throws {
     let props = #"{"columns":["Bags"],"rows":[["3"]]}"#.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!

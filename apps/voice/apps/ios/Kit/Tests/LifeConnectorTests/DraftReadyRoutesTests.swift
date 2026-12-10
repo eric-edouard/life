@@ -1,8 +1,9 @@
+@testable import LifeMessaging
+@testable import LifeNavigation
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 private let origin = URL(string: "https://life.example")!
 private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
@@ -18,7 +19,7 @@ private let shown = DraftReadyNotification.Kept(
 private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text":"On my way"}"#) throws -> Decision {
     let options =
         #"[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Don't send","plainNo":true},"#
-        + #"{"id":"later","label":"Later"}]"#
+        + #"{"id":"later","label":"Later","role":"later"}]"#
     let json =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","pushId":"push_1","group":"agent question","title":"Reply","question":"Send this?","#
         + #""asker":"desk","options":\#(options),"clips":[],"likelyPeople":[],"links":[],"recommended":"send","#
@@ -130,7 +131,7 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
 @Test func sendAsksATypedCardFromTheSuggestion() async throws {
     let life = FakeLife()
     #expect(await ask(life) == .card(ref: "dec_000000000001", to: "Ben"))
-    let typed = try #require(life.typedCards.withLock { $0.first })
+    let typed = try #require(life.typedAsks.withLock { $0.first })
     #expect(typed.draft.channel == "whatsapp" && typed.draft.to == ben.key)
     #expect(typed.draft.bubbles == ["Parfait", "à 8h alors"] && typed.draft.translations == ["Perfect", "8 then"])
     #expect(
@@ -155,7 +156,7 @@ private func ask(_ life: FakeLife, kept: DraftReadyNotification.Kept? = shown, c
     #expect(await ask(life, kept: nil) == .refused(SuggestionNotificationAnswer.openIt))
     life.suggested = { try wireText("life/read_quick_suggestions_gone.json") }
     #expect(await ask(life) == .refused("That draft was already handled"))
-    #expect(life.typedCards.withLock { $0.isEmpty })
+    #expect(life.typedAsks.withLock { $0.isEmpty })
 }
 
 @Test func aWroteSinceRefusalShowsAsLifeWordsIt() {

@@ -1,5 +1,4 @@
 import AVFoundation
-import LifeConnector
 import LifeUI
 import MacLink
 import ServerAPI
@@ -66,8 +65,8 @@ import SwiftUI
         let subject = "Your \(host)"
         var words =
             connection == .life
-            ? ["The link is valid", "\(subject) accepts this phone", "Your thread is ready"]
-            : ["The link is valid", "\(subject) accepts this phone"]
+            ? [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone", "Your thread is ready"]
+            : [GlanceCopy.theLinkIsValid, "\(subject) accepts this phone"]
         if let failed = run.failedAt, words.indices.contains(failed) {
             words[failed] =
                 ["The link did not work", "Your \(host) did not accept this phone", "Your thread did not read"][
@@ -171,7 +170,7 @@ import SwiftUI
 
     /// Paired, but the inbox is the first proof: if it did not read, its line fails with why.
     @MainActor private func checkInbox(life: LifeStore) {
-        if life.asks.items.value == nil || life.outcome != .works {
+        if life.cards.read.value == nil || life.outcome != .works {
             runs[.life]?.failedAt = 2
             runs[.life]?.reason = ConnectionCheck.reason(.life, life.outcome)
         }
@@ -195,7 +194,6 @@ struct PairingCard: View {
     @State private var isScanning = false
 
     private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
-    private var runs: [Connection: PairOffer.Run] { life.pairOffer?.runs ?? [:] }
 
     var body: some View {
         ThreadItemRow(
@@ -206,7 +204,7 @@ struct PairingCard: View {
         ) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 if let offer = life.pairOffer {
-                    if phase == .confirming { confirm(offer) } else { progress(offer) }
+                    PairingFlowBody(offer: offer)
                     VStack(spacing: Metrics.Spacing.m) { buttons(offer) }
                 } else {
                     MarkdownView(
@@ -234,7 +232,7 @@ struct PairingCard: View {
     private func scanned(_ raw: String) {
         guard let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)), PairOffer(link: url) != nil
         else {
-            refusal = "That isn’t a Life pairing code."
+            refusal = GlanceCopy.thatIsnTALifePairingCode
             return
         }
         isScanning = false
@@ -248,43 +246,10 @@ struct PairingCard: View {
 
     private var title: String {
         switch phase {
-        case _ where life.pairOffer == nil, .confirming: "Pair with your computer"
-        case .pairing: "Pairing"
+        case _ where life.pairOffer == nil, .confirming: GlanceCopy.pairWithYourComputer
+        case .pairing: GlanceCopy.pairing
         case .done: isAllKept ? PhoneCopy.paired : PhoneCopy.notPaired
         }
-    }
-
-    // MARK: Confirm
-
-    @ViewBuilder private func confirm(_ offer: PairOffer) -> some View {
-        if let replaced = offer.replaced(life: life, sync: sync) {
-            Text(replaced).font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: Checks
-
-    @ViewBuilder private func progress(_ offer: PairOffer) -> some View {
-        ForEach(offer.connections) { connection in
-            if offer.connections.count > 1 { Caps(connection.name) }
-            CheckLines(lines: offer.checkLines(for: connection))
-        }
-        if phase == .done {
-            ForEach(offer.connections) { connection in
-                if let reason = runs[connection]?.reason {
-                    Text(
-                        reason
-                            + (runs[connection]?.isKept == false && hadPairing(connection)
-                                ? " Your old pairing still works." : "")
-                    )
-                    .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-
-    private func hadPairing(_ connection: Connection) -> Bool {
-        connection == .life ? life.isPaired : sync.isPaired
     }
 
     // MARK: Buttons
@@ -315,29 +280,3 @@ struct PairingCard: View {
 
 /// Paste: only a pairing link goes on, to `RootView`, which asks before it applies (the pairing turn); the token it
 /// carries is never drawn. Anything else says so in `refusal`.
-struct PairLinkPaste: View {
-    @Binding var refusal: String?
-    var isLarge: Bool = false
-    var onAccepted: () -> Void = {}
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        let button = PasteButton(payloadType: String.self) { pasted in
-            guard let text = pasted.first?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-            if let url = URL(string: text), PairOffer(link: url) != nil {
-                refusal = nil
-                onAccepted()
-                openURL(url)
-            } else {
-                refusal = "That isn't a pairing link."
-            }
-        }
-        .buttonBorderShape(.capsule)
-
-        if isLarge {
-            button.labelStyle(.titleAndIcon).controlSize(.large)
-        } else {
-            button.labelStyle(.titleOnly)
-        }
-    }
-}

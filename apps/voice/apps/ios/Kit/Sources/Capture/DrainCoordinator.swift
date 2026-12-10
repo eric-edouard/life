@@ -1,53 +1,10 @@
+import BackgroundWork
+import CaptureTypes
 import Foundation
 import PendantProtocol
 import SourceStore
 import Synchronization
 import Timeline
-
-public enum AckPolicy: Sendable, Equatable {
-    /// Drain, persist and record gaps, but never send `DeleteFlashPage`. Re-delivered pages simply dedupe.
-    case observe
-    /// ACK the contiguous durable prefix the sink authorizes, capped by what this drain itself saw.
-    case acknowledge
-}
-
-public struct CaptureConfiguration: Sendable {
-    public var ackPolicy: AckPolicy
-    /// Pages settled between ACKs. Omi uses 25.
-    public var ackBatchSize: Int
-    public var replyTimeout: Duration
-    /// A new connection that answers nothing for this long is held by another app, which makes the Pendant drop our
-    /// writes silently. ponytail: a healthy Pendant answers the clock set well within it; tune on hardware.
-    public var handshakeTimeout: Duration
-    /// How often a pause or resume is re-checked until the Pendant reports it or `replyTimeout` passes.
-    public var confirmationPollInterval: Duration
-    /// A download with no page for this long is over (pendant-cli uses 5 s).
-    public var pageIdleTimeout: Duration
-    /// Foreground only (`resyncWhileActive`): a fallback cycle in case a Pendant event was missed. Background sync is
-    /// event-driven, since iOS suspends timers there. ponytail: fixed; tune from battery runs on hardware.
-    public var resyncInterval: Duration
-    /// A connection that handles no Pendant message for this long has stalled (`watchStall`); the same silence makes
-    /// its telemetry stale (`EvidenceFreshness.freshFor`). The Pendant speaks at least every ~2.2 min, battery pushes
-    /// included, paused or not (owner's unit, 20 Oct).
-    public static let stallTimeout: Duration = .seconds(360)
-    public var stallTimeout: Duration
-
-    public init(
-        ackPolicy: AckPolicy = .observe, ackBatchSize: Int = 25, replyTimeout: Duration = .seconds(10),
-        handshakeTimeout: Duration = .seconds(4), confirmationPollInterval: Duration = .seconds(1),
-        pageIdleTimeout: Duration = .seconds(5), resyncInterval: Duration = .seconds(300),
-        stallTimeout: Duration = Self.stallTimeout
-    ) {
-        self.ackPolicy = ackPolicy
-        self.ackBatchSize = ackBatchSize
-        self.replyTimeout = replyTimeout
-        self.handshakeTimeout = handshakeTimeout
-        self.confirmationPollInterval = confirmationPollInterval
-        self.pageIdleTimeout = pageIdleTimeout
-        self.resyncInterval = resyncInterval
-        self.stallTimeout = stallTimeout
-    }
-}
 
 /// Owns one Pendant: connection, drain and recording control, and publishes `CaptureStatus`.
 ///
@@ -63,6 +20,7 @@ public actor DrainCoordinator {
         case drain
         case confirmRecording
         case refresh
+        case resumeDownload
     }
 
     struct Session {
@@ -107,6 +65,13 @@ public actor DrainCoordinator {
 
     let transport: any PendantTransport
     let sink: any PageSink
+    private let event: @Sendable (String, [String: String]) -> Void
+    private var scanMeter: BackgroundBudgetMeter?
+    private var isWatchingLive = false
+    private let isLowPowerModeEnabled: @Sendable () -> Bool
+    private var scanTask: Task<Void, Never>?
+    private var scanAttempt: UInt64 = 0
+    public static let scanBudget: Duration = .seconds(BackgroundBudget.of(.discovery).wallSeconds)
     private var scanKind: DeviceKind?
     let deviceIDs: @Sendable (DeviceKind) -> String
     /// The connected pendant's slot in the store. Settling a page uses its drain's kind instead.
@@ -146,14 +111,18 @@ public actor DrainCoordinator {
         transport: any PendantTransport, sink: any PageSink,
         deviceID: @escaping @Sendable (DeviceKind) -> String = { $0.deviceID },
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
-        clock: any Clock<Duration> = ContinuousClock()
+        clock: any Clock<Duration> = ContinuousClock(),
+        isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
     ) {
+        self.event = event
         self.transport = transport
         self.sink = sink
         deviceIDs = deviceID
         self.configuration = configuration
         self.now = now
         self.clock = clock
+        self.isLowPowerModeEnabled = isLowPowerModeEnabled
         (statusUpdates, statusContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
         statusContinuation.yield(CaptureStatus())
     }
@@ -163,7 +132,7 @@ public actor DrainCoordinator {
         let beating = Task {
             repeat { stampBeat() } while (try? await clock.sleep(for: Self.beatInterval)) != nil
         }
-        defer { beating.cancel() }
+        defer { beating.cancel(); scanTask?.cancel() }
         await transport.start()
         await apply(connection.handle(.start(knownDevice: knownDevice)))
         for await event in transport.events {
@@ -192,23 +161,36 @@ public actor DrainCoordinator {
             if case .resting = connection.state { await apply(connection.handle(.start(knownDevice: nil))) }
             return
         }
-        await startCycle(generation)
+        if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
+            if session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false {
+                await query(.resumeDownload, generation)
+            }
+        } else {
+            await startCycle(generation)
+        }
     }
 
     /// Asks the Pendant for its status and nothing else: no clock set, no download, no control command (`watchLive`).
     /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
     func refreshStatus() async {
         guard let current = session, current.hasReplied, current.queries.isEmpty else { return }
+        var meter = BackgroundBudgetMeter(.capturePoll)
+        guard meter.admit() else { return }
+        defer { event("background.budget", meter.fields) }
         await query(.refresh, current.generation)
         await transport.readBattery()
     }
 
     /// While the Pendant screen is shown: a cycle now, then a status every `liveRefresh`, never faster. Pages arrive as
     /// the Pendant seals them (about every 1.5 s while it stores audio) on the stream every drain leaves open; each
-    /// status reply also fetches what the stream did not bring (`catchUp`). Returns when the calling task is cancelled.
+    /// status reply also fetches what the stream did not bring (`catchUp`). Low Power Mode polls every 30 seconds.
+    /// Returns when the calling task is cancelled.
     public func watchLive() async {
+        guard !isWatchingLive else { return }
+        isWatchingLive = true
+        defer { isWatchingLive = false }
         await syncNow()
-        while (try? await clock.sleep(for: Self.liveRefresh)) != nil {
+        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? .seconds(30) : Self.liveRefresh)) != nil {
             await refreshStatus()
         }
     }
@@ -273,8 +255,26 @@ public actor DrainCoordinator {
         status.connection = connection.state
         for effect in effects {
             switch effect {
-            case .scan: await transport.scan(for: scanKind)
-            case .stopScan: await transport.stopScan()
+            case .scan:
+                scanTask?.cancel()
+                scanMeter = BackgroundBudgetMeter(.discovery)
+                _ = scanMeter?.admit()
+                scanAttempt += 1
+                let attempt = scanAttempt
+                await transport.scan(for: scanKind)
+                scanTask = Task {
+                    do { try await clock.sleep(for: Self.scanBudget) } catch { return }
+                    guard attempt == scanAttempt else { return }
+                    await apply(connection.handle(.scanTimedOut))
+                }
+            case .stopScan:
+                if connection.state == .scanTimedOut { scanMeter?.stoppedAtWallLimit() }
+                if let scanMeter { event("background.budget", scanMeter.fields) }
+                scanMeter = nil
+                scanAttempt += 1
+                scanTask?.cancel()
+                scanTask = nil
+                await transport.stopScan()
             case .connect(let id): await transport.connect(id)
             case .disconnect: await transport.disconnect()
             case .sessionStarted(let id, let generation):
@@ -338,7 +338,7 @@ public actor DrainCoordinator {
         switch message.content {
         case .storageBuffer(let page):
             await observe(page, generation)
-            enqueue(page, generation)
+            await enqueue(page, generation)
         case .deviceStatus(let deviceStatus):
             await statusReceived(deviceStatus, requestID: message.response?.requestID, generation)
         case .battery(let battery): updateBattery(battery)
@@ -447,6 +447,9 @@ public actor DrainCoordinator {
             // The next Pendant event or foreground cycle tries again.
             status.sync = .failed(.noReply)
             await letGo(generation)
+        case .resumeDownload:
+            // Keep the paused drain: a foreground sync retries INFO, never a stale Omi READ.
+            status.sync = .failed(.noReply)
         case .confirmRecording, .refresh:
             break
         }
@@ -485,7 +488,7 @@ public actor DrainCoordinator {
             storage.newestPage + 1 <= Int64(newest - base)
         {
             let write = storage.newestPage + 1
-            return await startNewFlashLife("the ring's write number \(write) is below what the phone holds", generation)
+            return await startNewFlashLife("the ring’s write number \(write) is below what the phone holds", generation)
         }
         if purpose == .drain, let set = session?.clockSet {
             session?.clockSet = nil
@@ -494,6 +497,12 @@ public actor DrainCoordinator {
         let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
         let unsaved = updateBacklog(storage, savedThrough: savedThrough ?? nil, base: base, at: at)
         // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
+        if purpose == .resumeDownload {
+            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
+            session?.drain?.downloadPaused = false
+            await send(.setDownloadMode(.download), generation)
+            return
+        }
         if purpose == .drain {
             await beginDrain(storage, unsaved: unsaved, generation)
         } else {

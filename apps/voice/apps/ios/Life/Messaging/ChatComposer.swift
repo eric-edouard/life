@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeMessaging
+import LifeWire
 import LifeUI
 import SwiftUI
 import Translation
@@ -29,14 +30,14 @@ struct ChatComposer: View {
     @State private var sendsAsTyped = false
     /// The phone couldn't translate his words: Send takes them as typed meanwhile.
     @State private var isTranslationLacking = false
-    @State private var isBetterWording = false
+    private var isBetterWording: Bool { life.composers.rewording.contains(target) }
 
     private var page: ChatPageStore { life.messaging.page(target) }
     private var sends: ChatSends { life.messaging.sends(target) }
     private var chat: ChatPageChat? { page.read.value?.chat }
     private var owner: ChatList.Owner? { life.messaging.list.read.value?.owner }
     private var slot: ComposerStore<AskAttachment>.Slot { life.composers[target] }
-    private var draftEdit: ThreadCards.DraftEdit? { life.asks.draftEdit(in: target) }
+    private var draftEdit: DraftEdit? { life.cards.draftEdit(in: target) }
 
     /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
     private var into: ChatRef? {
@@ -51,10 +52,7 @@ struct ChatComposer: View {
     private var signals: ChatSignals? { into.flatMap { chat?.signals(in: $0) } }
 
     /// The chat's language (§6.3): the most common of their last 30 messages here, else Life's for the chat.
-    private var language: String? {
-        let theirs = page.messages.reversed().filter { !$0.fromMe && !$0.text.isEmpty }.map(\.text)
-        return ChatLanguage.of(theirs: Array(theirs), languages: chat?.languages)
-    }
+    private var language: String? { page.language }
 
     private var isTranslated: Bool { ChatLanguage.isTranslated(language, owner: owner?.languages) }
 
@@ -138,7 +136,7 @@ struct ChatComposer: View {
         if life.messaging.isUnpairedToSend {
             NoticeLine(
                 text: PhoneCopy.pairAgainToSend,
-                action: ("Pair again", { door.open(.settings(.phone(.pair))) }))
+                action: (GlanceCopy.pairAgain, { door.open(.settings(.phone(.pair))) }))
         } else if let who = sends.movedBy {
             NoticeLine(
                 text: sends.redrafting != nil
@@ -199,11 +197,11 @@ struct ChatComposer: View {
     private func viaPicker(_ chats: [ChatRef]) -> some View {
         Menu {
             Picker("Send via", selection: Binding(get: { into }, set: { via = $0 })) {
-                ForEach(chats, id: \.self) { chat in Text(Channel.name(chat.source)).tag(Optional(chat)) }
+                ForEach(chats, id: \.self) { chat in Text(NetworkName.name(chat.source)).tag(Optional(chat)) }
             }
         } label: {
             HStack(spacing: Metrics.Spacing.xs) {
-                Text("via \(Channel.name(into?.source))").font(.metaStrong)
+                Text("via \(NetworkName.name(into?.source))").font(.metaStrong)
                 Glyph(.fold, size: 12).rotationEffect(.degrees(180))
             }
             .foregroundStyle(Palette.muted)
@@ -218,18 +216,18 @@ struct ChatComposer: View {
         AskField(
             owner: .chat(target), text: text, attachments: attachments, canAttach: takes?.file == true,
             isWorking: false, isFocused: $isFocused,
-            contextPrompt: into.map { "Message \(chat?.name ?? "") on \(Channel.name($0.source))" },
+            contextPrompt: into.map { "Message \(chat?.name ?? "") on \(NetworkName.name($0.source))" },
             draftEdit: draftEdit,
             draftRows: Binding(
-                get: { draftEdit != nil ? life.asks.draftEditRows(in: target) : slot.rows },
+                get: { draftEdit != nil ? life.cards.draftEditRows(in: target) : slot.rows },
                 set: { rows in
                     if draftEdit != nil {
-                        rows.enumerated().forEach { life.asks.setDraftEditRow($0, $1, in: target) }
+                        rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1, in: target) }
                     } else {
                         life.composers[target].rows = rows
                     }
                 }),
-            send: send, stop: {}, cancelDraftEdit: { life.asks.cancelDraftEdit(in: target) },
+            send: send, stop: {}, cancelDraftEdit: { life.cards.cancelDraftEdit(in: target) },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: canSend && (draftEdit != nil || card != nil)
         )
@@ -245,7 +243,7 @@ struct ChatComposer: View {
             let words = message.map {
                 $0.text.isEmpty ? $0.files.first.map { ChatPage.word(of: $0.kind) } ?? "" : $0.text
             }
-            let who = message.map { $0.fromMe ? "You" : $0.sender?.name ?? chat?.name ?? "" }
+            let who = message.map { $0.fromMe ? GlanceCopy.you : $0.sender?.name ?? chat?.name ?? "" }
             return .replying(to: who ?? "", quote: words ?? "")
         case .editMessage(let id, _)?:
             return .editingMessage(original: page.messages.first { $0.id == id }?.text ?? "")
@@ -267,9 +265,9 @@ struct ChatComposer: View {
     /// notes the newest message he had seen.
     private var text: Binding<String> {
         Binding(
-            get: { draftEdit != nil ? life.asks.draftEditWords(in: target) : slot.text },
+            get: { draftEdit != nil ? life.cards.draftEditWords(in: target) : slot.text },
             set: { words in
-                if draftEdit != nil { return life.asks.setDraftEditWords(words, in: target) }
+                if draftEdit != nil { return life.cards.setDraftEditWords(words, in: target) }
                 var slot = life.composers[target]
                 if slot.isEmpty, !words.isEmpty, let into { slot.seenUpTo = page.newest(in: into) }
                 slot.text = words
@@ -295,7 +293,7 @@ struct ChatComposer: View {
 
     private func send() {
         typing?.stop()
-        if let submission = life.asks.captureDraftEditSubmission(in: target) {
+        if let submission = life.cards.captureDraftEditSubmission(in: target) {
             return sendDraft(submission)
         }
         guard let card else { return }
@@ -308,13 +306,13 @@ struct ChatComposer: View {
 
     /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it
     /// returned (blocked by a new message, `ChatSends.answerDraft` gives what he changed back as his own draft).
-    private func sendDraft(_ submission: ThreadCards.DraftEditSubmission) {
+    private func sendDraft(_ submission: DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
         let option = page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? TypedCard.send
         let isChanged =
             if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
-        if !isChanged { life.asks.cancelDraftEdit(in: target) }
+        if !isChanged { life.cards.cancelDraftEdit(in: target) }
         Task {
             let end = await sends.answerDraft(
                 isChanged
@@ -324,7 +322,7 @@ struct ChatComposer: View {
                 ref: ref)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
-                life.asks.beginDraftEdit(submission.edit, in: target)
+                life.cards.beginDraftEdit(submission.edit, in: target)
             }
         }
     }
@@ -361,38 +359,20 @@ struct ChatComposer: View {
     /// Words he already wrote in the chat's language go as typed, never asked of Translation.
     private func translate() async {
         guard translates, let language else { return }
-        try? await Task.sleep(for: .milliseconds(350))
-        guard !Task.isCancelled else { return }
-        let to = Locale.Language(identifier: language)
-        let his = Locale.Language(identifier: hisLanguage ?? "en")
         (translationFailure, missing, isTranslationLacking) = (nil, nil, false)
-        for bubble in slot.bubbles where !bubble.words.isEmpty {
-            let source = ChatLanguage.detect(bubble.words)
-            do {
-                if bubble.translatedFrom != bubble.words, let source, ChatLanguage.isSame(source, language) {
-                    update(bubble) {
-                        $0.translated = bubble.words; $0.translatedFrom = bubble.words; $0.isReworded = false
-                    }
-                } else if bubble.translatedFrom != bubble.words {
-                    let from = source.map { Locale.Language(identifier: $0) } ?? his
-                    missing = (from, to)
-                    let made = try await OnDeviceTranslation.translate(bubble.words, from: from, to: to)
-                    update(bubble) {
-                        $0.translated = made; $0.translatedFrom = bubble.words; $0.isReworded = false
-                    }
-                } else if bubble.isReworded, bubble.backTranslation == nil, let translated = bubble.translated {
-                    missing = (to, his)
-                    let back = try await OnDeviceTranslation.translate(translated, from: to, to: his)
-                    update(bubble) { $0.backTranslation = back }
-                }
-            } catch {
-                let name = languageName(missing?.to.languageCode?.identifier)
-                translationFailure = "\(name) isn’t downloaded on this iPhone. Send goes as you typed it."
-                isTranslationLacking = true
-                return
-            }
+        let issue = await life.composers.translate(in: target, into: language, his: hisLanguage ?? "en") {
+            text, from, to in
+            try await OnDeviceTranslation.translate(
+                text, from: Locale.Language(identifier: from), to: Locale.Language(identifier: to))
         }
-        missing = nil
+        guard !Task.isCancelled else { return }
+        if case .missing(let from, let to) = issue {
+            missing = (Locale.Language(identifier: from), Locale.Language(identifier: to))
+            translationFailure = "\(languageName(to)) isn’t downloaded on this iPhone. Send goes as you typed it."
+            isTranslationLacking = true
+        } else {
+            missing = nil
+        }
     }
 
     /// He changed what goes: kept exactly, and said back in his language before it may go.
@@ -412,28 +392,12 @@ struct ChatComposer: View {
     /// "Better wording": each bubble from his provider, as he writes in this chat.
     private func betterWording() {
         guard let into, let language else { return }
-        isBetterWording = true
         Task {
-            defer { isBetterWording = false }
-            for bubble in slot.bubbles where !bubble.words.isEmpty {
-                switch await life.messaging.betterWording(bubble.words, into: language, in: into) {
-                case .success(let better):
-                    update(bubble) {
-                        $0.translated = better; $0.translatedFrom = bubble.words; $0.isReworded = true;
-                        $0.backTranslation = nil
-                    }
-                case .failure(let error):
-                    translationFailure = "No better wording: \(error.reason)"
-                    return
-                }
+            let error = await life.composers.betterWording(in: target) { words in
+                await life.messaging.betterWording(words, into: language, in: into)
             }
+            if let error { translationFailure = "No better wording: \(error.reason)" }
         }
-    }
-
-    /// Changes the bubble still holding `bubble`'s words; nothing once he changed them since.
-    private func update(_ bubble: ComposerBubble, _ change: (inout ComposerBubble) -> Void) {
-        guard let i = life.composers[target].bubbles.firstIndex(where: { $0.words == bubble.words }) else { return }
-        change(&life.composers[target].bubbles[i])
     }
 
     private var hisLanguage: String? { owner?.languages?.first }

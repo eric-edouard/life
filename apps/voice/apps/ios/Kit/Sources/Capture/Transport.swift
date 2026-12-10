@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 
@@ -18,12 +19,6 @@ public struct DiscoveredPendant: Sendable, Equatable {
         self.id = id
         self.name = name
     }
-}
-
-public enum DisconnectReason: Sendable, Equatable, Hashable {
-    case linkLost(String?)
-    case connectFailed(String?)
-    case cancelled
 }
 
 /// Everything a transport reports, in order, on one stream.

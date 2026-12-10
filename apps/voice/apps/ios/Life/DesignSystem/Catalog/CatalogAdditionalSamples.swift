@@ -1,8 +1,8 @@
+import LifeWire
 #if DEBUG
     import AVFoundation
     import ImageIO
     import Incidents
-    import LifeConnector
     import LifeUI
     import SwiftUI
     import UniformTypeIdentifiers
@@ -116,10 +116,6 @@
 
         var setupSamples: [Sample] {
             [
-                Sample("HisAnswer") {
-                    HisAnswer(words: "Later")
-                    HisAnswer(words: "Tell me when the next appointment is ready.")
-                },
                 Sample("PendantPairingBox") {
                     ForEach(
                         [PendantPairing.looking, .pairing, .paired, .failed("The pendant did not answer.")], id: \.self
@@ -128,15 +124,18 @@
                     }
                     PendantPairingBox(name: "Pendant", pairing: .paired, battery: 80)
                 },
-                Sample("SetupPill") {
-                    SetupPill(title: "Allow") {}
-                    SetupPill(title: "Later", isFilled: false) {}
-                    SetupPill(title: "Connecting", isBusy: true) {}
+                Sample("ActionPill") {
+                    ActionPill(title: "Allow") {}
+                    ActionPill(title: "Later", isFilled: false) {}
+                    ActionPill(title: "Connecting", isBusy: true) {}
+                    ActionPill(isCompact: false, title: "Allow") {}
+                    ActionPill(isCompact: false, title: "Allow", state: .loading) {}
+                    ActionPill(isCompact: false, title: "Allow", state: .approved) {}
                 },
                 Sample("NumberedSteps") { NumberedSteps(steps: ["Open Settings", "Allow location"]) },
                 Sample("ChoiceCards") {
                     ForEach([-1, 0], id: \.self) { chosen in
-                        ChoiceCards(
+                        OptionCardGroup(
                             options: [
                                 ("On your computer", "Words appear when you pause."),
                                 ("Instant", "Words appear as you speak."),
@@ -146,22 +145,21 @@
                     }
                 },
                 Sample("SetupExample") {
-                    ForEach(PhoneAccess.allCases, id: \.self) { SetupExample(access: $0) }
+                    ForEach(PhoneAccess.allCases, id: \.self) { PermissionPreviewCard(access: $0) }
                 },
                 Sample("SetupDismissButton") { SetupDismissButton(label: "Dismiss") {} },
                 Sample("AllSetInlineCard") { AllSetInlineCard {} },
                 Sample("AirySetupRow") {
-                    AirySetupRow(
+                    Row(
                         access: .notifications,
                         subtitle: "Get a tap when something needs you",
                         isFlagged: false,
                         isApproved: false,
                         onToggle: {}
                     ) {
-                        SetupPill(title: "Allow") {}
+                        ActionPill(title: "Allow") {}
                     }
                 },
-                Sample("SkipAccessPill") { SkipAccessPill(title: "Not now") {} },
                 Sample("SpringPressStyle") {
                     Button("Press") {}.buttonStyle(SpringPressStyle())
                 },
@@ -179,14 +177,9 @@
                     }
                 },
                 Sample("AllSetCelebrationMark") { AllSetCelebrationMark(isPresented: true) },
-                Sample("OnboardingActionButton") {
-                    OnboardingActionButton(title: "Allow") {}
-                    OnboardingActionButton(title: "Allow", state: .loading) {}
-                    OnboardingActionButton(title: "Allow", state: .approved) {}
-                },
                 Sample("OnboardingQuietButton") {
-                    OnboardingQuietButton(title: "Not now") {}
-                    OnboardingQuietButton(title: "Other options", look: .pill) {}
+                    QuietChip(title: "Not now") {}
+                    QuietChip(title: "Other options", look: .pill) {}
                 },
                 Sample("OnboardingProgressIndicator") {
                     OnboardingProgressIndicator(currentIndex: 2, totalCount: 6)
@@ -198,12 +191,12 @@
                 Sample("PairOtherOptionsSheet") { PairOtherOptionsSheet {} },
                 Sample("OnboardingCompactPreview") {
                     ForEach([PhoneAccess.notifications, .location, .microphone, .health], id: \.self) {
-                        OnboardingCompactPreview(access: $0)
+                        PermissionPreviewCard(access: $0)
                     }
                 },
                 Sample("OnboardingOptionCard") {
-                    OnboardingOptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
-                    OnboardingOptionCard(
+                    OptionCard(title: "Omi", subtitle: "Worn as a necklace", isSelected: true, badge: nil) {}
+                    OptionCard(
                         title: "Limitless", subtitle: "Clipped on clothing", isSelected: false, badge: nil
                     ) {}
                 },

@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// Regression case `structured-settings-editors`: the server's real descriptors decode and seed composite drafts.
 @Test func structuredSettingsEditors() throws {

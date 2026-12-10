@@ -1,8 +1,10 @@
+@testable import LifeMessaging
+@testable import LifeReadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 private struct BlockingRead: ParsedRead, Equatable {
     let value: String
@@ -167,4 +169,23 @@ private struct BlockingRead: ParsedRead, Equatable {
     let page = try ChatPage.parsed(wireText("life/read_chat_page.json"))
     #expect(await store.list.hide(try #require(page.messages.first)))
     #expect(cache.load("page-one") == nil)
+}
+
+@Test("pending-thread-survives-cache-pruning") func reloadableCacheIsBoundedButDurableWorkIsNeverEvicted() throws {
+    let directory = URL.temporaryDirectory.appending(path: "read-bounds-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cache = ReadCache(directory: directory)
+    cache.store("durable pending answers", key: "queued_answers", asked: .distantPast)
+    cache.store("durable pending asks", key: "thread", asked: .distantPast)
+    for index in 0..<100 {
+        cache.store("read \(index)", key: "read_\(index)", asked: Date(timeIntervalSince1970: Double(index)))
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).count == ReadCache.maxFiles + 2)
+    #expect(cache.load("queued_answers")?.text == "durable pending answers")
+    #expect(cache.load("read_0") == nil)
+    #expect(cache.load("read_99")?.text == "read 99")
+    cache.store(String(repeating: "x", count: Int(ReadCache.maxBytes) + 1), key: "oversized")
+    #expect(cache.load("oversized") == nil)
+    #expect(cache.load("queued_answers") != nil)
+    #expect(cache.load("thread")?.text == "durable pending asks")
 }

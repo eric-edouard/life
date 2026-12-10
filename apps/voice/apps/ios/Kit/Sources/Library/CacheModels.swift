@@ -15,15 +15,6 @@ public struct CachedConversation: Sendable, Equatable, Decodable, Identifiable {
         public var successorId: UUID?
     }
 
-    /// A boundary the summary run was unsure of: the owner splits there or dismisses it.
-    public struct SplitSuggestion: Sendable, Equatable, Decodable {
-        public var at: Date
-
-        public init(at: Date) {
-            self.at = at
-        }
-    }
-
     public var id: UUID
     public var startAt: Date
     public var endAt: Date
@@ -38,8 +29,6 @@ public struct CachedConversation: Sendable, Equatable, Decodable, Identifiable {
     public var place: String?
     public var waiting: Waiting?
     public var retired: Retired?
-    /// Medium-confidence boundaries, dismissed ones left out (contract "Split suggestions").
-    public var splitSuggestions: [SplitSuggestion]?
     /// The grouping edits that made its start and its end, when an edit did (a split, or a merge it holds).
     public var startEdit: UUID?
     public var endEdit: UUID?
@@ -48,7 +37,7 @@ public struct CachedConversation: Sendable, Equatable, Decodable, Identifiable {
         id: UUID, startAt: Date, endAt: Date, kind: ConversationKind = .conversation, state: ConversationState? = nil,
         runId: UUID? = nil,
         title: String? = nil, ownerTitle: String? = nil, tldr: String? = nil, place: String? = nil,
-        waiting: Waiting? = nil, splitSuggestions: [SplitSuggestion]? = nil, startEdit: UUID? = nil,
+        waiting: Waiting? = nil, startEdit: UUID? = nil,
         endEdit: UUID? = nil
     ) {
         self.id = id
@@ -62,7 +51,6 @@ public struct CachedConversation: Sendable, Equatable, Decodable, Identifiable {
         self.tldr = tldr
         self.place = place
         self.waiting = waiting
-        self.splitSuggestions = splitSuggestions
         self.startEdit = startEdit
         self.endEdit = endEdit
     }

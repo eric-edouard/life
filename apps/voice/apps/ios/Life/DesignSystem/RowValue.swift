@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -9,12 +8,12 @@ struct RowValue: View {
     @Environment(\.isFadedAsBlock) private var isFadedAsBlock
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Metrics.Spacing.s) {
             if let text { Text(text).font(.line).foregroundStyle(Palette.muted) }
-            Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
+            Image(systemName: "chevron.forward").font(.heading)
                 .foregroundStyle(Palette.muted).accessibilityHidden(true)
         }
         .opacity(isEnabled || isFadedAsBlock ? 1 : Metrics.Opacity.faded)
-        .frame(minHeight: 44)
+        .frame(minHeight: Metrics.tapTarget)
     }
 }

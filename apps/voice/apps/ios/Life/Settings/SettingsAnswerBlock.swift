@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeNavigation
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -30,7 +31,7 @@ struct SettingsAnswerBlock: View {
                     EmptyView()
                 }
             }
-            if keys?.isEmpty ?? true { opens("Settings", icon: "gearshape", nil) }
+            if keys?.isEmpty ?? true { opens(GlanceCopy.settings, icon: "gearshape", nil) }
             if let offer, let say {
                 SettingSwitchRow(title: offer.label, isOn: isOffered) { _ in isOffered = say(offer.label) }
             }

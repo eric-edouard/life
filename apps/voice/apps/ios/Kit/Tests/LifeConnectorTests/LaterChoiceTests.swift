@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// His Later asks when (4 Dec 2026): times from now where he is, and on a matter, when something changes.
 @Test func laterOffersTimesFromNowAndWhenSomethingChangesOnAMatter() throws {

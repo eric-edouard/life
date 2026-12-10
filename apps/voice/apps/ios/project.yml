@@ -55,6 +55,8 @@ targetTemplates:
       - package: LifeKit
         product: Capture
       - package: LifeKit
+        product: CaptureTypes
+      - package: LifeKit
         product: SourceStore
       - package: LifeKit
         product: PendantProtocol
@@ -83,7 +85,21 @@ targetTemplates:
       - package: LifeKit
         product: Health
       - package: LifeKit
-        product: LifeConnector
+        product: LifeWire
+      - package: LifeKit
+        product: LifeTransport
+      - package: LifeKit
+        product: LifeNavigation
+      - package: LifeKit
+        product: LifeReadState
+      - package: LifeKit
+        product: LifeThreadState
+      - package: LifeKit
+        product: LifeMessaging
+      - package: LifeKit
+        product: LifeActions
+      - package: LifeKit
+        product: LifeOnboarding
       - package: LifeKit
         product: ContextMarkdown
       - package: Lottie
@@ -203,7 +219,7 @@ targets:
     sources: [Widgets, Shared]
     dependencies:
       - package: LifeKit
-        product: Capture
+        product: CaptureTypes
       - package: LifeKit
         product: Incidents
       - package: LifeKit
@@ -240,7 +256,9 @@ targets:
       - Shared/AppGroup.swift
     dependencies:
       - package: LifeKit
-        product: LifeConnector
+        product: LifeWire
+      - package: LifeKit
+        product: LifeTransport
       - package: LifeKit
         product: MacLinkFramework
         embed: false
@@ -276,13 +294,14 @@ targets:
     platform: iOS
     sources:
       - LifeUI
+      - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/Metrics.swift
     dependencies:
       - package: LifeKit
         product: ContextMarkdown
       - package: LifeKit
-        product: LifeConnector
+        product: LifeWire
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).lifeui
@@ -305,9 +324,7 @@ targets:
       - package: LifeKit
         product: ContextMarkdown
       - package: LifeKit
-        product: LifeConnector
-      - package: LifeKit
-        product: MacLinkFramework
+        product: LifeWire
         embed: false
     settings:
       base:
@@ -347,7 +364,10 @@ targets:
       # The design library's shared words (`UICopy`): the Watch links no LifeUI.
       - LifeUI/UICopy.swift
       - Shared/AppGroup.swift
+      - Shared/AccessoryTypography.swift
+      - Shared/Metrics.swift
       - Shared/GlanceCopy.swift
+      - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
       - Life/AppIcon.icon
@@ -387,7 +407,10 @@ targets:
       # The design library's shared words (`UICopy`): the Watch links no LifeUI.
       - LifeUI/UICopy.swift
       - Shared/AppGroup.swift
+      - Shared/AccessoryTypography.swift
+      - Shared/Metrics.swift
       - Shared/GlanceCopy.swift
+      - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
     dependencies:

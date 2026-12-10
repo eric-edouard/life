@@ -1,9 +1,10 @@
+import CaptureTypes
+import LifeWire
 import Capture
 import CoreBluetooth
 import Foundation
 import Incidents
 import Library
-import LifeConnector
 import MetricKit
 import Observation
 import OwnerSettings
@@ -58,7 +59,7 @@ final class CaptureStore {
     private(set) var hasKnownPendant = UserDefaults.standard.string(forKey: knownDeviceKey) != nil
     /// Source-store incidents still open (replay conflicts, rotted bytes, encrypted pages). Each holds the ACK at
     /// its index until resolved; refreshed when a sync settles.
-    private(set) var openIncidents: [Incident] = []
+    private(set) var openIncidents: [StorageIncident] = []
     /// Roughly when each open incident's audio was recorded, by the Pendant's clock, so the owner reads a time
     /// rather than a page number.
     private(set) var incidentAudioTimes: [Int64: Date] = [:]
@@ -129,7 +130,7 @@ final class CaptureStore {
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
         snapshots.watch.setRecording = { [weak self] recording in
             let intent: RecordingIntent = recording ? .resume : .pause
-            guard let self else { return "Life isn't ready yet." }
+            guard let self else { return GlanceCopy.lifeIsnTReadyYet }
             let outcome = await request(intent)
             switch outcome {
             case .confirmed, .pending: return nil
@@ -303,7 +304,7 @@ final class CaptureStore {
     }
 
     /// The owner's decision on the incidents one card shows, applied to each. Never called automatically.
-    func resolve(_ incidents: [Incident], keeping resolution: IncidentResolution) async throws {
+    func resolve(_ incidents: [StorageIncident], keeping resolution: IncidentResolution) async throws {
         for incident in incidents { try await sourceStore?.resolveIncident(incident.id, keeping: resolution) }
         await refreshIncidents()
         await syncNow()
@@ -357,7 +358,8 @@ final class CaptureStore {
         }
         // Cut over: the old app is retired, so ACK the durable prefix and the Pendant stops re-sending it.
         let coordinator = DrainCoordinator(
-            transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge))
+            transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
+            event: appEvent)
         self.transport = transport
         self.sourceStore = store
         self.coordinator = coordinator

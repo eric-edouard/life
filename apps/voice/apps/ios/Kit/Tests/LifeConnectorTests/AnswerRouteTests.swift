@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private let mac = PairedLife(origin: URL(string: "https://life.example")!, clientID: "client-1", generation: 2)
 private let send = AnswerRequest(ref: "obs_1", options: ["send"])
@@ -11,7 +10,8 @@ private func route(
     running: AnswerRequest? = nil, mayQueue: Bool = true, isOutOfReach: Bool = false
 ) -> AnswerRoute {
     .of(
-        request, for: target, pairing: pairing, isRunning: isRunning, running: running, mayQueue: mayQueue,
+        request, for: target, pairing: pairing, isRunning: isRunning, running: running,
+        delivery: mayQueue ? .queueIfOutOfReach : .sendNow,
         isOutOfReach: isOutOfReach)
 }
 

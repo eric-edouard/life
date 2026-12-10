@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 @Test func otherPayloadsOpenNothing() {
     #expect(NotificationRoute(userInfo: [:]) == nil)

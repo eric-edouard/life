@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -22,7 +22,7 @@ struct AskHeader: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
             if let matterId = decision?.matterID ?? keptDecision?.matterID {
-                let matterName = decision?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? "Matter"
+                let matterName = decision?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? GlanceCopy.matter
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(
                         .matter(
@@ -30,7 +30,7 @@ struct AskHeader: View {
                                 matterId: matterId, title: matterName,
                                 origin: life.pairedOrigin?.absoluteString,
                                 client: life.pairedClientID,
-                                pairing: life.asks.pairing)),
+                                pairing: life.cards.pairing)),
                         zoomFrom: zoomID(zoomScope))
                 }
                 .pageZoomSource(zoomID(zoomScope))

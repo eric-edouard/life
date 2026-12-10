@@ -1,3 +1,4 @@
+import CaptureTypes
 import CryptoKit
 import Foundation
 import Timeline
@@ -60,6 +61,13 @@ public actor SourceStore: PageSink {
     private let flushes: Bool
     /// Test seam: stands in for an error SQLite reports after the receipt's COMMIT is already durable.
     var afterReceiptCommit: () throws -> Void = {}
+
+    /// Package-only crash rendezvous; nil in the app and never changes durability ordering.
+    package enum DurabilityCheckpoint: Sendable { case packSynced, receiptCommitted }
+    private var checkpoint: (@Sendable (DurabilityCheckpoint) -> Void)?
+    package func observeDurability(_ observe: @escaping @Sendable (DurabilityCheckpoint) -> Void) {
+        checkpoint = observe
+    }
 
     private struct Pack {
         let id: Int64
@@ -167,7 +175,7 @@ public actor SourceStore: PageSink {
     public func flashLife(deviceID: String, evidence: String?) throws -> FlashLife {
         let latest = try latestLife(deviceID)
         if let latest, evidence == nil || evidence == latest.evidence { return FlashLife(number: latest.number) }
-        let reason = latest == nil ? "first use" : "the Pendant's identity or flash generation changed"
+        let reason = latest == nil ? "first use" : "the Pendant’s identity or flash generation changed"
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: evidence, reason: reason)
     }
 
@@ -373,11 +381,11 @@ public actor SourceStore: PageSink {
             "WHERE device_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3", [.text(deviceID), .int(seq), .int(Int64(limit))])
     }
 
-    public func incidents() throws -> [Incident] {
+    public func incidents() throws -> [StorageIncident] {
         try db.query(
             "SELECT id, kind, device_id, page_index, detail, evidence, recorded_at, resolution FROM incidents ORDER BY id"
         ) {
-            Incident(
+            StorageIncident(
                 id: $0.int(0),
                 kind: IncidentKind(rawValue: $0.text(1)) ?? .checksumMismatch,
                 key: PageKey(deviceID: $0.text(2), index: UInt64($0.int(3))),
@@ -612,8 +620,10 @@ public actor SourceStore: PageSink {
         // From here the bytes are never overwritten or cut: a COMMIT can report an error after its WAL frame is
         // durable, so a committed receipt may point at them. If none does, reopening trims them when they are the
         // pack's tail; otherwise they stay as a few dead bytes.
+        checkpoint?(.packSynced)
         current?.size += UInt64(payload.count)
         try db.transaction { try commit(pack.id, pack.size) }
+        checkpoint?(.receiptCommitted)
         try afterReceiptCommit()
     }
 

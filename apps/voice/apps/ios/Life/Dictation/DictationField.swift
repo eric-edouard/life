@@ -164,418 +164,37 @@ extension View {
     }
 }
 
-private struct Dictating: ViewModifier {
-    let run: FieldDictationRun
-    @Binding var text: String
-    let listens: Bool
-    let focused: FocusState<Bool>.Binding?
-    let resetKey: String
-    let send: (() -> Void)?
-
-    @Environment(\.library) private var library
-    @Environment(SyncStore.self) private var sync
-
-    func body(content: Content) -> some View {
-        let dictation = run.dictation
-        content
-            .motion(Motion.standard, value: dictation.phase)
-            .motion(Motion.standard, value: dictation.problem)
-            .sensoryFeedback(trigger: dictation.phase) { old, new in
-                switch (old, new) {
-                case (.rest, .starting): .impact(weight: .medium)
-                case (.starting, .writing), (.listening, .writing): .impact(weight: .light)
-                default: nil
-                }
-            }
-            .sensoryFeedback(.success, trigger: dictation.landed)
-            .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
-            .onAppear {
-                dictation.begin = DictationCapture.run(library: library, sync: sync)
-                dictation.words = { [sync] in try await sync.dictationWords($0) }
-                run.live = sync.liveWords
-                if listens { run.start(text: text, focused: focused) }
-            }
-            .onDisappear { dictation.cancel() }
-            .onChange(of: resetKey) { run.cancel() }
-            .onChange(of: dictation.landed) { _, landed in
-                if let landed { run.land(landed, in: $text, send: send) }
-            }
-    }
-}
-
 /// Why the last press brought no words, on the field's top line in `flag`, and its quiet link when one fixes it.
-private struct ProblemLine: View {
-    let problem: Dictation.Problem
-    let fix: () -> Void
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Text(problem.line).font(.line).foregroundStyle(Palette.flag)
-            if let link = problem.fix { QuietChip(link.title, symbol: link.symbol, action: fix) }
-        }
-    }
-}
 
 /// The field's keys, two 36 discs (44 to hit) in one glass container, so they sample each other and melt as the
 /// microphone leaves and comes home: the microphone, clear glass, and Send, a solid `fg` disc (the Claude app's Stop,
 /// his reference of 22 Nov), only where the field has a Send. Send is lit with words or a run to send.
-private struct DictationKeys: View {
-    let dictation: Dictation
-    let hasWords: Bool
-    let send: (() -> Void)?
-    let start: () -> Void
-    var isCard = false
-
-    @State private var press: DictationPress
-
-    init(
-        dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false
-    ) {
-        (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
-        self.isCard = isCard
-        _press = State(initialValue: DictationPress(canSend: send != nil))
-    }
-
-    var body: some View {
-        let gap: CGFloat = isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
-        GlassEffectContainer(spacing: gap) {
-            HStack(spacing: gap) {
-                DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
-                if let send {
-                    // Off while a run's words are written: they land first.
-                    SendKey(
-                        dictation: dictation,
-                        isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                        send: send, isCard: isCard)
-                }
-            }
-        }
-    }
-
-    private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
-}
 
 /// Send: a solid `fg` disc, the arrow in `on`; quiet translucent ring when empty inside the Liquid Glass pill,
 /// the spinner while a run it stopped is written. Tapped while a run is under way, it stops the run and sends once the words land.
-private struct SendKey: View {
-    let dictation: Dictation
-    let isLit: Bool
-    let send: () -> Void
-    var isCard = false
-
-    var body: some View {
-        Button {
-            if dictation.phase == .rest { send() } else { dictation.send() }
-        } label: {
-            Group {
-                if dictation.isSending {
-                    Spinner(size: .small).foregroundStyle(Palette.on)
-                } else {
-                    Glyph(.send).foregroundStyle(isOn ? Palette.on : Palette.muted.opacity(isCard ? 0.45 : 1))
-                }
-            }
-            .frame(width: 36, height: 36)
-            .background {
-                if isCard {
-                    Circle().fill(isOn ? Palette.fg : Palette.fg.opacity(0.08))
-                }
-            }
-            // Inline fields keep their own glass disc; the card field already sits inside Liquid Glass.
-            .modifier(
-                CardOrGlass(isCard: isCard, glass: .regular.tint(Palette.fg.opacity(isOn ? 1 : 0.35)).interactive())
-            )
-            .scaleEffect(isCard && !isOn ? 0.96 : 1)
-            .motion(Motion.standard, value: isOn)
-            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(!isLit || dictation.isSending)
-        .accessibilityLabel("Send")
-    }
-
-    private var isOn: Bool { isLit || dictation.isSending }
-}
-
-private struct CardOrGlass: ViewModifier {
-    let isCard: Bool
-    let glass: Glass
-
-    func body(content: Content) -> some View {
-        if isCard { content } else { content.glassEffect(glass, in: .circle) }
-    }
-}
 
 /// The microphone: icon-only inside the Liquid Glass input pill at rest, acquiring a solid `fg` disc while held,
 /// recording, or sliding up to send; clear glass disc on inline fields. Held, 1.12 big with a chevron over it where
 /// a slide sends; slid up, it follows the thumb (`DictationPress.lift`) and, armed, turns into Send; let go armed,
 /// it flies on up and fades, decisive.
-private struct DictationMic: View {
-    let dictation: Dictation
-    @Binding var press: DictationPress
-    /// Starts a run from rest (the field keeps its caret first).
-    let start: () -> Void
-    /// Ask Life's card: icon-only at rest, stop square while listening.
-    var isCard = false
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Whether his finger is down; false again once it is up, or once the system took the gesture away.
-    @GestureState private var isDown = false
-    /// How high a slide that sent was let go, while the microphone flies on from there; nil once it is home.
-    @State private var flight: Double?
-    @State private var isGone = false
-
-    private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
-    private var showsCardDisc: Bool { isRunning || press.isArmed || flight != nil || press.isHolding }
-
-    var body: some View {
-        glyph
-            .frame(width: 36, height: 36)
-            .background {
-                if isCard, showsCardDisc {
-                    Circle().fill(
-                        press.isArmed || flight != nil
-                            ? Palette.fg
-                            : isRunning ? Palette.tint : Palette.fg.opacity(0.10)
-                    )
-                }
-            }
-            .modifier(CardOrGlass(isCard: isCard, glass: glass))
-            .overlay(alignment: .top) {
-                if press.isHolding, press.canSend, !press.isArmed {
-                    Image(systemName: "chevron.up").font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Palette.muted).offset(y: -18).transition(.opacity)
-                }
-            }
-            .scaleEffect(isGone ? 0.6 : press.isHolding ? 1.12 : 1)
-            .offset(y: reduceMotion ? 0 : -(flight.map { $0 + (isGone ? 24 : 0) } ?? press.lift))
-            .opacity(isGone ? 0 : 1)
-            // With the thumb while it is down, home with a little spring once it lets go.
-            .animation(
-                press.isDown ? Motion.thumbFollows : Motion.thumbHome,
-                value: press.lift
-            )
-            .animation(Motion.thumbGrows, value: press.isHolding)
-            .motion(Motion.armed, value: press.isArmed)
-            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
-            .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0).updating($isDown) { _, isDown, _ in isDown = true }
-                    .onChanged { value in
-                        if press.isDown { press.move(up: -value.translation.height) } else { pressed() }
-                    }
-                    .onEnded { _ in act(press.release(at: Self.now)) }
-            )
-            // A gesture the system takes away (a scroll, an alert) never ends; its state resets all the same, after
-            // which a press `onEnded` didn't let go of was taken away.
-            .onChange(of: isDown) { _, isDown in
-                if !isDown { Task { act(press.takenAway()) } }
-            }
-            .sensoryFeedback(trigger: press.isArmed) { _, armed in
-                armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
-            }
-            .accessibilityElement()
-            .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Writing" : "Dictate")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { dictation.phase == .rest ? start() : dictation.tap() }
-            .accessibilityAction(named: "Send") { if press.canSend, isRunning { dictation.send() } }
-    }
-
-    private var glass: Glass {
-        if press.isArmed || flight != nil { return .regular.tint(Palette.fg).interactive() }
-        return isRunning ? .regular.tint(Palette.fg).interactive() : .regular.interactive()
-    }
-
-    @ViewBuilder private var glyph: some View {
-        if press.isArmed || flight != nil {
-            Glyph(.send).foregroundStyle(Palette.on)
-        } else {
-            switch dictation.phase {
-            case .writing where !dictation.isSending: Spinner(size: .small).foregroundStyle(Palette.fg)
-            case .starting, .listening:
-                if isCard {
-                    Glyph(.stop, size: 15).foregroundStyle(Palette.fg)
-                } else {
-                    VoiceMark(level: dictation.levels.last ?? 0)
-                }
-            case .rest, .writing:
-                Glyph(.mic, size: isCard ? 21 : 18)
-                    .foregroundStyle(dictation.isRefused || dictation.isSending ? Palette.muted : Palette.fg)
-            }
-        }
-    }
-
-    private static var now: Double { ProcessInfo.processInfo.systemUptime }
-
-    private func pressed() {
-        let at = Self.now
-        act(press.press(at: at, isRunning: dictation.phase != .rest))
-        Task {
-            try? await Task.sleep(for: .seconds(DictationPress.holdAfter))
-            if isRunning { press.held(since: at) }
-        }
-    }
-
-    private func act(_ act: DictationPress.Act?) {
-        switch act {
-        case .start: start()
-        case .stop: dictation.pause()
-        case .cancel: dictation.cancel()
-        case .send: fly()
-        case nil: break
-        }
-    }
-
-    /// The slide that sends: the run stops with `sends`, and the microphone flies on from where it was let go, then is
-    /// home again, still.
-    private func fly() {
-        let from = press.lift
-        dictation.send()
-        guard !reduceMotion else { return }
-        flight = from
-        Motion.animate(Motion.flightOff) {
-            isGone = true
-        } completion: {
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) { (flight, isGone) = (nil, false) }
-        }
-    }
-}
 
 /// Life's voice mark while he speaks: five rounded bars, the middle tallest (the Ask Life button's mark), their height
 /// following his level, in `on` on the `ai` glass.
-private struct VoiceMark: View {
-    let level: Double
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let heights: [CGFloat] = [8, 14, 20, 14, 8]
-
-    var body: some View {
-        HStack(spacing: 1.8) {
-            ForEach(0..<5, id: \.self) { i in
-                Capsule().frame(width: 2.6, height: Self.heights[i] * (0.4 + 0.6 * level))
-            }
-        }
-        .foregroundStyle(Palette.on)
-        .frame(height: 20)
-        .motion(Motion.level, value: level)
-        .accessibilityHidden(true)
-    }
-}
 
 /// While listening: cancel, the run's time and the stream; while writing: cancel, "Writing…" ("Sending…" for a run
 /// that sends) and the stream, still and dim. An instant run's words (`live`, a one-line field's) take the stream's place; a stream that failed says the
 /// Mac writes this run.
-private struct ListeningLine: View {
-    let dictation: Dictation
-    let live: LiveWords?
-    var isOnTheMac = false
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.s) {
-            Button(action: dictation.cancel) {
-                Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                    .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget).contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Cancel dictation")
-            TimelineView(.periodic(from: dictation.runStarted, by: 1)) { context in
-                Text(status(at: context.date)).font(.line).monospacedDigit().foregroundStyle(Palette.muted)
-            }
-            .fixedSize()
-            if let live, !live.words.isEmpty, !live.hasFailed {
-                LiveWordsText(words: live.words).lineLimit(1).truncationMode(.head)
-            } else {
-                DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
-            }
-        }
-    }
-
-    private func status(at now: Date) -> String {
-        if dictation.phase == .writing {
-            if dictation.isSending { return UICopy.sending }
-            return isOnTheMac ? "Writing on your computer…" : "Writing…"
-        }
-        return isOnTheMac ? "\(elapsed(at: now)) · On your computer" : elapsed(at: now)
-    }
-
-    private func elapsed(at now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(dictation.runStarted)))
-        return "\(seconds / 60):" + String(format: "%02d", seconds % 60)
-    }
-}
 
 /// The run's sound: bars 2.5 wide and 2.5 apart, 3 high in silence (dots) to 22, born at the right and moving left one
 /// bar per sample, continuously (a step per sample under Reduce Motion), faded over the last 48 points; flat dots at 35%
 /// where nothing was heard yet.
-private struct DictationStream: View {
-    let dictation: Dictation
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let pitch: CGFloat = 5
-    private static let bar: CGFloat = 2.5
-    private static let fade: CGFloat = 48
-
-    var body: some View {
-        TimelineView(.animation(paused: dictation.phase != .listening)) { context in
-            Canvas { canvas, size in
-                let levels = dictation.levels
-                let step = Double(Dictation.sampleEvery.components.attoseconds) / 1e18
-                let drift =
-                    dictation.phase == .listening && !reduceMotion
-                    ? min(context.date.timeIntervalSince(dictation.sampledAt) / step, 1) * Self.pitch : 0
-                let count = Int(size.width / Self.pitch) + 1
-                for slot in 0..<count {
-                    let x = size.width - Self.bar - CGFloat(slot) * Self.pitch - drift
-                    guard x > -Self.bar else { break }
-                    let level = slot < levels.count ? levels[levels.count - 1 - slot] : nil
-                    let height = 3 + 22 * CGFloat(level ?? 0)
-                    let shade = (level == nil ? 0.30 : 0.95) * min(max(x / Self.fade, 0), 1)
-                    let rect = CGRect(x: x, y: (size.height - height) / 2, width: Self.bar, height: height)
-                    let bar = Path(roundedRect: rect, cornerRadius: Self.bar / 2)
-                    canvas.fill(bar, with: .color(Palette.fg.opacity(shade)))
-                }
-            }
-        }
-        .frame(height: 26)
-        .accessibilityHidden(true)
-    }
-}
 
 /// Instant dictation's words between the field's own text (`head`, `tail`), each glyph fading in from the left as its
 /// word lands (`LiveWords.opacity`); a word already shown never fades again, so a partial turning final doesn't flicker.
 /// With Reduce Motion they appear at once.
-private struct LiveWordsText: View {
-    var head = ""
-    let words: [LiveWord]
-    var tail = ""
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        if reduceMotion {
-            text
-        } else {
-            // Frames only while a glyph is still fading; the last one draws every word whole.
-            TimelineView(FramesUntil(end: LiveWords.settledAt(words))) { context in
-                text.textRenderer(WordFade(words: words, now: context.date))
-            }
-        }
-    }
-
-    private var text: Text {
-        let spoken = words.indices.reduce(Text(verbatim: head)) { line, i in
-            let word = Text(verbatim: (i == 0 ? "" : " ") + words[i].text).customAttribute(SpokenWord(index: i))
-            return Text("\(line)\(word)")
-        }
-        return Text("\(spoken)\(Text(verbatim: tail))")
-    }
-}
 
 /// A frame every 1/60 s from now until `end`, then one at it.
-private struct FramesUntil: TimelineSchedule {
+struct FramesUntil: TimelineSchedule {
     let end: Date
 
     func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
@@ -589,12 +208,12 @@ private struct FramesUntil: TimelineSchedule {
 }
 
 /// Which live word a run of text is.
-private struct SpokenWord: TextAttribute {
+struct SpokenWord: TextAttribute {
     let index: Int
 }
 
 /// Draws a live word glyph by glyph at its opacity now; the field's own text as it is.
-private struct WordFade: TextRenderer {
+struct WordFade: TextRenderer {
     let words: [LiveWord]
     let now: Date
 

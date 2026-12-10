@@ -9,7 +9,7 @@ struct OmiCustodyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text("This Omi deletes audio once it's sent").font(.bodyStrong).foregroundStyle(Palette.fg)
+            Text("This Omi deletes audio once it’s sent").font(.bodyStrong).foregroundStyle(Palette.fg)
                 .accessibilityIdentifier("pendant.card.omiCustody")
             Text(detail).font(.line).foregroundStyle(Palette.muted)
             if let revision { Text("Omi firmware \(revision)").font(.line).foregroundStyle(Palette.faint) }

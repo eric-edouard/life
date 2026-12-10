@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 private func need(_ json: String) throws -> Decision.Need {
     try JSONDecoder().decode(Decision.Need.self, from: Data(json.utf8))
@@ -90,7 +89,7 @@ private func need(_ json: String) throws -> Decision.Need {
 
 @Test func hisWordThatAStepIsDoneIsHeldAndNeverANotificationButton() throws {
     let card =
-        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later","role":"later"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
     #expect(decision.options[0].ends == .step)
     #expect(decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"])))

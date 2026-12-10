@@ -1,4 +1,4 @@
-import LifeConnector
+import LifeWire
 import LifeUI
 import SwiftUI
 
@@ -14,7 +14,7 @@ struct AgentPage: View {
     @State private var pendingSwitchAsk: String?
 
     static let active = "Active"
-    static let stopped = "Stopped"
+    static let stopped = GlanceCopy.stopped
 
     /// Its status as Settings reads it.
     static func status(_ agent: RegisteredAgent) -> String { agent.isStopped ? stopped : active }
@@ -39,7 +39,7 @@ struct AgentPage: View {
             current?.switchStatus(pendingAsk: pendingSwitchAsk, isDeskRunning: isDeskRunning).status == .moving
         SettingsScroll {
             if let current {
-                part("Status") {
+                part(GlanceCopy.status) {
                     pills([Self.active, Self.stopped], Self.status(current)) { picked in
                         guard picked == Self.stopped else {
                             send(.status(true, agent: current.id, said: picked))
@@ -50,7 +50,7 @@ struct AgentPage: View {
                                 .init(
                                     title: "Stop \(current.name ?? current.title)?",
                                     message: "This agent stops handling work until you start it again.",
-                                    action: "Stop", isDestructive: true
+                                    action: GlanceCopy.stop, isDestructive: true
                                 ) { send(.status(false, agent: current.id, said: picked)) }))
                     }
                 }
@@ -110,7 +110,7 @@ struct AgentPage: View {
                     unrecordedPolls += 1
                     if unrecordedPolls >= 20 {
                         pendingSwitchAsk = nil
-                        failure = "Life's desk didn't pick up the runtime switch."
+                        failure = "Life’s desk didn’t pick up the runtime switch."
                         break
                     }
                 } else {

@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 /// A draft as the card carries it, from its JSON fields.
 private func draft(_ fields: String) throws -> Decision.Draft {

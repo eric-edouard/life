@@ -1,4 +1,3 @@
-import LifeConnector
 import LifeUI
 import SwiftUI
 
@@ -9,7 +8,9 @@ struct RowButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { Text(title).padding(.horizontal, 18).frame(minWidth: 84) }
-            .buttonStyle(.pill(.quiet, size: .compact, isBusy: isBusy)).fixedSize()
+        Button(action: action) {
+            Text(title).padding(.horizontal, Metrics.Spacing.l).frame(minWidth: Metrics.Tile.light)
+        }
+        .buttonStyle(.pill(.quiet, size: .compact, isBusy: isBusy)).fixedSize()
     }
 }

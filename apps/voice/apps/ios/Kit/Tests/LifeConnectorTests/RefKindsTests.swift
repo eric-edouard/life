@@ -1,7 +1,6 @@
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// ref-kinds-are-the-servers: every ref the server's grammar reads (`ref_kinds.json`, written by `refs.test.ts`) is the
 /// same kind, part and thread on the phone, `chat` included; a project's or an area's read opens as a read, not a card.

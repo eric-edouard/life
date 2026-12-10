@@ -1,7 +1,8 @@
+@testable import LifeActions
+@testable import LifeThreadState
+@testable import LifeWire
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 /// An answer running when the phone is paired again: the new Life's card under the same ref starts at rest, and the
 /// old tap's late failure never lands on it.

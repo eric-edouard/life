@@ -73,7 +73,7 @@ struct BackupView: View {
                             title: "Use this restored library?",
                             message:
                                 "The next time Life opens, before anything else, the current library (recordings, "
-                                + "transcripts, people) is moved aside to a lifelog-previous folder in the app's "
+                                + "transcripts, people) is moved aside to a lifelog-previous folder in the app’s "
                                 + "storage, where it is kept and never deleted, and the restored library takes its place. "
                                 + "Anything recorded or changed since this backup stays only in that previous folder. "
                                 + "Playback audio is rebuilt from the restored recordings. If any step fails, the current "

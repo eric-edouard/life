@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeThreadState
+import LifeWire
 import SwiftUI
 
 /// What a block may do: only his words, never an act of its own.
@@ -10,67 +11,8 @@ struct BlockActions {
 
 /// One of Life's answer blocks (`LifeBlock`), switched to its view: each is `DesignSystem/<Kind>Block.swift`; items and
 /// pictures are Life's own things by ref, drawn live (`Items/`).
-struct BlockView: View {
-    let block: LifeBlock
-    let actions: BlockActions
-    @Environment(LifeStore.self) private var life
-
-    var body: some View {
-        switch block {
-        case .items(let refs): CardList(rows: CardRow.itemsRows(of: refs, ask: life.asks.ask))
-        case .pictures(let refs): PicturesBlock(refs: refs)
-        case .table(let table):
-            TableBlock(columns: table.columns, rows: table.rows, total: table.total)
-                .contextMenu {
-                    copy(
-                        ([table.columns] + table.rows).map { $0.joined(separator: "\t") }
-                            + (table.total.map { [$0] } ?? []))
-                }
-        case .document(let doc):
-            DocumentBlock(title: doc.title, lines: doc.lines, total: doc.total, kind: doc.kind)
-                .contextMenu { copy([doc.title] + doc.lines + (doc.total.map { [$0] } ?? [])) }
-        case .phrase(let phrase):
-            PhraseBlock(text: phrase.text, mine: phrase.mine, lang: phrase.lang)
-                .contextMenu { copy([phrase.text]) }
-        case .place(let place): PlaceAnswer(place: place)
-        case .question(let q):
-            if let say = actions.say {
-                QuestionBlock(answers: q.answers, recommended: q.recommended, say: { _ = say($0) })
-            }
-        case .whichPerson(let people):
-            // Faces always draw: they say who the people are. Only the latest turn takes a tap.
-            WhichPersonBlock(people: people, say: { _ = actions.say?($0) }).disabled(actions.say == nil)
-        case .settings(let keys, let offer):
-            // A key the read doesn't have is left out.
-            SettingsAnswerBlock(keys: keys, offer: offer, say: actions.say)
-        }
-    }
-}
 
 /// A place in an answer: its tile with a chip for each maps app on the phone, the same in its menu beside Copy address.
-struct PlaceAnswer: View {
-    let place: LifeBlock.Place
-    @Environment(\.openURL) private var openURL
-    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
-
-    var body: some View {
-        let opens = MapsApp.offered {
-            $0.probe.map { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) } ?? false
-        }
-        .compactMap { app in
-            app.url(for: place).map { url in
-                PlaceBlock.Open(name: app.name, mark: app == .apple ? "link.applemaps" : "link.googlemaps") {
-                    openURL(url)
-                }
-            }
-        }
-        PlaceBlock(name: place.name, address: place.address, opens: opens)
-            .contextMenu {
-                ForEach(opens) { open in Button("Open in \(open.name)", action: open.run) }
-                copy([place.name, place.address], title: "Copy address")
-            }
-    }
-}
 
 /// Whether an app answering a URL scheme is on the phone. `canOpenURL` is deprecated in iOS 27 ("prefer attempting to
 /// open"), but nothing else says what is installed, which a place's maps chips and `ChatOpenLink` need; asked through this protocol so the
@@ -89,7 +31,7 @@ extension EnvironmentValues {
 }
 
 /// A block's Copy, its lines one under another.
-private func copy(_ lines: [String], title: String = "Copy") -> some View {
+func copy(_ lines: [String], title: String = GlanceCopy.copy) -> some View {
     Button(title) { UIPasteboard.general.string = lines.joined(separator: "\n") }
 }
 

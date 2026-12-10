@@ -16,22 +16,22 @@ const askLook = readFileSync(
   "utf8"
 );
 const decisionSwift = readFileSync(
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift",
+  "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Decision.swift",
   "utf8"
 );
 const ios = "apps/voice/apps/ios";
 const cardBody = readFileSync(`${ios}/LifeUI/CardBody.swift`, "utf8");
-const cardBlocks = readFileSync(`${ios}/LifeUI/CardBlocks.swift`, "utf8");
+const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
 const cardWords = readFileSync(
-  `${ios}/Kit/Sources/LifeConnector/Models/CardWords.swift`,
+  `${ios}/Kit/Sources/LifeWire/Models/CardWords.swift`,
   "utf8"
 );
 const notification = readFileSync(
-  `${ios}/Kit/Sources/LifeConnector/Models/DecisionNotification.swift`,
+  `${ios}/Kit/Sources/LifeWire/Models/DecisionNotification.swift`,
   "utf8"
 );
 const paymentSwift = readFileSync(
-  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Payment.swift",
+  "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Payment.swift",
   "utf8"
 );
 
@@ -47,10 +47,8 @@ test("ask/decision resolves with CARD and every detail page resolves", () => {
 });
 
 test("decisionShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
-  // Put-off option rules in Swift (`Decision.swift:isPutOff`, used by `AskLook.swift`).
-  expect(decisionSwift).toContain(
-    'icon == .later || ["not-now", "wait"].contains(id) || ["Later", "Not now", "Not yet"].contains(label)'
-  );
+  // Swift consumes canonical roles. Wave 2B annotates the legacy producer cases below with those roles.
+  expect(decisionSwift).toContain("role == .later || role == .putOff");
   expect(askLook).toContain("if option.isPutOff { return false }");
   expect(askLook).not.toContain("if option.looks == true");
 

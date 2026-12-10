@@ -1,7 +1,9 @@
+import LifeOnboarding
+import CaptureTypes
+import LifeWire
 import AVFoundation
 import Capture
 import Incidents
-import LifeConnector
 import LifeUI
 import MacLink
 import PendantProtocol
@@ -13,12 +15,6 @@ import SwiftUI
 /// Never pushes screens right-to-left: background, calm top mist, top bar, and airy floating footer stay anchored while
 /// step elements exit cleanly to invisible, swap, and glide in with staggered motion-design timing.
 struct OnboardingFlowView: View {
-    enum Stage: Equatable {
-        case pair
-        case access(PhoneAccess)
-        case allSet
-    }
-
     /// True when launched from the `#if DEV_VARIANT` replay control on an already-paired phone.
     var isDevReplay: Bool = false
     var onFinished: () -> Void
@@ -33,10 +29,17 @@ struct OnboardingFlowView: View {
     /// Latched on entry so the stage sequence never mutates mid-flow when pairing completes or a permission is granted.
     @State private var startedWithPair: Bool?
     @State private var flowSteps: [PhoneAccess]?
-    @State var currentStage: Stage = .pair
-    @State var stageVisible = false
-    @State var transitionDirection = 1
-    @State private var isTransitioning = false
+    var flow: OnboardingFlowMachine { onboarding.flow }
+    var currentStage: OnboardingStage {
+        get { flow.stage }
+        nonmutating set { flow.reset(to: newValue) }
+    }
+    var stageVisible: Bool {
+        get { flow.isVisible }
+        nonmutating set { flow.isVisible = newValue }
+    }
+    var transitionDirection: Int { flow.direction }
+    private var isTransitioning: Bool { flow.isTransitioning }
     @State private var didStartEntry = false
 
     /// Per-step primary button state (`.idle` -> `.loading` -> `.approved`).
@@ -44,7 +47,6 @@ struct OnboardingFlowView: View {
     /// Accesses currently awaiting an OS permission prompt or pendant discovery so `scenePhase` never double-triggers.
     @State private var inFlightAccesses: Set<PhoneAccess> = []
     /// Delayed auto-advance after approval; cancelled immediately on `goBack()`, stage transition, or disappear.
-    @State private var pendingAdvanceTask: Task<Void, Never>?
     /// Real pendant discovery tracking when pairing outside dev replay.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
@@ -57,8 +59,7 @@ struct OnboardingFlowView: View {
     @State var inlineScanError: String?
     @State var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
     @State var pairButtonState: ActionPillState = .idle
-    @State var pairCardVisible = true
-    @State var pairAutoAdvanceTask: Task<Void, Never>?
+    var pairCardVisible: Bool { flow.isPairVisible }
     /// Simulated pairing state in `DEV_VARIANT` so the owner can step through the full flow cleanly.
     @State var devPairPhase: DevPairPhase = .waiting
     @State var devPairPassedChecks = 0
@@ -165,8 +166,9 @@ struct OnboardingFlowView: View {
         }
         .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
         .onDisappear {
-            pairAutoAdvanceTask?.cancel()
-            pendingAdvanceTask?.cancel()
+            flow.cancel()
+            flow.cancel(.pairAdvance)
+            flow.cancel(.advance)
         }
     }
 
@@ -190,7 +192,7 @@ struct OnboardingFlowView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isTransitioning)
-                    .accessibilityLabel("Back")
+                    .accessibilityLabel(GlanceCopy.back)
                     .transition(.opacity.combined(with: .scale(scale: 0.88)))
                 }
 
@@ -216,7 +218,7 @@ struct OnboardingFlowView: View {
         .motion(Motion.standard, value: currentProgressIndex)
     }
 
-    // MARK: - Stage Body & Footer Routing
+    // MARK: - OnboardingStage Body & Footer Routing
 
     @ViewBuilder private var stageBody: some View {
         switch currentStage {
@@ -240,11 +242,11 @@ struct OnboardingFlowView: View {
                 !(isDevReplay || isSimulatingPair) && (PhoneAccess.needsSettings(status) || status == .half)
             accessFooter(access, state: state, needsSettings: needsSettings)
         case .allSet:
-            OnboardingActionButton(title: "Open Life", action: finishFlow)
+            ActionPill(isCompact: false, title: "Open Life", action: finishFlow)
         }
     }
 
-    // MARK: - Steps 1..5: Dedicated Permission Steps on the Same Continuous Stage
+    // MARK: - Steps 1..5: Dedicated Permission Steps on the Same Continuous OnboardingStage
 
     private func accessBodyContent(_ access: PhoneAccess) -> some View {
         let isExpanded = detailsOpen.contains(access)
@@ -293,7 +295,7 @@ struct OnboardingFlowView: View {
                         .appears(Motion.arrives)
                 }
             } else {
-                OnboardingCompactPreview(access: access)
+                PermissionPreviewCard(access: access)
 
                 if access == .location {
                     Text("iPhone asks twice. Tap “Allow While Using App”,\nthen “Change to Always Allow”.")
@@ -326,11 +328,11 @@ struct OnboardingFlowView: View {
                     if isExpanded {
                         VStack(spacing: Metrics.Spacing.s) {
                             ForEach(Array(choices.options.enumerated()), id: \.offset) { idx, option in
-                                OnboardingOptionCard(
+                                OptionCard(
                                     title: option.title,
                                     subtitle: option.line,
                                     isSelected: pick(access) == idx,
-                                    badge: idx == 0 ? "Life’s pick" : nil
+                                    badge: idx == 0 ? GlanceCopy.lifeSPick : nil
                                 ) {
                                     picks[access] = idx
                                 }
@@ -347,7 +349,7 @@ struct OnboardingFlowView: View {
         let options = PhoneAccess.pendant.choices?.options ?? []
         return VStack(spacing: Metrics.Spacing.s) {
             ForEach(Array(options.enumerated()), id: \.offset) { idx, option in
-                OnboardingOptionCard(
+                OptionCard(
                     title: option.title,
                     subtitle: option.line,
                     isSelected: pick(.pendant) == idx,
@@ -368,12 +370,14 @@ struct OnboardingFlowView: View {
         VStack(spacing: Metrics.Spacing.xs) {
             if isNoPendantSelected {
                 // Always a way out, even with Bluetooth refused or a scan under way.
-                OnboardingActionButton(title: "Continue without pendant", state: .idle) { skipAccess(access) }
+                ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
             } else if needsSettings && state == .idle {
-                OnboardingActionButton(title: "Open Settings", action: openIOSSettings)
+                ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openIOSSettings)
             } else {
-                OnboardingActionButton(
-                    title: access.setupButton(pendant: selectedPendantName),
+                ActionPill(
+                    isCompact: false,
+                    title: access == .pendant && capture.shown.connection == .scanTimedOut
+                        ? PhoneCopy.scanAgain : access.setupButton(pendant: selectedPendantName),
                     loadingTitle: access.setupBusy(pendant: selectedPendantName),
                     approvedTitle: access.setupDone(pendant: selectedPendantName),
                     state: state
@@ -384,8 +388,8 @@ struct OnboardingFlowView: View {
 
             // Pendant already lists "I don't have one" directly as option 3, so no redundant link below.
             if access != .pendant {
-                OnboardingQuietButton(
-                    title: "Not now",
+                QuietChip(
+                    title: GlanceCopy.notNow,
                     isDisabled: state != .idle
                 ) {
                     skipAccess(access)
@@ -404,7 +408,7 @@ struct OnboardingFlowView: View {
                 .stageElement(isPresented: stageVisible, order: 0, direction: transitionDirection)
 
             VStack(alignment: .center, spacing: Metrics.Spacing.m) {
-                Text("You’re all set")
+                Text(GlanceCopy.youReAllSet)
                     .font(.onboardingTitle)
                     .foregroundStyle(Palette.fg)
                     .multilineTextAlignment(.center)
@@ -431,7 +435,7 @@ struct OnboardingFlowView: View {
         return picks[access] ?? 0
     }
 
-    // MARK: - Sequential Stage Choreography Engine
+    // MARK: - Sequential OnboardingStage Choreography Engine
 
     private func initializeFlowIfNeeded() {
         guard !didStartEntry else { return }
@@ -446,7 +450,7 @@ struct OnboardingFlowView: View {
             currentStage = .allSet
         }
         Task {
-            try? await Task.sleep(for: .milliseconds(30))
+            guard await flow.pause(.initialReveal) else { return }
             stageVisible = true
         }
     }
@@ -461,41 +465,21 @@ struct OnboardingFlowView: View {
     }
 
     /// Clean two-beat transition: current stage exits completely to invisible before the next stage swaps and glides in.
-    func transition(to next: Stage, direction: Int = 1, beforeEnter: (() -> Void)? = nil) {
-        guard !isTransitioning else { return }
-        pendingAdvanceTask?.cancel()
-        pendingAdvanceTask = nil
-        isTransitioning = true
-        transitionDirection = direction
-        stageVisible = false
-        Task {
-            try? await Task.sleep(for: .milliseconds(230))
-            beforeEnter?()
-            currentStage = next
-            try? await Task.sleep(for: .milliseconds(25))
-            stageVisible = true
-            try? await Task.sleep(for: .milliseconds(360))
-            isTransitioning = false
-        }
+    func transition(to next: OnboardingStage, direction: Int = 1, beforeEnter: (@MainActor () -> Void)? = nil) {
+        flow.cancel(.advance)
+        flow.transition(to: next, direction: direction, beforeEnter: beforeEnter)
     }
 
-    /// Sequential fade-out -> swap -> fade-in for Pair screen sub-states (waiting <-> confirming) to prevent ghosting.
-    func swapPairSubstate(_ mutate: @escaping () -> Void) {
-        pairCardVisible = false
-        Task {
-            try? await Task.sleep(for: .milliseconds(210))
-            mutate()
-            try? await Task.sleep(for: .milliseconds(20))
-            pairCardVisible = true
-        }
+    func swapPairSubstate(_ mutate: @escaping @MainActor () -> Void) {
+        flow.perform(.pairSwap) { await flow.swapPair(mutate) }
     }
 
     private func goBack() {
+        flow.cancel()
         guard case .access(let access) = currentStage, let idx = permissionSteps.firstIndex(of: access), idx > 0 else {
             return
         }
-        pendingAdvanceTask?.cancel()
-        pendingAdvanceTask = nil
+        flow.cancel(.advance)
         let previous = permissionSteps[idx - 1]
         transition(to: .access(previous), direction: -1) {
             // Reset button state on the previous step so the user can freely change their choice.
@@ -519,6 +503,7 @@ struct OnboardingFlowView: View {
     }
 
     private func skipAccess(_ access: PhoneAccess) {
+        if flow.isTransitioning { flow.whenSettled { skipAccess(access) }; return }
         if !(isDevReplay || isSimulatingPair) {
             onboarding.skip(access)
         }
@@ -526,6 +511,7 @@ struct OnboardingFlowView: View {
     }
 
     private func triggerAccess(_ access: PhoneAccess) {
+        if flow.isTransitioning { flow.whenSettled { triggerAccess(access) }; return }
         guard (stepStates[access] ?? .idle) == .idle, !inFlightAccesses.contains(access), !isTransitioning else {
             return
         }
@@ -534,11 +520,11 @@ struct OnboardingFlowView: View {
             stepStates[access] = .loading
         }
 
-        Task {
+        flow.perform(.access) {
             // Dev replay simulates pendant & already-granted steps cleanly without touching real hardware.
             if isDevReplay || isSimulatingPair {
                 if access == .pendant || !PhoneAccess.isPending(onboarding.status(access)) {
-                    try? await Task.sleep(for: .milliseconds(access == .pendant ? 900 : 620))
+                    guard await flow.pause(access == .pendant ? .simulatedPendant : .simulatedAccess) else { return }
                     inFlightAccesses.remove(access)
                     guard currentStage == .access(access) else { return }
                     scheduleCelebrateAndAdvance(access)
@@ -563,11 +549,11 @@ struct OnboardingFlowView: View {
             inFlightAccesses.remove(access)
             guard currentStage == .access(access) else { return }
             if updated == .allowed || updated == .asked || (access == .location && updated == .half) {
-                try? await Task.sleep(for: .milliseconds(220))
+                guard await flow.pause(.approvalSettle) else { return }
                 guard currentStage == .access(access) else { return }
                 scheduleCelebrateAndAdvance(access)
             } else {
-                try? await Task.sleep(for: .milliseconds(180))
+                guard await flow.pause(.approvalReset) else { return }
                 Motion.animate(Motion.standard) {
                     stepStates[access] = .idle
                 }
@@ -576,17 +562,13 @@ struct OnboardingFlowView: View {
     }
 
     private func scheduleCelebrateAndAdvance(_ access: PhoneAccess) {
-        pendingAdvanceTask?.cancel()
+        flow.cancel(.advance)
         Motion.animate(Motion.onboardingApproved) {
             stepStates[access] = .approved
         }
-        pendingAdvanceTask = Task {
+        flow.perform(.advance) {
             // Unhurried beat so the confirmed state settles naturally before gliding out.
-            do {
-                try await Task.sleep(for: .milliseconds(1050))
-            } catch {
-                return
-            }
+            guard await flow.pause(.advance) else { return }
             guard !Task.isCancelled, currentStage == .access(access) else { return }
             advance(after: access)
         }
@@ -598,7 +580,7 @@ struct OnboardingFlowView: View {
         guard (stepStates[current] ?? .idle) == .idle, !inFlightAccesses.contains(current) else { return }
         let updated = onboarding.status(current)
         if updated == .allowed || updated == .asked {
-            try? await Task.sleep(for: .milliseconds(260))
+            guard await flow.pause(.returnSettle) else { return }
             guard currentStage == .access(current), (stepStates[current] ?? .idle) == .idle else { return }
             scheduleCelebrateAndAdvance(current)
         }

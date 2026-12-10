@@ -1,8 +1,10 @@
+@testable import LifeReadState
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 /// A `read_inbox` reply holding `decisions`, as JSON.
 func inbox(_ decisions: [String]) -> String {
@@ -83,7 +85,7 @@ func decisionJSON(
 }
 
 private let options =
-    #""options":[{"id":"send","label":"Send","outgoing":true},{"id":"later","label":"Not yet"},{"id":"who","label":"Someone else…","takes":"person"}]"#
+    #""options":[{"id":"send","label":"Send","outgoing":true},{"id":"later","label":"Not yet","role":"later"},{"id":"who","label":"Someone else…","takes":"person"}]"#
 
 @Test func aCardWithoutADraftOffersOnlyItsOneTapAnswers() throws {
     let decision = try #require(
@@ -275,12 +277,12 @@ private let drafted = decisionJSON(
     scroll.go(.focus(a.ref))
     held.hold(ThreadCard(decision: b), at: second)
     scroll.go(.focus(b.ref))
-    #expect(held.asks.map(\.ref) == [a.ref, b.ref])
+    #expect(held.cards.map(\.ref) == [a.ref, b.ref])
     held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)
-    #expect(held.asks.map(\.ref) == [b.ref])
+    #expect(held.cards.map(\.ref) == [b.ref])
     #expect(scroll.target == .focus(b.ref))
     held.reconcile(empty, asked: second, scroll: &scroll)
-    #expect(held.asks.isEmpty)
+    #expect(held.cards.isEmpty)
     #expect(scroll.target == .resumeFollowing)
 }
 
@@ -289,14 +291,14 @@ private let drafted = decisionJSON(
     let cached = try ThreadRead.parsed(
         #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"decision":\#(card)}]}"#
     )
-    let ask = try #require(cached.asks.first)
+    let ask = try #require(cached.cards.first)
     let tap = Date(timeIntervalSince1970: 10)
     var held = PushedCards()
     var scroll = ThreadScroll()
     held.hold(ask, at: tap)
     scroll.go(.focus(ask.ref))
     held.reconcile(cached, asked: tap, scroll: &scroll)
-    #expect(held.asks.isEmpty)
+    #expect(held.cards.isEmpty)
     #expect(scroll.target == .focus(ask.ref))
 
     held.hold(ask, at: tap)
@@ -313,7 +315,7 @@ private let drafted = decisionJSON(
     ).replacingOccurrences(
         of: #""options":[]"#,
         with:
-            #""options":[{"id":"decline","label":"Decline","icon":"no"},{"id":"approve","label":"Approve","icon":"done"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"wait","label":"Not now"}]"#
+            #""options":[{"id":"decline","label":"Decline","icon":"no"},{"id":"approve","label":"Approve","icon":"done"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"wait","label":"Not now","role":"put-off"}]"#
     )
     let decision = try #require(DecisionNotification.card(in: ["decision": binary]))
     let actions = DecisionNotification.actions(decision)
@@ -391,7 +393,8 @@ private let drafted = decisionJSON(
             #","doneSeen":{"state":"maybe","line":"Seen 240 EUR to Studio Nord on 5 Dec"},"doneSeenBy":"payment","needs":[{"kind":"amount","line":"240 EUR","value":240,"currency":"EUR"}]"#
     ).replacingOccurrences(
         of: #""options":[]"#,
-        with: #""options":[{"id":"paid","label":"I’ve paid","looks":true},{"id":"snooze","label":"Later"}]"#
+        with:
+            #""options":[{"id":"paid","label":"I’ve paid","looks":true},{"id":"snooze","label":"Later","role":"put-off"}]"#
     )
     let payment = try #require(DecisionNotification.card(in: ["decision": paymentJson]))
     #expect(payment.needsFoot == "Seen 240 EUR to Studio Nord on 5 Dec")
@@ -451,7 +454,7 @@ private let drafted = decisionJSON(
         .replacingOccurrences(
             of: #""options":[]"#,
             with:
-                #""options":[{"id":"who","label":"Name","takes":"person or name"},{"id":"organization","label":"Organization"}]"#
+                #""options":[{"id":"who","label":"Name","takes":"person or name"},{"id":"organization","label":"Organization","role":"organization"}]"#
         )
     let nameCard = try #require(DecisionNotification.card(in: ["decision": nameJson]))
     #expect(DecisionNotification.actions(nameCard).isEmpty)
@@ -702,7 +705,10 @@ private let drafted = decisionJSON(
         asked += 1
         return await flights.runChecked("fetch-msg:1") {
             view.apply(.started)
-            guard let answer = await generation.answer({ try await life.fetch("msg:1", for: nil) })
+            guard
+                let answer = await generation.answer({
+                    try await life.fetch("msg:1", for: PairingTarget(origin: URL(string: "https://example.test")!))
+                })
             else { return .stalePairing }
             do {
                 view.apply(.succeeded(LifeLinkRead(try answer.get(), ref: "msg:1"), now))

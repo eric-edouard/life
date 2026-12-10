@@ -1,4 +1,3 @@
-import LifeConnector
 import SwiftUI
 
 /// His archived chats (`.archivedChats`, pushed on Messaging from "Archived (N)"): the same list over

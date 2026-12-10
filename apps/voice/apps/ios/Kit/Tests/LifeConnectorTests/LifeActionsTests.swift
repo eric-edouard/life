@@ -1,8 +1,10 @@
+@testable import LifeActions
+@testable import LifeThreadState
+@testable import LifeTransport
+@testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
-
-@testable import LifeConnector
 
 let lifeA = testURL("https://life-a.example.test")
 
@@ -17,44 +19,58 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_person_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId: String, for target: PairingTarget?) async throws -> String { "{}" }
-    func readDesignCatalog(ifNot: String?) async throws -> String { "{}" }
-    func readThread(before: String?, ifNot: String?) async throws -> String { "{}" }
+    func readInbox(pushId: String, for target: PairingTarget) async throws -> String { "{}" }
+    func readDesignCatalog(ifNot: String?) async throws -> ReadReply<DesignCatalog> {
+        try await ReadReply.decoded("{}", parse: DesignCatalog.parsed)
+    }
+    func readThread(before: String?, ifNot: String?) async throws -> ReadReply<ThreadRead> {
+        try await ReadReply.decoded("{}", parse: ThreadRead.parsed)
+    }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
     var fetchedOrigins: [URL?] = []
-    func fetch(_ ref: String, for target: PairingTarget?) async throws -> String {
-        fetchedOrigins.append(target?.origin)
+    func fetch(_ ref: String, for target: PairingTarget) async throws -> String {
+        fetchedOrigins.append(target.origin)
         return try await fetched()
     }
-    func readPersonPictures(_ ids: [String]) async throws -> String {
+    func readPersonPictures(_ ids: [String]) async throws -> PersonPictures {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()
         if picturesDown.withLock({ $0 }) { throw MCPError.unreachable }
-        return try wireText("life/read_person_pictures.json")
+        return try await decodeWire(try wireText("life/read_person_pictures.json"), as: PersonPictures.self)
     }
-    func readPeople() async throws -> String { try wireText("life/read_people_and_organizations.json") }
-    func readIntegrations() async throws -> String { "[]" }
-    func readSettings() async throws -> String { try designText("read_settings") }
+    func readPeople(ifNot: String?) async throws -> ReadReply<PeopleList> {
+        try await ReadReply.decoded(try wireText("life/read_people_and_organizations.json"), parse: PeopleList.parsed)
+    }
+    func readIntegrations() async throws -> ReadReply<IntegrationList> {
+        try await ReadReply.decoded("[]", parse: IntegrationList.parsed)
+    }
+    func readSettings(ifNot: String?) async throws -> ReadReply<SettingsView> {
+        try await ReadReply.decoded(try designText("read_settings"), parse: SettingsView.parsed)
+    }
     func changeSetting(_ request: SettingChangeRequest) async throws -> String { "[]" }
-    func readInstructions(history: Bool) async throws -> String { try designText("read_instructions") }
+    func readInstructions(history: Bool, ifNot: String?) async throws -> ReadReply<InstructionsView> {
+        try await ReadReply.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
+    }
     func recordInstruction(_ request: InstructionRequest) async throws -> String { "{}" }
     func openMacStep(_ step: String) async throws -> String { "{}" }
     func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String { "{}" }
     func changeDesign(_ change: DesignChange) async throws -> String { "{}" }
     func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String { "{}" }
-    func readRegisteredAgents() async throws -> String { "{}" }
+    func readRegisteredAgents(ifNot: String?) async throws -> ReadReply<RegisteredAgents> {
+        try await ReadReply.decoded("{}", parse: RegisteredAgents.parsed)
+    }
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String { "{}" }
     func deleteInstruction(_ id: String, said: String) async throws -> String { "{}" }
     var matterOrigins: [URL?] = []
-    func readMatter(_ id: String, for target: PairingTarget?) async throws -> String {
-        matterOrigins.append(target?.origin)
+    func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
+        matterOrigins.append(target.origin)
         return try wireText("life/read_matter.json")
     }
-    func readAppointment(_ key: AppointmentKey, for target: PairingTarget?) async throws -> String {
+    func readAppointment(_ key: AppointmentKey, for target: PairingTarget) async throws -> String {
         try wireText("life/read_appointments.json")
     }
-    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget?) async throws -> String {
+    func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget) async throws -> String {
         try wireText("life/change_appointment_removed.json")
     }
 
@@ -64,11 +80,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let askedRequests = Mutex<[MainSessionRequest]>([])
     /// Each `matter-holder` correction asked: the matter, and whether he takes it.
     let holds = Mutex<[(String, Bool)]>([])
-    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget?) async throws -> String {
+    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String {
         holds.withLock { $0.append((id, isHis)) }
         return #"{"done":[]}"#
     }
-    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget?) async throws -> String {
+    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget) async throws -> String {
         #"{"done":[]}"#
     }
     func askMainSession(
@@ -79,9 +95,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         return try await asked(onProgress)
     }
 
-    func uploadFile(_ data: Data, type: String, for target: PairingTarget?) async throws -> String { "file_1" }
-    func readFile(_ id: String, for target: PairingTarget?) async throws -> Data { Data() }
-    func readCardFile(_ card: String, index: Int, for target: PairingTarget?) async throws -> Data { Data() }
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String { "file_1" }
+    func readFile(_ id: String, for target: PairingTarget) async throws -> Data { Data() }
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data { Data() }
     let chatFileReads = Mutex(0)
     func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
         chatFileReads.withLock { $0 += 1 }
@@ -95,33 +111,37 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
             .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
-        async throws -> String
+        async throws -> ReadReply<ChatList>
     {
         let ask = ChatListAsk(archived: archived, before: before, ifNot: ifNot, merged: merged, sources: sources)
         listAsks.withLock { $0.append(ask) }
-        return try await listed(ask)
+
+        return try await ReadReply.decoded(try await listed(ask), parse: ChatList.parsed)
     }
     /// Each `read_chat_page` asked, and what it answers (the fixture by default).
     let pageAsks = Mutex<[ChatPageAsk]>([])
     var paged: @Sendable (ChatPageAsk) async throws -> String = { _ in try wireText("life/read_chat_page.json") }
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
-        async throws -> String
+        async throws -> ChatPage
     {
         let ask = ChatPageAsk(target: target, before: before, after: after, around: around, limit: limit)
         pageAsks.withLock { $0.append(ask) }
-        return try await paged(ask)
+
+        return try await decodeWire(try await paged(ask), as: ChatPage.self)
     }
     /// Each `search_chat_messages` asked (its words and cursor), and what it answers (the fixture by default).
     let searches = Mutex<[(q: String, before: String?)]>([])
     var searched: @Sendable (String, String?) async throws -> String = { _, _ in
         try wireText("life/search_chat_messages.json")
     }
-    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> String {
+    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
         searches.withLock { $0.append((q, before)) }
-        return try await searched(q, before)
+
+        return try await decodeWire(try await searched(q, before), as: ChatSearch.self)
     }
-    func readMessageVersions(message: MessageRef) async throws -> String {
-        try wireText("life/read_message_versions.json")
+    func readMessageVersions(message: MessageRef) async throws -> ReadReply<MessageVersions> {
+        return try await ReadReply.decoded(
+            try wireText("life/read_message_versions.json"), parse: MessageVersions.parsed)
     }
     /// Each `change_chat_marks` asked, and what it answers: by default as Life does, a notify pick its scopes' notify as
     /// now kept (`change_chat_marks_source`'s shape), any other chats' change the fixture.
@@ -161,19 +181,16 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Each held poll asked: its cursor and wait; and what it answers (the fixture by default).
     let polls = Mutex<[(cursor: String?, wait: Duration)]>([])
     var polled: @Sendable () async throws -> String = { try wireText("life/events_poll_chat_changed.json") }
-    func pollChatChanges(cursor: String?, wait: Duration) async throws -> String {
+    func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll {
         polls.withLock { $0.append((cursor, wait)) }
-        return try await polled()
+
+        return try await decodeWire(try await polled(), as: ChatChangedPoll.self)
     }
 
     /// Each typed card asked, and what it answers (the fixture by default).
     let typedAsks = Mutex<[TypedCard]>([])
     var typedAnswer: @Sendable (TypedCard) async throws -> String = { _ in
         try wireText("life/request_decision_typed.json")
-    }
-    func requestTypedDecision(_ typed: TypedCard) async throws -> String {
-        typedAsks.withLock { $0.append(typed) }
-        return try await typedAnswer(typed)
     }
     /// Each chat act asked, and what it answers (done by default).
     let chatActs = Mutex<[ChatAct]>([])
@@ -182,32 +199,32 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         chatActs.withLock { $0.append(act) }
         return try await actAnswer(act)
     }
-    func readVoiceNoteWords(message: MessageRef) async throws -> String {
-        try wireText("life/read_voice_note_words.json")
+    func readVoiceNoteWords(message: MessageRef) async throws -> VoiceNoteWords {
+        return try await decodeWire(try wireText("life/read_voice_note_words.json"), as: VoiceNoteWords.self)
     }
     let translations = Mutex<[(text: String, into: String)]>([])
-    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> String {
+    func translateText(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText {
         translations.withLock { $0.append((text, into)) }
-        return try wireText("life/translate_text.json")
+
+        return try await decodeWire(try wireText("life/translate_text.json"), as: TranslatedText.self)
     }
     let chatFileCacheClears = Mutex(0)
     func clearChatFileCache() { chatFileCacheClears.withLock { $0 += 1 } }
 
-    func readQuickSuggestions(chat: ChatRef) async throws -> String {
-        try wireText("life/read_quick_suggestions_ready.json")
+    func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions {
+        return try await decodeWire(try wireText("life/read_quick_suggestions_ready.json"), as: QuickSuggestions.self)
     }
     /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
     var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
-    let typedCards = Mutex<[TypedCard]>([])
-    var typedAsked: @Sendable () async throws -> String = { try wireText("life/request_decision_typed.json") }
-    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> String {
-        try await suggested()
+    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions {
+        return try await decodeWire(try await suggested(), as: QuickSuggestions.self)
     }
-    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> String {
-        typedCards.withLock { $0.append(card) }
-        return try await typedAsked()
+    func requestTypedCard(_ card: TypedCard, for target: PairingTarget) async throws -> TypedCardAsked {
+        typedAsks.withLock { $0.append(card) }
+
+        return try await decodeWire(try await typedAnswer(card), as: TypedCardAsked.self)
     }
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget?) async throws
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget) async throws
         -> WebAddressProof.Answer
     { .later }
 
@@ -597,7 +614,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 
 @Test func theThreadReadKeepsItsAsksAndItsVersionAndSkipsWhatItDoesNotKnow() throws {
     let fixture = try ThreadRead.parsed(wireText("life/read_thread.json"))
-    #expect(fixture.version != nil && fixture.asks.isEmpty)
+    #expect(fixture.version != nil && fixture.cards.isEmpty)
     let page = try ThreadRead.parsed(
         #"""
         {"earlier":"2026-11-20","version":"v1","items":[
@@ -607,14 +624,14 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
          {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"decision":{"title":"U"}},
          {"kind":"future"}]}
         """#)
-    #expect(page.asks.map(\.ref) == ["dec_1", "dec_2"])
-    #expect(page.asks[0].state == .later && page.asks[0].later != nil && !page.asks[0].isAnswerable)
-    #expect(page.asks[1].state == .unknown)
+    #expect(page.cards.map(\.ref) == ["dec_1", "dec_2"])
+    #expect(page.cards[0].state == .later && page.cards[0].later != nil && !page.cards[0].isAnswerable)
+    #expect(page.cards[1].state == .unknown)
     #expect(page.earlier == "2026-11-20" && page.version == "v1")
 }
 
 // His opening screen in three parts (4 Dec 2026): Life says which asks wait on him now; the badge counts those still open,
-// his steps resolved from `opening.asks`, never the thread.
+// his steps resolved from `opening.cards`, never the thread.
 @Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
     func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
         #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"decision":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
@@ -623,7 +640,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
-    #expect(page.asks.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
+    #expect(page.cards.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
     #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.decision?.group == .yourMove)
     #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }

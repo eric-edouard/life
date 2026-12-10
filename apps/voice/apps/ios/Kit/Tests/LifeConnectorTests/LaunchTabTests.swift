@@ -1,7 +1,6 @@
+@testable import LifeNavigation
 import Foundation
 import Testing
-
-@testable import LifeConnector
 
 @Test func theAppOpensOnLifeColdOrAfterFiveMinutesAwayElseOnTheLastTab() {
     let away = Date(timeIntervalSince1970: 1_000_000)

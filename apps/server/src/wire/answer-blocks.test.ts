@@ -10,6 +10,7 @@ import {
   valueProblemOf,
 } from "./answer-blocks";
 
+const PHONE_PAGE_ENUM = /enum PhonePage\b[^}]*}/;
 const PHONE_PAGE_CASES = /^\s*case ([^\n]+)/gm;
 const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
 
@@ -127,14 +128,12 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
   const swift = readFileSync(
     join(
       import.meta.dir,
-      "../../../voice/apps/ios/Life/Settings/PhonePages.swift"
+      "../../../voice/apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift"
     ),
     "utf8"
   );
   const cases = [
-    ...swift
-      .slice(0, swift.indexOf("static let listed"))
-      .matchAll(PHONE_PAGE_CASES),
+    ...(swift.match(PHONE_PAGE_ENUM)?.[0] ?? "").matchAll(PHONE_PAGE_CASES),
   ]
     .flatMap((match) => (match[1] ?? "").split(","))
     .map((name) =>

@@ -1,3 +1,4 @@
+import BackgroundWork
 import Foundation
 
 /// Reports waiting for the server, one file each, so a crash report or a heartbeat survives a relaunch and a dead
@@ -25,10 +26,12 @@ public actor HealthOutbox {
     static let firstRetry: TimeInterval = 60
     static let maxRetry: TimeInterval = 6 * 3600
 
+    private let event: @Sendable (String, [String: String]) -> Void
     private let directory: URL
     private var flushing = false
 
-    public init(directory: URL) {
+    public init(directory: URL, event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }) {
+        self.event = event
         self.directory = directory
     }
 
@@ -61,8 +64,10 @@ public actor HealthOutbox {
     ) async -> Int {
         guard !flushing else { return pending().count }
         flushing = true
-        defer { flushing = false }
+        var meter = BackgroundBudgetMeter(.health)
+        defer { flushing = false; event("background.budget", meter.fields) }
         for (url, sent) in pending() where !(sent.notBefore > now) && (sent.urgent || !lowPowerMode) {
+            guard meter.admit() else { break }
             let delivery = await send(sent.path, sent.body)
             // A repeat may have rewritten it while it was out (`replacing`): that version still goes.
             guard var envelope = read(url) else { continue }

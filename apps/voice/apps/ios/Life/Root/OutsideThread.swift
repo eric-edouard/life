@@ -1,4 +1,5 @@
-import LifeConnector
+import LifeNavigation
+import LifeWire
 import LifeUI
 import PhotosUI
 import SwiftUI
@@ -73,6 +74,13 @@ enum OutsideThread {
 
 /// How the door's bookkeeping sees each case: the one place `OutsideThread` meets `TabbedPages`.
 extension OutsideThread: TabbedPage {
+    var modalNavigation: ModalNavigation? {
+        switch self {
+        case .settings: .settings
+        case .forward: .forward
+        default: nil
+        }
+    }
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
     var tab: AppTab? {
         switch self {
@@ -108,6 +116,14 @@ extension OutsideThread: TabbedPage {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
     private let pages = TabbedPages<OutsideThread>()
+    var settingsPath: [SettingsPath] {
+        get { pages.settingsPath }
+        set { pages.settingsPath = newValue }
+    }
+    var forwardPath: [ChatRef] {
+        get { pages.forwardPath }
+        set { pages.forwardPath = newValue }
+    }
 
     init() {
         #if DEBUG

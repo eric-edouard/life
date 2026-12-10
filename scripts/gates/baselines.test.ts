@@ -274,3 +274,27 @@ test("baselines: every registered table reads, and every ratchet-named table is 
   );
   expect(unregistered).toEqual([]);
 });
+
+test("baselines: moved control symbols retain their allowance, new or increased symbols fail", () => {
+  const path = "docs/design/control-exceptions.json";
+  const row = {
+    count: 1,
+    detail: "icon",
+    file: "before.swift",
+    rule: "system symbol",
+    view: "Field",
+  };
+  const changes = (head: (typeof row)[]) =>
+    baselineRisesOf(
+      readerOf({
+        [path]: { base: JSON.stringify([row]), head: JSON.stringify(head) },
+      }),
+      nowhere,
+      () => [],
+      () => 0
+    );
+  expect(changes([{ ...row, file: "after.swift" }])).toEqual([]);
+  expect(changes([{ ...row, count: 2 }])).toHaveLength(1);
+  expect(changes([{ ...row, detail: "other" }])).toHaveLength(1);
+  expect(changes([])).toEqual([]);
+});

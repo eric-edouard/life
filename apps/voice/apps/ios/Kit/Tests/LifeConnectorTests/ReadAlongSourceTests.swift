@@ -1,8 +1,7 @@
+@testable import LifeWire
 import Foundation
 import Testing
 import Wire
-
-@testable import LifeConnector
 
 /// Regression case `voice-note-words-highlight`: a chat note lights the word `spokenIndex(at:)` gives for the player's
 /// position, and a tap on word `i` seeks to `words[i][0]`.

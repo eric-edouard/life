@@ -1,4 +1,6 @@
-import LifeConnector
+import LifeNavigation
+import LifeThreadState
+import LifeWire
 import LifeUI
 import OwnerSettings
 import SwiftUI
@@ -88,7 +90,7 @@ struct RootView: View {
                         lifeTab.modifier(TabPlacementReader(sideBar: $sideBar, isTabSidebar: $isTabSidebar))
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
-                        Label("Life", image: "tab.life")
+                        Label(GlanceCopy.life, image: "tab.life")
                     }
                     .accessibilityIdentifier(AID.lifeTab)
                     Tab(value: AppTab.messaging) {
@@ -96,7 +98,7 @@ struct RootView: View {
                             .toolbarVisibility(systemTabBar, for: .tabBar)
                     } label: {
                         let isOn = door.selectedTab == .messaging
-                        Label("Messaging", image: isOn ? "tab.messaging" : "tab.messaging.outline")
+                        Label(GlanceCopy.messaging, image: isOn ? "tab.messaging" : "tab.messaging.outline")
                     }
                     .badge(life.messaging.list.unreadChats ?? 0)
                     .accessibilityIdentifier(AID.messagingTab)
@@ -153,7 +155,7 @@ struct RootView: View {
             }
         }
         // Focus the single persistent AskField when entering draft-edit mode, and dismiss keyboard when leaving it.
-        .onChange(of: life.asks.draftEdit()) { old, edit in
+        .onChange(of: life.cards.draftEdit()) { old, edit in
             if edit != nil {
                 isAsking = true
             } else if old != nil {
@@ -162,17 +164,17 @@ struct RootView: View {
         }
         .onChange(of: door.fieldPages.map(\.id)) {
             // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
-            life.asks.naming = nil
-            guard let edit = life.asks.draftEdit() else { return }
+            life.cards.naming = nil
+            guard let edit = life.cards.draftEdit() else { return }
             if case .ask(let presentation) = door.topField {
                 let topRef: String? =
                     switch presentation.kind {
                     case .ref(let id, _, _), .evidence(let id, _, _): id
-                    default: life.asks.openedAsk(for: presentation.id) ?? life.asks.openRef(onTop: door.askPages)
+                    default: life.cards.openedAsk(for: presentation.id) ?? life.cards.openRef(onTop: door.askPages)
                     }
                 if topRef == edit.ref { return }
             }
-            life.asks.cancelDraftEdit()
+            life.cards.cancelDraftEdit()
         }
         .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
@@ -189,7 +191,7 @@ struct RootView: View {
                     .init(
                         title: "Did the light change?",
                         message: "Check the LED on your pendant to confirm brightness controls work.",
-                        action: "Yes, it changed", cancel: "No",
+                        action: "Yes, it changed", cancel: GlanceCopy.no,
                         cancelled: { Settings.shared.lightBrightnessCheck = .unchanged }
                     ) { Settings.shared.lightBrightnessCheck = .changed }))
         }
@@ -232,7 +234,7 @@ struct RootView: View {
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
-        .onChange(of: life.asks.pairing) {
+        .onChange(of: life.cards.pairing) {
             text = ""
             isAsking = false
             attachments = []
@@ -302,11 +304,11 @@ struct RootView: View {
                 guard let ref = URL.lifeRef(url) else { return .systemAction }
                 let activeAskRef: String? =
                     if case .ask(let presentation) = door.topField {
-                        life.asks.openedAsk(for: presentation.id)
+                        life.cards.openedAsk(for: presentation.id)
                     } else {
                         nil
                     }
-                let kind = activeAskRef.flatMap { life.asks.askOnAMatter($0)?.decision?.linkKind(for: ref) }
+                let kind = activeAskRef.flatMap { life.cards.askOnAMatter($0)?.decision?.linkKind(for: ref) }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -376,9 +378,9 @@ struct RootView: View {
         guard let top = door.topField else { return nil }
         switch top {
         case .ask(let presentation):
-            if life.asks.isOpenedAskSettled(id: presentation.id) { return nil }
-            guard let ref = life.asks.openedAsk(for: presentation.id) else { return nil }
-            let ask = life.asks.askOnAMatter(ref)
+            if life.cards.isOpenedAskSettled(id: presentation.id) { return nil }
+            guard let ref = life.cards.openedAsk(for: presentation.id) else { return nil }
+            let ask = life.cards.askOnAMatter(ref)
             let decision = ask?.decision
             let title =
                 decision.map { AskLook(decision: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
@@ -429,13 +431,13 @@ struct RootView: View {
     private var askField: some View {
         // While naming or editing a draft, the field binds directly to `ThreadCards`'s own state (`namingWords` /
         // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
-        let isNaming = life.asks.naming != nil
-        let isEditingDraft = life.asks.draftEdit() != nil
+        let isNaming = life.cards.naming != nil
+        let isEditingDraft = life.cards.draftEdit() != nil
         let fieldText: Binding<String> =
             if isNaming {
-                Binding(get: { life.asks.namingWords }, set: { life.asks.namingWords = $0 })
+                Binding(get: { life.cards.namingWords }, set: { life.cards.namingWords = $0 })
             } else if isEditingDraft {
-                Binding(get: { life.asks.draftEditWords() }, set: { life.asks.setDraftEditWords($0) })
+                Binding(get: { life.cards.draftEditWords() }, set: { life.cards.setDraftEditWords($0) })
             } else {
                 $text
             }
@@ -445,17 +447,17 @@ struct RootView: View {
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.asks.draftEdit(),
+            draftEdit: life.cards.draftEdit(),
             draftRows: Binding(
-                get: { life.asks.draftEditRows() },
-                set: { rows in rows.enumerated().forEach { life.asks.setDraftEditRow($0, $1) } }),
+                get: { life.cards.draftEditRows() },
+                set: { rows in rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1) } }),
             send: isNaming
                 ? {
                     let target = life.pairedLife
                     Task { await life.nameTyped(for: target) }
                 } : send,
             stop: { Task { await thread.stop() } },
-            cancelDraftEdit: { life.asks.cancelDraftEdit() }
+            cancelDraftEdit: { life.cards.cancelDraftEdit() }
         )
         .sendFlightSource(sendFlight)
         .padding(.leading, Metrics.Spacing.l)
@@ -488,7 +490,7 @@ struct RootView: View {
     /// Sends pending draft hand-backs, queued card answers, and offline typed asks once Life is reachable again.
     private func flushOnReconnect() async {
         await life.flushQueued()
-        await thread.sendWaiting(screen: life.asks.threadScreen(onTop: door.askPages))
+        await thread.sendWaiting(screen: life.cards.threadScreen(onTop: door.askPages))
     }
 
     /// Opens any `life:` ref in its full-screen view (Matter, Person profile, or Ask). External deep links pass
@@ -499,14 +501,14 @@ struct RootView: View {
     ) {
         dismissKeyboard()
         let destination: OutsideThread
-        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.asks.ask(ref) != nil) {
+        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.cards.ask(ref) != nil) {
         case .matter:
             destination = .matter(
                 MatterPresentation(
                     matterId: ref, title: name,
                     origin: origin ?? life.pairedOrigin?.absoluteString,
                     client: client ?? life.pairedClientID,
-                    pairing: life.asks.pairing))
+                    pairing: life.cards.pairing))
         case .profile:
             destination = .profile(
                 ProfilePresentation(
@@ -544,13 +546,13 @@ struct RootView: View {
     private func send() {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if let submission = life.asks.captureDraftEditSubmission() {
+        if let submission = life.cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            let mayQueue = SendTap.mayQueue(on: life.asks.ask(submission.edit.ref)?.decision)
-            Task { await life.commitDraftEdit(submission, for: target, mayQueue: mayQueue) }
+            let delivery = SendTap.delivery(on: life.cards.ask(submission.edit.ref)?.decision)
+            Task { await life.commitDraftEdit(submission, for: target, delivery: delivery) }
             return
         }
         // Wait until an opening Ask, Matter, or Profile overlay resolves before routing Send so words never leak into
@@ -563,7 +565,7 @@ struct RootView: View {
         // An open Ask, Matter, or Profile sends a normal turn about that item and returns to the main chat.
         let about = activeOverlayContext
         let screen = Onboarding.screen(
-            life.asks.threadScreen(onTop: door.askPages), asking: onboarding.next,
+            life.cards.threadScreen(onTop: door.askPages), asking: onboarding.next,
             isOpeningShown: life.isPaired && isInterviewShown && door.lifePath.isEmpty && door.modals.isEmpty)
         let sent =
             if let about {
@@ -640,7 +642,7 @@ struct RootView: View {
             Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Settings")
+        .accessibilityLabel(GlanceCopy.settings)
         .accessibilityIdentifier("thread.settings")
     }
 
@@ -652,7 +654,8 @@ struct RootView: View {
             if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(hasOnlyPhone ? "Settings" : isRecording ? "Pendant, recording" : "Pendant, not recording")
+        .accessibilityLabel(
+            hasOnlyPhone ? GlanceCopy.settings : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
     /// The iPhone Duo's vertical system rail, on the thread.
