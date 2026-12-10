@@ -17,7 +17,7 @@ import {
 import { FILE_TOOLS } from "../../../../claude-plugin/hooks/door";
 import { AGENT_POST_SIGNATURE } from "../../core/names";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
-import { changesOf } from "./session-exchanges";
+import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */

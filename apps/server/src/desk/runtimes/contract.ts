@@ -3,20 +3,7 @@
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
 // turn lifecycle settles (`settleAgentTurn`, `desk/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
-/**
- * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
- * and arguments, with the `files` it changed and the `command` it ran, when it did; a command's `outcome` from its
- * result, `exit N`, `failed` or `ok`, and the test paths its failing output names, `failing`).
- */
-export interface Exchange {
-  at: string;
-  command?: string;
-  failing?: string[];
-  files?: string[];
-  kind: "did" | "said" | "told";
-  outcome?: string;
-  text: string;
-}
+import type { Exchange } from "../../core/session-exchanges";
 
 /** The variable pi's process gets its door's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
 export const DOOR_KEY_ENV = "LIFE_DESK_KEY";

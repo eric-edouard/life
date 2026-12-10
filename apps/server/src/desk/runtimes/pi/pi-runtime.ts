@@ -44,7 +44,7 @@ import {
   type SessionState,
 } from "../host-sessions";
 import { providerPause } from "../provider-pause";
-import { piExchangesOf } from "../session-exchanges";
+import { piExchangesOf } from "../../../core/session-exchanges";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { type PiRow, piOpenOf, spentSinceOf } from "./pi-connection";

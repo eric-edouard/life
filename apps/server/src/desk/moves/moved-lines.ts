@@ -19,6 +19,7 @@ import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Exchange } from "../runtimes/session-exchanges";
 import { AGENT_CONTEXT_TOKENS, type Exchange } from "../runtimes/contract";
+import type { Exchange } from "../../core/session-exchanges";
 import { keepOutAtOf } from "../runtimes/tool-results";
 import type { Desk } from "../store/desk-writes";
 

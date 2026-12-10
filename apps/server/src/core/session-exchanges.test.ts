@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { Exchange } from "./contract";
 import {
   claudeExchangesOf,
   codexExchangesOf,
+  type Exchange,
   piExchangesOf,
   turnsOf,
 } from "./session-exchanges";
