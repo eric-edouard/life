@@ -654,7 +654,7 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
     "apps/server/src/memory/run.ts",
     "apps/server/src/memory/tally.ts",
-    "scripts/memory-pilot.ts",
+    "scripts/evals/memory-pilot.ts",
   ]);
   expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts())).toEqual(
     ["apps/server/src/models/providers/api-engines.ts"]

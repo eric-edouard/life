@@ -13,8 +13,11 @@ import {
   APP,
   LIFE_UI,
   readComponentOverview,
-} from "../../scripts/component-overview";
-import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
+} from "../../scripts/gen/component-overview";
+import {
+  checkShownKind,
+  readShownKindPages,
+} from "../../scripts/gen/shown-kinds";
 import {
   BRIEF_FILE,
   CHECK_URL,

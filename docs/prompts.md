@@ -1048,7 +1048,7 @@ Reply with one JSON object and nothing else:
 |---|---|
 | File | [prompts/memory-voice-naming.v4.md](../prompts/memory-voice-naming.v4.md), v4 |
 | Used when | While `voiceNaming` is on: by day by the watcher (`nameVoicesOnArrival`), and at night inside `conversation summaries`. |
-| Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/voice-naming-score.ts](../scripts/voice-naming-score.ts)) |
+| Re-checked | as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR (cases: [scripts/evals/voice-naming-score.ts](../scripts/evals/voice-naming-score.ts)) |
 | Called from | [apps/server/src/memory/read-replies.ts](../apps/server/src/memory/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the `day`, `lines` of unnamed voices, `calls`, `messages`, candidate `people`, the `place`, the `voices`. |

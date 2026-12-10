@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gates/gate-source.test";
 
 // The phone's screens draw with the design system (`DesignSystem/`, `LifeUI/`, `Shared/Palette.swift`, `Shared/Metrics.swift`):
 // a type step, a palette colour, a Metrics value, a component. Each rule counts what a screen draws by hand. CAPS holds

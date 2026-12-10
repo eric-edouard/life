@@ -45,7 +45,7 @@ Two pages the designs app draws itself, never copies:
 - **Components** shows each library drawing beside its design file, Swift view, inputs and open exceptions.
   It also lists the app views awaiting designs. The page and coverage checks read the same sources.
 
-The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
+The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/gen/shown-kinds.ts`) with its parameters, a form of
 them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,
 never typed. Each kind's entry is in [`shown-kinds.json`](shown-kinds.json): the component that draws it and its design
 states, each with its scene, the part it draws and what it waits on (`planned`). Every side-panel scene is a state's or

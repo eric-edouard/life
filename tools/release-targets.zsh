@@ -1,4 +1,4 @@
-# release-main.sh's pure parts, sourced by it and tested by scripts/release-targets.test.ts: which targets a diff
+# release-main.sh's pure parts, sourced by it and tested by scripts/release/release-targets.test.ts: which targets a diff
 # touches, and the PRs its merges name. Both read stdin, so the caller pipes git's output in.
 
 # touches <target>: whether the file names on stdin need <target> released. Each relay's image is its own folder, less

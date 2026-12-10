@@ -1,7 +1,7 @@
 // What the designs app's own pages share: a page's header, a shown kind's sync status and its chip, and where a kind's
 // page is.
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { ShownKindPage } from "../../../../scripts/shown-kinds";
+import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { STAMPS_URL, urlOf } from "../catalog";
 import { type SyncStatus, syncStatusOf } from "../shown-kind";
 

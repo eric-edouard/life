@@ -26,7 +26,7 @@ import {
   readSwiftTestReads,
   SWIFT_SERIAL,
   swiftTargetsOf,
-} from "./check-swift-targets";
+} from "./gates/check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
@@ -35,8 +35,8 @@ import {
   readCleanTree,
   recordPassed,
   swiftSkipReason,
-} from "./check-trees";
-import { excuseFlaky } from "./flaky-tests";
+} from "./gates/check-trees";
+import { excuseFlaky } from "./gates/flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 import { parseScriptArgs } from "./script-cli";
@@ -84,7 +84,7 @@ FNR == 1 { depth = 0 }
 END { exit failed }`;
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
-const noteTestFile = ["--preload", "./scripts/note-test-file.ts"];
+const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
 // 6 workers on default pushes (up to 3 concurrent jobs) keeps Mac in the ~85-90% sweet spot; 8 on landing
 // (sole heavy-lane job) cuts ~8.6 s off the full suite without oversubscribing. 30 s a test:
 // bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
@@ -124,7 +124,7 @@ mkdirSync(".build", { recursive: true });
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
   biome: BIOME,
-  cases: ["bun", "scripts/cases-check.ts"],
+  cases: ["bun", "scripts/gates/cases-check.ts"],
   "design types": [
     "bun",
     "x",
@@ -382,7 +382,7 @@ if (scope) {
     voiceTestStep,
   });
 }
-// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/flaky-tests.ts).
+// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/gates/flaky-tests.ts).
 const isTestFile = (f: string) =>
   (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
 const changedTests = files.filter(isTestFile);
@@ -404,7 +404,7 @@ const addedTests = new Set(
 if (full && changedTests.length > 0) {
   steps["changed tests repeated"] = [
     "bun",
-    "scripts/flaky-tests.ts",
+    "scripts/gates/flaky-tests.ts",
     ...changedTests.filter((f) => !addedTests.has(f)),
     "--new",
     ...changedTests.filter((f) => addedTests.has(f)),

@@ -12,9 +12,9 @@ import { appendJsonl } from "@life/server/src/core/files";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
 import { WakePointer } from "@life/server/src/core/replay";
+import { LIFE_COLUMN } from "./evals/replay-log";
+import { KEY_ITEM, spentOf } from "./evals/replay-outside";
 import type { ReplayEvent } from "./replay";
-import { LIFE_COLUMN } from "./replay-log";
-import { KEY_ITEM, spentOf } from "./replay-outside";
 
 /** The copy's own ports (its door at +2): never his Life's, nor a question case's. */
 const REPLAY_PORT = "46720";

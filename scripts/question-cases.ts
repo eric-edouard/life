@@ -63,7 +63,7 @@ import { z } from "zod";
 import {
   isTranscriptFolderNamedInFull,
   removeClaudeTranscriptsOf,
-} from "./claude-transcripts";
+} from "./evals/claude-transcripts";
 import { type ReplayMode, replayProxy } from "./model-replay";
 
 /** His cases, then the block-choice cases, made up and kept with the code they check. */

@@ -1,5 +1,5 @@
 {
-  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
+  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/gen/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
   "entries": {
     "answer block: document": {
       "component": "DocumentBlock",

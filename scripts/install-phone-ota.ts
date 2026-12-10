@@ -15,7 +15,7 @@ import {
   type OtaTargetSpec,
   SIGNING_CERT,
   VOICE_SUPPORT_DIR,
-} from "./ota-signing";
+} from "./release/ota-signing";
 import { parseArgsOrThrow, timedStep } from "./script-cli";
 
 // Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):

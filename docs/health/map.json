@@ -530,7 +530,7 @@
       "angle": "gating",
       "question": "Do checks hold the prompt and model-call rules?",
       "anchors": {
-        "A": "`bun run check` runs scripts/prompts-in-code.test.ts, scripts/prompts-doc.test.ts and the model-replay tests over every prompt and provider, with rejection cases for inline prompts, pronouns for the owner and a stale prompts doc",
+        "A": "`bun run check` runs scripts/gates/prompts-in-code.test.ts, scripts/prompts-doc.test.ts and the model-replay tests over every prompt and provider, with rejection cases for inline prompts, pronouns for the owner and a stale prompts doc",
         "B": "Passing checks cover no-inline-prompts and the generated prompts doc for every prompt file",
         "C": "Checks cover prompt files but not provider isolation or the doc",
         "D": "One narrow check exists",
@@ -598,7 +598,7 @@
       "id": "capture.modularity.public-surface",
       "area": "capture",
       "angle": "modularity",
-      "question": "How many imports from outside sources/ reach a source's internals rather than its public contract, as the surface gate (scripts/surfaces.test.ts) counts them?",
+      "question": "How many imports from outside sources/ reach a source's internals rather than its public contract, as the surface gate (scripts/gates/surfaces.test.ts) counts them?",
       "anchors": {
         "A": "No imports of source internals from outside sources/",
         "B": "1 to 3 imports of source internals from outside sources/",
@@ -608,7 +608,7 @@
         "F": "More than 100 imports of source internals from outside sources/"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 3,
@@ -708,7 +708,7 @@
       "angle": "gating",
       "question": "Do checks stop whole-read and query-plan regressions in source reads?",
       "anchors": {
-        "A": "`bun run check` runs scripts/whole-reads.test.ts and scripts/query-plans.test.ts over every registered source read path, with rejection fixtures and exception lists that only shrink",
+        "A": "`bun run check` runs scripts/gates/whole-reads.test.ts and scripts/gates/query-plans.test.ts over every registered source read path, with rejection fixtures and exception lists that only shrink",
         "B": "Every registered source read path has a passing whole-read and query-plan guard",
         "C": "Guards cover the known source families but miss some registered read paths",
         "D": "A guard samples one source family",
@@ -722,7 +722,7 @@
       "angle": "gating",
       "question": "Do checks protect source registration and the sources' public interfaces?",
       "anchors": {
-        "A": "`bun run check` runs scripts/source-names.test.ts and the import-surface checks over the full registry, each with a rejecting fixture",
+        "A": "`bun run check` runs scripts/gates/source-names.test.ts and the import-surface checks over the full registry, each with a rejecting fixture",
         "B": "Registration completeness and source import boundaries have passing checks",
         "C": "Registration drift is checked, but internal imports are not",
         "D": "Only the descriptor's schema shape is checked",
@@ -918,7 +918,7 @@
       "angle": "gating",
       "question": "Do executable checks enforce the REST boundary between Life and the voice server?",
       "anchors": {
-        "A": "`bun run check` runs the openapi contract test and the Life-to-voice check in scripts/zones-and-cycles.test.ts over both sides, each rejecting a boundary violation",
+        "A": "`bun run check` runs the openapi contract test and the Life-to-voice check in scripts/gates/zones-and-cycles.test.ts over both sides, each rejecting a boundary violation",
         "B": "REST contract and no-direct-voice-import checks pass",
         "C": "REST is pinned, but direct voice imports from Life are unchecked",
         "D": "Only an endpoint snapshot is checked",
@@ -1140,7 +1140,7 @@
       "id": "memory.scale.whole-reads",
       "area": "memory",
       "angle": "scale",
-      "question": "How many whole-history read calls does the whole-read gate (scripts/whole-reads.test.ts) count in memory's flat files?",
+      "question": "How many whole-history read calls does the whole-read gate (scripts/gates/whole-reads.test.ts) count in memory's flat files?",
       "anchors": {
         "A": "No whole-history read calls",
         "B": "1 to 2 whole-history read calls",
@@ -1150,7 +1150,7 @@
         "F": "More than 30 whole-history read calls"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>k.startsWith(\"apps/server/src/memory:\")).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>k.startsWith(\"apps/server/src/memory:\")).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 2,
@@ -1208,7 +1208,7 @@
       "angle": "gating",
       "question": "Do checks stop whole reads, full index rebuilds and memory cycles?",
       "anchors": {
-        "A": "`bun run check` runs scripts/whole-reads.test.ts, scripts/zones-and-cycles.test.ts and read-budget tests over the whole path inventory, rejecting synthetic regressions, with exception lists that only shrink",
+        "A": "`bun run check` runs scripts/gates/whole-reads.test.ts, scripts/gates/zones-and-cycles.test.ts and read-budget tests over the whole path inventory, rejecting synthetic regressions, with exception lists that only shrink",
         "B": "All routine pipeline paths have passing structural and work checks",
         "C": "Guards cover only some stages or write entry points",
         "D": "One known hot path has a guard",
@@ -1348,7 +1348,7 @@
       "angle": "gating",
       "question": "Do checks pin the send path and the card contract?",
       "anchors": {
-        "A": "`bun run check` pins the send path's importers in scripts/imports.test.ts, runs scripts/decision-preview-parity.test.ts and scripts/answer-taps.test.ts, and rejects a fixture that sends outside the door or drifts shown text from sent text",
+        "A": "`bun run check` pins the send path's importers in scripts/imports.test.ts, runs scripts/decision-preview-parity.test.ts and scripts/gates/answer-taps.test.ts, and rejects a fixture that sends outside the door or drifts shown text from sent text",
         "B": "Passing checks pin who may import a send and that shown text equals sent text",
         "C": "The import pin exists, but shown-versus-sent parity is unchecked",
         "D": "Only happy-path send tests exist",
@@ -1516,7 +1516,7 @@
       "angle": "gating",
       "question": "Do guards enforce indexed readers and the legacy removal conditions?",
       "anchors": {
-        "A": "`bun run check` runs scripts/whole-reads.test.ts and scripts/retiring.test.ts over every matter consumer, rejecting whole-fold and expired-legacy fixtures, with the exemption list counting down",
+        "A": "`bun run check` runs scripts/gates/whole-reads.test.ts and scripts/retiring.test.ts over every matter consumer, rejecting whole-fold and expired-legacy fixtures, with the exemption list counting down",
         "B": "All public readers and active retirement conditions have passing checks",
         "C": "Some consumers can still bypass indexed reads or retirement rules",
         "D": "One matter read is guarded",
@@ -1600,7 +1600,7 @@
       "angle": "gating",
       "question": "Does a check prove every add-on is wired once and obeys its switch?",
       "anchors": {
-        "A": "`bun run check` (scripts/plugin-release.test.ts and the add-on tests) inventories every add-on key, fails on one missing from the single step list, and runs each entry point with the add-on off",
+        "A": "`bun run check` (scripts/gates/plugin-release.test.ts and the add-on tests) inventories every add-on key, fails on one missing from the single step list, and runs each entry point with the add-on off",
         "B": "A passing check ties every add-on key to the one step list",
         "C": "Wiring is checked for the night, but another entry point (the command line) is not",
         "D": "Only each add-on's own unit tests exist",
@@ -1696,7 +1696,7 @@
       "id": "desk.modularity.runtime-isolation",
       "area": "desk",
       "angle": "modularity",
-      "question": "How many runtime names or runtime process details does the surface gate (scripts/surfaces.test.ts) count in the desk outside runtimes/?",
+      "question": "How many runtime names or runtime process details does the surface gate (scripts/gates/surfaces.test.ts) count in the desk outside runtimes/?",
       "anchors": {
         "A": "No runtime names in the desk outside runtimes/",
         "B": "1 runtime name in the desk outside runtimes/",
@@ -1706,7 +1706,7 @@
         "F": "More than 25 runtime names in the desk outside runtimes/"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 1,
@@ -1916,7 +1916,7 @@
       "id": "connector.modularity.http-shell",
       "area": "connector",
       "angle": "modularity",
-      "question": "How many host files outside host/http import its transport internals, as the zone gate (scripts/zones-and-cycles.test.ts) lists them?",
+      "question": "How many host files outside host/http import its transport internals, as the zone gate (scripts/gates/zones-and-cycles.test.ts) lists them?",
       "anchors": {
         "A": "No imports of host/http from host files outside it",
         "B": "1 to 2 imports of host/http from host files outside it",
@@ -1926,7 +1926,7 @@
         "F": "More than 50 imports of host/http from host files outside it"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
         "max": {
           "A": 0,
           "B": 2,
@@ -2026,7 +2026,7 @@
       "angle": "gating",
       "question": "Do checks stop tool-name drift and unversioned plugin changes?",
       "anchors": {
-        "A": "`bun run check` runs scripts/tool-names.test.ts and scripts/plugin-release.test.ts over the registry, prose (skills, prompts, glossary) and shipped plugin files, rejecting a name or version drift",
+        "A": "`bun run check` runs scripts/gates/tool-names.test.ts and scripts/gates/plugin-release.test.ts over the registry, prose (skills, prompts, glossary) and shipped plugin files, rejecting a name or version drift",
         "B": "All tool references and shipped plugin changes have passing guards",
         "C": "Names are checked in some prose, or release versions only",
         "D": "Only registered JSON schemas are checked",
@@ -2040,7 +2040,7 @@
       "angle": "gating",
       "question": "Do checks hold the connector's write list, its auth boundary and the door contract?",
       "anchors": {
-        "A": "`bun run check` enumerates every route and tool, fails on a writing tool outside the documented list, a route reachable with no token and a door-contract drift (scripts/door-hardening.test.ts and the connector tests), each with a rejecting fixture",
+        "A": "`bun run check` enumerates every route and tool, fails on a writing tool outside the documented list, a route reachable with no token and a door-contract drift (scripts/gates/door-hardening.test.ts and the connector tests), each with a rejecting fixture",
         "B": "Passing checks cover the write list, token admission on every route and the door contract",
         "C": "One of the three is checked by inventory; the others by examples",
         "D": "Only example-based route tests exist",
@@ -2250,7 +2250,7 @@
       "angle": "gating",
       "question": "Do guards stop migrations from a worktree and repeats of finished steps?",
       "anchors": {
-        "A": "`bun run check` runs scripts/migrations.test.ts over every release entry point, rejecting a worktree run and a repeat-execution fixture, with an unmarked-caller list that only shrinks",
+        "A": "`bun run check` runs scripts/gates/migrations.test.ts over every release entry point, rejecting a worktree run and a repeat-execution fixture, with an unmarked-caller list that only shrinks",
         "B": "All release paths check app authority, the lock and durable completion",
         "C": "Worktree refusal exists, but some migration entry points bypass it",
         "D": "Only a successful live start-up is tested",
@@ -2264,7 +2264,7 @@
       "angle": "gating",
       "question": "Do checks protect host's import edges and routine work budgets?",
       "anchors": {
-        "A": "`bun run check` runs scripts/zones-and-cycles.test.ts and work-budget tests over the inventory of host paths, rejecting a coupling and a budget regression",
+        "A": "`bun run check` runs scripts/gates/zones-and-cycles.test.ts and work-budget tests over the inventory of host paths, rejecting a coupling and a budget regression",
         "B": "Host's import edges and the action-log and append work have passing checks",
         "C": "Some importers or expensive readers escape the checks",
         "D": "Only the global import layers are checked",
@@ -2542,7 +2542,7 @@
       "id": "phone.modularity.design-surface",
       "area": "phone",
       "angle": "modularity",
-      "question": "How many times do design primitives import transport or name an app store, as the surface gate (scripts/surfaces.test.ts) counts them?",
+      "question": "How many times do design primitives import transport or name an app store, as the surface gate (scripts/gates/surfaces.test.ts) counts them?",
       "anchors": {
         "A": "No transport imports or store names in design primitives",
         "B": "1 transport import or store name in design primitives",
@@ -2552,7 +2552,7 @@
         "F": "More than 25 transport imports or store names in design primitives"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 1,
@@ -2652,7 +2652,7 @@
       "angle": "gating",
       "question": "Do checks hold the app's screen rules (what may draw over the thread, shown kinds, shown copy)?",
       "anchors": {
-        "A": "`bun run check` runs scripts/surfaces.test.ts, scripts/shown-kinds.test.ts and scripts/ui-copy.test.ts over every screen, each rejecting a violating fixture",
+        "A": "`bun run check` runs scripts/gates/surfaces.test.ts, scripts/gen/shown-kinds.test.ts and scripts/ui-copy.test.ts over every screen, each rejecting a violating fixture",
         "B": "Each screen rule has a passing check that inventories all screens",
         "C": "Some rules are checked; others are held by review",
         "D": "One rule has a check",
@@ -2778,7 +2778,7 @@
       "angle": "gating",
       "question": "Do checks cover the Mac targets' logic, their design rules and the setup page catalog?",
       "anchors": {
-        "A": "`bun run check` runs the Mac app's and the quiet helper's Swift tests, includes the Mac sources in scripts/design-system.test.ts and pins the setup pages in scripts/setup-pages.test.ts, each with a rejecting case",
+        "A": "`bun run check` runs the Mac app's and the quiet helper's Swift tests, includes the Mac sources in scripts/design-system.test.ts and pins the setup pages in scripts/gates/setup-pages.test.ts, each with a rejecting case",
         "B": "The Mac targets' Swift tests and the setup-page pin run in the check and cover the supervisor and the helper's state machine",
         "C": "Tests run, but the supervisor or the helper's state machine is untested, or the Mac escapes the design scan",
         "D": "A few wire-decoding tests only",

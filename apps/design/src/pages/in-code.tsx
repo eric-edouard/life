@@ -4,7 +4,7 @@
 // design states in App v4, its sync status, and the component link that opens it in the Debug app.
 import pages from "virtual:shown-kinds";
 import { useEffect, useRef, useState } from "react";
-import type { ShownKindPage } from "../../../../scripts/shown-kinds";
+import type { ShownKindPage } from "../../../../scripts/gen/shown-kinds";
 import { CHECK_URL } from "../catalog";
 import { componentLinkOf } from "../shown-kind";
 import { Live } from "./live-state";

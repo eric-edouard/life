@@ -56,10 +56,9 @@ export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
 /** The design checks' tests. */
 export const DESIGN_TESTS = [
   "./apps/design/",
-  "./scripts/design-brief.test.ts",
-  "./scripts/design-decisions.test.ts",
-  "./scripts/design-accessibility.test.ts",
-  "./scripts/marks.test.ts",
+  "./scripts/gates/design-brief.test.ts",
+  "./scripts/gates/design-decisions.test.ts",
+  "./scripts/gates/marks.test.ts",
   "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
   "./scripts/retiring.test.ts",
@@ -68,48 +67,48 @@ export const DESIGN_TESTS = [
 
 /** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */
 export const STATIC_TESTS = [
-  "./scripts/bounded-caches.test.ts",
-  "./scripts/setup-pages.test.ts",
-  "./scripts/swift-toolchain.test.ts",
-  "./scripts/phone-views-render.test.ts",
+  "./scripts/gates/bounded-caches.test.ts",
+  "./scripts/gates/setup-pages.test.ts",
+  "./scripts/gates/swift-toolchain.test.ts",
+  "./scripts/gates/phone-views-render.test.ts",
   "./scripts/settings-complete.test.ts",
-  "./scripts/whole-reads.test.ts",
-  "./scripts/query-plans.test.ts",
-  "./scripts/zones-and-cycles.test.ts",
-  "./scripts/migrations.test.ts",
+  "./scripts/gates/whole-reads.test.ts",
+  "./scripts/gates/query-plans.test.ts",
+  "./scripts/gates/zones-and-cycles.test.ts",
+  "./scripts/gates/migrations.test.ts",
   "./apps/server/src/memory/source-query-plans.test.ts",
   "./apps/server/src/sources/messaging-query-plans.test.ts",
   "./apps/server/src/desk/desk-query-plans.test.ts",
   "./scripts/imports.test.ts",
   "./scripts/prompts-doc.test.ts",
-  "./scripts/prompts-in-code.test.ts",
-  "./scripts/real-time-in-tests.test.ts",
+  "./scripts/gates/prompts-in-code.test.ts",
+  "./scripts/gates/real-time-in-tests.test.ts",
   "./scripts/retiring.test.ts",
-  "./scripts/source-names.test.ts",
-  "./scripts/names.test.ts",
-  "./scripts/tool-names.test.ts",
-  "./scripts/plugin-release.test.ts",
-  "./scripts/processing-steps.test.ts",
-  "./scripts/cli-commands.test.ts",
-  "./scripts/script-helpers.test.ts",
-  "./scripts/test-only-exports.test.ts",
-  "./scripts/surfaces.test.ts",
+  "./scripts/gates/source-names.test.ts",
+  "./scripts/gates/names.test.ts",
+  "./scripts/gates/tool-names.test.ts",
+  "./scripts/gates/plugin-release.test.ts",
+  "./scripts/gates/processing-steps.test.ts",
+  "./scripts/gates/cli-commands.test.ts",
+  "./scripts/gates/script-helpers.test.ts",
+  "./scripts/gates/test-only-exports.test.ts",
+  "./scripts/gates/surfaces.test.ts",
   "./scripts/what-leaves.test.ts",
-  "./scripts/door-policy.test.ts",
-  "./scripts/prompt-versions.test.ts",
-  "./scripts/provider-imports.test.ts",
+  "./scripts/gates/door-policy.test.ts",
+  "./scripts/evals/prompt-versions.test.ts",
+  "./scripts/gates/provider-imports.test.ts",
   "./scripts/design-system.test.ts",
-  "./scripts/sqlite-assertions.test.ts",
-  "./scripts/shared-helpers.test.ts",
-  "./scripts/layer-homes.test.ts",
+  "./scripts/gates/sqlite-assertions.test.ts",
+  "./scripts/gates/shared-helpers.test.ts",
+  "./scripts/gates/layer-homes.test.ts",
   "./scripts/gates/behaviour-baseline.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [
-  "./scripts/tool-names.test.ts",
+  "./scripts/gates/tool-names.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/wire-fixtures.test.ts",
-  "./scripts/swift-ref-kinds.test.ts",
+  "./scripts/gates/swift-ref-kinds.test.ts",
 ];
 
 export interface TestScope {
@@ -132,7 +131,11 @@ function scopeOfFile(f: string): TestScope | null {
     return { changed: false, extra: [], voice: false };
   }
   if (f.startsWith("assets/marks/")) {
-    return { changed: false, extra: ["./scripts/marks.test.ts"], voice: false };
+    return {
+      changed: false,
+      extra: ["./scripts/gates/marks.test.ts"],
+      voice: false,
+    };
   }
   if (isSwiftWire(f)) {
     return { changed: false, extra: WIRE_STATIC_TESTS, voice: true };

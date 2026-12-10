@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { readComponentOverview } from "../../../../scripts/component-overview";
+import type { readComponentOverview } from "../../../../scripts/gen/component-overview";
 
 type Overview = ReturnType<typeof readComponentOverview>;
 

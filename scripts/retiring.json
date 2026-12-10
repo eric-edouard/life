@@ -330,7 +330,7 @@
   {
     "args": [
       "file\\.startsWith\\(\"apps/server/src/memory/matters/\"\\)",
-      "scripts/whole-reads.test.ts"
+      "scripts/gates/whole-reads.test.ts"
     ],
     "issue": 2881,
     "max": 1

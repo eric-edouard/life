@@ -9,7 +9,7 @@ Everything is plain text: JSON Lines (one JSON object per line), UTF-8. Times ar
 when they are read again. Every record has `schemaVersion`; a record a model judged says
 which model and which prompt version (`prompts/<name>.md` in the code repo) did it.
 
-Each schema's file in `apps/server/src/records/` (`scripts/layer-homes.test.ts` keeps this list whole; shapes that
+Each schema's file in `apps/server/src/records/` (`scripts/gates/layer-homes.test.ts` keeps this list whole; shapes that
 cross a boundary and are never stored live in `apps/server/src/wire/`):
 
 | File | What it holds |

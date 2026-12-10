@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ASK_KINDS, drawnAs, readAppViews, shownKindOf } from "./shown-kinds";
+import {
+  ASK_KINDS,
+  drawnAs,
+  readAppViews,
+  shownKindOf,
+} from "./gen/shown-kinds";
 
-// Every kind of ask and answer the server can send the phone (`ASK_KINDS`, scripts/shown-kinds.ts) has a fixture the server
+// Every kind of ask and answer the server can send the phone (`ASK_KINDS`, scripts/gen/shown-kinds.ts) has a fixture the server
 // wrote, a Kit decode and a view that draws it: or a line in `apps/voice/fixtures/ask-coverage.json` saying why not
 // yet and where it is tracked. A kind drawn and decoded leaves the manifest (a stale line fails); a new kind fails
 // until it is in one place or the other (`docs/research/2026-11-26-ask-coverage.md`).

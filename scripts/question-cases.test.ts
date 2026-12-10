@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
+import { isTranscriptFolderNamedInFull } from "./evals/claude-transcripts";
 import { replayProxy } from "./model-replay";
 import {
   callsOf,

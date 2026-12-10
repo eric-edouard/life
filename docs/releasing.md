@@ -13,34 +13,34 @@ relay). The web relay's `relay_data` volume is kept across both; each `fly.toml`
 
 A release is Life.app signed with a Developer ID under the hardened runtime, notarized and stapled; a zip of it (what
 Sparkle downloads, listed in `appcast.xml` with its EdDSA signature) and a DMG holding it; all three published as a
-GitHub release (`scripts/release.ts`).
+GitHub release (`scripts/release/release.ts`).
 
 ## Once, by the maintainer
 
 - A **Developer ID Application** certificate in the release keychain (`~/Library/Keychains/life-signing.keychain-db`,
-  in the user's search list; its password is in 1Password, `Life signing keychain`): `scripts/release.ts` signs with it
+  in the user's search list; its password is in 1Password, `Life signing keychain`): `scripts/release/release.ts` signs with it
   (`LIFE_SIGN_IDENTITY` overrides). Day-to-day builds can use an Apple Development certificate from `.env`: any Apple-issued
   certificate keeps the app's Keychain items and Full Disk Access across builds, and Sparkle loads only from the same
   team, so a self-signed one does not work.
 - An **App Store Connect API key** in 1Password's Agents vault as "App Store Connect API
-  key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release.ts` notarizes with it, writing
+  key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release/release.ts` notarizes with it, writing
   the `.p8` to a temporary file for the length of the run.
 - Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/app.ts`). Both halves live in
   1Password's Agents vault as "Life Sparkle EdDSA key" (password: the private half, a base64 seed; public key).
-  `scripts/release.ts` reads the private half with `op`; the public half is a constant in that script.
+  `scripts/release/release.ts` reads the private half with `op`; the public half is a constant in that script.
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
   release's `appcast.xml`.
 
 ## Each release
 
 ```sh
-LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release.ts
+LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts
 ```
 
-`bun scripts/release.ts build` builds, signs and notarizes everything into `dist/` and publishes nothing;
-`bun scripts/release.ts publish` publishes what that left there. No argument does both.
+`bun scripts/release/release.ts build` builds, signs and notarizes everything into `dist/` and publishes nothing;
+`bun scripts/release/release.ts publish` publishes what that left there. No argument does both.
 
-`scripts/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
+`scripts/release/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
 `bun scripts/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
@@ -50,7 +50,7 @@ in the release's notes.
 
 ## From GitHub's runner, attested
 
-`.github/workflows/release.yml`, the repository's one workflow, runs `scripts/release.ts` on GitHub's macOS runner for
+`.github/workflows/release.yml`, the repository's one workflow, runs `scripts/release/release.ts` on GitHub's macOS runner for
 each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
 `gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Running it by hand (`workflow_dispatch`, a version)

@@ -9,7 +9,7 @@ export const BRIEF_FILE = ".claude/skills/life-design/SKILL.md";
 export const BRIEF = `../../${BRIEF_FILE}`;
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";
-/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/shown-kinds.ts). */
+/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/gen/shown-kinds.ts). */
 export const CHECK_URL = "/__shown-kinds/check";
 
 export interface Entry {

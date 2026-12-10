@@ -14,8 +14,8 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
 
 - **An edit is a new version file**, never a change to a recorded one: `prompts/versions.json` freezes each file by its
   sha256 with `rechecked` (the cases re-run and their result, or `none: <why>`). A stage with cases has its script in
-  `SUITES` (`scripts/prompt-versions.ts`, by stage name, so a new version keeps it) and never records `none`. The old
-  file goes once nothing names it. `scripts/prompt-versions.test.ts` checks; `memory-matter-*` is its one counted
+  `SUITES` (`scripts/evals/prompt-versions.ts`, by stage name, so a new version keeps it) and never records `none`. The old
+  file goes once nothing names it. `scripts/evals/prompt-versions.test.ts` checks; `memory-matter-*` is its one counted
   exception until the matters rebuild lands.
 
 - **Prompts and what they write name the owner, never a pronoun** (his words): a prompt says `{{owner}}`, which
@@ -26,7 +26,7 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   quotes stay as said, topic tags English. A label digested with stored work (`him` in the persona and style inputs) changes
   with its prompt's next version.
 
-- **Agents' standing texts** (desk briefs: `prompts/desk-brief.vN.md`, `main-session.vN.md`, the caretaker's and the worker's briefs, first turns, openings, the steer, spending-stop and move lines, the carried exchanges) are not a model call's prompt: they go through `briefText` (`models/prompt-parts.ts`), no owner rule, the parts the caller picks on, each `{{slot}}` filled. They name `{{owner}}`, never a pronoun; the two whole briefs open with who `{{owner}}` is. No instruction to a model or agent is written in code (`scripts/prompts-in-code.test.ts`).
+- **Agents' standing texts** (desk briefs: `prompts/desk-brief.vN.md`, `main-session.vN.md`, the caretaker's and the worker's briefs, first turns, openings, the steer, spending-stop and move lines, the carried exchanges) are not a model call's prompt: they go through `briefText` (`models/prompt-parts.ts`), no owner rule, the parts the caller picks on, each `{{slot}}` filled. They name `{{owner}}`, never a pronoun; the two whole briefs open with who `{{owner}}` is. No instruction to a model or agent is written in code (`scripts/gates/prompts-in-code.test.ts`).
 
 - **Model calls go through the provider the owner chose**: his subscriptions, or with his keys allmodels.io (his decision) and OpenRouter, only on hosts it lists as keeping no data (his decision); never another provider. The bench uses the same providers, on a copy of the data.
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B

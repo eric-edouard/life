@@ -1,9 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec, execOk } from "@life/server/src/core/proc";
-import { DERIVED, RESULT } from "./e2e-dirs";
-import { inHeavyLane } from "./heavy-lane";
-import { parseScriptArgs } from "./script-cli";
+import { DERIVED, RESULT } from "./e2e/e2e-dirs";
 import {
   bootAsync,
   bootStatus,
@@ -14,7 +12,9 @@ import {
   setAppearance,
   shutdown,
   sourceStamp,
-} from "./simulator";
+} from "./e2e/simulator";
+import { inHeavyLane } from "./heavy-lane";
+import { parseScriptArgs } from "./script-cli";
 
 // The iPhone app's end-to-end flows (apps/voice/apps/ios/LifeE2E): build once when what it reads changed, boot one cloned
 // simulator, run the flows on it one after another, print failures only. In the sim lane, like every simulator job.

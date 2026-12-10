@@ -12,7 +12,7 @@ import {
   scopeOf,
   WIRE_STATIC_TESTS,
 } from "./check-scope";
-import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
+import { SWIFT_SERIAL, swiftTargetsOf } from "./gates/check-swift-targets";
 
 test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
   expect(
@@ -72,8 +72,8 @@ test("only strict production code counts as production; workflows, merging, gati
     "apps/design/src/catalog.ts",
     "scripts/check.ts",
     "scripts/check-scope.ts",
-    "scripts/merge-pr.ts",
-    "scripts/close-epic.ts",
+    "scripts/doors/merge-pr.ts",
+    "scripts/doors/close-epic.ts",
     "scripts/heavy-lane.ts",
     "scripts/retiring.json",
     "scripts/check-scope.test.ts",
@@ -137,7 +137,7 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     ".work-on-code.json",
     "biome.json",
     ".fallowrc.json",
-    "scripts/merge-pr.ts",
+    "scripts/doors/merge-pr.ts",
     "scripts/check-scope.ts",
     "apps/design/src/catalog.ts",
   ]) {
@@ -208,7 +208,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     run([
       "AGENTS.md",
       "tools/merge-pr.sh",
-      "scripts/merge-pr.ts",
+      "scripts/doors/merge-pr.ts",
       ".githooks/pre-push",
       ".claude/rules/desk.md",
       "apps/design/src/a.tsx",
@@ -274,7 +274,10 @@ test("every static scanner among the script tests runs on a push: listed in STAT
     ...DESIGN_TESTS,
     ...WIRE_STATIC_TESTS,
   ]);
-  const unlisted = readdirSync(join(LIFE_CODE_DIR, "scripts"))
+  const unlisted = readdirSync(join(LIFE_CODE_DIR, "scripts"), {
+    recursive: true,
+  })
+    .map(String)
     .filter((f) => f.endsWith(".test.ts"))
     .filter((f) => {
       const text = readFileSync(join(LIFE_CODE_DIR, "scripts", f), "utf8");

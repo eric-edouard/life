@@ -12,9 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
-import { removeClaudeTranscriptsOf } from "./claude-transcripts";
-import { inHeavyLane } from "./heavy-lane";
-import { parseScriptArgs } from "./script-cli";
 import {
   APP_ID,
   boot,
@@ -26,7 +23,10 @@ import {
   remove,
   screenshot,
   shutdown,
-} from "./simulator";
+} from "./e2e/simulator";
+import { removeClaudeTranscriptsOf } from "./evals/claude-transcripts";
+import { inHeavyLane } from "./heavy-lane";
+import { parseScriptArgs } from "./script-cli";
 
 // The demo's stress test, `bun run e2e:demo [scenario]`: a made-up Life (`scripts/demo.ts`) runs as a second Life on this
 // Mac (its own ports and machine folder), the phone app is built and paired in a fresh simulator, and a scenario's steps

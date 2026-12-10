@@ -636,7 +636,7 @@ His rulings of 8 Dec 2026 (`docs/plans/2026-12-08-chats-tab/decisions.md`), word
 #### Checked picks
 
 From 30 Nov onward, each dated entry names its pick IDs in a `picks` comment. An undecided entry carries `open: <reason>` instead.
-Each ID names the approved part of a decision covered by [its Bun check](../../scripts/design-decisions.test.ts).
+Each ID names the approved part of a decision covered by [its Bun check](../../scripts/gates/design-decisions.test.ts).
 The scene illustrates the behavior named here. Other choices in that scene keep their own approval status. When a later pick changes that behavior, mark the old row superseded and name the replacement.
 
 | Decision ID | Status | Picked behavior | Scene |

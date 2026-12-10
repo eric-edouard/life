@@ -106,7 +106,7 @@ scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun
 production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
 changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
-everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install]`,
+everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`,
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
@@ -120,8 +120,8 @@ Swift targets remain sequential.
 
 Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
 
-- No test waits on real time: `scripts/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
-- On a landing or `--full`, a test file the push adds runs 10 times and one it edits 3, 6 at once (`scripts/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
+- No test waits on real time: `scripts/gates/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
+- On a landing or `--full`, a test file the push adds runs 10 times and one it edits 3, 6 at once (`scripts/gates/flaky-tests.ts`); any failed run fails the push: "3/10 failed: flaky".
 - Parallel failures take their file identity from Bun's per-step JUnit report, checked against the console failure/error totals; an incomplete or ambiguous result is never excused. When the test step fails, each failing file runs alone twice, once every other step is done (a real failure in a file the push left alone so fails only after them; one in a file it changed fails at once). If all pass and the push changed none of them, the push goes on: the flake is logged to `derived/check/flaky.jsonl` and filed as one `debt` issue per file, "Flaky: <file>", its tests and errors in the body (or commented on its open one). No test is ever skipped or edited.
 
 On Windows it runs by hand on the
@@ -412,11 +412,11 @@ first.
 
 ## Measuring
 
-- **Messaging bench:** `bun scripts/bench-messaging.ts` on a data copy checks warm list reads at 4 ms and chat pages at 2 ms (owner, 10 Dec 2026: “2 ms chat page is OK”), with cold budgets unchanged and a two-character Thai search.
+- **Messaging bench:** `bun scripts/bench/bench-messaging.ts` on a data copy checks warm list reads at 4 ms and chat pages at 2 ms (owner, 10 Dec 2026: “2 ms chat page is OK”), with cold budgets unchanged and a two-character Thai search.
 
 - **Events eval:** `bun scripts/eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
   the data repo's `docs/evals/`). Run it after a change to episodes or extraction.
-- **Timeline score:** `bun scripts/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
+- **Timeline score:** `bun scripts/evals/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
 - **Attention eval:** `bun scripts/matter-eval.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
@@ -440,13 +440,13 @@ first.
   timeline (about 40 minutes;
   writes nothing of the owner's). `--models` takes one model per flag (an allmodels host list has commas of its own);
   `--judge` keeps one judge across benches when his engine changes; a store a run could not read fails that run.
-- **Exchange sizes:** `bun scripts/exchange-sizes.ts [person…]` counts how his chats and mail with people cut into
+- **Exchange sizes:** `bun scripts/evals/exchange-sizes.ts [person…]` counts how his chats and mail with people cut into
   exchanges, over every year, by source and year: messages, exchanges, their size, how many have one side only, and
   for the chats both sides wrote in their characters, at most how many tokens that is, and the calls that read them
   a batch at a time; then the quiet between messages by band. With people named, one table for each one's
   one-to-one chats and mail, in the order given. Counts only, by code, no model; it reads the sources as the night
   does and writes nothing of his. Run it before sizing a read of his history.
-- **The memory rework's pilot:** `bun scripts/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
+- **The memory rework's pilot:** `bun scripts/evals/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
   tries the mentions read, the one exchange read, on a saved
   test set (`pilot-set.ts`, which picks batches from the replies memory stores, or `pilot-voice-set.ts` for recorded
   conversations), so a wording is tried in minutes; `--model`, `--effort` and `--label` name another model of the
@@ -458,7 +458,7 @@ first.
   is asked again. It writes nothing in `memory/`, so it holds no lock; `LIFE_LLM` stays refused on his data. It prints
   counts only. A run spends: on Codex it is refused over the quota reserve, like an eval; an API engine has no such
   reserve, so the dry run's numbers, shown to him first, are the only guard on cash.
-- **Voice naming score:** `bun scripts/voice-naming-score.ts` scores the stored voice guesses against the voices he
+- **Voice naming score:** `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses against the voices he
   answered (`basis: owner` in the voice server's `GET /speakers/voices`: a person, `not_relevant` or "A stranger", `ownAnswerOf`); the voice server gives no date, but a
   guess is only made for a voice no one had answered, so an answer there is since. `--hidden --trial <folder> [--from YYYY-MM-DD] [--run]`
   asks the naming again for the parts holding a voice he answered (a person, not relevant or "A stranger"), those voices shown as unnamed (`hidden` in `namingOf`:
@@ -511,7 +511,7 @@ first.
   answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
   replayed copy in Life's folder on this Mac (`MACHINE_DIR/replay/<run>/`, removed after unless `--keep`): memory/
   from his data repo's nightly commit at or before its clock (`git archive`, .git read only), truth/ from the window's
-  last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/replay-upgrade.ts`:
+  last (never migrated, an older one may not parse), each morning brought to today's shape (`scripts/evals/replay-upgrade.ts`:
   the deleted steps its window spans, then today's), his `deleted` corrections of today laid over, the question-case
   snapshot's settings strip, the index, passages and vectors copied (a replayed copy's `search` ends at the clock's
   day), and the archive's stores without media (today's, read only up to the clock). Its driver walks the window's arrivals (the last commit's units
@@ -529,10 +529,10 @@ first.
   nothing. About 1.5 minutes for the 15 days with a no-op agent, no model.
   `--until <instant>` cuts the window short (prove an agent on a day first); the run ends with an `end` event.
   **Outside agents** reach the copy only through its connector: the driver serves it on a loopback port for the run
-  (`scripts/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
+  (`scripts/evals/replay-connector.ts`, `createMcp` in the copy's environment, restarted each morning), each agent with its
   own random token whose claim is the agent's name (`LIFE_REPLAY_MCP_URL`, `LIFE_REPLAY_MCP_TOKEN`); a connector write
   is only kept, never applied to the copy, so an agent never sees its own earlier writes there. `bun
-  scripts/replay-outside.ts <agent>` is that agent's command (`hermes`: `uv tool install 'hermes-agent[mcp]'`;
+  scripts/evals/replay-outside.ts <agent>` is that agent's command (`hermes`: `uv tool install 'hermes-agent[mcp]'`;
   `rakazo`, below): it wakes the agent every `LIFE_REPLAY_WAKE_HOURS` (3) of replay time, on his answers and at the
   end, with one wake text, through one loopback pass-through on port 8791 (`/v1` on Life's pi route, `/mcp` the copy's
   connector; it adds the key and token, SECURITY.md), and keeps a pointer per wake (`wakes.jsonl` in the copy: agent,
@@ -547,7 +547,7 @@ first.
   is one `rakazo task create life … --wait`, its newest pi session copied into the copy. The pass-through swaps
   Rakazo's line of the real present for the wake's instant. Rakazo caps no turn (a first morning's wake ran past 90 minutes
   and 2,000 reads), so its turn is stopped after `LIFE_REPLAY_WAKE_MINUTES` (20); what it decided by then is its wake. The run's **decision log** (`docs/evals/matters-replay/<run>/decisions.md`
-  in his data, `scripts/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
+  in his data, `scripts/evals/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
   agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
   scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
@@ -555,7 +555,7 @@ first.
   agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
   each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
   session file, its lines before the turn), or an empty one for an arrival it woke no turn on: it stayed quiet.
-  `bun scripts/replay-checks.ts --rows <keys> [--defer <keys>]` sweeps those rows' matters on a copy at the window's last commit (`bun life
+  `bun scripts/evals/replay-checks.ts --rows <keys> [--defer <keys>]` sweeps those rows' matters on a copy at the window's last commit (`bun life
   memory sweep-matters`, measured copies only; the `--defer` rows' matters given his Not now first) and keeps each
   one's state, wait, next look and deferral (`checks-<run>.json`); it costs observer calls.
 - To trace a wrong observation to its step: `bun life memory observation <obs_id>`, and `day` for an episode.
@@ -592,7 +592,7 @@ case (`OWNER_DATA_DIR/docs/evals/cases/`), and ends with a proposal.
 ## Regression cases
 
 A bug fix merges with its regression case; a proven failure in an audit always leaves one. Cases live in the data repo (`OWNER_DATA_DIR/docs/evals/cases/*.json`, each citing
-its write-up) because they cite the owner's material; `scripts/cases-check.ts`, a step of `bun run check`, checks them
+its write-up) because they cite the owner's material; `scripts/gates/cases-check.ts`, a step of `bun run check`, checks them
 when that folder exists:
 
 - shape: `audit` (the write-up's path), `class` (stage letters), `evidence` (ids), `expected`, `mustNot` (what the fix

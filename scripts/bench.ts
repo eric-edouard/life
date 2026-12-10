@@ -3,7 +3,7 @@
 // throwaway copy of the data (empty memory, today's truth/), read with his engine or one model through `LIFE_LLM`, in its own
 // throwaway worktree of this code (its log and run folders apart, nothing in his runs); Life's judge tier (or `--judge`, to
 // keep one judge across benches when his engine changes) then grades its memory lines against the days' hand-checked facts
-// and his answered fact checks (scripts/eval.ts), and its episodes against their timelines (scripts/timeline.ts, by code).
+// and his answered fact checks (scripts/eval.ts), and its episodes against their timelines (scripts/evals/timeline.ts, by code).
 // It prints the table and writes nothing of his.
 
 import { cpSync } from "node:fs";
@@ -38,8 +38,8 @@ import { readPeople } from "@life/server/src/memory/who";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
+import { TruthSet, type timelineScore } from "./evals/timeline";
 import { withScratchDir } from "./script-cli";
-import { TruthSet, type timelineScore } from "./timeline";
 
 const EVALS = join(OWNER_DATA_DIR, "docs/evals");
 /** The truth set: each file one or more days, with their facts and timeline. */
@@ -315,7 +315,7 @@ async function bench(models: string[], runs: number, judge?: string) {
               files.map(
                 (f) =>
                   run(code, data, undefined, [
-                    "scripts/timeline.ts",
+                    "scripts/evals/timeline.ts",
                     f,
                     "--json",
                   ]) as Promise<TimelineCounts>
@@ -393,7 +393,7 @@ export function factTable(
   return [
     `# Bench ${about.days.join(", ")} (${clock().toISOString().slice(0, 16)}Z, code ${git(LIFE_CODE_DIR, ["rev-parse", "--short", "HEAD"]).stdout.toString().trim()})`,
     "",
-    `Each run: episodes then extract over each truth day on an empty copy (today's truth/), one model; judge ${rows.find((r) => r.held)?.held?.judge ?? "his engine's judge tier"}. Facts: the ${about.facts} hand-checked facts of the truth set; answered: his ${about.answered} answered fact checks of those days. Each fact is judged as of its day (an answered fact check's), against the memory lines said by then. Wrong = a false one stated or a true one contradicted; kept both = stated and contradicted, a contradiction stored. Timeline: the episodes against the hand-checked ones, by code (scripts/timeline.ts): found one to one, merged into another, extra, duplicates; start and end within 15 min, place within 150 m.`,
+    `Each run: episodes then extract over each truth day on an empty copy (today's truth/), one model; judge ${rows.find((r) => r.held)?.held?.judge ?? "his engine's judge tier"}. Facts: the ${about.facts} hand-checked facts of the truth set; answered: his ${about.answered} answered fact checks of those days. Each fact is judged as of its day (an answered fact check's), against the memory lines said by then. Wrong = a false one stated or a true one contradicted; kept both = stated and contradicted, a contradiction stored. Timeline: the episodes against the hand-checked ones, by code (scripts/evals/timeline.ts): found one to one, merged into another, extra, duplicates; start and end within 15 min, place within 150 m.`,
     "",
     `| run | model | true facts held | wrong (of ${about.facts}) | kept both | vs baseline | timeline | answered fact checks | memory lines | calls | time | cost |`,
     "|---|---|---|---|---|---|---|---|---|---|---|---|",

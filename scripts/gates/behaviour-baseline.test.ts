@@ -17,7 +17,7 @@ import {
   nodesOf,
   type SyntaxNode,
   TEST_FILE,
-} from "../gate-source.test";
+} from "./gate-source.test";
 
 const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
 const APPROVED = join(LIFE_CODE_DIR, "scripts/gates/approved-drift.json");

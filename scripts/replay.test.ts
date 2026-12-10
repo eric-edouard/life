@@ -10,6 +10,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Intent } from "@life/server/src/core/replay";
+import { readEpisodeUnitsAt } from "./evals/replay-log";
+import {
+  handleReportOf,
+  isAsked,
+  isUsefulIntent,
+  scoresOf,
+} from "./evals/replay-scores";
+import { upgradeCopy } from "./evals/replay-upgrade";
 import {
   answersScoreOf,
   assertReplayWindow,
@@ -23,14 +31,6 @@ import {
   sizesOf,
   timelineOf,
 } from "./replay";
-import { readEpisodeUnitsAt } from "./replay-log";
-import {
-  handleReportOf,
-  isAsked,
-  isUsefulIntent,
-  scoresOf,
-} from "./replay-scores";
-import { upgradeCopy } from "./replay-upgrade";
 
 // Made-up cases: two outcomes, one his answers cover.
 const cases = ReplayCases.parse({
@@ -392,7 +392,7 @@ test("replay refuses a window starting before the 6 Dec enrichment commit and al
       readFileSync(pre)
     );
     const run = Bun.spawnSync(
-      ["bun", join(import.meta.dir, "replay-checks.ts"), "--rows", "k"],
+      ["bun", join(import.meta.dir, "evals/replay-checks.ts"), "--rows", "k"],
       { env: { ...process.env, LIFE_OWNER_DATA_DIR: data, NODE_ENV: "" } }
     );
     expect(run.exitCode).not.toBe(0);

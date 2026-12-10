@@ -1,6 +1,6 @@
 # A release built from a tagged commit on GitHub's runner, with a build provenance attestation: verify a downloaded file
 # with `gh attestation verify <file> --repo eric-edouard/life`. The secrets it reads are listed in docs/releasing.md;
-# scripts/release.ts does the building, signing and notarizing, then, once the files are attested, the publishing.
+# scripts/release/release.ts does the building, signing and notarizing, then, once the files are attested, the publishing.
 name: Release
 
 on:
@@ -30,7 +30,7 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
 
-      # The keychain scripts/release.ts signs from, made for this run alone.
+      # The keychain scripts/release/release.ts signs from, made for this run alone.
       - name: Release keychain
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -70,7 +70,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
-        run: bun scripts/release.ts build
+        run: bun scripts/release/release.ts build
 
       # A manual run is a dry run: nothing attested, nothing published. A failed attestation publishes nothing.
       - if: github.event_name == 'push'
@@ -85,7 +85,7 @@ jobs:
         env:
           LIFE_RELEASES_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/release.ts publish
+        run: bun scripts/release/release.ts publish
 
       - name: Remove the release keychain
         if: always()

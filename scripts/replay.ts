@@ -60,14 +60,19 @@ import {
 } from "@life/server/src/memory/memory-files";
 import { ARCHIVE } from "@life/server/src/sources/archived";
 import { z } from "zod";
-import { alone, writeMeasuredSettings } from "./question-cases";
 import {
   decisionLogOf,
   readEpisodeUnitsAt,
   SESSION_READERS,
   wakeEndOf,
-} from "./replay-log";
-import { countOf, handleReportOf, isAsked, scoresOf } from "./replay-scores";
+} from "./evals/replay-log";
+import {
+  countOf,
+  handleReportOf,
+  isAsked,
+  scoresOf,
+} from "./evals/replay-scores";
+import { alone, writeMeasuredSettings } from "./question-cases";
 import { withScratchDir } from "./script-cli";
 
 /** His replay cases: his data, never this repo. */
@@ -316,7 +321,7 @@ export async function unpackAt(
     writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });
   }
   // Upgrade before restoring replay events: their matters must already be open when the log folds them.
-  await execOk(["bun", "scripts/replay-upgrade.ts"], {
+  await execOk(["bun", "scripts/evals/replay-upgrade.ts"], {
     env: { ...process.env, ...envOf(dir) },
   });
   for (const [p, bytes] of own) {
@@ -405,7 +410,7 @@ interface ReplayAgent {
  */
 async function startConnector(dir: string, tokens: Record<string, string>) {
   const child = Bun.spawn(
-    ["bun", join(import.meta.dir, "replay-connector.ts")],
+    ["bun", join(import.meta.dir, "evals/replay-connector.ts")],
     {
       env: {
         ...process.env,

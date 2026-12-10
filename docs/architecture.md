@@ -248,7 +248,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/imports.test.ts`) |
 
 What the check enforces is the order: no file imports a layer to its right, fallow's boundary zones (`.fallowrc.json`)
-fail any that does, and `scripts/zones-and-cycles.test.ts` fails any import cycle. Within it, a capability's contract has its own
+fail any that does, and `scripts/gates/zones-and-cycles.test.ts` fails any import cycle. Within it, a capability's contract has its own
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
 `core/` is shared with the voice server: the core files it imports are listed in `scripts/imports.test.ts`
 (`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.

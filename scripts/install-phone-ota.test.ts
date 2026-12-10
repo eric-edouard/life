@@ -19,7 +19,7 @@ import {
   otaLandingHtml,
   statusOf,
 } from "./ota-server";
-import { normalizeHexSerial } from "./ota-signing";
+import { normalizeHexSerial } from "./release/ota-signing";
 
 test("otaVariantOf defines full prod targets and slim dev target", () => {
   const prod = otaVariantOf("prod", "com.example.life");

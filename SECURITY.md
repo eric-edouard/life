@@ -206,7 +206,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   arrival's time and coordinates; a recorded conversation's id, span, who was on it and first turn's ref. Never words,
   a merchant or a place's name: a wait's `text_matches` on a conversation is tested on the Mac, its words read from the
   voice server there. Nothing new leaves beyond those reads. Off: unpair the agent.
-- In development only, the matters replay's outside agents (`scripts/replay-outside.ts`: Hermes Agent and Rakazo) on a
+- In development only, the matters replay's outside agents (`scripts/evals/replay-outside.ts`: Hermes Agent and Rakazo) on a
   replayed copy of his Life on this Mac: what they read through the copy's connector reaches OpenRouter
   (`openrouter.ai`) only on Life's pi route (`piRouteOf`: its model and hosts, `zdr`, no fallback), set on every request
   by a loopback pass-through whatever the agent asks, which also adds the capped development key and the agent's
