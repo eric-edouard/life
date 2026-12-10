@@ -1,5 +1,6 @@
-import { closeSync, openSync, readSync, statSync } from "node:fs";
+import { z } from "zod";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
+import { type FileCursor, readLogSince } from "../core/files";
 import { CHAT_CHANGES } from "../core/paths";
 import { withReadOnlyDb } from "../core/sqlite";
 import {
@@ -91,22 +92,24 @@ interface Due {
 
 /** The maker's state across passes, and its pass. */
 export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
-  let cursor: { decisions: number; seq: number } | undefined;
+  let cursor: { decisions?: FileCursor; seq: number } | undefined;
   const due = new Map<string, Due>();
   const refreshed: number[] = [];
   const failed = new Map<string, { at: number; count: number }>();
   let running = false;
 
-  /** The events past the cursors, each due `DEBOUNCE` on; a first pass only takes where they end. */
+  /** The events past the cursors, each due `DEBOUNCE` on; a first pass or cursor reset takes EOF only (no historical re-run). */
   async function readEvents(now: Date) {
     const changes = readChangedChats(deps.changesPath, cursor?.seq);
-    const decisions = readAppendedLines(deps.decisionsPath, cursor?.decisions);
+    const decisions = readLogSince(
+      deps.decisionsPath,
+      cursor?.decisions,
+      RawDecisionLine
+    );
     const isFirst = cursor === undefined;
-    cursor = { decisions: decisions.to, seq: changes.to };
-    if (
-      isFirst ||
-      (changes.chats.length === 0 && decisions.lines.length === 0)
-    ) {
+    cursor = { decisions: decisions.cursor, seq: changes.to };
+    const appendedRows = decisions.reset ? [] : decisions.rows;
+    if (isFirst || (changes.chats.length === 0 && appendedRows.length === 0)) {
       return;
     }
     const people = readOnce(deps.people);
@@ -137,7 +140,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       }
     }
     for (const { chatRef, ref } of await targetsOf(
-      hisWritingIn(decisions.lines, deps.cards)
+      hisWritingIn(appendedRows, deps.cards)
     )) {
       due.set(ref, { at: later, sample: chatRef });
     }
@@ -274,45 +277,13 @@ export function readChangedChats(path: string, after: number | undefined) {
   );
 }
 
-/** The whole lines appended to `path` past byte `from` (none on a first read), and where they end. */
-export function readAppendedLines(path: string, from: number | undefined) {
-  const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
-  if (from === undefined || from > size) {
-    return { lines: [] as string[], to: size };
-  }
-  if (from === size) {
-    return { lines: [], to: size };
-  }
-  const fd = openSync(path, "r");
-  try {
-    const bytes = Buffer.alloc(size - from);
-    readSync(fd, bytes, 0, bytes.length, from);
-    const end = bytes.lastIndexOf(10) + 1;
-    return {
-      lines: bytes
-        .subarray(0, end)
-        .toString("utf8")
-        .split("\n")
-        .filter(Boolean),
-      to: from + end,
-    };
-  } finally {
-    closeSync(fd);
-  }
-}
+const RawDecisionLine = z.record(z.string(), z.unknown());
 
-/** The chats his own writing went into in `lines`: a typed card of his sent, a hand edit of a card. */
+/** The chats his own writing went into in `parsed`: a typed card of his sent, a hand edit of a card. */
 function hisWritingIn(
-  lines: readonly string[],
+  parsed: readonly Record<string, unknown>[],
   cards: StyleRefreshDeps["cards"]
 ) {
-  const parsed = lines.flatMap((l) => {
-    try {
-      return [JSON.parse(l) as Record<string, unknown>];
-    } catch {
-      return [];
-    }
-  });
   const chatOf = (d: { draft?: { channel?: string; chat?: string } }) =>
     d.draft?.channel && d.draft.chat
       ? [chatRefOf(d.draft.channel, d.draft.chat)]

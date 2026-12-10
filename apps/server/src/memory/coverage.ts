@@ -142,10 +142,10 @@ export function coverageOf(
 }
 
 const readPublished = () =>
-  readAppended(
+  readAppended<Published, Published[]>(
     PUBLICATIONS,
     Published,
-    (last?: Published[]) => [...(last ?? [])],
+    () => [],
     (all, line) => {
       all.push(line);
     }

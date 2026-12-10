@@ -202,11 +202,11 @@ export const isHiddenByDeletion = (
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
 
 /** Every decision as stored, by id, in the order asked: the first answer kept, until a `not sent:` outcome voids it. */
-export const readAll = () =>
+export const readAll = (): ReadonlyMap<string, Omit<AgentQuestion, "state">> =>
   readAppended(
     DECISIONS,
     Stored,
-    (last?: Map<string, Omit<AgentQuestion, "state">>) => new Map(last),
+    () => new Map<string, Omit<AgentQuestion, "state">>(),
     (all, l) => {
       if (l.schemaVersion !== DECISIONS_VERSION) {
         return;

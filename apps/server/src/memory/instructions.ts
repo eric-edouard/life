@@ -121,10 +121,10 @@ export function recordInstruction(r: z.input<typeof InstructionRequest>) {
 
 /** Every instruction line as recorded, oldest first, replaced and deleted ones too. */
 export const readInstructions = () =>
-  readAppended(
+  readAppended<Instruction, Instruction[]>(
     INSTRUCTIONS,
     OwnerInstruction,
-    (last?: Instruction[]) => [...(last ?? [])],
+    () => [],
     (all, i) => {
       all.push(i);
     }

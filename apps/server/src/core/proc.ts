@@ -5,6 +5,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { BoundedCache } from "./cached";
 import { MIN } from "./clock";
 import { log } from "./log";
 import { cliEnv, HAS_LOGIN_SHELL } from "./platform";
@@ -285,7 +286,7 @@ export function allowlistEnv(
 }
 
 const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";
-const loginEnvs = new Map<string, Record<string, string>>();
+const loginEnvs = new BoundedCache<string, Record<string, string>>(8);
 
 /**
  * The environment of his login shell (his keys, his PATH), read by running it interactive and login: `env -0` between

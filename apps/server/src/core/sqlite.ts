@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { BoundedCache } from "./cached";
 import { clock } from "./clock";
+import { withSyncLock } from "./lock";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
@@ -181,7 +183,14 @@ interface KeptStore {
   /** Which open this is, counted per process: a store's `data_version` is its connection's alone. */
   seq: number;
 }
-const keptOpen = new Map<string, KeptStore>();
+const KEPT_OPEN_MAX = 32;
+const keptOpen = new BoundedCache<string, KeptStore>(KEPT_OPEN_MAX, (k) => {
+  try {
+    k.db.close();
+  } catch {
+    // Already closed.
+  }
+});
 let opens = 0;
 
 const schemaVersionOf = (db: Database) =>
@@ -274,4 +283,87 @@ export function backUpDb(path: string, prefix: string, dir = dirname(path)) {
   copyDb(path, partial);
   renameSync(partial, to);
   return to;
+}
+
+const REBUILD_SQLITE =
+  /SQLITE_NOTADB|SQLITE_CORRUPT|SQLITE_IOERR_SHORT_READ|not a database|malformed|no such (table|column)|has no column named/i;
+const isRebuildableSqliteError = (e: unknown) => {
+  const { code = "", message = "" } = (e ?? {}) as {
+    code?: string;
+    message?: string;
+  };
+  return REBUILD_SQLITE.test(code) || REBUILD_SQLITE.test(message);
+};
+
+/**
+ * Opens a rebuildable incremental SQLite store in WAL mode at `version` (`PRAGMA user_version`): any version mismatch
+ * drops and recreates all user tables in one `BEGIN IMMEDIATE` transaction; a corrupt or unreadable file is deleted
+ * (`""`, `-wal`, `-shm`) under its sibling `.lock` and rebuilt cleanly.
+ */
+export function openIncrementalStore(
+  path: string,
+  version: number,
+  schema: string,
+  busyMs = 10_000
+): { db: Database; rebuilt: boolean } {
+  mkdirSync(dirname(path), { recursive: true });
+  const versionOf = (db: Database) =>
+    db.query<{ user_version: number }, []>("pragma user_version").get()
+      ?.user_version ?? 0;
+  const init = (): { db: Database; rebuilt: boolean } => {
+    const db = openWritable(path, busyMs);
+    try {
+      db.run("pragma synchronous = normal");
+      if (versionOf(db) === version) {
+        return { db, rebuilt: false };
+      }
+      const rebuilt = db
+        .transaction(() => {
+          if (versionOf(db) === version) {
+            return false;
+          }
+          const tables = db
+            .query<[string], []>(
+              "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
+            )
+            .values();
+          if (tables.length > 0) {
+            db.run(
+              tables.map(([t]) => `drop table if exists "${t}";`).join("")
+            );
+          }
+          db.run(schema);
+          db.run(`pragma user_version = ${version}`);
+          return true;
+        })
+        .immediate();
+      return { db, rebuilt };
+    } catch (e) {
+      try {
+        db.close();
+      } catch {
+        // Ignore close failure on corrupt handle.
+      }
+      throw e;
+    }
+  };
+  try {
+    return init();
+  } catch (e) {
+    if (!isRebuildableSqliteError(e)) {
+      throw e;
+    }
+    return withSyncLock(
+      `${path}.lock`,
+      () => {
+        keptOpen.get(path)?.db.close();
+        keptOpen.delete(path);
+        rmSync(path, { force: true });
+        rmSync(`${path}-wal`, { force: true });
+        rmSync(`${path}-shm`, { force: true });
+        return init();
+      },
+      busyMs
+    );
+  }
 }

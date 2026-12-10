@@ -104,15 +104,21 @@ function newestGuessesOf(lines: readonly ReadReply[]) {
 /** Each month file's newest guesses, by its lines as `readAppended` keeps them: worked out again only when the file grew. */
 const guessesOfFile = new WeakMap<
   readonly ReadReply[],
-  Map<string, VoiceGuess>
+  { count: number; map: Map<string, VoiceGuess> }
 >();
 
 /** The newest stored guess of each unnamed turn key in these month files, a file's worked out again only when it grew. */
 function newestOfFiles(files: readonly (readonly ReadReply[])[]) {
   const now = new Map<string, VoiceGuess>();
   for (const lines of files) {
-    const held = guessesOfFile.get(lines) ?? newestGuessesOf(lines);
-    guessesOfFile.set(lines, held);
+    const cached = guessesOfFile.get(lines);
+    const held =
+      cached && cached.count === lines.length
+        ? cached.map
+        : newestGuessesOf(lines);
+    if (!cached || cached.count !== lines.length) {
+      guessesOfFile.set(lines, { count: lines.length, map: held });
+    }
     for (const [key, g] of held) {
       if ((now.get(key)?.at ?? "") <= g.at) {
         now.set(key, g);

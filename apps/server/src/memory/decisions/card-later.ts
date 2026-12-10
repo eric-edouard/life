@@ -30,13 +30,13 @@ const MOVE_STEP = /^(move:[^/]*)\/.*$/;
 
 /** Raw fold of his `deferred` corrections, cached by `readAppended`. */
 const readRawCardLaters = () =>
-  readAppended(
+  readAppended<Correction, CardLaterFold>(
     CORRECTIONS,
     Correction,
-    (last?: CardLaterFold) => ({
-      deferred: new Map(last?.deferred),
-      deferredHome: new Map(last?.deferredHome),
-      deferredMatter: new Map(last?.deferredMatter),
+    () => ({
+      deferred: new Map(),
+      deferredHome: new Map(),
+      deferredMatter: new Map(),
     }),
     (fold, c) => {
       if (c.kind !== "deferred") {

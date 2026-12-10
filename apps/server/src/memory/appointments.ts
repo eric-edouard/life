@@ -62,16 +62,11 @@ export const readAppointmentEvents = () =>
   readAppended(
     APPOINTMENT_EVENTS,
     AppointmentEvent,
-    (last?: {
-      byAppointment: Map<string, AppointmentEvent>;
-      byMessage: Map<string, string[]>;
-      created: Map<string, { first: string; latest: string }>;
-      refused: Map<string, string[]>;
-    }) => ({
-      byAppointment: new Map(last?.byAppointment),
-      byMessage: new Map(last?.byMessage),
-      created: new Map(last?.created),
-      refused: new Map(last?.refused),
+    () => ({
+      byAppointment: new Map<string, AppointmentEvent>(),
+      byMessage: new Map<string, string[]>(),
+      created: new Map<string, { first: string; latest: string }>(),
+      refused: new Map<string, string[]>(),
     }),
     (acc, e) => {
       acc.byAppointment.set(e.appointment, e);

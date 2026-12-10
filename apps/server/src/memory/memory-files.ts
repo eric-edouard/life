@@ -215,7 +215,7 @@ const readAppendedList = <T>(path: string, schema: z.ZodType<T>) =>
   readAppended<T, T[]>(
     path,
     schema,
-    (last) => [...(last ?? [])],
+    () => [],
     (all, row) => {
       all.push(row);
     }
@@ -230,7 +230,7 @@ const readAppendedLatest = <T>(
   readAppended<T, Map<string, T>>(
     path,
     schema,
-    (last) => new Map(last),
+    () => new Map(),
     (all, row) => {
       all.set(keyOf(row), row);
     }
@@ -678,9 +678,9 @@ const readLedgerFold = () =>
   >(
     LEDGER,
     LedgerEntry,
-    (last) => ({
-      asks: new Map(last?.asks),
-      entries: [...(last?.entries ?? [])],
+    () => ({
+      asks: new Map(),
+      entries: [],
     }),
     (all, e) => {
       if (e.kind === "ask") {
