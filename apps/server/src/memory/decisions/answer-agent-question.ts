@@ -283,6 +283,40 @@ export async function answerAgentQuestion(
   }
   log("decision.answered", { id, note: !!note, options: options.length, via });
   onStep?.("recorded");
+  return [
+    line,
+    ...(await actOnAnswer(
+      { ...stored, answer: line },
+      d.doneSeen,
+      { add, deliver, end, freshen, look, onStep, run },
+      now
+    )),
+  ];
+}
+
+/** The act his recorded answer `line` on card `stored` is due (`actDueOf`), run once: an act outside Life with its outcome line, the look for it done, or the send of its draft; none when nothing is due or its writer isn't given. */
+async function actOnAnswer(
+  stored: Omit<AgentQuestion, "state"> & { answer: Answered },
+  seenBefore: AgentQuestion["doneSeen"],
+  {
+    add,
+    deliver,
+    end,
+    freshen,
+    look,
+    onStep,
+    run,
+  }: {
+    add?: AddEventByHisWord;
+    deliver: typeof sendDraft;
+    end?: EndByHisWord;
+    freshen?: Freshen;
+    look?: LookForDone;
+    onStep?: OnStep;
+    run?: RunApifyByHisWord;
+  },
+  now: Date
+) {
   const act = actDueOf(stored);
   // The acts that write outside Life once, each with its outcome line's kind and its host writer (given or not).
   const settles = {
@@ -293,27 +327,22 @@ export async function answerAgentQuestion(
   const [kind, write] =
     (act && act in settles && settles[act as keyof typeof settles]) || [];
   if (kind && write) {
-    return [
-      line,
-      await settleOnAnswer(kind, stored, () => write(stored), onStep),
-    ];
+    return [await settleOnAnswer(kind, stored, () => write(stored), onStep)];
   }
   if (act === "look" && look) {
     // The look reads the `maybe` he was shown before this answer (the answer's fold clears it): his tap is its yes.
     return [
-      line,
-      await lookOnAnswer({ ...stored, doneSeen: d.doneSeen }, look, onStep),
+      await lookOnAnswer({ ...stored, doneSeen: seenBefore }, look, onStep),
     ];
   }
   const { draft } = stored;
   if (act !== "send" || !draft) {
-    return [line];
+    return [];
   }
   preemptChatOf(stored, now);
   return [
-    line,
     await sendOnAnswer(
-      { ...stored, answer: line, draft },
+      { ...stored, draft },
       {
         deliver,
         freshen,
