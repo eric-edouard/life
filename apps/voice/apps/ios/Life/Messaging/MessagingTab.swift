@@ -1,6 +1,7 @@
 import LifeConnector
 import LifeUI
 import SwiftUI
+import TipKit
 
 /// The Messaging tab: its own `NavigationStack` on the door's `messagingPath`, his chat list at its root, and search
 /// across every chat in its bar: while he has typed words, their answers stand in for the list (`ChatSearchResults`).
@@ -226,6 +227,7 @@ private struct ChatRowCell: View {
                 .disabled(!acts.isEnabled)
             }
         }
+        .popoverTip(ChatMarksTip())
         .sensoryFeedback(.selection, trigger: marks)
     }
 
@@ -330,4 +332,10 @@ private struct ChatRowCell: View {
         guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else { return nil }
         return ChatListStore.notSaved(failure)
     }
+}
+
+/// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
+private struct ChatMarksTip: Tip {
+    var title: Text { Text("Only in Life") }
+    var options: [any TipOption] { [MaxDisplayCount(1)] }
 }

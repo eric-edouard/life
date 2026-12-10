@@ -42,7 +42,7 @@ public struct ChatRowActs: Equatable, Sendable {
 
     /// The swipe from the leading edge: Read or Unread. Empty: the row doesn't swipe that way.
     public let leadingSwipe: [Act]
-    /// The swipe from the trailing edge: Archive or Unarchive, then Mute or Unmute.
+    /// The swipe from the trailing edge: Pin or Unpin, Mute or Unmute, then Archive or Unarchive.
     public let trailingSwipe: [Act]
     /// The long press: read, pin, mute, archive.
     public let menu: [Act]
@@ -53,9 +53,10 @@ public struct ChatRowActs: Equatable, Sendable {
         let read: Act = .tap(isUnread ? .read : .unread)
         let archive: Act = .tap(marks.archived ? .unarchive : .archive)
         let mute: Act = isMuted ? .tap(.unmute) : .mute
+        let pin: Act = .tap(marks.pinned == nil ? .pin : .unpin)
         return ChatRowActs(
-            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [archive, mute] : [],
-            menu: [read, .tap(marks.pinned == nil ? .pin : .unpin), mute, archive], isEnabled: isActable)
+            leadingSwipe: isActable ? [read] : [], trailingSwipe: isActable ? [pin, mute, archive] : [],
+            menu: [read, pin, mute, archive], isEnabled: isActable)
     }
 }
 

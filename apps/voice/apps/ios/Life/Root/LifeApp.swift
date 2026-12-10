@@ -8,6 +8,7 @@ import MacLink
 import OwnerSettings
 import ServerAPI
 import SwiftUI
+import TipKit
 import UIKit
 
 @main
@@ -19,6 +20,10 @@ struct LifeApp: App {
         @State private var componentLink = CommandLine.arguments.drop { $0 != "-component" }.dropFirst().first
             .flatMap { URL(string: $0) }.flatMap { ComponentLink(url: $0, isDebugBuild: true) }
     #endif
+
+    init() {
+        try? Tips.configure()
+    }
 
     var body: some Scene {
         WindowGroup {
