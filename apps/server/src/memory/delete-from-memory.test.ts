@@ -28,10 +28,7 @@ import {
 } from "./delete-from-memory";
 import { projectMatterLog } from "./matters/matter-events";
 import { MATTER_INDEX } from "./matters/matter-index";
-import {
-  readMatterByIdIndexed,
-  readOpenMattersIndexed,
-} from "./matters/matter-index-reads";
+import { readMatterById, readOpenMatters } from "./matters/matter-index-reads";
 import { appendMatterEvent } from "./matters/matter-writer";
 import {
   matterSituationPath,
@@ -564,7 +561,7 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
     projects: [],
   });
   try {
-    expect(readOpenMattersIndexed().map((m) => m.id)).toEqual([id]);
+    expect(readOpenMatters().map((m) => m.id)).toEqual([id]);
     const ask = { refs: [id], said: "delete the parking permit matter" };
     const preview = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     expect("confirm" in preview && preview.refs[0]?.line).toBe(
@@ -572,8 +569,8 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
     await deleteFromMemory({ ...ask, confirm }, NO_ADD_ON_SHOWN);
-    expect(readOpenMattersIndexed()).toEqual([]);
-    expect(readMatterByIdIndexed(id)).toBeNull();
+    expect(readOpenMatters()).toEqual([]);
+    expect(readMatterById(id)).toBeNull();
   } finally {
     rmSync(MATTER_LOG, { force: true });
     rmSync(MATTER_INDEX, { force: true });
@@ -708,7 +705,7 @@ test("deletion-preview-reads-matter-log: poisoned versions are ignored, event id
       step.event?.id ?? ""
     );
     expect(line?.kind === "deleted" && line.keptMatterVersions).toBeUndefined();
-    expect(readMatterByIdIndexed(id)).toBeNull();
+    expect(readMatterById(id)).toBeNull();
     expect(opened.event?.id).toBeDefined();
   } finally {
     rmSync(versions, { force: true });

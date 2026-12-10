@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
 import { catchUpOnRule, MAX_CATCH_CHUNKS } from "./matter-catch";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import { readOpenMatters } from "./matter-index-reads";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 
@@ -119,7 +119,7 @@ test("catchUpOnRule filters units by instruction scope and persists event-native
     }
   );
   expect(res).toStrictEqual({ applied: 1, cut: 0, items: 1, unseen: 0 });
-  const open = readOpenMattersIndexed(NO_DELETIONS, file, indexFile);
+  const open = readOpenMatters(NO_DELETIONS, file, indexFile);
   expect(open).toHaveLength(1);
   expect(open[0]?.title).toBe("Send signed contract");
 });

@@ -373,7 +373,7 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
 // Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the matter store, his
 // hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
 test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
-  const { readMatterByIdIndexed } = await import(
+  const { readMatterById } = await import(
     "../../memory/matters/matter-index-reads"
   );
   const { MATTER_LOG } = await import("../../memory/store/memory-paths");
@@ -399,12 +399,12 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
   const seeded = lines();
   try {
     expect(await correct(word("owner"))).toMatchObject({ done: [{}] });
-    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeDefined();
+    expect(readMatterById(matter.id)?.heldSince).toBeDefined();
     // Already his: nothing written, and the answer says so (his app's edit field hands back only what it took).
     expect(await correct(word("owner"))).toEqual({ done: [] });
     expect(lines()).toBe(seeded + 1);
     await correct(word("life"));
-    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeUndefined();
+    expect(readMatterById(matter.id)?.heldSince).toBeUndefined();
     expect(lines()).toBe(seeded + 2);
     await expect(correct(word("someone"))).rejects.toThrow("`owner` or `life`");
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
@@ -421,7 +421,7 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
 // His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
-  const { readMatterByIdIndexed } = await import(
+  const { readMatterById } = await import(
     "../../memory/matters/matter-index-reads"
   );
   const { matterGateOf, readMatterDeliveries } = await import(
@@ -444,7 +444,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     correction: { kind: "matter-later", matter: matter.id, until },
     kind: "memory" as const,
   });
-  const now = () => readMatterByIdIndexed(matter.id);
+  const now = () => readMatterById(matter.id);
   const hidden = () => {
     const m = now();
     if (!m) {
@@ -484,7 +484,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
 // his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
 // (`appendMatterEvent`), its one store since E2b-2.
 test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there; his take of what he holds writes nothing", async () => {
-  const { readMatterByIdIndexed } = await import(
+  const { readMatterById } = await import(
     "../../memory/matters/matter-index-reads"
   );
   const { readMatterLog } = await import("../../memory/matters/matter-events");
@@ -520,16 +520,16 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     expect(
       await correct(word({ holder: "owner", kind: "matter-holder" }))
     ).toMatchObject({ done: [{ control: "owner", lifecycle: "open" }] });
-    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeDefined();
+    expect(readMatterById(matter.id)?.heldSince).toBeDefined();
     expect(
       await correct(word({ holder: "owner", kind: "matter-holder" }))
     ).toEqual({ done: [] });
     await correct(word({ holder: "life", kind: "matter-holder" }));
-    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeUndefined();
+    expect(readMatterById(matter.id)?.heldSince).toBeUndefined();
     await correct(word({ kind: "matter-later" }));
-    expect(readMatterByIdIndexed(matter.id)?.deferredAt).toBeDefined();
+    expect(readMatterById(matter.id)?.deferredAt).toBeDefined();
     await correct(word({ kind: "outdated" }));
-    expect(readMatterByIdIndexed(matter.id)?.closed?.ending).toBe("done");
+    expect(readMatterById(matter.id)?.closed?.ending).toBe("done");
     expect(events()).toEqual([
       { action: "take", by: "owner", kind: "control" },
       { action: "hand_back", by: "owner", kind: "control" },

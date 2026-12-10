@@ -9,7 +9,7 @@ import {
   runMatterArrival,
   screenChunks,
 } from "./matter-arrival";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import { readOpenMatters } from "./matter-index-reads";
 import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
@@ -240,7 +240,7 @@ describe("runMatterArrival (appointment shell)", () => {
       items: 1,
       reviewed: true,
     });
-    expect(readOpenMattersIndexed(NO_DELETIONS, file)).toHaveLength(1);
+    expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
     const again = await runMatterArrival(
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,

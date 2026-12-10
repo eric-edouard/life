@@ -37,8 +37,8 @@ import { openIndexOfMatters } from "./matter-candidates";
 import type { FilterAsk } from "./matter-filter";
 import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
-  readOpenMattersIndexed,
-  readUnmergedMattersIndexed,
+  readOpenMatters,
+  readUnmergedMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
@@ -366,7 +366,7 @@ export async function screenChunk(
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
   const d = deletionsNow();
-  const all = readUnmergedMattersIndexed(d, file).map((m) =>
+  const all = readUnmergedMatters(d, file).map((m) =>
     resolveMatterPeople(m, refOf)
   );
   const filter = await filterMatterBatch(chunk, all, {
@@ -539,7 +539,7 @@ export async function runMatterArrival(
     writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
   };
   const chars = chunkCharsOfMatters(
-    readOpenMattersIndexed(deletionsNow(), file),
+    readOpenMatters(deletionsNow(), file),
     rules
   );
   const { applied, reviewed } = await screenChunks(

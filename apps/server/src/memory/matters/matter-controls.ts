@@ -14,9 +14,9 @@ import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterDelivered } from "./matter-delivery";
 import { isOpenMatter, stepOfRef } from "./matter-events";
 import {
-  readMatterByIdIndexed,
-  readMatterWithEventsIndexed,
-  readOpenMattersIndexed,
+  readMatterById,
+  readMatterWithEvents,
+  readOpenMatters,
 } from "./matter-index-reads";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
@@ -154,7 +154,7 @@ export function recordMatterControl(
   } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
-  const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
+  const now = readMatterById(matterId, deletionsNow(), file);
   if (!now || now.mergedInto) {
     return undefined;
   }
@@ -223,7 +223,7 @@ const stepEndingsOf = (
 
 /**
  * The minute records end (his to-do items ticked or removed, his `outdated`, or extraction supersessions), their steps
- * end in the log: `step_ended` on each open matter (`readOpenMattersIndexed`) holding one of them, by code or by his
+ * end in the log: `step_ended` on each open matter (`readOpenMatters`) holding one of them, by code or by his
  * word (`by`), case step-ending-written-same-minute. Fold-close in `matter-events.ts` closes the matter once its last
  * actionable step ends (respecting his reopen). The ids written.
  */
@@ -236,7 +236,7 @@ export function endStepsOnRecords(
   }
   const file = o.file ?? MATTER_LOG;
   const at = (o.now ?? clock()).toISOString();
-  return readOpenMattersIndexed(undefined, file, o.index).flatMap((m) => {
+  return readOpenMatters(undefined, file, o.index).flatMap((m) => {
     const drafts = stepEndingsOf(m, ended, o.by);
     return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
       ? [m.id]
@@ -256,7 +256,7 @@ export function endMatterSteps(
   opts: { file?: string; now?: Date } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
-  const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
+  const now = readMatterById(matterId, deletionsNow(), file);
   if (!now || now.mergedInto || stepRefs.length === 0) {
     return undefined;
   }
@@ -299,7 +299,7 @@ function logBackOf(
   if (!anchor) {
     return;
   }
-  const current = readMatterWithEventsIndexed(matter, deletionsNow(), file);
+  const current = readMatterWithEvents(matter, deletionsNow(), file);
   if (!current || current.now.mergedInto) {
     return;
   }

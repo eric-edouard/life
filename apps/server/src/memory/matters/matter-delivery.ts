@@ -23,8 +23,8 @@ import {
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf } from "./matter-filter";
 import {
-  readHiddenClosuresIndexed,
-  readOpenMattersIndexed,
+  readHiddenClosures,
+  readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import { isOwedByHim } from "./matter-steps";
@@ -98,7 +98,7 @@ export function recordMatterDelivered(
     return 0;
   }
   return withSyncLock(`${path}.lock`, () => {
-    const openList = readOpenMattersIndexed(deletionsNow(), file);
+    const openList = readOpenMatters(deletionsNow(), file);
     const open = new Set(openList.map((m) => m.id));
     const existing = readMatterDeliveries(file);
     const base =
@@ -234,12 +234,12 @@ export function readGateMatters(
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
   ];
-  const closures = readHiddenClosuresIndexed(d, file).map((c) => ({
+  const closures = readHiddenClosures(d, file).map((c) => ({
     ...c,
     people: resolve(c.people),
   }));
   const marks = readMatterDeliveries(file);
-  return readOpenMattersIndexed(d, file).map((stored) => {
+  return readOpenMatters(d, file).map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
     const m: GateMatter = {
       ...resolved,

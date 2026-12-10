@@ -11,10 +11,7 @@ import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
 import { effectOf, instructionsFor, modeOf } from "../ledger/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { matterSubjectOf } from "../matters/matter-filter";
-import {
-  readMatterByIdIndexed,
-  readMergedInto,
-} from "../matters/matter-index-reads";
+import { readMatterById, readMergedInto } from "../matters/matter-index-reads";
 import type { MatterStepNow } from "../matters/matter-steps";
 import { openStepsOf } from "../matters/matter-steps";
 import { lifeRefsOf } from "../refs/refs";
@@ -535,9 +532,7 @@ export function decisionInstructionsOf(
   },
   now = clock()
 ) {
-  const m = c.matter
-    ? readMatterByIdIndexed(readMergedInto()(c.matter))
-    : undefined;
+  const m = c.matter ? readMatterById(readMergedInto()(c.matter)) : undefined;
   const of = m ? matterSubjectOf(m) : { matter: c.matter ?? undefined };
   return instructionsFor(
     {
@@ -571,7 +566,7 @@ export function agentDecisionOf(
   on: { isAsked?: boolean; matter?: string }
 ) {
   const matter = on.matter
-    ? readMatterByIdIndexed(readMergedInto()(on.matter))
+    ? readMatterById(readMergedInto()(on.matter))
     : undefined;
   const inForce = decisionInstructionsOf({
     draft: ask.draft,

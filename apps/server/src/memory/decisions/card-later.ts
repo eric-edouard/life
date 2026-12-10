@@ -9,10 +9,7 @@ import {
   deliveredHoldsOf,
   readMatterDeliveries,
 } from "../matters/matter-delivery";
-import {
-  readMergedInto,
-  readOpenMattersIndexed,
-} from "../matters/matter-index-reads";
+import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 import { CORRECTIONS } from "../store/memory-paths";
 
 // His Later on cards and questions (`deferred` in `corrections.jsonl`, `home` included): one cached fold, outside
@@ -115,7 +112,7 @@ export const laterUntilOf = (ref: string, now = clock()) =>
   readLaterUntil(now)(ref);
 
 function matterHoldUntil(
-  m: ReturnType<typeof readOpenMattersIndexed>[number],
+  m: ReturnType<typeof readOpenMatters>[number],
   marks: ReturnType<typeof readMatterDeliveries>,
   now: Date
 ): string | undefined {
@@ -143,7 +140,7 @@ export function readLaterUntil(now = clock()) {
   const cards = readCardLaters(matterNow);
   const arrived = readHomeArrival() ?? "";
   const openMatters = new Map(
-    readOpenMattersIndexed(deletionsNow()).map((m) => [m.id, m])
+    readOpenMatters(deletionsNow()).map((m) => [m.id, m])
   );
   const marks = readMatterDeliveries();
   return (ref: string) => {

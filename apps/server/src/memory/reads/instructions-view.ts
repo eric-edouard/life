@@ -19,10 +19,7 @@ import {
   NO_EFFECT_LABEL,
   readInstructions,
 } from "../ledger/instructions";
-import {
-  readMergedInto,
-  readOpenMattersIndexed,
-} from "../matters/matter-index-reads";
+import { readMergedInto, readOpenMatters } from "../matters/matter-index-reads";
 
 // His instructions as he reads them (`read_instructions`, `bun life instructions list`): the lines in force grouped by
 // scope, each with its effect in his words and whether it decides, and, asked for, the lines replaced or ended. A read:
@@ -218,12 +215,12 @@ function decidingIn(live: readonly OwnerInstruction[]) {
 async function readScopeNames() {
   const truth = await loadTruth();
   return new Map<string, string>([
-    ...directoryPartiesOf(truth).map(
-      (p) => [`person:${p.id}`, p.name] as const
+    ...readOpenMatters().flatMap((m) =>
+      m.title ? [[`matter:${m.id}`, m.title] as const] : []
     ),
     ...truth.projects.map((p) => [`project:${p.id}`, p.name] as const),
-    ...readOpenMattersIndexed().flatMap((m) =>
-      m.title ? [[`matter:${m.id}`, m.title] as const] : []
+    ...directoryPartiesOf(truth).map(
+      (p) => [`person:${p.id}`, p.name] as const
     ),
   ]);
 }

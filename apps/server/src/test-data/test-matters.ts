@@ -18,7 +18,7 @@ import {
   projectMatterEvents,
   recordInstantsNow,
 } from "../memory/matters/matter-events";
-import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
+import { readMatterById } from "../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../memory/store/memory-paths";
 import type { NextStep } from "../records/matter";
 import type {
@@ -288,7 +288,7 @@ export function seedMatterEvents(
   }
   const d = deletionsNow();
   return seeds.map((s) => {
-    const now = readMatterByIdIndexed(s.id, d, file);
+    const now = readMatterById(s.id, d, file);
     if (!now) {
       throw new Error(`seedMatterEvents: ${s.id} not in index`);
     }

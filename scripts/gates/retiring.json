@@ -606,5 +606,16 @@
     "issue": 2881,
     "max": 0,
     "until": "one owed-ask rule (askLookOf in matter-delivery.ts) for the sweep and the waiting list"
+  },
+  {
+    "args": [
+      "\\bread(HiddenClosures|MatterById|MatterByKey|MatterWithEvents|MattersSince|OpenMatters|UnmergedMatters)Indexed\\b",
+      "apps",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "matters' reads are named in domain words, never after the index"
   }
 ]

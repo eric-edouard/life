@@ -2,7 +2,7 @@ import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {
-  readMatterByIdIndexed,
+  readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
@@ -19,7 +19,7 @@ export const firstTurnOf = (
     return briefText("caretaker-first-turn.v1");
   }
   const id = s.matter_id ? readMergedInto()(s.matter_id) : undefined;
-  const m = id ? readMatterByIdIndexed(id) : undefined;
+  const m = id ? readMatterById(id) : undefined;
   const of = m ? matterSubjectOf(m) : { matter: id };
   const mode = modeOf(instructionsFor(of));
   return briefText("first-turn.v2", [s.opened_by, mode]);

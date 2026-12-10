@@ -39,7 +39,7 @@ const readMattersWhere = (
   ) ?? [];
 
 /** The log's open and closing matters, through the matter index. Without a log, none. */
-export const readOpenMattersIndexed = (
+export const readOpenMatters = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = indexFileOf(file),
@@ -48,7 +48,7 @@ export const readOpenMattersIndexed = (
   readMattersWhere("status in ('open', 'closing')", d, file, index, busyMs);
 
 /** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
-export const readUnmergedMattersIndexed = (
+export const readUnmergedMatters = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = indexFileOf(file),
@@ -57,7 +57,7 @@ export const readUnmergedMattersIndexed = (
   readMattersWhere("status != 'merged'", d, file, index, busyMs);
 
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
-export const readMattersSinceIndexed = (
+export const readMattersSince = (
   from: number,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
@@ -67,7 +67,7 @@ export const readMattersSinceIndexed = (
   readMattersWhere("latest_ref_at >= ?", d, file, index, busyMs, from);
 
 /** Matter `id` by primary key: undefined when absent; null when the log is unavailable or the index has no matters. */
-export function readMatterByIdIndexed(
+export function readMatterById(
   id: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
@@ -87,7 +87,7 @@ export function readMatterByIdIndexed(
 }
 
 /** Earliest open/closing matter with primary `key`: undefined if none; null for an unavailable log or an index with no matters. */
-export function readMatterByKeyIndexed(
+export function readMatterByKey(
   key: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
@@ -144,13 +144,13 @@ export const readDismissedMatterIds = (
   index = MATTER_INDEX
 ) =>
   new Set(
-    readOpenMattersIndexed(d, file, index).flatMap((m) =>
+    readOpenMatters(d, file, index).flatMap((m) =>
       m.dismissedAt ? [m.id] : []
     )
   );
 
 /** Current matter and accepted events in one indexed snapshot, for Undo checks. */
-export const readMatterWithEventsIndexed = (
+export const readMatterWithEvents = (
   id: string,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
@@ -183,7 +183,7 @@ export function resolveMatterPeople(
 }
 
 /** Compact hidden closures through the index (a busy index answers from its last snapshot). */
-export const readHiddenClosuresIndexed = (
+export const readHiddenClosures = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
   index = indexFileOf(file),

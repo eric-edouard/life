@@ -9,7 +9,7 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { MessageDraft, StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
-import { readMatterByIdIndexed } from "../matters/matter-index-reads";
+import { readMatterById } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
@@ -464,13 +464,13 @@ test("typed-preempts-at-answer: his typed Send makes the preempted agent card's 
   const typed = await typedCard(new Date());
   await answer(typed.id).done;
   expect(of(preempted.id)?.state).toBe("withdrawn");
-  expect(readMatterByIdIndexed(typedOver)?.heldSince).toBeTruthy();
+  expect(readMatterById(typedOver)?.heldSince).toBeTruthy();
   const other = "177@s.whatsapp.net";
   const picked = await agentCard(now, "planner", other);
   const passed = await agentCard(now, "helper", other, agentOver);
   await answer(picked.id).done;
   expect(of(passed.id)?.withdrawn).toMatchObject({ replacedBy: picked.id });
-  expect(readMatterByIdIndexed(agentOver)?.heldSince ?? null).toBeNull();
+  expect(readMatterById(agentOver)?.heldSince ?? null).toBeNull();
 });
 
 test("another asker's second card into a held chat still throws, as before his typed cards", async () => {

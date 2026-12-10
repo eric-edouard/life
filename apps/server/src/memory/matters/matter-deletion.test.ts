@@ -19,7 +19,7 @@ import {
   projectMatterLog,
 } from "./matter-events";
 import { indexFileOf } from "./matter-index";
-import { readUnmergedMattersIndexed } from "./matter-index-reads";
+import { readUnmergedMatters } from "./matter-index-reads";
 
 const AT = "2026-12-01T10:00:00Z";
 const ID = "matter_0000000000b1";
@@ -80,8 +80,7 @@ function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
     refs: [{ at: AT, ref: GONE_STEP }, gone],
     text: "Confirm the start",
   });
-  const read = (d = NO_DELETIONS) =>
-    readUnmergedMattersIndexed(d, file, index)[0];
+  const read = (d = NO_DELETIONS) => readUnmergedMatters(d, file, index)[0];
   const deletion = (refs: string[], words: string[] = []) => {
     const goneRefs = new Set(refs.map(refKeyOf));
     const events = matterEventsReachedOf(

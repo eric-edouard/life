@@ -16,7 +16,7 @@ import {
   restoreMatter,
 } from "../../memory/matters/matter-controls";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { matterOfSteps, openStepsOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -408,7 +408,7 @@ async function reopenByHisWord(
   if (isOpenMatter(v)) {
     throw notDone(`${v.id} is open.`);
   }
-  const current = readMatterByIdIndexed(v.id);
+  const current = readMatterById(v.id);
   if (!current || current.mergedInto) {
     throw notDone(`no matter ${v.id}.`);
   }

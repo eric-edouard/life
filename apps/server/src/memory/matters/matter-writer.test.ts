@@ -8,10 +8,7 @@ import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { projectMatterEvents, projectMatterLog } from "./matter-events";
 import { indexFileOf } from "./matter-index";
-import {
-  readMatterByIdIndexed,
-  readOpenMattersIndexed,
-} from "./matter-index-reads";
+import { readMatterById, readOpenMatters } from "./matter-index-reads";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvent, appendMatterEvents } from "./matter-writer";
 
@@ -117,7 +114,7 @@ describe("matter writer parity", () => {
     expect(written).toStrictEqual(
       drafts.map((_, i) => !refusedWhole.has(mevOf(i + 1)))
     );
-    expect(readOpenMattersIndexed(NO_DELETIONS, file)).toStrictEqual(
+    expect(readOpenMatters(NO_DELETIONS, file)).toStrictEqual(
       whole.matters.filter((m) => m.lifecycle === "open")
     );
   });
@@ -134,7 +131,7 @@ describe("matter index under the writer", () => {
       })
     );
     appendJsonl(file, MatterEvent, suffix);
-    const grown = readOpenMattersIndexed(NO_DELETIONS, file).map((m) => m.id);
+    const grown = readOpenMatters(NO_DELETIONS, file).map((m) => m.id);
     expect(grown).toHaveLength(SUFFIX_LENGTH + 1);
     const byId = (x: string, y: string): number => x.localeCompare(y);
     expect(grown.toSorted(byId)).toStrictEqual(
@@ -173,7 +170,7 @@ describe("matter index locks", () => {
     const file = logFile();
     const id = idOf(1);
     appendMatterEvent(opened(id), { d: NO_DELETIONS, file });
-    readOpenMattersIndexed(NO_DELETIONS, file);
+    readOpenMatters(NO_DELETIONS, file);
     return { file, id, index: indexFileOf(file) };
   };
 
@@ -197,7 +194,7 @@ describe("matter index locks", () => {
         )
     );
     try {
-      expect(readMatterByIdIndexed(id, NO_DELETIONS, file)).toBeNull();
+      expect(readMatterById(id, NO_DELETIONS, file)).toBeNull();
     } finally {
       lock.mockRestore();
     }
@@ -210,14 +207,12 @@ describe("matter index locks", () => {
       throw new locks.SyncLockTimeout("unrelated timeout wording");
     });
     try {
-      expect(readMatterByIdIndexed(id, NO_DELETIONS, file)?.id).toBe(id);
+      expect(readMatterById(id, NO_DELETIONS, file)?.id).toBe(id);
       const message = `lock held past the wait: ${index}.lock`;
       lock.mockImplementation(() => {
         throw new Error(message);
       });
-      expect(() => readMatterByIdIndexed(id, NO_DELETIONS, file)).toThrow(
-        message
-      );
+      expect(() => readMatterById(id, NO_DELETIONS, file)).toThrow(message);
     } finally {
       lock.mockRestore();
     }

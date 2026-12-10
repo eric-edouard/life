@@ -8,7 +8,7 @@ import {
   isOpenMatter,
 } from "../../memory/matters/matter-events";
 import {
-  readMatterByIdIndexed,
+  readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import type { MatterNow } from "../../records/matter-event";
@@ -60,7 +60,7 @@ export const matterEndOutcomeOf = (
 /**
  * The open matter assignments to close on their matter, each with its outcome (`matterEndOutcomeOf`). Nothing closes
  * when the log is unavailable or the index holds no matters. Resolves merged ids through `readMergedInto` and reads
- * each matter from the index (`readMatterByIdIndexed`). Open targets keep their carrying assignment;
+ * each matter from the index (`readMatterById`). Open targets keep their carrying assignment;
  * other desk assignments close as duplicates only when a merge separates their original matter ids. The selector is shared with lease routing.
  */
 export function matterEndsOf(desk: Desk): MatterEnd[] {
@@ -76,7 +76,7 @@ export function matterEndsOf(desk: Desk): MatterEnd[] {
   const winners = new Map<string, AssignmentRow | undefined>();
   for (const a of onMatters) {
     const canonical = matterNow(a.matter_id);
-    const m = readMatterByIdIndexed(canonical, d);
+    const m = readMatterById(canonical, d);
     if (m === null) {
       return [];
     }

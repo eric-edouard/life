@@ -19,7 +19,7 @@ import {
   readMatterDeliveries,
 } from "../../memory/matters/matter-delivery";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
@@ -365,7 +365,7 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeDefined();
   recordMatterControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  expect(readOpenMattersIndexed(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
+  expect(readOpenMatters(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
 

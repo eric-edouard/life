@@ -6,7 +6,7 @@ import type { AssignmentRow, TurnRow } from "../../desk-store/desk-read";
 import { agentOf } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/cards/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
-import { readMatterByKeyIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
 import {
@@ -85,7 +85,7 @@ export async function openMatter(
   const { at, origin, sourceRef, words } = verifiedAskOf(desk, s, turn, o);
   const trimmed = words.trim();
   const goal = GoalText.parse(trimmed.slice(0, 200));
-  const existing = readMatterByKeyIndexed(sourceRef);
+  const existing = readMatterByKey(sourceRef);
   if (existing) {
     return { id: existing.id, state: "already_open" as const };
   }

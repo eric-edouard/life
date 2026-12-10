@@ -44,7 +44,7 @@ import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
   readDismissedMatterIds,
   readMergedInto,
-  readOpenMattersIndexed,
+  readOpenMatters,
 } from "./matter-index-reads";
 import {
   isRunning,
@@ -487,7 +487,7 @@ export const isOutOf =
  */
 export function readMatterHolds(file = MATTER_LOG, indexFile?: string) {
   const d = deletionsNow();
-  const indexed = readOpenMattersIndexed(d, file, indexFile);
+  const indexed = readOpenMatters(d, file, indexFile);
   const matterNow = readMergedInto(d, file, indexFile);
   return {
     isOut: isOutMatterOf(indexed, matterNow),

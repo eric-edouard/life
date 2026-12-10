@@ -21,7 +21,7 @@ import {
   EDITED_BY_HAND,
   editDraftByHand,
 } from "../../memory/decisions/hand-edit";
-import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -249,7 +249,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
   expect(mine?.draft?.chat).toBe(CHATS.Ana);
-  expect(readMatterByIdIndexed(MATTER)?.heldSince).toBeDefined();
+  expect(readMatterById(MATTER)?.heldSince).toBeDefined();
   // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
   expect(deliveryOf(mine as never)).toEqual({
     silent: true,

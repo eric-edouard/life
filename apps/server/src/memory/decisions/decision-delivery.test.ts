@@ -159,9 +159,7 @@ test("How am I doing? asks once a day, on the first card he answered in the app;
 });
 
 test("his mark on a card asked on a matter is his feedback on it; taking the mark back takes the feedback back", async () => {
-  const { readMatterByIdIndexed } = await import(
-    "../matters/matter-index-reads"
-  );
+  const { readMatterById } = await import("../matters/matter-index-reads");
   const { MATTER_LOG } = await import("../store/memory-paths");
   rmSync(MATTER_LOG, { force: true });
   const at = NOW.toISOString();
@@ -190,14 +188,12 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
       via: "connector",
     });
     rateDecision(id, "bad", NOW);
-    expect(readMatterByIdIndexed("matter_0123456789ab")?.feedback).toBe(
-      "not_useful"
-    );
+    expect(readMatterById("matter_0123456789ab")?.feedback).toBe("not_useful");
     rateDecision(id, null, NOW);
     expect(
       agentQuestionsNow(NOW).find((d) => d.id === id)?.rated?.mark
     ).toBeNull();
-    expect(readMatterByIdIndexed("matter_0123456789ab")?.feedback).toBeNull();
+    expect(readMatterById("matter_0123456789ab")?.feedback).toBeNull();
   } finally {
     rmSync(MATTER_LOG, { force: true });
   }

@@ -6,7 +6,7 @@ import { isDeleted } from "./corrections/deletions";
 import { readAgentQuestionById } from "./decisions/agent-questions";
 import { readEpisodeLineById, readObservationById } from "./index/memory-reads";
 import { readInstructions } from "./ledger/instructions";
-import { readMatterByIdIndexed } from "./matters/matter-index-reads";
+import { readMatterById } from "./matters/matter-index-reads";
 import { findTurn } from "./reads/find-refs";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs/refs";
 import { readIndex } from "./store/read-index";
@@ -243,7 +243,7 @@ export async function readResolvedTarget(
 
 /** Matter `id`'s title as its readers read it (`titleOfMatter`), else its full goal when merged. */
 function matterTitleOf(id: string) {
-  const m = readMatterByIdIndexed(id);
+  const m = readMatterById(id);
   if (!m) {
     throw new Error(`Not done: no matter ${id}.`);
   }

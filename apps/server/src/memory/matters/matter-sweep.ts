@@ -27,8 +27,8 @@ import {
 } from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
-  readMatterByIdIndexed,
-  readUnmergedMattersIndexed,
+  readMatterById,
+  readUnmergedMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserveResult, ObserverAsk } from "./matter-observer";
@@ -272,7 +272,7 @@ export async function sweepMatters(
   const gateById = new Map(
     readGateMatters(d, refOf, file).map((g) => [g.id, g])
   );
-  const rawMatters = readUnmergedMattersIndexed(d, file).map((m) => {
+  const rawMatters = readUnmergedMatters(d, file).map((m) => {
     const resolved = resolveMatterPeople(m, refOf);
     return {
       ...resolved,
@@ -309,7 +309,7 @@ export async function sweepMatters(
     }
     for (const r of res.refused) {
       if (r.reason === "stale") {
-        const live = readMatterByIdIndexed(r.draft.matterId, d, file);
+        const live = readMatterById(r.draft.matterId, d, file);
         if (live) {
           pool.set(live.id, {
             ...resolveMatterPeople(live, refOf),
@@ -400,7 +400,7 @@ export async function writeWaitChecks(
     if (g) {
       return [g];
     }
-    const m = readMatterByIdIndexed(id);
+    const m = readMatterById(id);
     return m ? [{ ...m, delivered: undefined }] : [];
   });
   writeJson(out, {
@@ -427,7 +427,7 @@ export async function lookAt(
   readers?: ObserverReaders
 ) {
   const picked = opts.moves
-    ? readUnmergedMattersIndexed(deletionsNow())
+    ? readUnmergedMatters(deletionsNow())
         .filter(
           (m) =>
             isOpenMatter(m) &&

@@ -9,7 +9,7 @@ import {
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { askLookOf } from "./matter-delivery";
-import { readMatterByIdIndexed } from "./matter-index-reads";
+import { readMatterById } from "./matter-index-reads";
 import { waitingIdsOf } from "./matter-list";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
@@ -97,8 +97,8 @@ test("quiet-matter-backs-off & sweep-update-on-stored-raw: clean no-op advances 
   });
   expect(res.checked).toBe(2);
   expect(res.failed).toEqual(["matter_0000000000a2"]);
-  const a1 = readMatterByIdIndexed("matter_0000000000a1", NO_DELETIONS, file);
-  const a2 = readMatterByIdIndexed("matter_0000000000a2", NO_DELETIONS, file);
+  const a1 = readMatterById("matter_0000000000a1", NO_DELETIONS, file);
+  const a2 = readMatterById("matter_0000000000a2", NO_DELETIONS, file);
   // Clean no-op pushed nextLook past now; failed look pushed by 1 day retry.
   expect(Date.parse(a1?.nextLook ?? "")).toBeGreaterThan(now.getTime());
   expect(a2?.nextLook).toBe("2026-12-11T03:00:00.000Z");
@@ -222,11 +222,7 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and w
     readers: stubReaders(),
     refOf: (r) => r,
   });
-  const closed = readMatterByIdIndexed(
-    "matter_00000000c001",
-    NO_DELETIONS,
-    file
-  );
+  const closed = readMatterById("matter_00000000c001", NO_DELETIONS, file);
   expect(closed?.lifecycle).toBe("closed");
   expect(closed?.closed?.why).toBe("quiet");
 

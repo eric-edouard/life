@@ -11,7 +11,7 @@ import {
   shouldInterrupt,
 } from "../matters/matter-delivery";
 import { readMatterLog } from "../matters/matter-events";
-import { readMatterByIdIndexed } from "../matters/matter-index-reads";
+import { readMatterById } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerDecision, liftLaterOf } from "./answer-decision";
@@ -58,7 +58,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     { options: ["not-now"] },
     "session"
   );
-  const deferred = readMatterByIdIndexed("matter_000000000091");
+  const deferred = readMatterById("matter_000000000091");
   expect(deferred?.deferredAt).toBeDefined();
   expect(deferred?.snoozedUntil).toBeUndefined();
   // Held in the matter log alone (no duplicate `deferred` correction for a matter's own card).
@@ -72,7 +72,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     { options: ["not-now"] },
     "session"
   );
-  const snoozed = readMatterByIdIndexed("matter_000000000092");
+  const snoozed = readMatterById("matter_000000000092");
   expect(snoozed?.deferredAt).toBeUndefined();
   expect(snoozed?.snoozedUntil).toBeDefined();
   expect(laterUntilOf("move:matter_000000000092/obs_000000000091")).toBe(
@@ -83,7 +83,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   seedMatterEvents([matter("matter_000000000093")]);
   const mine = moveOf("matter_000000000093");
   await answerDecision(mine, { options: ["not-now"], until: his }, "session");
-  expect(readMatterByIdIndexed("matter_000000000093")?.snoozedUntil).toBe(his);
+  expect(readMatterById("matter_000000000093")?.snoozedUntil).toBe(his);
   expect(laterUntilOf(mine.ref)).toBe(his);
   expect(said()).toEqual([]);
   const past = new Date(clock().getTime() - 1).toISOString();
@@ -95,9 +95,7 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   ).rejects.toThrow("`until` goes with"); // His Undo lifts it at once: back to him now, the matter too.
   await liftLaterOf(mine.ref);
   expect(laterUntilOf(mine.ref)).toBeUndefined();
-  expect(
-    readMatterByIdIndexed("matter_000000000093")?.snoozedUntil
-  ).toBeUndefined();
+  expect(readMatterById("matter_000000000093")?.snoozedUntil).toBeUndefined();
   expect(await liftLaterOf(mine.ref)).toBeUndefined();
   // A decision's Later holds its matter too: its Undo lifts the matter its `deferred` line named, not its ref.
   seedMatterEvents([matter("matter_000000000094")]);
@@ -108,12 +106,10 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
     ref: "dec_000000000094",
   } as unknown as InboxDecision;
   await answerDecision(decision, { options: ["later"], until: his }, "session");
-  expect(readMatterByIdIndexed("matter_000000000094")?.snoozedUntil).toBe(his);
+  expect(readMatterById("matter_000000000094")?.snoozedUntil).toBe(his);
   expect(said().at(-1)).toMatchObject({ matter: "matter_000000000094" });
   await liftLaterOf(decision.ref);
-  expect(
-    readMatterByIdIndexed("matter_000000000094")?.snoozedUntil
-  ).toBeUndefined();
+  expect(readMatterById("matter_000000000094")?.snoozedUntil).toBeUndefined();
 });
 
 test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts the matter it went into", async () => {
@@ -138,20 +134,16 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
   });
   recordMatterControl("matter_000000000096", { kind: "snooze", until: his });
   await liftLaterOf(decision.ref);
-  expect(
-    readMatterByIdIndexed("matter_000000000096")?.snoozedUntil
-  ).toBeUndefined();
+  expect(readMatterById("matter_000000000096")?.snoozedUntil).toBeUndefined();
 });
 
 test("later-undo-restores-recheck: after Undo of a Not now, the matter is neither deferred nor snoozed, and does not interrupt", async () => {
   seedMatterEvents([matter("matter_000000000097")]);
   const move = moveOf("matter_000000000097");
   await answerDecision(move, { options: ["not-now"] }, "session");
-  expect(
-    readMatterByIdIndexed("matter_000000000097")?.deferredAt
-  ).toBeDefined();
+  expect(readMatterById("matter_000000000097")?.deferredAt).toBeDefined();
   await liftLaterOf(move.ref);
-  const lifted = readMatterByIdIndexed("matter_000000000097");
+  const lifted = readMatterById("matter_000000000097");
   expect(lifted?.deferredAt).toBeUndefined();
   expect(lifted?.snoozedUntil).toBeUndefined();
   expect(
