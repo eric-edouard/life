@@ -68,6 +68,7 @@ public final class ChatListStore {
     var signalled: [ChatMarkKey: Bool] = [:]
     /// Whether Life is out of reach now (`MessagingStore.isOutOfReach`): every mark asks it before any call.
     @ObservationIgnored var isOutOfReach: () -> Bool = { false }
+    @ObservationIgnored var isUnpairedToSend: () -> Bool = { false }
     @ObservationIgnored var isPolling: () -> Bool = { false }
     @ObservationIgnored var didRead: () -> Void = {}
     @ObservationIgnored let api: any LifeAPI

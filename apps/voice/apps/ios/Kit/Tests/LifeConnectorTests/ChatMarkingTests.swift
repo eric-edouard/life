@@ -560,5 +560,23 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     await store.list.refresh()
     let row = try #require(store.list.rows.first)
     #expect(await store.list.notify(.quiet, for: row))
-    #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats(row.chats.map { .init($0.chat) }), notify: .set(.quiet)))
+    #expect(
+        life.markChanges.withLock { $0.last }
+            == ChatMarksChange(.chats(row.chats.map { .init($0.chat) }), notify: .set(.quiet)))
+}
+
+/// Regression case `unpaired-phone-keeps-read-point`: a read-only phone records Life's read point without a network act.
+@Test @MainActor func unpairedPhoneKeepsReadPoint() async throws {
+    let life = FakeLife()
+    life.actAnswer = { _ in throw MCPError.refused("Pair again to send from Messaging") }
+    let store = messaging(life)
+    await store.list.refresh()
+    #expect(store.isUnpairedToSend)
+    let through = try ChatMarksChange.Chat(
+        whatsapp, readInLifeThrough: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"))
+    let receipt = try ChatAct(
+        chat: whatsapp, act: .read, message: msg("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1"))
+    #expect(await store.list.readOnOpen(.chat(whatsapp), through: [through], receipts: [receipt]))
+    #expect(life.chatActs.withLock { $0.isEmpty })
+    #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats([through]), markedUnread: false))
 }

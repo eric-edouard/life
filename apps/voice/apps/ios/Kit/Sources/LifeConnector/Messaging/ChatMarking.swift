@@ -144,6 +144,7 @@ extension ChatListStore {
 
     /// Each chat is marked once: its read act already records Life's read point; only the others need a mark write.
     private func recordRead(through chats: [ChatMarksChange.Chat], receipts: [ChatAct]) async throws -> String {
+        let receipts = isUnpairedToSend() ? [] : receipts
         let receipted = Set(receipts.map(\.chat))
         let remaining = chats.filter { !receipted.contains($0.chat) }
         return try await withThrowingTaskGroup(of: String.self) { group in
