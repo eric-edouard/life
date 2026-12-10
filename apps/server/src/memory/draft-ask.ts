@@ -7,10 +7,15 @@ import { redact } from "../core/redact";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { ME } from "../records/truth";
 import { shownChatNameOf } from "../sources/archived";
-import { takesWordsOf, windowProblemOf } from "../sources/chat-takes";
-import type { Descriptor, SendPath, SentMail } from "../sources/contract";
-import { isMailAddress } from "../sources/contract";
-import { messageIdOfMail } from "../sources/mail-lookup";
+import {
+  type Descriptor,
+  isMailAddress,
+  messageIdOfMail,
+  type SendPath,
+  type SentMail,
+  takesWordsOf,
+  windowProblemOf,
+} from "../sources/contract";
 import { directOf } from "./closeness";
 import {
   type Cursor,

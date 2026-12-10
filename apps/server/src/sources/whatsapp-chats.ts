@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { FilePart } from "../core/chat-file-token";
 import { clock } from "../core/clock";
+import { withReadOnlyDb } from "../core/sqlite";
 import {
   type ChatFile,
   type ChatMessage,
@@ -23,7 +24,6 @@ import {
   chatFileKindOf,
   chatListOf,
   fingerprintOf,
-  idPartsOf,
   type PageSide,
   pageOf,
   parseChatJson,
@@ -32,11 +32,11 @@ import {
   readTablesEnd,
   StoredChatPreview,
   textVersionsOf,
-  withReadOnlyDb,
 } from "./chat-reads";
 import {
   fileMimeOf,
   fromAppleS,
+  idPartsOf,
   type MessagingReads,
   toAppleS,
 } from "./contract";

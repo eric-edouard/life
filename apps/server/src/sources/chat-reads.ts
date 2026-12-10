@@ -1,11 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { digest } from "../core/hash";
-import {
-  assertSqliteShape,
-  readOnlyKept,
-  type StoreShape,
-} from "../core/sqlite";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -35,53 +30,6 @@ export const parseChatJson = <T>(
 
 /** How many rows of one table a `changed` call reads past its cursor: the next call reads on from there. */
 export const CHANGED_SLICE = 5000;
-
-const madeEmpty = new WeakMap<Database, Set<string>>();
-
-/**
- * `read` over the SQLite file at `file` (kept open, `readOnlyKept`), read-only and in one transaction (one consistent
- * read, ended before it returns: no read is left open to pin the WAL); `none` when absent. With `schema` (`create table
- * if not exists …` statements), each of its tables the file lacks (a stale export-only archive, a removed bridge's)
- * reads as empty: an empty temp table of its shape, made once per connection, before the transaction. A real table
- * made later opens the file again (`readOnlyKept`), so it is read.
- */
-export function withReadOnlyDb<T>(
-  file: string,
-  read: (db: Database) => T,
-  none: T,
-  schema?: string,
-  native?: { shape: StoreShape; store: string }
-): T {
-  const db = readOnlyKept(file);
-  if (!db) {
-    return none;
-  }
-  if (native) {
-    assertSqliteShape(db, native.store, native.shape);
-  }
-  if (schema) {
-    const made = madeEmpty.get(db) ?? new Set();
-    if (!made.has(schema)) {
-      withMissingTablesEmpty(db, schema);
-      madeEmpty.set(db, made.add(schema));
-    }
-  }
-  return db.transaction(() => read(db))();
-}
-
-const CREATE_TABLE = /create table if not exists (\w+)/;
-
-function withMissingTablesEmpty(db: Database, schema: string) {
-  const isTable = db.query<unknown, [string]>(
-    "select 1 from sqlite_master where type = 'table' and name = ?"
-  );
-  for (const statement of schema.split(";")) {
-    const name = CREATE_TABLE.exec(statement)?.[1];
-    if (name && !isTable.get(name)) {
-      db.run(statement.replace("create table", "create temp table"));
-    }
-  }
-}
 
 /** The next rows of `table` past `from`'s, `columns` beside their rowid; `to` moves on to the last one read. */
 export function readRowsPast<R>(
@@ -258,18 +206,3 @@ export const kindOfFiles = (
 /** A fingerprint of what `inPlace` reads of one chat: any change in the parts moves it. */
 export const fingerprintOf = (parts: unknown) =>
   digest("sha256", JSON.stringify(parts), 16);
-
-/**
- * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
- * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`). But
- * GitHub's chat `owner/name#12` holds one and its ids are numbers: its ids split at the last `/`.
- */
-export const idPartsOf = (source: string, id: string) => {
-  const at =
-    source === "github"
-      ? id.lastIndexOf("/")
-      : id.indexOf("/", source.length + 1);
-  return id.startsWith(`${source}:`) && at > source.length + 1
-    ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
-    : undefined;
-};

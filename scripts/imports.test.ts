@@ -184,19 +184,25 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(running(MATRIX_SEND)).toEqual([
     "apps/server/src/sources/matrix-send.ts",
   ]);
-  // The one join of a room: a card's send joins its one room; chat-sync the invited portals, behind the portal joins gate.
+  // The one join of a room: a card's send joins its one room; chat-sync the invited portals via matrix-service, behind the portal joins gate.
   expect(running(MATRIX_JOIN)).toEqual([
     "apps/server/src/sources/matrix-homeserver.ts",
   ]);
-  expect(importers(["joinRoom"], "matrix-homeserver")).toEqual([
-    "apps/server/src/host/chat-sync.ts",
+  expect(importers(["joinRoom"], "matrix-homeserver").sort()).toEqual([
     "apps/server/src/sources/matrix-send.ts",
+    "apps/server/src/sources/matrix-service.ts",
   ]);
-  // The one `/sync`, read by chat-sync alone.
+  expect(importers(["joinMatrixRoom"], "matrix-service")).toEqual([
+    "apps/server/src/host/chat-sync.ts",
+  ]);
+  // The one `/sync`, read by chat-sync alone (through matrix-service).
   expect(running(MATRIX_SYNC)).toEqual([
     "apps/server/src/sources/matrix-homeserver.ts",
   ]);
   expect(importers(["readSync"], "matrix-homeserver")).toEqual([
+    "apps/server/src/sources/matrix-service.ts",
+  ]);
+  expect(importers(["readMatrixSync"], "matrix-service")).toEqual([
     "apps/server/src/host/chat-sync.ts",
   ]);
   // Each other send is wired into its source's descriptor alone.

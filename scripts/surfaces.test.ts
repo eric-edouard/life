@@ -16,86 +16,29 @@ import {
 const SWIFT_DEPENDENCY =
   /\bimport\s+(?:ServerAPI|MacLink|Capture|Upload)\b|\b(?:LifeStore|SyncStore|CaptureStore)\b/g;
 
-const PUBLIC_SOURCE =
-  /^apps\/server\/src\/sources\/(?:contract|archived|networks|voice-server\/.*)$/;
+// Every public surface under sources/ requires a recorded reason here; capture source internals stay behind Descriptor.
+const PUBLIC_SERVICE_REASONS: Record<string, string> = {
+  archived:
+    "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  contacts:
+    "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
+  contract:
+    "The Descriptor contract, shared normalization primitives, and pure cross-source format helpers.",
+  "google-calendar-events":
+    "Live Google Calendar appointments/events service; not an archived message Descriptor.",
+  "matrix-service":
+    "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
+  networks:
+    "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
+};
+const PUBLIC_SOURCE = new RegExp(
+  `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")}|voice-server/.*)$`
+);
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {
-  "apps/server/src/desk/runtimes/host-sessions.ts -> apps/server/src/sources/mail": 1,
-  "apps/server/src/events/event-match.ts -> apps/server/src/sources/mail-accounts": 1,
-  "apps/server/src/events/events.ts -> apps/server/src/sources/mail-accounts": 1,
-  "apps/server/src/host/app-keys.ts -> apps/server/src/sources/matrix-homeserver": 1,
-  "apps/server/src/host/appointments-calendar.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/host/archive.ts -> apps/server/src/sources/whatsapp-copy": 1,
-  "apps/server/src/host/archive.ts -> apps/server/src/sources/whatsapp-export": 1,
-  "apps/server/src/host/bridge-check.ts -> apps/server/src/sources/matrix-login": 1,
-  "apps/server/src/host/bridges.ts -> apps/server/src/sources/matrix-homeserver": 1,
-  "apps/server/src/host/bridges.ts -> apps/server/src/sources/matrix-login": 1,
-  "apps/server/src/host/bridges.ts -> apps/server/src/sources/pasted-request": 1,
-  "apps/server/src/host/bridges.ts -> apps/server/src/sources/remembered-sign-in": 1,
-  "apps/server/src/host/chat-acts.ts -> apps/server/src/sources/chat-takes": 1,
-  "apps/server/src/host/chat-changes.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/host/chat-page.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/imessage-source": 1,
-  "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/matrix-homeserver": 1,
-  "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/messages-app": 1,
-  "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photo-descriptions": 1,
-  "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photos": 1,
-  "apps/server/src/host/google-calendar.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/host/http/chat-files-routes.ts -> apps/server/src/sources/chat-voice-notes": 1,
-  "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-voice-notes": 1,
-  "apps/server/src/host/mac-access.ts -> apps/server/src/sources/imessage-automation-proof": 1,
-  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-homeserver": 1,
-  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-login": 1,
-  "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/remembered-sign-in": 1,
+  // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
   "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/server/src/host/nightly.ts -> apps/server/src/sources/screen": 1,
-  "apps/server/src/host/owner-state.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/host/quick-suggestions.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/host/sign-in-browser.ts -> apps/server/src/sources/matrix-login": 1,
-  "apps/server/src/host/status/snapshot.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/host/style-refresh.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/host/suggestion-sync.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/host/watch-jobs.ts -> apps/server/src/sources/apple-health": 1,
-  "apps/server/src/host/watch-jobs.ts -> apps/server/src/sources/remembered-sign-in": 1,
-  "apps/server/src/memory/activity-days.ts -> apps/server/src/sources/photos": 1,
-  "apps/server/src/memory/activity-days.ts -> apps/server/src/sources/screen": 1,
-  "apps/server/src/memory/appointments.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/memory/arrival-appointments.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/memory/at-organization.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/contact-people.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/contact-people.ts -> apps/server/src/sources/google-contacts": 1,
-  "apps/server/src/memory/decisions/decisions.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/matrix-homeserver": 1,
-  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/matrix-login": 1,
-  "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/remembered-sign-in": 1,
-  "apps/server/src/memory/details.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/chat-takes": 1,
-  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/server/src/memory/draft.ts -> apps/server/src/sources/matrix-content": 1,
-  "apps/server/src/memory/find-refs.ts -> apps/server/src/sources/assistants": 1,
-  "apps/server/src/memory/hand-edit.ts -> apps/server/src/sources/matrix-content": 1,
-  "apps/server/src/memory/historical-zones.ts -> apps/server/src/sources/mail": 1,
-  "apps/server/src/memory/historical-zones.ts -> apps/server/src/sources/photos": 1,
-  "apps/server/src/memory/imports.ts -> apps/server/src/sources/assistants": 1,
   "apps/server/src/memory/matters/close-retired-matters.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/server/src/memory/message-by-id.ts -> apps/server/src/sources/chat-reads": 1,
-  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/chat-voice-notes": 1,
-  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/gmail-archive": 1,
-  "apps/server/src/memory/message-files.ts -> apps/server/src/sources/mail-mime": 1,
-  "apps/server/src/memory/name-reading.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/google-calendar-events": 1,
-  "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/screen": 1,
-  "apps/server/src/memory/naming-evidence.ts -> apps/server/src/sources/screen": 1,
-  "apps/server/src/memory/payment-slip.ts -> apps/server/src/sources/photos": 1,
-  "apps/server/src/memory/person-now.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/person-pictures.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/reach.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/screen-blocks.ts -> apps/server/src/sources/screen": 1,
-  "apps/server/src/memory/units.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/server/src/memory/who.ts -> apps/server/src/sources/contacts": 1,
-  "apps/server/src/memory/who.ts -> apps/server/src/sources/whatsapp-lids": 1,
-  "apps/server/src/memory/words.ts -> apps/server/src/sources/assistants": 1,
   "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
   "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
   "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:SyncStore": 1,
@@ -469,4 +412,40 @@ test("capture-native-store-opener-gate: native external SQLite stores open only 
       rawSqliteOpensOf(nodes).length > 0 ? [file] : []
     );
   expect(found).toEqual([]);
+});
+
+const optionalDescriptorMembersOf = (code: string) => {
+  const start = code.indexOf("export type Descriptor =");
+  if (start < 0) {
+    return [];
+  }
+  // Scan until the closing `);\n` of `export type Descriptor = { ... } & (...)`.
+  const end = code.indexOf("export const isActivity", start);
+  const block = code.slice(start, end > start ? end : undefined);
+  return [...block.matchAll(/^\s{2,6}([a-zA-Z]\w*)\?:/gm)].map(
+    (m) => m[1] as string
+  );
+};
+
+test("capture-descriptor-members-read: every optional Descriptor member and public service is live and documented", () => {
+  for (const reason of Object.values(PUBLIC_SERVICE_REASONS)) {
+    expect(reason.trim().length).toBeGreaterThan(0);
+  }
+  const contractCode = readCode(`${ROOT}sources/contract.ts`);
+  const members = optionalDescriptorMembersOf(contractCode);
+  expect(members.length).toBeGreaterThan(20);
+  const consumerCode = sources
+    .filter(({ file }) => !file.startsWith(`${ROOT}sources/`))
+    .map(({ file }) => readCode(file))
+    .join("\n");
+  const unread = members.filter(
+    (name) => !new RegExp(`(?:\\.|\\b)${name}\\b`).test(consumerCode)
+  );
+  expect(unread).toEqual([]);
+  // Rejecting check: a synthetic unused optional Descriptor member is flagged.
+  expect(
+    optionalDescriptorMembersOf(
+      "export type Descriptor = {\n  unusedDemoCap?: () => void;\n};\nexport const isActivity"
+    ).filter((name) => !new RegExp(`(?:\\.|\\b)${name}\\b`).test(consumerCode))
+  ).toEqual(["unusedDemoCap"]);
 });

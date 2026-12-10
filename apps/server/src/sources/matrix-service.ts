@@ -1,0 +1,77 @@
+import {
+  BRIDGES,
+  HOMESERVER_URL,
+  joinRoom,
+  memberNamesOf,
+  OWNER,
+  REFUSED,
+  readInvitedRooms,
+  readOwnerAccount,
+  readSync,
+  readYaml,
+  SERVER,
+} from "./matrix-homeserver";
+import {
+  bridgeBlockOf,
+  cookieValues,
+  hasStates,
+  isBridgeAdded,
+  isBridgeLinked,
+  readBlock,
+  readLogins,
+  signInOf,
+  startLogin,
+  submitLoginStep,
+  unlinkBridge,
+} from "./matrix-login";
+import { pastedValues } from "./pasted-request";
+import {
+  forgetForm,
+  readPin,
+  rememberForm,
+  signBackIn,
+} from "./remembered-sign-in";
+
+// Public facade for the local Matrix homeserver & bridge sign-in/lifecycle service (`sources/matrix-service.ts`).
+// Keeps homeserver/login/remembered-sign-in internals behind one documented public surface while preserving the
+// `scripts/imports.test.ts` pins on room joins (`joinMatrixRoom`) and `/sync` (`readMatrixSync`).
+
+export type Login = Awaited<ReturnType<typeof readLogins>>[number];
+export type LoginStep = Awaited<ReturnType<typeof startLogin>>;
+export type CookieStep = NonNullable<LoginStep["cookies"]>;
+export type SyncAnswer = NonNullable<Awaited<ReturnType<typeof readSync>>>;
+
+/** The one public door to join a Matrix room from host (`host/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+export const joinMatrixRoom: typeof joinRoom = (...args) => joinRoom(...args);
+
+/** The one public door to `/sync` from host (`host/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
+export const readMatrixSync: typeof readSync = (...args) => readSync(...args);
+
+/** Narrow public service object for Matrix homeserver & bridge lifecycle operations outside `sources/`. */
+export const matrixService = {
+  BRIDGES,
+  bridgeBlockOf,
+  cookieValues,
+  forgetForm,
+  HOMESERVER_URL,
+  hasStates,
+  isBridgeAdded,
+  isBridgeLinked,
+  memberNamesOf,
+  OWNER,
+  pastedValues,
+  REFUSED,
+  readBlock,
+  readInvitedRooms,
+  readLogins,
+  readOwnerAccount,
+  readPin,
+  readYaml,
+  rememberForm,
+  SERVER,
+  signBackIn,
+  signInOf,
+  startLogin,
+  submitLoginStep,
+  unlinkBridge,
+} as const;

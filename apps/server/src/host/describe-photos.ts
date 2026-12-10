@@ -3,16 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { log } from "../core/log";
 import { toJpeg } from "../memory/message-files";
+import { sourceOf } from "../memory/sources";
 import { dayStart, zoneAt } from "../memory/zones";
 import { DESCRIBER_MODEL, startDescriber } from "../models/describer";
 import { promptText } from "../models/prompt-parts";
-import {
-  DESCRIPTIONS,
-  type Description,
-  PHOTO_DESCRIPTION_PROMPT,
-  writeDescriptions,
-} from "../sources/photo-descriptions";
-import { LIBRARY, waitingPhotos } from "../sources/photos";
+import type { PhotoDescriptionRow } from "../sources/contract";
 
 // A pass of the photo descriptions (`watch-jobs.ts` runs one every 10 minutes while the `describePhotos` setting is on): the newest
 // photos with no description taken from its day on, the model started only when one has an image to read and stopped after. The rows of
@@ -32,20 +27,24 @@ export async function describePhotos(
     start?: typeof startDescriber;
   } = {}
 ) {
+  const { photos } = sourceOf("photos");
+  if (!photos) {
+    return;
+  }
   const {
-    descriptions = DESCRIPTIONS,
-    library = LIBRARY,
+    descriptions = photos.descriptionsPath,
+    library = photos.libraryDir,
     start = startDescriber,
   } = o;
   const since = dayStart(from, zoneAt(`${from}T12:00:00Z`));
-  const waiting = waitingPhotos(PER_PASS, since, library, descriptions);
+  const waiting = photos.waiting(PER_PASS, since, library, descriptions);
   if (waiting.length === 0) {
     return;
   }
   const started = performance.now();
   const tmp = await mkdtemp(join(tmpdir(), "life-photos-"));
-  const rows: Description[] = [];
-  const count = (outcome: Description["outcome"]) =>
+  const rows: PhotoDescriptionRow[] = [];
+  const count = (outcome: PhotoDescriptionRow["outcome"]) =>
     rows.filter((r) => r.outcome === outcome).length;
   try {
     const images = new Map<string, string>();
@@ -63,7 +62,7 @@ export async function describePhotos(
       }
     }
     if (images.size > 0) {
-      const prompt = promptText(PHOTO_DESCRIPTION_PROMPT).trim();
+      const prompt = promptText(photos.descriptionPrompt).trim();
       const describer = await start();
       try {
         for (const [uuid, image] of images) {
@@ -72,13 +71,13 @@ export async function describePhotos(
             await describer
               .describe(await Bun.file(image).bytes(), prompt)
               .then(
-                (text): Description => ({
+                (text): PhotoDescriptionRow => ({
                   model: DESCRIBER_MODEL,
                   outcome: "described",
                   text,
                   uuid,
                 }),
-                (e: Error): Description => ({
+                (e: Error): PhotoDescriptionRow => ({
                   error: e.message.slice(0, ERROR_MAX),
                   model: DESCRIBER_MODEL,
                   outcome: "failed",
@@ -92,7 +91,7 @@ export async function describePhotos(
       }
     }
   } finally {
-    writeDescriptions(rows, descriptions);
+    photos.writeDescriptions(rows, descriptions);
     await rm(tmp, { force: true, recursive: true });
     log("photos.describe", {
       described: count("described"),

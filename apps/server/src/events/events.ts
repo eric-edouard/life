@@ -35,6 +35,7 @@ import { OWNER } from "../memory/read-truth";
 import {
   deletedReadOf,
   enabledSources,
+  ownMailAccountsNow,
   readySources,
   SOURCES,
   sourceOf,
@@ -44,11 +45,7 @@ import { type People, readPeople } from "../memory/who";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
-import type { Descriptor } from "../sources/contract";
-import {
-  accountsLineOf,
-  latestOwnMailAccounts,
-} from "../sources/mail-accounts";
+import { accountsLineOf, type Descriptor } from "../sources/contract";
 import { EVENT_CHANNELS } from "./event-channels";
 import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
 import { windowRefusalOf } from "./wait-filters";
@@ -486,7 +483,7 @@ export function eventTypes() {
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
-              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(latestOwnMailAccounts())}`
+              `${EventFilter.shape.account.description}. His accounts: ${accountsLineOf(ownMailAccountsNow())}`
             ),
           }),
           { io: "input" }

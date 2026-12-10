@@ -8,11 +8,11 @@ import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
 import {
   type ChatTakes,
   isMailAddress,
+  messageIdOfMail,
   type Outgoing,
   type SendPath,
 } from "./contract";
 import { readOwnMailAddressesNow } from "./mail";
-import { messageIdOfMail } from "./mail-lookup";
 
 // The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
 // `scripts/imports.test.ts`; the archive's copy reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in

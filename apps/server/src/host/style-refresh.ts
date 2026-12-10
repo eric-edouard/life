@@ -1,6 +1,7 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { CHAT_CHANGES } from "../core/paths";
+import { withReadOnlyDb } from "../core/sqlite";
 import {
   canonicalChatRefOf,
   chatOfRef,
@@ -25,7 +26,6 @@ import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { isLocked, locked } from "../memory/memory-lock";
 import { chatRefOf } from "../memory/refs";
-import { withReadOnlyDb } from "../sources/chat-reads";
 import type { MessagingReads } from "../sources/contract";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 

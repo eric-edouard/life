@@ -12,9 +12,11 @@ import { isOnline } from "../models/llm";
 import { isPromptFamily } from "../models/prompt-parts";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { FileEntry } from "../records/unit";
-import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
-import { isGmailFileRef, readGmailFileBytes } from "../sources/gmail-archive";
-import { emlxPart } from "../sources/mail-mime";
+import type { FileBytesReader } from "../sources/contract";
+import {
+  readVoiceNoteWords,
+  toOggOpus,
+} from "../sources/voice-server/voice-notes";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { type Deletions, fileRefOf, isGone } from "./deletions";
 import { deletionsNow, FILES, runAt } from "./memory-files";
@@ -178,8 +180,18 @@ export const asChatOrNot = (e: SourceEvent, isChat: boolean): SourceEvent =>
     ? e
     : { ...e, files: e.files.filter((f) => !isVoiceNote(f)) };
 
-/** Whether Life can get a file's bytes: on this Mac, or a Gmail file (got from Google on demand). */
-const isOnHand = (f: SourceFile) => !!f.path || isGmailFileRef(f.ref);
+let fileByteReaders: readonly FileBytesReader[] = [];
+
+/** Registers source-provided file byte readers (`Descriptor.readFileBytes`), called once by `memory/sources.ts`. */
+export const registerFileByteReaders = (
+  readers: readonly FileBytesReader[]
+) => {
+  fileByteReaders = readers;
+};
+
+/** Whether Life can get a file's bytes: on this Mac, or via a source's on-demand `readFileBytes`. */
+const isOnHand = (f: SourceFile) =>
+  !!f.path || fileByteReaders.some((r) => r.canRead?.(f));
 
 /**
  * Whether a file is worth reading: on this Mac or in Gmail, and an image, a PDF, a document or a voice note while the voice server is set up
@@ -196,14 +208,18 @@ const readable = (f: SourceFile) =>
  * A file's bytes: the file, its part of the .emlx that holds it, or its part of its Gmail message; nothing when it is
  * gone, unreadable or empty (a download that failed: every empty file has the same hash, and must not take another's line).
  */
-const bytesOf = ({ path, ref }: SourceFile): Promise<Buffer | undefined> =>
+const bytesOf = (file: SourceFile): Promise<Buffer | undefined> =>
   (async () => {
-    if (!path) {
-      return readGmailFileBytes(ref);
+    for (const reader of fileByteReaders) {
+      // biome-ignore lint/performance/noAwaitInLoops: at most 2 source file readers (mail, gmail)
+      const got = await reader.read(file);
+      if (got) {
+        return got;
+      }
     }
-    return path.endsWith(".emlx")
-      ? emlxPart(path, ref)
-      : Buffer.from(await Bun.file(path).bytes());
+    return file.path
+      ? Buffer.from(await Bun.file(file.path).bytes())
+      : undefined;
   })()
     .then((b) => (b?.length ? b : undefined))
     .catch(() => undefined);
@@ -554,7 +570,11 @@ export async function describeFilesOnArrival(events: SourceEvent[]) {
     ? due
     : due.flatMap((e) => {
         const files = e.files.filter(
-          (f) => !(f.mime.startsWith("image/") || isGmailFileRef(f.ref))
+          (f) =>
+            !(
+              f.mime.startsWith("image/") ||
+              fileByteReaders.some((r) => r.canRead?.(f))
+            )
         );
         return files.length > 0 ? [{ ...e, files }] : [];
       });

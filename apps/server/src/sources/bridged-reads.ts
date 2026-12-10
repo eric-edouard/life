@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { DAY, SECOND } from "../core/clock";
+import { withReadOnlyDb } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
@@ -14,7 +15,6 @@ import {
   readArchived,
 } from "./archived";
 import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
-import { withReadOnlyDb } from "./chat-reads";
 import { isWithin, sourceFile } from "./contract";
 import { mediaOf, readHomeserverRooms, SYNAPSE } from "./matrix-homeserver";
 import type { CallNotice, Network } from "./networks";

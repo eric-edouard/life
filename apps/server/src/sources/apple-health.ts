@@ -264,6 +264,11 @@ export const newestAppleHealth = (dir = WATCH) => ({
 });
 
 export const appleHealthSource: Descriptor = {
+  backgroundSync: {
+    hasLocalCopy: () => hasAppleHealthCopy(),
+    hasRemoteData: () => hasUploadedAppleHealth(),
+    sync: () => syncAppleHealth(),
+  },
   holding: readAppleHealthHolding,
   integration: {
     privacy:

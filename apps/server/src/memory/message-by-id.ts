@@ -1,7 +1,7 @@
 import { SECOND } from "../core/clock";
 import type { SourceEvent } from "../records/source";
-import { idPartsOf } from "../sources/chat-reads";
 import type { Descriptor } from "../sources/contract";
+import { idPartsOf } from "../sources/contract";
 import { chatMessagesShownOf } from "./chat-deletions";
 import { deletionsNow } from "./memory-files";
 import { parseRef } from "./refs";

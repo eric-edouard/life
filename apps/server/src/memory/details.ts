@@ -1,10 +1,7 @@
 import { DAY } from "../core/clock";
 import type { Person } from "../records/truth";
-import {
-  type Contact,
-  contactKeyOf,
-  readContactRecords,
-} from "../sources/contacts";
+import { contactKeyOf, readContactRecords } from "../sources/contacts";
+import type { Contact } from "../sources/contract";
 import { pagedNow } from "./closeness";
 import { handlesOf, phonesAndEmailsOf } from "./read-truth";
 import { nameKey, PERSON } from "./units";

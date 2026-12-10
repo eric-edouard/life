@@ -11,8 +11,13 @@ import {
 import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { takesProblemOf, windowProblemOf } from "./chat-takes";
-import { laterPartFailed, type Outgoing, type SendPath } from "./contract";
+import { takesProblemOf } from "./chat-takes";
+import {
+  laterPartFailed,
+  type Outgoing,
+  type SendPath,
+  windowProblemOf,
+} from "./contract";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import { imessageEditCheck } from "./imessage-chats";
 import { automationTakesOf } from "./imessage-takes";

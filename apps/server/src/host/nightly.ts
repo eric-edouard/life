@@ -58,7 +58,7 @@ import {
 } from "../memory/schedule";
 import { screenLine } from "../memory/screen-blocks";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { isSourceOn, keptStores, quietly } from "../memory/sources";
+import { isSourceOn, keptStores, quietly, sourceOf } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
 import type { Built } from "../memory/units";
 import { observationsNow, readPeople } from "../memory/who";
@@ -78,7 +78,6 @@ import { isListed, type LedgerEntry } from "../records/ledger-entry";
 import type { Extracted, Observation } from "../records/observation";
 import { TOP_AT } from "../records/unit";
 import { readSkippedMail } from "../sources/mail-lookup";
-import { readScreen } from "../sources/screen";
 import { checks } from "../todo-list/backend";
 import { ARCHIVE_LOOKBACK, openIncidents } from "./archive";
 import { backfill } from "./backfill";
@@ -175,14 +174,19 @@ async function readAgentsFor(rec: Pick<RunRecorder, "error">, since: string) {
 function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
   try {
     const yesterday = daysBefore(day, 1);
-    const line = isSourceOn("screen")
-      ? screenLine(
-          windowRanges({ from: yesterday, to: yesterday }).flatMap(
-            ({ from, to }) =>
-              readScreen(from ? new Date(from) : new Date(0), new Date(to))
+    const screen = sourceOf("screen");
+    const line =
+      isSourceOn("screen") && screen.kind !== "voice" && screen.read
+        ? screenLine(
+            windowRanges({ from: yesterday, to: yesterday }).flatMap(
+              ({ from, to }) =>
+                screen.read?.(
+                  from ? new Date(from) : new Date(0),
+                  new Date(to)
+                ) ?? []
+            )
           )
-        )
-      : "";
+        : "";
     return line && `Screens yesterday: ${line}`;
   } catch (e) {
     rec.error(e as Error, { step: "memory.nightly.screen" });

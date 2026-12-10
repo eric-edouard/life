@@ -1,6 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
+import { withReadOnlyDb } from "../core/sqlite";
 import {
   type ChatFile,
   type ChatMessage,
@@ -26,7 +27,6 @@ import {
   changedMessagesOf,
   chatFileKindOf,
   chatListOf,
-  idPartsOf,
   kindOfFiles,
   mergedSide,
   type PageSide,
@@ -37,9 +37,8 @@ import {
   readTablesEnd,
   StoredChatPreview,
   textVersionsOf,
-  withReadOnlyDb,
 } from "./chat-reads";
-import { fileMimeOf, type MessagingReads } from "./contract";
+import { fileMimeOf, idPartsOf, type MessagingReads } from "./contract";
 import {
   mediaOf,
   OWNER,

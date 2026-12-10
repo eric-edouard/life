@@ -7,9 +7,9 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import { idPartsOf } from "./chat-reads";
 import {
   type Holding,
+  idPartsOf,
   type MessageAt,
   type Newest,
   type NewRow,

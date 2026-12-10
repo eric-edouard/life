@@ -22,8 +22,9 @@ import {
 } from "../memory/access";
 import type { CheckMessagesAutomation } from "../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../memory/read-truth";
+import { SOURCES } from "../memory/sources";
 import type { AccessCheck } from "../records/integration";
-import { proveAutomation } from "../sources/imessage-automation-proof";
+import type { AutomationProver } from "../sources/contract";
 import { addSub, type ExitSlot } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
@@ -125,9 +126,17 @@ export async function showAccessStepOnMac(
  * (`proveAutomation`, up to a few minutes): its `proof`, still running; throws while another check runs. Never called on
  * its own.
  */
+const defaultProveAutomation: AutomationProver = (ownHandles) => {
+  const prover = SOURCES.find((s) => s.proveAutomation)?.proveAutomation;
+  if (!prover) {
+    return Promise.reject(new Error("no automation prover configured"));
+  }
+  return prover(ownHandles);
+};
+
 export async function startMessagesAutomationCheck(
   read = readAccessNow,
-  prove = proveAutomation
+  prove: AutomationProver = defaultProveAutomation
 ) {
   const { statuses } = await read();
   for (const check of ["accessibility", "automation"] satisfies AccessCheck[]) {

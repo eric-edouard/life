@@ -1,4 +1,4 @@
-import { readEndOf } from "../core/clock";
+import { clock, readEndOf } from "../core/clock";
 import { unreadable } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
@@ -10,7 +10,12 @@ import { appleHealthSource } from "../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { assistantSources } from "../sources/assistants";
 import { bridgedSources } from "../sources/bridged-sources";
-import type { AppStore, Descriptor } from "../sources/contract";
+import type {
+  AppStore,
+  Descriptor,
+  ExportConversation,
+  OwnMailAccount,
+} from "../sources/contract";
 import { githubSource, gitSource } from "../sources/github";
 import { imessageSource } from "../sources/imessage-source";
 import { gmailSource, mailSource } from "../sources/mail-sources";
@@ -23,7 +28,7 @@ import { whatsappSource } from "../sources/whatsapp-source";
 import { agentSource } from "./agent-source";
 import { deletedEventsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
-import { readFiles, showFiles } from "./message-files";
+import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
 import { toldLifeSource } from "./told-life";
 
 // The registry: every source's descriptor (`Descriptor`, `contract.ts`), each exported by its reader, listed here in cut
@@ -265,3 +270,70 @@ export async function safely<T>(
 /** `safely`, logging only a failure: a read repeated every few minutes (the watcher's sync of today). */
 export const quietly: typeof safely = (source, read, failed) =>
   safely(source, read, failed, false);
+
+let mailAccountsCache: { accounts: OwnMailAccount[]; at: number } | undefined;
+
+/**
+ * His mail accounts composed from every `Descriptor.ownAccounts` (Gmail active accounts first with Apple Mail's aliases,
+ * then Mail's remaining accounts), cached for one minute for synchronous wait filters (`events/`).
+ */
+export function ownMailAccountsNow(now = clock().getTime()): OwnMailAccount[] {
+  if (!mailAccountsCache || now - mailAccountsCache.at > 60_000) {
+    const parts = SOURCES.flatMap((s) =>
+      s.ownAccounts ? [s.ownAccounts()] : []
+    );
+    const active = [
+      ...new Set(parts.flatMap((p) => p.active.map((a) => a.toLowerCase()))),
+    ];
+    const fromMail = parts
+      .filter((p) => p.active.length === 0)
+      .flatMap((p) =>
+        p.accounts.map((a) => ({
+          address: a.address?.toLowerCase(),
+          addresses: a.addresses.map((x) => x.toLowerCase()),
+        }))
+      );
+    const own = (address: string, addresses: string[]) => ({
+      address,
+      addresses: addresses.filter((x) => x === address || !active.includes(x)),
+    });
+    const accounts: OwnMailAccount[] = [
+      ...active.map((address) =>
+        own(
+          address,
+          fromMail.find((a) => a.address === address)?.addresses ?? [address]
+        )
+      ),
+      ...fromMail.flatMap(({ address, addresses }) =>
+        address && !active.includes(address) ? [own(address, addresses)] : []
+      ),
+    ];
+    mailAccountsCache = { accounts, at: now };
+  }
+  return mailAccountsCache.accounts;
+}
+
+/** His own mail addresses across every mail source (`Descriptor.ownAccounts`), lower-cased. */
+export const ownMailAddressesNow = (): string[] => [
+  ...new Set(
+    SOURCES.flatMap((s) => s.ownAccounts?.().allOwnAddresses ?? []).map((a) =>
+      a.toLowerCase()
+    )
+  ),
+];
+
+/** Full imported conversation by id (`Descriptor.readConversation`). */
+export const readConversationFromSources = (
+  id: string
+): ExportConversation | undefined => {
+  for (const s of SOURCES) {
+    const conv = s.readConversation?.(id);
+    if (conv !== undefined) {
+      return conv;
+    }
+  }
+};
+
+registerFileByteReaders(
+  SOURCES.flatMap((s) => (s.readFileBytes ? [s.readFileBytes] : []))
+);

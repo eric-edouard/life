@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Person } from "../records/truth";
-import type { Contact } from "../sources/contacts";
+import type { Contact } from "../sources/contract";
 import {
   birthdaysNear,
   birthdayText,

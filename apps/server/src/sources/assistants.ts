@@ -18,6 +18,7 @@ import {
   type ExportDoor,
   type Holding,
   isWithin,
+  type JudgedImportPlan,
   type Newest,
 } from "./contract";
 
@@ -344,6 +345,42 @@ export function readAssistantExport(folder: string) {
   return { conversations: parsedExport(source, json), copy, source };
 }
 
+const sameAssistantMessages = (a: Conversation | undefined, b: Conversation) =>
+  a?.messages.length === b.messages.length &&
+  b.messages.every(
+    (m, i) => m.id === a.messages[i]?.id && m.text === a.messages[i]?.text
+  );
+
+/** Plans what importing `folder` into assistant `name` would change, merged across existing export copies. */
+function planAssistantExport(
+  name: Assistant,
+  folder: string
+): JudgedImportPlan {
+  const { conversations, copy, source } = readAssistantExport(folder);
+  if (source !== name) {
+    throw new Error(`${folder} is a ${source} export, not ${name}`);
+  }
+  const copies = exportCopiesOf(source);
+  const have = copies.find(
+    (c) =>
+      statSync(c.path).size === copy.length && readFileSync(c.path).equals(copy)
+  );
+  // Without the copy holding these bytes, so a rerun after a crash plans the same changes again.
+  const others = copies.filter((c) => c !== have);
+  const before = latestVersions(others);
+  const after = latestVersions([
+    ...others,
+    copyOf(have?.path ?? "", conversations),
+  ]);
+  const merged = pruned([...after.values()].map((v) => v.latest));
+  const changed = [...after]
+    .filter(
+      ([id, v]) => !sameAssistantMessages(before.get(id)?.latest, v.latest)
+    )
+    .map(([id, v]) => ({ before: before.get(id)?.latest, now: v.latest }));
+  return { after, changed, have: Boolean(have), merged, source };
+}
+
 /**
  * An assistant's export through `import`: a folder holding its conversations in its own format. Kept as a copy of its
  * own beside the older ones, never replacing or merging one; the import's judging (`memory/imports.ts`) runs before.
@@ -355,6 +392,10 @@ const assistantExportDoor = (name: Assistant): ExportDoor => ({
     return (
       files.length > 0 && formatOf(exportJsonOf(folder, files).json) === name
     );
+  },
+  judgeable: {
+    isKeptText: kept,
+    plan: (folder) => planAssistantExport(name, folder),
   },
   keep(folder) {
     const { copy } = exportJsonOf(folder);
@@ -621,6 +662,8 @@ export const assistantSources = (["claude", "chatgpt"] as const).map(
       name,
       newest: () => newestAssistant(name),
       read: readAssistant(name),
+      readConversation: (id) =>
+        id.startsWith(`${name}:`) ? readImportedConversation(id) : undefined,
       silentAfter: Number.POSITIVE_INFINITY,
     };
   }

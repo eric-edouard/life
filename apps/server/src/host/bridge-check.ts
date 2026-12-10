@@ -3,13 +3,11 @@
 // found, refreshed in the background (`latestBridgeChecks`).
 
 import { enabledSources } from "../memory/sources";
-import {
-  bridgeBlockOf,
-  isBridgeAdded,
-  isBridgeLinked,
-  readLogins,
-  signInOf,
-} from "../sources/matrix-login";
+import { matrixService } from "../sources/matrix-service";
+
+const { bridgeBlockOf, isBridgeAdded, isBridgeLinked, readLogins, signInOf } =
+  matrixService;
+
 import { NETWORKS, type Network } from "../sources/networks";
 import { needsAppKeys } from "./app-keys";
 

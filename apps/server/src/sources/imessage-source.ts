@@ -15,8 +15,9 @@ import {
   readImessageHolding,
   readSharedPictures,
 } from "./imessage";
+import { proveAutomation } from "./imessage-automation-proof";
 import { imessageMessaging } from "./imessage-chats";
-import { messagesAppSend } from "./messages-app";
+import { messagesAppSend, readImessageTyping } from "./messages-app";
 
 // iMessage and SMS as a source (`Descriptor`): read from Messages' chat.db, sent through Messages.app.
 
@@ -43,11 +44,15 @@ export const imessageSource: Descriptor = {
   label: "iMessage",
   macOnly: true,
   messageAt: (id) => readImessageAt(id),
-  messaging: imessageMessaging(),
+  messaging: {
+    ...imessageMessaging(),
+    readTyping: (chat) => readImessageTyping(chat),
+  },
   missing: () => unreadable(DB, FULL_DISK),
   name: "imessage",
   newest: newestImessage,
   pictures: () => [...readSharedPictures(), ...readImessageChatPictures()],
+  proveAutomation: (ownHandles) => proveAutomation(ownHandles),
   reach: { handles: (d) => [...d.phone, ...d.cardPhones], order: 2 },
   read: readImessage,
   send: messagesAppSend(),

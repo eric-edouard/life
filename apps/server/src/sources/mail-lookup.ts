@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import type { MessageAt } from "./contract";
+import { type MessageAt, messageIdOfMail } from "./contract";
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
 
@@ -55,18 +55,6 @@ export const mailIdOfMessage = (source: string, message: string) =>
   source === "mail" ? message : undefined;
 
 export const mailIdOf = (messageId: string | number) => `mail:${messageId}`;
-/**
- * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
- * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
- */
-export const messageIdOfMail = (id: string) => {
-  if (id.startsWith("mail:")) {
-    return id.slice(5);
-  }
-  const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
-  const at = gmail.indexOf("/");
-  return at > 0 ? gmail.slice(at + 1) : undefined;
-};
 
 /** When a mail `readMail` gives as `id` was received; none when Mail has no such message. */
 export function readMailAt(

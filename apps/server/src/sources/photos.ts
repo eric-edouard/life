@@ -3,22 +3,26 @@ import { dirname, join } from "node:path";
 import { type Plist, readKeyedArchive } from "../core/bplist";
 import { HOUR, iso } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
-import { within } from "../core/lists";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { Photo, SourceEvent } from "../records/source";
-import { type Contact, readContactRecords } from "./contacts";
+import { readContactRecords } from "./contacts";
 import {
+  addressBeyond,
+  type Contact,
   type Descriptor,
   fromAppleS,
   type Holding,
   type Newest,
+  ocrText,
   toAppleS,
 } from "./contract";
 import {
   DESCRIPTIONS,
+  PHOTO_DESCRIPTION_PROMPT,
   readDescriptions,
   readHandled,
+  writeDescriptions,
 } from "./photo-descriptions";
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
@@ -39,8 +43,6 @@ const SEARCH_INDEX = join("search", "leo.sqlite");
 /** The search index's categories: a scene label (Beach), a word found in the photo. */
 const SCENE = 4000;
 const OCR = 4120;
-/** The words found in photos, as shown, in characters at most. */
-const OCR_MAX = 300;
 /** A coordinate Photos has none for. */
 const NO_COORDINATE = -180;
 /** `ZISMECONFIDENCE`, from which a person Photos knows is the owner. */
@@ -245,24 +247,6 @@ interface Person {
   who: Named;
 }
 
-/** The words found in photos as shown: the first that fit `OCR_MAX` characters. */
-export const ocrText = (words: string[]) =>
-  within(words, OCR_MAX, (w) => w.length + 1).join(" ");
-
-const WORDS = /[\s,]+/;
-
-/** The address of a photo when it says more than its place: not when the place holds it, or all its words. */
-export function addressBeyond({
-  address,
-  place,
-}: Pick<Photo, "address" | "place">) {
-  const known = place?.toLowerCase() ?? "";
-  return address
-    ?.split(WORDS)
-    .some((w) => w && !known.includes(w.toLowerCase()))
-    ? address
-    : undefined;
-}
 interface Analysis {
   ocr: string[];
   scenes: string[];
@@ -636,6 +620,20 @@ export const photosSource: Descriptor = {
   missing: () => unreadable(PHOTOS_DB, FULL_DISK),
   name: "photos",
   newest: newestPhoto,
+  photos: {
+    descriptionPrompt: PHOTO_DESCRIPTION_PROMPT,
+    descriptionsPath: DESCRIPTIONS,
+    libraryDir: LIBRARY,
+    readSlips,
+    waiting: waitingPhotos,
+    writeDescriptions,
+  },
   read: readPhotos,
   silentAfter: 7 * 24 * HOUR,
+  zoneSamples: (since, before) =>
+    readPhotoOffsets(since, before).map((o) => ({
+      at: o.at,
+      kind: "photos" as const,
+      offset: o.offset,
+    })),
 };

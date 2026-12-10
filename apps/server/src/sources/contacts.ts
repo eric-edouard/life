@@ -13,12 +13,14 @@ import {
 } from "../core/sqlite";
 import { Birthday } from "../records/fields";
 import {
+  type Contact,
   digitsOf,
   fromAppleS,
   isMailAddress,
   PHONE_WRITTEN,
   stripDirectionMarks,
 } from "./contract";
+import { readGoogleContacts } from "./google-contacts";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
 // names the phone numbers and emails a source carries alone (iMessage), so a chat reads "Claire Dupont" rather than a
@@ -67,29 +69,10 @@ export const writtenContactKeyOf = (s: string, isNumberAPhone = false) => {
     : undefined;
 };
 
-/** One Contacts record, whole. */
-export interface Contact {
-  /** Postal addresses, one line each, with their label ("12 rue Neuve, 44000 Nantes, France (Home)"). */
-  addresses: string[];
-  /** `YYYY-MM-DD`, or `--MM-DD` when Contacts has no year. */
-  birthday: string | null;
-  /** A person's company as written ("Acme, Inc."); null for a company's own record. */
-  company: string | null;
-  /** Its phone numbers and emails, as written. */
-  handles: string[];
-  /** The card's own id, which Photos' People link to (`ZUNIQUEID`). */
-  id: string;
-  /** The label Contacts gives each phone or email that has one ("Mobile", "Work"), by the handle as written. */
-  labels: Record<string, string>;
-  /** The person's name, else the company's. */
-  name: string | null;
-  /** Social profiles ("Facebook: claire.d") and web addresses. */
-  profiles: string[];
-  /** Named relations: Contacts' label ("Mother"), if any, and the name as written ("Anne"). */
-  related: { label: string | null; name: string }[];
-  /** Job title, department and company of a person; null for a company's own record. */
-  work: string | null;
-}
+/** Google Contacts read through gog (`sources/google-contacts.ts`), exposed on the public `sources/contacts` service. */
+export const readGoogleDirectory = (
+  ...args: Parameters<typeof readGoogleContacts>
+) => readGoogleContacts(...args);
 
 interface RecordRow {
   birthday: number | null;

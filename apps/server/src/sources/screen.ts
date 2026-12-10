@@ -21,7 +21,7 @@ import {
   newestArchived,
   openArchiveReadOnly,
 } from "./archived";
-import { type Descriptor, fromAppleS, type Newest } from "./contract";
+import { type Descriptor, fromAppleS, type Newest, WEB } from "./contract";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
 // as Apple's Biome records them. Biome prunes them after a week or a few, so `copyScreen` keeps every record in the
@@ -264,8 +264,6 @@ interface Stint {
   what: string;
 }
 
-/** How a website's stint is named: `web: <domain>`, beside the apps' bundle ids. */
-export const WEB = "web: ";
 // What only frames the apps (the lock and home screens, Finder, settings, sign-in prompts) and Life itself: each still
 // ends the stint before it. Call screens stay.
 const FRAME =

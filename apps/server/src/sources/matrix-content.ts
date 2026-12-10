@@ -1,5 +1,5 @@
 import { takesProblemOf } from "./chat-takes";
-import type { ChatTakes, Outgoing } from "./contract";
+import { type ChatTakes, mentionsAt, type Outgoing } from "./contract";
 
 // What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix-send.ts`): both pure.
 
@@ -111,31 +111,6 @@ export function featureProblemOf(d: Outgoing, f?: RoomFeatures) {
     return "this chat takes text only: its bridge hasn't said what else it takes (a chat opened and used on the bridge does)";
   }
   return takesProblemOf(d, chatTakesOf(f)) ?? fileProblemOf(d, f);
-}
-
-const WORD_CHAR = /[\p{L}\p{N}_]/u;
-
-/**
- * Where each mention's `@name` stands in `text`, in order: each searched after the one before, and a name only whole
- * (`@Ann` isn't in `@Anna`). A mention with none is missing from the end of the list. The one place that finds them:
- * the rules and the message sent both use it, so they never disagree.
- */
-export function mentionsAt(text: string, mentions: { name: string }[]) {
-  const found: { at: number; length: number }[] = [];
-  let from = 0;
-  for (const m of mentions) {
-    const tag = `@${m.name}`;
-    let at = text.indexOf(tag, from);
-    while (at >= 0 && WORD_CHAR.test(text[at + tag.length] ?? "")) {
-      at = text.indexOf(tag, at + 1);
-    }
-    if (at < 0) {
-      break;
-    }
-    found.push({ at, length: tag.length });
-    from = at + tag.length;
-  }
-  return found;
 }
 
 const escaped = (s: string) =>

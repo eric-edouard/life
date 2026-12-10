@@ -1,12 +1,12 @@
 import { MIN } from "../core/clock";
-import { LIBRARY, readSlips, type Slip } from "../sources/photos";
+import type { PaymentSlipCandidate } from "../sources/contract";
 import {
   isPaidDecisionOf,
   settledAtOf,
 } from "./decisions/agent-question-state";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { amountOf } from "./needs";
-import { isSourceOn } from "./sources";
+import { isSourceOn, sourceOf } from "./sources";
 
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's
 // slip, for the asker to put on a draft to whoever asked for proof. Read when fetched, never stored.
@@ -20,26 +20,27 @@ const AFTER_PAID = 15 * MIN;
 /** `card`'s slips, newest first, or why there are none (yet); a card that isn't a paid payment card is refused. */
 export function readPaymentSlip(
   card: string,
-  library = LIBRARY,
+  library?: string,
   decisions = agentQuestionsNow()
-): { slips: Slip[]; why?: string } | { refused: string } {
+): { slips: PaymentSlipCandidate[]; why?: string } | { refused: string } {
   const d = decisions.find((x) => x.id === card);
   const amount = d && amountOf(d.needs);
   const paidAt = d && isPaidDecisionOf(d) && settledAtOf(d);
   if (!(amount && paidAt)) {
     return { refused: `${card} is not a paid payment card` };
   }
-  if (!isSourceOn("photos")) {
+  const { photos } = sourceOf("photos");
+  if (!(isSourceOn("photos") && photos)) {
     return { slips: [], why: "the Photos source is off" };
   }
   try {
-    const slips = readSlips(
+    const slips = photos.readSlips(
       {
         amount: amount.value,
         from: new Date(d.at),
         until: new Date(Date.parse(paidAt) + AFTER_PAID),
       },
-      library
+      library ?? photos.libraryDir
     );
     return slips.length > 0
       ? { slips }

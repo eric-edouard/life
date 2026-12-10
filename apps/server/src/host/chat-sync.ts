@@ -16,7 +16,7 @@ import { messageRefOf } from "../memory/deletions";
 import { FRESHEN_MS } from "../memory/draft-send-parts";
 import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
-import { enabledSources } from "../memory/sources";
+import { enabledSources, SOURCES } from "../memory/sources";
 import type { ReadThrough } from "../records/chat-message";
 import {
   CHATS_CHANGED,
@@ -24,18 +24,12 @@ import {
   MESSAGES_ARRIVED,
 } from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
-import { imessageSource } from "../sources/imessage-source";
 import {
-  HOMESERVER_URL,
-  joinRoom,
-  memberNamesOf,
-  OWNER,
-  readInvitedRooms,
-  readOwnerAccount,
-  readSync,
+  joinMatrixRoom,
+  matrixService,
+  readMatrixSync,
   type SyncAnswer,
-} from "../sources/matrix-homeserver";
-import { readImessageTyping } from "../sources/messages-app";
+} from "../sources/matrix-service";
 import {
   CHANGES_FILE_ID,
   CHAT_CHANGES_SCHEMA,
@@ -99,6 +93,16 @@ export interface ChatSyncDeps {
   sync: (since: string | undefined) => Promise<SyncAnswer | undefined>;
 }
 
+const {
+  HOMESERVER_URL,
+  memberNamesOf,
+  OWNER,
+  readInvitedRooms,
+  readOwnerAccount,
+} = matrixService;
+const typingSource = () =>
+  SOURCES.find((d) => Boolean(d.messaging?.readTyping));
+
 export const account = () => {
   const { token } = readOwnerAccount();
   return token ? { homeserver: HOMESERVER_URL, token } : undefined;
@@ -112,13 +116,14 @@ const messagingSources = (): IndexedSource[] =>
 
 export const chatSyncDepsNow = (): ChatSyncDeps => ({
   copyNowDir: COPY_NOW_DIR,
-  imessageTyping: (chat) => readImessageTyping(chat),
+  imessageTyping: (chat) =>
+    typingSource()?.messaging?.readTyping?.(chat) ?? Promise.resolve(false),
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
   invited: () => readInvitedRooms(OWNER),
   join: (room) => {
     const at = account();
     return at
-      ? joinRoom(room, at)
+      ? joinMatrixRoom(room, at)
       : Promise.reject(new Error("no homeserver account"));
   },
   leases: readChatLeases,
@@ -134,7 +139,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
   suggestions: () => startQuickSuggestions(suggestionSyncDepsNow()),
   sync: (since) => {
     const at = account();
-    return at ? readSync(since, at) : Promise.resolve(undefined);
+    return at ? readMatrixSync(since, at) : Promise.resolve(undefined);
   },
 });
 
@@ -336,8 +341,11 @@ function writeTypingRows(
   }
 }
 
-/** iMessage typing is read only for the chats his phone has open; another source's comes from `/sync`. */
-const IMESSAGE_CHAT = chatRefOf(imessageSource.name, "");
+/** Direct typing is read only for the chats his phone has open; another source's comes from `/sync`. */
+const TYPING_SOURCE_NAME = typingSource()?.name;
+const IMESSAGE_CHAT = TYPING_SOURCE_NAME
+  ? chatRefOf(TYPING_SOURCE_NAME, "")
+  : "";
 
 /**
  * One read of iMessage typing (§4.7 step 6): each iMessage chat whose `watch` lease is live read once
@@ -350,6 +358,9 @@ export async function imessageTypingPass(
   deps: Pick<ChatSyncDeps, "imessageTyping" | "leases" | "now" | "stamp">,
   last: Map<string, boolean>
 ) {
+  if (!TYPING_SOURCE_NAME) {
+    return;
+  }
   const now = deps.now();
   const open = Object.entries(deps.leases()).flatMap(([ref, until]) =>
     until > now && ref.startsWith(IMESSAGE_CHAT) ? [ref] : []
@@ -358,7 +369,7 @@ export async function imessageTypingPass(
   const fact = (ref: string, isTyping: boolean) => ({
     changes: ["typing"],
     chat: ref,
-    source: imessageSource.name,
+    source: TYPING_SOURCE_NAME,
     typing: isTyping ? [chatOf(ref).chat] : [],
   });
   for (const [ref, was] of last) {

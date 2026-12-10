@@ -1,14 +1,9 @@
 import { clock } from "../core/clock";
+import type { OwnMailAccount } from "./contract";
 import { accountsGmailReads } from "./gmail-archive";
 import { type MailAccount, readMailAccountsOrNone } from "./mail";
 
 // His mail accounts, each as the address mail reaching it carries (`SourceEvent.account`): what a wait's `account` names.
-
-/** One of his mail accounts: the address its mail carries and every address of it, aliases included. */
-export interface OwnMailAccount {
-  address: string;
-  addresses: string[];
-}
 
 /**
  * His mail accounts, the one reader of them: the ones Gmail reads (`accountsGmailReads`), with Mail's aliases of each,
@@ -52,19 +47,3 @@ export function latestOwnMailAccounts(now = clock().getTime()) {
   }
   return accountsRead.accounts;
 }
-
-/** The account `address` is one of, by its address (`SourceEvent.account`): the account it names first, else one it is an alias of; any case. */
-export function accountOf(
-  address: string,
-  accounts: readonly OwnMailAccount[]
-) {
-  const x = address.toLowerCase();
-  return (
-    accounts.find((a) => a.address === x) ??
-    accounts.find((a) => a.addresses.includes(x))
-  )?.address;
-}
-
-/** His accounts as an agent reads them: each one's addresses, aliases joined by "or". */
-export const accountsLineOf = (accounts: readonly OwnMailAccount[]) =>
-  accounts.map((a) => a.addresses.join(" or ")).join(", ") || "none";

@@ -1,7 +1,7 @@
 import type { SourceName } from "../core/names";
 import type { DirectoryParty } from "../records/truth";
-import { type Contact, contactKeyOf } from "../sources/contacts";
-import { PHONE_WRITTEN } from "../sources/contract";
+import { contactKeyOf } from "../sources/contacts";
+import { type Contact, PHONE_WRITTEN } from "../sources/contract";
 import type { ReachHandles } from "../sources/networks";
 import { readPersonUnitFiles } from "./person-units";
 import { SOURCES, sourceOf } from "./sources";

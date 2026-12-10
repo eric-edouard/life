@@ -2,13 +2,13 @@ import { INVALID_PARAMS, ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { byInstant, clock } from "../core/clock";
 import { CHAT_CHANGES } from "../core/paths";
+import { withReadOnlyDb } from "../core/sqlite";
 import { decode, encode } from "../memory/changes";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
 import type { Reader } from "../memory/visibility";
 import type { ChatMarksFile } from "../records/chat-mark";
-import { withReadOnlyDb } from "../sources/chat-reads";
 import { readMarksFile } from "./chat-marks";
 import {
   NETWORK_REACH_TABLE,

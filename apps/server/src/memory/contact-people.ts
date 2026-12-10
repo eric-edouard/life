@@ -6,13 +6,13 @@ import { errorOf } from "../core/log-line";
 import type { SourceName } from "../core/names";
 import { ContactPerson, contactIdOf } from "../records/observation";
 import {
-  type Contact,
   contactKeyOf,
   ownersOf,
   readContactRecords,
+  readGoogleDirectory,
   writtenContactKeyOf,
 } from "../sources/contacts";
-import { readGoogleContacts } from "../sources/google-contacts";
+import type { Contact } from "../sources/contract";
 import {
   CONTACT_PEOPLE,
   readContactLines,
@@ -183,7 +183,7 @@ function seenHandles() {
  */
 async function googleCards(): Promise<Contact[]> {
   return isSourceOn("gmail")
-    ? readGoogleContacts(await readGoogleAccounts())
+    ? readGoogleDirectory(await readGoogleAccounts())
     : [];
 }
 

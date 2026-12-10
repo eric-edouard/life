@@ -5,8 +5,10 @@ import type { Descriptor } from "./contract";
 import { gmailSend } from "./gmail";
 import {
   accountsGmailReads,
+  isGmailFileRef,
   newestGmail,
   readGmail,
+  readGmailFileBytes,
   readGmailSentTo,
 } from "./gmail-archive";
 import { copyGmail } from "./gmail-copy";
@@ -14,10 +16,14 @@ import {
   incomingMail,
   newestMail,
   readMail,
+  readMailAccountsOrNone,
   readMailHolding,
   readMailSentTo,
+  readOwnMailAddresses,
+  readSentMailDates,
 } from "./mail";
 import { mailRoot, readMailAt } from "./mail-lookup";
+import { emlxPart } from "./mail-mime";
 
 // Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. Both send through Gmail.
 
@@ -50,12 +56,29 @@ export const mailSource: Descriptor = {
   },
   name: "mail",
   newest: newestMail,
+  ownAccounts: () => ({
+    accounts: readMailAccountsOrNone().map((a) => ({
+      address: a.address,
+      addresses: a.addresses,
+    })),
+    active: [],
+    allOwnAddresses: readOwnMailAddresses(),
+  }),
   reach: { handles: (d) => [...d.email, ...d.cardMails], order: 4 },
   read: (since, before) =>
     readMail(since, before, { gmailReads: accountsGmailReads() }),
+  readFileBytes: {
+    read: ({ path, ref }) =>
+      path?.endsWith(".emlx") ? emlxPart(path, ref) : undefined,
+  },
   readSentTo: (addresses, since) => readMailSentTo(addresses, since),
   send: gmailSend(),
   silentAfter: 12 * HOUR,
+  zoneSamples: (since, before) =>
+    readSentMailDates(since, before).map((s) => ({
+      date: s.date,
+      kind: "mail" as const,
+    })),
 };
 
 export const gmailSource: Descriptor = {
@@ -78,7 +101,20 @@ export const gmailSource: Descriptor = {
   messageAt: (id) => readArchivedMessageAt("gmail", id),
   name: "gmail",
   newest: newestGmail,
+  ownAccounts: () => {
+    const active = accountsGmailReads();
+    return {
+      accounts: active.map((a) => ({ address: a, addresses: [a] })),
+      active,
+      allOwnAddresses: active,
+    };
+  },
   read: readGmail,
+  readFileBytes: {
+    canRead: ({ path, ref }) => !path && isGmailFileRef(ref),
+    read: ({ path, ref }) =>
+      !path && isGmailFileRef(ref) ? readGmailFileBytes(ref) : undefined,
+  },
   readSentTo: (addresses, since) => readGmailSentTo(addresses, since),
   send: gmailSend(),
   setupBy: "google",

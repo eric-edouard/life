@@ -18,8 +18,7 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { idPartsOf } from "./chat-reads";
-import { fromAppleS, sourceFile, toAppleS } from "./contract";
+import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
 import {
   readWhatsappLidPhones,
