@@ -211,7 +211,7 @@ struct OnboardingView: View {
             if !isCompactByDefault {
                 let sources =
                     life.integrations.value?.all
-                    .filter { ($0.group == .sources || $0.group == .messaging) && $0.isOn }
+                    .filter { ($0.group == .sources || $0.group == .messaging) && $0.isWorking }
                     .map(\.name) ?? []
                 say(Onboarding.introduction(reading: sources) + " " + Onboarding.leaveAny(pending.count))
             }
