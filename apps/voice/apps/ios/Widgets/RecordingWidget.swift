@@ -111,7 +111,7 @@ struct RecordingWidgetView: View {
                 .font(.system(.footnote, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.top, 4)
+                .padding(.top, Metrics.Spacing.xs)
             Text(qualifier)
                 .font(.caption)
                 .foregroundStyle(.secondary)

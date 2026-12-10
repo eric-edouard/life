@@ -157,7 +157,7 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Widgets/RecordingWidget.swift": {
     font: 4,
-    padding: 2,
+    padding: 1,
   },
 };
 
@@ -258,7 +258,7 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     font: 6,
     height: 5,
     opacity: 1,
-    padding: 7,
+    padding: 3,
     width: 5,
   },
   "Life/DesignSystem/PlaceBlock.swift": {

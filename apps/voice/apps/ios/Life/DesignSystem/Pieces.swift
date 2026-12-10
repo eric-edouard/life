@@ -492,8 +492,8 @@ struct Row<Trailing: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Metrics.Spacing.l)
+        .padding(.vertical, Metrics.Spacing.s)
         .frame(minHeight: isInList ? nil : 52)
         .contentShape(.rect)
     }
@@ -594,7 +594,8 @@ struct RowGroup<Content: View>: View {
             if !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     if let label {
-                        Caps(label, color: labelColor).padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
+                        Caps(label, color: labelColor).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(
+                            .isHeader)
                     }
                     VStack(spacing: 0) {
                         ForEach(rows) { row in
@@ -628,7 +629,7 @@ struct Field: View {
             if let icon { Image(systemName: icon).foregroundStyle(Palette.muted).accessibilityHidden(true) }
             DictationField(prompt: prompt, text: $text, send: send).font(.body15).foregroundStyle(Palette.fg)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Metrics.gutter)
         .frame(minHeight: 48)
         .background(surface.fill, in: .capsule)
     }
