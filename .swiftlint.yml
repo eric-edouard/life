@@ -1,0 +1,67 @@
+# SwiftLint 0.65.1 owns semantic lint; swift format owns layout.
+included: [apps/ios, apps/mac, apps/mac-quiet]
+excluded: ['**/.build', '**/DerivedData', '**/Frameworks']
+opt_in_rules: [all]
+# Analyzer rules need compiler logs; Periphery owns unused declarations/imports.
+strict: true
+disabled_rules:
+  - attribute_name_spacing # swift format owns this layout rule.
+  - attributes # swift format owns this layout rule.
+  - closing_brace # swift format owns this layout rule.
+  - closure_end_indentation # swift format owns this layout rule.
+  - closure_parameter_position # swift format owns this layout rule.
+  - closure_spacing # swift format owns this layout rule.
+  - collection_alignment # swift format owns this layout rule.
+  - colon # swift format owns this layout rule.
+  - comma # swift format owns this layout rule.
+  - comma_inheritance # swift format owns this layout rule.
+  - comment_spacing # swift format owns this layout rule.
+  - conditional_returns_on_newline # swift format owns this layout rule.
+  - contrasted_opening_brace # swift format owns this layout rule.
+  - control_statement # swift format owns this layout rule.
+  - empty_parameters # swift format owns this layout rule.
+  - empty_parentheses_with_trailing_closure # swift format owns this layout rule.
+  - function_name_whitespace # swift format owns this layout rule.
+  - indentation_width # swift format owns this layout rule.
+  - leading_whitespace # swift format owns this layout rule.
+  - line_length # swift format owns this layout rule.
+  - literal_expression_end_indentation # swift format owns this layout rule.
+  - mark # swift format owns this layout rule.
+  - modifier_order # swift format owns this layout rule.
+  - multiline_arguments # swift format owns this layout rule.
+  - multiline_arguments_brackets # swift format owns this layout rule.
+  - multiline_call_arguments # swift format owns this layout rule.
+  - multiline_function_chains # swift format owns this layout rule.
+  - multiline_literal_brackets # swift format owns this layout rule.
+  - multiline_parameters # swift format owns this layout rule.
+  - multiline_parameters_brackets # swift format owns this layout rule.
+  - no_space_in_method_call # swift format owns this layout rule.
+  - opening_brace # swift format owns this layout rule.
+  - operator_usage_whitespace # swift format owns this layout rule.
+  - period_spacing # swift format owns this layout rule.
+  - protocol_property_accessors_order # swift format owns this layout rule.
+  - return_arrow_whitespace # swift format owns this layout rule.
+  - return_value_from_void_function # swift format owns this layout rule.
+  - statement_position # swift format owns this layout rule.
+  - switch_case_alignment # swift format owns this layout rule.
+  - switch_case_on_newline # swift format owns this layout rule.
+  - trailing_comma # swift format owns this layout rule.
+  - trailing_newline # swift format owns this layout rule.
+  - trailing_semicolon # swift format owns this layout rule.
+  - trailing_whitespace # swift format owns this layout rule.
+  - unneeded_parentheses_in_closure_argument # swift format owns this layout rule.
+  - vertical_parameter_alignment # swift format owns this layout rule.
+  - vertical_parameter_alignment_on_call # swift format owns this layout rule.
+  - vertical_whitespace # swift format owns this layout rule.
+  - vertical_whitespace_between_cases # swift format owns this layout rule.
+  - vertical_whitespace_closing_braces # swift format owns this layout rule.
+  - vertical_whitespace_opening_braces # swift format owns this layout rule.
+  - void_return # swift format owns this layout rule.
+  - let_var_whitespace # swift format owns blank lines between declarations.
+  - sorted_imports # swift format OrderedImports owns import ordering.
+  - number_separator # swift format GroupNumericLiterals owns numeric spelling.
+  - extension_access_modifier # Contradicts swift format NoAccessLevelOnExtensionDeclaration.
+  - prefer_nimble # The repo uses Swift Testing and XCTest, not Nimble.
+  - quick_discouraged_call # The repo does not use Quick.
+  - quick_discouraged_focused_test # The repo does not use Quick.
+  - quick_discouraged_pending_test # The repo does not use Quick.

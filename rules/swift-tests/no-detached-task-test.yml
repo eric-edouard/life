@@ -1,0 +1,7 @@
+id: swift-no-detached-task
+valid:
+- Task { await work() }
+- // Task.detached {}
+- let s = "Task.detached"
+invalid:
+- Task.detached { work() }

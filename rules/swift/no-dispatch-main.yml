@@ -1,0 +1,12 @@
+id: swift-no-dispatch-main
+language: Swift
+severity: error
+message: no dispatch main
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  pattern: DispatchQueue.main

@@ -1,0 +1,13 @@
+id: swift-json-decoder-only-in-wire
+language: Swift
+severity: error
+message: json decoder only in wire
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+- '**/*Wire/**'
+rule:
+  pattern: JSONDecoder()

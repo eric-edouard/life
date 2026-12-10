@@ -1,0 +1,73 @@
+id: swift-no-raw-spacing-color-font
+language: Swift
+severity: error
+message: no raw spacing color font
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+- '**/Palette.swift'
+- '**/Metrics.swift'
+- '**/Typography.swift'
+- '**/Motion.swift'
+- '**/Brand.swift'
+- '**/Fixtures/**'
+- '**/*Previews.swift'
+- '**/HALLens.swift'
+- '**/LightGuide.swift'
+rule:
+  kind: call_expression
+  any:
+  - has:
+      kind: simple_identifier
+      regex: ^Color$
+  - all:
+    - has:
+        kind: navigation_expression
+        has:
+          kind: navigation_suffix
+          regex: ^\.(padding|cornerRadius)$
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            any:
+            - kind: integer_literal
+            - kind: real_literal
+            stopBy: end
+  - all:
+    - has:
+        kind: navigation_expression
+        has:
+          kind: navigation_suffix
+          regex: ^\.(font)$
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: call_expression
+            regex: ^\.system\(
+            stopBy: end
+  - all:
+    - has:
+        kind: simple_identifier
+        regex: ^(VStack|HStack|LazyVStack|LazyHStack|Grid)$
+    - has:
+        kind: call_suffix
+        has:
+          kind: value_arguments
+          has:
+            kind: value_argument
+            regex: ^spacing:\s*\d
+            stopBy: end
+files:
+- apps/ios/Life/**/*.swift
+- apps/ios/LifeUI/**/*.swift
+- apps/ios/Shared/**/*.swift
+- apps/ios/Widgets/**/*.swift
+- apps/ios/Watch/**/*.swift
+- apps/mac/Sources/**/*.swift

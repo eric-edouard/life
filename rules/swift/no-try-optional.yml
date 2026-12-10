@@ -1,0 +1,15 @@
+id: swift-no-try-optional
+language: Swift
+severity: error
+message: no try optional
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: try_expression
+  has:
+    kind: try_operator
+    regex: ^try\?$

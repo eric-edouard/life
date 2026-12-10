@@ -1,0 +1,16 @@
+id: swift-navigation-stack-only-in-router
+language: Swift
+severity: error
+message: navigation stack only in router
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+- '**/*Router.swift'
+rule:
+  kind: call_expression
+  has:
+    kind: simple_identifier
+    regex: ^NavigationStack$

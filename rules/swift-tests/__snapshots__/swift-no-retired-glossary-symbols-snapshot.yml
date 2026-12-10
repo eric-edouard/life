@@ -1,0 +1,20 @@
+id: swift-no-retired-glossary-symbols
+snapshots:
+  "let card: AskCard":
+    labels:
+    - source: AskCard
+      style: primary
+      start: 10
+      end: 17
+  "let card: ThreadAsk":
+    labels:
+    - source: ThreadAsk
+      style: primary
+      start: 10
+      end: 19
+  "struct AskRow {}":
+    labels:
+    - source: AskRow
+      style: primary
+      start: 7
+      end: 13

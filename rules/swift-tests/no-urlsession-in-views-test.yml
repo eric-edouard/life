@@ -1,0 +1,5 @@
+id: swift-no-urlsession-in-views
+valid:
+- func read() { let session = URLSession.shared }
+invalid:
+- 'struct Screen: View { var body: some View { Text("Hi").task { let _ = URLSession.shared } } }'

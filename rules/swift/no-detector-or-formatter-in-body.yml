@@ -1,0 +1,20 @@
+id: swift-no-detector-or-formatter-in-body
+language: Swift
+severity: error
+message: no detector or formatter in body
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  all:
+  - kind: call_expression
+    regex: ^(NSDataDetector|DateFormatter|ISO8601DateFormatter|NumberFormatter)\(
+  - inside:
+      kind: property_declaration
+      has:
+        kind: pattern
+        regex: ^body$
+      stopBy: end

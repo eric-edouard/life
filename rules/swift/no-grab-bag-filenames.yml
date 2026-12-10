@@ -1,0 +1,11 @@
+id: swift-no-grab-bag-filenames
+language: Swift
+severity: error
+message: Name the file for its single job
+files:
+- apps/mac/Sources/**/Utils.swift
+- apps/mac/Sources/**/Utilities.swift
+- apps/mac/Sources/**/Helpers.swift
+- apps/mac/Sources/**/Common.swift
+rule:
+  kind: source_file

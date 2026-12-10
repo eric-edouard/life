@@ -1,0 +1,12 @@
+id: swift-navigation-stack-only-in-router
+snapshots:
+  "NavigationStack { Text(\"Hi\") }":
+    labels:
+    - source: NavigationStack { Text("Hi") }
+      style: primary
+      start: 0
+      end: 30
+    - source: NavigationStack
+      style: secondary
+      start: 0
+      end: 15

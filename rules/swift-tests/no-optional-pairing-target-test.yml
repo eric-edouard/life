@@ -1,0 +1,6 @@
+id: swift-no-optional-pairing-target
+valid:
+- 'let target: PairingTarget'
+- 'let pairing: Pairing?'
+invalid:
+- 'let target: PairingTarget?'

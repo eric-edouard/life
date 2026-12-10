@@ -1,0 +1,20 @@
+id: swift-no-urlsession-in-views
+language: Swift
+severity: error
+message: no urlsession in views
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  all:
+  - kind: simple_identifier
+    regex: ^URLSession$
+  - inside:
+      kind: class_declaration
+      has:
+        kind: inheritance_specifier
+        regex: \bView\b
+      stopBy: end

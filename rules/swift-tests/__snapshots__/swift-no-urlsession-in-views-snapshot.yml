@@ -1,0 +1,16 @@
+id: swift-no-urlsession-in-views
+snapshots:
+  "struct Screen: View { var body: some View { Text(\"Hi\").task { let _ = URLSession.shared } } }":
+    labels:
+    - source: URLSession
+      style: primary
+      start: 70
+      end: 80
+    - source: View
+      style: secondary
+      start: 15
+      end: 19
+    - source: "struct Screen: View { var body: some View { Text(\"Hi\").task { let _ = URLSession.shared } } }"
+      style: secondary
+      start: 0
+      end: 93

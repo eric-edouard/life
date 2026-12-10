@@ -1,0 +1,5 @@
+# Periphery 3.8.0; public APIs have consumers in the phone's Xcode targets.
+retain_public: true
+disable_update_check: true
+format: json
+quiet: true

@@ -1,0 +1,14 @@
+id: swift-no-optional-pairing-target
+snapshots:
+  "let pairing: Pairing?":
+    labels:
+    - source: Pairing?
+      style: primary
+      start: 13
+      end: 21
+  "let target: PairingTarget?":
+    labels:
+    - source: PairingTarget?
+      style: primary
+      start: 12
+      end: 26

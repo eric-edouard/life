@@ -1,0 +1,8 @@
+id: swift-unchecked-sendable
+snapshots:
+  "final class Box: @unchecked Sendable {}":
+    labels:
+    - source: "@unchecked"
+      style: primary
+      start: 17
+      end: 27

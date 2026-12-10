@@ -1,0 +1,13 @@
+id: swift-preview-inside-debug
+language: Swift
+severity: error
+message: preview inside debug
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: macro_invocation
+  regex: ^#Preview\b

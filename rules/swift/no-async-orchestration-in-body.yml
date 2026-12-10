@@ -1,0 +1,20 @@
+id: swift-no-async-orchestration-in-body
+language: Swift
+severity: error
+message: no async orchestration in body
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  all:
+  - kind: call_expression
+    regex: ^(Task|Task.detached|withTaskGroup|withThrowingTaskGroup)\b
+  - inside:
+      kind: property_declaration
+      has:
+        kind: pattern
+        regex: ^body$
+      stopBy: end

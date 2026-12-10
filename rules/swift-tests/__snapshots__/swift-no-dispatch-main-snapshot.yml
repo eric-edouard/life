@@ -1,0 +1,8 @@
+id: swift-no-dispatch-main
+snapshots:
+  "DispatchQueue.main.async { work() }":
+    labels:
+    - source: DispatchQueue.main
+      style: primary
+      start: 0
+      end: 18
