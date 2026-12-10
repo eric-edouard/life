@@ -25,7 +25,7 @@
     "lucide-static",
     "svgpath"
   ],
-  "ignorePatterns": [".claude/**", "docs/design/**"],
+  "ignorePatterns": [".claude/**", "docs/design/**", "docs/handoff/*.html"],
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 25,
