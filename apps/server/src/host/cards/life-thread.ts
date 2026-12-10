@@ -48,7 +48,7 @@ import {
   ICON_PICKS,
   iconNow,
   readIconPicks,
-} from "../../memory/matters/icon-picks";
+} from "../../memory/ledger/icon-picks";
 import { isMoveEndBack } from "../../memory/matters/matter-controls";
 import {
   type MatterView,

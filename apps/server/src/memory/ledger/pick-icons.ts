@@ -4,7 +4,6 @@ import { appendJsonl } from "../../core/jsonl";
 import { isOnline } from "../../models/llm";
 import { IconPick } from "../../records/icon-pick";
 import { LifeIconKey } from "../../wire/life-icons";
-import type { People } from "../people/read-people";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
 import { readCallsToday } from "../runs/run-log";
 import { isLocked } from "../store/memory-lock";
@@ -18,8 +17,6 @@ import {
   readIconPicks,
   SHOWN_ICONS,
 } from "./icon-picks";
-import { isOpenMatter } from "./matter-events";
-import { matterBookStampOf, readMatterBook } from "./matters";
 
 // Life's icon picks' one writer (memory/icon-picks.jsonl): the night's `pickIcons` and the watcher's `pickIconsOnArrival`.
 // What a pick is and how it is read: `icon-picks.ts`.
@@ -125,22 +122,23 @@ export async function pickIcons(
 let seenAllPicked: string | undefined;
 
 /**
- * The watcher's pass: the open matters and asks (`asks`, `askItemsOf` of the open checks) with no pick, one call a tick
- * within `ICON_CALLS_A_DAY`; skipped while a run holds the memory lock (the night picks after it), offline, or when
- * nothing it reads changed since a pass left nothing to ask. Its lines are one synchronous append each, outside the lock.
+ * The watcher's pass: the open matters (`book.readOpen`, read only when its `stamp` of the book and the picks changed) and
+ * asks (`asks`, `askItemsOf` of the open checks) with no pick, one call a tick within `ICON_CALLS_A_DAY`; skipped while a
+ * run holds the memory lock (the night picks after it), offline, or when nothing it reads changed since a pass left
+ * nothing to ask. Its lines are one synchronous append each, outside the lock. The book is the caller's: matters sit above the ledger.
  */
 export async function pickIconsOnArrival(
-  people: People,
-  asks: readonly IconItem[]
+  asks: readonly IconItem[],
+  book: {
+    readOpen: () => Promise<readonly Parameters<typeof matterItemOf>[0][]>;
+    stamp: string;
+  }
 ) {
-  const seenKey = () =>
-    JSON.stringify([matterBookStampOf([ICON_PICKS]), dayNow(), asks]);
-  const key = seenKey();
+  const key = JSON.stringify([book.stamp, dayNow(), asks]);
   if (key === seenAllPicked || isLocked()) {
     return;
   }
-  const open = (await readMatterBook(people, dayNow())).filter(isOpenMatter);
-  const items = [...open.map(matterItemOf), ...asks];
+  const items = [...(await book.readOpen()).map(matterItemOf), ...asks];
   if (unpickedOf(items).length === 0) {
     seenAllPicked = key;
     return;

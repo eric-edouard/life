@@ -7,22 +7,30 @@ import {
   sourcesOfMatter,
   titleOfMatter,
 } from "../../records/matter-event";
-import { deletionsNow } from "../corrections/corrections";
-import { instructionsOn, type OwnerInstruction } from "../ledger/instructions";
 import { readPeople } from "../people/read-people";
 import { begin, readsOf } from "../runs/run";
-import { MATTER_LOG } from "../store/memory-paths";
 import { clip } from "../units/units";
-import { recordMatterControl } from "./matter-controls";
-import { isOpenMatter } from "./matter-events";
-import { matterSubjectOf } from "./matter-filter";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import {
+  type InstructionSubject,
+  instructionsOn,
+  type OwnerInstruction,
+} from "./instructions";
 
 // A standing rule applies at once to the work already open (plan step 4, 3 Dec 2026): his `suppress` ("close and don't
 // ask me about X") closes every open matter it covers the moment it is recorded, each closure citing the rule
 // (`closingRefs`), so his Undo (`reopenMatter`) rejects that closure for good. The model judges which matters
 // the rule covers (`matchesOfRule`, one call over every open matter); code closes them. Matters it does not name stay as
 // they were. New arrivals meet the rule in the matter filter and observer, as before.
+
+/** What a rule does to matters, passed in by its caller (matters sit above the ledger): `matterOpsOf`. */
+export interface RuleMatterOps {
+  /** His dismiss control on matter `id`, citing rule `by`: the matter after, none when nothing was written. */
+  dismiss: (id: string, by: string) => MatterNow | undefined;
+  /** The open matters now. */
+  readOpen: () => readonly MatterNow[];
+  /** What a rule's scope is matched against. */
+  subjectOf: (m: MatterNow) => InstructionSubject;
+}
 
 export const RULE_MATCHES_PROMPT = "memory-rule-matches.v1";
 const CALL_ID = /^m(\d+)$/;
@@ -66,12 +74,11 @@ export function oneCallOf(open: readonly MatterNow[], limit: number) {
   );
 }
 
-/** The open matters among `live` (oldest first) the model says rule `rule` covers, in one call (`oneCallOf`). Writes nothing. */
+/** The open matters `open` (oldest first) the model says rule `rule` covers, in one call (`oneCallOf`). Writes nothing. */
 export async function matchesOfRule(
   rule: Pick<OwnerInstruction, "said" | "scope" | "text">,
-  live: readonly MatterNow[]
+  open: readonly MatterNow[]
 ) {
-  const open = live.filter(isOpenMatter);
   if (open.length === 0) {
     return [];
   }
@@ -109,29 +116,27 @@ export async function matchesOfRule(
 export async function applyRuleToOpenMatters(
   line: OwnerInstruction,
   {
-    file = MATTER_LOG,
-    indexFile,
+    dismiss,
     match = matchesOfRule,
+    readOpen,
     refOf,
-  }: {
-    file?: string;
-    indexFile?: string;
+    subjectOf,
+  }: RuleMatterOps & {
     match?: typeof matchesOfRule;
     /** People as folded now (`readPeople`), so a rule on a person reaches a matter that names an older ref of them. */
     refOf?: (ref: string) => string;
-  } = {}
+  }
 ) {
   if (line.effect !== "suppress" && line.effect !== "out") {
     return [];
   }
   const fold = refOf ?? (await readPeople()).refOf;
-  const live = readOpenMattersIndexed(deletionsNow(), file, indexFile)
+  const live = readOpen()
     .map((m) => ({ ...m, people: [...new Set(m.people.map((p) => fold(p)))] }))
     .filter(
       (m) =>
-        isOpenMatter(m) &&
         !m.rejectedClosures?.includes(line.id) &&
-        instructionsOn([line], matterSubjectOf(m)).length > 0
+        instructionsOn([line], subjectOf(m)).length > 0
     );
   let matched: readonly MatterNow[] = [];
   try {
@@ -140,11 +145,7 @@ export async function applyRuleToOpenMatters(
     log("run.error", { ...errorOf(e), rule: line.id, step: "rule-matches" });
   }
   return matched.flatMap((m) => {
-    const next = recordMatterControl(
-      m.id,
-      { by: line.id, kind: "dismiss" },
-      { file }
-    )?.now;
+    const next = dismiss(m.id, line.id);
     return next ? [{ id: next.id, title: titleOfMatter(next) }] : [];
   });
 }

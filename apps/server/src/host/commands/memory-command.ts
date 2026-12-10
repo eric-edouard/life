@@ -8,9 +8,10 @@ import { decisionsText } from "../../memory/decisions/decisions-text";
 import { AnswerDecisionInput } from "../../memory/decisions/life-decisions";
 import { tiesNow } from "../../memory/identity/ties";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
+import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
+import { matterOpsOf } from "../../memory/matters/matter-catch";
 import { matterSituations } from "../../memory/matters/matter-situations";
 import { lookAt, writeWaitChecks } from "../../memory/matters/matter-sweep";
-import { applyRuleToOpenMatters } from "../../memory/matters/rule-matches";
 import { readMentions } from "../../memory/people/mentions";
 import { readPlacesVisited } from "../../memory/people/places";
 import { placementOf, readPeople } from "../../memory/people/read-people";
@@ -417,7 +418,10 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
         return 2;
       }
       return json(
-        applyRuleToOpenMatters(OwnerInstruction.parse(JSON.parse(words(rest))))
+        applyRuleToOpenMatters(
+          OwnerInstruction.parse(JSON.parse(words(rest))),
+          matterOpsOf()
+        )
       );
     }
   );

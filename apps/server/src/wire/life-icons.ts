@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Life's icon set (docs/glossary.md: icon): one key of this fixed set says at a glance what a matter or an ask is about.
-// Each key's line is what Life's pick is shown beside a text (`memory/matters/icon-picks.ts`); the phones draw a key's Lucide icon
+// Each key's line is what Life's pick is shown beside a text (`memory/ledger/icon-picks.ts`); the phones draw a key's Lucide icon
 // (generated into `LifeIcons.swift` by `scripts/gen/life-icons.ts`). A key is stored in Life's picks, so removing or renaming
 // one is a rename with its migration (.claude/rules/memory.md, "A rename or a new field backfills"); a line may change
 // freely: Life's picks are asked again (their key holds the lines).

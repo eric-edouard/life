@@ -8,15 +8,17 @@ import { MatterEvent, type RawRef } from "../../records/matter-event";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
 import type { OwnerInstruction } from "../ledger/instructions";
+import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { CORRECTIONS } from "../store/memory-paths";
+import { matterOpsOf } from "./matter-catch";
 import {
   eventRefsOf,
   isEventDeleted,
   matterEventsReachedOf,
   projectMatterLog,
 } from "./matter-events";
+import { indexFileOf } from "./matter-index";
 import { readUnmergedMattersIndexed } from "./matter-index-reads";
-import { applyRuleToOpenMatters } from "./rule-matches";
 
 const AT = "2026-12-01T10:00:00Z";
 const ID = "matter_0000000000b1";
@@ -35,7 +37,7 @@ function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-deletion-"));
   dirs.push(dir);
   const file = join(dir, "matter-log.jsonl");
-  const index = join(dir, "matter-index.sqlite");
+  const index = indexFileOf(file);
   let n = 0;
   const write = (event: Record<string, unknown>) => {
     n += 1;
@@ -290,8 +292,7 @@ test("matter-deletion-preserves-later-rejections: deleting an older closure ref 
   try {
     expect(
       await applyRuleToOpenMatters(line, {
-        file: s.file,
-        indexFile: s.index,
+        ...matterOpsOf(undefined, s.file),
         match: (_rule, matters) => {
           expect(matters).toEqual([]);
           return Promise.resolve([...matters]);

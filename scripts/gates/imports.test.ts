@@ -309,7 +309,7 @@ test("forward and recordCorrection have only their known importers", () => {
 // door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
 test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
   expect(importers(["recordInstruction"], "record-instruction")).toEqual([
-    "apps/server/src/memory/matters/apply-instruction.ts",
+    "apps/server/src/memory/ledger/apply-instruction.ts",
   ]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
     "apps/server/src/host/commands/instructions-command.ts",

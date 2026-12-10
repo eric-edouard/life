@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import { InstructionRequest } from "../../../memory/ledger/instructions";
-import { applyInstruction } from "../../../memory/matters/apply-instruction";
+import { matterOpsOf } from "../../../memory/matters/matter-catch";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
@@ -52,9 +53,7 @@ export const RECORD_INSTRUCTION = sharedWrite({
     }
     const done = await applyInstruction(
       { ...r, said: caller.hisWords(said) },
-      {},
-      false,
-      hostObserverReaders()
+      matterOpsOf(hostObserverReaders())
     );
     caller.acted({ kind: "done" });
     return done;

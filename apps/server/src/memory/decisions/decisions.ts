@@ -10,7 +10,7 @@ import { readNamingQueue } from "../../sources/voice-server/voice-server-speaker
 import { readAccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { readIconPicks, withIconPicks } from "../matters/icon-picks";
+import { readIconPicks, withIconPicks } from "../ledger/icon-picks";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { waitingIdsOf } from "../matters/matter-list";

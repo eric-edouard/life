@@ -4,12 +4,11 @@ import { IconPick } from "../../records/icon-pick";
 import { LIFE_ICONS, type LifeIconKey } from "../../wire/life-icons";
 import { inputsOf } from "../runs/run";
 import { MEMORY } from "../store/memory-paths";
-import { type MatterView, matterTextOf } from "./matters";
 
 // Life's icon picks (docs/glossary.md: icon, ask line): the memory's fast tier is shown each open matter's name and goal,
 // or each open ask's words, and the icons' lines, and gives one key or none (a wrong icon is worse than none); for a
 // your move card, also its line, the step as a short to-do with its key words first (the row's title). One line per
-// text in memory/icon-picks.jsonl (its one writer is `pick-icons.ts`), keyed by `matterInputsOf` or `askInputsOf`:
+// text in memory/icon-picks.jsonl (its one writer is `pick-icons.ts`), keyed by `iconInputsOf`:
 // a text is asked once, and again only when it, a line or the prompt changes. Asked by the night after the directions and,
 // his yes of 27 Nov 2026 ("Cheap model picks"), by the watcher for open ones with none. The agents never pick: their
 // instructions stay their work's (his word of 9 Dec 2026).
@@ -27,22 +26,23 @@ export type IconItem =
   | { goal?: string; kind: "matter"; name: string }
   | { isStep: boolean; kind: "ask"; words: string };
 
-/** What a pick is kept under: the item's text, the lines shown and the prompt. Pure. */
+/** What an icon is picked from of a matter (a matter view's fields): its name and goal. */
+interface NamedMatter {
+  goal?: { text: string };
+  name: string;
+}
+
+/** What a pick is kept under: the item's text (a matter's in meaning: its name and goal), the lines shown and the prompt. Pure. */
 export const iconInputsOf = (item: IconItem) =>
   inputsOf(
     SHOWN_DIGEST,
     item.kind === "matter"
-      ? matterTextOf({
-          goal: item.goal ? { text: item.goal } : undefined,
-          name: item.name,
-        } as Pick<MatterView, "goal" | "name">)
+      ? [item.name, item.goal].filter(Boolean).join(": ")
       : ["ask", item.words, item.isStep]
   );
 
 /** A matter's item. Pure. */
-export const matterItemOf = (
-  v: Pick<MatterView, "goal" | "name">
-): IconItem => ({
+export const matterItemOf = (v: NamedMatter): IconItem => ({
   kind: "matter",
   name: v.name,
   ...(v.goal ? { goal: v.goal.text } : {}),
@@ -91,7 +91,7 @@ export const pickOf = (
 
 /** A matter's icon as the readers give it: Life's pick (`readIconPicks`); none without one (the phone shows the area's). Pure. */
 export const iconNow = (
-  v: Pick<MatterView, "goal" | "name">,
+  v: NamedMatter,
   picks: ReadonlyMap<string, IconPick>
 ) => {
   const key = pickOf(matterItemOf(v), picks)?.icon;

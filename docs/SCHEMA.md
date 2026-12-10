@@ -448,7 +448,7 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `ne
 
 ## icon-picks.jsonl
 
-Life's icon picks (`memory/matters/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
+Life's icon picks (`memory/ledger/pick-icons.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
 asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
 ask's words, the keys' lines shown and the prompt version, never the words), `icon` (a key of `LIFE_ICONS`, or null when
 none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,

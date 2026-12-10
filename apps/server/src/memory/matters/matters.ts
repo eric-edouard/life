@@ -187,10 +187,6 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
 
-/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readIconPicks`) compare. Pure. */
-export const matterTextOf = (v: Pick<MatterView, "goal" | "name">) =>
-  v.goal ? `${v.name}: ${v.goal.text}` : v.name;
-
 /**
  * `v`'s next step as it reads now: waiting on his decision while one he has not answered is about one of its steps
  * (`wait_decision`, never stored), else its `nextStep`. Pure.

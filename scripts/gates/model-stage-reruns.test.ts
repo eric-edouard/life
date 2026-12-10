@@ -144,6 +144,22 @@ const MODEL_STAGES: readonly Stage[] = [
       "memory/units/message-files.test.ts::triage: a known ref is not opened, a known hash is copied under its new ref",
     stage: "message-files",
   },
+  {
+    file: "memory/ledger/pick-icons.ts",
+    key: "each text's pick by its text, the icons' lines and the prompt (`iconInputsOf`): a text is asked once",
+    prompts: ["memory-icons.v1"],
+    rerun:
+      "memory/ledger/icon-picks.test.ts::a matter's text is asked once: picks and nones are stored and read back",
+    stage: "icons",
+  },
+  {
+    file: "memory/ledger/rule-matches.ts",
+    key: "once per rule as it is recorded (`applyInstruction`): an effect that closes nothing or a line already ended asks nothing",
+    prompts: ["memory-rule-matches.v1"],
+    rerun:
+      "memory/ledger/apply-instruction.test.ts::no model runs on save for an effect that closes nothing, nor for a line already ended",
+    stage: "rule-matches",
+  },
 ];
 
 /** Stages whose zero-call re-run has no test yet: only shrinks (a proof added means its name leaves). */

@@ -1731,7 +1731,7 @@ figure its cites don't hold.
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-matter-situation](#memory-matter-situation) | v2 | Night step `matter situations`. |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
-| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| [memory-rule-matches](#memory-rule-matches) | v1 | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 
 #### memory-appointments
 
@@ -1813,7 +1813,7 @@ Reply with ONLY one JSON object, no prose, no code fence:
 | File | [prompts/memory-icons.v1.md](../prompts/memory-icons.v1.md), v1 |
 | Used when | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/icon-cases.ts](../scripts/evals/icon-cases.ts)) |
-| Called from | [apps/server/src/memory/matters/icon-picks.ts](../apps/server/src/memory/matters/icon-picks.ts) |
+| Called from | [apps/server/src/memory/ledger/icon-picks.ts](../apps/server/src/memory/ledger/icon-picks.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `items`, each a matter (`matter`, `goal`) or an ask (`ask`, `wantsLine` for a step). Context: the icons allowed. |
 | Parts | none |
@@ -2036,9 +2036,9 @@ One JSON object and nothing else. `parts` in reading order, each a piece of Mark
 | | |
 |---|---|
 | File | [prompts/memory-rule-matches.v1.md](../prompts/memory-rule-matches.v1.md), v1 |
-| Used when | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/matters/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
+| Used when | When the owner records a rule (`record_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/matters/rule-matches.ts](../apps/server/src/memory/matters/rule-matches.ts) |
+| Called from | [apps/server/src/memory/ledger/rule-matches.ts](../apps/server/src/memory/ledger/rule-matches.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the open `matters` and the new `rule` (`said`, `scope`, `text`). |
 | Parts | none |

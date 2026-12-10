@@ -370,7 +370,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       episodes: await import("../../memory/episodes/episodes"),
       extract: await import("../../memory/observations/extract"),
       gather: await import("../../memory/units/gather"),
-      icons: await import("../../memory/matters/pick-icons"),
+      icons: await import("../../memory/ledger/pick-icons"),
       log: await import("../../core/log"),
       matterSituations: await import("../../memory/matters/matter-situations"),
       matters: await import("../../memory/matters/matters"),

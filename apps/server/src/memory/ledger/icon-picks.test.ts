@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
-import type { People } from "../people/read-people";
+import type { MatterView } from "../matters/matters";
 import {
   askItemsOf,
   ICON_PICKS,
@@ -12,7 +12,6 @@ import {
   readIconPicks,
   withIconPicks,
 } from "./icon-picks";
-import type { MatterView } from "./matters";
 import { ICON_CALLS_A_DAY, pickIcons, pickIconsOnArrival } from "./pick-icons";
 
 // Life's icon picks, on a made-up model: each item's text says the key it means ("Matter n: key"), a text naming none
@@ -110,46 +109,40 @@ test("the watcher skips a locked memory and the daily cap, asks open matters, th
     await import("../store/memory-lock"),
     "isLocked"
   ).mockReturnValue(true);
-  const book = spyOn(
-    await import("./matters"),
-    "readMatterBook"
-  ).mockResolvedValue([
-    view("Matter: key", { lifecycle: "open" }),
-    view("Ended: gift", { lifecycle: "closed" }),
-  ]);
-  const stamp = spyOn(
-    await import("../../core/file-stamp"),
-    "readChangeStamp"
-  ).mockReturnValue("before");
+  let reads = 0;
+  const bookAt = (stamp: string) => ({
+    readOpen: () => {
+      reads += 1;
+      return Promise.resolve([view("Matter: key")]);
+    },
+    stamp,
+  });
   const calls = spyOn(
     await import("../runs/run-log"),
     "readCallsToday"
   ).mockResolvedValue(ICON_CALLS_A_DAY);
   const online = spyOn(models, "isOnline").mockResolvedValue(true);
   const ask = fakeModel();
-  const people = {} as People;
   try {
-    await pickIconsOnArrival(people, []);
-    expect(book).not.toHaveBeenCalled();
+    await pickIconsOnArrival([], bookAt("before"));
+    expect(reads).toBe(0);
     locked.mockReturnValue(false);
-    await pickIconsOnArrival(people, []);
-    expect(book).toHaveBeenCalledTimes(1);
+    await pickIconsOnArrival([], bookAt("before"));
+    expect(reads).toBe(1);
     expect(ask).not.toHaveBeenCalled();
-    await pickIconsOnArrival(people, []);
-    expect(book).toHaveBeenCalledTimes(1);
-    stamp.mockReturnValue("changed");
+    await pickIconsOnArrival([], bookAt("before"));
+    expect(reads).toBe(1);
     calls.mockResolvedValue(0);
-    await pickIconsOnArrival(people, []);
+    await pickIconsOnArrival([], bookAt("changed"));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(readIconPicks().size).toBe(1);
-    stamp.mockReturnValue("picked");
-    await pickIconsOnArrival(people, []);
-    expect(book).toHaveBeenCalledTimes(3);
-    await pickIconsOnArrival(people, []);
-    expect(book).toHaveBeenCalledTimes(3);
+    await pickIconsOnArrival([], bookAt("picked"));
+    expect(reads).toBe(3);
+    await pickIconsOnArrival([], bookAt("picked"));
+    expect(reads).toBe(3);
     expect(ask).toHaveBeenCalledTimes(1);
   } finally {
-    for (const mock of [locked, book, stamp, calls, online, ask]) {
+    for (const mock of [locked, calls, online, ask]) {
       mock.mockRestore();
     }
   }

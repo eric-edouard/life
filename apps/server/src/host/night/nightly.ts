@@ -12,9 +12,10 @@ import {
 } from "../../memory/corrections/status-folds";
 import { readObservationsForUnits } from "../../memory/index/memory-reads";
 import { readObservationsNewSince } from "../../memory/index/observations-new-since";
+import { askItemsOf, matterItemOf } from "../../memory/ledger/icon-picks";
+import { pickIcons } from "../../memory/ledger/pick-icons";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
-import { askItemsOf, matterItemOf } from "../../memory/matters/icon-picks";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
@@ -26,7 +27,6 @@ import {
   readMatterBook,
   readMatterRecords,
 } from "../../memory/matters/matters";
-import { pickIcons } from "../../memory/matters/pick-icons";
 import { placed } from "../../memory/pages/page-format";
 import { forReaders } from "../../memory/pages/status-inputs";
 import { pagedNow } from "../../memory/people/closeness";

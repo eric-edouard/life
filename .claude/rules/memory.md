@@ -31,7 +31,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
 | `histories/*` | `personal/histories.ts:write` | always |
-| `icon-picks.jsonl` | `memory/matters/pick-icons.ts:pickIcons` | single synchronous append calls |
+| `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/ledger/record-instruction.ts:recordInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
@@ -61,11 +61,11 @@ What each writer is for, and a line is never rewritten:
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
 - `instructions.jsonl`: `recordInstruction` (`memory/ledger/record-instruction.ts`; a correction `replaces` a line), called only by
-  `applyInstruction` (`memory/matters/apply-instruction.ts`, every door's one way in), read only by
+  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
-- `icon-picks.jsonl`: `pickIcons` (`memory/matters/pick-icons.ts`; matters' and asks' icons, steps' lines).
+- `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
   and `keptMatterVersions` remain parseable but have no matter reader.
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his

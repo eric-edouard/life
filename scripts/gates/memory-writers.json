@@ -76,7 +76,7 @@
   {
     "locked": "single-line",
     "stored": "icon-picks.jsonl",
-    "writers": ["memory/matters/pick-icons.ts:pickIcons"]
+    "writers": ["memory/ledger/pick-icons.ts:pickIcons"]
   },
   {
     "locked": "always",
