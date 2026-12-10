@@ -36,7 +36,7 @@ public struct ChatRef: Hashable, Sendable, Codable, CustomStringConvertible {
 /// cursor and request names a message by.
 public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
     public let source: String
-    /// The id as `read` gives it: `<source>:<chat key>/<id in the chat>` (`idPartsOf`, `sources/chat-reads.ts`).
+    /// The id as `read` gives it: `<source>:<chat key>/<id in the chat>` (`idPartsOf`, `sources/shared/chat-reads.ts`).
     public let id: String
 
     public init?(_ ref: String) {

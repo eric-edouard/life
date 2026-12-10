@@ -20,7 +20,7 @@ import { readFiles } from "../../memory/units/message-files";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
 import type { Person } from "../../records/people-file";
-import type { Descriptor, MessagingReads } from "../../sources/contract";
+import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type {
   ChangeCursor,
   ChatCursor,

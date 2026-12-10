@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Contact } from "../../sources/normalize";
+import type { Contact } from "../../sources/shared/normalize";
 import { reachOf } from "./reach";
 
 // Made-up people, phones and addresses only.

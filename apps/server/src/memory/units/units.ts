@@ -6,7 +6,7 @@ import { settings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import { messageIdOfMail } from "../../sources/normalize";
+import { messageIdOfMail } from "../../sources/shared/normalize";
 import type { Store } from "../../sources/voice-server/voice-store";
 import { liveConversations } from "../../sources/voice-server/voice-turns";
 import { OWNER } from "../identity/read-truth";

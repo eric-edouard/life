@@ -5,7 +5,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, MessagingReads } from "../../sources/contract";
+import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import {
   bubbleDigestsOf,

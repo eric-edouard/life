@@ -11,7 +11,7 @@ import {
 import type { Observation } from "../../records/observation";
 import { type DirectoryParty, firstNameOf } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
-import { contactKeyOf } from "../../sources/contacts";
+import { contactKeyOf } from "../../sources/contacts/contacts";
 import { OWNER, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { enabledSources, sourceOf } from "../units/sources";

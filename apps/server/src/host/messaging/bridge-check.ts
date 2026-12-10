@@ -3,8 +3,8 @@
 // found, refreshed in the background (`latestBridgeChecks`).
 
 import { enabledSources } from "../../memory/units/sources";
-import { matrixService } from "../../sources/matrix-service";
-import { NETWORKS, type Network } from "../../sources/networks";
+import { matrixService } from "../../sources/matrix/matrix-service";
+import { NETWORKS, type Network } from "../../sources/shared/networks";
 import { needsAppKeys } from "./app-keys";
 
 /**

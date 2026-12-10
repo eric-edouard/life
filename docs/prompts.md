@@ -2159,7 +2159,7 @@ Reply with one JSON object and nothing else, one entry per file:
 | File | [prompts/photo-description.v2.md](../prompts/photo-description.v2.md), v2 |
 | Used when | Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`). |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/sources/photos-descriptions.ts](../apps/server/src/sources/photos-descriptions.ts) |
+| Called from | [apps/server/src/sources/photos/photos-descriptions.ts](../apps/server/src/sources/photos/photos-descriptions.ts) |
 | Frame | [A photo on the Mac](#local-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

@@ -2,7 +2,7 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { notDeleted, refusalWordsOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
 import { enabledSources } from "../units/sources";
 

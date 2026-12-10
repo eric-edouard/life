@@ -7,7 +7,7 @@ import {
   GONE,
   readCalendarEvent,
   readCalendarEvents,
-} from "../../sources/google-calendar-events";
+} from "../../sources/calendar/google-calendar-events";
 
 // One Google calendar through `gog` (as `account`), for Life's own events in it: the Past calendar
 // (`past-calendar.ts`), the appointments (`appointments-calendar.ts`) and an agent's event on his yes (`decision-event-calendar.ts`). Life finds its events by their private

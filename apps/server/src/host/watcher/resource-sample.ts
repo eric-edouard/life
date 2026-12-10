@@ -2,7 +2,7 @@ import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { NETWORKS } from "../../sources/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 
 // What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
 // of Life's processes, CPU % and RSS; the system's load, memory, swap, disk, battery and heat. Metadata only.

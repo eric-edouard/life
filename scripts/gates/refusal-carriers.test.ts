@@ -23,14 +23,14 @@ const SWEPT = [
   "apps/server/src/host/matters/correct-matter.ts",
   "apps/server/src/memory/decisions/",
   "apps/server/src/memory/matters/",
-  "apps/server/src/sources/contract.ts",
-  "apps/server/src/sources/gmail-send.ts",
-  "apps/server/src/sources/imessage-automation-proof.ts",
-  "apps/server/src/sources/imessage-chats.ts",
-  "apps/server/src/sources/matrix-redact.ts",
-  "apps/server/src/sources/matrix-send.ts",
-  "apps/server/src/sources/imessage-app-automation.ts",
-  "apps/server/src/sources/imessage-app.ts",
+  "apps/server/src/sources/shared/contract.ts",
+  "apps/server/src/sources/mail/gmail-send.ts",
+  "apps/server/src/sources/imessage/imessage-automation-proof.ts",
+  "apps/server/src/sources/imessage/imessage-chats.ts",
+  "apps/server/src/sources/matrix/matrix-redact.ts",
+  "apps/server/src/sources/matrix/matrix-send.ts",
+  "apps/server/src/sources/imessage/imessage-app-automation.ts",
+  "apps/server/src/sources/imessage/imessage-app.ts",
 ];
 const isSwept = (file: string) => SWEPT.some((p) => file.startsWith(p));
 
@@ -127,7 +127,7 @@ test("refusal-carriers: no prefix read or hand-thrown refusal grows back", () =>
 });
 
 test("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap and a count above baseline", () => {
-  const swept = "apps/server/src/sources/matrix-send.ts";
+  const swept = "apps/server/src/sources/matrix/matrix-send.ts";
   const other = "apps/server/src/host/messaging/chat-marks.ts";
   expect(
     breachesOf([

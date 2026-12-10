@@ -1,7 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { notDone } from "../../core/refused";
-import type { Descriptor, MessagingReads } from "../../sources/contract";
+import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import { type Cursor, type StoredDraft, secondOf } from "../asks/draft";
 import { enabledSources } from "../units/sources";
 import {

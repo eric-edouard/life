@@ -14,7 +14,7 @@ import {
   type CalendarEvent,
   readCalendarEvent,
   readCalendarEvents,
-} from "../../sources/google-calendar-events";
+} from "../../sources/calendar/google-calendar-events";
 import {
   type ObservationStatusInputs,
   observationStatusOf,

@@ -9,7 +9,7 @@ import {
   SourceName,
 } from "../../apps/server/src/core/source-name";
 
-// Code asks a source's kind or what it can do, never its name (sources/contract.ts): only sources/ may branch on a
+// Code asks a source's kind or what it can do, never its name (sources/shared/contract.ts): only sources/ may branch on a
 // source's name. Elsewhere, a step for one source's own feature asks its descriptor's capability (`Descriptor`, contract.ts).
 
 const NAMES = SourceName.options.join("|");
@@ -26,7 +26,7 @@ const REASONS: Record<string, string> = {
     "An owner-ordered constant: which network double puppeting starts with.",
   "apps/server/src/records/zone.ts":
     "A stored `memory/zones.jsonl` schema names its sample's source.",
-  "apps/server/src/sources/contract.ts ZoneSample":
+  "apps/server/src/sources/shared/contract.ts ZoneSample":
     "`ZoneSample.kind` names the sample's shape, not a source to ask.",
 };
 

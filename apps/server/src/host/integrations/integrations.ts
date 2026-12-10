@@ -29,8 +29,12 @@ import {
   readEngineCheck,
 } from "../../models/llm";
 import { payments } from "../../payments/backend";
-import type { Descriptor, Holding, Newest } from "../../sources/contract";
-import { NETWORKS, type Network } from "../../sources/networks";
+import type {
+  Descriptor,
+  Holding,
+  Newest,
+} from "../../sources/shared/contract";
+import { NETWORKS, type Network } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { newestTurn } from "../../sources/voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";

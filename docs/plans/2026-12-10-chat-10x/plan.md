@@ -39,7 +39,7 @@ Every server piece reruns `list/same.ts`: its answer hash must match the baselin
 
 There are three layers of cache, and each has exactly one owner:
 
-1. **Store connections**: `withReadOnlyDb` in `sources/chat-reads.ts` is the one door. It becomes kept-open and is invalidated by inode and by `schema_version`.
+1. **Store connections**: `withReadOnlyDb` in `sources/shared/chat-reads.ts` is the one door. It becomes kept-open and is invalidated by inode and by `schema_version`.
 2. **File-derived values**: `keptReader` in `core/files.ts`, invalidated by stat. Values that read several files use a new `keptOver(paths, read)` beside it, keyed on `readChangeStamp`.
 3. **The fold and the answers**: `chatFoldReader` owns the fold, gated on store `data_version` and file stamps. `chatListReader` owns the kept answer per version. Rows are kept per `ChatEntry` in a WeakMap: a moved chat gets a new entry, so its row is recomputed then.
 
@@ -50,7 +50,7 @@ Nothing else caches. Page results and search results are not kept: once these pi
 ### S1. Keep every source store open (`withReadOnlyDb` becomes kept)
 
 - **Files**:
-  - `apps/server/src/sources/chat-reads.ts:21` (`withReadOnlyDb`, `withMissingTablesEmpty` :44)
+  - `apps/server/src/sources/shared/chat-reads.ts:21` (`withReadOnlyDb`, `withMissingTablesEmpty` :44)
   - `apps/server/src/core/sqlite.ts:39` (`readOnlyKept`)
 - **How**:
   - `withReadOnlyDb` reads through `readOnlyKept(file)`, still in one `BEGIN … COMMIT` per call, so no read transaction stays open between calls and the WAL is never pinned.
@@ -72,10 +72,10 @@ Nothing else caches. Page results and search results are not kept: once these pi
 - **Files**:
   - `core/settings.ts:448` (`readSettings` / `readMessagingSignals`)
   - `memory/read-truth.ts` (`readOwnerEntry`) and `languages.ts:34` (`readOwnerLanguages`)
-  - `sources/matrix-homeserver.ts:30,43` (`configOf`, `readOwnerAccount`)
+  - `sources/matrix/matrix-homeserver.ts:30,43` (`configOf`, `readOwnerAccount`)
   - `memory/message-files.ts:111` (`readFiles`)
-  - `sources/whatsapp.ts:90,111,150` (`readWhatsappLidPhones`)
-  - `sources/contacts.ts:353` (`readContacts`)
+  - `sources/whatsapp/whatsapp.ts:90,111,150` (`readWhatsappLidPhones`)
+  - `sources/contacts/contacts.ts:353` (`readContacts`)
   - `core/files.ts` (new `keptOver`)
 - **How**:
   - Single-file reads go through `keptReader`.
@@ -95,7 +95,7 @@ Nothing else caches. Page results and search results are not kept: once these pi
 
 - **Files**:
   - `host/chat-fold.ts:168` (`drainChanged`), :329 (`movedSince`), :438 (`chatFoldReader`), :524 (stamp)
-  - `sources/contract.ts` (`MessagingReads.changeStores: string[]`)
+  - `sources/shared/contract.ts` (`MessagingReads.changeStores: string[]`)
   - `memory/people-stamp.ts`
 - **How**:
   - Before `drainChanged`, read each source's `changeStores` `data_version` (plus inode) on the kept connections. A source whose version and cursor are unchanged skips `changed` entirely.
@@ -119,7 +119,7 @@ Nothing else caches. Page results and search results are not kept: once these pi
 - **Files**:
   - `host/chat-list.ts:447` (reach use) and :418 (`receiptsOf`)
   - `host/network-reach.ts:28`
-  - `sources/matrix-send.ts:494` (`takes`)
+  - `sources/matrix/matrix-send.ts:494` (`takes`)
   - `sources/messages-app.ts:482`
 - **How**:
   - Stop at the first chat that takes both signals.
@@ -155,7 +155,7 @@ Nothing else caches. Page results and search results are not kept: once these pi
 
 ### S7. iMessage queries ordered by index
 
-- **Files**: `sources/imessage-chats.ts:57` (`OF_CHAT`), :323-345 (`readSide`), :359 (`readPage`), :420 (incoming), :480 (`newestOf`), :511 (unread count)
+- **Files**: `sources/imessage/imessage-chats.ts:57` (`OF_CHAT`), :323-345 (`readSide`), :359 (`readPage`), :420 (incoming), :480 (`newestOf`), :511 (unread count)
 - **How**:
   - Resolve the chat ROWIDs for the identifier.
   - Per ROWID, query `from chat_message_join j … where j.chat_id = ? <window on j.message_date> order by j.message_date desc, m.guid desc limit ?`.
@@ -174,9 +174,9 @@ Nothing else caches. Page results and search results are not kept: once these pi
 ### S8. WhatsApp queries: one key per query, bounded page CTEs, no active scan for a named refold
 
 - **Files**:
-  - `sources/whatsapp-chats.ts:286-330`
-  - `sources/whatsapp-window.ts:25` (`windowSqlOf`), :81, :100
-  - `sources/chat-reads.ts:89` (`readChatsActive`)
+  - `sources/whatsapp/whatsapp-chats.ts:286-330`
+  - `sources/whatsapp/whatsapp-window.ts:25` (`windowSqlOf`), :81, :100
+  - `sources/shared/chat-reads.ts:89` (`readChatsActive`)
   - `host/chat-fold.ts:402` (`refoldMoved`, the call site only)
 - **How**:
   - `chat = ?` per key, merged in JS, instead of `chat in (json_each)` with ORDER BY.
@@ -194,7 +194,7 @@ Nothing else caches. Page results and search results are not kept: once these pi
 
 ### S9. Phone calls index by contact key
 
-- **Files**: `sources/phone.ts:178` (`readPhoneCallsWith`, `callsWith`)
+- **Files**: `sources/phone/phone.ts:178` (`readPhoneCallsWith`, `callsWith`)
 - **How**:
   - `keptOver([phone.sqlite, -wal, …readContactStores()], …)` builds `Map<contactKey, calls sorted by at>`.
   - `callsWith` becomes a map lookup plus a binary-search slice.

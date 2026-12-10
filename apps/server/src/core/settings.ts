@@ -197,7 +197,7 @@ export const Settings = z
       })
       .strict()
       .optional(),
-    /** What he calls each device Screen Time reads, by its Biome id (`sources/screen.ts`); one left out shows its platform. */
+    /** What he calls each device Screen Time reads, by its Biome id (`sources/screen/screen.ts`); one left out shows its platform. */
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),

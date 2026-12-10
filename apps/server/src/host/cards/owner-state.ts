@@ -3,7 +3,7 @@ import { settings } from "../../core/settings";
 import { readDesk } from "../../desk-store/desk-read";
 import { latestAskedAtOf } from "../../desk-store/thread-reads";
 import { localTime, time } from "../../memory/time/zone-store";
-import { readCalendarEvents } from "../../sources/google-calendar-events";
+import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { whereAt } from "../../sources/voice-server/voice-server-places";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";

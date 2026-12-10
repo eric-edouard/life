@@ -13,7 +13,7 @@ import {
 } from "../memory/units/sources";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
-import type { Descriptor } from "../sources/contract";
+import type { Descriptor } from "../sources/shared/contract";
 import {
   pickedUpCallEndOf,
   recordingsOf,

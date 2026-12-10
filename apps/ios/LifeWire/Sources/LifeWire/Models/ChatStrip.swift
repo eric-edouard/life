@@ -86,7 +86,7 @@ extension Decision.Draft {
     }
 
     /// The draft's words cut at each mention it names, found as the send finds them (`mentionsAt`,
-    /// `sources/matrix-content.ts`): in order, each after the one before, code unit for code unit as JavaScript's `indexOf`
+    /// `sources/matrix/matrix-content.ts`): in order, each after the one before, code unit for code unit as JavaScript's `indexOf`
     /// (`.literal`: a decomposed `é` is not `é`), a name only whole (`@Ann` isn't in `@Anna`); a mention not found ends
     /// the search.
     public var textRuns: [TextRun] {

@@ -3,7 +3,11 @@ import { z } from "zod";
 import { readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, Holding, Newest } from "../../sources/contract";
+import type {
+  Descriptor,
+  Holding,
+  Newest,
+} from "../../sources/shared/contract";
 import { MEMORY } from "../store/memory-paths";
 
 // What he told Life in a chat with ChatGPT or Claude (`tell_life`, the connector): his words, verbatim, and the question

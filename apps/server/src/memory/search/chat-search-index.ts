@@ -6,7 +6,7 @@ import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { openWritable, readOnlyKept } from "../../core/sqlite";
-import type { MessagingReads } from "../../sources/contract";
+import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChangeCursor, ChatMessage } from "../../wire/chat-message";
 import { ChatCursor } from "../../wire/chat-message";
 import { chatMessagesShownOf } from "../corrections/chat-deletions";

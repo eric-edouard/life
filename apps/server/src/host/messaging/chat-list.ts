@@ -12,7 +12,7 @@ import {
 import { decode, encode } from "../../memory/store/page-cursor";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import {
   type ChatMessage,
   type NetworkMarks,

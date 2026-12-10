@@ -32,7 +32,6 @@ import {
   touchesQuiet,
   withdrawJob,
 } from "../store/index";
-import { priceAdmission } from "../transcribe/scribe-pricing";
 import type { TranscriptionConfig } from "./config";
 import { submit } from "./elevenlabs";
 import { hearRouted } from "./hear-routed";
@@ -47,6 +46,7 @@ import {
 import { back, fail, onSpeechError } from "./job-sends";
 import { barOf, type Route, routeIn } from "./route-turns";
 import { creditsWatch } from "./scribe-credits";
+import { priceAdmission } from "./scribe-pricing";
 import { type Priority, scribeSlots } from "./scribe-slots";
 import {
   effectiveTranscriber,

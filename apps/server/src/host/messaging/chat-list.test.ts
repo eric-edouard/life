@@ -12,7 +12,7 @@ import {
 import { chatRefOf } from "../../memory/refs/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../../memory/units/sources";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import {

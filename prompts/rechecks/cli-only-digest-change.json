@@ -58,5 +58,33 @@
       }
     },
     "diff": "diff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex 5480a58d3..d304963a7 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -24,15 +24,8 @@ import { OWNER } from \"../memory/identity/read-truth\";\n import { directChats } from \"../memory/people/closeness\";\n import type { People } from \"../memory/people/read-people\";\n import { readPeople } from \"../memory/people/read-people\";\n-import {\n-  decode,\n-  encode,\n-  feedPage,\n-  MAX_PAGE,\n-  PAGE,\n-  parseCursor,\n-  type Source,\n-} from \"../memory/reads/changes\";\n+import { feedPage, parseCursor, type Source } from \"../memory/reads/changes\";\n+import { decode, encode, MAX_PAGE, PAGE } from \"../memory/store/page-cursor\";\n import {\n   hearVoiceNotes,\n   readFiles,\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex 1e7d27831..88276f821 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -11,6 +11,7 @@ import {\n } from \"../../wire/answer-icon\";\n import { MessageDraft, oneLine } from \"../asks/draft\";\n import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from \"../asks/needs\";\n+import { ASK_PAGE } from \"../refs/ref-kinds\";\n \n // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments\n // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at\n@@ -245,16 +246,11 @@ const PAGES: Record<string, string> = Object.fromEntries(\n     })\n );\n \n-const ASK_PAGE = /^ask\\/([a-z_]+)$/;\n-\n /** All detail pages `fetch(\"ask/<name>\")` opens (excluding `ask/decision` itself). */\n export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(\n   (p) => `ask/${p}`\n );\n \n-/** Whether `id` is an ask page's (`ask/<name>`), which `fetch` opens. */\n-export const isAskPage = (id: string) => ASK_PAGE.test(id);\n-\n /** The page `fetch(\"ask/<name>\")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */\n export function readAskPage(id: string) {\n   const name = ASK_PAGE.exec(id)?.[1] ?? \"\";\n"
+  },
+  "serverLayout": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "Phase 1B groups sources by family and co-locates desk tests. Only source import paths changed in receipt-digested files. Prompt text, cases, rendered inputs, evaluation, paid outputs and provider logs are unchanged; no paid rerun.",
+    "base": "8406bf675",
+    "beforeCodeSha256": "1e36fbfd2243a0ce3e2d5009364de8c38e1685b621071480785f89f849e5a5bd",
+    "afterCodeSha256": "00a90d05728de5133a7c5f10345dd51d05768fa2c0f3f78093697a8b6c8f84a8",
+    "files": {
+      "apps/server/src/events/events.ts": {
+        "beforeFileSha256": "0b11d020dd35b7344ebe94c3333f4054730e6981555d5042d4f199aefd0a6e77",
+        "afterFileSha256": "bb0fe08e3fc4b7b74603dcf3a007f4d95ec785cfdbae33408de951608c0e5757"
+      }
+    },
+    "receipts": [
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/matter-words.json"
+    ],
+    "diff": "diff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex d304963a7..9e0bd32fc 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -44,8 +44,8 @@ import { briefText, readOwnerName } from \"../models/prompt-parts\";\n import { EventFilter } from \"../records/registered-agent\";\n import { eventKey, type SourceEvent } from \"../records/source\";\n import type { Unit } from \"../records/unit\";\n-import type { Descriptor } from \"../sources/contract\";\n-import { accountsLineOf } from \"../sources/normalize\";\n+import type { Descriptor } from \"../sources/shared/contract\";\n+import { accountsLineOf } from \"../sources/shared/normalize\";\n import { EVENT_CHANNELS } from \"./event-channels\";\n import { type Matchable, matcherOf, unknownInFilterOf } from \"./event-match\";\n import { windowRefusalOf } from \"./wait-filters\";\n"
   }
 }

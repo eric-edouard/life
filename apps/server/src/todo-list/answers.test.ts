@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import { openOf } from "../todo-list/backend";
+import { openOf } from "./backend";
+import gog from "./gog.json";
 import {
   type GoogleTask,
   google,
   taskArgs,
   itemOfTask as taskItem,
-} from "../todo-list/google";
-import { itemOf, type Raw, reminders, unshared } from "../todo-list/remctl";
-import gog from "./gog.json";
+} from "./google";
+import { itemOf, type Raw, reminders, unshared } from "./remctl";
 import answers from "./remctl.json";
 
 // Each backend's answers as Life reads them: remctl's (remctl.json), and gog's (gog.json).

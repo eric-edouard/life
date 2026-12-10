@@ -36,7 +36,7 @@ import {
 } from "../../memory/units/unit-writer";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import { MESSAGES_ARRIVED } from "../../sources/archived";
+import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { lastSeen, poll } from "../../sources/voice-server/voice-server-feed";
 import { openStore, type Store } from "../../sources/voice-server/voice-store";
 import {

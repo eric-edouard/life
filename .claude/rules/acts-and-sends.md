@@ -77,7 +77,7 @@ Models return JSON that zod validates; every quote is checked against its source
   line.
 - Each act is one call of its send path (`unreact`, `unsend`, `markRead`, `typing`, `scripts/gates/imports.test.ts` pins the
   callers); `not done:` is refused, `may have happened:` unsure, never retried.
-- His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`):
+- His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
   writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
@@ -92,7 +92,7 @@ Models return JSON that zod validates; every quote is checked against its source
 His decision: exactly as shown, on his answer to its outgoing option, into the one chat named, once.
 
 - Through Life's own bridges (a new 1:1 WhatsApp chat by its number), Messages.app for iMessage (reply, reaction, edit and
-  unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
+  unsend only through iMessage automation after its live test; never mention), or `gog gmail send` for mail (`sources/mail/gmail-send.ts`; never reply-all, a quote, a signature or tracking).
   GitHub left: no card's draft goes there.
 - A draft is text, files (up to 10, sent in order; life#2215) or a reaction, with its reply target and mentions (`memory/asks/draft.ts`). The chat is resolved
   when the card is asked (refused unless exactly one) and what he sees is stamped; the send reads only that stored

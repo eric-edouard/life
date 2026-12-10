@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { phoneLifeWorkIn } from "../../scripts/voice/dsyms";
+import { phoneLifeWorkIn } from "../voice/dsyms";
 
 // Regression life-work-told-when-live: a phone build's kept record names the Life work of the tree it was built from,
 // never the installer's checkout (which may be newer or older).

@@ -7,7 +7,7 @@ import { setSettings } from "../../core/settings";
 import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
-import type { Holding } from "../../sources/contract";
+import type { Holding } from "../../sources/shared/contract";
 import {
   type BackfillState,
   type BackfillSteps,

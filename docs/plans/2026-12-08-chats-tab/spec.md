@@ -49,7 +49,7 @@ gives>)` (`memory/deletions.ts:164`), so deletions, cards' `onMessage`/`seenUpTo
 
 | Source | The id `read` gives | Chat message id |
 |---|---|---|
-| Bridged | `archivedMessageId(source, chat, m.id)` = `<source>:<room>/<stream number>` (`sources/archived.ts:195`; `m.id` is the stream ordering, `sources/bridged.ts:178`) | `msg:line\|line:!abc:life.local/48211` |
+| Bridged | `archivedMessageId(source, chat, m.id)` = `<source>:<room>/<stream number>` (`sources/archive/archived.ts:195`; `m.id` is the stream ordering, `sources/bridges/bridged.ts:178`) | `msg:line\|line:!abc:life.local/48211` |
 | WhatsApp | `archivedMessageId("whatsapp", chat, stanza)` | `msg:whatsapp\|whatsapp:33600000000@s.whatsapp.net/3EB0A1` |
 | iMessage | `messageIdOf` = `imessage:<guid>` | `msg:imessage\|imessage:<guid>` |
 
@@ -150,8 +150,8 @@ These words are already taken, so the new names avoid them:
 | Word | Line | PR |
 |---|---|---|
 | Messaging | The phone's second tab: his chats on every source that offers messaging reads, newest first, each opening its chat page. Not his inbox (his asks), not mail, not Ask Life. | C |
-| messaging reads | A chat source's descriptor capability `messaging` (`sources/contract.ts`): chat list, page, read state, changes. Code asks for the capability, never the source's name. Not a listened source (below). | A |
-| calls with | A descriptor capability `callsWith` (`sources/contract.ts`): a source with calls but no messaging reads (Phone & FaceTime) gives its calls with given contact keys, which merge into the 1:1 chat page of the same contact key (§3.3). Code asks for the capability, never the source's name. | A |
+| messaging reads | A chat source's descriptor capability `messaging` (`sources/shared/contract.ts`): chat list, page, read state, changes. Code asks for the capability, never the source's name. Not a listened source (below). | A |
+| calls with | A descriptor capability `callsWith` (`sources/shared/contract.ts`): a source with calls but no messaging reads (Phone & FaceTime) gives its calls with given contact keys, which merge into the 1:1 chat page of the same contact key (§3.3). Code asks for the capability, never the source's name. | A |
 | listened source | A chat or mail source whose new messages reach agents as `message.received` (`ListenedSource`, `listenedSources()`, `events/events.ts`). Renamed in A from `Messaging`/`messaging()`, which would collide with messaging reads. | A |
 | chat file token | `cf_` plus a sealed (AEAD) payload naming one message file, link-preview image or sticker, issued by a thread read and served by `/chat-files` (§4.4). Not a push id. | A |
 | chat changes | `derived/chat-changes.sqlite`: the bounded log of `chat.changed` facts, typing, receipt fingerprints, network reach and the `/sync` position, written only by `chat-sync`, read by the gateway's held poll (§4.7). | A |
@@ -237,14 +237,14 @@ The rules kept:
 - Rows are appended, never rewritten.
 - No unique key on a field an edit changes (#1928); code dedupes against the latest row.
 - **No new row of any kind enters `messages`.** Its readers (`LATEST_VERSIONS`, `readBridged`, `readArchived`,
-  `incomingArchived`, `sources/archived.ts:232`, `:320`) have no type filter, so a new row there would reach units and
+  `incomingArchived`, `sources/archive/archived.ts:232`, `:320`) have no type filter, so a new row there would reach units and
   arrive as `message.received` (a backfilled sticker years old would wake agents and withdraw drafts through
   `withdrawDraftsAnsweredInChat`). Reactions and bridged stickers go to their own tables, read only by the chat reader.
 - **Only the archive process writes an archive.** Every copy, backfill included, runs inside `bun life archive`, which
   holds `hold("archive")` for its life (`host/archive.ts:453`). Nothing else calls a store's `copy()` (§4.7).
 
-**Matrix-shaped archives** (LINE, Instagram, Messenger, LinkedIn, Telegram): `matrixArchive` in `sources/archived.ts`,
-opened by `openBridged` in `sources/bridged.ts`. Appended to the schema:
+**Matrix-shaped archives** (LINE, Instagram, Messenger, LinkedIn, Telegram): `matrixArchive` in `sources/archive/archived.ts`,
+opened by `openBridged` in `sources/bridges/bridged.ts`. Appended to the schema:
 
 ```sql
 create index if not exists messages_by_chat_at on messages (chat, at);
@@ -300,7 +300,7 @@ reader still reads it removed. A Matrix reaction is never re-added under the sam
 (`copied`), so a crash between them repeats nothing. Tested in `bridged-details.test.ts` and `whatsapp-details.test.ts`:
 two passes over one window add no details row.
 
-Changes to the copy in `sources/bridged.ts`:
+Changes to the copy in `sources/bridges/bridged.ts`:
 
 - The copier's type filter (`bridged.ts:293`) widens to `('m.room.message','m.room.redaction','m.sticker','m.reaction')`.
 - `versionOf` (`bridged.ts:359`) routes by event type before anything reaches `archivedVersion`: `m.reaction` to
@@ -319,7 +319,7 @@ Changes to the copy in `sources/bridged.ts`:
 - `MESSAGES_ARRIVED` is touched only when `messages` rows were written (as today: `copied` counts message versions). A
   pass that wrote only reactions, stickers or details touches `CHATS_CHANGED` (`ARCHIVE/chats.stamp`, new; §4.7)
   instead, so it wakes no unit build. **Who touches it:** `host/archive.ts`'s `ended`, the one place that touches
-  `MESSAGES_ARRIVED` today. `AppStore.copy` (`sources/contract.ts:39`) returns `{ messages, chatRows }` instead of a
+  `MESSAGES_ARRIVED` today. `AppStore.copy` (`sources/shared/contract.ts:39`) returns `{ messages, chatRows }` instead of a
   number (every store's `copy` adapted in the same step; a store with no chat tables returns `chatRows: 0`), and `ended`
   touches `MESSAGES_ARRIVED` when `messages > 0` (chat and mail, as today) and `CHATS_CHANGED` when `chatRows > 0`. The
   copiers never touch a stamp themselves.
@@ -346,7 +346,7 @@ Changes to the copy in `sources/bridged.ts`:
   exact to the copier's 5 s. No rowid or `Z_PK` comparison (two unrelated number spaces).
 - **iMessage:** `date_edited` and `message_summary_info`'s dates, exact.
 
-**WhatsApp archive** (`WHATSAPP_SCHEMA`, `sources/whatsapp.ts:558`) gets the same index and `message_details`, keyed
+**WhatsApp archive** (`WHATSAPP_SCHEMA`, `sources/whatsapp/whatsapp.ts:558`) gets the same index and `message_details`, keyed
 `(chat, id)` instead of `eventId` (its `stream` is the archive rowid of the message's first version, its `editedAt`
 always null). No `reactions` table (they are read live, below). No `stickers` table: WhatsApp stickers (type 15), GIFs (11)
 and voice notes (3) are already `messages` rows with their `type`, so `kind` is derived from `type` at read and never
@@ -410,7 +410,7 @@ The rows are the old query's: a pair none of whose versions is at or after `sinc
 is, so pre-filtering it changes nothing; the chosen version is still ranked over all of its pair's versions. `read`
 pays one table pass for `touched` (no `at` index, as the old outer bound did) plus the ranking of the few pairs it
 finds. This takes the churned scan from 51 s to 0.25 s and keeps short windows near today's cost. The test
-(`whatsapp-churned-row-reads-fast`, `sources/whatsapp-window.test.ts`, since `whatsapp.test.ts` is at the line cap) runs
+(`whatsapp-churned-row-reads-fast`, `sources/whatsapp/whatsapp-window.test.ts`, since `whatsapp.test.ts` is at the line cap) runs
 the old and new queries on one fixture and asserts identical rows, and asserts the new query's `EXPLAIN QUERY PLAN`
 has no correlated subquery and searches `messages_by_id`/`messages_by_chat_at` (never wall time, which is flaky under
 the gate). The fixture holds a null chat (the churned row's shape, many versions), a type-14 placeholder sharing an id
@@ -435,7 +435,7 @@ are unchanged.
 
 ### 3.3 The seam: messaging reads per source
 
-`sources/contract.ts` gains one optional descriptor capability. Code outside `sources/` asks for it, never a source's
+`sources/shared/contract.ts` gains one optional descriptor capability. Code outside `sources/` asks for it, never a source's
 name (wave 2's guard, #2599). Anything that differs per source (WhatsApp read by its app but sent through its bridge,
 iMessage never signed out) is said by the descriptor, never decided by a branch in `host/`.
 
@@ -487,7 +487,7 @@ export interface MessagingReads {
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
 }
 // Descriptor gains: messaging?: MessagingReads, and callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[]
-// Picture (`sources/contract.ts`, interface Picture) gains: chat?: string. A group chat's own image is a Picture like any other.
+// Picture (`sources/shared/contract.ts`, interface Picture) gains: chat?: string. A group chat's own image is a Picture like any other.
 ```
 
 - `Cursor = { at: string; id: string }`, `id` the read id (§ "One id rule"). A bridged read id is
@@ -495,7 +495,7 @@ export interface MessagingReads {
   tie on the parsed stream number, never the string (`"…/9"` sorts after `"…/10"`). The paging test covers a
   same-millisecond tie.
 - `ChatFile` (`records/chat-message.ts`) is the chat reader's one file record: `{ref, kind, mime, name?, size?, width?,
-  height?, present, path?}`. `SourceFile` can't carry it: `sourceFile` (`sources/contract.ts`) drops `path` whenever
+  height?, present, path?}`. `SourceFile` can't carry it: `sourceFile` (`sources/shared/contract.ts`) drops `path` whenever
   the file isn't on disk, so it can't tell offloaded to iCloud (`present: false`, 410) from gone from disk
   (`present: true` and no file at `path`, 404), and it has no size or dimensions. The readers build it beside the
   `SourceFile` `read` makes, from the same row.
@@ -507,9 +507,9 @@ export interface MessagingReads {
 
 | Source (descriptor file; chat reader file) | `chatList` | `page` | Reactions, replies, edits | `readThrough` |
 |---|---|---|---|---|
-| Bridged (`bridgedSource`, `bridged.ts:618`; reader `sources/bridged-chats.ts`, new) | `group by chat, max(at)` over `LATEST_VERSIONS` and `stickers` on the new indexes, with `asReadOf(readHomeserverRooms())` (`bridged.ts:391`) so history the bridge backfilled before a cutover never shows twice beside the export rows; names from `chatName` | `m.chat = ? and (m.at, m.id) < (?, ?) order by m.at desc, m.id desc limit ?` over `LATEST_VERSIONS` with `asReadOf`, unioned with that chat's `stickers` rows in the same range, joined to `reactions` and `message_details` by `eventId` (read per field, §3.2); `edited` = more than one visible text version | archive tables | his `event_push_summary.unread_count` (never `notif_count`, which stays 0 once his real-app mute becomes a push rule) and `m.read` in `receipts_linearized`, ghosts' `m.read`; read-only through `withHomeserver` |
-| WhatsApp (`sources/whatsapp-source.ts`; reader `sources/whatsapp-chats.ts`, new) | the window-function `sqlOf`, grouped by the chat's **canonical key** (below) | the same, keyset `(at, id)`, `m.chat in (<the chat's keys>)`; calls are its own type-59 rows (`kind: "call"` from the `call` column `sqlOf` joins), no second stream; reactions read live (§3.2); `kind` from `type` (15 sticker, 11 GIF, 3 voice) | archive tables | live `ChatStorage.sqlite`, read-only: `ZWACHATSESSION.ZUNREADCOUNT` (-1 = marked unread), `ZARCHIVED`, `ZWACHATPUSHCONFIG.ZMUTEDUNTIL`; theirs from `ZMESSAGESTATUS` (values verified in A's probe) |
-| iMessage (`imessageSource`, `sources/messages-app.ts:268`; reader `sources/imessage-chats.ts`, new) | per `chat_identifier` (below): the newest `associated_message_type = 0` row over the union of its `chat` ROWIDs' `chat_message_join` rows (a tapback is never a chat's `last` and never moves its sort) | per `chat_identifier`, `associated_message_type = 0` rows over the union of its ROWIDs, `(date, guid)` keyset | tapbacks 2000–2006 add, 3000–3006 remove, 2006 with `associated_message_emoji`; replies `thread_originator_guid`; edit `date_edited > 0`; unsend = `date_retracted > 0` or edited with empty body, retracted parts in `message_summary_info` (`core/bplist.ts`); sticker `is_sticker`; voice `is_audio_message`; preview `payload_data` (`LPLinkMetadata`) | over the union of its ROWIDs: `is_read`, the max `chat.last_read_message_timestamp`, `is_archived` when every ROWID is; theirs `date_read`, `date_delivered` |
+| Bridged (`bridgedSource`, `bridged.ts:618`; reader `sources/bridges/bridged-chats.ts`, new) | `group by chat, max(at)` over `LATEST_VERSIONS` and `stickers` on the new indexes, with `asReadOf(readHomeserverRooms())` (`bridged.ts:391`) so history the bridge backfilled before a cutover never shows twice beside the export rows; names from `chatName` | `m.chat = ? and (m.at, m.id) < (?, ?) order by m.at desc, m.id desc limit ?` over `LATEST_VERSIONS` with `asReadOf`, unioned with that chat's `stickers` rows in the same range, joined to `reactions` and `message_details` by `eventId` (read per field, §3.2); `edited` = more than one visible text version | archive tables | his `event_push_summary.unread_count` (never `notif_count`, which stays 0 once his real-app mute becomes a push rule) and `m.read` in `receipts_linearized`, ghosts' `m.read`; read-only through `withHomeserver` |
+| WhatsApp (`sources/whatsapp/whatsapp-source.ts`; reader `sources/whatsapp/whatsapp-chats.ts`, new) | the window-function `sqlOf`, grouped by the chat's **canonical key** (below) | the same, keyset `(at, id)`, `m.chat in (<the chat's keys>)`; calls are its own type-59 rows (`kind: "call"` from the `call` column `sqlOf` joins), no second stream; reactions read live (§3.2); `kind` from `type` (15 sticker, 11 GIF, 3 voice) | archive tables | live `ChatStorage.sqlite`, read-only: `ZWACHATSESSION.ZUNREADCOUNT` (-1 = marked unread), `ZARCHIVED`, `ZWACHATPUSHCONFIG.ZMUTEDUNTIL`; theirs from `ZMESSAGESTATUS` (values verified in A's probe) |
+| iMessage (`imessageSource`, `sources/messages-app.ts:268`; reader `sources/imessage/imessage-chats.ts`, new) | per `chat_identifier` (below): the newest `associated_message_type = 0` row over the union of its `chat` ROWIDs' `chat_message_join` rows (a tapback is never a chat's `last` and never moves its sort) | per `chat_identifier`, `associated_message_type = 0` rows over the union of its ROWIDs, `(date, guid)` keyset | tapbacks 2000–2006 add, 3000–3006 remove, 2006 with `associated_message_emoji`; replies `thread_originator_guid`; edit `date_edited > 0`; unsend = `date_retracted > 0` or edited with empty body, retracted parts in `message_summary_info` (`core/bplist.ts`); sticker `is_sticker`; voice `is_audio_message`; preview `payload_data` (`LPLinkMetadata`) | over the union of its ROWIDs: `is_read`, the max `chat.last_read_message_timestamp`, `is_archived` when every ROWID is; theirs `date_read`, `date_delivered` |
 | Phone & FaceTime | no `messaging` (D6) | its calls merge into the 1:1 chat page of the same contact key, through `callsWith` (below) | | |
 
 **One chat, one key.** A chat is what the memory reads as one chat, never a store's row:
@@ -530,7 +530,7 @@ export interface MessagingReads {
 
 **Phone & FaceTime calls in a 1:1 page.** No `calls` kind exists (`phoneSource` is `kind: "chat"`, name `phone`), so
 the capability is named: `callsWith(keys, since, before)` on the descriptor (glossary "calls with"), the calls whose
-other party's contact key is one of `keys`, through `deletedReadOf`. `phoneSource` gains it (`sources/phone.ts`): its
+other party's contact key is one of `keys`, through `deletedReadOf`. `phoneSource` gains it (`sources/phone/phone.ts`): its
 chat keys are raw handles (`hasPhoneHandles`), so it keys each call's handle by `writtenContactKeyOf`. WhatsApp and
 bridged sources don't have it: their calls are already in their own pages. The merge belongs to the host page read
 (`host/chat-page.ts`, `readChatPage`, new): for a 1:1 chat with one handle, it keys that handle by the same
@@ -545,7 +545,7 @@ chat `+33600000000`; an email chat gets none.
 
 | Source | Calls in `page` (`kind:"call"`, D6) | `versions` | `inPlace` | Network marks (`network`, §3.6) |
 |---|---|---|---|---|
-| Bridged | Notices pass the network's `callOf` (`sources/networks.ts`: `lineCallOf` for LINE, `metaCallOf` for Instagram and Messenger) through `collectNotice` and `withCalls` (`sources/bridge-calls.ts`), exactly as units read them. A matched start becomes one `call: {seconds, video, missed}` message; its end notice is dropped, as `withCalls` drops it. To pair across a page edge, the reader also reads that chat's notices `CALL_CONTEXT` (12 h) past both ends of the page (`earlierCallNotices` for the older side), and returns only the page's rows. LinkedIn's bridge sends no call notices. A notice no `callOf` reads stays `kind:"system"`. Telegram: below | the archive's visible text versions for that `eventId` in rowid order, oldest first, consecutive repeats only collapsed (an A→B→A edit is 3 texts, #1928) | none (`/sync`) | his own account data, read-only through `withHomeserver`, live once double puppeting carries his app's state (PR A step 10): `room_tags` `m.favourite` (pinned, `order`) and the archive tag the bridge writes (expected `m.lowpriority`, confirmed in A's probe after L7); `room_account_data` `m.marked_unread`; a room push rule on his user that does not notify (`push_rules`, `push_rules_enable`) as muted |
+| Bridged | Notices pass the network's `callOf` (`sources/shared/networks.ts`: `lineCallOf` for LINE, `metaCallOf` for Instagram and Messenger) through `collectNotice` and `withCalls` (`sources/bridge-calls.ts`), exactly as units read them. A matched start becomes one `call: {seconds, video, missed}` message; its end notice is dropped, as `withCalls` drops it. To pair across a page edge, the reader also reads that chat's notices `CALL_CONTEXT` (12 h) past both ends of the page (`earlierCallNotices` for the older side), and returns only the page's rows. LinkedIn's bridge sends no call notices. A notice no `callOf` reads stays `kind:"system"`. Telegram: below | the archive's visible text versions for that `eventId` in rowid order, oldest first, consecutive repeats only collapsed (an A→B→A edit is 3 texts, #1928) | none (`/sync`) | his own account data, read-only through `withHomeserver`, live once double puppeting carries his app's state (PR A step 10): `room_tags` `m.favourite` (pinned, `order`) and the archive tag the bridge writes (expected `m.lowpriority`, confirmed in A's probe after L7); `room_account_data` `m.marked_unread`; a room push rule on his user that does not notify (`push_rules`, `push_rules_enable`) as muted |
 | WhatsApp | its type-59 rows, already in the page (`sqlOf` returns every call as a `messages` row with its `phone_calls` details in `call`): one line per call, no merge | archive rows for `(chat, id)` in rowid order, consecutive repeats collapsed, oldest first | live `ChatStorage.sqlite`, read-only: per `ZCHATSESSION` (folded to the canonical key), `ZUNREADCOUNT` plus the max `ZMESSAGESTATUS` and count of his messages per status over `ZMESSAGEDATE ≥ now − 7 d`, and the count and a digest of that window's reactions (§3.2) | `ZARCHIVED`, `ZMUTEDUNTIL` (pin unverified, `open-questions.md`) |
 | iMessage | none (Phone & FaceTime calls merge in, above) | `message_summary_info` (`core/bplist.ts` `readBplist`): its edited-content parts with their dates, each decoded like `attributedBody` (`textFromAttributedBody`), then the current text | per `chat_identifier` over `chat_message_join(chat_id, message_date ≥ now − 7 d)` of its ROWIDs: max `date_read`, max `date_delivered`, count of unread incoming (`is_read = 0`, `is_from_me = 0`), **max `date_edited` and count of `date_retracted > 0`**. An edit or unsend changes its row in place (`incomingImessage`), so without the last two no `edit`/`delete` event would fire and the search index would keep the pre-edit text | `is_archived` |
 
@@ -564,19 +564,19 @@ ChatStorage read-only and folds lids. Units format all three alike. No historica
 **Files under the 800-line cap** (fallow enforces it; `matrix.ts` is at 800, `whatsapp.ts` 733, `bridged.ts` 655,
 `events/events.ts` 751). Everything A adds goes into new files, after pure moves:
 
-- `sources/matrix.ts` splits flat, matching the existing `matrix-*` names: `sources/matrix-homeserver.ts` (reads, room
-  features, receipts, unread, avatars, `readOwnerAccount`, and the new `/sync` and `/join` calls), `sources/matrix-login.ts`, and `sources/matrix-send.ts`
+- `sources/matrix.ts` splits flat, matching the existing `matrix-*` names: `sources/matrix/matrix-homeserver.ts` (reads, room
+  features, receipts, unread, avatars, `readOwnerAccount`, and the new `/sync` and `/join` calls), `sources/matrix/matrix-login.ts`, and `sources/matrix/matrix-send.ts`
   (`MATRIX_SEND`); `matrix.ts` keeps what is left. `matrix.test.ts` (800 lines) splits along the same lines in the same
   step. `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to
-  `sources/matrix-send.ts`. No `sources/bridges/` folder: the bridge family stays flat in `sources/`. The audit (report item 7) recommended one;
+  `sources/matrix/matrix-send.ts`. No `sources/bridges/` folder: the bridge family stays flat in `sources/`. The audit (report item 7) recommended one;
   A keeps it flat on purpose because the existing `matrix-*`, `bridged*`, `bridge-calls.ts` and `networks.ts` files, and
   the `scripts/imports.test.ts` pins on them, are already flat, and a folder move in the same PR as behaviour changes
   would bury the split's review in import churn. A's docs step writes this reason into `docs/architecture.md` ("The
   code"), so the next audit doesn't reopen it; a folder is a later pure move if the family grows.
-- New readers beside their sources: `sources/bridged-chats.ts` (page, list, read through, versions, network marks, call
-  pairing), `sources/bridged-details.ts` (reactions, stickers and details copy and the backfill),
-  `sources/whatsapp-chats.ts` (page, list, read through, `inPlace`, chat keys), `sources/whatsapp-details.ts`
-  (details copy and the one-time fill), `sources/imessage-chats.ts`. `bridged.ts` and `whatsapp.ts` gain
+- New readers beside their sources: `sources/bridges/bridged-chats.ts` (page, list, read through, versions, network marks, call
+  pairing), `sources/bridges/bridged-details.ts` (reactions, stickers and details copy and the backfill),
+  `sources/whatsapp/whatsapp-chats.ts` (page, list, read through, `inPlace`, chat keys), `sources/whatsapp/whatsapp-details.ts`
+  (details copy and the one-time fill), `sources/imessage/imessage-chats.ts`. `bridged.ts` and `whatsapp.ts` gain
   only the calls into them.
 - Tests sit beside the new readers (`whatsapp.test.ts` is at 767 non-blank lines of Biome's 800, `matrix.test.ts` at
   773, `bridged.test.ts` 683): `bridged-chats.test.ts`, `bridged-details.test.ts`, `whatsapp-chats.test.ts`,
@@ -756,7 +756,7 @@ ceiling. Its cost: one whole write of a small file per advance, at most one ever
 
 ### 3.7 Chat pictures
 
-`Picture` (`sources/contract.ts`) gains an optional `chat`, and each source's existing `pictures()` also gives its
+`Picture` (`sources/shared/contract.ts`) gains an optional `chat`, and each source's existing `pictures()` also gives its
 group chats' own images (bridged: portal `avatar_mxc` of non-DM rooms via `mediaOf`; WhatsApp: `ZWAPROFILEPICTUREITEM`
 for `@g.us`; iMessage: `chat.properties` `groupPhotoGuid` → `attachment.filename`). `writePersonPictures`
 (`memory/person-pictures.ts`, hourly), which already reads `pictures()`, writes a `chat` picture as the same 216 px
@@ -1271,10 +1271,10 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 
 **Producers, all in `chat-sync`:**
 
-1. **Matrix `/sync`** as his account (`readOwnerAccount`, moved to `sources/matrix-homeserver.ts` by A's step 1),
+1. **Matrix `/sync`** as his account (`readOwnerAccount`, moved to `sources/matrix/matrix-homeserver.ts` by A's step 1),
    `timeout=30000`, resuming from the `next_batch` stored in `cursors` (`matrix-sync`) after each answer, so a restart
    never runs an initial sync of every joined room. The `/sync` and `/join` HTTP calls live in
-   `sources/matrix-homeserver.ts`; `host/chat-sync.ts` only calls them. The `/sync` loop does only this producer's
+   `sources/matrix/matrix-homeserver.ts`; `host/chat-sync.ts` only calls them. The `/sync` loop does only this producer's
    work: network reach, the search index's first build and the in-place passes run on their own timers, never awaited
    by it, so typing and receipts keep their 1 s budget.
    - Filter: `room.ephemeral` `m.typing` and `m.receipt`, plus `room.timeline` event ids only.
@@ -1288,9 +1288,9 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
    - A timeline id asks a copy of the source that claimed its room (`COPY_NOW_DIR/<source>.stamp`, above): for a
      WhatsApp portal room that is WhatsApp's store (read from ChatStorage, only sent through its bridge).
    - **Portal joins: two paths, one function, one gate for Life's own joins.** Every `/join` call goes through one
-     function, `joinRoom(room)` in `sources/matrix-homeserver.ts`; `scripts/imports.test.ts` pins the `/join/` endpoint
+     function, `joinRoom(room)` in `sources/matrix/matrix-homeserver.ts`; `scripts/imports.test.ts` pins the `/join/` endpoint
      to that file and `joinRoom`'s callers to exactly two:
-     - **a card's send joins its one room** (`matrixSend`, `sources/matrix-send.ts`: today's
+     - **a card's send joins its one room** (`matrixSend`, `sources/matrix/matrix-send.ts`: today's
        `POST /join/<room>` before every card send, `sources/matrix.ts:489-494`, moved to call `joinRoom`). This path
        is not gated: it runs only on his answer to a card naming that chat, and joining that one room is part of that
        send (most rooms the bridges made only invite him);
@@ -1518,7 +1518,7 @@ message:
   `reaction: {key, onId?, onText?, onSender?}` on its active reactions. `wroteSince` and `recentOf` skip them; `incoming*` never
   includes them. Neither another person's emoji nor his own reaction or unreact blocks a send or withdraws a draft.
   Units retain additions in their own line format (§1.2), with deleted-target quotes scrubbed, and drop removals.
-  The one tapback classifier (`isTapbackType`, `sources/imessage.ts`) and emoji mapping serve both iMessage readers.
+  The one tapback classifier (`isTapbackType`, `sources/imessage/imessage.ts`) and emoji mapping serve both iMessage readers.
   `reaction-units-all-sources` covers all three sources, removals and deleted/cut target quotes.
 - **Agents' own reaction and edit answers keep today's rule.** An agent card is never a `replacesMessage` (typed only);
   an agent's reaction card answered by him is "his answer to that agent's card", not a new message, so it withdraws
@@ -1578,7 +1578,7 @@ message:
    - **One chat, one key, whatever its id form.** Today `isSameChat` compares `${channel} ${draft.chat}` raw
      (`draft-contest.ts:60-70`), so an agent card stored under a WhatsApp `@lid` and his typed card under the phone JID
      (A's canonical key, §3.3) are two chats to the contest, while the send path already treats them as one
-     (`keysOf`, `sources/contract.ts:95`, read by `wroteSince`). B folds the key once: `draft-contest.ts`'s
+     (`keysOf`, `sources/shared/contract.ts:95`, read by `wroteSince`). B folds the key once: `draft-contest.ts`'s
      `chatKeyOf(d)` becomes `${channel} ${canonical}` with `canonical` the source's `messaging.chatKeyOf(draft.chat)`
      (A's seam, `sources/`, which `memory/` may import), else the first of `keysOf(draft.chat)`, else `draft.chat`.
      `isSameChat`, `heldChatOf`, the Send withdrawal, `withdrawDraftsAnsweredInChat`, `ownIdsOf(chat)` and the
@@ -1781,7 +1781,7 @@ last). So no third splitter is written. The loop owns the gap, the send ids and 
 **Stops.** A failure or a new message after `k` of `n` bubbles stops the rest.
 
 - **The answered card stays answered.** Its outcome is a `send-failed` line worded by `laterPartFailed`
-  (`sources/contract.ts:69`): `may have gone: <k> of its <n> parts were sent, the next was not sent (<why>)`, with
+  (`sources/shared/contract.ts:69`): `may have gone: <k> of its <n> parts were sent, the next was not sent (<why>)`, with
   `eventId`/`moreEventIds` naming what went when the next was surely not sent (a new message, or a `not sent:` failure). It never
   starts with `not sent:`, so `isNothingSentOf` never voids it and nothing already sent goes twice.
 - **The remainder card.** When the rest was surely not sent, the same `appendJsonl` in `sendOnAnswer` (already a
@@ -1891,7 +1891,7 @@ When a send is blocked because someone wrote:
 
 **Its Face ID parts were superseded 9 Dec: no Face ID.**
 
-**The `SendPath` contract** (`sources/contract.ts`). Four optional members are new and one is widened. Each takes the
+**The `SendPath` contract** (`sources/shared/contract.ts`). Four optional members are new and one is widened. Each takes the
 message `id` as `read` gives it (each path maps it to its network's event or guid, as `eventOf` already does), resolves
 once the network or Messages **confirms** (the echo read back from the archive, the homeserver or chat.db), and is
 never retried. A member is absent where the source can't do it at all; a chat that can't do it now is told by
@@ -1912,7 +1912,7 @@ markRead?: (chat: string, id: string) => Promise<void>;
 typing?: (chat: string, on: boolean) => Promise<void>;
 /**
  * Widened from "His Undo of a send": deletes any of his own messages `id` for everyone. Whether it may now is decided
- * only by the existing `unsendLine(chat, sentAt, now)` (`sources/contract.ts:116-117`; Matrix's `deleteLineOf`,
+ * only by the existing `unsendLine(chat, sentAt, now)` (`sources/shared/contract.ts:116-117`; Matrix's `deleteLineOf`,
  * `matrix.ts:797`), which the caller asks first, as `unsendDraft` already does. Called by `unsendDraft` (his Undo) and
  * `actInChatByHisWord` only. Throws today's `not deleted: …` (`matrix-redact.ts`, `NOT_DELETED` in `draft-send.ts:713-735`).
  * The comment's "(iMessage, mail)" becomes "(mail; iMessage only through iMessage automation)".
@@ -1934,7 +1934,7 @@ unsend?: (chat: string, id: string) => Promise<void>;
   and `typing` only from `host/chat-acts.ts`; `unsend` only from `memory/draft-send.ts` (`unsendDraft`, which stays
   there) and `host/chat-acts.ts`.
 - `takes(chat).typing` and `takes(chat).readReceipts` for a bridged room read his account's joined state
-  **synchronously**: `SendPath.takes` is synchronous (`sources/contract.ts:107`) and is called per row by `read_chats`,
+  **synchronously**: `SendPath.takes` is synchronous (`sources/shared/contract.ts:107`) and is called per row by `read_chats`,
   the refusal and `read_chat_list`, so no HTTP call can sit there. It is one read of the homeserver's database
   (`local_current_membership` for his user and that room, the same SQLite the archive copier already opens), never pins
   or a cache (R8). B benches it on a 100-row `read_chat_list` page at 10 years (within R1's 250 ms budget; past it,
@@ -1949,7 +1949,7 @@ unsend?: (chat: string, id: string) => Promise<void>;
 (`whatsapp-source.ts`), so it shares the Matrix column; a WhatsApp chat with no portal room throws
 `not done: WhatsApp has no bridged room for this chat` (and `takes` says no, so the phone hides the item).
 
-| Member | Matrix (`matrixSend`, `sources/matrix-send.ts`; also WhatsApp) | iMessage (`messagesAppSend`, `sources/messages-app.ts`) |
+| Member | Matrix (`matrixSend`, `sources/matrix/matrix-send.ts`; also WhatsApp) | iMessage (`messagesAppSend`, `sources/messages-app.ts`) |
 |---|---|---|
 | `send`, reaction draft | existing `m.reaction` with `m.annotation` | automation `react <guid> <key>` (a tapback or an emoji); confirmed by the new 2000-range row whose `associated_message_guid` is the target; returns that row's guid as the send's id, like every send (read format by `messageIdOf`, §5.1 check 4) |
 | `send`, reply (`onMessage` + text) | existing `m.in_reply_to` | automation `reply <guid> "<text>"`; confirmed by the new row's `thread_originator_guid`; returns that row's guid as the send's id, so the own-send exemption covers his reply. A reply with files is refused by `takes` ("Messages replies carry text only"); files without `onMessage` go by osascript as today |
@@ -2022,7 +2022,7 @@ There is one writer, `actInChatByHisWord` (`server/host/chat-acts.ts`, new):
 
 | Act | Path | Checks | Switch | SECURITY |
 |---|---|---|---|---|
-| `unreact` | Matrix redaction of his own reaction event (`sources/matrix-send.ts`); iMessage automation | his reaction exists and is not removed | none (it removes what he added) | S4 |
+| `unreact` | Matrix redaction of his own reaction event (`sources/matrix/matrix-send.ts`); iMessage automation | his reaction exists and is not removed | none (it removes what he added) | S4 |
 | `unsend` | Matrix redaction, as Undo (`unsendDraft` generalized from "his answer's message" to any message of his); iMessage automation | `fromMe`, `unsendLine` says nothing (§5.5), `confirmed: true` from the phone's confirmation sheet that names the window | none (a confirmation, no card: no words leave) | S4 |
 | `read` | Matrix `POST /rooms/{id}/receipt/m.read/{event}` as his user (joined room); WhatsApp through its bridge for portal chats; iMessage automation `mark-read` | `takes.readReceipts` | `messaging.readReceipts[source]`, **off by default** | S5 |
 | `typing` | Matrix `PUT /rooms/{id}/typing/{user}` `{typing, timeout: 15000}`; iMessage automation | `takes.typing` | `messaging.typing[source]`, **off by default** | S5 |
@@ -2771,7 +2771,7 @@ Kit test `LifeRefPageTests`: `chat:whatsapp|x` → `.chat`, `msg:whatsapp|x/1` �
 
 The chat page's out-link is a new descriptor member, `chatOpenOf?(chat, handles)` (the exact thread in the app on
 the phone) with `appOpenUrl` (the app root), set where `chatLinkOf` is set today (the `Network` data in
-`server/sources/networks.ts`, passed through by `bridged.ts`; the iMessage and WhatsApp descriptors their own), and read
+`server/sources/shared/networks.ts`, passed through by `bridged.ts`; the iMessage and WhatsApp descriptors their own), and read
 only by `read_chat_list` and `read_chat_page`'s `open`.
 
 **`chatLinkOf` stays as it is.** It is a different thing: a handle's link that opens anywhere (`https://wa.me`,
@@ -2802,8 +2802,8 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
     chat page is the full conversation (D3's other half).
 - Each exact link is proven live on the phone in PR D (one 1:1 per network, plus an Instagram group); a link that
   lands anywhere but the thread drops to the root for that network and is recorded in the list above. The drop is
-  D's change to that network's `chatOpenOf` (bridged networks in `server/sources/networks.ts`; WhatsApp in
-  `server/sources/whatsapp-source.ts`; iMessage in `server/sources/messages-app.ts`, a send-path file under strict
+  D's change to that network's `chatOpenOf` (bridged networks in `server/sources/shared/networks.ts`; WhatsApp in
+  `server/sources/whatsapp/whatsapp-source.ts`; iMessage in `server/sources/messages-app.ts`, a send-path file under strict
   review) with its row in `networks.test.ts` moved to the root, and the shortfall line in `docs/use/messaging.md`, all
   in PR D.
 
@@ -2811,7 +2811,7 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
   the app only, so he knows where the tap lands. `fallback` is the table's Fallback root, sent exactly when `url` is
   `https` (Instagram, LinkedIn): `canOpenURL` of an `https` URL is always true, so the phone gates the button on
   `canOpenURL(fallback)` and opens `fallback` when `.universalLinksOnly` fails. A custom-scheme `url` carries none.
-- **Tested in PR B** (`sources/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
+- **Tested in PR B** (`sources/shared/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
   - WhatsApp 1:1 from a phone handle gives `whatsapp://send?phone=<digits>`; an `@lid` handle or a group gives the root;
   - iMessage 1:1 gives `sms:<handle>`, a group `sms:/open?addresses=a,b` from its members' handles;
   - Telegram with a username gives `tg://resolve?domain=<user>`; no username, or a group, gives `tg://`;
@@ -3564,7 +3564,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   (reads, his token: any of his apps, a model's connector included, never an agent; SECURITY S1) and `change_chat_marks` (a write of Life-only state, his token, never a network; each line in the action log names the app that made it);
 - **"Life serves no page"** adds `/chat-files` (his app's token; a sealed token is the only key);
 - **"Life acts in one place"** adds Life-only chat marks, and his account's joins to bridged rooms, which take exactly
-  two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`): a card's send joins its one room (as
+  two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`): a card's send joins its one room (as
   today), and `chat-sync` joins the other invited portals, and double puppeting (which joins them) is turned on per
   network, only after `portal-joins.json`'s proof passed, and off again by code when it fails;
 - `docs/tasks.md` "The connector" is mirrored.
@@ -3651,11 +3651,11 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
 
 1. Pure moves and renames, no behaviour change. This commit touches strict paths (`desk/`), so its review is a
    strict-path review even though it is a move:
-   - `sources/matrix.ts` splits flat into `sources/matrix-homeserver.ts`, `sources/matrix-login.ts` and
-     `sources/matrix-send.ts` (§3.3), and `matrix.test.ts` with it; `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to `sources/matrix-send.ts`;
-   - the `/join` call moves out of `matrixSend` into `joinRoom(room)` in `sources/matrix-homeserver.ts`, which
+   - `sources/matrix.ts` splits flat into `sources/matrix/matrix-homeserver.ts`, `sources/matrix/matrix-login.ts` and
+     `sources/matrix/matrix-send.ts` (§3.3), and `matrix.test.ts` with it; `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to `sources/matrix/matrix-send.ts`;
+   - the `/join` call moves out of `matrixSend` into `joinRoom(room)` in `sources/matrix/matrix-homeserver.ts`, which
      `matrixSend` calls exactly as before; `scripts/imports.test.ts` pins the `/join/` endpoint to that file and
-     `joinRoom`'s callers to `sources/matrix-send.ts` (and, from step 9, `host/chat-sync.ts`) (§4.7 step 1);
+     `joinRoom`'s callers to `sources/matrix/matrix-send.ts` (and, from step 9, `host/chat-sync.ts`) (§4.7 step 1);
    - `setRegistration(network, on)` (`host/bridges.ts`) takes the registration's path instead (callers pass
      `join(BRIDGES, network, "registration.yaml")`), so step 10's registration goes through the same one writer of
      `app_service_config_files`;
@@ -3681,23 +3681,23 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
    - each pinned bridge's source: the double-puppet join path (bridgev2 portal sync, legacy `ensureUserInvited`), the
      lines recorded in the PR body (§4.7 step 1); and each live bridge config's current `tag_only_on_create` and
      `mute_only_on_create` values, the values the gate restores (step 10);
-   - **his real-app messages' sender under double puppeting**: what `archivedVersion` (`sources/bridged.ts:174`) would
+   - **his real-app messages' sender under double puppeting**: what `archivedVersion` (`sources/bridges/bridged.ts:174`) would
      store as `messages.sender` for a message he sent from the real app once double puppeting is on (the raw
      `@owner:life.local` rather than his ghost's network id), recorded for step 10;
    - the `read` and `incoming` baseline for `memory-reads-unchanged` (below), on a `sqlite3 .backup` copy.
 3. The WhatsApp window-function query, with a page's bounded range (§3.2); the churn's fix and its case if step 2 found
    the cause, else its debt issue.
 4. Archive schema and copy, in the archive process only: `archived.ts` (schema, `message_details.stream` and
-   `editedAt`), `sources/bridged-details.ts` (reactions, stickers, details deduped and in the copier's transaction,
+   `editedAt`), `sources/bridges/bridged-details.ts` (reactions, stickers, details deduped and in the copier's transaction,
    `versionOf` routing, every edit's details row with its `editedAt`, the backfill on its own cursor writing each row's
-   own `stream`), `sources/whatsapp-details.ts` (details deduped null-safe, the one-time fill); `AppStore.copy` returns
+   own `stream`), `sources/whatsapp/whatsapp-details.ts` (details deduped null-safe, the one-time fill); `AppStore.copy` returns
    `{ messages, chatRows }` for every store and `host/archive.ts`'s `ended` touches `MESSAGES_ARRIVED` and
    `CHATS_CHANGED` from it (§3.2); the archive loop's copy asks (`COPY_NOW_DIR`, one stamp per source, coalesced to one
    copy per store per second, `host/archive.ts`).
 5. `MessagingReads` (with `chatOfRoom` and `inPlaceFiles`) and `Picture.chat` in `contract.ts`,
    `records/chat-message.ts` (with `sticker.format` and the list's `lastIncoming`, §4.1, §4.2), the `chat` `RefKind` in
-   `memory/refs.ts` (§9.1), and the chat readers (`sources/bridged-chats.ts`, `sources/whatsapp-chats.ts`,
-   `sources/imessage-chats.ts`) with chat keys (`chatKeyOf`), `chatOfRoom`, call lines, live WhatsApp reactions,
+   `memory/refs.ts` (§9.1), and the chat readers (`sources/bridges/bridged-chats.ts`, `sources/whatsapp/whatsapp-chats.ts`,
+   `sources/imessage/imessage-chats.ts`) with chat keys (`chatKeyOf`), `chatOfRoom`, call lines, live WhatsApp reactions,
    `versions`, `inPlace` and `ChatFile`; `callsWith` on `phoneSource` (§3.3); `telegramCallOf` in `networks.ts` (wired
    as step 2's count decides); `memory/chat-deletions.ts` (`chatMessagesShownOf`).
 6. `host/chat-marks.ts` and `records/chat-marks.ts` (with `seq`/`changed`; `chat-read-through.json`, its own `seq`, its
@@ -3757,7 +3757,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
     - before a network's first rewrite, its config is copied once to `config.yaml.<date>`, then the one job restarts
       and each bridge must answer (`healBridges`' existing check);
     - **his sender stays the same**: once double puppeting is on, his real-app messages arrive from `@owner:life.local`
-      rather than his ghost. `archivedVersion` (`sources/bridged.ts:174`) maps a sender equal to his own Matrix user
+      rather than his ghost. `archivedVersion` (`sources/bridges/bridged.ts:174`) maps a sender equal to his own Matrix user
       (`readOwnerAccount`) to his ghost's id for that network (the id `hisIds` already knows), so `messages.sender` is
       written exactly as before and `memory-reads-unchanged`'s "same sender words" holds by this code, checked against
       step 2's probe;
@@ -3775,7 +3775,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
 
 **Tests:**
 
-- **Memory untouched** (`memory-reads-unchanged`, `sources/memory-reads-unchanged.test.ts`): on a fixture homeserver
+- **Memory untouched** (`memory-reads-unchanged`, `sources/tests/memory-reads-unchanged.test.ts`): on a fixture homeserver
   and WhatsApp store, `read` and `incoming` output for every bridged source and WhatsApp is identical before and after
   the backfills, the one-time WhatsApp fill and a live copy that carries reactions and stickers; his own real-app
   message copied after double puppeting (sender `@owner:life.local`, not his ghost) is stored with his ghost's id by
@@ -3805,7 +3805,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   store (WhatsApp's 7-day re-read does not run); asks inside one second coalesce into one copy after it;
   `scripts/imports.test.ts` pins that only `host/archive.ts` calls a store's `copy()`. `host/archive.test.ts`: a pass
   that wrote only `chatRows` touches `CHATS_CHANGED` and not `MESSAGES_ARRIVED`.
-- `bridged-details.test.ts` (`sources/bridged-details.ts`): reaction add and remove (a removal is a `removed = 1` row; a change, redact then add, shows only the new key); two passes over one window add no details row; sticker to `stickers`, never `messages`,
+- `bridged-details.test.ts` (`sources/bridges/bridged-details.ts`): reaction add and remove (a removal is a `removed = 1` row; a change, redact then add, shows only the new key); two passes over one window add no details row; sticker to `stickers`, never `messages`,
   and its redaction; reply, preview, a `fi.mau.gif` event `kind:"gif"`, an MSC3245 voice event `kind:"voice"`,
   `thumbnail_url` in `thumbnail`; an edit carrying a new preview and no `in_reply_to` keeps `replyTo` (per-field read);
   every edit writes a details row with its `stream` and its own `editedAt`; two passes over a null-chat WhatsApp row
@@ -3952,7 +3952,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   every other bridge's config is unchanged; the registration's `sender_localpart` is unique among the homeserver's
   registrations; the registration, every bridge config written and each dated copy are mode 0600, and the
   registration's path is in `SECRETS`.
-- `sources/bridged.test.ts` addition (`owner-sender-mapped`): a message from `@owner:life.local` in a LINE room is
+- `sources/bridges/bridged.test.ts` addition (`owner-sender-mapped`): a message from `@owner:life.local` in a LINE room is
   stored with his LINE ghost's id as `sender`, as before double puppeting.
 - `memory/chat-search-index.test.ts` (D28):
   - the first build fills from each source's `changed` cursor and stores the cursors; a new message advances its
@@ -4013,12 +4013,12 @@ right after the merge and runs `cases-check` once.
 
 | Case | Bug fixed | Test |
 |---|---|---|
-| `whatsapp-churned-row-reads-fast` | today's WhatsApp read takes 51 s over the churned row (correlated subquery) | `sources/whatsapp-window.test.ts`: identical rows to the old query, and a query plan with no correlated subquery; never wall time |
-| `whatsapp-null-chat-copied-once` | only if step 2 finds the copier's cause: the null-chat row copied 13,059 times | `sources/whatsapp-details.test.ts`: two passes over a fixture null-chat row add one row |
+| `whatsapp-churned-row-reads-fast` | today's WhatsApp read takes 51 s over the churned row (correlated subquery) | `sources/whatsapp/whatsapp-window.test.ts`: identical rows to the old query, and a query plan with no correlated subquery; never wall time |
+| `whatsapp-null-chat-copied-once` | only if step 2 finds the copier's cause: the null-chat row copied 13,059 times | `sources/whatsapp/whatsapp-details.test.ts`: two passes over a fixture null-chat row add one row |
 
 `memory-reads-unchanged` and `imessage-tapback-is-chat-reaction` guard invariants and fix no bug (no test fails before
-A), so they are **plain named tests**, not cases: `sources/memory-reads-unchanged.test.ts` and
-`sources/imessage-chats.test.ts`. Every other test above is a plain test too. A's `## Debt plan` ends with
+A), so they are **plain named tests**, not cases: `sources/tests/memory-reads-unchanged.test.ts` and
+`sources/imessage/imessage-chats.test.ts`. Every other test above is a plain test too. A's `## Debt plan` ends with
 `Regression case: whatsapp-churned-row-reads-fast` (plus `whatsapp-null-chat-copied-once` when step 2 found it).
 
 **Measurement:**
@@ -4270,7 +4270,7 @@ for one on the `deliveryOf` push gap (§5.1 check 2) and, only if it exists, add
     reply, sends its pushId once in a `decisions.removed` push; a pushId with no newer message sends none; two
     concurrent writes of `suggestion-pushes.json` (two passes, `oneAtATimeAcross`) both land;
   - the same `(chat, newestId, styleDigest, promptVersion)` is never paid twice.
-- out-links (D3): `sources/networks.test.ts`, every case listed in §9.2 "Tested in PR B"; `chatLinkOf`'s outputs
+- out-links (D3): `sources/shared/networks.test.ts`, every case listed in §9.2 "Tested in PR B"; `chatLinkOf`'s outputs
   unchanged; `fetch("chat:…")` resolving to the agents' view, and on an agent's token holding no Messaging-only field;
 - languages: `changeDirectoryEntry` with `languages` writes the list and drops `language`, never writes `language`;
   an old `language: x` entry parses as `languages: [x]`; `languageCodeOf` has a code for every memory-language name;
@@ -4550,7 +4550,7 @@ app's first third-party package (§10.4).
 | Voice | `VoiceNoteBubble`; `ReadAlongSource` (Kit, `Kit/Sources/LifeConnector/Messaging/ReadAlongSource.swift`: `.clip(job)` or `.chatFile(token)`, its `words`, `litWord(at:)` over `spokenIndex(at:)` and `seekTime(ofWord:)` = `words[i][0]`), read by `ios/Life/DesignSystem/ReadAlong.swift`; `MemoryAudioAsset` (Kit, `Kit/Sources/LifeConnector/Messaging/MemoryAudioAsset.swift`: an `AVURLAsset` over a custom scheme whose `AVAssetResourceLoaderDelegate` serves the bytes from memory); `Life/Playback/PlaybackStore.swift` (`play(_ data: Data, …)` builds a `MemoryAudioAsset` for the one `AVPlayer`, `setRate(_:)`, never `ClipAudio` or `AVAudioPlayer`) |
 | Settings | Settings → Messaging's rows beyond C's "Show chats by" (its Face ID row links to `FaceIDRow`); info-sheet notifications and switches (Face ID to turn on, through `MessagingStore.changeSignal`) |
 | Notifications and links | `ios/NotificationService/NotificationService.swift` (branches on `categoryIdentifier`, as its calendar branch; a chat-draft card and a suggestion keep only `DraftReadyNotification.keptKey`, never `card.card` at `:148` for a chat-draft card), `NotificationContent/NotificationViewController.swift` and `NotificationCardView.swift` (a draft-ready notification drawn from `content.title` and `content.body` only, every bubble, no strip, no picture, no Life read; no entitlement or dialer change), `project.yml` (`UNNotificationExtensionCategory` gains `life.suggestion`, `life.suggestion.send`, `:326`; never the generated plist), `Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift` (new, beside `DecisionNotification.swift`: `keptKey`, `{suggestion?, digest}`, the digest function, the title and body words), `Kit/.../Models/DecisionNotification.swift` (`drafted` over `bubbleWords`, never clipped; the digest checked on the re-read card before an answer), `Kit/.../Models/NotificationRoute.swift` (`.suggestion`) and the landing resolver of §9.1 (read, out-of-reach notice, re-read on reach, 15 s end), `Life/Root/IncidentNotifier.swift` (the categories; `answer` for `.suggestion` through `answerSuggestion`: re-read by `pushId`, digest checked, `queueIfOutOfReach: false`), `Life/Root/LifeApp.swift` (sets `capture.notifier.answerSuggestion` beside `answer`, `:139-145`), `Life/Root/RootView.swift` (the landings of §9.1: every chat-draft card on its chat page) |
-| Out-links | `chatOpenOf` for any link the live proof drops to the root (§9.2): `server/sources/networks.ts`, `server/sources/whatsapp-source.ts`, `server/sources/messages-app.ts` (strict path), with `networks.test.ts` |
+| Out-links | `chatOpenOf` for any link the live proof drops to the root (§9.2): `server/sources/shared/networks.ts`, `server/sources/whatsapp/whatsapp-source.ts`, `server/sources/messages-app.ts` (strict path), with `networks.test.ts` |
 | Languages | `server/records/truth.ts`: the parse-only `language` → `languages` fold deleted, with its test, once `bun life validate` shows no `language` key, run **from the live checkout only, never D's worktree** (root `AGENTS.md`), its output quoted in the PR body; else kept with a filed `debt` issue blocked on the 19 writes (§6.1) |
 | Docs and design | P8 in `docs/design/philosophy.md`; the life-design skill's P8 line; `SECURITY.md` S1's notification clause (§11.2); `docs/design/not-designed-yet.json` and the Component Gallery for `ReactionBar`, `VoiceNoteBubble`, `TranslationRow`, `SuggestionChips`, `NotSentBubble`, `ForwardPreview`, the generalized `editBar` and `MessagingSettings`' D rows; `docs/product.md` (the draft-ready notification, its words and landings); `docs/use/messaging.md` (out-link shortfalls from the live proof); glossary lines it adds (`send tap`: "his one tap that sends or acts in a chat from the app, where Face ID per his switch is asked once; not the answer that follows"; `draft-ready notification` gains "keeps the words shown and ids only") |
 

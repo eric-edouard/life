@@ -16,8 +16,8 @@ import type { SourceName } from "../../core/source-name";
 import {
   readContactPictures,
   readContactRecords,
-} from "../../sources/contacts";
-import type { Picture } from "../../sources/contract";
+} from "../../sources/contacts/contacts";
+import type { Picture } from "../../sources/shared/contract";
 import {
   type ChatPictureIndex,
   PERSON_PICTURES,

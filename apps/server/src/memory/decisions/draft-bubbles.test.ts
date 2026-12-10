@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { clock, HOUR } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
-import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
-import type { Descriptor, Outgoing } from "../../sources/contract";
+import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
+import type { Descriptor, Outgoing } from "../../sources/shared/contract";
 import { cursorAt, type MessageDraft, type StoredDraft } from "../asks/draft";
 import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads

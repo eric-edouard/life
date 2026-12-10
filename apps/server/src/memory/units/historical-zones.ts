@@ -6,7 +6,7 @@ import { slashed } from "../../core/platform";
 import { isTimeZone } from "../../core/time-zone";
 import { UNIT_ID } from "../../records/fields";
 import type { Zone } from "../../records/zone";
-import type { ZoneSample } from "../../sources/contract";
+import type { ZoneSample } from "../../sources/shared/contract";
 import { EPISODES, MEMORY, UNITS } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
 import {

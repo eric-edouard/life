@@ -10,8 +10,8 @@ import {
 import { dirname, join } from "node:path";
 import { Person } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
-import { BRIDGES } from "../../sources/matrix-homeserver";
-import { readWhatsappLidPhones } from "../../sources/whatsapp-lids";
+import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
+import { readWhatsappLidPhones } from "../../sources/whatsapp/whatsapp-lids";
 import {
   inferred,
   people as mapped,

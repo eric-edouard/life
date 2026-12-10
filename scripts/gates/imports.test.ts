@@ -143,8 +143,8 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   expect(running(GOG_TASKS)).toEqual(["apps/server/src/todo-list/google.ts"]);
   // His mail is sent only by Gmail through gog, in one file; the archive's copy reads it (`--readonly`) in another.
   expect(running(GOG_GMAIL).sort()).toEqual([
-    "apps/server/src/sources/gmail-copy.ts",
-    "apps/server/src/sources/gmail-send.ts",
+    "apps/server/src/sources/mail/gmail-copy.ts",
+    "apps/server/src/sources/mail/gmail-send.ts",
   ]);
   // His sign-in and who is signed in: the one read in `core/gog.ts`, and the sign-in itself.
   expect(running(GOG_AUTH).sort()).toEqual([
@@ -153,7 +153,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   ]);
   // Google Contacts: read in one file.
   expect(running(GOG_CONTACTS)).toEqual([
-    "apps/server/src/sources/google-contacts.ts",
+    "apps/server/src/sources/contacts/google-contacts.ts",
   ]);
   // Nothing else spawns gog: its name as a literal is in `core/gog.ts` alone.
   expect(running(GOG)).toEqual(["apps/server/src/core/gog.ts"]);
@@ -178,11 +178,11 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
     "version: { named: a.cardVersion, shown: check.cardVersion }"
   );
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
-    "apps/server/src/sources/bridged.ts",
-    "apps/server/src/sources/whatsapp-source.ts",
+    "apps/server/src/sources/bridges/bridged.ts",
+    "apps/server/src/sources/whatsapp/whatsapp-source.ts",
   ]);
   expect(running(MATRIX_SEND)).toEqual([
-    "apps/server/src/sources/matrix-send.ts",
+    "apps/server/src/sources/matrix/matrix-send.ts",
   ]);
   // A source's send is read only by the bubble loop: holding `enabledSources()` reaches no send.
   expect(running(PATH_SEND)).toEqual([
@@ -199,42 +199,42 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect("const block = await s.send.block();").not.toMatch(PATH_SEND);
   // The one join of a room: a card's send joins its one room; chat-sync the invited portals via matrix-service, behind the portal joins gate.
   expect(running(MATRIX_JOIN)).toEqual([
-    "apps/server/src/sources/matrix-homeserver.ts",
+    "apps/server/src/sources/matrix/matrix-homeserver.ts",
   ]);
   expect(importers(["joinRoom"], "matrix-homeserver").sort()).toEqual([
-    "apps/server/src/sources/matrix-send.ts",
-    "apps/server/src/sources/matrix-service.ts",
+    "apps/server/src/sources/matrix/matrix-send.ts",
+    "apps/server/src/sources/matrix/matrix-service.ts",
   ]);
   expect(importers(["joinMatrixRoom"], "matrix-service")).toEqual([
     "apps/server/src/host/messaging/chat-sync.ts",
   ]);
   // The one `/sync`, read by chat-sync alone (through matrix-service).
   expect(running(MATRIX_SYNC)).toEqual([
-    "apps/server/src/sources/matrix-homeserver.ts",
+    "apps/server/src/sources/matrix/matrix-homeserver.ts",
   ]);
   expect(importers(["readSync"], "matrix-homeserver")).toEqual([
-    "apps/server/src/sources/matrix-service.ts",
+    "apps/server/src/sources/matrix/matrix-service.ts",
   ]);
   expect(importers(["readMatrixSync"], "matrix-service")).toEqual([
     "apps/server/src/host/messaging/chat-sync.ts",
   ]);
   // Each other send is wired into its source's descriptor alone.
   expect(importers(["gmailSend"], "gmail-send")).toEqual([
-    "apps/server/src/sources/mail-sources.ts",
+    "apps/server/src/sources/mail/mail-sources.ts",
   ]);
   expect(importers(["messagesAppSend"], "imessage-app")).toEqual([
-    "apps/server/src/sources/imessage-source.ts",
+    "apps/server/src/sources/imessage/imessage-source.ts",
   ]);
   // The one iMessage send: only imessage-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
-    "apps/server/src/sources/imessage-app.ts",
+    "apps/server/src/sources/imessage/imessage-app.ts",
   ]);
   // iMessage automation: only imessage-app-automation.ts runs imessage-cli, and only it downloads it.
   expect(running(IMESSAGE_CLI)).toEqual([
-    "apps/server/src/sources/imessage-app-automation.ts",
+    "apps/server/src/sources/imessage/imessage-app-automation.ts",
   ]);
   expect(importers(["IMESSAGE_CLI"], "pinned")).toEqual([
-    "apps/server/src/sources/imessage-app-automation.ts",
+    "apps/server/src/sources/imessage/imessage-app-automation.ts",
   ]);
 });
 

@@ -143,7 +143,7 @@ export interface GoogleAccount {
 
 const SCOPE_URL = "https://www.googleapis.com/auth/";
 
-/** The read-only scope Gmail is read under: only a grant carrying it is copied (`sources/gmail-archive.ts`). */
+/** The read-only scope Gmail is read under: only a grant carrying it is copied (`sources/mail/gmail-archive.ts`). */
 export const GMAIL_SCOPE = `${SCOPE_URL}gmail.readonly`;
 
 /** The read-only scope Google Contacts is read under: `connectGoogle` asks for it, and only a grant carrying it is read. */

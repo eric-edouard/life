@@ -1,9 +1,9 @@
 import { digitsOf } from "../../core/phone-digits";
 import type { SourceName } from "../../core/source-name";
 import type { DirectoryParty } from "../../records/people-file";
-import { contactKeyOf } from "../../sources/contacts";
-import type { ReachHandles } from "../../sources/networks";
-import { type Contact, PHONE_WRITTEN } from "../../sources/normalize";
+import { contactKeyOf } from "../../sources/contacts/contacts";
+import type { ReachHandles } from "../../sources/shared/networks";
+import { type Contact, PHONE_WRITTEN } from "../../sources/shared/normalize";
 import { SOURCES, sourceOf } from "../units/sources";
 import { readPersonUnitFiles } from "./person-units";
 

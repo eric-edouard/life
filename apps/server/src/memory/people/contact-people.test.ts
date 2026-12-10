@@ -6,7 +6,7 @@ import {
   peopleOutsideDirectoryOf,
 } from "../../records/inferred-person";
 import { Person } from "../../records/people-file";
-import type { Contact } from "../../sources/normalize";
+import type { Contact } from "../../sources/shared/normalize";
 import { answeredBy } from "../episodes/episode-people";
 import {
   type ContactNow,

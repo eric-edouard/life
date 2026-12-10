@@ -3,12 +3,15 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SourceEvent } from "../records/source";
-import { readArchivedMessageAt } from "../sources/archived";
-import { copyBridged } from "../sources/bridged-copy";
-import { readBridged } from "../sources/bridged-reads";
-import { networkNamed } from "../sources/networks";
-import { readWhatsapp, readWhatsappMessageAt } from "../sources/whatsapp";
-import { copyWhatsapp } from "../sources/whatsapp-copy";
+import { readArchivedMessageAt } from "../sources/archive/archived";
+import { copyBridged } from "../sources/bridges/bridged-copy";
+import { readBridged } from "../sources/bridges/bridged-reads";
+import { networkNamed } from "../sources/shared/networks";
+import {
+  readWhatsapp,
+  readWhatsappMessageAt,
+} from "../sources/whatsapp/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp/whatsapp-copy";
 import { ANA, lineHomeserver } from "./matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "./store-fixtures";
 

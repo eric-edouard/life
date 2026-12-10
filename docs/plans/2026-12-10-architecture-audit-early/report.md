@@ -213,13 +213,13 @@ Angles: S = scale, R = reuse, M = modularity, G = gating. Risk: D = data correct
 | 7 | gate-7 + gate-12 | G in 5 areas | O | S | scripts/names.test.ts, scripts/tool-names.test.ts, scripts/plugin-release.test.ts |
 | 8 | gate-9 | G in host, memory, voice, iOS, desk | O | S | scripts/migrations.test.ts, retiring.json |
 | 9 | host-7 + host-m1 | S, R (host) | Sc (start cost, calendar calls) | S | host/migrate.ts, host/appointments-calendar.ts, host/repair-fix3a-closes.ts |
-| 10 | capture-3 + capture-m1 | S (capture) | Sc | S | sources/phone.ts, notes.ts, whatsapp.ts, whatsapp-chats.ts |
+| 10 | capture-3 + capture-m1 | S (capture) | Sc | S | sources/phone/phone.ts, notes.ts, whatsapp.ts, whatsapp-chats.ts |
 | 11 | desk-1 | S, G (desk) | Sc | M | desk-store/desk-schema.ts, desk/store/store-step.ts, desk-writes.ts, desk-tick.ts |
 | 12 | desk-2 + desk-m2 | S, R (desk) | Sc | M | desk/decisions/*, desk/wakes/desk-polls.ts, hand-out-tick.ts, moves/agent-moves.ts, desk-store/desk-read.ts, memory/decisions/agent-questions.ts |
-| 13 | capture-1 + capture-m3 | S (capture) | Sc | M | sources/archived.ts, whatsapp.ts, screen.ts, phone.ts |
+| 13 | capture-1 + capture-m3 | S (capture) | Sc | M | sources/archive/archived.ts, whatsapp.ts, screen.ts, phone.ts |
 | 14 | gate-3 | G, proves S in 5 areas | Sc | M | test-data/scale-*.test.ts, voice search.test.ts |
 | 15 | host-6 + ext-m1 + ext-m2 | R, M (host, ext) | O | M | host/nightly.ts, host/command.ts → memory-command.ts, host/cli.ts |
-| 16 | night cursor: capture-2 + capture-m2 + host-5 + memory-3 (counts, mentions) + ext-1 + ext-m3 | S in capture, host, memory, ext | Sc | L | sources/contract.ts, memory/sources.ts, closeness.ts, exchange-counts.ts, mentions.ts, communication-styles.ts, host/nightly.ts, personal/personas.ts, personal/histories.ts |
+| 16 | night cursor: capture-2 + capture-m2 + host-5 + memory-3 (counts, mentions) + ext-1 + ext-m3 | S in capture, host, memory, ext | Sc | L | sources/shared/contract.ts, memory/sources.ts, closeness.ts, exchange-counts.ts, mentions.ts, communication-styles.ts, host/nightly.ts, personal/personas.ts, personal/histories.ts |
 | 17 | voice-m1 | S (voice) | Sc | M | apps/voice/.../backup.ts, restic.ts |
 | 18 | host-1 | S (host) | Sc | M | host/action-log.ts, desk-store/agent-reads.ts, core/agent-acts.ts, core/paths.ts |
 | 19 | memory-2 | S (memory) | Sc | L | memory/index-writer.ts, index-rows.ts, delete-from-memory.ts, historical-collection.ts, host/watch.ts, host/nightly.ts |
@@ -239,7 +239,7 @@ Angles: S = scale, R = reuse, M = modularity, G = gating. Risk: D = data correct
 | 33 | ext-2 + ext-3 + ext-7 | M, R (ext) | O | S | desk/door/turn-refusal.ts, door-mcp.ts, door-tool.ts, work-tools.ts, host/http/tools/shared-write.ts, decision-tools.ts, core/names.ts, connector-tools.test.ts |
 | 34 | desk-4 + desk-5 + desk-7 | M, R (desk) | O | S | runtimes/contract.ts, runtime-fallback.ts, moves/continue-on-mac.ts, pi-terminal.ts, claude-sessions.ts, settle-agent-turn.ts, wake-due.ts, main-session.ts, agent-moves.ts, agent-changes.ts |
 | 35 | host-4 + host-m2 + host-8 + host-10 | M (host) | O | S | host/http/oauth.ts → host/pairing.ts, mcp-tool.ts, chat-marks.ts, settings-gate.ts, mac-steps.ts, voice.ts, core/* moves, inbox.ts, glossary.md |
-| 36 | capture-4 + capture-10 | M, R (capture) | O | M | sources/contract.ts, gmail.ts, contacts.ts, archived.ts, memory/who.ts, historical-zones.ts, activity-days.ts, naming-day.ts, screen-blocks.ts, payment-slip.ts, host/nightly.ts, desk/runtimes/host-sessions.ts |
+| 36 | capture-4 + capture-10 | M, R (capture) | O | M | sources/shared/contract.ts, gmail.ts, contacts.ts, archived.ts, memory/who.ts, historical-zones.ts, activity-days.ts, naming-day.ts, screen-blocks.ts, payment-slip.ts, host/nightly.ts, desk/runtimes/host-sessions.ts |
 | 37 | memory-9 | R (memory) | O | S | memory/zones.ts, arrival-appointments.ts, read-appointments.ts, appointments.ts, host/migrate.ts |
 | 38 | ios-5 + ios-m1 | R (iOS) | O (silent break on a server rename) | M | Mac Integration.swift, Kit Integration.swift, Decision.swift, VoicesRow.swift, AskLook.swift, AskActionsSection.swift, ChatStrip.swift, server decision wire |
 | 39 | ios-2 + ios-6 | R, M (iOS) | O | M | Life/DesignSystem/*, Shared/Metrics.swift |
@@ -284,7 +284,7 @@ Strict = touches desk/, host/http/, send paths, memory writers, migrations or pr
 | B6 | Desk card reads | desk-2, desk-m2 | desk/decisions/*, wakes/*, moves/agent-moves.ts, desk-read.ts, memory/decisions/agent-questions.ts | strict | no | B2, B5 (desk-tick.ts) | B7 |
 | B7 | Archive at-index and Matrix window | capture-1, capture-m3 | archived.ts, whatsapp.ts, screen.ts, phone.ts | default | **yes** (new archive indexes) | B4 (whatsapp.ts, phone.ts) | B5, B6 |
 | B8 | One night-step list | host-6, ext-m1, ext-m2 | host/nightly.ts, command.ts → memory-command.ts, cli.ts | default | no | B3 (cli touches) | B5-B7 |
-| B9a | Night cursor I: counts, mentions, screen | capture-2, capture-m2, host-5, memory-3 (counts) | sources/contract.ts, memory/sources.ts, closeness.ts, exchange-counts.ts, mentions.ts, nightly.ts | strict | no | B8, G1 | B10, B11 |
+| B9a | Night cursor I: counts, mentions, screen | capture-2, capture-m2, host-5, memory-3 (counts) | sources/shared/contract.ts, memory/sources.ts, closeness.ts, exchange-counts.ts, mentions.ts, nightly.ts | strict | no | B8, G1 | B10, B11 |
 | B9b | Night cursor II: styles, personas, histories | ext-1, ext-m3 | communication-styles.ts, personal/personas.ts, histories.ts, nightly.ts | strict | no | B9a | B10, B11 |
 | B10 | Voice backup and blocks window | voice-m1, voice-5 | backup.ts, cutter.ts, routes/speech.ts, openapi.json, Uploader.swift, fixtures/wire | default | no | none | B9, B11 |
 | B11 | Action log by cursor | host-1 | action-log.ts, agent-reads.ts, core/agent-acts.ts, core/paths.ts | default | no | G8 | B9, B10 |

@@ -29,7 +29,7 @@ Every change to a stored shape during the architecture rebuild is recorded here 
   queue reads them (`naming-queue.ts` `heardOf`), so they map as is.
 ## Capture Archive Indexes (Batch H5)
 
-The archive openers in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) create each index below at a store's first open (`ARCHIVE_INDEXES`, index-only DDL, approval A1, B-CAPTURE); the final rebuild migration imports the same list for stores no opener reaches (retired `github.sqlite`). `scripts/gates/source-query-plans.test.ts` opens its disposable stores through those openers:
+The archive openers in [archive-store.ts](../../apps/server/src/sources/archive/archive-store.ts) create each index below at a store's first open (`ARCHIVE_INDEXES`, index-only DDL, approval A1, B-CAPTURE); the final rebuild migration imports the same list for stores no opener reaches (retired `github.sqlite`). `scripts/gates/source-query-plans.test.ts` opens its disposable stores through those openers:
 
 - `archive/whatsapp.sqlite`: `create index if not exists messages_by_at on messages (at);` so windowed reads (`whatsapp-window.ts`) seek instead of full-scanning `messages_by_chat_at`.
 - `archive/<bridged>.sqlite` (LINE, Instagram, Messenger, Telegram, LinkedIn, plus retired `github.sqlite`): `create index if not exists messages_by_at on messages (at);` so `LATEST_VERSIONS` and `readEndedBridgedCalls` seek by time instead of scanning `messages`.

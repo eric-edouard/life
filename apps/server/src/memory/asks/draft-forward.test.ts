@@ -6,8 +6,11 @@ import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
-import { NO_MESSAGE_ACTS, takesProblemOf } from "../../sources/chat-takes";
-import type { Descriptor, SendPath } from "../../sources/contract";
+import {
+  NO_MESSAGE_ACTS,
+  takesProblemOf,
+} from "../../sources/shared/chat-takes";
+import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { requestDecision } from "../decisions/decision-ask";
 import { resolveDraft } from "../decisions/draft-ask";

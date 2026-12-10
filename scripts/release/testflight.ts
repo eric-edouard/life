@@ -3,9 +3,9 @@ import { buildNumber } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import project from "../../apps/ios/project.yml";
-import { archive } from "../../scripts/voice/dsyms";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { archive } from "../voice/dsyms";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/release/testflight.ts [--notes "what to test"]

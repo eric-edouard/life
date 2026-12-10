@@ -18,7 +18,7 @@ import {
 import { Line } from "../../memory/decisions/agent-question-lines";
 import { chatRefOf } from "../../memory/refs/refs";
 import { COMMUNICATION_STYLES } from "../../memory/store/memory-paths";
-import type { MessagingReads } from "../../sources/contract";
+import type { MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage, ChatSummary } from "../../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
 import { type StyleRefreshDeps, styleRefresher } from "./style-refresh";

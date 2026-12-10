@@ -4,7 +4,7 @@ import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { notDeleted } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, SendPath } from "../../sources/contract";
+import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import {
   ana,
   draftSourceLine,

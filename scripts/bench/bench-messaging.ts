@@ -24,9 +24,9 @@ import { chatReadDepsNow } from "@life/server/src/host/messaging/chat-fold";
 import { deletionsNow } from "@life/server/src/memory/corrections/corrections";
 import { indexChatsOnce } from "@life/server/src/memory/search/chat-search-index";
 import { enabledSources } from "@life/server/src/memory/units/sources";
-import { ARCHIVE, archiveDb } from "@life/server/src/sources/archived";
-import { DB } from "@life/server/src/sources/imessage";
-import { WHATSAPP } from "@life/server/src/sources/whatsapp-lids";
+import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
+import { DB } from "@life/server/src/sources/imessage/imessage";
+import { WHATSAPP } from "@life/server/src/sources/whatsapp/whatsapp-lids";
 
 const { values } = parseArgs({
   options: {

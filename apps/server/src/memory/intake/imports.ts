@@ -16,7 +16,7 @@ import type {
   ExportConversation,
   ExportDoor,
   KeptExport,
-} from "../../sources/contract";
+} from "../../sources/shared/contract";
 import { loadTruth } from "../identity/read-truth";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
@@ -33,8 +33,8 @@ import { recordImported } from "./record-imported";
 type SpendGuard = (engine?: Engine) => Promise<void>;
 
 // `bun life import <folder> [--dry]`: the one door for an export of his, routed to the source whose export it is
-// (`ExportDoor`, `sources/contract.ts`). His claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
-// a newer one too. The export is kept in his data as a copy of its own (`sources/assistants.ts`), never replacing or
+// (`ExportDoor`, `sources/shared/contract.ts`). His claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
+// a newer one too. The export is kept in his data as a copy of its own (`sources/assistants/assistants.ts`), never replacing or
 // merging an older one, and each conversation is judged by the fast model from the start of his messages: about his
 // life, or only work with the assistant (memory/imported.jsonl). It is judged again only when what the model reads of
 // it changed. The kept ones are a source like any other: collection makes their older days searchable without

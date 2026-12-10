@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SourceName } from "@life/server/src/core/source-name";
 import { SOURCES } from "@life/server/src/memory/units/sources";
-import { readAppleHealth } from "@life/server/src/sources/apple-health";
 import {
   ARCHIVE_INDEXES,
   matrixArchive,
@@ -18,53 +17,54 @@ import {
   openPhone,
   openScreen,
   openWhatsapp,
-} from "@life/server/src/sources/archive-store";
+} from "@life/server/src/sources/archive/archive-store";
 import {
   archiveDb,
   archivedMessageId,
   incomingArchived,
   readArchivedMessageAt,
-} from "@life/server/src/sources/archived";
-import { bridgedMessaging } from "@life/server/src/sources/bridged-chats";
-import { copyBridged } from "@life/server/src/sources/bridged-copy";
+} from "@life/server/src/sources/archive/archived";
+import { bridgedMessaging } from "@life/server/src/sources/bridges/bridged-chats";
+import { copyBridged } from "@life/server/src/sources/bridges/bridged-copy";
 import {
   readBridged,
   readEndedBridgedCalls,
-} from "@life/server/src/sources/bridged-reads";
-import type { Descriptor } from "@life/server/src/sources/contract";
-import { readGithub } from "@life/server/src/sources/github";
-import {
-  readGmail,
-  readGmailSentTo,
-} from "@life/server/src/sources/gmail-archive";
+} from "@life/server/src/sources/bridges/bridged-reads";
+import { readGithub } from "@life/server/src/sources/github/github";
+import { readAppleHealth } from "@life/server/src/sources/health/apple-health";
 import {
   incomingImessage,
   readImessage,
   readImessageAt,
   toAppleNs,
-} from "@life/server/src/sources/imessage";
-import { imessageMessaging } from "@life/server/src/sources/imessage-chats";
-// biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
-import * as mail from "@life/server/src/sources/mail";
-import { readMailAt } from "@life/server/src/sources/mail-lookup";
+} from "@life/server/src/sources/imessage/imessage";
+import { imessageMessaging } from "@life/server/src/sources/imessage/imessage-chats";
 import {
-  NETWORKS,
-  type Network,
-  networkNamed,
-} from "@life/server/src/sources/networks";
-import { readAppleNotes } from "@life/server/src/sources/notes";
+  readGmail,
+  readGmailSentTo,
+} from "@life/server/src/sources/mail/gmail-archive";
+// biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
+import * as mail from "@life/server/src/sources/mail/mail";
+import { readMailAt } from "@life/server/src/sources/mail/mail-lookup";
+import { readAppleNotes } from "@life/server/src/sources/notes/notes";
 import {
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,
-} from "@life/server/src/sources/phone";
-import { readPhotos } from "@life/server/src/sources/photos";
-import { readScreen } from "@life/server/src/sources/screen";
+} from "@life/server/src/sources/phone/phone";
+import { readPhotos } from "@life/server/src/sources/photos/photos";
+import { readScreen } from "@life/server/src/sources/screen/screen";
+import type { Descriptor } from "@life/server/src/sources/shared/contract";
+import {
+  NETWORKS,
+  type Network,
+  networkNamed,
+} from "@life/server/src/sources/shared/networks";
 import {
   readEndedWhatsappCalls,
   readWhatsapp,
-} from "@life/server/src/sources/whatsapp";
-import { whatsappMessaging } from "@life/server/src/sources/whatsapp-chats";
+} from "@life/server/src/sources/whatsapp/whatsapp";
+import { whatsappMessaging } from "@life/server/src/sources/whatsapp/whatsapp-chats";
 import {
   ANA,
   lineHomeserver,

@@ -10,8 +10,8 @@ import {
   readContactRecords,
   readGoogleDirectory,
   writtenContactKeyOf,
-} from "../../sources/contacts";
-import type { Contact } from "../../sources/normalize";
+} from "../../sources/contacts/contacts";
+import type { Contact } from "../../sources/shared/normalize";
 import { nameKey } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
 import { enabledSources, sourceOf } from "../units/sources";

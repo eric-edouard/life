@@ -4,7 +4,7 @@ import { ClosenessLevel } from "../../records/closeness-line";
 import type { CommunicationStyleLine } from "../../records/communication-style";
 import type { SituationPart } from "../../records/situation";
 import type { Unit } from "../../records/unit";
-import { contactKeyOf } from "../../sources/contacts";
+import { contactKeyOf } from "../../sources/contacts/contacts";
 import type { InboxDecision } from "../decisions/decisions";
 import type { Party, PictureIndex } from "../identity/party";
 import { OWNER } from "../identity/read-truth";

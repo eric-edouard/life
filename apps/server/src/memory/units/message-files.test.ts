@@ -12,9 +12,9 @@ import * as models from "../../models/llm";
 import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import { readImessage } from "../../sources/imessage";
-import { readWhatsapp } from "../../sources/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp-copy";
+import { readImessage } from "../../sources/imessage/imessage";
+import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
+import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import {
   imessageFixture,
   whatsappFixture,
@@ -528,7 +528,7 @@ test("only a chat's audio is heard: mail's keeps no audio file to read, a chat k
 
 // Review of #2600: offline, a Gmail file was fetched, failed and marked tried, so it waited for the night.
 test("offline, a Gmail file waits for the network: nothing read, nothing marked tried", async () => {
-  const gmail = await import("../../sources/gmail-archive");
+  const gmail = await import("../../sources/mail/gmail-archive");
   const fetch = spyOn(gmail, "readGmailFileBytes");
   const online = spyOn(models, "isOnline").mockResolvedValue(false);
   const pdf: SourceFile = {

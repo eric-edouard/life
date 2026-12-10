@@ -42,7 +42,7 @@ export const SECRETS = {
   /** The Mac's key on the Mac link (`host/http/mac-link.ts`), made at the first pairing: the iPhone app dials this Mac by its public half. */
   macLinkKey: join(LIFE_STATE_DIR, "mac-link.key"),
   /**
-   * His account on the bridges' homeserver (`sources/matrix-homeserver.ts`): `{password, token}`, written when `bun life bridge`
+   * His account on the bridges' homeserver (`sources/matrix/matrix-homeserver.ts`): `{password, token}`, written when `bun life bridge`
    * sets the homeserver up. Beside the homeserver, which every install on this Mac shares (`MACHINE_DIR`).
    */
   matrix: join(MACHINE_DIR, "bridges", "owner.json"),

@@ -20,7 +20,7 @@ import { openReadOnly } from "../../core/sqlite";
 import { notesOutsideOf } from "../../desk-store/desk-read";
 import { rehomeRestoredDeskNotes } from "../../desk-store/store-copies";
 import { ARCHIVED } from "../../memory/units/sources";
-import { ARCHIVE, archiveDb } from "../../sources/archived";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 import {

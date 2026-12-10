@@ -40,7 +40,7 @@ import { notesOutsideOf } from "../../desk-store/desk-read";
 import { DERIVED_STORES } from "../../memory/derived-stores";
 import { LOCK, locked } from "../../memory/store/memory-lock";
 import { ARCHIVED } from "../../memory/units/sources";
-import { ARCHIVE, archiveDb } from "../../sources/archived";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { storeFiles, WATCH } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
 

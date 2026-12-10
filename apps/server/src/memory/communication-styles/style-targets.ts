@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import type { MessagingReads } from "../../sources/contract";
+import type { MessagingReads } from "../../sources/shared/contract";
 import { chatRefOf } from "../refs/refs";
 import {
   chatOfRef,

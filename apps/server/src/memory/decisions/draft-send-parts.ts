@@ -3,8 +3,12 @@ import { digest } from "../../core/hash";
 import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
-import { laterPartFailed } from "../../sources/chat-takes";
-import type { Descriptor, Outgoing, SendPath } from "../../sources/contract";
+import { laterPartFailed } from "../../sources/shared/chat-takes";
+import type {
+  Descriptor,
+  Outgoing,
+  SendPath,
+} from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
 import { enabledSources } from "../units/sources";
 import { sentIdsOf } from "./agent-question-lines";

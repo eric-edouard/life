@@ -842,7 +842,7 @@ Changed periods (`derived/memory/period-cursors.sqlite`, `user_version = 2`, WAL
 ## The archive's chat rows (not in memory/)
 
 Beside each chat archive's `messages` (`archive/<source>.sqlite`), appended by the archive process only, read only by
-the chat page; nothing of them reaches units (`sources/memory-reads-unchanged.test.ts`):
+the chat page; nothing of them reaches units (`sources/tests/memory-reads-unchanged.test.ts`):
 
 - `reactions` (bridged stores): one row per version of a chat reaction, `{chat, eventId, onEventId, sender, fromMe, key,
   at, removed, seenAt}`, unique `(chat, eventId, removed)`: added, then `removed = 1` for its redaction; removed whenever
@@ -855,7 +855,7 @@ the chat page; nothing of them reaches units (`sources/memory-reads-unchanged.te
   (a bridged event's stream ordering; WhatsApp: the archive rowid of the message's first version), `editedAt` an edit's
   own time (bridged), `kind` `gif` or `voice` (bridged; WhatsApp's is its row's type), `preview` JSON `{url, title,
   description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
-  (`insertDetails`, `sources/archived.ts`).
+  (`insertDetails`, `sources/archive/archived.ts`).
 
 The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cursors in `LIFE_STATE_DIR/archive-<source>-details.json`.
 
@@ -938,7 +938,7 @@ hand or exported away.
 
 ## iMessage automation (not in memory/)
 
-`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/imessage-automation-proof.ts`,
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/imessage/imessage-automation-proof.ts`,
 on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only

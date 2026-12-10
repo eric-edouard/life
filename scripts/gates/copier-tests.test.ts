@@ -16,22 +16,22 @@ interface CopierTests {
 const SOURCES_DIR = "apps/server/src/sources";
 const BRIDGED: CopierTests = {
   interrupt: [
-    `${SOURCES_DIR}/bridged.test.ts`,
+    `${SOURCES_DIR}/bridges/bridged.test.ts`,
     "capture-atomic-media-recopy: bridged copy rolls back on mid-transaction failure and resumes cleanly without duplicates",
   ],
   rerun: [
-    `${SOURCES_DIR}/bridged.test.ts`,
+    `${SOURCES_DIR}/bridges/bridged.test.ts`,
     "capture-atomic-media-recopy: bridged copy rolls back on mid-transaction failure and resumes cleanly without duplicates",
   ],
 };
 const COPIERS: Record<string, CopierTests> = {
   gmail: {
     interrupt: [
-      `${SOURCES_DIR}/gmail-archive.test.ts`,
+      `${SOURCES_DIR}/mail/gmail-archive.test.ts`,
       "a page-2 live failure after page-1 inserts does not advance the checkpoint past the gap across a restart",
     ],
     rerun: [
-      `${SOURCES_DIR}/gmail-archive.test.ts`,
+      `${SOURCES_DIR}/mail/gmail-archive.test.ts`,
       "a stored message is never got again, and a message gone from Gmail stays in the copy",
     ],
   },
@@ -41,42 +41,42 @@ const COPIERS: Record<string, CopierTests> = {
   messenger: BRIDGED,
   notes: {
     interrupt: [
-      `${SOURCES_DIR}/notes.test.ts`,
+      `${SOURCES_DIR}/notes/notes.test.ts`,
       "a failed insert does not mark the note checked, so the next poll archives its version",
     ],
     rerun: [
-      `${SOURCES_DIR}/copier-passes.test.ts`,
+      `${SOURCES_DIR}/tests/copier-passes.test.ts`,
       "capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing",
     ],
   },
   phone: {
     interrupt: [
-      `${SOURCES_DIR}/copier-passes.test.ts`,
+      `${SOURCES_DIR}/tests/copier-passes.test.ts`,
       "capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice",
     ],
     rerun: [
-      `${SOURCES_DIR}/copier-passes.test.ts`,
+      `${SOURCES_DIR}/tests/copier-passes.test.ts`,
       "capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing",
     ],
   },
   screen: {
     interrupt: [
-      `${SOURCES_DIR}/screen.test.ts`,
+      `${SOURCES_DIR}/screen/screen.test.ts`,
       "capture-screen-crash-mid-slice: a pass whose insert dies moves no file's index, and the next copies each record once",
     ],
     rerun: [
-      `${SOURCES_DIR}/screen.test.ts`,
+      `${SOURCES_DIR}/screen/screen.test.ts`,
       "each device's records are copied once; one synced late with an older time still lands",
     ],
   },
   telegram: BRIDGED,
   whatsapp: {
     interrupt: [
-      `${SOURCES_DIR}/copier-passes.test.ts`,
+      `${SOURCES_DIR}/tests/copier-passes.test.ts`,
       "capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice",
     ],
     rerun: [
-      `${SOURCES_DIR}/whatsapp-copy.test.ts`,
+      `${SOURCES_DIR}/whatsapp/whatsapp-copy.test.ts`,
       "capture-bounded-ingest-whatsapp: paged copyWhatsapp matches unpaged row-for-row across null-chat, edit, delete, and cross-page shared keys and is idempotent",
     ],
   },

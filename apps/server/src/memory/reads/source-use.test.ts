@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { LogEvent } from "../../core/log";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { sourceUseLine, sourceUseOf, sourceUseText } from "./source-use";
 
 const read = () => [];

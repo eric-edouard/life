@@ -4,7 +4,7 @@ import type { Episode } from "../../records/episode";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../sources/voice-server/voice-store";
 import { turnPlace } from "../../sources/voice-server/voice-turns";
 import { type Need, needRefsOf } from "../asks/needs";

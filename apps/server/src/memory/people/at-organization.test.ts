@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { Organization } from "../../records/organizations";
 import { Person } from "../../records/people-file";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as contacts from "../../sources/contacts";
-import type { Contact } from "../../sources/normalize";
+import * as contacts from "../../sources/contacts/contacts";
+import type { Contact } from "../../sources/shared/normalize";
 import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";

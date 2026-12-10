@@ -33,7 +33,7 @@ import { readUnitDays } from "../../memory/units/read-units";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { type Desk, queue } from "../store/desk-writes";
 import type { ReadPeople } from "./event-queue";
 

@@ -26,8 +26,8 @@ import {
   type MatrixCookieStep as CookieStep,
   type MatrixLoginStep as LoginStep,
   matrixService,
-} from "../../sources/matrix-service";
-import { NETWORKS, type Network } from "../../sources/networks";
+} from "../../sources/matrix/matrix-service";
+import { NETWORKS, type Network } from "../../sources/shared/networks";
 
 const {
   BRIDGES,

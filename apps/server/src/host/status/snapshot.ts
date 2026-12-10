@@ -11,8 +11,8 @@ import {
 } from "../../memory/units/sources";
 import { clip } from "../../memory/units/units";
 import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
-import { readContacts } from "../../sources/contacts";
-import type { Descriptor } from "../../sources/contract";
+import { readContacts } from "../../sources/contacts/contacts";
+import type { Descriptor } from "../../sources/shared/contract";
 import { checks } from "../../todo-list/backend";
 import { inboxDecisionsNow } from "../cards/inbox";
 import {

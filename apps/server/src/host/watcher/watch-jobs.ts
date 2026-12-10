@@ -10,7 +10,7 @@ import { embedderNow, embedNew } from "../../memory/search/vectors";
 import { processingSince } from "../../memory/store/memory-lock";
 import { readySources, SOURCES } from "../../memory/units/sources";
 import { isOnline } from "../../models/llm";
-import { matrixService } from "../../sources/matrix-service";
+import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { lookForAccessDone, lookForPaymentsDone } from "../cards/done-seen";
 import { sweepDraftFiles } from "../cards/draft-files";

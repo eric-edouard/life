@@ -7,7 +7,7 @@ import {
   NO_DELETIONS,
 } from "../../memory/corrections/deletions";
 import type { SourceEvent } from "../../records/source";
-import { writtenContactKeyOf } from "../../sources/contacts";
+import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import {
   fakeMessaging,
   fakePeople,

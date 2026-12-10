@@ -22,7 +22,7 @@ are quoted from those documents, **not newly verified owner counts**. Approval u
 later copy proof.
 
 Paths beginning `derived/` in the change list mean `LIFE_STATE_DIR/`, not necessarily the checkout's derived folder.
-Memory is under `LIFE_OWNER_DATA_DIR`, and the capture archive is under `LIFE_MACHINE_DIR/archive` (`sources/archived.ts`);
+Memory is under `LIFE_OWNER_DATA_DIR`, and the capture archive is under `LIFE_MACHINE_DIR/archive` (`sources/archive/archived.ts`);
 phone and voice-server stores belong to those apps.
 Life never opens the voice server's database as a second API: its own migration component owns that database.
 The final release coordinates those components as one conversion, not independent live cutovers.
@@ -50,9 +50,9 @@ branch supplying the new reader, even where that branch's change-list repeats a 
 | M, voice clusters | Voice server SQLite | Add `search_clusters`, nullable `search_passages.cluster`, and `search_passages_cluster` index from same SQL; old passages retain embeddings, null cluster until ordinary search sweep | Automatic, verify only (same SQL migration); no model training during conversion | M `packages/voice-db/src/schema/conversations-and-runs.ts`, server search |
 | M, unused voice data | Voice server SQLite | `quick_transcriptions` (reported 22), `subscription_usage` (2), `transcripts.scribe_words_at` (343 set), `speaker_assignments.rechecked` (154 set) → **keep whole** | Keep (an owner choice in the OK list); no DROP | M schema/history; no current consumer per change list |
 | M, old naming output | Voice `intelligence_runs` before prompt v6 | Keep `speakerKinds` and all reported 581 runs unchanged; no prompt bump or re-hearing | Must preserve | M `apps/voice-server/src/naming/naming-queue.ts`, `heardOf` |
-| M, H5 WhatsApp index | `archive/whatsapp.sqlite` | `CREATE INDEX IF NOT EXISTS messages_by_at ON messages(at)` | Index only; same file and rows | M `sources/whatsapp-window.ts` |
-| M, H5 bridged index | `archive/{line,instagram,messenger,telegram,linkedin,github}.sqlite` if present | Same `messages_by_at` statement for every listed bridged store, including retired GitHub; never create an absent archive | Index only | M `sources/archived.ts` `LATEST_VERSIONS`, ended bridged-call reader |
-| M, H5 Gmail index | `archive/gmail.sqlite` | `DROP INDEX IF EXISTS messages_at`; create `messages_by_at ON messages(at)` if absent; no duplicate time index | Index only | M Gmail window readers via `sources/archived.ts` |
+| M, H5 WhatsApp index | `archive/whatsapp.sqlite` | `CREATE INDEX IF NOT EXISTS messages_by_at ON messages(at)` | Index only; same file and rows | M `sources/whatsapp/whatsapp-window.ts` |
+| M, H5 bridged index | `archive/{line,instagram,messenger,telegram,linkedin,github}.sqlite` if present | Same `messages_by_at` statement for every listed bridged store, including retired GitHub; never create an absent archive | Index only | M `sources/archive/archived.ts` `LATEST_VERSIONS`, ended bridged-call reader |
+| M, H5 Gmail index | `archive/gmail.sqlite` | `DROP INDEX IF EXISTS messages_at`; create `messages_by_at ON messages(at)` if absent; no duplicate time index | Index only | M Gmail window readers via `sources/archive/archived.ts` |
 | M, H5 Notes at | `archive/notes.sqlite` | `CREATE INDEX IF NOT EXISTS versions_by_at ON versions(at)` | Index only | M Apple Notes reader |
 | M, H5 Notes seenAt | `archive/notes.sqlite` | `CREATE INDEX IF NOT EXISTS versions_by_seenAt ON versions(seenAt)` | Index only | M Apple Notes deletion/restore reader |
 | M, H5 phone index | `archive/phone.sqlite` | `CREATE INDEX IF NOT EXISTS calls_by_at ON calls(at)` | Index only | M phone and ended-call readers |
@@ -113,7 +113,7 @@ Capture archive files remain at their original paths: only the approved index DD
 with no table/row migration, move or wipe. Today these statements exist only inline in
 `memory/source-query-plans.test.ts:172-328`, and the openers omit them, so a new install never gets them. The
 implementing PR adds one exported statement list to the openers' schema (the existing pattern: `reactions_by_at` in
-`sources/archived.ts:449`), used by the openers, this step and the test alike; only Gmail's
+`sources/archive/archived.ts:449`), used by the openers, this step and the test alike; only Gmail's
 `DROP INDEX IF EXISTS messages_at` is a one-time step. The additive voice search table needs explicit approval below.
 
 1. **Preflight, no writes:** validate final reader schemas, expected old shapes, space for backup + staging + WAL,

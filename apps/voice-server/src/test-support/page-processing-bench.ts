@@ -12,12 +12,12 @@ import { eq } from "drizzle-orm";
 import { oggOpusSeconds } from "../cut/audio";
 import { startsOf } from "../shared/job-map";
 import { type AudioStore, memoryAudioStore } from "../store/audio-store";
-import { testDb } from "../test-support/testing";
 import { vadWorker } from "../thin-phone/page-audio";
 import { pageLabeler } from "../thin-phone/page-labels";
 import { pageProcessor } from "../thin-phone/page-processing";
 import { storePages } from "../thin-phone/pages";
 import { VAD_WORKER_URL } from "../worker-urls";
+import { testDb } from "./testing";
 
 const tables =
   /\b(page_pieces|raw_pages|transcription_jobs|speech_fragments)\b/;

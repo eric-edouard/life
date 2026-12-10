@@ -1,7 +1,10 @@
 import { DAY } from "../../core/clock";
 import type { Person } from "../../records/people-file";
-import { contactKeyOf, readContactRecords } from "../../sources/contacts";
-import type { Contact } from "../../sources/normalize";
+import {
+  contactKeyOf,
+  readContactRecords,
+} from "../../sources/contacts/contacts";
+import type { Contact } from "../../sources/shared/normalize";
 import { handlesOf, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { when } from "../time/zone-time";

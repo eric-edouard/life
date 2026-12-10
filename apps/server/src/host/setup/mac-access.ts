@@ -24,7 +24,7 @@ import {
 import type { CheckMessagesAutomation } from "../../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../../memory/identity/read-truth";
 import { SOURCES } from "../../memory/units/sources";
-import type { AutomationProver } from "../../sources/contract";
+import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
 import { addSub, type ExitSlot } from "../commands/cli-output";
 

@@ -3,7 +3,7 @@
 Blocking
 1. networkIntegrationsOf skips iMessage (no `bridge`, not in NETWORKS): compute network_reach in chat-sync over enabledSources().filter(d => d.messaging && appHere(d)) with integrationFactsOf + integrationHealthOf.
 2. phoneSource.callsWith must stay raw (sources may import only core, records): apply deletedReadOf / chatMessagesShownOf in host/chat-page.ts; pass Boolean(source.hasPhoneHandles) to writtenContactKeyOf.
-3. core/chat-file-token.ts can't import sources/contract.ts: define FilePart in core and import it into sources/contract.ts.
+3. core/chat-file-token.ts can't import sources/shared/contract.ts: define FilePart in core and import it into sources/contract.ts.
 4. memory/who.ts is at the 800-line cap: put peopleStampOf in its own file (memory/people-stamp.ts).
 5. Bridged page/chatList: query `messages` directly (select m.eventId, use messages_by_chat_at; chatList finds each chat's newest row first), not LATEST_VERSIONS.
 6. WhatsApp window sqlOf: use ?1 for both `at >= ?1` bounds (or pass bindings) so `before` binds right.

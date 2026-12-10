@@ -23,7 +23,7 @@ import { readMatterHolds } from "../../memory/matters/matter-list";
 import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { Unit } from "../../records/unit";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import {
   type MatterSeed,
   matterNowFixture,

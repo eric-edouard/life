@@ -9,12 +9,12 @@ import { queuedEvents } from "../../desk-store/desk-read";
 import { callFilterOf, readEndedCalls } from "../../events/ended-calls";
 import { readPeople } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
-import { ARCHIVE, archiveDb } from "../../sources/archived";
-import { toAppleS } from "../../sources/normalize";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
+import { toAppleS } from "../../sources/shared/normalize";
 import { apply, Page } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
-import { copyWhatsapp } from "../../sources/whatsapp-copy";
-import { WHATSAPP } from "../../sources/whatsapp-lids";
+import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
+import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
 import {
   conversation,
   pageFixture,

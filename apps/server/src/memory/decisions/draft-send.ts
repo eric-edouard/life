@@ -4,7 +4,7 @@ import { redact } from "../../core/redact";
 import { notSent, refusalKindOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor, SendPath } from "../../sources/contract";
+import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import {
   type Cursor,
   isChatCheckedOf,
