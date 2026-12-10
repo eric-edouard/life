@@ -15,6 +15,7 @@ import {
   rawSnapshot,
 } from "../backup/backup";
 import { Hex64, sha256Hex } from "../config";
+import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
 import { getJob } from "../transcribe/job-results";
 import {
@@ -26,7 +27,6 @@ import {
   Stored,
   sizeLimit,
 } from "./common";
-import { measureUpload } from "./transcription";
 
 const Name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 const ShaHeader = z.object({ "x-content-sha256": Hex64 });

@@ -494,3 +494,12 @@ export function jobWorker(
 }
 
 export type JobWorker = ReturnType<typeof jobWorker>;
+
+// The bucket key of a job's audio, if it has one.
+export const readJobObjectKey = (db: Db, jobId: string) =>
+  db.query.transcriptionJobs
+    .findFirst({
+      columns: { objectKey: true },
+      where: (j, { eq: is }) => is(j.id, jobId),
+    })
+    .sync()?.objectKey;

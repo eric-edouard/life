@@ -5,13 +5,14 @@ import { z } from "@hono/zod-openapi";
 import { DAY, MIN } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
+  hasRawPages,
   holdsPages,
   isPendant,
   transcriptionJobs as jobs,
   sources,
   timelineSpans,
 } from "@voice/db/schema";
-import { and, asc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { unioned } from "../thin-phone/page-rules";
 import { markDirty, overlapping } from "./grouping";
 
@@ -161,4 +162,51 @@ export function recorded(db: Pick<Db, "select">, from: Date, to: Date) {
       startAt: new Date(start).toISOString(),
     })),
   };
+}
+
+// What the phone sent for a source: its heard-through and sent-through (only a source with no raw pages of its own
+// takes them: those are the server's own, page-processing.ts) and its spans, in one transaction. `sent` is
+// the sent-through stored, which may close a block (cutter.ts).
+export function saveTimeline(
+  db: Db,
+  sourceId: string,
+  body: {
+    heardThrough: string | null;
+    sentThrough?: string | null;
+    spans: SpanFacts[];
+  }
+) {
+  // One writer per source: a raw-page source's are the server's own (page-processing.ts).
+  const [page] = db.all<{ source: number }>(
+    sql`select ${hasRawPages(sql`${sourceId}`)} as source`
+  );
+  const phone = !page?.source;
+  const heard = phone && body.heardThrough ? new Date(body.heardThrough) : null;
+  const sent = phone && body.sentThrough ? new Date(body.sentThrough) : null;
+  const done = db.transaction((tx) => {
+    const source = tx
+      .insert(sources)
+      .values({
+        heardThrough: heard,
+        id: sourceId,
+        sentThrough: sent,
+      })
+      .onConflictDoUpdate({
+        set: {
+          heardThrough: sql`max(coalesce(${sources.heardThrough}, excluded.heard_through),
+                  coalesce(excluded.heard_through, ${sources.heardThrough}))`,
+          // The phone's latest word; a phone that doesn't say keeps the last one.
+          sentThrough: sql`coalesce(excluded.sent_through, ${sources.sentThrough})`,
+        },
+        target: sources.id,
+      })
+      .returning({ heardThrough: sources.heardThrough })
+      .get();
+    return {
+      heardThrough: source?.heardThrough ?? null,
+      moved: saveSpans(tx, sourceId, body.spans),
+      stored: body.spans.length,
+    };
+  });
+  return { ...done, sent };
 }

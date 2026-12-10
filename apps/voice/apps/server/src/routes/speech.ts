@@ -6,10 +6,11 @@ import { Hex64 } from "../config";
 import { joinOggOpus } from "../cut/audio";
 import { sourcePages, storeFragment } from "../cut/cutter";
 import { Instant } from "../cut/timeline-spans";
+import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
 import { safeJson } from "../transcribe/elevenlabs";
 import { ApiError, FirstPage, json, router, SourceId } from "./common";
-import { MAX_PREPARED_SECONDS, measureUpload } from "./transcription";
+import { MAX_PREPARED_SECONDS } from "./transcription";
 
 // [[first, last], …] inclusive, sorted, non-overlapping; touching ranges are joined, so the
 // same pages are always the same text.

@@ -1,6 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { appleHealth } from "@voice/db/schema";
-import { eq, gt } from "drizzle-orm";
+import { readAppleHealth, storeAppleHealth } from "../phone/apple-health";
 import type { Services } from "../services";
 import { json, router } from "./common";
 
@@ -78,32 +77,7 @@ export function appleHealthRoutes({ db }: Pick<Services, "db">) {
       }),
       (c) => {
         const { measurements } = c.req.valid("json");
-        const stored = db.transaction((tx) => {
-          let count = 0;
-          for (const m of measurements) {
-            const row = measurementRowOf(m);
-            const previous = tx
-              .select()
-              .from(appleHealth)
-              .where(eq(appleHealth.id, m.id))
-              .get();
-            if (
-              previous &&
-              Object.entries(row).every(([key, value]) => {
-                const held = previous[key as keyof typeof row];
-                return value instanceof Date && held instanceof Date
-                  ? value.getTime() === held.getTime()
-                  : value === held;
-              })
-            ) {
-              continue;
-            }
-            tx.delete(appleHealth).where(eq(appleHealth.id, m.id)).run();
-            tx.insert(appleHealth).values(row).run();
-            count += 1;
-          }
-          return count;
-        });
+        const stored = storeAppleHealth(db, measurements.map(measurementRowOf));
         return c.json({ stored }, 200);
       }
     )
@@ -128,13 +102,7 @@ export function appleHealthRoutes({ db }: Pick<Services, "db">) {
       }),
       (c) => {
         const { after, limit } = c.req.valid("query");
-        const rows = db
-          .select()
-          .from(appleHealth)
-          .where(gt(appleHealth.seq, after))
-          .orderBy(appleHealth.seq)
-          .limit(limit)
-          .all();
+        const rows = readAppleHealth(db, after, limit);
         const measurements = rows.map((row) => ({
           ...Measurement.parse({
             ...row,

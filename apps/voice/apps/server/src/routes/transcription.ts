@@ -1,27 +1,15 @@
 // Transcription: a job's transcript (readers read it), the ElevenLabs webhook. Audio comes
 // in as speech fragments (routes/speech.ts).
 import { createRoute, z } from "@hono/zod-openapi";
-import { sha256Hex } from "@life/server/src/core/hash";
-import { transcripts } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
-import { sha256Hex } from "../config";
-import { oggOpusSeconds } from "../cut/audio";
 import type { Services } from "../services";
 import { verifySignature } from "../transcribe/elevenlabs";
-import { captureWordsOfJob } from "../transcribe/transcript";
 import {
-  type ApiError,
-  IdParam,
-  json,
-  notFound,
-  router,
-  TimedWords,
-} from "./common";
+  captureWordsOfJob,
+  readStoredTranscript,
+} from "../transcribe/transcript";
+import { IdParam, json, notFound, router, TimedWords } from "./common";
 
 export const MAX_PREPARED_SECONDS = 60 * 60; // the client sends ≤ ~30 min; leave headroom
-// How far the declared duration may stray from the measured one (rounding, not billing).
-const DURATION_TOLERANCE_SECONDS = 1;
-
 const Transcript = z
   .object({
     jobId: z.uuid(),
@@ -56,30 +44,6 @@ const Transcript = z
   })
   .openapi("Transcript");
 
-// The upload's measured duration, or why it is refused.
-export function measureUpload(
-  bytes: ArrayBuffer,
-  audioSha256: string,
-  declared: number
-): number | z.infer<typeof ApiError> {
-  if (sha256Hex(bytes) !== audioSha256) {
-    return {
-      error: "audio_hash_mismatch",
-      message: "audio does not match audioSha256",
-    };
-  }
-  const measured = oggOpusSeconds(new Uint8Array(bytes));
-  if (measured === null) {
-    return { error: "invalid_audio", message: "audio must be Ogg Opus" };
-  }
-  return Math.abs(measured - declared) > DURATION_TOLERANCE_SECONDS
-    ? {
-        error: "invalid_audio",
-        message: `audio lasts ${measured} s, not the declared ${declared} s`,
-      }
-    : measured;
-}
-
 export function transcriptionRoutes({
   config,
   db,
@@ -102,11 +66,7 @@ export function transcriptionRoutes({
         },
       }),
       (c) => {
-        const row = db.query.transcripts
-          .findFirst({
-            where: eq(transcripts.jobId, c.req.valid("param").id),
-          })
-          .sync();
+        const row = readStoredTranscript(db, c.req.valid("param").id);
         if (!row) {
           return c.json(
             { error: "not_found" as const, message: "no transcript yet" },

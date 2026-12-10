@@ -637,3 +637,26 @@ export function answerVoices(
   });
   return answered > 0 ? { personId } : null;
 }
+
+// Whether a turn is one of the clips of the cached voice map's cards (a map token reaches only those).
+export const isTurnOnMap = (
+  map:
+    | {
+        cards: {
+          clips: Pick<Clip, "jobId" | "speakerLabel" | "turnIndex">[];
+        }[];
+      }
+    | null
+    | undefined,
+  turn: { jobId: string; speakerLabel: string; turnIndex?: number }
+) =>
+  Boolean(
+    map?.cards.some((card) =>
+      card.clips.some(
+        (clip) =>
+          clip.jobId === turn.jobId &&
+          clip.speakerLabel === turn.speakerLabel &&
+          clip.turnIndex === turn.turnIndex
+      )
+    )
+  );

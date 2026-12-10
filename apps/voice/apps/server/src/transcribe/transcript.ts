@@ -8,6 +8,7 @@ import {
   type Turn,
   type TurnRef,
   type TurnWord,
+  transcripts,
   turns as turnRows,
   unfinishedJobStates,
   type Word,
@@ -290,3 +291,9 @@ export const personOf = (
   assigned?.status === "person" && assigned.personId && assigned.personName
     ? { id: assigned.personId, name: assigned.personName }
     : null;
+
+// A job's stored parsed transcript, if it has one.
+export const readStoredTranscript = (db: Db, jobId: string) =>
+  db.query.transcripts
+    .findFirst({ where: eq(transcripts.jobId, jobId) })
+    .sync();
