@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { APP_TOPIC, apnsPusher } from "./apns-request";
+import { apnsPusher } from "./apns-request";
+
+const APP_TOPIC = "com.example.app";
 
 const TOKEN = "ab".repeat(32);
 

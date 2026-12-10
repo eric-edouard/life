@@ -6,6 +6,7 @@
     "assets/**/*.css",
     "apps/web-relay/relay.ts",
     "apps/web-relay/cli.ts",
+    "apps/push-relay/relay.ts",
     "apps/voice/apps/server/fixtures/fake-restic.ts",
     "apps/voice/scripts/*.ts",
     "apps/server/src/desk/runtimes/send-guard-hook.ts",
@@ -44,6 +45,10 @@
       {
         "name": "wire",
         "patterns": ["apps/server/src/wire/**"]
+      },
+      {
+        "name": "push-relay",
+        "patterns": ["apps/push-relay/**"]
       },
       {
         "name": "models",
@@ -212,6 +217,10 @@
         "allow": ["core"]
       },
       {
+        "from": "push-relay",
+        "allow": []
+      },
+      {
         "from": "records",
         "allow": ["core", "wire"]
       },
@@ -221,7 +230,7 @@
       },
       {
         "from": "sources",
-        "allow": ["core", "records", "wire"]
+        "allow": ["core", "records", "wire", "push-relay"]
       },
       {
         "from": "todo-list",
@@ -326,7 +335,8 @@
           "desk-store",
           "host",
           "host-http",
-          "wire"
+          "wire",
+          "push-relay"
         ]
       },
       {
@@ -690,7 +700,8 @@
           "desk",
           "host-entry",
           "host-http",
-          "wire"
+          "wire",
+          "push-relay"
         ]
       },
       {
@@ -728,7 +739,8 @@
           "desk-store",
           "host-http",
           "host",
-          "wire"
+          "wire",
+          "push-relay"
         ]
       },
       {
@@ -742,7 +754,8 @@
           "voice-db",
           "voice-logic",
           "voice-speakers",
-          "voice-thin-phone"
+          "voice-thin-phone",
+          "push-relay"
         ]
       },
       {
@@ -755,7 +768,13 @@
       },
       {
         "from": "voice-logic",
-        "allow": ["core", "voice-db", "voice-speakers", "voice-thin-phone"]
+        "allow": [
+          "core",
+          "voice-db",
+          "voice-speakers",
+          "voice-thin-phone",
+          "push-relay"
+        ]
       },
       {
         "from": "voice-tests",
@@ -765,7 +784,8 @@
           "voice-routes",
           "voice-logic",
           "voice-speakers",
-          "voice-thin-phone"
+          "voice-thin-phone",
+          "push-relay"
         ]
       }
     ]

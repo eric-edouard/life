@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import type { Push } from "@life/server/src/core/push";
 import {
-  APP_TOPIC,
   apnsPusher,
   type PushRequest,
   type PushResponse,
 } from "./apns-request";
-import { pushRelayOf } from "./push-relay";
+import type { Push } from "./push";
+import { pushRelayOf } from "./relay";
+
+const APP_TOPIC = "com.example.app";
 
 const PUSH_ID = "9f2c41d07ab35e68";
 const TOKEN = "ab".repeat(80);
@@ -160,6 +161,7 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
     APNS_KEY_ID: keyId,
     APNS_PRIVATE_KEY: privateKeyPem,
     APNS_TEAM_ID: teamId,
+    APNS_TOPIC: APP_TOPIC,
   };
   const request = { kind: "decision.new", pushId: PUSH_ID } as const;
   const fetch = pushRelayOf(
@@ -201,6 +203,10 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   });
   // No key in its env: it refuses to start, rather than holding a relay that sends nothing.
   expect(() => pushRelayOf({})).toThrow("APNS_KEY_ID");
+  // Nor without its topic, the app's bundle id (fly.toml's `APNS_TOPIC`).
+  const { APNS_TOPIC: _, ...keysOnly } = env;
+  expect(() => pushRelayOf(keysOnly)).toThrow("APNS_TOPIC");
+  expect(() => pushRelayOf(env)).not.toThrow();
 });
 
 test("a phone is held to 300 pushes an hour, and a caller to 3000", async () => {

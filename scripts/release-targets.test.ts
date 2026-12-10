@@ -45,9 +45,10 @@ test(
       relay([
         ...LEAVES,
         ".dockerignore",
-        "apps/voice/apps/server/push-relay/fly.toml",
+        "apps/push-relay/fly.toml",
+        "apps/push-relay/relay.ts",
       ])
-    ).toEqual(Array.from({ length: LEAVES.length + 2 }, () => true));
+    ).toEqual(Array.from({ length: LEAVES.length + 3 }, () => true));
     expect(
       relay([
         "apps/voice/apps/server/src/made-up.ts",
@@ -69,6 +70,8 @@ test("each target releases on its own paths; docs and tools release nothing", ()
   expect(
     targetsOf(
       [
+        "apps/push-relay/push.ts",
+        "apps/push-relay/fly.toml",
         "apps/server/src/core/clock.ts",
         "apps/server/src/memory/units.ts",
         "apps/voice/apps/ios/Life/App.swift",
@@ -79,7 +82,9 @@ test("each target releases on its own paths; docs and tools release nothing", ()
       DOCKERIGNORE
     )
   ).toEqual([
-    "apps/server/src/core/clock.ts: mac relay",
+    "apps/push-relay/push.ts: mac relay",
+    "apps/push-relay/fly.toml: relay",
+    "apps/server/src/core/clock.ts: mac",
     "apps/server/src/memory/units.ts: mac",
     "apps/voice/apps/ios/Life/App.swift: phone",
     "docs/operations.md:",

@@ -1,10 +1,11 @@
-# The push relay, `life-push`: voice's `push-relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
+# The push relay, `life-push`: `relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
 # to Apple, so no user's server holds that key (SECURITY.md, "What leaves the Mac"). Always APNs production, so only a
 # TestFlight or App Store build's pushes go through. Its hostname is `life-push.fly.dev` (no custom domain).
 #
-# Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID (`fly secrets set -a life-push`).
+# Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID (`fly secrets set -a life-push`). APNS_TOPIC, the app's bundle id, is
+# below, and `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
 # Deploy, from the repo root, which the Dockerfile builds from (`.dockerignore` sends these files alone), where the
-# owner said yes: `fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml .`
+# owner said yes: `fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml .`
 app = "life-push"
 primary_region = "sin"
 
@@ -13,6 +14,7 @@ primary_region = "sin"
   dockerfile = "Dockerfile"
 
 [env]
+  APNS_TOPIC = "com.ericedouard.life"
   PORT = "8080"
 
 [http_service]

@@ -1,5 +1,6 @@
-// The push relay: what an install without the app's own APNs key posts its pushes to (`apns.ts` `pushRelayPusher`), so a
-// user's server never holds that key. It composes nothing itself: `apns-request.ts` says what each kind says, and here it
+// The push relay: what an install without the app's own APNs key posts its pushes to (the voice server's `apns.ts`
+// `pushRelayPusher`), so a user's server never holds that key. Its wire is `WIRE.md`. It composes nothing itself:
+// `apns-request.ts` says what each kind says, and here it
 // only checks that a push is ids only, keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
 // APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
@@ -8,15 +9,9 @@
 // What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them, and logs only the
 // kind and the token's first 8 characters, never the token whole and never an id.
 
-import { realTime } from "@life/server/src/core/clock";
-import { Push } from "@life/server/src/core/push";
 import { z } from "zod";
-import {
-  APP_TOPIC,
-  apnsPusherFrom,
-  PUSH_TOKEN,
-  type Pusher,
-} from "./apns-request";
+import { apnsPusherFrom, PUSH_TOKEN, type Pusher } from "./apns-request";
+import { Push } from "./push";
 
 /** A push is ids only, so this is generous. */
 const MAX_BODY_BYTES = 4096;
@@ -38,17 +33,19 @@ const responseOf = (
   });
 const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 
-/** What a caller may post: the two keys and nothing else, the push as `core/push.ts` has it and a token's shape. */
+/** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape. */
 const Body = z
   .object({ push: Push, token: z.string().regex(PUSH_TOKEN) })
   .strict();
 
-/** The pusher from the relay's env: the app's own key, thrown at start when one is missing. */
+/** The pusher from the relay's env: the app's own key and its topic (the app's bundle id), thrown at start when one is missing. */
 const pusherIn = (env: Env): Pusher => {
-  const pusher = apnsPusherFrom(env, "production", APP_TOPIC);
+  const pusher = env.APNS_TOPIC
+    ? apnsPusherFrom(env, "production", env.APNS_TOPIC)
+    : undefined;
   if (!pusher) {
     throw new Error(
-      "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY and APNS_TEAM_ID."
+      "The push relay needs APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID and APNS_TOPIC."
     );
   }
   return pusher;
@@ -126,7 +123,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
     if (pathname !== "/push" || request.method !== "POST") {
       return new Response("not found", { status: 404 });
     }
-    const now = realTime();
+    const now = Date.now();
     forgetHours(now);
     // Fly's proxy, since the socket's address is Fly's own; a request it did not stamp has no caller to hold.
     const caller = request.headers.get("fly-client-ip");

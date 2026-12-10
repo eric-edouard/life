@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Push } from "@life/push-relay/push";
 import { DecisionGroup } from "@life/server/src/core/names";
-import { Push } from "@life/server/src/core/push";
 import {
   SETTING_DEFINITIONS,
   settingDefinitionOf,

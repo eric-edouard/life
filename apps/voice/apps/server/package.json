@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@hono/zod-openapi": "1.6.3",
+    "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
     "@voice/db": "workspace:*",
     "drizzle-orm": "catalog:",

@@ -36,6 +36,7 @@
     "symbolicate": "bun apps/voice/scripts/symbolicate.ts"
   },
   "dependencies": {
+    "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
     "zod": "catalog:"
   },

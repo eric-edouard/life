@@ -5,6 +5,7 @@
     "": {
       "name": "life",
       "dependencies": {
+        "@life/push-relay": "workspace:*",
         "@life/server": "workspace:*",
         "zod": "catalog:",
       },
@@ -37,11 +38,18 @@
         "vite": "7.2.2",
       },
     },
+    "apps/push-relay": {
+      "name": "@life/push-relay",
+      "dependencies": {
+        "zod": "catalog:",
+      },
+    },
     "apps/server": {
       "name": "@life/server",
       "dependencies": {
         "@anthropic-ai/claude-agent-sdk": "0.3.326",
         "@earendil-works/pi-coding-agent": "1.6.0",
+        "@life/push-relay": "workspace:*",
         "@logtape/logtape": "2.4.2",
         "@logtape/redaction": "2.4.2",
         "@modelcontextprotocol/server": "2.3.1",
@@ -60,6 +68,7 @@
       "name": "@voice/server",
       "dependencies": {
         "@hono/zod-openapi": "1.6.3",
+        "@life/push-relay": "workspace:*",
         "@life/server": "workspace:*",
         "@voice/db": "workspace:*",
         "drizzle-orm": "catalog:",
@@ -349,6 +358,8 @@
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
 
     "@life/design": ["@life/design@workspace:apps/design"],
+
+    "@life/push-relay": ["@life/push-relay@workspace:apps/push-relay"],
 
     "@life/server": ["@life/server@workspace:apps/server"],
 

@@ -327,19 +327,19 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
-  phone, ids only (his yes of 28 Nov 2026; `core/push.ts`): a push kind from a fixed list (a new card, an appointment
+  phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a quick suggestion ready for a chat (`chat.suggestions_ready`, its id one-way from the chat
   and its newest message), a voice ask heard, answered or failed, cards or suggestions gone from his inbox, the
   Pendant's audio waiting or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
   phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "A draft is ready", "Life heard
-  you"…), the same for everyone, written where it is sent (`apns-request.ts`); his phone then reads the card or the
+  you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone
   removes their notifications.
 - To Apple's push service (`api.push.apple.com`; `api.sandbox.push.apple.com` for a development build), from an
   install holding the app's own APNs key: the same pushes as above, ids only.
-- To Life's push relay (`life-push.fly.dev`, `apps/voice/apps/server/push-relay`), from any install without the app's
+- To Life's push relay (`life-push.fly.dev`, `apps/push-relay`), from any install without the app's
   own APNs key: the same pushes, ids only, plus the phone's push token, which is where they go. It sees one push's
   kind, its ids and its level and the token, signs them with that key and sends them to Apple's push service, keeping
   none of them; a log line has the kind and the token's first 8 characters. Fly, and the relay's hourly limit per

@@ -1,7 +1,8 @@
 // Health: liveness, the phone's heartbeats, diagnostics and push token, the event trail, and
 // the status the owner's sessions read.
 import { createRoute, z } from "@hono/zod-openapi";
-import { Push } from "@life/server/src/core/push";
+import { PUSH_TOKEN } from "@life/push-relay/apns-request";
+import { Push } from "@life/push-relay/push";
 import { diagnosticKinds } from "@voice/db/schema";
 import { Instant } from "../config";
 import {
@@ -12,6 +13,7 @@ import {
   storeAppEvent,
   tokenPrefix,
 } from "../events";
+import { storePushToken } from "../apns";
 import {
   Diagnostic,
   DiagnosticUpload,
@@ -138,7 +140,7 @@ export function healthRoutes(
         description:
           "A push to the phone that another app of the owner's asks for (Life: each card, the cards " +
           "that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, " +
-          "a name or a count: a `kind` from `core/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
+          "a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, " +
           "which the phone routes on and rewrites the notification from; `level` is Apple's interruption " +
           "level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an " +
           "`apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",

@@ -247,9 +247,7 @@
       "kinds": ["server", "infra"],
       "scope": [
         "apps/web-relay/**",
-        "apps/voice/apps/server/push-relay/**",
-        "apps/voice/apps/server/src/push-relay*.ts",
-        "apps/voice/apps/server/src/apns-request*.ts"
+        "apps/push-relay/**"
       ],
       "owns": ["the relay's name registry"]
     },

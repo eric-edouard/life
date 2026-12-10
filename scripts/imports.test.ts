@@ -692,7 +692,6 @@ const CORE_USED_BY_VOICE = [
   "platform",
   "prices",
   "proc",
-  "push",
   "quiet",
   "restic",
   "sqlite",
@@ -714,33 +713,47 @@ test("the voice server imports only the core files listed as shared with it", ()
   );
 });
 
-// The push relay deploys alone (`apps/voice/apps/server/push-relay/Dockerfile` copies five files), so its two modules
-// import nothing of the server but Life's clock and push schema, plus node, zod, and the app's project.yml for the topic;
-// the clock and push schema themselves import only node and zod (`pushIdOf` lives in `core/push-id.ts` for that).
-test("the push relay's modules import only what its container carries", () => {
-  const allowed = [
-    "@life/server/src/core/clock",
-    "@life/server/src/core/push",
-    "../../../ios/project.yml",
-    "./apns-request",
-    "node:",
-    "zod",
-  ];
+// A relay deploys alone (each one's Dockerfile builds from its own folder and a lockfile of its own), so no file in
+// apps/push-relay or apps/web-relay imports outside its folder: no `../` out of it, no `@life/` package, only node, bun
+// and the npm packages its image installs.
+const RELAY_FOLDERS = ["apps/push-relay", "apps/web-relay"];
+const IMPORT_SPEC = /\b(?:from|import)\s*\(?\s*"([^"]+)"/g;
+const importsOutsideItsRelayOf = (file: string, text: string) => {
+  const folder = RELAY_FOLDERS.find((f) => file.startsWith(`${f}/`));
+  return [...text.matchAll(IMPORT_SPEC)].flatMap(([, spec = ""]) =>
+    spec.startsWith("@life/") ||
+    (spec.startsWith(".") &&
+      !join(dirname(file), spec).startsWith(`${folder}/`))
+      ? [`${file} imports ${spec}`]
+      : []
+  );
+};
+test("a relay's files import nothing outside its own folder", () => {
+  const files = repoFiles(LIFE_CODE_DIR, RELAY_FOLDERS, [".ts"]);
+  expect(files.length).toBeGreaterThan(0);
   expect(
-    [
-      "apps/server/src/core/clock.ts",
-      "apps/server/src/core/push.ts",
-      "apps/voice/apps/server/src/push/apns-request.ts",
-      "apps/voice/apps/server/src/push/push-relay.ts",
-    ].flatMap((f) =>
-      [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)].flatMap(
-        ([, spec = ""]) =>
-          allowed.some((prefix) => spec.startsWith(prefix))
-            ? []
-            : [`${f} imports ${spec}`]
-      )
+    files.flatMap((f) =>
+      importsOutsideItsRelayOf(f, readFileSync(join(LIFE_CODE_DIR, f), "utf8"))
     )
   ).toEqual([]);
+  // The rule itself: an import out of the folder, or of a workspace package, is caught; one inside it is not.
+  expect(
+    importsOutsideItsRelayOf(
+      "apps/push-relay/made-up.ts",
+      'import { clock } from "../../server/src/core/clock";\nimport { x } from "@life/server/src/core/push";\nimport { y } from "./push";\nimport { z } from "zod";\nimport { w } from "node:crypto";'
+    )
+  ).toEqual([
+    "apps/push-relay/made-up.ts imports ../../server/src/core/clock",
+    "apps/push-relay/made-up.ts imports @life/server/src/core/push",
+  ]);
+  expect(
+    importsOutsideItsRelayOf(
+      "apps/web-relay/test-support/made-up.ts",
+      'import { r } from "../relay";\nimport "../../push-relay/push";'
+    )
+  ).toEqual([
+    "apps/web-relay/test-support/made-up.ts imports ../../push-relay/push",
+  ]);
 });
 
 // Data cascades from raw to Life's readings, never back (prompts audit R4): a day-time matter writer never imports a

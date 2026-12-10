@@ -3,16 +3,16 @@
 
 # touches <target> <.dockerignore text>: whether the file names on stdin need <target> released.
 # The relay's image holds what the root .dockerignore lets through: each `!path` no later `path/*` line empties again
-# (its leaves), plus .dockerignore itself and the relay's own folder (its Dockerfile and fly.toml, which fly reads from
-# --config, not from the build context). The caller passes HEAD's .dockerignore, since a PR may add a leaf.
+# (its leaves), plus .dockerignore itself and the push relay's own folder (its Dockerfile and fly.toml, which fly reads
+# from --config, not from the build context). The caller passes HEAD's .dockerignore, since a PR may add a leaf.
 touches() {
   local -a lines leaves; local l
   lines=(${(f)2})
   for l in ${(M)lines:#!*}; do (( ${lines[(Ie)${l#!}/*]} )) || leaves+=(${${l#!}//./\\.}); done
   case $1 in
   phone) grep -q '^apps/voice/apps/ios/' ;;
-  relay) grep -qE "^((${(j:|:)leaves}|\\.dockerignore)\$|apps/voice/apps/server/push-relay/)" ;;
-  mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/voice/apps/(ios|android)/|apps/voice/apps/server/push-relay/|\.dockerignore$)|\.md$' ;;
+  relay) grep -qE "^((${(j:|:)leaves}|\\.dockerignore)\$|apps/push-relay/)" ;;
+  mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/voice/apps/(ios|android)/|apps/push-relay/(Dockerfile|fly\.toml|image/)|\.dockerignore$)|\.md$' ;;
   esac
 }
 

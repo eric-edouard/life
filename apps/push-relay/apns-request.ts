@@ -1,16 +1,15 @@
 // One APNs push, and nothing of the archive: what a request to Apple's push service is, the app's own .p8 key signing it
-// over HTTP/2 with an ES256 provider token, and the words each kind says. `apns.ts` composes and records the pushes here;
-// the push relay (`push-relay.ts`) deploys alone and holds that key for every other install. So this imports nothing of
-// the server but Life's clock and push schema (push-relay/Dockerfile copies exactly what it reads).
+// over HTTP/2 with an ES256 provider token, and the words each kind says. The voice server's `apns.ts` composes and
+// records the pushes here; the push relay (`relay.ts`) deploys alone and holds that key for every other install. So this
+// imports nothing outside this folder (`imports.test.ts` checks).
 
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { type ClientHttp2Session, connect } from "node:http2";
 import { clock } from "@life/server/src/core/clock";
 import type { Push } from "@life/server/src/core/push";
 import project from "../../../ios/project.yml";
+import type { Push } from "./push";
 
-/** The app's bundle id (`apps/ios/project.yml`): APNs' topic, and the server's default (`APNS_TOPIC`). */
-export const APP_TOPIC: string = project.settings.base.PHONE_BUNDLE_ID;
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
 
@@ -187,7 +186,7 @@ export function apnsPusher(
     }
   };
   return async (pushToken, push) => {
-    const now = Math.floor(clock().getTime() / 1000);
+    const now = Math.floor(Date.now() / 1000);
     if (now - issuedAt >= TOKEN_RENEW_S) {
       issuedAt = now;
       token = providerToken(key, keyId, teamId, now);

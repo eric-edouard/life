@@ -1,15 +1,22 @@
 // Pushes to the phone: background pushes when processing has news, and alerts (a card, an appointment, a voice ask
-// heard). Each one is composed from what a push may say (`apns-request.ts`, over `@life/server/src/core/push`) and sent
+// heard). Each one is composed from what a push may say (`apns-request.ts`, over `@life/push-relay/push`) and sent
 // through `pusherFor`: the app's own .p8 key when this install holds it, signs and sends itself; every other install
 // sends through the push relay, which holds that key.
 
-import type { Push } from "@life/server/src/core/push";
+import {
+  apnsPusherFrom,
+  type Pusher,
+  type Transport,
+} from "@life/push-relay/apns-request";
+import type { Push } from "@life/push-relay/push";
 import type { Db } from "@voice/db";
 import { alertPushToken } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import type { Config } from "../config";
 import { type Fields, record, tokenPrefix } from "../events";
 import { apnsPusherFrom, type Pusher, type Transport } from "./apns-request";
+import type { Config } from "./config";
+import { type Fields, record, tokenPrefix } from "./events";
 
 // Above the relay's own 10 s to Apple plus a cold start, so its answer comes back rather than a timeout.
 const RELAY_TIMEOUT_MS = 20_000;

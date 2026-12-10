@@ -130,7 +130,7 @@ $news
 Install it from your iPhone: $link"
     else fail phone "the phone build failed" "$(print -r -- $out | tail -8)"; fi ;;
   relay)
-    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/voice/apps/server/push-relay/fly.toml . 2>&1); then
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml . 2>&1); then
       print $HEAD >$ST/relay.released; say "relay released ${HEAD:0:9}"
     else fail relay "the push relay deploy failed" "$(print -r -- $out | tail -8)"; fi ;;
   esac
