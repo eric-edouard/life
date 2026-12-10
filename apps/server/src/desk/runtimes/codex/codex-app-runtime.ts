@@ -8,7 +8,7 @@ import {
   CODEX_AGENT_OFF,
   CODEX_HOME,
   CODEX_OFF,
-} from "../../../models/providers/codex";
+} from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
 import {
   AGENT_CONTEXT_TOKENS,

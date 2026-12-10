@@ -1,4 +1,5 @@
 import { readRun } from "../../apify/backend";
+import { notDone } from "../../core/refused";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { assignmentDecisionsOf } from "../decisions/decision-asks";
@@ -17,11 +18,11 @@ export async function readApifyRun(
     (x) => x.id === card
   );
   if (!d) {
-    throw new Error(`Not done: ${card} is no decision of yours.`);
+    throw notDone(`${card} is no decision of yours.`);
   }
   if (!d.ran?.runId) {
-    throw new Error(
-      `Not done: ${card} started no run${d.ran?.error ? `: ${d.ran.error}` : " (he has not picked its `runs` option)"}.`
+    throw notDone(
+      `${card} started no run${d.ran?.error ? `: ${d.ran.error}` : " (he has not picked its `runs` option)"}.`
     );
   }
   return { runId: d.ran.runId, ...(await readRun(d.ran.runId)) };

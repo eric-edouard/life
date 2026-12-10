@@ -8,6 +8,7 @@
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { appendJsonl, readJson, writeJson } from "@life/server/src/core/files";
+import { spendGuard } from "@life/server/src/host/spending";
 import {
   type MemoryLine,
   memoryLinesNow,
@@ -20,7 +21,6 @@ import {
 } from "@life/server/src/memory/memory-files";
 import { locked } from "@life/server/src/memory/memory-lock";
 import { chunks, ended, inBatches, metered } from "@life/server/src/memory/run";
-import { spareQuota } from "@life/server/src/memory/schedule";
 import {
   asOf,
   GRADES,
@@ -231,7 +231,7 @@ if (!(factCheckAnswers || judgeCases || factsFile)) {
 }
 // The bench (`--json`) checked before it started: its grading is the cheap end of a run already paid for.
 if (!asJson) {
-  await spareQuota();
+  await spendGuard();
 }
 // A metered run: what the judge's calls spent of his Codex plan is in its `use`.
 const rec = await metered("eval", { args: process.argv.slice(2) });

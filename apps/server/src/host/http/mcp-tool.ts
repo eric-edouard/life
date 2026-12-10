@@ -1,9 +1,21 @@
-import type { AuthInfo, McpServer } from "@modelcontextprotocol/server";
+import type {
+  AuthInfo,
+  McpServer,
+  Result,
+  ServerContext,
+  StandardSchemaWithJSON,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, isMeasuredCopy, isReplayedCopy } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
+import {
+  notDone,
+  type RefusalKind,
+  Refused,
+  refusalKindOf,
+} from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import { clip } from "../../memory/units";
 import type { Reader } from "../../memory/visibility";
@@ -30,8 +42,8 @@ const ANNOTATIONS = {
 };
 
 /** What an agent's token may not write: his own words (`tell_life`), his answer to a check, his Remove of an appointment. */
-export const NOT_HIS =
-  "Not done: this app was paired as an agent, and an agent's words are not his.";
+export const notHis = () =>
+  notDone("this app was paired as an agent, and an agent's words are not his.");
 
 /** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (
@@ -44,7 +56,7 @@ export type Tool<S extends z.ZodObject> = (
  * registered when it reads live settings; `tool()` ends the line with how to open the page, `saysOf`), its `input`, its `access` (never a default: a tool is never a write by
  * omission), `isData` (its answers are data, wrapped as such where they are made, `asDataOf`; by default each read an
  * agent makes, his own app's staying plain JSON), `isHisOnly` (his own token alone: a paired agent's call is refused,
- * `NOT_HIS`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
+ * `notHis`), `isOffered` (false: not registered, as while its source or output is off) and its `run`.
  */
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
@@ -53,6 +65,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   isHisOnly?: true;
   isOffered?: () => boolean;
   name: string;
+  /** The list in its answer a caller may page (`limit`, `cursor`); unpaged, the answer stays whole. */
+  paged?: string;
   run: Tool<S>;
   says: string | readonly [says: string, page: string | (() => string)];
 }
@@ -67,14 +81,16 @@ export const connectorTool = <S extends z.ZodObject>(
   def: ToolDefinition<S> & Pick<ConnectorTool, "surfaces">
 ): ConnectorTool => def;
 
-const respond = (body: string, isError: boolean) => ({
+const respond = (body: string, isError: boolean, refusal?: RefusalKind) => ({
   content: [{ text: body, type: "text" as const }],
   isError,
+  ...(refusal ? { _meta: { "life/refusal": refusal } } : {}),
 });
 
 /**
  * The answer as text, JSON sent once as text (null: the question named nothing to look for), in the data tag as tool
- * `dataOf` when given (`asDataOf`); a throw is an error to the client, never wrapped: its words are Life's.
+ * `dataOf` when given (`asDataOf`); a throw is an error to the client, never wrapped: its words are Life's, and a
+ * refusal's kind (`Refused`) rides in `_meta` `life/refusal`.
  */
 async function answer(
   run: () => ReturnType<Tool<z.ZodObject>>,
@@ -92,8 +108,41 @@ async function answer(
       false
     );
   } catch (e) {
-    return respond((e as Error).message, true);
+    return respond((e as Error).message, true, refusalKindOf(e));
   }
+}
+
+/** A paged read's own arguments (`ToolDefinition.paged`): its cursor is where the last page ended. */
+const PAGE = z.object({
+  cursor: z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .describe("The `next` of the last page"),
+  limit: z.int().min(1).max(500).optional().describe("Default: all"),
+});
+
+/**
+ * The page of `a`'s `field` a caller asked for (from `cursor`, `limit` long), with `next` when more follow; asked for
+ * nothing, `a` whole. ponytail: an offset, so a list that changes between pages shifts; a keyed cursor if it matters.
+ */
+export function answerPageOf<A>(
+  a: A,
+  field: string,
+  limit?: number,
+  cursor?: string
+): A | Record<string, unknown> {
+  const list = (a as Record<string, unknown> | null)?.[field];
+  if ((limit === undefined && cursor === undefined) || !Array.isArray(list)) {
+    return a;
+  }
+  const from = Number(cursor ?? 0);
+  const to = limit === undefined ? list.length : from + limit;
+  return {
+    ...a,
+    [field]: list.slice(from, to),
+    ...(to < list.length ? { next: String(to) } : {}),
+  };
 }
 
 /** The most a read gives an agent on the reads-only server (`mode` `reads`), in characters: about 8k tokens, a fraction of its context. */
@@ -118,21 +167,28 @@ export function withinBudgetOf(a: object, budget: number) {
     return whole;
   }
   const [field, all] = longest[0];
-  let text = whole;
-  for (let kept = all.length; text.length > budget && kept > 1; ) {
+  const cutOf = (count: number) => ({
+    ...read,
+    cut: {
+      field,
+      kept: count,
+      of: all.length,
+      why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
+    },
+    [field]: all.slice(0, count),
+  });
+  // Each item's length once: a cut's length is its frame's, its items' and the commas between them.
+  const lengths = all.map((x) => JSON.stringify(x).length);
+  const frame = JSON.stringify(cutOf(0)).length - 1;
+  const lengthOf = (count: number) =>
+    frame +
+    String(count).length +
+    lengths.slice(0, count).reduce((n, l) => n + l + 1, -1);
+  let kept = all.length;
+  while (kept > 1 && lengthOf(kept) > budget) {
     kept = Math.ceil(kept / 2);
-    text = JSON.stringify({
-      ...read,
-      cut: {
-        field,
-        kept,
-        of: all.length,
-        why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
-      },
-      [field]: all.slice(0, kept),
-    });
   }
-  return text;
+  return kept === all.length ? whole : JSON.stringify(cutOf(kept));
 }
 
 /** A call's arguments as its `mcp.call` line keeps them: their names, never their values (his words can be in them). */
@@ -214,7 +270,7 @@ export function readerOf(auth?: AuthInfo): Reader {
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
 /** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
-const unchecked = (s: z.ZodObject) => ({
+const unchecked = (s: z.ZodObject): StandardSchemaWithJSON => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
@@ -277,11 +333,12 @@ export function tool<S extends z.ZodObject>(
 ) {
   const {
     access,
-    input: inputSchema,
+    input,
     isData,
     isHisOnly,
     isOffered,
     name,
+    paged,
     run,
     says: description,
     surfaces,
@@ -294,19 +351,22 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
+  // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
+  const inputSchema = (paged ? input.extend(PAGE.shape) : input).strict();
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
   }
-  // An agent's reads on the reads-only server stay within `READ_BUDGET`; his own app's are whole.
-  const readsBudget =
-    server.mode === "reads" ? READ_BUDGET : Number.POSITIVE_INFINITY;
+  // An agent's reads (the reads-only server's, or an agent's grant on the connector) stay within `READ_BUDGET`; his own
+  // apps', which carry no agent claim, are whole.
+  const isBudgetedOn = (agent: string | undefined) =>
+    server.mode === "reads" || (server.mode === "connector" && !!agent);
   server.mcp.registerTool(
     name,
     {
       annotations,
       description: descriptionOf(name, line, page !== undefined, isHisOnly),
-      inputSchema: unchecked(inputSchema) as unknown as z.ZodObject,
+      inputSchema: unchecked(inputSchema),
     },
     async (args, ctx) => {
       const started = performance.now();
@@ -318,8 +378,10 @@ export function tool<S extends z.ZodObject>(
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
+      const isBudgeted = isBudgetedOn(agent);
       const caller: Caller<LifeServer> = {
         agent,
+        isBudgeted,
         isHisPhone: phoneIn(server, ctx.http?.authInfo),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
@@ -370,16 +432,24 @@ export function tool<S extends z.ZodObject>(
             }
           }
           if (!parsed.success) {
-            throw new Error(
+            throw new Refused(
+              "invalid_arguments",
               `Invalid arguments: ${z.prettifyError(parsed.error)}`
             );
           }
           if (isHisOnly && agent) {
-            throw new Error(NOT_HIS);
+            throw notHis();
           }
-          return run(parsed.data as z.infer<S>, caller);
+          if (!paged) {
+            return run(parsed.data as z.infer<S>, caller);
+          }
+          const { cursor, limit, ...rest } = parsed.data as z.infer<S> &
+            z.infer<typeof PAGE>;
+          return run(rest as z.infer<S>, caller).then((a) =>
+            answerPageOf(a, paged, limit, cursor)
+          );
         },
-        readsBudget,
+        isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined
       );
       await sent;
@@ -392,13 +462,58 @@ export function tool<S extends z.ZodObject>(
         ids: [...new Set(body.match(IDS))],
         ms: Math.round(performance.now() - started),
         read: annotations.readOnlyHint,
-        ...(result.isError ? { refused: refusalClassOf(body) } : {}),
+        ...(result.isError
+          ? { refused: result._meta?.["life/refusal"] ?? refusalClassOf(body) }
+          : {}),
         ...(steps.length ? { steps } : {}),
         tool: name,
       });
       return result;
     }
   );
+}
+
+/** What a request beyond `tools/call` carries: its token's `auth`, the grant's `agent` claim, its `reader` and the SDK's `ctx`. */
+interface RequestCall {
+  agent?: string;
+  auth?: AuthInfo;
+  ctx: ServerContext;
+  reader: Reader;
+}
+
+/**
+ * Registers request `method` (the Events extension's) on `server`, its `params` checked by the SDK: `run` gives its
+ * `result` and what the call's `mcp.call` line adds (`logged`), logged as `tool()` logs a call (who asked, its
+ * arguments' names, its ms).
+ */
+export function requestHandler<P extends z.ZodObject, R extends Result>(
+  { mcp }: LifeServer,
+  method: string,
+  params: P,
+  run: (
+    params: z.infer<P>,
+    call: RequestCall
+  ) => Promise<{ logged?: Record<string, unknown>; result: R }>
+) {
+  mcp.server.setRequestHandler(method, { params }, async (p, ctx) => {
+    const started = performance.now();
+    const auth = ctx.http?.authInfo;
+    const reader = readerOf(auth);
+    const { logged, result } = await run(p as z.infer<P>, {
+      agent: agentIn(auth),
+      auth,
+      ctx,
+      reader,
+    });
+    log("mcp.call", {
+      ...callerOf(auth, reader),
+      args: argNamesOf(p),
+      ...logged,
+      ms: Math.round(performance.now() - started),
+      tool: method,
+    });
+    return result;
+  });
 }
 
 /** A versioned read's `ifNot`: the `version` of the caller's last answer. */

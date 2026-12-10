@@ -98,18 +98,16 @@ export const allmodels = apiEngine(
     value: AI_VALUE,
   }
 );
-export const openrouter = apiEngine(
-  "openrouter",
-  OPENROUTER_MODELS,
-  1_048_576,
-  "OpenRouter",
-  {
+export const openrouter: Provider = {
+  ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
     privacy:
       "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
-  }
-);
+  }),
+  check: async () => ({ credits: await creditsNow() }),
+  pricedAs: OPENROUTER_DEEPSEEK,
+};
 
 /** OpenRouter's credits, as its API reports them: the total he bought and the total he spent. */
 const Credits = z.object({
@@ -135,4 +133,30 @@ export async function creditsNow() {
   } catch {
     return null;
   }
+}
+
+/** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
+export type RouteSpeed = "cheap" | "fast";
+
+/**
+ * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
+ * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
+ * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
+ */
+export function piRouteOf(speed: RouteSpeed = "cheap") {
+  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
+    (r) => r.router === "openrouter"
+  );
+  if (!base) {
+    throw new Error("the OpenRouter engine names no OpenRouter host");
+  }
+  const hosts = (
+    speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
+  ).split(",");
+  return {
+    contextTokens: openrouter.contextTokens,
+    effort: base.effort,
+    hosts,
+    model: base.model,
+  };
 }

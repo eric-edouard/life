@@ -54,7 +54,7 @@ import { mattersWatchingOf } from "./matter-waits";
 // (`derived/quick-suggestions/<sha of chat, newest, style, prompt>.json`, written once, whole). Made on open
 // (`read_quick_suggestions`), and in the `chat-sync` process on arrival and after a block (`startQuickSuggestions`, `host/suggestion-sync.ts`).
 
-export const SUGGESTIONS_PROMPT = "messaging-quick-suggestions.v1";
+export const SUGGESTIONS_PROMPT = "messaging-quick-suggestions.v2";
 
 /** How old a chat's newest message may be for a suggestion, and how long a made one is kept. */
 export const SUGGESTION_DAYS = 14;

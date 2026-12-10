@@ -665,7 +665,7 @@ private typealias Flag = Box<Bool>
     }
     let ready = try decoded(QuickSuggestions.self, "read_quick_suggestions_ready")
     #expect(ready.state == .ready)
-    #expect(ready.suggestions.first?.id == "sug_5e45601a72f3a0dbaabff5dad7065295_0")
+    #expect(ready.suggestions.first?.id == "sug_c27e8d7c817597e2a06d92ace7754775_0")
     #expect(ready.suggestions.first?.bubbles == ["Parfait", "à 8h alors"])
     #expect(ready.forMessage == MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"))
     #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_none").why == "No reply needed")

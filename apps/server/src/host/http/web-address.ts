@@ -13,7 +13,7 @@ import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
 import { addSub, type ExitSlot } from "../cli-output";
 import { LOCAL_PORT, text } from "../connector-http";
 import { localKey } from "../local-key";
-import { isHis, type Verify } from "./auth";
+import { admitted, type Verify } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,
@@ -593,12 +593,9 @@ export function webAddressStatus() {
 export function webAddressRoutes(verify: Verify) {
   return new Hono().post(
     "/web-address/proof",
+    admitted(verify, { isHisAppOnly: true }),
     bodyLimit({ maxSize: 32 * 1024, onError: () => text("too large", 413) }),
     async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
       const body = await c.req.text();
       let proof: Proof | undefined;
       if (body) {

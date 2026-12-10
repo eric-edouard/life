@@ -3,9 +3,7 @@
 // Claude app serves the sidebar's tools (`ccd_sidebar`, `ccd_session_mgmt`); anywhere else the first call fails and
 // nothing happens. The app's tools give no way to order sections, so a new one sits where the app puts it.
 
-/** The sidebar section his agents sit in: the server's `AGENTS_GROUP` (`host/claude-app-listing.ts`), which reads it. */
-export const AGENTS_SECTION = "Life Agents";
-const AGENT_TITLE = "Agent: ";
+import { AGENT_TITLE, AGENTS_SECTION } from "../door-wire";
 
 /** `$.mcp.call` as the module gets it: a tool's result as MCP returns it. */
 export type McpCall = (

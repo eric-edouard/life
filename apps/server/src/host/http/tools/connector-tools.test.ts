@@ -28,7 +28,7 @@ test("the send guard's list (`CONNECTOR_WRITES`) is exactly the connector's tool
   }
 });
 
-test("tools/list gives the connector's tools in their families' order", async () => {
+test("tools/list gives the connector's tools in their families' order, then the shared writes", async () => {
   const { json } = await rpc(await token(), "tools/list");
   expect(json.result.tools.map((t: { name: string }) => t.name)).toEqual([
     "search",
@@ -46,31 +46,18 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "read_action_log",
     "read_integrations",
     "read_resource_samples",
-    "read_design_catalog",
     "read_matters",
     "read_matter",
     "read_inbox",
     "read_thread",
-    "request_decision",
     "answer_decision",
     "read_registered_agents",
-    "change_registered_agent",
     "ask_main_session",
-    "correct_memory",
-    "delete_from_memory",
-    "tell_life",
-    "change_directory_entry",
     "read_instructions",
-    "record_instruction",
     "read_settings",
-    "change_setting",
-    "open_mac_step",
-    "revoke_paired_app",
-    "change_design",
-    "change_todo_item",
+    "read_design_catalog",
     "read_open_todo_items",
     "read_appointments",
-    "change_appointment",
     "read_spending",
     "read_chat_list",
     "read_chat_page",
@@ -79,8 +66,131 @@ test("tools/list gives the connector's tools in their families' order", async ()
     "translate_text",
     "read_voice_note_words",
     "search_chat_messages",
-    "change_chat_marks",
     "act_in_chat",
     "read_new_events",
+    "request_decision",
+    "change_registered_agent",
+    "correct_memory",
+    "delete_from_memory",
+    "change_todo_item",
+    "change_appointment",
+    "tell_life",
+    "change_setting",
+    "change_directory_entry",
+    "record_instruction",
+    "change_chat_marks",
+    "change_design",
+    "open_mac_step",
+    "revoke_paired_app",
   ]);
+});
+
+/**
+ * Every argument key Life's own clients send (the phone's `MCPLifeAPI` in `LifeAPI.swift` and the structs it encodes;
+ * the plugin and pi send only the door's own tools' arguments, `read_packet` with none): each is in its tool's
+ * input, so a strict input never refuses one of his apps' calls. A key the phone starts sending is added here first.
+ */
+const PHONE_KEYS: Record<string, string[]> = {
+  act_in_chat: ["chat", "act", "message", "key", "confirmed", "typing"],
+  answer_decision: [
+    "ref",
+    "options",
+    "note",
+    "person",
+    "name",
+    "undo",
+    "rate",
+    "edit",
+    "until",
+    "revise",
+  ],
+  ask_main_session: [
+    "catalog",
+    "files",
+    "matter",
+    "phoneChanges",
+    "react",
+    "screen",
+    "stop",
+    "tap",
+    "words",
+    "wroteAt",
+  ],
+  change_appointment: ["action", "appointment"],
+  change_chat_marks: [
+    "chats",
+    "person",
+    "source",
+    "pinned",
+    "mutedUntil",
+    "archived",
+    "markedUnread",
+    "hide",
+    "unhide",
+    "notify",
+  ],
+  change_design: ["change"],
+  change_directory_entry: [
+    "kind",
+    "action",
+    "id",
+    "text",
+    "called",
+    "number",
+    "order",
+    "languages",
+    "said",
+  ],
+  change_registered_agent: [
+    "action",
+    "agent",
+    "runtime",
+    "model",
+    "effort",
+    "said",
+  ],
+  change_setting: ["changes", "confirmed"],
+  correct_memory: ["kind", "correction"],
+  delete_from_memory: ["refs", "said", "confirm"],
+  fetch: ["id"],
+  open_mac_step: ["step"],
+  read_appointments: ["pushId", "appointment"],
+  read_chat_list: ["archived", "before", "ifNot", "merged", "sources"],
+  read_chat_page: ["chat", "person", "before", "after", "around", "limit"],
+  read_design_catalog: ["ifNot"],
+  read_inbox: ["pushId"],
+  read_instructions: ["history"],
+  read_integrations: [],
+  read_matter: ["id"],
+  read_message_versions: ["message"],
+  read_people_and_organizations: [],
+  read_person_pictures: ["ids"],
+  read_quick_suggestions: ["chat", "pushId"],
+  read_registered_agents: [],
+  read_settings: [],
+  read_thread: ["before", "ifNot"],
+  read_voice_note_words: ["message"],
+  record_instruction: [
+    "scope",
+    "text",
+    "said",
+    "effect",
+    "until",
+    "replaces",
+    "via",
+  ],
+  request_decision: ["typed"],
+  revoke_paired_app: ["client", "confirmed"],
+  search_chat_messages: ["q", "before", "sources"],
+  translate_text: ["chat", "into", "text"],
+};
+
+test("every argument key his phone's app sends is in its tool's input (strict inputs refuse only strangers)", () => {
+  const missing = Object.entries(PHONE_KEYS).flatMap(([name, keys]) => {
+    const t = CONNECTOR_TOOLS.find((x) => x.name === name);
+    return t
+      ? keys.filter((k) => !(k in t.input.shape)).map((k) => `${name}.${k}`)
+      : [`${name}: no such tool`];
+  });
+  expect(missing).toEqual([]);
 });

@@ -9,7 +9,7 @@ import { RULES_HEADING } from "../../../core/names";
 import { cliEnv } from "../../../core/platform";
 import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
-import { readClaudeAuthStatus } from "../../../models/providers/claude";
+import { readClaudeAuthStatus } from "../../../models/runtime-auth";
 import { hostReadsOf, isSecondLifeReading } from "../connector-reads";
 import {
   AGENT_CONTEXT_TOKENS,

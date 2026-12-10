@@ -5,14 +5,19 @@ import type {
   openTurn,
 } from "../../desk-store/desk-read";
 import type { ToolDefinition } from "../../host/http/mcp-tool";
-import type { DoorRole, WriteCaller } from "../../host/http/tools/shared-write";
+import type {
+  DoorRole,
+  TurnRules,
+  WriteCaller,
+} from "../../host/http/tools/shared-write";
 
 // One tool of the desk's door (`door-mcp.ts` registers each): its definition, the roles whose door lists it, and its
 // run, given the assignment its call acts on, that call's desk turn and its caller.
 
 /**
  * A door tool: a `ToolDefinition` but its run, which takes the assignment the call is on (`s`), its desk turn (none
- * outside one) and its caller (`doorCallerOf`); `doorRoles`, the agents whose door lists it (`doorRoleOf`).
+ * outside one) and its caller (`doorCallerOf`); `doorRoles`, the agents whose door lists it (`doorRoleOf`);
+ * `turnRules`, what it is to its agent's turn (none: `ANY_TURN`).
  */
 export interface DoorTool<S extends z.ZodObject>
   extends Omit<ToolDefinition<S>, "isHisOnly" | "run"> {
@@ -23,12 +28,13 @@ export interface DoorTool<S extends z.ZodObject>
     turn: ReturnType<typeof openTurn> | undefined,
     caller: WriteCaller
   ) => unknown;
+  turnRules?: TurnRules;
 }
 
 /** `def` as its family lists it, its `run` typed by its own `input`. */
 export const doorTool = <S extends z.ZodObject>(
   def: DoorTool<S>
-): DoorTool<z.ZodObject> => def as unknown as DoorTool<z.ZodObject>;
+): DoorTool<z.ZodObject> => def;
 
 /** Which door agent `a` gets: the main session's, the caretaker's, else a worker's (every other agent). */
 export const doorRoleOf = (a: AgentRow | null): DoorRole =>

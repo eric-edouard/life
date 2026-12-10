@@ -2,19 +2,13 @@
 // handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
+import { type Door, doorUrlsOf, parseDoor, SESSION_ID } from "../door-wire";
+
 /** A fetch as the module's `$.http.fetch` answers: the status and the body read as text. */
 export type Fetch = (
   url: string,
   init?: { body?: string; headers?: Record<string, string>; method?: string }
 ) => Promise<{ status: number; text: string }>;
-
-/** An agent's door, as the desk gives it for one of its sessions (`matcher`: the tools its send guard reads): never shown to the model. */
-export interface Door {
-  agent: string;
-  key: string;
-  matcher: string;
-  url: string;
-}
 
 /** One of the door's tools, as its `tools/list` gives it. */
 export interface DoorTool {
@@ -27,44 +21,12 @@ export interface DoorTool {
 export const isHisTurn = (kind: string) =>
   kind === "composer" || kind === "bridge";
 
-/**
- * The tools that only read or write his files (Claude's, Codex's and pi's names): what they hold is never sent, so the
- * guard reads none of it (`send-guard.ts`), and the plugin passes them even while Life is down. A script one writes is guarded when a shell runs it.
- */
-export const FILE_TOOLS = new Set([
-  "Edit",
-  "Glob",
-  "Grep",
-  "LS",
-  "MultiEdit",
-  "NotebookEdit",
-  "Read",
-  "Write",
-  "apply_patch",
-  "edit",
-  "find",
-  "grep",
-  "ls",
-  "read",
-  "write",
-]);
-
 /** Whether a call goes through the send guard: the tools the desk's matcher names (`SEND_GUARD_HOOK.matcher`). */
 export const isGuarded = (matcher: string, tool: string) =>
   new RegExp(`^(?:${matcher})$`).test(tool);
 
 /** A file's text as the module's `$.fs.read` gives it; rejects when the file is missing. */
 export type ReadFile = (path: string) => Promise<string>;
-
-/**
- * His own Life's door files under `home`: the desk's `DOORS_DIR` (`apps/server/src/desk/runtimes/door-keys.ts`), in Life.app's
- * state folder.
- */
-export const doorsDirOf = (home: string) =>
-  `${home}/Library/Application Support/Life/state/desk/doors`;
-
-/** A session id a door file may be named by (`writeDoorFile`). */
-const SESSION_ID = /^[\w-]{1,100}$/;
 
 /**
  * The door of the agent whose session `session` is, from that session's door file in `dir` (the desk writes one for each
@@ -79,7 +41,14 @@ export async function lookUpSession(
     return null;
   }
   const text = await read(`${dir}/${session}.json`).catch(() => null);
-  return text === null ? null : (JSON.parse(text) as Door);
+  if (text === null) {
+    return null;
+  }
+  const door = parseDoor(text);
+  if (!door) {
+    throw new Error(`${session}.json is not a door file`);
+  }
+  return door;
 }
 
 /** One JSON-RPC call to the door (stateless MCP over HTTP): its result. Throws on any failure. */
@@ -140,14 +109,17 @@ export async function guardRefusalOf(
   input: object
 ) {
   try {
-    const r = await fetch(`${new URL(door.url).origin}/guard/${door.agent}`, {
-      body: JSON.stringify({ tool_input: input, tool_name: tool }),
-      headers: {
-        authorization: `Bearer ${door.key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    });
+    const r = await fetch(
+      doorUrlsOf(new URL(door.url).origin, door.agent).guard,
+      {
+        body: JSON.stringify({ tool_input: input, tool_name: tool }),
+        headers: {
+          authorization: `Bearer ${door.key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      }
+    );
     if (r.status !== 200) {
       throw new Error(`the desk answered ${r.status}`);
     }

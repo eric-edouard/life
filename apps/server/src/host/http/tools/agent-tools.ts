@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
+import { notDone } from "../../../core/refused";
 import { hasAskFiles } from "../../../desk-store/ask-files";
 import { BLOCKS } from "../../../records/answer-blocks";
 import {
@@ -20,7 +21,7 @@ import { localKey } from "../../local-key";
 import { readRegisteredAgents } from "../../registered-agents";
 import { withAgentSpending } from "../../spending-read";
 import { connectorTool } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { sharedWrite } from "./shared-write";
 
 // The connector's agents: what his agents are doing (`read_registered_agents`) and his ask of the desk
 // (`change_registered_agent`). And Ask Life (his decisions of 21 Nov 2026): `ask_main_session`, his app's token only. It hands his words
@@ -115,13 +116,11 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
   isHisOnly: true,
   name: "change_registered_agent",
   run: async ({ said, ...change }, caller) => {
-    if (caller.surface === "door") {
-      if (change.agent === caller.agent) {
-        throw new Error("Not done: the main session never changes itself.");
-      }
-      if (change.action === "continue_on_mac") {
-        throw new Error("Not done: only his app opens an agent on his Mac.");
-      }
+    if (caller.agent !== undefined && change.agent === caller.agent) {
+      throw notDone("the main session never changes itself.");
+    }
+    if (!caller.canContinueOnMac && change.action === "continue_on_mac") {
+      throw notDone("only his app opens an agent on his Mac.");
     }
     const words = caller.hisWords(said);
     const ref = caller.askLifeRefOf("change_registered_agent", {
@@ -170,7 +169,6 @@ export const AGENT_TOOLS = [
     ],
     surfaces: ["connector", "reads"],
   }),
-  connectorWriteOf(CHANGE_REGISTERED_AGENT),
   connectorTool({
     access: "reversible",
     input: MainSessionAskFields.omit({ key: true }),

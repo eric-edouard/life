@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { McpServer } from "@modelcontextprotocol/server";
 import { APIFY_KEY_ENV } from "../../apify/backend";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import { recentEvents } from "../../core/log";
@@ -138,6 +139,27 @@ const ask = (question: string) => ({
 const planAsk = (question: string) => ({
   ...ask(question),
   plan: [{ by: "agent", text: "Do the one step" }],
+});
+
+// Review of #2988 (10 Dec 2026): Bun calls no `flush` when a reader cancels, so each request's server leaked.
+test("the door closes its request's server when the reader goes before the answer ends", async () => {
+  const id = agent();
+  const closed = spyOn(McpServer.prototype, "close");
+  const res = await fetchDoor(
+    new Request(`http://127.0.0.1/mcp/${id}`, {
+      body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${doorOf(id).key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  await res.body?.cancel("gone");
+  // The SDK's own teardown of the exchange, then the door's on the reader's cancel (one alone before the fix).
+  expect(closed).toHaveBeenCalledTimes(2);
+  closed.mockRestore();
 });
 
 test("the door refuses a wrong key, another agent's key and an unknown agent alike", async () => {

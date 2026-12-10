@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notDone } from "../../../core/refused";
 import { SettingChange } from "../../../core/setting-definitions";
 import {
   changeSetting,
@@ -6,11 +7,7 @@ import {
   SettingsQuery,
 } from "../../settings-gate";
 import { connectorTool } from "../mcp-tool";
-import {
-  connectorWriteOf,
-  sharedWrite,
-  writeAuthorizationOf,
-} from "./shared-write";
+import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His settings (`core/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
 // session's), and changed through the gate's one writer (`change_setting`: his token, his tap on the screen included,
@@ -22,7 +19,7 @@ export const READ_SETTINGS = connectorTool({
   name: "read_settings",
   run: async (q, caller) => {
     const view = await readSettingsView(q);
-    if (caller.server.mode !== "reads" || q.key !== undefined) {
+    if (!caller.isBudgeted || q.key !== undefined) {
       return view;
     }
     const { profile, ...rest } = view;
@@ -81,7 +78,7 @@ export const CHANGE_SETTING = sharedWrite({
   run: async ({ changes, confirmed, said }, caller) => {
     const authorization = writeAuthorizationOf(caller, said, confirmed);
     if (changes.length === 0) {
-      throw new Error("Not done: name a setting in `changes`.");
+      throw notDone("name a setting in `changes`.");
     }
     const now = await changeSetting(
       changes,
@@ -107,4 +104,4 @@ export const CHANGE_SETTING = sharedWrite({
   ],
 });
 
-export const SETTING_TOOLS = [READ_SETTINGS, connectorWriteOf(CHANGE_SETTING)];
+export const SETTING_TOOLS = [READ_SETTINGS];

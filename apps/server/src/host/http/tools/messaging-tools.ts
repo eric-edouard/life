@@ -3,6 +3,7 @@ import { z } from "zod";
 import { chatFileTokenOf, type FilePart } from "../../../core/chat-file-token";
 import { readJson } from "../../../core/files";
 import { SUGGESTION_PUSHES } from "../../../core/paths";
+import { notDone } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
 import { decode, encode } from "../../../memory/changes";
 import {
@@ -33,12 +34,7 @@ import {
   chatPictureOf,
   chatSearchHeadsOf,
 } from "../../chat-list";
-import {
-  changeChatMarks,
-  chatOf,
-  type MessagingOf,
-  messagingNow,
-} from "../../chat-marks";
+import { changeChatMarks, chatOf, type MessagingOf } from "../../chat-marks";
 import { chatPageReader } from "../../chat-page";
 import {
   answerOf,
@@ -57,7 +53,7 @@ import {
   translateText,
 } from "../../translate-text";
 import { connectorTool, IfNot } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { sharedWrite } from "./shared-write";
 
 // Messaging's reads, his chat marks and his chat acts (the Messaging tab), his token only: any of his apps, never a paired agent
 // (`isHisOnly`; agents keep `read_chats`). Offered while a messaging source is on, but `read_chat_list`, always there so
@@ -73,7 +69,7 @@ const MessageRef = z.string().startsWith("msg:");
 function messageOf(ref: string) {
   const r = parseRef(ref);
   if ("error" in r || r.kind !== "message") {
-    throw new Error(`Not done: "${ref}" is not a message ref.`);
+    throw notDone(`"${ref}" is not a message ref.`);
   }
   return { id: r.message, source: r.source as string };
 }
@@ -129,19 +125,11 @@ const changeChatMarksOf = (
     isOffered,
     name: "change_chat_marks",
     run: async ({ said, ...change }, caller) => {
-      const by =
-        caller.surface === "door"
-          ? {
-              from: caller.isSpoken(said ?? "")
-                ? ("spoken" as const)
-                : ("typed" as const),
-              said: caller.hisWords(said),
-            }
-          : {
-              clientId:
-                caller.reader.kind === "app" ? caller.reader.clientId : "",
-            };
-      const done = await changeChatMarks(change, by, messagingOf);
+      const done = await changeChatMarks(
+        change,
+        caller.byOf(said),
+        messagingOf
+      );
       caller.acted({ kind: "done" });
       return done;
     },
@@ -151,11 +139,15 @@ const changeChatMarksOf = (
     ],
   });
 
-/** Ask Life's door to his chat marks, over his live sources. */
-export const CHANGE_CHAT_MARKS = changeChatMarksOf(
-  messagingNow,
-  () => chatReadDepsNow.sources().length > 0
-);
+/** His chat marks over the messaging sources of `deps` (a test's, or his live ones). */
+export const changeChatMarksOver = (deps: ChatReadDeps) =>
+  changeChatMarksOf(
+    (source) => deps.sources().find((s) => s.name === source)?.messaging,
+    () => deps.sources().length > 0
+  );
+
+/** His chat marks over his live sources, at the connector and Ask Life's door (`SHARED_WRITES`). */
+export const CHANGE_CHAT_MARKS = changeChatMarksOver(chatReadDepsNow);
 
 /** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */
 interface ModelReads {
@@ -252,7 +244,7 @@ export function messagingToolsOf(
         const { id, source } = messageOf(message);
         const m = messagingOf(source);
         if (!m) {
-          throw new Error(`Not done: ${source} is not on in Messaging.`);
+          throw notDone(`${source} is not on in Messaging.`);
         }
         const versions = m.versions(idPartsOf(source, id)?.chat ?? "", id);
         return Promise.resolve({
@@ -448,7 +440,6 @@ export function messagingToolsOf(
       ],
       surfaces: ["connector"],
     }),
-    connectorWriteOf(changeChatMarksOf(messagingOf, isOffered)),
     connectorTool({
       access: "write",
       input: ChatAct,

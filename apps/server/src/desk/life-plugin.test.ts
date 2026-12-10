@@ -3,8 +3,12 @@ import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  callDoor,
+  AGENTS_SECTION,
+  DOORS_SUBDIR,
   doorsDirOf,
+} from "../../../claude-plugin/door-wire";
+import {
+  callDoor,
   doorTools,
   type Fetch,
   guardRefusalOf,
@@ -14,12 +18,10 @@ import {
 } from "../../../claude-plugin/hooks/door";
 import { register as registerPlugin } from "../../../claude-plugin/hooks/life";
 import {
-  AGENTS_SECTION,
   fileAgentSessions,
   type McpCall,
 } from "../../../claude-plugin/hooks/sidebar";
 import { clock, HOUR, iso } from "../core/clock";
-import { AGENTS_GROUP } from "../host/claude-app-listing";
 import { DOOR_PORT } from "../host/connector-http";
 import { openAssignment, register } from "./assignments/assignment-writes";
 import { doorFetch, writeDoorFiles } from "./door/desk-door";
@@ -361,6 +363,9 @@ test("agent sessions move into the Life Agents section, made when missing; other
   ]);
 });
 
-test("the plugin's sidebar section is the one the server reads", () => {
-  expect(AGENTS_SECTION).toBe(AGENTS_GROUP);
+test("the plugin finds his own Life's door files where the desk writes them", () => {
+  expect(doorsDirOf("/Users/someone")).toBe(
+    join("/Users/someone/Library/Application Support/Life/state", DOORS_SUBDIR)
+  );
+  expect(DOORS_DIR.endsWith(`/${DOORS_SUBDIR}`)).toBe(true);
 });

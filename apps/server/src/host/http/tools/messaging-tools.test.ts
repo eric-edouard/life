@@ -26,7 +26,7 @@ import {
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
 import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
-import { NOT_HIS } from "../mcp-tool";
+import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();
 
@@ -35,7 +35,7 @@ test("messaging-his-only: every Messaging tool refuses an agent's token and serv
     // biome-ignore lint/performance/noAwaitInLoops: one tool at a time, each its own server
     const agent = await callTool(name, args, AGENT);
     expect(agent.isError).toBe(true);
-    expect(agent.content[0].text).toBe(NOT_HIS);
+    expect(agent.content[0].text).toBe(notHis().message);
     const his = await callTool(name, args);
     expect(his.isError, name).toBe(false);
   }

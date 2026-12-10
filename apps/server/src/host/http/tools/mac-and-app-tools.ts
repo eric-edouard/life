@@ -1,11 +1,8 @@
 import { z } from "zod";
+import { notDone } from "../../../core/refused";
 import { openMacStep } from "../../mac-steps";
 import { revokePairedApp } from "../../oauth-store";
-import {
-  connectorWriteOf,
-  sharedWrite,
-  writeAuthorizationOf,
-} from "./shared-write";
+import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // The Settings screen's two writes outside the gate, his token only (his yes of 9 Dec 2026): a Mac step opened on his
 // Mac (`openMacStep`), and a paired app revoked (`revokePairedApp`). The main session has both at its door, on his words.
@@ -76,16 +73,16 @@ export const REVOKE_PAIRED_APP = sharedWrite({
   name: "revoke_paired_app",
   run: ({ client, confirmed, said }, caller) => {
     const authorization = writeAuthorizationOf(caller, said, confirmed);
-    if (caller.surface === "connector" && !authorization.confirmed) {
-      throw new Error(
-        'Not done: revoking an app needs his "Are you sure?" first (`confirmed`).'
+    if (caller.needsTapConfirm && !authorization.confirmed) {
+      throw notDone(
+        'revoking an app needs his "Are you sure?" first (`confirmed`).'
       );
     }
     const words =
       authorization.from === "tap" ? undefined : authorization.words;
     if (words !== undefined && caller.isSpoken(words)) {
-      throw new Error(
-        "Not done: an app is revoked only on typed words or a tap; ask him to type it or revoke it in Settings."
+      throw notDone(
+        "an app is revoked only on typed words or a tap; ask him to type it or revoke it in Settings."
       );
     }
     const revoked = revokePairedApp(
@@ -101,8 +98,3 @@ export const REVOKE_PAIRED_APP = sharedWrite({
     "Revoke one of his paired apps: `client`, as `read_settings`' `pairedApps` give it (`name`, `agent` for an agent's pairing, `isPhone`). Its tokens are refused from its next call, it never refreshes again, and a phone's link to his Mac ends at its next connection; pairing it again takes a new code on his Mac (a Mac step). The connector only: his confirming tap (`confirmed`). Ask Life only: on typed words, never spoken. Returns `{client, name, revoked}`.",
   ],
 });
-
-export const MAC_AND_APP_TOOLS = [
-  connectorWriteOf(OPEN_MAC_STEP),
-  connectorWriteOf(REVOKE_PAIRED_APP),
-];

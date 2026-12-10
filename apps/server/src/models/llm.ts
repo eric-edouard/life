@@ -8,7 +8,6 @@ import { errorOf, fromModel } from "../core/log-line";
 import { CHARS_PER_TOKEN, Engine } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
-import { readProgram } from "../core/proc";
 import { settings } from "../core/settings";
 import {
   type Answer,
@@ -20,18 +19,11 @@ import {
   type Tier,
 } from "./model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
-import {
-  allmodels,
-  creditsNow,
-  OPENROUTER_CHEAP_HOSTS,
-  OPENROUTER_FAST_HOSTS,
-  OPENROUTER_MODELS,
-  openrouter,
-} from "./providers/api-engines";
-import { claude, readClaudeAuthStatus } from "./providers/claude";
+import { allmodels, openrouter } from "./providers/api-engines";
+import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
 import type { Quota } from "./quota";
-import { MAX_TOKENS, routesOf } from "./routers";
+import { MAX_TOKENS } from "./routers";
 
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
@@ -69,32 +61,6 @@ export const llmSpec = (l: Llm) =>
   [l.engine, l.model, l.effort].filter(Boolean).join("/");
 
 const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-
-/** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
-export type RouteSpeed = "cheap" | "fast";
-
-/**
- * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
- * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
- * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
- */
-export function piRouteOf(speed: RouteSpeed = "cheap") {
-  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
-    (r) => r.router === "openrouter"
-  );
-  if (!base) {
-    throw new Error("the OpenRouter engine names no OpenRouter host");
-  }
-  const hosts = (
-    speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
-  ).split(",");
-  return {
-    contextTokens: PROVIDERS.openrouter.contextTokens,
-    effort: base.effort,
-    hosts,
-    model: base.model,
-  };
-}
 
 /** Read once at the start of a run, so the engine cannot change halfway through it. */
 export function llmFor(tier: Tier, engine = readEngine()): Llm {
@@ -149,8 +115,8 @@ export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;
 
 /** An engine's label and its terms as an integration, for the integration read. */
 export const providerOf = (engine: Engine) => {
-  const { integration, label } = PROVIDERS[engine];
-  return { integration, label };
+  const { integration, label, pricedAs } = PROVIDERS[engine];
+  return { integration, label, pricedAs };
 };
 
 /**
@@ -181,21 +147,12 @@ export const isOnline = (engine = llmFor("main").engine) =>
  * key, to the provider already in use.
  */
 export async function readEngineCheck(engine = readEngine()) {
-  const { integration, host } = PROVIDERS[engine];
-  const isClaude = integration.requirements.some(
-    (r) =>
-      (r.kind === "install" && r.what === "claude_code") ||
-      (r.kind === "sign_in" && r.with === "claude")
-  );
-  const wantsCredits = integration.requirements.some(
-    (r) => r.kind === "credits"
-  );
-  // readProgram gives a bare name back when `Bun.which` finds nothing.
-  const program = isClaude ? readProgram("claude") : "claude";
+  const { check, host } = PROVIDERS[engine];
+  const met = await check?.();
   return {
-    claudeFound: !isClaude || program !== "claude",
-    claudeSignedIn: !isClaude || (await readClaudeAuthStatus(program)).loggedIn,
-    credits: wantsCredits ? await creditsNow() : null,
+    claudeFound: met?.claudeFound ?? true,
+    claudeSignedIn: met?.claudeSignedIn ?? true,
+    credits: met?.credits ?? null,
     host,
     // Each key it takes, the page where it is made, and whether it is set.
     keys: PROVIDERS[engine].keys.map((k) => ({

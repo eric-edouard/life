@@ -1,11 +1,9 @@
 import type { EngineInterface, Register } from "claude-code";
+import { type Door, doorsDirOf, FILE_TOOLS } from "../door-wire";
 import {
   callDoor,
-  type Door,
-  doorsDirOf,
   doorTools,
   type Fetch,
-  FILE_TOOLS,
   guardRefusalOf,
   isGuarded,
   isHisTurn,
@@ -40,6 +38,18 @@ const seen = new Map<string, { at: number; seen: Promise<Seen> }>();
 let isAgentProcess = false;
 /** The door tools registered for each session, by the name the model calls (`mcp__<plugin>__<tool>`). */
 const registered = new Map<string, Map<string, string>>();
+
+/** The most sessions one process keeps answers and tools for: past it, the oldest go (a lookup is only read again). */
+const MAX_SESSIONS = 200;
+/** `map` with its oldest entries dropped past `MAX_SESSIONS` (a Map keeps insertion order). */
+function keepRecent<V>(map: Map<string, V>) {
+  for (const key of map.keys()) {
+    if (map.size <= MAX_SESSIONS) {
+      return;
+    }
+    map.delete(key);
+  }
+}
 
 const isDown = (s: Seen): s is { down: string } => s !== null && "down" in s;
 const isDoor = (s: Seen): s is Door => s !== null && "key" in s;
@@ -79,7 +89,9 @@ async function seenOf($: EngineInterface) {
   const id = await $.session.id();
   const kept = seen.get(id);
   if (!kept || (isDown(await kept.seen) && Date.now() - kept.at > RETRY_MS)) {
+    seen.delete(id);
     seen.set(id, { at: Date.now(), seen: lookUp($, id) });
+    keepRecent(seen);
   }
   const s = await (seen.get(id)?.seen ?? null);
   isAgentProcess ||= isDoor(s) || isDown(s);
@@ -88,6 +100,7 @@ async function seenOf($: EngineInterface) {
     const tools = await registerDoor($, s).catch(() => undefined);
     if (tools) {
       registered.set(id, tools);
+      keepRecent(registered);
     }
   }
   return { id, s };

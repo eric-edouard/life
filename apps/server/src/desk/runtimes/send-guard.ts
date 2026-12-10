@@ -1,3 +1,4 @@
+import { FILE_TOOLS } from "../../../../claude-plugin/door-wire";
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
@@ -8,7 +9,6 @@
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
-import { FILE_TOOLS } from "../../../../claude-plugin/hooks/door";
 import {
   AGENT_POST_SIGNATURE,
   CONNECTOR_WRITES,

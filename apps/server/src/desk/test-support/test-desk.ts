@@ -11,6 +11,7 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import type { ListenedSource } from "../../events/events";
+import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
 import * as memoryFiles from "../../memory/memory-files";
@@ -161,17 +162,17 @@ export function setup() {
   return { desk, dir, end, eventRow, fake, path, queue, turns, waiting, write };
 }
 
-/** Tool `name` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAtDoor`), then `act`. */
+/** A tool of rules `rules` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAtDoor`), then `act`. */
 export async function atDoor<T>(
   desk: Desk,
   id: string,
-  name: string,
+  rules: TurnRules,
   args: { keep?: unknown; withdraw?: unknown },
   act: () => T | Promise<T>
 ) {
   refuseAtDoor(
     desk,
-    name,
+    rules,
     args,
     openTurn(desk.db, id),
     agentOf(desk.db, id),
@@ -182,7 +183,7 @@ export async function atDoor<T>(
 
 /** `finish` with "done", as agent `id`'s door calls it (`atDoor`). */
 export const finishAtDoor = (desk: Desk, id: string) =>
-  atDoor(desk, id, "finish", {}, () => finish(desk, on(desk, id), "done"));
+  atDoor(desk, id, ENDS_WORK, {}, () => finish(desk, on(desk, id), "done"));
 
 /** Marks event `eventId` of assignment `assignment` handed to `times` made-up ended turns (`turn_input`), older than any real one. */
 export function markHanded(

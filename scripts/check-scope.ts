@@ -89,9 +89,14 @@ export const STATIC_TESTS = [
   "./scripts/test-only-exports.test.ts",
   "./scripts/surfaces.test.ts",
   "./scripts/what-leaves.test.ts",
+  "./scripts/door-policy.test.ts",
+  "./scripts/prompt-versions.test.ts",
+  "./scripts/provider-imports.test.ts",
+  "./scripts/design-system.test.ts",
+  "./scripts/sqlite-assertions.test.ts",
 ];
 
-const WIRE_STATIC_TESTS = [
+export const WIRE_STATIC_TESTS = [
   "./scripts/tool-names.test.ts",
   "./scripts/retiring.test.ts",
   "./scripts/wire-fixtures.test.ts",
