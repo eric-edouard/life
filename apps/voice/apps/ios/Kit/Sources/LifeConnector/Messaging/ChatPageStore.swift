@@ -582,7 +582,7 @@ public final class ChatPageStore {
         let before = acting[message]
         let generation = opening
         let act = Task {
-            await before?.value
+            _ = await before?.value
             return await send()
         }
         acting[message] = act
