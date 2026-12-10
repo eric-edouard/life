@@ -193,6 +193,7 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory:readUnits": {
     "apps/server/src/memory/index-writer.ts": 1,
+    "apps/server/src/memory/unit-quotes.ts": 1,
   },
   "apps/server/src/memory/decisions:agentQuestionsNow": {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
