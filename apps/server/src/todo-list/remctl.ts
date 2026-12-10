@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { HOME } from "../core/platform";
-import { exec } from "../core/proc";
+import { allowlistEnv, exec } from "../core/proc";
 import type { Change, TodoItem, TodoListBackend } from "./contract";
 
 // The Reminders backend: his Apple Reminders through remctl (its signed host, `--json`). Only `backend.ts` uses it.
@@ -23,10 +23,16 @@ const parse = <T>(s: string) => {
  * anything else that fails throws remctl's own words. Read-after-write lags about 2 s: never verify with a read at once.
  * Killed after a minute (exec's default), so a stuck Reminders host cannot hold the queue.
  */
+/** Environment keys remctl needs on macOS: never passes process secrets (such as sign-in or API keys). */
+const REMCTL_ENV_KEYS = ["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"];
+
 export async function remctl<T = Record<string, unknown>>(args: string[]) {
   const [command, ...rest] = args;
   const r = await exec([REMCTL, command ?? "", "--json", ...rest], {
-    env: { ...process.env, NO_COLOR: "1", REMCTL_SKIP_ONBOARD: "1" },
+    env: allowlistEnv(REMCTL_ENV_KEYS, {
+      NO_COLOR: "1",
+      REMCTL_SKIP_ONBOARD: "1",
+    }),
   });
   const out = parse<T & { status?: string }>(r.stdout);
   if (r.code === 0 || out.status === "partial") {
@@ -149,7 +155,6 @@ export const reminders: TodoListBackend = {
     "priority",
     "recurrence",
     "sections",
-    "sharing",
     "subtasks",
     "subtasksOnEdit",
     "urgent",

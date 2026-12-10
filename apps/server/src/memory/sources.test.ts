@@ -52,7 +52,6 @@ test("every stored source name has one descriptor, in the cut order", () => {
 
 test("a new source is one descriptor: every table picks it up", () => {
   const radio = {
-    chatDays: 3,
     kind: "chat",
     name: "radio",
     read: () => [],

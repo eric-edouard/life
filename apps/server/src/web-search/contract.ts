@@ -1,3 +1,5 @@
+import type { CaptureSecretEnv } from "../core/secret";
+
 // The web search contract: what a result is to Life (`WebResult`) and what a provider does (`WebSearchProvider`). Each
 // provider is one file; `backend.ts` names them (`WEB_SEARCH_PROVIDERS`) and asks them in his order (`webSearch`).
 
@@ -16,7 +18,7 @@ export interface Searched {
 
 export interface WebSearchProvider {
   /** The environment variable holding his key: the provider is skipped while it is missing. */
-  keyEnv: string;
+  keyEnv: CaptureSecretEnv;
   /** One search for at most `count` results; it throws on a refusal or a failure, when nothing was paid. */
   search: (
     query: string,

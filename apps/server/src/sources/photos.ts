@@ -8,8 +8,13 @@ import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { Photo, SourceEvent } from "../records/source";
 import { type Contact, readContactRecords } from "./contacts";
-import type { Descriptor, Holding, Newest } from "./contract";
-import { fromAppleS, toAppleS } from "./imessage";
+import {
+  type Descriptor,
+  fromAppleS,
+  type Holding,
+  type Newest,
+  toAppleS,
+} from "./contract";
 import {
   DESCRIPTIONS,
   readDescriptions,

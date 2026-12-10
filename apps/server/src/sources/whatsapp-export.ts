@@ -14,7 +14,11 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
 import { ARCHIVE, archiveDb, insertAll } from "./archived";
-import type { ExportContext, ExportDoor } from "./contract";
+import {
+  type ExportContext,
+  type ExportDoor,
+  stripDirectionMarks,
+} from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
 import { openWhatsapp } from "./whatsapp";
 
@@ -99,11 +103,14 @@ export const exportChatNameOf = (path: string) =>
   NAMED_CHAT.exec(basename(path))?.[1]?.trim();
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
-const MARKS = /[\u200e\u200f\ufeff]/g;
+const BOM = /\ufeff/g;
 const NARROW = /[\u202f\u00a0]/g;
 const LINES = /\r?\n/;
 const linesOf = (text: string) =>
-  text.replaceAll(MARKS, "").replaceAll(NARROW, " ").split(LINES);
+  stripDirectionMarks(text)
+    .replaceAll(BOM, "")
+    .replaceAll(NARROW, " ")
+    .split(LINES);
 
 const CLOCK = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?`;
 /** An iPhone's line: `[10/03/2025, 09:05:03] Name: text`, its clock 12h or 24h. */

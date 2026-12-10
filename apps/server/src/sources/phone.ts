@@ -18,8 +18,7 @@ import {
   readContacts,
   writtenContactKeyOf,
 } from "./contacts";
-import type { Descriptor } from "./contract";
-import { fromAppleS } from "./imessage";
+import { type Descriptor, fromAppleS } from "./contract";
 
 export const PHONE = join(APP_DATA, "CallHistoryDB/CallHistory.storedata");
 
@@ -256,7 +255,6 @@ export const newestPhone = () =>
 export const phoneSource: Descriptor = {
   callsWith: (keys, since, before) => readPhoneCallsWith(keys, since, before),
   capturesOnItsOwn: true,
-  chatDays: 7,
   group: isPhoneGroup,
   hasPhoneHandles: true,
   integration: {

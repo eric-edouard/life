@@ -1,4 +1,5 @@
 import type { WebSearchProviderName } from "../core/names";
+import { envSecret } from "../core/secret";
 import { brave } from "./brave";
 import type { Searched, WebResult, WebSearchProvider } from "./contract";
 import { perplexitySearch } from "./perplexity-search";
@@ -19,7 +20,7 @@ const WEB_SEARCH_PROVIDERS: Record<WebSearchProviderName, WebSearchProvider> = {
 
 /** The providers of `order` whose key is in this environment: the ones a search can ask. */
 export const searchableOf = (order: WebSearchProviderName[]) =>
-  order.filter((n) => process.env[WEB_SEARCH_PROVIDERS[n].keyEnv]);
+  order.filter((n) => Boolean(envSecret(WEB_SEARCH_PROVIDERS[n].keyEnv)));
 
 /** The chain when his `desk.webSearch` names none (the owner's word of 22 Nov 2026). */
 export const WEB_SEARCH_CHAIN: WebSearchProviderName[] = [
@@ -55,7 +56,7 @@ export async function webSearch(
   const whys: string[] = [];
   for (const provider of order) {
     const p = WEB_SEARCH_PROVIDERS[provider];
-    const key = process.env[p.keyEnv];
+    const key = envSecret(p.keyEnv);
     if (!key) {
       whys.push(`${provider}: no ${p.keyEnv}`);
       continue;

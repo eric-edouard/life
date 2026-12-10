@@ -1,8 +1,10 @@
 import type { SourceName } from "../core/names";
 import type { DirectoryParty } from "../records/truth";
-import { type Contact, contactKeyOf, PHONE_WRITTEN } from "../sources/contacts";
+import { type Contact, contactKeyOf } from "../sources/contacts";
+import { PHONE_WRITTEN } from "../sources/contract";
+import type { ReachHandles } from "../sources/networks";
 import { readPersonUnitFiles } from "./person-units";
-import { sourceOf } from "./sources";
+import { SOURCES, sourceOf } from "./sources";
 
 // How to reach someone (docs/glossary.md, "reach"): per app, the accounts Life knows for them, each with the link that
 // opens it on his phone. Worked out when read, from his directory, his Contacts and their chats; never stored.
@@ -40,29 +42,25 @@ const callLinkOf = (handle: string) =>
     ? `tel:${handle.startsWith("+") ? "+" : ""}${handle.replace(/\D/g, "")}`
     : undefined;
 
-/** The apps a person is reached on, in the People page's order: each source opens its chats, then a call. */
+/** The apps a person is reached on, in the People page's order: derived from `Descriptor.reach`, then a call. */
 const APPS: {
-  handles: (d: Handles) => string[];
+  handles: (d: ReachHandles) => string[];
   network: SourceName | "call";
 }[] = [
-  { handles: (d) => d.whatsapp, network: "whatsapp" },
-  { handles: (d) => [...d.phone, ...d.cardPhones], network: "imessage" },
-  { handles: (d) => (d.telegram ? [d.telegram] : []), network: "telegram" },
-  { handles: (d) => [...d.email, ...d.cardMails], network: "mail" },
+  ...SOURCES.flatMap((s) =>
+    s.reach
+      ? [{ handles: s.reach.handles, network: s.name, order: s.reach.order }]
+      : []
+  )
+    .sort((a, b) => a.order - b.order)
+    .map(({ handles, network }) => ({ handles, network })),
   {
     handles: (d) => [...d.phone, ...d.whatsapp, ...d.cardPhones],
     network: "call",
   },
 ];
 
-interface Handles {
-  cardMails: string[];
-  cardPhones: string[];
-  email: string[];
-  phone: string[];
-  telegram?: string;
-  whatsapp: string[];
-}
+type Handles = ReachHandles;
 
 /** A handle once however it is written: a phone or an email by its contact key. */
 const keyOf = (h: string) => contactKeyOf(h) ?? h;

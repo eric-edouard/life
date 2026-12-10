@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { keptOver } from "../core/files";
 import { HOME } from "../core/platform";
 import { readOnlyKept, readStoreStamp } from "../core/sqlite";
+import { digitsOf } from "./contract";
 import { BRIDGES, bridgeDbFile, withBridgeDb } from "./matrix-homeserver";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
@@ -20,7 +21,7 @@ function readAddressBookLidPhones(dir: string) {
         "select ZLID as lid, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
       )
       .all()
-      .map((r) => [r.lid, `+${r.phone.replace(/\D/g, "")}`] as const)
+      .map((r) => [r.lid, `+${digitsOf(r.phone)}`] as const)
   );
 }
 
@@ -86,7 +87,7 @@ export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
 
 /** A phone's WhatsApp id: `<digits>@s.whatsapp.net`. */
 export const whatsappJidOf = (phone: string) =>
-  `${phone.replace(/\D/g, "")}@s.whatsapp.net`;
+  `${digitsOf(phone)}@s.whatsapp.net`;
 
 /**
  * The phone a `<number>@s.whatsapp.net` id holds (a 1:1 chat's key too); none in a group's id or a `@lid`.

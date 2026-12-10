@@ -583,7 +583,6 @@ export async function installImessageCli() {
 export const imessageSource: Descriptor = {
   appOpenUrl: "messages://",
   capturesOnItsOwn: true,
-  chatDays: 7,
   chatLinkOf: imessageLinkOf,
   chatOpenOf: imessageOpenOf,
   group: isImessageGroup,
@@ -609,6 +608,7 @@ export const imessageSource: Descriptor = {
   name: "imessage",
   newest: newestImessage,
   pictures: () => [...readSharedPictures(), ...readImessageChatPictures()],
+  reach: { handles: (d) => [...d.phone, ...d.cardPhones], order: 2 },
   read: readImessage,
   send: messagesAppSend(),
   silentAfter: 24 * HOUR,

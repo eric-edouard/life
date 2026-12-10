@@ -1,6 +1,9 @@
+import { randomBytes } from "node:crypto";
 import {
   appendFileSync,
   closeSync,
+  constants,
+  copyFileSync,
   existsSync,
   fstatSync,
   ftruncateSync,
@@ -10,6 +13,7 @@ import {
   readFileSync,
   readSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -139,11 +143,34 @@ export function readChangeStamp(paths: readonly string[]) {
  * Writes whole or not at all: a temp file beside it, then a rename. A new file, so every process's kept read of it
  * (`readAppended`, `readLines`) reads it whole again: the one way to rewrite an append-only file (a migration, a test).
  */
+/**
+ * Publishes `path` atomically by running `write` onto a unique sibling temp file and renaming it into place,
+ * unlinking the temp file if `write` or `renameSync` throws.
+ */
+function publishViaTemp(path: string, write: (temp: string) => void) {
+  const temp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    write(temp);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
 export function writeWhole(path: string, data: string | Uint8Array) {
-  // Each process its own temp file: the app starts several at once, each may rename an old file.
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, data);
-  renameSync(temp, path);
+  publishViaTemp(path, (temp) => writeFileSync(temp, data));
+}
+
+/**
+ * Copies `from` to `to` atomically (using APFS clone-on-write when supported) via a sibling temp file,
+ * so an interrupted copy never leaves a partial file at `to`.
+ */
+export function cloneFileAtomically(from: string, to: string) {
+  mkdirSync(dirname(to), { recursive: true });
+  publishViaTemp(to, (temp) =>
+    copyFileSync(from, temp, constants.COPYFILE_FICLONE)
+  );
 }
 
 /** The file at `path` opened to read, or undefined when there is none. */

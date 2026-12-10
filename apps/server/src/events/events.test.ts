@@ -11,7 +11,7 @@ import type { SourceEvent } from "../records/source";
 import { ARCHIVE, archiveDb } from "../sources/archived";
 import { openBridged } from "../sources/bridged";
 import { readEndedBridgedCalls } from "../sources/bridged-reads";
-import { toAppleS } from "../sources/imessage";
+import { toAppleS } from "../sources/contract";
 import { NETWORKS } from "../sources/networks";
 import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";

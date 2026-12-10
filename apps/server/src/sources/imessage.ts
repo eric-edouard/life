@@ -8,8 +8,17 @@ import { openReadOnly } from "../core/sqlite";
 import type { ChatReaction } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
-import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
-import { sourceFile } from "./contract";
+import {
+  APPLE_EPOCH_S,
+  type Holding,
+  isMailAddress,
+  type MessageAt,
+  type Newest,
+  type NewRow,
+  PHONE_MARKS,
+  type Picture,
+  sourceFile,
+} from "./contract";
 import type { ChatOpenFacts } from "./networks";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
@@ -18,17 +27,11 @@ export const DB = join(HOME, "Library", "Messages", "chat.db");
 /** Messages' cache of what people share through Name and Photo Sharing. */
 const NICKNAMES = join(HOME, "Library", "Messages", "NickNameCache");
 const TILDE = /^~/;
-// Messages stores dates as nanoseconds since 2001-01-01.
-const APPLE_EPOCH_S = 978_307_200;
-
 /** An instant as Messages stores it, to the millisecond: a read's two bounds a millisecond apart never meet. */
 export const toAppleNs = (date: Date) =>
   BigInt(date.getTime() - APPLE_EPOCH_S * 1000) * 1_000_000n;
 export const fromAppleNs = (ns: number | bigint) =>
   new Date(Number(BigInt(ns) / 1_000_000n) + APPLE_EPOCH_S * 1000);
-// Notes and WhatsApp store seconds since 2001-01-01; `ms` is a JavaScript time.
-export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
-export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
 
 /** What Messages holds: how many messages and the first, without loading text or attachments. */
 export function readImessageHolding(path = DB): Holding {
@@ -98,16 +101,18 @@ interface Row {
 
 /** Whether a chat is a group: a group's identifier is `chat…`, a 1:1 chat's its handle. */
 export const isImessageGroup = (chat: string) => chat.startsWith("chat");
-const HANDLE = /^(\+\d+|[^@\s]+@[^@\s]+)$/;
+const PLUS_DIGITS = /^\+\d+$/;
+const isImessageHandle = (key: string) =>
+  PLUS_DIGITS.test(key) || isMailAddress(key);
 /** The handle a 1:1 chat's key is (a number or an address). */
-export const handleOf = (key: string) => (HANDLE.test(key) ? key : undefined);
-const SPACING = /[\s().-]/g;
+export const handleOf = (key: string) =>
+  isImessageHandle(key) ? key : undefined;
 const NUMBER = /^\d{7,}$/;
 /** Messages' own link to a 1:1 chat with a number or an address, `sms:<handle>`; none for anything else. */
 export const imessageLinkOf = (handle: string) => {
   // Only a number loses its spacing: an address keeps its dots.
-  const h = handle.includes("@") ? handle : handle.replace(SPACING, "");
-  return HANDLE.test(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
+  const h = handle.includes("@") ? handle : handle.replace(PHONE_MARKS, "");
+  return isImessageHandle(h) || NUMBER.test(h) ? `sms:${h}` : undefined;
 };
 
 /** A chat open link (glossary): a 1:1 by its handle, a group by its members' handles; none when one can't be linked. */

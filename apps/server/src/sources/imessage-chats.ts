@@ -28,11 +28,15 @@ import {
   withReadOnlyDb,
 } from "./chat-reads";
 import { windowProblemOf } from "./chat-takes";
-import type { ChatTakes, MessagingReads } from "./contract";
+import {
+  type ChatTakes,
+  fileMimeOf,
+  fromAppleS,
+  type MessagingReads,
+} from "./contract";
 import {
   DB,
   fromAppleNs,
-  fromAppleS,
   imessageTextOf,
   isImessageGroup,
   messageIdOf,
@@ -204,9 +208,7 @@ function reactionsOf(db: Database, guids: string[]) {
 
 const chatFileOf = (f: StoredFile): ChatFile => {
   const path = f.path?.replace(TILDE, HOME);
-  const mime =
-    (f.mime !== "application/octet-stream" && f.mime) ||
-    Bun.file(f.name || path || "").type;
+  const mime = fileMimeOf(f.mime, f.name, path);
   return {
     kind: chatFileKindOf(mime, { sticker: f.sticker === 1 }),
     mime,

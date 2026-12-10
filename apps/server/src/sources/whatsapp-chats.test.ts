@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveDb, archivedMessageId } from "./archived";
-import { toAppleS } from "./imessage";
+import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
 import {
   copyWhatsapp,

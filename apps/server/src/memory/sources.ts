@@ -2,7 +2,7 @@ import { readEndOf } from "../core/clock";
 import { unreadable } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
+import { SOURCE_NAMES, type SourceName } from "../core/names";
 import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
@@ -30,27 +30,31 @@ import { toldLifeSource } from "./told-life";
 // order. The tables of sources are derived from it (`tablesOf`, below).
 
 /**
- * Every source, in the order units are cut (`gather` cuts the voice units from the watcher's store first, then each other
- * source's in this order): of two with the same content, the first stays and the second is dropped as a duplicate.
+ * Every source, keyed exhaustively by `SourceName` (compile-time completeness) and ordered by `SOURCE_NAMES` (cut order:
+ * of two units with the same content, the first stays and the second is dropped as a duplicate).
  */
-const LISTED: Descriptor[] = [
-  voiceSource,
-  imessageSource,
-  whatsappSource,
-  phoneSource,
-  ...bridgedSources,
-  githubSource,
-  mailSource,
-  gmailSource,
-  notesSource,
-  ...assistantSources,
-  toldLifeSource,
-  agentSource,
-  gitSource,
-  screenSource,
-  appleHealthSource,
-  photosSource,
-];
+const DESCRIPTORS: Record<SourceName, Descriptor> = Object.fromEntries(
+  [
+    voiceSource,
+    imessageSource,
+    whatsappSource,
+    phoneSource,
+    ...bridgedSources,
+    githubSource,
+    mailSource,
+    gmailSource,
+    notesSource,
+    ...assistantSources,
+    toldLifeSource,
+    agentSource,
+    gitSource,
+    screenSource,
+    appleHealthSource,
+    photosSource,
+  ].map((s) => [s.name, s])
+) as Record<SourceName, Descriptor>;
+
+const LISTED: Descriptor[] = SOURCE_NAMES.map((name) => DESCRIPTORS[name]);
 
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);

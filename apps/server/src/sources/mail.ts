@@ -12,7 +12,12 @@ import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
-import { isSentToAny, sourceFile } from "./contract";
+import {
+  isSentToAny,
+  normalizedRecipientsOf,
+  normalizeMessageId,
+  sourceFile,
+} from "./contract";
 import {
   isSkippedMailbox,
   mailboxName,
@@ -482,7 +487,7 @@ interface Row {
 
 /** A message's id, the same in every mailbox holding a copy: its Message-ID header, else Mail's global id. */
 const idOf = (r: Pick<Row, "globalId" | "header">) =>
-  mailIdOf(r.header?.replace(/^<|>$/g, "") || r.globalId);
+  mailIdOf(normalizeMessageId(r.header) || r.globalId);
 
 /**
  * The messages Mail first stored from row `from` on (`incoming`): a copy in another mailbox (Gmail's All Mail, a move)
@@ -591,11 +596,7 @@ function parse(path: string, id: string) {
 
 /** Optional `recipients` field from a newline-separated `recipients` column, lower-cased and trimmed. */
 export const recipientsFieldOf = (raw: string | null) => {
-  const recipients = (raw ?? "")
-    .toLowerCase()
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const recipients = normalizedRecipientsOf(raw);
   return recipients.length ? { recipients } : {};
 };
 
@@ -605,7 +606,7 @@ export const isToSelf = (
   recipients: string | null,
   mine: Set<string>
 ) => {
-  const to = recipients?.toLowerCase().split("\n") ?? [];
+  const to = normalizedRecipientsOf(recipients);
   return mine.has(sender) && to.length > 0 && to.every((a) => mine.has(a));
 };
 

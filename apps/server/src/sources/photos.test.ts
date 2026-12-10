@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { SourceEvent } from "../records/source";
 import { PHOTOS_STORE_SCHEMA } from "../test-data/store-fixtures";
 import type { Contact } from "./contacts";
-import { toAppleS } from "./imessage";
+import { toAppleS } from "./contract";
 import { writeDescriptions } from "./photo-descriptions";
 import {
   newestPhoto,

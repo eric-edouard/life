@@ -15,8 +15,7 @@ import {
   type Row,
   readArchived,
 } from "./archived";
-import { type Descriptor, sourceFile } from "./contract";
-import { fromAppleS } from "./imessage";
+import { type Descriptor, fromAppleS, sourceFile } from "./contract";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
 // Only the Notes app writes it, iCloud sync included, so an iPhone edit lands here while Notes runs on the Mac.

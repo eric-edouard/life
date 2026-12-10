@@ -50,6 +50,7 @@ export const mailSource: Descriptor = {
   },
   name: "mail",
   newest: newestMail,
+  reach: { handles: (d) => [...d.email, ...d.cardMails], order: 4 },
   read: (since, before) =>
     readMail(since, before, { gmailReads: accountsGmailReads() }),
   readSentTo: (addresses, since) => readMailSentTo(addresses, since),

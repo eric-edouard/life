@@ -9,7 +9,7 @@ import { ME } from "../records/truth";
 import { shownChatNameOf } from "../sources/archived";
 import { takesWordsOf, windowProblemOf } from "../sources/chat-takes";
 import type { Descriptor, SendPath, SentMail } from "../sources/contract";
-import { isMailAddress } from "../sources/gmail";
+import { isMailAddress } from "../sources/contract";
 import { messageIdOfMail } from "../sources/mail-lookup";
 import { directOf } from "./closeness";
 import {

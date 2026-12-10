@@ -34,8 +34,12 @@ import {
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
-import { fromAppleS, toAppleS } from "./imessage";
+import {
+  fileMimeOf,
+  fromAppleS,
+  type MessagingReads,
+  toAppleS,
+} from "./contract";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
 import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
 import {
@@ -107,7 +111,8 @@ function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
   if (!(r.media || r.name || SENT_AS[r.type])) {
     return;
   }
-  const mime = (r.media && Bun.file(r.media).type) || SENT_AS[r.type] || "";
+  const mime =
+    fileMimeOf(r.media ? Bun.file(r.media).type : SENT_AS[r.type]) || "";
   const path = r.media ? join(ctx.archive, "media", r.media) : undefined;
   return {
     kind: chatFileKindOf(mime, {

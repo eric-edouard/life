@@ -39,7 +39,7 @@ import {
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
-import type { MessagingReads } from "./contract";
+import { fileMimeOf, type MessagingReads } from "./contract";
 import {
   mediaOf,
   OWNER,
@@ -153,9 +153,7 @@ function chatFileOf(
   is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
 ): ChatFile {
   const path = f.path ?? mediaOf(f.id, ctx.synapse);
-  const mime =
-    (f.mimeType !== "application/octet-stream" && f.mimeType) ||
-    Bun.file(f.fileName || path || "").type;
+  const mime = fileMimeOf(f.mimeType, f.fileName, path);
   return {
     kind: chatFileKindOf(mime, is),
     mime,

@@ -42,7 +42,6 @@ export const newestGithub = () =>
   newestArchived("github", "select at from messages order by at desc limit 1");
 
 export const githubSource: Descriptor = {
-  chatDays: 30,
   // Every issue is a thread of many: never a 1:1 chat.
   group: () => true,
   integration: {

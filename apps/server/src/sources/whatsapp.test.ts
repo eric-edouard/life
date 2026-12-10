@@ -17,7 +17,7 @@ import {
   incomingArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { toAppleS } from "./imessage";
+import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
 import {
   copyWhatsapp,

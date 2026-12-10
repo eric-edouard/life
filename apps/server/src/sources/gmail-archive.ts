@@ -26,7 +26,13 @@ import {
   type Row,
   readArchived,
 } from "./archived";
-import { isSentToAny, type SentMail } from "./contract";
+import {
+  extractMailAddresses,
+  isSentToAny,
+  normalizeMessageId,
+  type SentMail,
+  sourceFile,
+} from "./contract";
 import {
   isToSelf,
   mimePart,
@@ -139,20 +145,14 @@ const headersOf = (m: Message) =>
 
 /** The address between a display name's angle brackets (`Ana <ana@example.com>`). */
 const IN_BRACKETS = /<([^>]+)>/;
-/** Each address a header holds, whatever its display names hold (`"Duarte, Ana" <ana@example.com>` holds one). */
-const ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
-
-/** The addresses headers hold, lower-cased. */
-const addressesOf = (...headers: (string | undefined)[]) =>
-  headers.join(",").toLowerCase().match(ADDRESSES) ?? [];
 
 /** The addresses To, Cc and Bcc hold, one a line (as Mail keeps its `recipients`). */
 const recipientsOf = (...headers: (string | undefined)[]) =>
-  addressesOf(...headers).join("\n");
+  extractMailAddresses(...headers).join("\n");
 
 /** The one address a From header holds: its last, the one after a display name. */
 const addressOf = (value: string) =>
-  addressesOf(value).at(-1) ?? value.trim().toLowerCase();
+  extractMailAddresses(value).at(-1) ?? value.trim().toLowerCase();
 
 /** The display name a From header gives (`Ana <ana@example.com>` is Ana), unquoted; none for a bare address. */
 const displayNameOf = (value: string) => {
@@ -177,11 +177,11 @@ function filesOf(parts: Part[] | undefined, id: string): SourceFile[] {
   return (parts ?? []).flatMap((p) => [
     ...(p.filename
       ? [
-          {
-            mime: p.mimeType ?? "application/octet-stream",
+          sourceFile({
+            mime: p.mimeType,
             name: p.filename,
             ref: `gmail:${id}#${p.partId ?? p.filename}`,
-          },
+          }),
         ]
       : []),
     ...filesOf(p.parts, id),
@@ -221,7 +221,7 @@ function archivedRowOf(
       ? [[m.threadId, eventId, JSON.stringify(files)] as SQLQueryBindings[]]
       : [],
     row: [
-      (header("message_id") ?? "").trim().replace(/^<|>$/g, "") || m.id,
+      normalizeMessageId(header("message_id")) || m.id,
       eventId,
       m.threadId,
       subject,

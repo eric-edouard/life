@@ -15,7 +15,7 @@ import { log, recentEvents } from "../core/log";
 import { MACHINE_DIR, WINDOWS } from "../core/platform";
 import { ARCHIVED, keptStores } from "../memory/sources";
 import { ARCHIVE, CHATS_CHANGED, MESSAGES_ARRIVED } from "../sources/archived";
-import { toAppleS } from "../sources/imessage";
+import { toAppleS } from "../sources/contract";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import {

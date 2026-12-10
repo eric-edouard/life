@@ -18,6 +18,7 @@ import { gitOut } from "../core/proc";
 import type { SettingChange } from "../core/setting-definitions";
 import type { Settings } from "../core/settings";
 import { integrity, loadTruth } from "../memory/read-truth";
+import { SOURCES } from "../memory/sources";
 import { noteZones, readZoneHere } from "../memory/zones";
 
 // A new install's data: the smallest truth that validates (only the owner), his zone from now on, and the data repo
@@ -32,8 +33,10 @@ export interface Owner {
 /** What `bun life init --engine` offers: memory on Claude, memory on OpenRouter, or memory on OpenRouter and the desk on Claude. */
 export const ENGINE_CHOICES = ["claude", "openrouter", "both"] as const;
 export type EngineChoice = (typeof ENGINE_CHOICES)[number];
-/** Sources that need nothing from the owner and are on from day one (`tell_life`, completed agent records). */
-export const DEFAULT_SOURCES: readonly SourceName[] = ["told-life", "agent"];
+/** Sources that need nothing from the owner and are on from day one (`Descriptor.defaultOn`). */
+export const DEFAULT_SOURCES: readonly SourceName[] = SOURCES.filter(
+  (s) => s.defaultOn
+).map((s) => s.name);
 /** Default monthly spend cap (USD) seeded when OpenRouter is chosen and no budget is set yet (matches the $20 key cap). */
 export const DEFAULT_OPENROUTER_BUDGET_USD = 20;
 

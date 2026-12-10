@@ -37,7 +37,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/chat-page.ts -> apps/server/src/sources/contacts": 1,
   "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/matrix-homeserver": 1,
   "apps/server/src/host/chat-sync.ts -> apps/server/src/sources/messages-app": 1,
-  "apps/server/src/host/connect-google.ts -> apps/server/src/sources/gmail": 1,
   "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photo-descriptions": 1,
   "apps/server/src/host/describe-photos.ts -> apps/server/src/sources/photos": 1,
   "apps/server/src/host/export.ts -> apps/server/src/sources/messages-app": 1,
@@ -72,7 +71,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/decisions/fix-decisions.ts -> apps/server/src/sources/remembered-sign-in": 1,
   "apps/server/src/memory/details.ts -> apps/server/src/sources/contacts": 1,
   "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/chat-takes": 1,
-  "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/gmail": 1,
   "apps/server/src/memory/draft-ask.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/draft.ts -> apps/server/src/sources/matrix-content": 1,
   "apps/server/src/memory/find-refs.ts -> apps/server/src/sources/assistants": 1,
@@ -85,7 +83,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/message-files.ts -> apps/server/src/sources/chat-voice-notes": 1,
   "apps/server/src/memory/message-files.ts -> apps/server/src/sources/gmail-archive": 1,
   "apps/server/src/memory/message-files.ts -> apps/server/src/sources/mail": 1,
-  "apps/server/src/memory/model-context.ts -> apps/server/src/sources/gmail": 1,
   "apps/server/src/memory/name-reading.ts -> apps/server/src/sources/contacts": 1,
   "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/google-calendar-events": 1,
   "apps/server/src/memory/naming-day.ts -> apps/server/src/sources/screen": 1,
@@ -300,4 +297,64 @@ test("a core helper with importers in only one production layer has a recorded r
   for (const { reason } of Object.values(CORE_REASONS)) {
     expect(reason.trim().length).toBeGreaterThan(0);
   }
+});
+
+const CAPTURE_ENV_DIRS = [
+  `${ROOT}sources/`,
+  `${ROOT}apify/`,
+  `${ROOT}web-search/`,
+  `${ROOT}todo-list/`,
+  `${ROOT}payments/`,
+];
+const envReadsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const obj = node.object as SyntaxNode | undefined;
+    const prop = node.property as SyntaxNode | undefined;
+    return (
+      node.type === "MemberExpression" &&
+      (obj?.name === "process" || obj?.name === "Bun") &&
+      prop?.name === "env"
+    );
+  });
+const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const imported = node.imported as SyntaxNode | undefined;
+    return (
+      (node.type === "Identifier" && node.name === "copyFileSync") ||
+      (node.type === "ImportSpecifier" && imported?.name === "copyFileSync")
+    );
+  });
+
+test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
+  expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
+    1
+  );
+  expect(envReadsOf(nodesOf("const k = Bun.env.VOICE_TOKEN;")).length).toBe(1);
+  expect(
+    envReadsOf(nodesOf("// process.env.X\nconst k = envSecret('APIFY_TOKEN');"))
+      .length
+  ).toBe(0);
+  const found = sources
+    .filter(({ file }) => CAPTURE_ENV_DIRS.some((dir) => file.startsWith(dir)))
+    .flatMap(({ file, nodes }) => (envReadsOf(nodes).length > 0 ? [file] : []));
+  expect(found).toEqual([]);
+});
+
+test("capture-no-source-copyfilesync: sources never call copyFileSync directly (use cloneFileAtomically)", () => {
+  expect(
+    copyFileSyncCallsOf(
+      nodesOf('import { copyFileSync } from "node:fs"; copyFileSync(a, b);')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    copyFileSyncCallsOf(
+      nodesOf("// copyFileSync(a, b)\ncloneFileAtomically(a, b);")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(({ file }) => file.startsWith(`${ROOT}sources/`))
+    .flatMap(({ file, nodes }) =>
+      copyFileSyncCallsOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
 });

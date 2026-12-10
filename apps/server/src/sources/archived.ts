@@ -8,7 +8,15 @@ import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { idPartsOf } from "./chat-reads";
-import type { Holding, MessageAt, Newest, NewRow } from "./contract";
+import {
+  type Holding,
+  type MessageAt,
+  type Newest,
+  type NewRow,
+  PHONE_MARKS,
+  stripDirectionMarks,
+} from "./contract";
+import { NETWORKS } from "./networks";
 
 // Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
@@ -103,15 +111,16 @@ export function newestArchived(
 }
 
 /** A bridge's own tag after a name ("(WA)"), and an account id in parentheses ("(123@s.whatsapp.net)"): never shown. */
-const NAME_NOISE =
-  /\s*\((?:WA|WhatsApp|Signal|Telegram|LINE|Instagram|Messenger|LinkedIn|[^()\s]+@[^()\s]+)\)/g;
+const NAME_NOISE = new RegExp(
+  `\\s*\\((?:${["WA", "Signal", ...NETWORKS.map((n) => n.label)].join("|")}|[^()\\s]+@[^()\\s]+)\\)`,
+  "g"
+);
 
 /** ITU codes of one digit (1, 7) and of two; every other country code has three. */
 const TWO_DIGIT_CODES =
   /^(?:2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
 const ONE_DIGIT_CODE = /^[17]/;
 const PHONE = /^\+(\d{8,15})$/;
-const PHONE_MARKS = /[\s().-]/g;
 
 /** How many digits a number's country code takes (`TWO_DIGIT_CODES`). */
 const codeLengthOf = (digits: string) => {
@@ -142,9 +151,9 @@ export const shownPhoneOf = (name: string) => {
   ].join(" ");
 };
 
-/** A chat's name as stored, without direction marks (U+202A..U+202E); none when that leaves nothing. */
+/** A chat's name as stored, without direction marks; none when that leaves nothing. */
 export const chatNameOf = (name: string | null | undefined) =>
-  name?.replace(/[\u202A-\u202E]/g, "").trim() || null;
+  name ? stripDirectionMarks(name).trim() || null : null;
 
 /**
  * A chat's name as he reads it (`chatNameOf`), without a bridge's tag or an account id, a bare "+" number grouped;

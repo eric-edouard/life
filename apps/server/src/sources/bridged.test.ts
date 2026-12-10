@@ -582,6 +582,31 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
   expect(copyBridged("telegram", ig, Date.now(), synapse).messages).toBe(0);
 });
 
+test("capture-atomic-media-recopy: bridged copy rolls back on mid-transaction failure and resumes cleanly without duplicates", () => {
+  const { event, synapse } = stores();
+  const archive = mkdtempSync(join(tmpdir(), "archive-interrupt-"));
+  event("m.room.message", ANA, { body: "first", msgtype: "m.text" });
+  event("m.room.message", ANA, { body: "second", msgtype: "m.text" });
+  const db = openBridged("line", archive);
+  db.run(
+    "create trigger fail_copied before insert on copied begin select raise(abort, 'simulated crash'); end"
+  );
+  db.close();
+  expect(() => copyBridged("line", archive, Date.now(), synapse)).toThrow(
+    "simulated crash"
+  );
+  const afterFail = openBridged("line", archive);
+  expect(
+    afterFail
+      .query<{ n: number }, []>("select count(*) as n from messages")
+      .get()
+  ).toEqual({ n: 0 });
+  afterFail.run("drop trigger fail_copied");
+  afterFail.close();
+  expect(copyBridged("line", archive, Date.now(), synapse).messages).toBe(2);
+  expect(copyBridged("line", archive, Date.now(), synapse).messages).toBe(0);
+});
+
 // Regression (#1897): `unique (chat, eventId, text, deleted)` dropped the third row on `A -> B -> A` reverts, leaving stale `B`.
 test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) read back the reverted text and stay idempotent", () => {
   const { event, synapse } = stores();

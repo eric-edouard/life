@@ -12,7 +12,65 @@ import type {
 } from "../records/chat-message";
 import type { IntegrationTerms } from "../records/integration";
 import type { SourceEvent, SourceFile } from "../records/source";
-import type { ChatOpenFacts, Network } from "./networks";
+import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
+
+/** Core Data / Apple epoch (2001-01-01T00:00:00Z) in seconds. */
+export const APPLE_EPOCH_S = 978_307_200;
+
+/** Converts Apple seconds since 2001-01-01 UTC to a Date. */
+export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
+
+/** Converts JavaScript epoch milliseconds to Apple seconds since 2001-01-01 UTC. */
+export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
+
+/** Invisible Unicode direction marks wrapped around phone numbers and chat names. */
+export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** Removes invisible Unicode direction marks from `s`. */
+export const stripDirectionMarks = (s: string) =>
+  s.replace(DIRECTION_MARKS, "");
+
+/** Phone formatting punctuation (spaces, brackets, dots, hyphens). */
+export const PHONE_MARKS = /[\s().-]/g;
+
+/** A phone as people write it: digits, with optional `+`, spaces, dots, dashes, or brackets. */
+export const PHONE_WRITTEN = /^\+?[\d\s().-]+$/;
+
+/** Strips all non-digits from a phone handle. */
+export const digitsOf = (s: string) => s.replace(/\D/g, "");
+
+/** An email address (`local@domain.tld`): a Matrix id (`@line__u9:beeper.local`) or `@lid` is not. */
+const MAIL_ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
+
+/** Whether `handle` is a valid email address (`local@domain.tld`). */
+export const isMailAddress = (handle: string) => MAIL_ADDRESS.test(handle);
+
+/** Every email address embedded in header strings (`"Duarte, Ana" <ana@example.com>`). */
+const MAIL_ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
+
+/** Extracts all email addresses from one or more mail header values, lower-cased. */
+export const extractMailAddresses = (...headers: (string | undefined)[]) =>
+  headers.join(",").toLowerCase().match(MAIL_ADDRESSES) ?? [];
+
+/** Normalizes an RFC Message-ID header by trimming outer whitespace and angle brackets. */
+export const normalizeMessageId = (header: string | null | undefined) =>
+  (header ?? "").trim().replace(/^<|>$/g, "");
+
+/** Normalizes a newline-separated `recipients` column: lower-cased, trimmed, non-empty addresses. */
+export const normalizedRecipientsOf = (raw: string | null | undefined) =>
+  (raw ?? "")
+    .toLowerCase()
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** Resolves a file's MIME type, falling back from missing/generic `application/octet-stream` to its filename/path type. */
+export const fileMimeOf = (
+  mime: string | null | undefined,
+  ...fallbacks: (string | null | undefined)[]
+) =>
+  (mime && mime !== "application/octet-stream" ? mime : undefined) ||
+  Bun.file(fallbacks.find((f) => Boolean(f)) ?? "").type;
 
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
@@ -307,13 +365,15 @@ export type Descriptor = {
   appOpenUrl?: string;
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
-  /** How many days back `chats --chat` reads it. */
-  chatDays?: number;
   /**
    * A source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in `[since, before)` whose other
    * party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
    */
   callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
+  /** On by default on a fresh install (`host/init.ts`, `DEFAULT_SOURCES`): needs nothing from the owner. */
+  defaultOn?: true;
+  /** How a person's directory/Contacts handles map to this source on the People page (`memory/reach.ts`), ordered by `order`. */
+  reach?: { handles: (d: ReachHandles) => string[]; order: number };
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
@@ -426,7 +486,7 @@ export const isSentToAny = (
   recipients: string | null,
   addresses: readonly string[]
 ) => {
-  const to = new Set(recipients?.toLowerCase().split("\n") ?? []);
+  const to = new Set(normalizedRecipientsOf(recipients));
   return addresses.some((a) => to.has(a.toLowerCase()));
 };
 
@@ -447,9 +507,7 @@ export const sourceFile = (f: {
   path?: string | null;
   ref: string;
 }): SourceFile => ({
-  mime:
-    (f.mime !== "application/octet-stream" && f.mime) ||
-    Bun.file(f.name || f.path || "").type,
+  mime: fileMimeOf(f.mime, f.name, f.path),
   ...(f.name ? { name: f.name } : {}),
   ...(f.path && existsSync(f.path) ? { path: f.path } : {}),
   ref: f.ref,

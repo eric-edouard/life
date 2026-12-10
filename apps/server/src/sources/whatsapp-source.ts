@@ -31,7 +31,6 @@ export const whatsappSource: Descriptor = {
   appOpenUrl: network.appOpenUrl,
   bridge: network,
   capturesOnItsOwn: true,
-  chatDays: 7,
   chatLinkOf: whatsappLinkOf,
   // A 1:1 on a phone JID opens its thread; an `@lid` or a group, the app (a group's link is an invite).
   chatOpenOf: ({ chat }) => {
@@ -52,6 +51,7 @@ export const whatsappSource: Descriptor = {
   name: "whatsapp",
   newest: newestWhatsapp,
   pictures: () => readWhatsappPictures(),
+  reach: { handles: (d) => d.whatsapp, order: 1 },
   read: readWhatsapp,
   readEnded: (since, through) => readEndedWhatsappCalls(since, through),
   send: {

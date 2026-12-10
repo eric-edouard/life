@@ -5,7 +5,12 @@ import { MIN } from "../core/clock";
 import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
-import type { ChatTakes, Outgoing, SendPath } from "./contract";
+import {
+  type ChatTakes,
+  isMailAddress,
+  type Outgoing,
+  type SendPath,
+} from "./contract";
 import { readOwnMailAddressesNow } from "./mail";
 import { messageIdOfMail } from "./mail-lookup";
 
@@ -45,16 +50,13 @@ const TAKES: ChatTakes = {
 };
 /** How long gog is given to send: a file takes longer to upload. */
 const sendMs = (d: Outgoing) => (d.files ? 3 * MIN : 45_000);
-const ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
-/** Whether a handle is a mail address (local@domain.tld): a Matrix id (`@line__u9:beeper.local`) is not. */
-export const isMailAddress = (h: string) => ADDRESS.test(h);
 const AUTH =
   /auth|token|scope|credential|insufficient|invalid_grant|keyring|permission/i;
 
 /** A comma-separated list of addresses, or the one it isn't. */
 const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
 const isAddresses = (list: string) =>
-  addressesIn(list).every((a) => ADDRESS.test(a));
+  addressesIn(list).every((a) => isMailAddress(a));
 
 /** What he does when gog can't act as `account` for Gmail: sign in again, the one way Life signs in (`connectGoogle`). */
 const reauthorize = (account: string) =>

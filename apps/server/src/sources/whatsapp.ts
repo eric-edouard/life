@@ -1,14 +1,8 @@
 import type { Database } from "bun:sqlite";
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-} from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { clock, DAY, SECOND } from "../core/clock";
-import { readJson, writeJson } from "../core/files";
+import { cloneFileAtomically, readJson, writeJson } from "../core/files";
 import { fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
@@ -25,9 +19,14 @@ import {
   readArchivedMessageAt,
 } from "./archived";
 import { idPartsOf } from "./chat-reads";
-import { PHONE_WRITTEN } from "./contacts";
-import { type Copied, type Picture, sourceFile } from "./contract";
-import { fromAppleS, toAppleS } from "./imessage";
+import {
+  type Copied,
+  fromAppleS,
+  PHONE_WRITTEN,
+  type Picture,
+  sourceFile,
+  toAppleS,
+} from "./contract";
 import {
   BRIDGES,
   ghostOf,
@@ -726,9 +725,8 @@ export function copyWhatsapp(
       const from = join(source, "Message", media);
       const to = join(dir, "media", media);
       if (media && !existsSync(to) && existsSync(from)) {
-        mkdirSync(dirname(to), { recursive: true });
-        // An APFS clone: no extra disk until WhatsApp deletes its copy.
-        copyFileSync(from, to, constants.COPYFILE_FICLONE);
+        // Atomic APFS clone: temp sibling then rename so a crash never leaves a partial file.
+        cloneFileAtomically(from, to);
       }
     }
     const chatRows =

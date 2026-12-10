@@ -504,7 +504,6 @@ export const bridgedSource = (network: Network): Descriptor => {
     appOpenUrl,
     bridge: network,
     capturesOnItsOwn: true,
-    chatDays: 7,
     chatLinkOf,
     ...(chatOpenOf
       ? {
@@ -524,6 +523,7 @@ export const bridgedSource = (network: Network): Descriptor => {
       isBridgeAdded(name)
         ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]
         : [],
+    ...(network.reach ? { reach: network.reach } : {}),
     read: (since, before) => readBridged(network, since, before),
     ...("callOf" in network
       ? {
