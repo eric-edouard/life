@@ -1,3 +1,4 @@
+import { admittedPort } from "../../apps/server/src/host/http/auth";
 // `bun scripts/evals/replay-connector.ts`, run by `scripts/evals/replay.ts` in a replayed copy's environment: the copy's connector
 // (`createMcp`, the same tools Life serves) on a loopback port of its own, for outside agents (docs/operations.md, "The
 // replay"). It takes only the run's tokens (`LIFE_REPLAY_TOKENS`: `{token: agent}`), each call carrying its agent's
@@ -29,7 +30,7 @@ if (import.meta.main) {
     string,
     string
   >;
-  const app = createMcp(replayTokens(tokens), "replay");
+  const app = admittedPort(createMcp("replay"), replayTokens(tokens));
   const server = Bun.serve({
     development: false,
     fetch: app.fetch,

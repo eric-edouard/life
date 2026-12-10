@@ -17,7 +17,8 @@ import {
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
 import { askFileRoutes } from "./ask-files-routes";
-import { ownerTokens } from "./auth";
+import type { Admitted } from "./auth";
+import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
@@ -210,23 +211,23 @@ export function publicPortRoutes(
     ownerSub: life.owner,
     resource,
   });
-  const app = new Hono();
-  app.use(async (_c, next) =>
+  const routes = new Hono<Admitted>();
+  if (voice) {
+    routes.all("/voice/*", forwardToVoice(voice));
+  }
+  // Ask Life's files keep their own cap, so they come before Life's own.
+  routes
+    .route("/", askFileRoutes())
+    .route("/", chatFileRoutes())
+    .route("/", webAddressRoutes())
+    .use(bodyLimit({ maxSize: BODY }))
+    .route("/", life.app)
+    .route("/", createMcp(life.issuer))
+    .route("/", brand);
+  const app = new Hono().use(async (_c, next) =>
     isOn("connector")
       ? await next()
       : new Response(off("connector"), { status: 503 })
   );
-  if (voice) {
-    app.all("/voice/*", forwardToVoice(voice));
-  }
-  // Ask Life's files keep their own cap, so they come before Life's own.
-  app.route("/", askFileRoutes(verify));
-  app.route("/", chatFileRoutes(verify));
-  app.route("/", webAddressRoutes(verify));
-  return app
-    .use(bodyLimit({ maxSize: BODY }))
-    .route("/", life.app)
-    .route("/", createMcp(verify, life.issuer))
-    .route("/", brand)
-    .notFound(notFound);
+  return admittedPort(routes, verify, app).notFound(notFound);
 }

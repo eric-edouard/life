@@ -14,8 +14,7 @@ import type { Settings } from "../../core/settings";
 import { isConnectorOn, setSettings } from "../../core/settings";
 import { text } from "../connector/connector-http";
 import { recordOwnerChange } from "../settings/owner-changes";
-import type { Verify } from "./auth";
-import { admitted } from "./auth";
+import type { Admitted } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,
@@ -594,10 +593,9 @@ export function webAddressStatus() {
  * `done` with the address); a body is its App Attest proof, kept, and the sign-up tried. The phone sends it after
  * pairing and each time it opens until `done`.
  */
-export function webAddressRoutes(verify: Verify) {
-  return new Hono().post(
+export function webAddressRoutes() {
+  return new Hono<Admitted>().post(
     "/web-address/proof",
-    admitted(verify, { isHisAppOnly: true }),
     bodyLimit({ maxSize: 32 * 1024, onError: () => text("too large", 413) }),
     async (c) => {
       const body = await c.req.text();

@@ -19,6 +19,7 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { askFilePathOf, sweepAskFiles } from "../../desk-store/ask-files";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
+import { admittedPort } from "../../host/http/auth";
 import {
   DECISIONS,
   DECISIONS_VERSION,
@@ -37,7 +38,7 @@ import { openEntry } from "./thread-entries";
 
 // Made-up photos and files throughout.
 
-const app = askFileRoutes(verify);
+const app = admittedPort(askFileRoutes(), verify);
 const FILE_ID = /^file_[0-9a-f]{64}$/;
 let db: Database;
 beforeEach(() => {

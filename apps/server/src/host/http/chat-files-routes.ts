@@ -21,8 +21,7 @@ import { ffmpegInto } from "../../sources/voice-server/voice-notes";
 import type { ChatFile } from "../../wire/chat-message";
 import { text } from "../connector/connector-http";
 import { chatReadDepsNow } from "../messaging/chat-fold";
-import type { Verify } from "./auth";
-import { admitted } from "./auth";
+import type { Admitted } from "./auth";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and
@@ -309,41 +308,34 @@ async function formOf(
   }
 }
 
-/** `/chat-files/<token>` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
-export function chatFileRoutes(
-  verify: Verify,
-  deps: ChatFilesDeps = chatFilesDepsNow
-) {
-  return new Hono().get(
-    "/chat-files/:token",
-    admitted(verify, { isHisAppOnly: true }),
-    async (c) => {
-      const named = parseChatFileToken(c.req.param("token"), deps.key);
-      const file = named && fileNow(named, deps);
-      if (!(named && file)) {
-        return notFound();
-      }
-      if (!file.present) {
-        return Response.json({ reason: ICLOUD }, { status: 410 });
-      }
-      if (!(file.path && existsSync(file.path))) {
-        return notFound();
-      }
-      const served = await formOf(
-        deps,
-        named,
-        file,
-        file.path,
-        c.req.query("form") ?? "full"
-      );
-      return served
-        ? new Response(Bun.file(served.path), {
-            headers: {
-              "cache-control": "private, max-age=604800, immutable",
-              "content-type": served.type,
-            },
-          })
-        : notFound();
+/** `/chat-files/<token>`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
+export function chatFileRoutes(deps: ChatFilesDeps = chatFilesDepsNow) {
+  return new Hono<Admitted>().get("/chat-files/:token", async (c) => {
+    const named = parseChatFileToken(c.req.param("token"), deps.key);
+    const file = named && fileNow(named, deps);
+    if (!(named && file)) {
+      return notFound();
     }
-  );
+    if (!file.present) {
+      return Response.json({ reason: ICLOUD }, { status: 410 });
+    }
+    if (!(file.path && existsSync(file.path))) {
+      return notFound();
+    }
+    const served = await formOf(
+      deps,
+      named,
+      file,
+      file.path,
+      c.req.query("form") ?? "full"
+    );
+    return served
+      ? new Response(Bun.file(served.path), {
+          headers: {
+            "cache-control": "private, max-age=604800, immutable",
+            "content-type": served.type,
+          },
+        })
+      : notFound();
+  });
 }

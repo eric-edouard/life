@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,8 @@ import {
   MAIN_SESSION_PATH,
 } from "../../host/connector/connector-http";
 import { keyRefusal } from "../../host/connector/local-key";
+import type { Admitted } from "../../host/http/auth";
+import { admittedPort, PUBLIC_PORT_ROUTES } from "../../host/http/auth";
 import { publicPortRoutes } from "../../host/http/server";
 import { createStatusReads } from "../../host/http/status-reads";
 import { register } from "../assignments/assignment-writes";
@@ -121,4 +123,41 @@ test("boundary-inventory rejects a route added without the admission", async () 
     "GET /mine/x: 200",
     "GET /mine/x: 200",
   ]);
+});
+
+// One admission layer per port: every route of the public port has its `PUBLIC_PORT_ROUTES` row, the factory refuses to
+// start without one, a path with no route stays 404, and no row opens a route that serves his data.
+const HIS_DATA = [
+  "/mcp",
+  "/files",
+  "/files/x",
+  "/chat-files/x",
+  "/web-address/proof",
+];
+const NOT_FOUND = 404;
+
+/** The paths of his data a public row of `PUBLIC_PORT_ROUTES` covers: none. */
+const publicDataOf = (): string[] =>
+  HIS_DATA.filter((path) =>
+    PUBLIC_PORT_ROUTES.public.some((r) =>
+      r.endsWith("/*") ? path.startsWith(r.slice(0, -1)) : path === r
+    )
+  );
+
+describe("one-admission-layer", () => {
+  it("refuses to start with a route no row covers", () => {
+    const unlisted = new Hono<Admitted>().get("/x", (c) => c.text("his"));
+    expect(() =>
+      admittedPort(unlisted, () =>
+        Promise.resolve({ refusal: "invalid" as const, why: "test" })
+      )
+    ).toThrow("no admission row for GET /x");
+  });
+
+  it("answers 404 to a path with no route, and never makes his data public", async () => {
+    const app = publicPortRoutes("http://127.0.0.1:1");
+    const res = await app.request("https://life.example.test/no-such-path");
+    expect(res.status).toBe(NOT_FOUND);
+    expect(publicDataOf()).toStrictEqual([]);
+  });
 });

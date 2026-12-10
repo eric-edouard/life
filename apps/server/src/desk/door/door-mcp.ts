@@ -122,6 +122,26 @@ const refusedOrAnswerOf = <T>(r: T): T => {
   return r;
 };
 
+const ASSIGNMENT = z
+  .string()
+  .optional()
+  .describe(
+    "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
+  );
+const DOOR_INPUTS = new Map<string, z.ZodObject>();
+
+/**
+ * Door tool `name`'s input with `assignment`, made on its first server and reused (`compiledToolOf` then compiles it
+ * once): the door's definitions are made per request, but a name's input never changes (ponytail: keyed by name, as
+ * each door tool's input is fixed by its definition; a per-agent input would need its own key).
+ */
+const doorInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
+  const known =
+    DOOR_INPUTS.get(name) ?? input.extend({ assignment: ASSIGNMENT });
+  DOOR_INPUTS.set(name, known);
+  return known;
+};
+
 /**
  * Agent `id`'s door: the tools of its role (`doorRoleOf`), registered as the connector's are (`tool()`), each refused
  * unless the agent is active (`read_packet` aside), and each acting on the assignment its call is on
@@ -142,14 +162,7 @@ export function doorServer(desk: Desk, id: string) {
     doorRoles.includes(role) &&
     tool(server, {
       ...def,
-      input: def.input.extend({
-        assignment: z
-          .string()
-          .optional()
-          .describe(
-            "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
-          ),
-      }),
+      input: doorInputOf(def.name, def.input),
       run: async ({ assignment, ...args }, call) => {
         const a = agentOf(desk.db, id);
         if (!turnRules.whileInactive && a?.status !== "active") {

@@ -15,7 +15,7 @@ import {
 } from "../connector/oauth-store";
 // biome-ignore lint/performance/noNamespaceImport: suppress the real Mac pane in this protocol integration test.
 import * as macSteps from "../setup/mac-steps";
-import { ownerTokens } from "./auth";
+import { admittedPort, ownerTokens } from "./auth";
 import { createMcp } from "./mcp";
 import {
   createIssuer,
@@ -659,7 +659,7 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
     id: "pair",
     status: "waiting",
   });
-  const app = createMcp(verify, life.issuer);
+  const app = admittedPort(createMcp(life.issuer), verify);
   const redirect = "http://127.0.0.1/life-app";
   const invoke = async (access: string, name: string, args: object) => {
     const { json } = await rpc(
@@ -737,7 +737,7 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
 });
 
 test("phone-link-oauth-taps: ordinary and agent codes never authorize a phone tap", async () => {
-  const app = createMcp(verify, life.issuer);
+  const app = admittedPort(createMcp(life.issuer), verify);
   for (const agent of [undefined, "worker"]) {
     // biome-ignore lint/performance/noAwaitInLoops: each sign-in consumes the single live code
     const client = await registered("External app");

@@ -283,7 +283,9 @@
     "write-list-doc",
     "door-contract",
     "plugin-boundary",
-    "tool-names-shipped-calls"
+    "tool-names-shipped-calls",
+    "one-admission-layer",
+    "server-lifetime"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

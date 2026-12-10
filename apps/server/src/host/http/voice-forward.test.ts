@@ -63,8 +63,9 @@ test("/voice/… reaches the voice server without its prefix, with its query and
   });
 });
 
+// A public route: a token's routes answer 401 before reading any body.
 test("Life's own routes still refuse a body over 256 KiB; only /voice takes more", async () => {
-  const res = await fetch(at("/mcp"), {
+  const res = await fetch(at("/auth/oauth2/token"), {
     body: randomBytes(300 * 1024),
     method: "POST",
   });

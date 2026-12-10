@@ -277,10 +277,73 @@ export function readerOf(auth?: AuthInfo): Reader {
     ? { id: agent, kind: "agent" }
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
-/** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
-const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => ({
-  "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
-});
+/**
+ * The schema clients see, its JSON made once per target; every call reaches `tool()`, which validates it: invalid
+ * arguments are logged like any call.
+ */
+const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
+  const std = s["~standard"];
+  const made = new Map<string, Record<string, unknown>>();
+  type Options = Parameters<typeof std.jsonSchema.input>[0];
+  const once = (
+    io: "input" | "output",
+    options: Options
+  ): Record<string, unknown> => {
+    const key = `${io} ${options.target}`;
+    const known = made.get(key) ?? std.jsonSchema[io](options);
+    made.set(key, known);
+    return known;
+  };
+  return {
+    "~standard": {
+      ...std,
+      jsonSchema: {
+        input: (options: Options): Record<string, unknown> =>
+          once("input", options),
+        output: (options: Options): Record<string, unknown> =>
+          once("output", options),
+      },
+      validate: (value: unknown): { value: unknown } => ({ value }),
+    },
+  };
+};
+
+/** A definition's strict input and the schema clients see: fixed by the definition, so made once per process. */
+interface CompiledTool {
+  input: z.ZodObject;
+  schema: StandardSchemaWithJSON;
+}
+const COMPILED = new WeakMap<z.ZodObject, Map<string, CompiledTool>>();
+
+/**
+ * Definition `def` compiled: every input strict, here alone (an argument no tool reads is refused, never silently
+ * dropped), with its paging and `ifNot` fields. Made on its input's first server and reused by every later one, each
+ * request's included (a door's definition is made per request, its input is not); its description is not compiled (a
+ * lazy page reads live settings per request).
+ */
+export const compiledToolOf = ({
+  input,
+  paged,
+  versioned,
+}: Pick<
+  ToolDefinition<z.ZodObject>,
+  "input" | "paged" | "versioned"
+>): CompiledTool => {
+  const byFields = COMPILED.get(input) ?? new Map<string, CompiledTool>();
+  COMPILED.set(input, byFields);
+  const key = `${paged ?? ""} ${versioned ?? ""}`;
+  const known = byFields.get(key);
+  if (known) {
+    return known;
+  }
+  const strict = input
+    .extend(paged === undefined ? {} : PAGE.shape)
+    .extend(versioned === true ? { ifNot: IfNot } : {})
+    .strict();
+  const compiled = { input: strict, schema: standardSchemaOf(strict) };
+  byFields.set(key, compiled);
+  return compiled;
+};
 
 /**
  * A server of Life's tools and its `mode`: `connector`, his apps' and paired agents'; `reads`, the connector's reads
@@ -310,9 +373,9 @@ export const capabilitiesAtConnector = (
   agent?: string
 ): CallerCapabilities => ({
   actsOnHisTurnOnly: false,
-  isHisRead: server.mode === "connector" && !agent,
+  isHisRead: server.mode === "connector" && agent === undefined,
   requiresSaid: false,
-  word: agent ? "agent" : "his",
+  word: agent === undefined ? "his" : "agent",
   writesQuietLine: false,
 });
 
@@ -350,15 +413,12 @@ export function tool<S extends z.ZodObject>(
 ) {
   const {
     access,
-    input,
     isData,
     isHisOnly,
     isOffered,
     name,
-    paged,
     says: description,
     surfaces,
-    versioned,
   } = def;
   const on: readonly LifeServer["mode"][] = surfaces ?? [server.mode];
   if (access !== "read" && on.includes("reads")) {
@@ -368,11 +428,7 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
-  // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
-  const inputSchema = input
-    .extend(paged ? PAGE.shape : {})
-    .extend(versioned ? { ifNot: IfNot } : {})
-    .strict();
+  const { input: inputSchema, schema } = compiledToolOf(def);
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
@@ -386,7 +442,7 @@ export function tool<S extends z.ZodObject>(
     {
       annotations,
       description: descriptionOf(name, line, page !== undefined, isHisOnly),
-      inputSchema: standardSchemaOf(inputSchema),
+      inputSchema: schema,
     },
     async (args, ctx) => {
       const started = performance.now();
