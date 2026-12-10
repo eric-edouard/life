@@ -79,9 +79,9 @@ const ask = (over = {}) =>
     ...over,
   });
 
-/** Waits for the fake helper's note of a prompt: up to 20 s, a spawn on a loaded Mac being slow (the gate's tests have 30). */
+/** Waits for the fake helper's note of a prompt, written in full (the shell makes the file before echo writes it): up to 20 s, a spawn on a loaded Mac being slow (the gate's tests have 30). */
 const untilAsked = async (tries = 1000): Promise<void> => {
-  if (tries > 0 && !(await Bun.file(ASKED).exists())) {
+  if (tries > 0 && Bun.file(ASKED).size === 0) {
     await Bun.sleep(20);
     return untilAsked(tries - 1);
   }
