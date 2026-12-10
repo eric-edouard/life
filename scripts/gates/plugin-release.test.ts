@@ -21,8 +21,8 @@ const ADD_ON_NAMING =
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
 const RELEASE = {
-  digest: "f6234c02873886ccb4d8110d3505ec6eb16abc47ccb556e0fb2d9f2d2d3266f6",
-  version: "1.4.0",
+  digest: "fa8167d223e1ef1196e0b1cc61f1cc4e10bd08e9f629ad87d7c9d27f8157083b",
+  version: "1.5.0",
 };
 const payloadDigestOf = (files: [string, string][]) => {
   const hash = createHash("sha256");
@@ -99,12 +99,25 @@ test("gates-ii-ratchets: payload edits, additions, deletions and version changes
   expect(releaseMatches("1.0.1", files, release)).toBe(false);
 });
 
+/** A shipped file's bytes as the digest reads them: `plugin.json` with its `version` blanked (the version is the pair's other half). */
+const shippedOf = (file: string): string => {
+  const bytes = readFileSync(join(LIFE_CODE_DIR, file));
+  if (file !== `${PLUGIN}.claude-plugin/plugin.json`) {
+    return bytes.toString("hex");
+  }
+  const manifest = JSON.parse(bytes.toString("utf8")) as Record<
+    string,
+    unknown
+  >;
+  return Buffer.from(JSON.stringify({ ...manifest, version: "" })).toString(
+    "hex"
+  );
+};
+
 test("the Claude plugin payload matches its release version and digest", () => {
+  // Every file the plugin ships: its hooks, skills, wire (`door-wire.ts`), manifest and marketplace; never a test.
   const files = repoFiles(LIFE_CODE_DIR, [PLUGIN], [""]).filter(
-    (file) =>
-      file.startsWith(`${PLUGIN}hooks/`) ||
-      file.startsWith(`${PLUGIN}skills/`) ||
-      file === `${PLUGIN}.mcp.json`
+    (file) => !file.endsWith(".test.ts")
   );
   const { version } = JSON.parse(
     readCode(`${PLUGIN}.claude-plugin/plugin.json`)
@@ -113,10 +126,7 @@ test("the Claude plugin payload matches its release version and digest", () => {
   };
   expect({
     digest: payloadDigestOf(
-      files.map((file) => [
-        file.slice(PLUGIN.length),
-        readFileSync(join(LIFE_CODE_DIR, file)).toString("hex"),
-      ])
+      files.map((file) => [file.slice(PLUGIN.length), shippedOf(file)])
     ),
     version,
   }).toEqual(RELEASE);

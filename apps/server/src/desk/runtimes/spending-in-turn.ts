@@ -1,3 +1,7 @@
+import {
+  doorUrlsAt,
+  parseSpendingAnswer,
+} from "../../../../claude-plugin/door-wire";
 import { DOOR_TOOL } from "./tool-results";
 
 // The spending stop inside a turn (the v4.1 plan), on every runtime: as the turn runs, what it has cost so far goes to
@@ -15,18 +19,20 @@ async function askSpendingStop(
   door: { key: string; url: string },
   usd: number
 ) {
-  const r = await fetch(door.url.replace("/mcp/", "/spending/"), {
-    body: JSON.stringify({ usd }),
-    headers: {
-      authorization: `Bearer ${door.key}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  }).catch(() => undefined);
+  const url = doorUrlsAt(door.url)?.spending;
+  const r =
+    url === undefined
+      ? undefined
+      : await fetch(url, {
+          body: JSON.stringify({ usd }),
+          headers: {
+            authorization: `Bearer ${door.key}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }).catch(() => undefined);
   const answer =
-    r?.status === 200
-      ? ((await r.json()) as { stop: string | null })
-      : undefined;
+    r?.status === 200 ? parseSpendingAnswer(await r.json()) : undefined;
   return answer?.stop ?? undefined;
 }
 

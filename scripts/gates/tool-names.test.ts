@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
@@ -25,6 +25,11 @@ const ANSWER_ID = /(?:options\s*[:=]=?\s*\[|option\s*:\s*)"([a-z][a-z_-]*)"/g;
 const SERVER_TEST_FILE = /\.test\.ts$|\/test-data\//;
 const TOOL_PROSE = /\bsays\s*:|\bdescription\s*:|\binstructions\s*=/;
 const SWIFT_TEST_FILE = /\/Tests\/|\/Fixtures\//;
+// A tool the phone calls by name (`client.call("read_inbox", …)`, `readPages("read_instructions", …)`).
+const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z_]*)"/gu;
+// A door tool a plugin hook calls (`callDoor(fetch, door, "read_packet", …)`).
+const HOOK_TOOL_CALL =
+  /\bcallDoor\(\s*[^,]+,\s*[^,]+,\s*"(?<tool>[a-z][a-z_]*)"/gu;
 
 // These registries are parsed, never imported: scripts may not reach into desk/.
 const DOOR = [
@@ -279,4 +284,67 @@ test("phone option ids have server-written fixtures and action steps have server
     }
   }
   expect(found).toEqual(PHONE_CAPS);
+});
+
+/** The tool names `text` calls, by `pattern`, that `registered` lacks. */
+const unregisteredCallsOf = (
+  text: string,
+  pattern: RegExp,
+  registered: ReadonlySet<string>
+): string[] =>
+  [...text.matchAll(pattern)]
+    .map((m) => m.groups?.tool ?? "")
+    .filter((name) => !registered.has(name));
+
+describe("shipped calls", () => {
+  it("tool-names-shipped-calls: every tool the phone and the plugin's hooks call by name is registered", () => {
+    const registered = new Set([
+      ...CONNECTOR_TOOLS.map((tool) => tool.name),
+      ...DOOR.flatMap((file) => toolDefinitionsOf(readCode(ROOT + file))),
+    ]);
+    const swift = repoFiles(LIFE_CODE_DIR, ["apps/ios"], [".swift"])
+      .filter((path) => !SWIFT_TEST_FILE.test(path))
+      .flatMap((file) =>
+        unregisteredCallsOf(
+          swiftCodeOf(readCode(file)),
+          SWIFT_TOOL_CALL,
+          registered
+        ).map((name) => `${file}: ${name}`)
+      );
+    const hooks = repoFiles(
+      LIFE_CODE_DIR,
+      ["apps/claude-plugin/hooks"],
+      [".ts"]
+    )
+      .filter((path) => !SERVER_TEST_FILE.test(path))
+      .flatMap((file) =>
+        unregisteredCallsOf(readCode(file), HOOK_TOOL_CALL, registered).map(
+          (name) => `${file}: ${name}`
+        )
+      );
+    expect([...swift, ...hooks]).toStrictEqual([]);
+    // Rejecting fixtures: a misspelled read the phone calls; a misspelled door tool a hook calls.
+    expect(
+      unregisteredCallsOf(
+        'try await client.call("read_inbx", [:])',
+        SWIFT_TOOL_CALL,
+        registered
+      )
+    ).toStrictEqual(["read_inbx"]);
+    expect(
+      unregisteredCallsOf(
+        'await callDoor(fetchOf($), s, "read_pakcet", {});',
+        HOOK_TOOL_CALL,
+        registered
+      )
+    ).toStrictEqual(["read_pakcet"]);
+    // The live calls are read at all: the phone's inbox, the hook's packet.
+    expect(
+      unregisteredCallsOf(
+        'client.call("read_inbox", [:])',
+        SWIFT_TOOL_CALL,
+        new Set()
+      )
+    ).toStrictEqual(["read_inbox"]);
+  });
 });

@@ -2,13 +2,15 @@
 // handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
-import { type Door, doorUrlsOf, parseDoor, SESSION_ID } from "../door-wire";
-
-/** A fetch as the module's `$.http.fetch` answers: the status and the body read as text. */
-export type Fetch = (
-  url: string,
-  init?: { body?: string; headers?: Record<string, string>; method?: string }
-) => Promise<{ status: number; text: string }>;
+import {
+  type Door,
+  doorUrlsOf,
+  type Fetch,
+  parseDoor,
+  parseGuardAnswer,
+  rpc,
+  SESSION_ID,
+} from "../door-wire";
 
 /** One of the door's tools, as its `tools/list` gives it. */
 export interface DoorTool {
@@ -51,54 +53,9 @@ export async function lookUpSession(
   return door;
 }
 
-/** One JSON-RPC call to the door (stateless MCP over HTTP): its result. Throws on any failure. */
-async function rpc(
-  fetch: Fetch,
-  door: Pick<Door, "key" | "url">,
-  method: string,
-  params: object
-) {
-  const r = await fetch(door.url, {
-    body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
-    headers: {
-      accept: "application/json, text/event-stream",
-      authorization: `Bearer ${door.key}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
-  // The answer comes as one event (`data: {...}`) or as plain JSON.
-  const data = r.text.split("\n").find((l) => l.startsWith("data:"));
-  const body = JSON.parse(data ? data.slice(5) : r.text) as {
-    error?: { message: string };
-    result?: unknown;
-  };
-  if (r.status !== 200 || body.error) {
-    throw new Error(body.error?.message ?? `the door answered ${r.status}`);
-  }
-  return body.result;
-}
-
 /** The door's tools, as the desk lists them. */
 export const doorTools = async (fetch: Fetch, door: Door) =>
   ((await rpc(fetch, door, "tools/list", {})) as { tools: DoorTool[] }).tools;
-
-/** Calls door tool `name`: its text, and whether the door refused it. */
-export async function callDoor(
-  fetch: Fetch,
-  door: Pick<Door, "key" | "url">,
-  name: string,
-  args: object
-) {
-  const r = (await rpc(fetch, door, "tools/call", {
-    arguments: args,
-    name,
-  })) as { content: { text?: string }[]; isError?: boolean };
-  return {
-    isError: r.isError === true,
-    text: r.content.map((c) => c.text ?? "").join("\n"),
-  };
-}
 
 /** Why the desk's send guard refuses tool call `tool` with `input`, or null when it may run; any failure refuses it. It asks the
  * door the door file names (`door.url`), so a Life on another port is reached too. */
@@ -123,7 +80,11 @@ export async function guardRefusalOf(
     if (r.status !== 200) {
       throw new Error(`the desk answered ${r.status}`);
     }
-    return (JSON.parse(r.text) as { refusal: string | null }).refusal;
+    const answer = parseGuardAnswer(JSON.parse(r.text));
+    if (answer === undefined) {
+      throw new Error("the desk answered no refusal");
+    }
+    return answer.refusal;
   } catch (e) {
     return `Life's send guard failed, so this call is refused: ${e}`;
   }

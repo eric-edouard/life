@@ -618,5 +618,13 @@
     "before": ["{\"caretaker\":\"complaint\",\"main\":\"his\"}"],
     "key": "const:WORD_OF_ROLE",
     "ruling": "B-CARDS M5c, Fable-approved plan criterion 10 (connector.reuse.capability-policy): the same words move into the door's role table (`capabilitiesOfRole`'s `word`, desk/door/door-tool.ts; worker stays `agent`); behaviour unchanged."
+  },
+  {
+    "after": [
+      "\"/^\\\\/(?<path>mcp|reads|guard|spending)\\\\/(?<agent>agt_[0-9a-f]+)$/u\""
+    ],
+    "before": ["\"/^\\\\/(mcp|reads|guard|spending)\\\\/(agt_[0-9a-f]+)$/\""],
+    "key": "const:DOOR_PATH",
+    "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged."
   }
 ]

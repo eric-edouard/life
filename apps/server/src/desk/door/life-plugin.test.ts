@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   AGENTS_SECTION,
+  callDoor,
   DOORS_SUBDIR,
   doorsDirOf,
+  type Fetch,
 } from "../../../../claude-plugin/door-wire";
-import type { Fetch } from "../../../../claude-plugin/hooks/door";
 import {
-  callDoor,
   doorTools,
   guardRefusalOf,
   isGuarded,
