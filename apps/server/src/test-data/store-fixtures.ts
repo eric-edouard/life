@@ -350,6 +350,8 @@ export const IMESSAGE_STORE_SCHEMA = `create table message (ROWID integer primar
       message_summary_info blob, is_audio_message integer default 0, balloon_bundle_id text, payload_data blob,
       date_read integer default 0, date_delivered integer default 0, is_delivered integer default 0,
       is_read integer default 1);
+    -- Apple's own index on the reaction target, as in a real chat.db.
+    create index message_idx_associated_message2 on message(associated_message_guid) where associated_message_guid is not null;
     create table handle (ROWID integer primary key, id text);
     create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
       last_read_message_timestamp integer default 0);

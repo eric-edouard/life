@@ -631,6 +631,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | rated | A reply he rated with the thumbs (`RatingRow`): kept as a label, never an action. | |
 | field bar | The one bar over the field naming what his next Send answers or changes, with × to drop it (`FieldBar`): replying to a message, editing his sent message, editing or changing a card's draft. Never a bar per kind. | |
 | reaction bar | The glass row of emoji over a long-pressed chat message (`ReactionBar`): the chat's own keys, else his six most used and "+" (`QuickReactions`); his current one lit, a tap on it takes it back. A pick asks a reaction card. Not a `reaction`. | |
+| message focus | A chat message lifted by his long press (`MessageFocus`, Life/DesignSystem/ChatMessageParts.swift): page dimmed and blurred, bubble lifted in place, the reaction bar above and its glass menu below with the time as header. Not a chat act. | |
 | message act | What a long-pressed chat message's menu offers beyond Copy and Delete for me (`MessageAct`, `ChatMessage.acts`): Reply, Edit, Unsend, Forward…, Translate, each only where its chat takes it now (`ChatTakes`: replies, the edit and unsend windows) and the message is one it applies to. Each that sends goes as a typed card or `act_in_chat`. Not an action. | |
 | edits | The quick changes a draft ask offers as chips (shorter, warmer, other words; `EditChips`): each is one tap, and the draft stays his to send. | |
 

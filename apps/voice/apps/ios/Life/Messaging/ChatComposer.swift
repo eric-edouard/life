@@ -135,7 +135,7 @@ struct ChatComposer: View {
 
     /// Pair again, the thread moved, or Life's refusal: one line over the field.
     @ViewBuilder private var banner: some View {
-        if owner?.sendsFromHere == false {
+        if life.messaging.isUnpairedToSend {
             NoticeLine(
                 text: "Pair again to send from Messaging",
                 action: ("Pair again", { door.open(.settings(.phone(.pair))) }))

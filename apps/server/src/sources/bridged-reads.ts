@@ -72,10 +72,12 @@ function readBridgedReactions(
     >(
       `select r.eventId, r.chat, r.sender, r.fromMe, r.at, r.key, m.id as onId,
        case when m.deleted then null else m.text end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
-     from reactions r left join messages m on m.chat = r.chat and m.eventId = r.onEventId
-       and m.rowid = (select max(x.rowid) from messages x where x.chat = r.chat and x.eventId = r.onEventId)
+     from reactions r
+       left join reactions rem on rem.chat = r.chat and rem.eventId = r.eventId and rem.removed = 1
+       left join messages m on m.chat = r.chat and m.eventId = r.onEventId
+       left join messages newer on newer.chat = m.chat and newer.eventId = m.eventId and newer.rowid > m.rowid
      where r.at >= ?1 and (?2 is null or r.at < ?2) and r.removed = 0
-       and not exists (select 1 from reactions x where x.chat = r.chat and x.eventId = r.eventId and x.removed = 1)
+       and rem.rowid is null and newer.rowid is null
      order by r.at, r.eventId`
     )
     .all(since.toISOString(), before?.toISOString() ?? null)
