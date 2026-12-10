@@ -1,24 +1,23 @@
-import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { openReadOnly } from "../core/sqlite";
 import {
+  commitBridgedPass,
+  insertChatRows,
+  openBridged,
+} from "./archive-store";
+import {
   ARCHIVE,
   archiveCheckpointPath,
-  BRIDGED_CHAT_TABLES,
   backfilledTo,
   backfillRangeOf,
-  matrixArchive,
-  messageDetailsOf,
-  openArchive,
 } from "./archived";
 import {
   addChatRowOf,
   bridgedHandleOf,
   COPIED_TYPES,
   type DetailsContent,
-  insertChatRows,
   type MatrixEvent,
   noChatRows,
   storedSenderOf,
@@ -37,22 +36,6 @@ import {
 import { isBridgeAdded, loginIdsOf } from "./matrix-login";
 
 // Bridged network archive copier: copies events from Synapse into each network's archive store.
-
-/**
- * A network's archive: the Matrix-shaped versions table, how far the homeserver's events were copied (`copied`), and
- * each historical cutover instant (`cutover`): what the bridge backfilled from before a cutover is never read
- * (`asReadOf`), so earlier imported history is not duplicated.
- */
-export const openBridged = (name: string, dir: string) =>
-  openArchive(
-    dir,
-    name,
-    `${matrixArchive("")};
-  ${BRIDGED_CHAT_TABLES};
-  ${messageDetailsOf("eventId")};
-  create table if not exists copied (stream integer not null);
-  create table if not exists cutover (at text not null)`
-  );
 
 const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id as room, e.type, e.sender,
     e.origin_server_ts as ts, j.json
@@ -175,61 +158,6 @@ function archivedVersion(
   };
 }
 
-/**
- * Adds message versions and their files to a network's archive: how many were new.
- * Deduplicates against a message's current state (not all earlier versions), so an `A -> B -> A` edit revert appends a
- * new row and becomes `max(rowid)`, while repeat inserts of the same current state or deletion remain idempotent.
- */
-export function insertVersions(
-  archive: Database,
-  files: SQLQueryBindings[][],
-  messages: SQLQueryBindings[][]
-) {
-  const insertFile = archive.prepare(
-    "insert or ignore into files (chat, eventId, files) values (?, ?, ?)"
-  );
-  const latestVisible = archive.prepare<
-    { deleted: number; text: string },
-    [SQLQueryBindings, SQLQueryBindings]
-  >(
-    `select text, deleted from messages
-      where chat = ? and eventId = ? and (text <> '' or not deleted)
-      order by rowid desc limit 1`
-  );
-  const hasDeleted = archive.prepare<
-    { x: number },
-    [SQLQueryBindings, SQLQueryBindings]
-  >(
-    "select 1 as x from messages where chat = ? and eventId = ? and deleted = 1 limit 1"
-  );
-  const insertMessage = archive.prepare(
-    `insert or ignore into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  const isDuplicate = (row: SQLQueryBindings[]) => {
-    const [eventId = "", chat = ""] = [row[1], row[2]];
-    const text = String(row[9] ?? "");
-    const deleted = Number(row[10] ?? 0);
-    if (deleted === 1 && text === "") {
-      return Boolean(hasDeleted.get(chat, eventId));
-    }
-    const current = latestVisible.get(chat, eventId);
-    return current?.text === text && current.deleted === deleted;
-  };
-  return archive.transaction(() => {
-    let added = 0;
-    for (const values of files) {
-      added += insertFile.run(...values).changes;
-    }
-    for (const row of messages) {
-      if (!isDuplicate(row)) {
-        added += insertMessage.run(...row).changes;
-      }
-    }
-    return added;
-  })();
-}
-
 /** How many events one pass reads (the live copy's, and a backfill slice's): a first copy catches up a few passes in. */
 const SLICE = 5000;
 
@@ -328,15 +256,13 @@ export function copyBridged(
     const live = rowsOf(events);
     const last = events.at(-1)?.stream;
     // One transaction: the versions, their chat rows and how far they were copied land together.
-    const copied = archive.transaction(() => {
-      const messages = insertVersions(archive, live.files, live.rows);
-      const chatRows = insertChatRows(archive, live.chat);
-      if (last) {
-        archive.run("delete from copied");
-        archive.run("insert into copied values (?)", [last]);
-      }
-      return { chatRows, messages };
-    })();
+    const copied = commitBridgedPass(
+      archive,
+      live.files,
+      live.rows,
+      live.chat,
+      last
+    );
     // The backfill writes chat rows only, on its own cursor, up to where the live copier stood when it started.
     const checkpoint = archiveCheckpointPath(`${bridge}-details`, dir);
     const range = backfillRangeOf(checkpoint, last ?? after);

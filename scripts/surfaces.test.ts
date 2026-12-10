@@ -358,3 +358,60 @@ test("capture-no-source-copyfilesync: sources never call copyFileSync directly (
     );
   expect(found).toEqual([]);
 });
+
+const ARCHIVE_WRITERS = new Set([
+  `${ROOT}sources/archived.ts`,
+  `${ROOT}sources/archive-store.ts`,
+]);
+// Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
+// and chat-reads' in-memory temp table compatibility shim.
+const NON_ARCHIVE_SQLITE_SOURCES = new Set([
+  `${ROOT}sources/apple-health.ts`,
+  `${ROOT}sources/chat-reads.ts`,
+  `${ROOT}sources/photo-descriptions.ts`,
+]);
+const ARCHIVE_DDL_OR_DML =
+  /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
+const ARCHIVE_OPEN_OR_INSERT = /^(?:openArchive|insertAll|insertDetails)$/;
+const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const imported = node.imported as SyntaxNode | undefined;
+    if (
+      (node.type === "Identifier" &&
+        ARCHIVE_OPEN_OR_INSERT.test(String(node.name ?? ""))) ||
+      (node.type === "ImportSpecifier" &&
+        ARCHIVE_OPEN_OR_INSERT.test(String(imported?.name ?? "")))
+    ) {
+      return true;
+    }
+    const text = textOf(node);
+    return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
+  });
+
+test("capture-archive-store-ownership: only archived.ts and archive-store.ts own archive DDL and writes", () => {
+  expect(
+    archiveWriteViolationsOf(nodesOf('openArchive(dir, "x", sql);')).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('db.run("insert or ignore into messages values (?)");')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf("// insert into messages\ndb.query('select * from messages');")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !ARCHIVE_WRITERS.has(file) &&
+        !NON_ARCHIVE_SQLITE_SOURCES.has(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      archiveWriteViolationsOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});

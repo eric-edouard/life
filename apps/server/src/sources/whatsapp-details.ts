@@ -1,10 +1,10 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { fieldsOf } from "../core/protobuf";
+import { appendWhatsappDetails } from "./archive-store";
 import {
   archiveCheckpointPath,
   backfilledTo,
   backfillRangeOf,
-  insertDetails,
 } from "./archived";
 
 // WhatsApp's message details (docs/SCHEMA.md): a link's preview (type 7) and a reply's quoted message, read from the
@@ -91,7 +91,7 @@ function copyDetails(
       ? [[r.chat, r.id, stream, null, replyTo, null, preview, null, seenAt]]
       : [];
   });
-  return insertDetails(archive, "id", details);
+  return appendWhatsappDetails(archive, details);
 }
 
 /** The details of the rows a routine copy read (`ZMESSAGEDATE` after `since`, Apple seconds). */

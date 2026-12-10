@@ -5,11 +5,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SourceName } from "../core/names";
 import {
+  openBridged,
+  openNotes,
+  openPhone,
+  openScreen,
+  openWhatsapp,
+} from "../sources/archive-store";
+import {
   incomingArchived,
   matrixArchive,
   openArchive,
 } from "../sources/archived";
-import { openBridged } from "../sources/bridged-copy";
 import { readBridged, readEndedBridgedCalls } from "../sources/bridged-reads";
 import { readGmail, readGmailSentTo } from "../sources/gmail-archive";
 import { incomingImessage, readImessage } from "../sources/imessage";
@@ -17,17 +23,14 @@ import { incomingImessage, readImessage } from "../sources/imessage";
 import * as mail from "../sources/mail";
 import { NETWORKS, type Network } from "../sources/networks";
 import { readAppleNotes } from "../sources/notes";
-import { openNotes } from "../sources/notes-copy";
 import {
-  openPhone,
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,
 } from "../sources/phone";
 import { readPhotos } from "../sources/photos";
-import { openScreen, readScreen } from "../sources/screen";
+import { readScreen } from "../sources/screen";
 import { readEndedWhatsappCalls, readWhatsapp } from "../sources/whatsapp";
-import { openWhatsapp } from "../sources/whatsapp-copy";
 import { lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
 import {

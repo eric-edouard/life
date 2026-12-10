@@ -9,12 +9,12 @@ import {
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
 import { queryProblemsOf, queryReads } from "../test-data/query-plan-fixture";
+import { openWhatsapp } from "./archive-store";
 import { readArchivedMessageAt } from "./archived";
 import { bridgedMessaging } from "./bridged-chats";
 import { copyBridged } from "./bridged-copy";
 import { networkNamed } from "./networks";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { openWhatsapp } from "./whatsapp-copy";
 
 // Every query Messaging's readers send to the archive's message tables uses an index: a chat's page, its list row and
 // what changed must stay a seek at ten years of messages, never a scan. Each reader runs on a small made-up store while

@@ -4,13 +4,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
+import { openWhatsapp } from "./archive-store";
 import { archiveDb, archivedMessageId } from "./archived";
 import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
 import { readWhatsapp, readWhatsappPushName } from "./whatsapp";
 import { readWhatsappChatPictures } from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { copyWhatsapp, openWhatsapp } from "./whatsapp-copy";
+import { copyWhatsapp } from "./whatsapp-copy";
 import {
   readWhatsappLidPhones,
   whatsappChatKeyOf,

@@ -12,11 +12,11 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceFile } from "../records/source";
 import {
-  ARCHIVE,
-  archiveCheckpointPath,
-  matrixArchive,
-  openArchive,
-} from "./archived";
+  gmailMessageWriter,
+  openGmail,
+  saveGmailCursor,
+} from "./archive-store";
+import { ARCHIVE, archiveCheckpointPath } from "./archived";
 import {
   extractMailAddresses,
   normalizeMessageId,
@@ -48,15 +48,6 @@ const GONE = /not found|404/i;
 /** Ids a pass: a full page of the live step, a smaller one of the backfill so a backlog drains without flooding. */
 const LIVE_MAX = 100;
 const BACKFILL_MAX = 50;
-
-const SCHEMA = `${matrixArchive("account text not null, bulk integer not null default 0, recipients text,")};
-  create table if not exists cursors (account text primary key, page text, done integer not null);
-  create index if not exists messages_event on messages (eventId);
-  create index if not exists messages_at on messages (at);
-  create index if not exists messages_id on messages (id)`;
-
-/** The archive's Gmail store, its tables made. */
-export const openGmail = (dir = ARCHIVE) => openArchive(dir, "gmail", SCHEMA);
 
 interface Part {
   body?: { attachmentId?: string };
@@ -144,12 +135,6 @@ function filesOf(parts: Part[] | undefined, id: string): SourceFile[] {
   ]);
 }
 
-const INSERT = `insert or ignore into messages
-  (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt, account, bulk, recipients)
-  values (?, ?, ?, ?, ?, ?, ?, ?, 'text', ?, 0, ?, ?, ?, ?)`;
-const FILE_INSERT =
-  "insert or ignore into files (chat, eventId, files) values (?, ?, ?)";
-
 /**
  * A message's row in the archive and its files; none for a message whose date Life can't read. `isExport` writes it as
  * an export row (an old mail a backfill copied, or one an account's first pass copied), which is no arrival.
@@ -194,8 +179,6 @@ function archivedRowOf(
     ],
   };
 }
-
-type ArchivedMail = NonNullable<ReturnType<typeof archivedRowOf>>;
 
 interface GmailCheckpoint {
   completedAt?: string;
@@ -268,23 +251,11 @@ async function insertNew(
   get: (id: string) => Promise<GmailMessage>,
   isExport: boolean
 ) {
-  // A message may be stored as an arrival or as an export row: already stored is either.
-  const isStored = db.prepare<{ x: number }, [string, string, string]>(
-    "select 1 as x from messages where eventId in (?, ?) and account = ? limit 1"
-  );
-  const insertMessage = db.prepare(INSERT);
-  const insertFile = db.prepare(FILE_INSERT);
-  const saveMessage = db.transaction((made: ArchivedMail) => {
-    const changed = insertMessage.run(...made.row).changes;
-    for (const file of made.files) {
-      insertFile.run(...file);
-    }
-    return changed;
-  });
+  const writer = gmailMessageWriter(db);
   const seenAt = iso(clock().getTime());
   let added = 0;
   for (const id of new Set(ids)) {
-    if (isStored.get(id, `export:${id}`, account)) {
+    if (writer.has(account, id)) {
       continue;
     }
     let got: GmailMessage;
@@ -300,7 +271,7 @@ async function insertNew(
     }
     const made = archivedRowOf(account, got, seenAt, isExport);
     if (made) {
-      added += saveMessage.immediate(made);
+      added += writer.save(made);
     }
   }
   return added;
@@ -416,11 +387,7 @@ export function gmailCopier({
     const token = back.next;
     // A page token that doesn't move would walk the same page forever: the mailbox is done.
     const done = !token || token === page ? 1 : 0;
-    db.run(
-      `insert into cursors (account, page, done) values (?, ?, ?)
-        on conflict (account) do update set page = excluded.page, done = excluded.done`,
-      [account, token, done]
-    );
+    saveGmailCursor(db, account, token, done);
     return added;
   };
   /**

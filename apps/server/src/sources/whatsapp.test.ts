@@ -12,6 +12,7 @@ import {
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
+import { openWhatsapp } from "./archive-store";
 import {
   archiveCheckpointPath,
   incomingArchived,
@@ -27,7 +28,7 @@ import {
   whatsappIdOf,
   whatsappRoomOf,
 } from "./whatsapp-bridge";
-import { copyWhatsapp, openWhatsapp } from "./whatsapp-copy";
+import { copyWhatsapp } from "./whatsapp-copy";
 import { WHATSAPP } from "./whatsapp-lids";
 
 /** WhatsApp's reader over the archive in `archive` and the store in `whatsapp`. */

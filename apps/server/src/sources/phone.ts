@@ -5,13 +5,8 @@ import { keptOver } from "../core/files";
 import { APP_DATA } from "../core/platform";
 import { openReadOnly, readStoreStamp } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import {
-  ARCHIVE,
-  archiveDb,
-  insertAll,
-  newestArchived,
-  openArchive,
-} from "./archived";
+import { appendPhoneCalls, openPhone } from "./archive-store";
+import { ARCHIVE, archiveDb, newestArchived } from "./archived";
 import {
   contactStoresStampOf,
   handleKey,
@@ -35,16 +30,6 @@ const Call = z
     type: z.number(),
   })
   .strict();
-
-/** The existing phone-call archive, initialized with its one schema. */
-export const openPhone = (dir: string) =>
-  openArchive(
-    dir,
-    "phone",
-    `create table if not exists calls (
-      id text not null, at text not null, payload text not null, seenAt text not null);
-      create index if not exists calls_id on calls (id)`
-  );
 
 /** Copies every call still present, including updates and late syncs; Apple's deletions never delete a copy. */
 export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
@@ -71,10 +56,8 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
       );
     const archive = openPhone(dir);
     try {
-      return insertAll(
+      return appendPhoneCalls(
         archive,
-        `insert into calls (id, at, payload, seenAt) select ?, ?, ?, ?
-         where ? is not (select payload from calls where id = ? order by rowid desc limit 1)`,
         rows.map((r) => [
           r.id,
           fromAppleS(r.at).toISOString(),

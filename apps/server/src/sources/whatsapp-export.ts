@@ -13,14 +13,14 @@ import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
-import { ARCHIVE, archiveDb, insertAll } from "./archived";
+import { appendWhatsappExportMessages, openWhatsapp } from "./archive-store";
+import { ARCHIVE, archiveDb } from "./archived";
 import {
   type ExportContext,
   type ExportDoor,
   stripDirectionMarks,
 } from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
-import { openWhatsapp } from "./whatsapp-copy";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
@@ -379,10 +379,6 @@ export interface WhatsappImport {
   failed: ShapeReport[];
 }
 
-const INSERT = `insert or ignore into messages
-  (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
-  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-
 /** A chat's dedupe key across re-exports: its normalized chat name when known, else its own export chat id. */
 const chatKeyOf = (chatName: string | null, chat: string) => {
   const named = chatName?.trim().toLowerCase();
@@ -516,7 +512,7 @@ export function importWhatsappExports(
         );
       }
     }
-    return { added: insertAll(db, INSERT, rows), failed };
+    return { added: appendWhatsappExportMessages(db, rows), failed };
   } finally {
     db.close();
   }

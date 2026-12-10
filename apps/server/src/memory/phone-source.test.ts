@@ -8,12 +8,12 @@ import { APP_DATA } from "../core/platform";
 // biome-ignore lint/performance/noNamespaceImport: the test models macOS refusing a Contacts store
 import * as sqlite from "../core/sqlite";
 import { SourceEvent } from "../records/source";
+import { openPhone } from "../sources/archive-store";
 import { writtenContactKeyOf } from "../sources/contacts";
 import { toAppleS } from "../sources/contract";
 import {
   copyPhone,
   isPhoneGroup,
-  openPhone,
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,

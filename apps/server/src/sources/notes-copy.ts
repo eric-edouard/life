@@ -6,7 +6,8 @@ import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
 import { eachField, fieldsOf } from "../core/protobuf";
 import { openReadOnly } from "../core/sqlite";
-import { ARCHIVE, insertAll, openArchive } from "./archived";
+import { appendNoteVersions, openNotes } from "./archive-store";
+import { ARCHIVE } from "./archived";
 import { fromAppleS } from "./contract";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
@@ -154,24 +155,6 @@ export function noteVersion(db: Database, source: string, pk: number) {
 /** An attachment as the archive keeps it (as JSON). */
 export type NoteFile = ReturnType<typeof noteVersion>["files"][number];
 
-// One row per version of a note Life saw: its text (checklist lines marked `[ ]`/`[x]`) and attachments' JSON, or its
-// deletion (text and files empty). `at` is the note's edit time, or when Life saw it gone from the store. `deleted`
-// is each deleted note's last version, named like a chat's (`chatName` its title).
-export const openNotes = (dir: string) =>
-  openArchive(
-    dir,
-    "notes",
-    `create table if not exists versions (
-    note text not null, title text, folder text, shared integer not null, at text not null,
-    text text not null, files text not null, deleted integer not null, seenAt text not null);
-  create index if not exists versionsByNote on versions (note);
-  drop view if exists deleted;
-  create view deleted as
-    select v.*, v.title as chatName, null as senderName, d.seenAt as deletedSeenAt
-      from versions v join versions d on d.note = v.note and d.deleted = 1
-     where v.rowid = (select max(rowid) from versions x where x.note = v.note and x.rowid < d.rowid) and v.deleted = 0`
-  );
-
 // A note edited in the last 2 minutes is still being typed: it is archived once quiet, so typing makes one version.
 // ponytail: an edit purged ("Delete now") within those 2 minutes is lost; a shorter wait means more versions.
 const QUIET_MS = 120_000;
@@ -287,12 +270,7 @@ export function copyNotes(
         seenAt
       )
     );
-    const added = insertAll(
-      archive,
-      `insert into versions (note, title, folder, shared, at, text, files, deleted, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      rows
-    );
+    const added = appendNoteVersions(archive, rows);
     // Record checked stamps only after the insert commits so a failed write retries on the next poll.
     for (const [key, stamp] of nextChecked) {
       checked.set(key, stamp);

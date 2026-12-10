@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "../core/hash";
 import { ShapeReport } from "../core/shape-report";
+import { openWhatsapp } from "./archive-store";
 import { incomingArchived } from "./archived";
 import { readWhatsapp } from "./whatsapp";
-import { openWhatsapp } from "./whatsapp-copy";
 import {
   copyWhatsappExport,
   exportChatNameOf,

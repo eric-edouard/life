@@ -14,13 +14,8 @@ import { type Field, fieldsOf } from "../core/protobuf";
 import { settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import {
-  ARCHIVE,
-  archiveDb,
-  insertAll,
-  newestArchived,
-  openArchive,
-} from "./archived";
+import { appendScreenEvents, openScreen } from "./archive-store";
+import { ARCHIVE, archiveDb, newestArchived } from "./archived";
 import { type Descriptor, fromAppleS, type Newest } from "./contract";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
@@ -172,15 +167,6 @@ function filesOf(biome: string, feed: Feed, mac: string) {
     : files(root, mac);
 }
 
-export const openScreen = (dir: string) =>
-  openArchive(
-    dir,
-    "screen",
-    `create table if not exists events (device text not null, stream text not null, at text not null,
-      starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null,
-      unique (device, stream, at, bundle, domain, starting))`
-  );
-
 // A file is parsed again only when its record count moves, once copied; per process, so a restart reads each once more.
 // Not its size or time: Biome writes records into a file made at full size, leaving both unchanged.
 const seen = new Map<string, number>();
@@ -245,11 +231,7 @@ export function copyScreen(biome = BIOME, dir = ARCHIVE) {
               seenAt,
             ])
         );
-        copied += insertAll(
-          archive,
-          "insert or ignore into events values (?, ?, ?, ?, ?, ?, ?, ?)",
-          rows
-        );
+        copied += appendScreenEvents(archive, rows);
         seen.set(f.path, countOf(bytes));
       } catch (e) {
         failed.push(`${f.path}: ${(e as Error).message}`);
