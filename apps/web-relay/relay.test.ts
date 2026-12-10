@@ -13,6 +13,7 @@ import {
 import { slotsOf } from "./slots";
 import { openStore } from "./store";
 import { helloFor } from "./test-support/hello";
+import { MacRequest, RelayAnswer } from "./wire";
 
 const mac = "a".repeat(64);
 const other = "b".repeat(64);
@@ -638,4 +639,23 @@ test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw,
   expect(
     configProblemsOf(text.replace('handlers = ["proxy_proto"]', ""))
   ).toEqual(["443 needs the proxy_proto handler"]);
+});
+
+test("relay-wire-examples-parse: every JSON example in WIRE.md parses under wire.ts", async () => {
+  const text = await Bun.file(`${import.meta.dir}/WIRE.md`).text();
+  const examples = [...text.matchAll(/`(\{[^`]*\})`/g)].flatMap(([, span]) => {
+    try {
+      return [JSON.parse(span ?? "") as object];
+    } catch {
+      return [];
+    }
+  });
+  expect(examples.length).toBeGreaterThan(5);
+  const misfits = examples.filter((e) =>
+    "op" in e
+      ? !MacRequest.safeParse(e).success
+      : !RelayAnswer.safeParse(e).success
+  );
+  expect(misfits).toEqual([]);
+  expect(RelayAnswer.safeParse({ error: "x", extra: 1 }).success).toBe(false);
 });

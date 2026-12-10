@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import {
   apnsPusher,
+  PUSH_TOKEN,
   type PushRequest,
   type PushResponse,
 } from "./apns-request";
-import type { Push } from "./push";
+import { Push } from "./push";
 import { hourlyCounter, pushRelayOf } from "./relay";
 
 const APP_TOPIC = "com.example.app";
@@ -41,6 +42,8 @@ const pushTo =
         method: "POST",
       })
     );
+
+const JSON_BLOCK = /```json\n([^`]+)```/;
 
 test("push-relay-not-found: health is a 200, and nothing else is served", async () => {
   const { fetch } = relayOf();
@@ -258,4 +261,14 @@ test("push-relay-token-flood-keeps-ip-limit: a counter stays bounded, and a floo
   later.isOver("live", 5, 3_000_000);
   later.isOver("new", 5, 3_700_000);
   expect(later.isOver("live", 0, 3_700_001)).toBe(true);
+});
+
+test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token, push}, of their shapes", async () => {
+  const text = await Bun.file(`${import.meta.dir}/WIRE.md`).text();
+  const [, json = ""] = JSON_BLOCK.exec(text) ?? [];
+  const { push, token, ...rest } = JSON.parse(json);
+  expect(rest).toEqual({});
+  expect(Push.safeParse(push).success).toBe(true);
+  expect(PUSH_TOKEN.test(token)).toBe(true);
+  expect(Push.safeParse({ ...push, words: "hi" }).success).toBe(false);
 });
