@@ -18,10 +18,7 @@ test("a shown kind's sync status comes from its design and its view", () => {
 });
 
 test("a kind is drawn only by its view's current name", () => {
-  expect(drawnAs["answer block: items"].test("CardList(items: items)")).toBe(
-    true
-  );
-  expect(drawnAs["answer block: items"].test("AskList(items: items)")).toBe(
-    false
-  );
+  const items = drawnAs["answer block: items"] as RegExp;
+  expect(items.test("CardList(items: items)")).toBe(true);
+  expect(items.test("AskList(items: items)")).toBe(false);
 });
