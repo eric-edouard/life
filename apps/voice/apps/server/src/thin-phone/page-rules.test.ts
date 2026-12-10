@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { label, packetsIn } from "./page-audio";
+import { packetsIn, vadWorker } from "./page-audio";
 import {
   type Fragment,
   type Interval,
@@ -16,6 +16,8 @@ import {
   unheld,
   unioned,
 } from "./page-rules";
+
+const vad = vadWorker();
 
 // fixtures/pages: made-up Omi records (scripts/page-fixture.ts) and what Kit's own code makes of
 // them (PageProcessingParityTests, `WRITE_PAGES=1`).
@@ -46,7 +48,7 @@ test("parity: Silero in the worker labels each piece as Kit's Core ML model does
       .flatMap((s) => pieces(s))
       .map(async (p) => {
         const reach: Interval = [p.start - 219, p.end + 20];
-        const probabilities = await label(
+        const probabilities = await vad.label(
           {
             continues: false,
             end: p.end,

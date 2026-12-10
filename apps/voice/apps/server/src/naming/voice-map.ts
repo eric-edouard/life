@@ -8,15 +8,18 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
-import { RECOGNITION, VOICE_MAP_POINTS_PER_PERSON_MODEL } from "../config";
 import { coveredByRow } from "../speakers/assignments";
 import { centroid, rankPeople } from "../speakers/decide";
 import { personRow } from "../speakers/named-people";
 import { readProfiles } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 import { modelKey } from "../speakers/samples";
-import type { Card } from "./naming-queue";
+import type { Card } from "./naming-card";
 import { pcaOf } from "./voice-pca";
 import type { Vector } from "./voice-vectors";
+
+// Display samples per person and embedding model, spread across recording time.
+export const VOICE_MAP_POINTS_PER_PERSON_MODEL = 400;
 
 export const VOICE_SCOPES = ["speaker", "turns"] as const;
 export type VoiceScope = (typeof VOICE_SCOPES)[number];

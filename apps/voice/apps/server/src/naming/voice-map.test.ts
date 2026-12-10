@@ -11,14 +11,11 @@ import {
 import { eq } from "drizzle-orm";
 import { mintToken } from "../../scripts/mint-token";
 import { createApp, openApiDocument, READS } from "../app";
-import {
-  loadConfig,
-  RECOGNITION,
-  VOICE_MAP_POINTS_PER_PERSON_MODEL,
-} from "../config";
+import { loadConfig, sha256Hex } from "../config";
 import { services } from "../services";
 import { centroid, rankPeople } from "../speakers/decide";
 import { readProfiles } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 import {
   OWNER_TOKEN,
   seedConversation,
@@ -27,8 +24,10 @@ import {
   testDb,
 } from "../testing";
 import { loadTurns } from "../transcribe/transcript";
+import type { Card } from "./naming-card";
 import { clipOf } from "./naming-clips";
-import { type Card, namingQueue, readVoiceMap } from "./naming-queue";
+import { namingQueue, readVoiceMap } from "./naming-queue";
+import { VOICE_MAP_POINTS_PER_PERSON_MODEL } from "./voice-map";
 import { pcaOf } from "./voice-pca";
 
 let env: ReturnType<typeof testDb>;

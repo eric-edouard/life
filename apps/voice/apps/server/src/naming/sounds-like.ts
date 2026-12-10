@@ -8,7 +8,6 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, gt, gte, inArray, isNull, lt } from "drizzle-orm";
-import { RECOGNITION } from "../config";
 import { ofItsSpeaker, voiceId } from "../speakers/assignments";
 import {
   NO_PROFILES,
@@ -21,6 +20,7 @@ import {
   readProfiles,
   speakerVoice,
 } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 
 // Whether a speaker he named is a recheck, from its own samples: one model's, against that
 // model's profiles without `conversations`. The queue and the voice eval read this.

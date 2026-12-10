@@ -4,10 +4,11 @@
 // alike. With no speech service set (Windows, or a Mac with speaker recognition off) nothing routes:
 // the whole recording is one turn, and Scribe hears all of it.
 import type { Db } from "@voice/db";
-import { billableSeconds, type Config } from "../config";
+import type { Config } from "../config";
 import { cutOggOpus, oggOpusSeconds } from "../cut/audio";
 import { record } from "../events";
 import { ownerZoneAt } from "../phone/diagnostics";
+import { billableSeconds } from "./billable-seconds";
 import { parseTranscript, textOf, transcribeNow } from "./elevenlabs";
 import {
   type Route,

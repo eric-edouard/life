@@ -26,10 +26,11 @@ import {
 } from "@voice/db/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { logChange } from "../change-log";
-import { billableSeconds, sha256Hex } from "../config";
+import { sha256Hex } from "../config";
 import { record } from "../events";
 import { processedQuiet } from "../mac/dictation";
 import { reportError } from "../phone/diagnostics";
+import { billableSeconds } from "../transcribe/billable-seconds";
 import { SCRIBE_MODEL } from "../transcribe/elevenlabs";
 import { captureRange } from "../transcribe/turns";
 import { blockKeyterms } from "../transcribe/vocabulary";
@@ -457,16 +458,14 @@ export interface AdmissionRequest extends BlockIdentity {
 }
 
 const settingsHash = (s: TranscriptionSettings) =>
-  new Bun.CryptoHasher("sha256")
-    .update(
-      JSON.stringify([
-        SCRIBE_MODEL,
-        s.languageCode,
-        s.numSpeakers,
-        [...s.keyterms].sort(),
-      ])
-    )
-    .digest("hex");
+  sha256Hex(
+    JSON.stringify([
+      SCRIBE_MODEL,
+      s.languageCode,
+      s.numSpeakers,
+      [...s.keyterms].sort(),
+    ])
+  );
 
 // The first quiet range the Mac recorded (production, read on Oct 15). Audio that starts before it
 // may hold dictation no range hides, so it is never sent: `covered`.

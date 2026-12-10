@@ -7,9 +7,9 @@ import {
   turns as turnRows,
 } from "@voice/db/schema";
 import { and, desc, eq, or, sql } from "drizzle-orm";
-import { NAMING, RECOGNITION } from "../config";
 import { ofItsSpeaker } from "../speakers/assignments";
 import { readVoices } from "../speakers/profiles";
+import { RECOGNITION } from "../speakers/recognition";
 import { textOf } from "../transcribe/elevenlabs";
 import {
   keptAt,
@@ -17,6 +17,7 @@ import {
   loadTurns,
   timedWords,
 } from "../transcribe/transcript";
+import { NAMING } from "./naming-thresholds";
 
 // One clip a card plays: a clean turn of its voice, with the words said before it is cut. `audio`
 // places it in the job's bucket audio (`GET /transcripts/{jobId}/audio`, seconds into that file):

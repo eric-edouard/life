@@ -13,10 +13,10 @@
 // people and better on the owner. The caller leaves out what the owner answered: his answers win.
 
 import type { Candidates } from "@voice/db/schema";
-import { NAMING, RECOGNITION } from "../config";
+import { NAMING } from "../naming/naming-thresholds";
 import { averageLinkageSync } from "../naming/voice-linkage";
-
 import { cosine, type Vector } from "../naming/voice-vectors";
+import { RECOGNITION } from "./recognition";
 
 // A person's voice: one centroid per conversation of their evidence (profiles.ts `weighProfiles`).
 export interface Profile {

@@ -205,6 +205,9 @@ export function fakeModel(respond: (call: ModelCall) => unknown = fakeAnswer) {
     calls,
     model: "claude-sonnet-5-5",
     name: "claude-code",
+    ready: () => true,
+    reasoningEffort: null,
+    snapshot: () => provider,
   };
   return provider;
 }

@@ -24,7 +24,7 @@ import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { type ChangeKind, latestSeq, turnRef } from "../change-log";
 import { latestSummary, latestValid, rendererFor } from "../intelligence/runs";
-import type { MacView } from "../mac/mac-socket";
+import type { MacView } from "../mac/mac-types";
 import { macView, quietForTurns, quietView } from "../mac/quiet-ranges";
 import { placeName } from "../phone/places";
 import { assignmentsByJob, speakerOf, voiceId } from "../speakers/assignments";

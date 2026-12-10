@@ -8,7 +8,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { Sha256 } from "../config";
+import { Hex64 } from "../config";
 import { oggOpusSeconds } from "../cut/audio";
 import { record } from "../events";
 import type { Services } from "../services";
@@ -224,7 +224,7 @@ export function voiceNoteRoutes({
           },
           required: true,
         },
-        query: z.object({ at: z.iso.datetime({ offset: true }), key: Sha256 }),
+        query: z.object({ at: z.iso.datetime({ offset: true }), key: Hex64 }),
       },
       responses: {
         200: json(

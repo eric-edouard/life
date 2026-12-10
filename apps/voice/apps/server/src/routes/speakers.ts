@@ -6,7 +6,6 @@ import { people, speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { logChange } from "../change-log";
-import { RECOGNITION } from "../config";
 import { byteRange } from "../cut/audio-store";
 import { Instant } from "../cut/timeline-spans";
 import { readClip } from "../naming/naming-clips";
@@ -16,6 +15,7 @@ import { VOICE_SCOPES } from "../naming/voice-map";
 import type { Services } from "../services";
 import { aliasesOf, personRow } from "../speakers/named-people";
 import { assign, merge } from "../speakers/owner-actions";
+import { RECOGNITION } from "../speakers/recognition";
 import {
   ApiError,
   IdParam,

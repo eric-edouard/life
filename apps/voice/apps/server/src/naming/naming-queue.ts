@@ -20,7 +20,6 @@ import {
 } from "@voice/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { touchedSince, turnRef } from "../change-log";
-import { NAMING } from "../config";
 import { record } from "../events";
 import { latestValid } from "../intelligence/runs";
 import type { Result } from "../intelligence/voices-call";
@@ -29,7 +28,9 @@ import { isCalled } from "../speakers/named-people";
 import { assign, type Target } from "../speakers/owner-actions";
 import { readVoices } from "../speakers/profiles";
 import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
+import type { Card } from "./naming-card";
 import { type Clip, cardClips, readClip } from "./naming-clips";
+import { NAMING } from "./naming-thresholds";
 import { isLikelyOf, rankedOf } from "./sounds-like";
 import { readVoiceProjection } from "./voice-map";
 
@@ -237,15 +238,6 @@ function cardOf(
     })),
   };
 }
-
-// `likely`: everyone, the most like its voice first (the phone orders its names by it). `isLikely`: its sound alone
-// names its `personId` (sounds-like.ts `isLikelyOf`).
-export type Card = Suggestion & {
-  clips: Clip[];
-  isLikely: boolean;
-  likely: string[];
-  words: number;
-};
 
 // Split groups are map-only cards; their members include every sample, even past the clip cut.
 function readSplitCards(

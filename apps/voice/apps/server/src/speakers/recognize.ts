@@ -18,7 +18,6 @@ import {
   type SQL,
 } from "drizzle-orm";
 import { logChange } from "../change-log";
-import { RECOGNITION } from "../config";
 import {
   keepOwnerWhole,
   lastKnown,
@@ -35,6 +34,7 @@ import {
   readProfiles,
   speakerVoice,
 } from "./profiles";
+import { RECOGNITION } from "./recognition";
 import { holdingConversations, loadTranscript } from "./samples";
 
 // The voices of the speaker rows `where` picks, one per row with enough clean speech.

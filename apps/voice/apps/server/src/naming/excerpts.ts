@@ -19,7 +19,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
-import { type Config, EXCERPTS } from "../config";
+import type { Config } from "../config";
 import { type AudioStore, isBlockKey } from "../cut/audio-store";
 import { heldBack, touchesQuiet } from "../cut/cutter";
 import { record } from "../events";
@@ -34,6 +34,14 @@ import {
 } from "../speakers/samples";
 import { switches } from "../switches";
 import { embedRanges, speechServiceSet } from "../transcribe/speech-service";
+
+// Voice excerpts the server cuts from a job's bucket audio (excerpts.ts, docs/processing.md).
+const EXCERPTS = {
+  // Longest clean turns first, at most this many per job (a block holds 5 minutes of speech), each
+  // cut to its first `maxSeconds`.
+  maxPerJob: 200,
+  maxSeconds: 30,
+} as const;
 
 // The clean turns of a job without a sample yet, longest first up to the cap, in order.
 function wantedTurns(db: Db, jobId: string, parsed: ParsedTranscript) {

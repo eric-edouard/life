@@ -15,12 +15,18 @@ import {
   heartbeats,
 } from "@voice/db/schema";
 import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { sha256Hex } from "../config";
 import {
   DEFAULT_TIME_ZONE,
   serverBuild,
   setOwnerTimeZone,
-  uuidOf,
-} from "../config";
+} from "../process-state";
+
+// A uuid that is the same for the same text (version 8, from its sha256): ids derived from a key.
+const uuidOf = (text: string) => {
+  const h = sha256Hex(text);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
 
 const RETENTION_DAYS = 90;
 // Request bodies past these are refused before parsing. A crash with every thread's stack is

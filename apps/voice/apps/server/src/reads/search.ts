@@ -22,8 +22,8 @@ import type { Db } from "@voice/db";
 import { searchIndex, searchPassages } from "@voice/db/schema";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { touchedSince } from "../change-log";
-import { SEARCH, singleFlight } from "../config";
 import { reportError } from "../phone/diagnostics";
+import { singleFlight } from "../single-flight";
 import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
 import {
   clustersOf,
@@ -31,6 +31,15 @@ import {
   probedClusters,
   trainClustersIfDue,
 } from "./search-clusters";
+
+// Search by meaning (search.ts). Measured on the owner's French, English and Thai queries (5 Nov 2026).
+const SEARCH = {
+  // A passage closes once its turns span this long or hold this much text, and never
+  // grows past maxSeconds (a single longer turn stays whole).
+  passageChars: 1500,
+  passageMaxSeconds: 60,
+  passageMinSeconds: 30,
+} as const;
 
 // ---- Passages -----------------------------------------------------------------
 

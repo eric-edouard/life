@@ -11,10 +11,10 @@ import type { Db } from "@voice/db";
 import { conversations, isSettled } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { touchedSince } from "../change-log";
-import { singleFlight } from "../config";
 import type { Provider } from "../mac/providers";
 import { reportError } from "../phone/diagnostics";
 import type { Nudge } from "../push/apns";
+import { singleFlight } from "../single-flight";
 import { switches } from "../switches";
 import { type Retries, requestRoll } from "./intelligence";
 import { dueConversations, fingerprint, type Run } from "./runs";
@@ -106,7 +106,7 @@ export function rollingVoices(
     once(id).catch((error: unknown) => reportError(db, "rolling", error))
   );
 
-  const able = () => mac !== null && mac.ready?.() !== false;
+  const able = () => mac !== null && mac.ready();
 
   // The change log read through (null: nothing read yet, so every conversation is looked at), and
   // the conversations left due (the Mac away, a failed roll's backoff), looked at again each time.

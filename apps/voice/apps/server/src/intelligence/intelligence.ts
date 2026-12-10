@@ -48,15 +48,11 @@ import { type Input, loadInput, voiceOf, windows } from "./voices-input";
 const RETRIES = { count: 2, delayMs: 5000 };
 export type Retries = typeof RETRIES;
 
-function frozen(provider: Provider) {
-  return provider.snapshot?.() ?? provider;
-}
-
 function stamp(provider: Provider) {
   return {
     model: provider.model,
     provider: provider.name,
-    reasoningEffort: provider.reasoningEffort ?? null,
+    reasoningEffort: provider.reasoningEffort,
   };
 }
 
@@ -386,8 +382,8 @@ export function requestRoll(
     windowChars: number;
   }
 ): { work: Promise<{ more: boolean; run: Run }> } | "busy" | null {
-  const provider = frozen(selectable);
-  if (provider.ready?.() === false) {
+  const provider = selectable.snapshot();
+  if (!provider.ready()) {
     return "busy";
   }
   const latest = latestRun(db, conversationId);

@@ -13,8 +13,8 @@ import {
 } from "@voice/db/schema";
 import { eq as is } from "drizzle-orm";
 import { createApp } from "../app";
-import { setOwnerTimeZone } from "../config";
 import { PROMPT_VERSION } from "../intelligence/voices-call";
+import { setOwnerTimeZone } from "../process-state";
 import { services } from "../services";
 import { assign } from "../speakers/owner-actions";
 import { sweep } from "../speakers/upkeep";

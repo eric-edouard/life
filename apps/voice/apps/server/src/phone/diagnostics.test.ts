@@ -2,7 +2,11 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { diagnostics, heartbeats } from "@voice/db/schema";
 import { createApp } from "../app";
-import { DEFAULT_TIME_ZONE, ownerTimeZone, setOwnerTimeZone } from "../config";
+import {
+  DEFAULT_TIME_ZONE,
+  ownerTimeZone,
+  setOwnerTimeZone,
+} from "../process-state";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";
 import {

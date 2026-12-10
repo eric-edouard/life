@@ -20,14 +20,16 @@ import { markDirty } from "../cut/grouping";
 import { storeTranscript, testDb } from "../testing";
 import { loadTurns, startsOf } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";
-import { label, stopWorker } from "./page-audio";
+import { vadWorker } from "./page-audio";
 import { pageLabeler } from "./page-labels";
 import { pageProcessor } from "./page-processing";
 import { PACKET_MS } from "./page-rules";
 import { ingestState, storePages } from "./pages";
 
+// The one VAD worker of these tests, as services.ts holds one.
+const vad = vadWorker();
+
 // The module itself, to watch what reaches Silero (`watching`).
-const pageAudio = await import("./page-audio");
 
 // fixtures/pages: made-up Omi records and what Kit's code makes of them (page-rules.test.ts).
 const dir = new URL("../../../../fixtures/pages/", import.meta.url);
@@ -64,7 +66,7 @@ function setup(batchPages = 3000) {
         at.pokes += 1;
       },
     },
-    { batchPages, now: () => at.clock, vouched: () => at.vouched }
+    { batchPages, now: () => at.clock, vad, vouched: () => at.vouched }
   );
   return { at, audio, pages };
 }
@@ -223,8 +225,8 @@ function watching(
 ) {
   const sent: number[] = [];
   let n = 0;
-  const original = pageAudio.label;
-  spyOn(pageAudio, "label").mockImplementation((req, packetsNow) => {
+  const original = vad.label;
+  spyOn(vad, "label").mockImplementation((req, packetsNow) => {
     n += 1;
     const failure = onCall(n, req);
     return failure
@@ -327,6 +329,7 @@ async function lateOverBothSpans(stop: "none" | "fails" | "retreats") {
   const labelBatch = pageLabeler(env.db, audio, {
     batchPages: 3000,
     now: () => Date.now() + 11 * 60_000,
+    vad,
     vouched: () => vouched,
   });
   await store(audio, 0, 100);
@@ -373,6 +376,7 @@ test("a late piece the worker fails on leaves the open piece of the same source 
   const labelBatch = pageLabeler(env.db, audio, {
     batchPages: 3000,
     now: () => Date.now() + 11 * 60_000,
+    vad,
     vouched: () => vouched,
   });
   await store(audio, 0, 40);
@@ -557,11 +561,12 @@ test("a worker that dies mid-piece loses nothing: the piece is labeled again fro
   const labelBatch = pageLabeler(env.db, audio, {
     batchPages: 100,
     now: () => Date.now(),
+    vad,
     vouched: () => Number.POSITIVE_INFINITY,
   });
   // Pages 0 to 99 are an open piece in the worker; then the worker ends.
   expect(await labelBatch(SOURCE)).toBe(true);
-  stopWorker();
+  vad.stop();
   // biome-ignore lint/performance/noAwaitInLoops: batch after batch
   while (await labelBatch(SOURCE)) {
     // the next batch
@@ -581,16 +586,16 @@ test("a call the worker can't answer settles: an exit rejects it, an unknown pie
     stream: "exit",
   };
   const none = () => [];
-  const pending = label(request, none);
+  const pending = vad.label(request, none);
   await Bun.sleep(5);
-  stopWorker();
+  vad.stop();
   await expect(pending).rejects.toThrow("VAD worker");
   await expect(
-    label({ ...request, continues: true, stream: "nothing" }, none)
+    vad.label({ ...request, continues: true, stream: "nothing" }, none)
   ).rejects.toThrow("no piece");
   // The chain goes on.
   expect(
-    (await label({ ...request, end: 1000 }, none))?.probabilities
+    (await vad.label({ ...request, end: 1000 }, none))?.probabilities
   ).toBeInstanceOf(Float32Array);
 });
 

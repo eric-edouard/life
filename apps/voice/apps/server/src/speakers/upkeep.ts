@@ -12,11 +12,12 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { logChange } from "../change-log";
-import { ownerClock, RECOGNITION } from "../config";
 import { type Fields, record, recordedOn } from "../events";
 import { averageLinkage } from "../naming/voice-linkage";
 import { reportError } from "../phone/diagnostics";
+import { ownerClock } from "../process-state";
 import { readProfiles } from "./profiles";
+import { RECOGNITION } from "./recognition";
 import {
   nearbyVoices,
   recognizeJob,

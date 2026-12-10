@@ -7,7 +7,7 @@ import type { Db } from "@voice/db";
 import { rawPages, sources } from "@voice/db/schema";
 import { and, between, eq, max } from "drizzle-orm";
 import { z } from "zod";
-import { Sha256, sha256Hex } from "../config";
+import { Hex64, sha256Hex } from "../config";
 import { type AudioStore, pagesKey, storeAudio } from "../cut/audio-store";
 import { labeledUntil } from "./page-labels";
 
@@ -38,7 +38,7 @@ export const PageBatch = z.object({
     )
     .min(1)
     .max(500),
-  sha256: Sha256.describe("Of the `pages` part, whole"),
+  sha256: Hex64.describe("Of the `pages` part, whole"),
 });
 type PageBatch = z.infer<typeof PageBatch>;
 

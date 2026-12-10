@@ -14,7 +14,7 @@ import {
   rawPack,
   rawSnapshot,
 } from "../backup/backup";
-import { Sha256, sha256Hex } from "../config";
+import { Hex64, sha256Hex } from "../config";
 import type { Services } from "../services";
 import { getJob } from "../transcribe/job-results";
 import {
@@ -29,7 +29,7 @@ import {
 import { measureUpload } from "./transcription";
 
 const Name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
-const ShaHeader = z.object({ "x-content-sha256": Sha256 });
+const ShaHeader = z.object({ "x-content-sha256": Hex64 });
 const body = {
   content: {
     "application/octet-stream": {
@@ -187,12 +187,12 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
                   .object({
                     bytes: z.int(),
                     date: z.string(),
-                    sha256: Sha256,
+                    sha256: Hex64,
                     uploadedAt: z.iso.datetime(),
                   })
                   .optional(),
                 packs: z.array(
-                  z.object({ bytes: z.int(), name: z.string(), sha256: Sha256 })
+                  z.object({ bytes: z.int(), name: z.string(), sha256: Hex64 })
                 ),
               })
               .openapi("BackupHeld"),
