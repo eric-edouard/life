@@ -26,6 +26,9 @@ const SCREAMING = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^[A-Z]{2,}[A-Z0-9]*$/;
 const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
 const REFUSAL_HELPERS: Record<string, string> = {
+  answeredAlready: "Not done: ",
+  cardMoved: "Not done: ",
+  noLongerOpen: "Not done: ",
   notAsked: "Not asked: ",
   notDone: "Not done: ",
 };

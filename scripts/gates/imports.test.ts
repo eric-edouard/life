@@ -178,6 +178,17 @@ test("only his answer to a decision sends: answerAgentQuestion alone calls sendD
   expect(importers(["sendDraft"], "draft-send")).toEqual([
     "apps/server/src/memory/decisions/answer-agent-question.ts",
   ]);
+  // The entry's one production caller hands it the version his answer named and the card's as shown.
+  const entryCallers = [...texts()].filter(
+    ([f, t]) =>
+      !f.includes("/test-support/") && t.includes("await answerAgentQuestion(")
+  );
+  expect(entryCallers.map(([f]) => f)).toEqual([
+    "apps/server/src/memory/decisions/answer-decision.ts",
+  ]);
+  expect(entryCallers[0]?.[1]).toContain(
+    "version: { named: a.cardVersion, shown: check.cardVersion }"
+  );
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridged.ts",
     "apps/server/src/sources/whatsapp-source.ts",

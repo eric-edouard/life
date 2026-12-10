@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
-import { notDone } from "../../core/refused";
+import { answeredAlready, cardMoved, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import {
   Added,
@@ -34,6 +34,7 @@ import { sendOnAnswer } from "./decision-send";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import type { Freshen } from "./draft-send-parts";
+import { STALE_WORDS } from "./life-decisions";
 
 // His answer to a card (agent-questions.ts) and the act it runs, each with its outcome line: his Send of its draft
 // (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add, a run or a look.
@@ -229,6 +230,7 @@ export async function answerAgentQuestion(
     now = clock(),
     onStep,
     run,
+    version,
     via = "session",
   }: {
     add?: AddEventByHisWord;
@@ -240,9 +242,14 @@ export async function answerAgentQuestion(
     now?: Date;
     onStep?: (step: string, detail?: Record<string, unknown>) => void;
     run?: RunApifyByHisWord;
+    /** The card's version his answer names (`named`) and the version of the card as Life shows it now (`shown`): a moved card is refused before anything is written. */
+    version?: { named?: string; shown: string };
     via?: Answered["via"];
   } = {}
 ) {
+  if (version && version.named !== version.shown) {
+    throw cardMoved(STALE_WORDS);
+  }
   const d = readOpenDecision(id, now, { withTyped: true });
   const problem = answerProblemOf(d, options, note, {
     canAdd: Boolean(add),
@@ -272,7 +279,7 @@ export async function answerAgentQuestion(
   appendJsonl(DECISIONS, Answered, [line]);
   const stored = readAll().get(id);
   if (!(stored && isDeepStrictEqual(stored.answer, line))) {
-    throw notDone(`${id} was answered already.`);
+    throw answeredAlready(`${id} was answered already.`);
   }
   log("decision.answered", { id, note: !!note, options: options.length, via });
   onStep?.("recorded");
@@ -306,7 +313,7 @@ export async function answerAgentQuestion(
   return [
     line,
     await sendOnAnswer(
-      { ...stored, draft },
+      { ...stored, answer: line, draft },
       {
         deliver,
         freshen,

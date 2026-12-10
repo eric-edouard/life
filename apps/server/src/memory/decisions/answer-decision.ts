@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { oneAtATime } from "../../core/lock";
 import type { DecisionGroup } from "../../core/names";
-import { notDone } from "../../core/refused";
+import { cardMoved, notDone } from "../../core/refused";
 import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";
 import {
@@ -55,7 +55,7 @@ import {
   type Decision,
   isLaterOptions,
   type LIFE_DECISIONS,
-  STALE_DECISION,
+  STALE_WORDS,
 } from "./life-decisions";
 
 // His answer to a check (`answer_decision`, `bun life memory answer-decision`): one call for every kind. Each option goes to
@@ -708,16 +708,12 @@ export async function answerDecision(
       ref,
     };
   }
-  if (
-    !isLaterOptions(a.options, check.group) &&
-    (!a.cardVersion || a.cardVersion !== check.cardVersion)
-  ) {
-    throw new Error(STALE_DECISION);
-  }
+  const isActing = !isLaterOptions(a.options, check.group);
   if (check.group === "agent question") {
     return {
       answer: a,
       check,
+      // The entry checks the version his answer names against the card as shown (`card_moved`), before any write.
       done: await answerAgentQuestion(ref, a.options, a.note, {
         add,
         answerKey,
@@ -726,12 +722,18 @@ export async function answerDecision(
         look,
         onStep,
         run,
+        ...(isActing
+          ? { version: { named: a.cardVersion, shown: check.cardVersion } }
+          : {}),
         via,
       }),
       item: undefined,
       recordedAs: undefined,
       ref,
     };
+  }
+  if (isActing && a.cardVersion !== check.cardVersion) {
+    throw cardMoved(STALE_WORDS);
   }
   const writers: Partial<Record<string, Writer>> =
     WRITERS[check.group as Exclude<DecisionGroup, "agent question">];

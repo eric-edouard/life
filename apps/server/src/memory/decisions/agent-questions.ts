@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/files";
-import { notDone } from "../../core/refused";
+import { noLongerOpen, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
@@ -408,10 +408,12 @@ export function readOpenDecision(
     throw notDone(`no decision ${id}.`);
   }
   if (d.supersededBy) {
-    throw notDone(`${id} was replaced by ${d.supersededBy}.`);
+    throw noLongerOpen(`${id} was replaced by ${d.supersededBy}.`);
   }
   if (!(d.state === "open" || (isWaitingToo && d.state === "waiting"))) {
-    throw notDone(`${id} is ${d.state}${d.answer ? ` (${d.answer.at})` : ""}.`);
+    throw noLongerOpen(
+      `${id} is ${d.state}${d.answer ? ` (${d.answer.at})` : ""}.`
+    );
   }
   return d;
 }

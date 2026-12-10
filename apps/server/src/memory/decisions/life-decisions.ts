@@ -354,6 +354,8 @@ export const CARD_VERSION = /^[0-9a-f]{16}$/;
  */
 export const STALE_DECISION =
   "Not done: this card changed since you saw it; read it again.";
+/** `STALE_DECISION`'s words, as `cardMoved` carries them (kind `card_moved`). */
+export const STALE_WORDS = STALE_DECISION.slice("Not done: ".length);
 
 /** Shared Zod fields for `answer_decision` (MCP) and `bun life memory answer-decision` (CLI). */
 export const AnswerDecisionFields = {
