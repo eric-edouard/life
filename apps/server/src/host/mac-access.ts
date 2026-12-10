@@ -22,7 +22,7 @@ import {
 import type { CheckMessagesAutomation } from "../memory/decisions/answer-decision";
 import { readOwnerHandles } from "../memory/read-truth";
 import type { AccessCheck } from "../records/integration";
-import { proveAutomation } from "../sources/messages-app";
+import { proveAutomation } from "../sources/imessage-automation-proof";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never

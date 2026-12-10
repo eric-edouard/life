@@ -4,6 +4,7 @@ import { clock, daysBefore, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { SourceName } from "../core/names";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import type { Push, PushLevel } from "../core/push";
 import { pushIdOf } from "../core/push-id";
@@ -224,7 +225,9 @@ export async function cardNotifyNow(now: Date) {
     return chatNotifyOf(
       marks,
       chatRefOf(source, key),
-      summary ? personOfChat({ source, summary }, people) : null,
+      summary
+        ? personOfChat({ source: SourceName.parse(source), summary }, people)
+        : null,
       source
     );
   };

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { HOUR, iso, MIN } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import { NO_DELETIONS } from "../memory/deletions";
+import type { transcripts } from "../memory/unit-words";
 import { readPeople } from "../memory/who";
-import type { transcripts } from "../memory/words";
 import { apply, Page } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {

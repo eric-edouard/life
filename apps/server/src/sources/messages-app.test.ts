@@ -11,11 +11,8 @@ import {
   writeImessageAutomation,
 } from "../core/imessage-automation";
 import { toAppleNs } from "./imessage";
-import {
-  messagesAppSend,
-  proveAutomation,
-  readImessageTyping,
-} from "./messages-app";
+import { proveAutomation } from "./imessage-automation-proof";
+import { messagesAppSend, readImessageTyping } from "./messages-app";
 
 const GOOD = { code: 0, killed: null, stderr: "" };
 

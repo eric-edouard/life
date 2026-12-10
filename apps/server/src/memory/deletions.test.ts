@@ -292,3 +292,9 @@ test("source-qualified deletions isolate identical raw message ids across source
   expect(dep.facts).toEqual(["obs_wa"]);
   expect(dep.cards).toEqual(["dec_wa"]);
 });
+
+test("a numeric WhatsApp chat id is a source message ref, never a voice turn", () => {
+  expect(sourceRefOf("whatsapp", "whatsapp:120@g.us/PARENT")).toBe(
+    "msg:whatsapp|whatsapp:120@g.us/PARENT"
+  );
+});

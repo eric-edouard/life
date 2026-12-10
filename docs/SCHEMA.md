@@ -63,12 +63,23 @@ conversation's turns) and checked by the nightly.
 | `summary` | A chapter's: the voice server's own summary (written by its model, not by Life), which marks the unit as a chapter; a repo-day's: below. Never on a conversation-day |
 | `marked` | His words to Life, to keep, in it: the refs of the lines he gave Life to keep (a "hey Life" span or an ask's, a message to himself, a told line); it moves the hash, so the unit is read again, at importance 2 at least, and its text then ends with `MARKED` |
 | `people` | Kept unresolved, as each source names them: `unknown:<name>` for each name the voice server gives someone who speaks in it (a name given to one turn names that turn only), `person:me` when the owner speaks (not on a chapter), `unknown:<sender>` for each sender of a chat or a mail, `person:me` for the owner. Readers map them as of their day (`unitNow`, `memory/who.ts`); older units may still hold `person:<id>`, which maps the same |
+| `quotes` | Optional source message ids quoted by reactions in this unit, so deleting a target reaches later reaction days. Prospective only: reaction units are new; no old unit needs a backfill. |
 | `refs` | Where to find the raw material. A conversation-day: its first and last turn, `<jobId>:<turnIndex>@<turn start>`; its turns are the conversation's in [`start`, `end`). A chapter: `<conversation id>#<chapter id>` and its first turn. Chats: first and last message id (`whatsapp:<chat>/<message>`, `line:<room>/<message>`, `imessage:<guid>`, `phone:<chat>/<ZUNIQUE_ID>`), notes the first and last version (`notes:<note>/<version>`, the archive's rowid). Mail: every message id (`mail:<Message-ID header>`). |
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
 | `drop` | Absent unless a code rule dropped the unit as obvious noise; then the rule's name (`no-summary` on an older voice unit, a conversation the voice server had not summarized: such a unit is replaced by conversation-days), `not-kept` (an imported assistant conversation the import step did not keep as about the owner's life, `imported.jsonl`), `life-output` (Life's own output: its chat, the `lifeChat` setting, and its nightly report and alerts, `Life · ` mail from the `mail` setting's sender), `duplicate` (same content as an earlier unit), `too-short`, `one-time-code` (a short message with a login code, or a mail whose subject says it is one), `newsletter` (Mail saw a list id or unsubscribe link and the owner never wrote in the thread that day), `automated` (mail in a thread the owner never wrote in that day where every message is automated, `isAutomatedOf`: a no-reply sender, a bulk header or a login code, and none a transaction; `search` still finds it; the owner's agents' reports, from the `agentReportSenders` setting, are left to the model; older units hold it from before 4 Nov 2026, the same kind of mail), `not-a-person` (older units only, 4 to 21 Nov 2026: mail from no one he knew in a thread he never wrote in; a stranger's mail is now read). A dropped unit is never judged or extracted. |
 
-An iMessage tapback, or its removal, is a source event with `isReaction: true` (`records/source.ts`): a line like any
-message for units, skipped by "someone wrote since" (`wroteSince`).
+`derived/memory/unit-quotes.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words). `writeUnits` refreshes only written days; a missing index rebuilds from units once. Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported.
+
+WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
+
+WhatsApp's `REACTION_LOOKBACK` bounds native target reads to 30 days before the requested window because receipts have no reaction-time index; reactions must fall inside that window and be within 30 days of their target. Older-target reactions are not read by this bounded exception.
+
+An active chat reaction is a source event with `isReaction: true` and `reaction: {key, onId?, onText?, onSender?}`
+(`records/source.ts`). `onId` is its target's source read id; deletions and cuts scrub `onText` through that id.
+`onSender` is the target author's source handle (`me` for the owner). Units name that author beside the short
+quote. Quote-check attributes words inside it to that author and message, never the reactor; missing attribution is rejected.
+Units render the reactor, emoji and short target quote once. Removals produce no event; incoming messages,
+"someone wrote since", style samples and recent-message previews exclude reactions.
 
 Apple Health's source events are nights and workouts, each with `at` and `until`. Overlapping sleep segments count
 once; a night belongs to the local day it began. `activityDay` builds the measurement-day's timed lines, without totals.
@@ -898,7 +909,7 @@ hand or exported away.
 
 ## iMessage automation (not in memory/)
 
-`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/messages-app.ts`,
+`LIFE_STATE_DIR/imessage-automation.json`, written whole by `proveAutomation` (`sources/imessage-automation-proof.ts`,
 on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only

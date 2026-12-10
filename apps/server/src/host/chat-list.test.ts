@@ -22,7 +22,6 @@ import {
   type ChatListAnswer,
   type ChatListRequest,
   chatListReader,
-  chatOpenLinkOf,
   chatRowsOf,
 } from "./chat-list";
 import {
@@ -661,25 +660,6 @@ test("an open card shows as its chat's draft", async () => {
     decision: "dec_000000000001",
     preview: "See you at 8",
   });
-});
-
-test('chat-open-link-exact-or-root: "Open in <app>" exactly when the link is its thread, "Open <app>" for its root, none without an app', () => {
-  const d = {
-    appOpenUrl: "whatsapp://",
-    chatOpenOf: ({ chat }: { chat: string }) =>
-      chat.startsWith("33") ? `whatsapp://send?phone=${chat}` : undefined,
-    label: "WhatsApp",
-  };
-  const summary = (chat: string) => ({ chat, isGroup: false, members: [] });
-  expect(chatOpenLinkOf(d, summary("33600000009"))).toEqual({
-    label: "Open in WhatsApp",
-    url: "whatsapp://send?phone=33600000009",
-  });
-  expect(chatOpenLinkOf(d, summary("1@lid"))).toEqual({
-    label: "Open WhatsApp",
-    url: "whatsapp://",
-  });
-  expect(chatOpenLinkOf({ label: "Mail" }, summary("x"))).toBeNull();
 });
 
 test("fold reads asked together run one at a time: one whole read, and the next sees a mark made while the first ran", async () => {

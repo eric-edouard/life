@@ -319,7 +319,7 @@ struct MessageRow: View {
     private var focused: FocusedMessage {
         let photos = message.files.filter { $0.kind == .photo && $0.present }.map(\.token)
         let isOff = life.isOutOfReach
-        var acts = message.acts(takes: chat.takes, isTranslated: isTranslated, now: life.now()).map {
+        var acts = message.acts(takes: chat.takes(in: message.chat), isTranslated: isTranslated, now: life.now()).map {
             entry($0, isOff: !canAct)
         }
         if !message.text.isEmpty {
@@ -375,7 +375,7 @@ struct MessageRow: View {
     /// The reaction bar over it, where its chat takes reactions now and it is a message one reacts to.
     @ViewBuilder private var bar: some View {
         if canAct, item.look.body == .bubble, !isLine,
-            let quick = chat.takes?.reaction.quick(mostUsed: mostUsed, mine: mine)
+            let quick = chat.takes(in: message.chat)?.reaction.quick(mostUsed: mostUsed, mine: mine)
         {
             ReactionBar(
                 quick: quick, mine: mine,
@@ -409,7 +409,7 @@ struct MessageRow: View {
             owner: life.messaging.list.read.value?.owner?.languages)
     }
 
-    private var canReply: Bool { chat.takes?.reply == true && canAct && !isLine && message.deleted == nil }
+    private var canReply: Bool { chat.takes(in: message.chat)?.reply == true && canAct && !isLine && message.deleted == nil }
 
     /// Whether an act going to its chat may go now: Life in reach and the message's network `ok`.
     private var canAct: Bool { life.messaging.canSend(in: page.target, through: message.chat.source) }

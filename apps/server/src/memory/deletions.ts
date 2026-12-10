@@ -52,14 +52,14 @@ export function sourceRefOf(channel: string | undefined, ref: string): string {
   if (!ref) {
     return "";
   }
-  const t = parseTurnRef(ref);
-  if (t) {
-    return `${t.jobId}:${t.turnIndex}`;
-  }
   if (ref.startsWith("msg:") || ref.startsWith("file:")) {
     return ref;
   }
-  return channel && channel !== "voice" ? messageRefOf(channel, ref) : ref;
+  if (channel && channel !== "voice") {
+    return messageRefOf(channel, ref);
+  }
+  const t = parseTurnRef(ref);
+  return t ? `${t.jobId}:${t.turnIndex}` : ref;
 }
 
 /** Whether he deleted `ref`'s line whole (a turn matched by `refKeyOf`, however either side spelled it). */
@@ -187,6 +187,24 @@ export const deletedEventsOf = (
           {
             ...e,
             text: blankCuts(e.text, [...cutsOn(ref, d), ...cutsOn(e.id, d)]),
+            ...(e.reaction
+              ? {
+                  reaction: {
+                    ...e.reaction,
+                    onText: e.reaction.onId
+                      ? deletedWordsOf(
+                          e.reaction.onId,
+                          deletedWordsOf(
+                            messageRefOf(name, e.reaction.onId),
+                            e.reaction.onText ?? "",
+                            d
+                          ),
+                          d
+                        )
+                      : undefined,
+                  },
+                }
+              : {}),
           },
         ];
   });
@@ -277,7 +295,7 @@ export interface DeletionLayers {
   /** The to-do items' ledger keys. */
   todoItems: string[];
   /** The units and the refs inside them (messages, turns). */
-  units: { id: string; refs: string[] }[];
+  units: { id: string; refs: string[]; quotes?: string[] }[];
 }
 
 /** What a deletion reaches, by layer: what the door then hides, withdraws, reads again or removes from his list. */
@@ -308,7 +326,9 @@ export function dependentsOf(
 ): Dependents {
   const asked = new Set(refs.map(refKeyOf));
   const units = layers.units.filter(
-    (u) => asked.has(u.id) || u.refs.some((r) => asked.has(refKeyOf(r)))
+    (u) =>
+      asked.has(u.id) ||
+      [...u.refs, ...(u.quotes ?? [])].some((r) => asked.has(refKeyOf(r)))
   );
   const unitIds = new Set(units.map((u) => u.id));
   const facts = layers.observations.filter(

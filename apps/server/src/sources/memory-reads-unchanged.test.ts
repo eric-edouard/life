@@ -10,15 +10,14 @@ import {
 } from "../test-data/matrix-homeserver-fixture";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, incomingArchived } from "./archived";
-import { copyBridged, readBridged } from "./bridged";
+import { copyBridged } from "./bridged";
+import { readBridged } from "./bridged-reads";
 import { OWNER } from "./matrix-homeserver";
 import { NETWORKS } from "./networks";
 import { copyWhatsapp, readWhatsapp } from "./whatsapp";
 
-// memory-reads-unchanged: chat reactions, stickers and message details never reach memory. What `read` and `incoming`
-// give (what units and arrivals are built from) is the same before and after the backfill, the one-time WhatsApp fill
-// and a live copy carrying reactions and stickers; `messages` gains no row; a pass that wrote only those says it wrote
-// no message, so it wakes no unit build.
+// memory-reads-unchanged: reactions enter memory through read, while incoming and messages stay unchanged.
+// Stickers stay in Messaging; chat rows alone wake no unit build. The nightly rebuild reads active reactions.
 
 const rowsOf = (path: string) => {
   const db = new Database(path);
@@ -35,7 +34,7 @@ const wipeChatRows = (path: string, tables: string[]) => {
   db.close();
 };
 
-test("memory-reads-unchanged: bridged reads and arrivals are the same before and after chat rows and their backfill", () => {
+test("memory-reads-unchanged: active reactions enter reads while arrivals and messages stay the same", () => {
   const { event, synapse } = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "archive-"));
   const store = join(archive, "line.sqlite");
@@ -70,7 +69,9 @@ test("memory-reads-unchanged: bridged reads and arrivals are the same before and
     chatRows: 2,
     messages: 0,
   });
-  expect(reads()).toEqual(before);
+  expect(reads().incoming).toEqual(before.incoming);
+  expect(reads().read.filter((e) => !e.isReaction)).toEqual(before.read);
+  expect(reads().read.filter((e) => e.isReaction)).toHaveLength(1);
 
   // The backfill, as on the first pass after chat rows existed.
   wipeChatRows(store, ["reactions", "stickers", "message_details"]);
@@ -79,7 +80,9 @@ test("memory-reads-unchanged: bridged reads and arrivals are the same before and
     chatRows: 3,
     messages: 0,
   });
-  expect(reads()).toEqual(before);
+  expect(reads().incoming).toEqual(before.incoming);
+  expect(reads().read.filter((e) => !e.isReaction)).toEqual(before.read);
+  expect(reads().read.filter((e) => e.isReaction)).toHaveLength(1);
   expect(rowsOf(store)).toEqual(rows);
 });
 
@@ -118,7 +121,7 @@ test("memory-reads-unchanged: WhatsApp reads and arrivals are the same before an
   add(1, "3EB0A1B2C3D4E5F6", 0, "dinner?", 30 * 24 * 3600);
   add(2, "3EB0FFFF00001111", 0, "yes", 60);
   wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMETADATA) values (2, ?)", [
-    proto([5, proto([1, "3EB0A1B2C3D4E5F6"])]),
+    proto([5, "3EB0A1B2C3D4E5F6"]),
   ]);
   wa.run("update ZWAMESSAGE set ZMEDIAITEM = 2 where Z_PK = 2");
   copyWhatsapp(source, dir, now);

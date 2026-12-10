@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import { digest } from "../core/hash";
 import { readOnlyKept } from "../core/sqlite";
 import type {
@@ -12,6 +13,21 @@ import type {
 // What every chat reader (`bridged-chats.ts`, `whatsapp-chats.ts`, `imessage-chats.ts`) shares: paging one chat by its
 // `(at, id)` keyset in either direction or around a message, a message's versions, a file's kind, a fingerprint, a
 // store read whole in one read-only transaction, the rows past a change cursor, the list's order.
+
+/** A chat archive's stored link preview, before its image becomes a file token. */
+export const StoredChatPreview = z.object({
+  description: z.string().nullable(),
+  image: z.string().nullable(),
+  title: z.string().nullable(),
+  url: z.string().nullable(),
+});
+
+/** A stored chat JSON field, checked against its shape; an absent field takes its caller's empty value. */
+export const parseChatJson = <T>(
+  json: string | null | undefined,
+  schema: z.ZodType<T>,
+  fallback: NoInfer<T>
+): T => (json ? schema.parse(JSON.parse(json)) : fallback);
 
 /** How many rows of one table a `changed` call reads past its cursor: the next call reads on from there. */
 export const CHANGED_SLICE = 5000;

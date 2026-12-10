@@ -1,5 +1,6 @@
 import { readEndOf } from "../core/clock";
 import { digest } from "../core/hash";
+import { thrownErrorOf } from "../core/thrown-error";
 import type { SourceEvent } from "../records/source";
 import {
   type Descriptor,
@@ -147,12 +148,8 @@ const gapBefore = (channel: string, freshen?: Freshen) =>
   ]);
 
 /** The error of a bubble run stopped at bubble `sent` of `of` by `e`: `laterPartFailed`'s, with `stopped` and the check's `wrote`. */
-function stopOf(
-  e: Error & { wrote?: { by: string } },
-  ids: string[],
-  of: number,
-  sent: number
-) {
+function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
+  const e: Error & { wrote?: { by: string } } = thrownErrorOf(thrown);
   const why = e.wrote
     ? `${e.wrote.by} wrote since`
     : e.message.replace(OUTCOME, "");
@@ -215,7 +212,7 @@ export async function sendBubbles(
         ...(of > 1 ? { of, part: i + 1 } : {}),
       });
     } catch (e) {
-      throw i === 0 ? e : stopOf(e as Error, ids, of, i);
+      throw i === 0 ? e : stopOf(e, ids, of, i);
     }
   }
   return ids;

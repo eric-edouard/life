@@ -12,14 +12,14 @@ import {
   ROOM,
   lineHomeserver as stores,
 } from "../test-data/matrix-homeserver-fixture";
-import { incomingArchived } from "./archived";
+import { BRIDGED_CHAT_TABLES, incomingArchived } from "./archived";
 import {
   bridgedSource,
   copyBridged,
   insertVersions,
   openBridged,
-  readBridged,
 } from "./bridged";
+import { readBridged } from "./bridged-reads";
 import { localpartOf, OWNER, SYNAPSE } from "./matrix-homeserver";
 import {
   NETWORKS,
@@ -677,4 +677,24 @@ test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) 
   } finally {
     db.close();
   }
+});
+
+test("bridged-reactions-time-index: reopening the existing schema indexes reaction windows", () => {
+  const db = new Database(":memory:");
+  db.run(
+    BRIDGED_CHAT_TABLES.replace(
+      "create index if not exists reactions_by_at on reactions (at);",
+      ""
+    )
+  );
+  db.run(BRIDGED_CHAT_TABLES);
+  const plan = db
+    .query<{ detail: string }, [string]>(
+      "explain query plan select eventId from reactions where at >= ?"
+    )
+    .all("2026-10-20T00:00:00.000Z")
+    .map((r) => r.detail)
+    .join(" ");
+  expect(plan).toContain("reactions_by_at");
+  db.close();
 });

@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { thrownErrorOf } from "../core/thrown-error";
 import { ChatMarksChange } from "../records/chat-mark";
 import { changeChatMarks } from "./chat-marks";
 
@@ -30,7 +31,7 @@ export async function chatMarksCommand(args: string[]) {
     console.log(JSON.stringify(done, null, 2));
     return 0;
   } catch (e) {
-    console.error((e as Error).message);
+    console.error(thrownErrorOf(e).message);
     return 2;
   }
 }

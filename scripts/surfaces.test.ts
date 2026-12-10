@@ -47,7 +47,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/http/chat-files-routes.ts -> apps/server/src/sources/chat-voice-notes": 1,
   "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-reads": 1,
   "apps/server/src/host/http/tools/messaging-tools.ts -> apps/server/src/sources/chat-voice-notes": 1,
-  "apps/server/src/host/mac-access.ts -> apps/server/src/sources/messages-app": 1,
+  "apps/server/src/host/mac-access.ts -> apps/server/src/sources/imessage-automation-proof": 1,
   "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-homeserver": 1,
   "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/matrix-login": 1,
   "apps/server/src/host/network-sign-in.ts -> apps/server/src/sources/remembered-sign-in": 1,

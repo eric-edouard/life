@@ -103,15 +103,12 @@ test("imessage-tapback-is-chat-reaction: a tapback is a reaction on its message,
     }),
   ]);
   expect(reads.chatList(new Date(0)).map((c) => c.last.id)).toEqual([id("g1")]);
-  // Units still read the tapback lines, their text and ids unchanged; each tapback row carries `isReaction`.
+  // Memory reads structured tapbacks; removals never become a line. Messaging still folds removals on their targets.
   expect(
     readImessage(new Date(0), undefined, { names: new Map(), path }).map(
       (e) => [e.id, e.isReaction ?? false]
     )
-  ).toEqual([
-    [id("g1"), false],
-    ...["t1", "t2", "t3", "t4"].map((g) => [id(g), true]),
-  ]);
+  ).toEqual([[id("g1"), false], ...["t1", "t4"].map((g) => [id(g), true])]);
   expect(reads.changed({ message: 1 }).messages.map((m) => m.id)).toEqual([
     id("g1"),
   ]);

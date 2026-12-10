@@ -18,6 +18,8 @@ export interface SourceLine {
   at: string;
   /** The handle or name the speaker was resolved from (none for the owner): stored as `speakerFrom`. */
   from?: string;
+  /** Words quoted inside a reaction belong to the target message, never the reactor. */
+  quoted?: { text: string; ref?: string; speaker?: string; from?: string };
   /** Exact location: the message id, or the voice server's `jobId:turnIndex@capturedAt`. */
   ref: string;
   /** person:<slug>, unknown:<label>, or agent:<name> (`speakerOf`). */
@@ -183,6 +185,7 @@ export interface Reject {
     | "invalid"
     | "unknown-unit"
     | "quote-not-found"
+    | "quote-speaker-unknown"
     | "duplicate"
     | "entity-not-candidate"
     | "agent-not-closing";
@@ -247,7 +250,7 @@ function cited(
   const found =
     inNamed ||
     (source && locate(o.quote, textsOf(source), undefined, source.from));
-  const line = found && source?.lines[found.line];
+  let line = found && source?.lines[found.line];
   if (!(source && found && line)) {
     return named
       ? {
@@ -265,6 +268,24 @@ function cited(
       reason: "already-read",
       text: o.text,
       unit: source.unit.id,
+    };
+  }
+  if (line.quoted && find(line.quoted.text, found.verbatim)) {
+    const { quoted } = line;
+    if (!(quoted.ref && quoted.speaker)) {
+      return {
+        quote: o.quote,
+        reason: "quote-speaker-unknown",
+        text: o.text,
+        unit: source.unit.id,
+      };
+    }
+    line = {
+      at: line.at,
+      ref: quoted.ref,
+      speaker: quoted.speaker,
+      text: quoted.text,
+      ...(quoted.from ? { from: quoted.from } : {}),
     };
   }
   return { found, line, o: { ...o, unit: source.unit.id }, source };

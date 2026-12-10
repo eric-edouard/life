@@ -8,6 +8,7 @@ import { paymentsOf } from "./payments-read";
 import { OWNER } from "./read-truth";
 import { WITHIN_REFUSED, type Within } from "./recording-cut";
 import { parseRef, type Ref } from "./refs";
+import { textOf } from "./units";
 import { asData, chatsOf, fetchOf } from "./words";
 
 /**
@@ -119,7 +120,7 @@ function shownOf(
       // Redacted as every reader of a chat shows it.
       return asData([
         `Message ${hit.event.id} in ${hit.event.chatName ?? hit.event.chat}`,
-        `${hit.event.at} ${hit.event.fromMe ? OWNER : hit.event.sender}: ${redact(hit.event.text)}`,
+        `${hit.event.at} ${hit.event.fromMe ? OWNER : hit.event.sender}: ${redact(textOf(hit.event))}`,
       ]);
     case "file":
       return asData([

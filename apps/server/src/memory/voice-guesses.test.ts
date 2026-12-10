@@ -19,6 +19,7 @@ import { READ_REPLIES } from "./memory-files";
 import { READS, storeReply } from "./read-replies";
 import type { Truth } from "./read-truth";
 import { voiceUnitId } from "./unit-ids";
+import { voiceLines, voiceText } from "./unit-words";
 import { type Built, unnamedTurnKey, voiceUnitsOf } from "./units";
 import {
   conversationOf,
@@ -30,7 +31,7 @@ import {
   withGuessesShown,
   withVoiceGuesses,
 } from "./voice-guesses";
-import { fetchOf, voiceLines, voiceText } from "./words";
+import { fetchOf } from "./words";
 
 // Made-up people and recordings. Stored guesses are written as lines of a trial folder, as the voice naming writes them.
 

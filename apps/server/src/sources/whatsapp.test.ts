@@ -118,6 +118,7 @@ test("whatsapp-null-chat-copied-once: a row with no chat is copied once, pass af
 
 test("a call is a message of its chat: its details copied as they change, read as its length and kind", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
+  wa.run("update ZWACHATSESSION set ZCONTACTJID = '777@lid'");
   const details = (seconds: number, video: number) =>
     proto([87, proto([1, proto([1, video], [2, 0], [3, seconds])])]);
   add(1, "C1", 59, null);
@@ -134,6 +135,8 @@ test("a call is a message of its chat: its details copied as they change, read a
 
   const [call] = readIn(dir, source, new Date(now - HOUR));
   expect(call?.phoneCall).toEqual({ history: null, seconds: 412, video: true });
+  expect(call?.chat).toBe("777@lid");
+  expect(call?.id).toBe("whatsapp:777@lid/C1");
   const history = new Database(join(source, "CallHistory.sqlite"));
   history.run(
     "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"

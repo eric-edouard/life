@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock } from "../core/clock";
+import { clock, daysBefore } from "../core/clock";
 import { filesIn } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
@@ -55,6 +55,7 @@ import { locate } from "./quote-check";
 import { lifeRefsOf, parseRef } from "./refs";
 import { searchInWorker } from "./search-in-worker";
 import { readShownSituations } from "./situation-parts";
+import { readUnitQuoteDays } from "./unit-quotes";
 import { publishUnits } from "./unit-writer";
 import { isFrozen } from "./units";
 import { readPeople } from "./who";
@@ -290,7 +291,21 @@ export async function planDeletion(
   // The layers the cascade is worked out over: the days' units, every fact (the ones he names or whose unit he does, it
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
-  const units = readUnitsOf(days);
+  // A quoted message reaches reaction units on later days, including units not yet indexed.
+  const quoted = days[0]
+    ? readUnitsOf(await readUnitQuoteDays([...asked])).filter((u) =>
+        u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
+      )
+    : [];
+  const units = [
+    ...new Map(
+      [...readUnitsOf(days), ...quoted].map((u) => [u.id, u])
+    ).values(),
+  ];
+  days.push(
+    ...new Set(quoted.map((u) => u.date).filter((d) => !days.includes(d)))
+  );
+  days.sort();
   const extraUnitRefs = extraUnitRefsOf(resolved, units);
   const observations = await readObservations();
   const matters = readUnmergedMattersIndexed().map((m) => {
@@ -322,6 +337,7 @@ export async function planDeletion(
     ),
     units: units.map((u) => ({
       id: u.id,
+      quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
       refs: [
         ...u.refs.map((r) => sourceRefOf(u.source, r)),
         ...(extraUnitRefs.get(u.id) ?? []),
@@ -462,17 +478,27 @@ async function readDaysAgain(
   days: readonly string[]
 ): Promise<RebuildOutcome | null> {
   return await locked(async () => {
-    let published: string[] = [];
+    const published: string[] = [];
     let publishError: string | undefined;
     try {
-      if (days.length > 0) {
-        await publishUnits(
-          await gather(
-            { from: days[0] as string, to: days.at(-1) as string },
-            await readPeople()
-          )
-        );
-        published = [...days];
+      const runs: { from: string; to: string }[] = [];
+      for (const day of [...new Set(days)].sort()) {
+        const last = runs.at(-1);
+        if (last && daysBefore(day, 1) === last.to) {
+          last.to = day;
+        } else {
+          runs.push({ from: day, to: day });
+        }
+      }
+      if (runs.length > 0) {
+        const people = await readPeople();
+        await runs.reduce(async (previous, run) => {
+          await previous;
+          await publishUnits(await gather(run, people));
+          published.push(
+            ...days.filter((day) => day >= run.from && day <= run.to)
+          );
+        }, Promise.resolve());
       }
     } catch (e) {
       // The deletion stands: a day that could not be read again is the next night's.

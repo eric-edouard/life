@@ -35,8 +35,9 @@ import {
   fromAppleS,
   imessageTextOf,
   isImessageGroup,
-  isTapbackType,
   messageIdOf,
+  readImessageTapbacks,
+  tapbackTargetOf,
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
@@ -48,9 +49,6 @@ import {
 
 const IN_PLACE_MS = 7 * 86_400_000;
 const TILDE = /^~/;
-const TAPBACK_PREFIX = /^(?:p:\d+\/|bp:)/;
-/** Tapbacks 2000–2005 (3000–3005 their removal), 2006 an emoji of his choice (`associated_message_emoji`). */
-const TAPBACKS = ["❤️", "👍", "👎", "😂", "‼️", "❓"];
 const LINK_BALLOON = "com.apple.messages.URLBalloonProvider";
 
 const COLUMNS = `m.ROWID as row, m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody, h.id as sender,
@@ -194,47 +192,14 @@ function versionsOf(r: Row) {
   return texts.length < 2 ? [] : texts;
 }
 
-/** The chat reactions on each message, by its guid: each sender's last tapback of a kind, unless it took it back. */
+/** Messaging and memory share the same current tapback fold. */
 function reactionsOf(db: Database, guids: string[]) {
-  const targets = guids.flatMap((g) => [
-    `bp:${g}`,
-    ...Array.from({ length: 10 }, (_, i) => `p:${i}/${g}`),
-  ]);
-  const rows = db
-    .query<
-      {
-        emoji: string | null;
-        fromMe: number;
-        on: string;
-        sender: string | null;
-        type: number;
-      },
-      [string]
-    >(
-      `select m.associated_message_guid as "on", m.associated_message_type as type, m.associated_message_emoji as emoji,
-          m.is_from_me as fromMe, h.id as sender
-        from message m left join handle h on h.ROWID = m.handle_id
-        where m.associated_message_guid in (select value from json_each(?1)) order by m.date, m.ROWID`
-    )
-    .all(JSON.stringify(targets));
-  const shown = new Map<string, Map<string, ChatReaction>>();
-  for (const r of rows) {
-    const kind = r.type % 1000;
-    const key = kind === 6 ? r.emoji : TAPBACKS[kind];
-    if (!(key && isTapbackType(r.type))) {
-      continue;
-    }
-    const on = r.on.replace(TAPBACK_PREFIX, "");
-    const sender = r.fromMe ? "me" : (r.sender ?? "");
-    const mine = shown.get(on) ?? new Map<string, ChatReaction>();
-    if (r.type < 3000) {
-      mine.set(`${sender} ${key}`, { fromMe: r.fromMe === 1, key, sender });
-    } else {
-      mine.delete(`${sender} ${key}`);
-    }
-    shown.set(on, mine);
-  }
-  return new Map([...shown].map(([on, m]) => [on, [...m.values()]]));
+  return new Map(
+    [...readImessageTapbacks(db, guids)].map(([on, rows]) => [
+      on,
+      rows.map(({ fromMe, key, sender }) => ({ fromMe, key, sender })),
+    ])
+  );
 }
 
 const chatFileOf = (f: StoredFile): ChatFile => {
@@ -632,9 +597,7 @@ function readChanged(path: string, from: ChangeCursor) {
         messages: changedMessagesOf(
           new Map(
             rows.map((r) => [
-              messageIdOf(
-                r.type && r.on ? r.on.replace(TAPBACK_PREFIX, "") : r.guid
-              ),
+              messageIdOf(r.type && r.on ? tapbackTargetOf(r.on) : r.guid),
               r.chat,
             ])
           )

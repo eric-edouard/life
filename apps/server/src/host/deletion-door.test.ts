@@ -24,8 +24,9 @@ import {
 } from "../memory/memory-files";
 import { writePassages } from "../memory/passages";
 import { deletedReadOf, tablesOf } from "../memory/sources";
+import { transcripts } from "../memory/unit-words";
 import { writeUnits } from "../memory/unit-writer";
-import { chatHits, fetchOf, transcripts } from "../memory/words";
+import { chatHits, fetchOf } from "../memory/words";
 import { dayRange } from "../memory/zones";
 import { readPersona } from "../personal/personas";
 import {

@@ -490,7 +490,7 @@ test("suggestions-only-when-needed: the sweep drops what is past 14 days; two pu
   utimesSync(old, then, then);
   const pushes = join(dir, "pushes.json");
   const ready = (ref: string, forMessage: string) => ({
-    chat: { name: "x", ref, source: "whatsapp" },
+    chat: { name: "x", ref, source: "whatsapp" as const },
     forMessage,
     state: "ready" as const,
     suggestions: [],

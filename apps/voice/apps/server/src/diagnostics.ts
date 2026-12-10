@@ -5,6 +5,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
+import { thrownErrorOf } from "@life/server/src/core/thrown-error";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import type { Db } from "@voice/db";
 import {
@@ -418,7 +419,7 @@ export function storeServerError(
   error: unknown,
   where: { method: string; route: string }
 ) {
-  const e = error instanceof Error ? error : new Error(String(error));
+  const e = thrownErrorOf(error);
   const now = clock().toISOString();
   const failure = {
     count: 1,

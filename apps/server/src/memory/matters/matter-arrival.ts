@@ -28,8 +28,9 @@ import type { SourceLine } from "../quote-check";
 import { type Asked, makeReplies } from "../read-replies";
 import { OWNER, type Truth } from "../read-truth";
 import { begin, readsOf } from "../run";
+import { chatLines, turnLines } from "../unit-words";
 import type { Built, Resolve } from "../units";
-import { chatLines, messageLine, turnLines } from "../words";
+import { messageLine } from "../words";
 import { dayNow, localDate, time, zoneNow } from "../zones";
 import { openIndexOf, openIndexOfMatters } from "./matter-candidates";
 import {

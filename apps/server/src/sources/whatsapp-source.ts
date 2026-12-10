@@ -1,5 +1,5 @@
 import { HOUR } from "../core/clock";
-import { incomingArchived, readArchivedMessageAt } from "./archived";
+import { incomingArchived } from "./archived";
 import type { Descriptor } from "./contract";
 import { matrixSend } from "./matrix-send";
 import { networkNamed } from "./networks";
@@ -9,6 +9,7 @@ import {
   newestWhatsapp,
   readEndedWhatsappCalls,
   readWhatsapp,
+  readWhatsappMessageAt,
   readWhatsappPictures,
   readWhatsappPushName,
   whatsappEventOf,
@@ -46,7 +47,7 @@ export const whatsappSource: Descriptor = {
   kind: "chat",
   label: "WhatsApp",
   macOnly: true,
-  messageAt: (id) => readArchivedMessageAt("whatsapp", id),
+  messageAt: readWhatsappMessageAt,
   messaging: whatsappMessaging(),
   name: "whatsapp",
   newest: newestWhatsapp,

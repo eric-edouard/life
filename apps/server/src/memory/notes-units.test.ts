@@ -7,8 +7,8 @@ import {
   runFixture,
 } from "../test-data/store-fixtures";
 import { showFiles } from "./message-files";
+import { chatLines } from "./unit-words";
 import { applyRules, messageUnits } from "./units";
-import { chatLines } from "./words";
 import { dayStart, localDate } from "./zones";
 
 /** The units of the notes copied to `dir`, read since `since`, their files shown. */

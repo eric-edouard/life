@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { TEST } from "../core/paths";
+import { thrownErrorOf } from "../core/thrown-error";
 import {
   BRIDGES,
   configOf,
@@ -44,13 +45,13 @@ function provisioning(bridge: string) {
 }
 
 /** A call to the bridge's provisioning API, as him. */
-export function provision(
+export function provision<T = Record<string, unknown>>(
   bridge: string,
   path: string,
   init: RequestInit = {}
 ) {
   const { port, secret } = provisioning(bridge);
-  return matrixCall(
+  return matrixCall<T>(
     `http://127.0.0.1:${port}/_matrix/provision/v3/${path}?user_id=${encodeURIComponent(OWNER)}`,
     secret,
     init
@@ -116,7 +117,7 @@ export async function readBlock(bridge: string) {
   try {
     return bridgeBlockOf(bridge, await readLogins(bridge));
   } catch (e) {
-    return `${bridge} bridge not answering: ${(e as Error).message}`;
+    return `${bridge} bridge not answering: ${thrownErrorOf(e).message}`;
   }
 }
 
@@ -187,11 +188,11 @@ const loginCall = (body: unknown) => ({
 
 /** Starts a login on the bridge by `flow` (its network's `loginFlow`): its first step. */
 export const startLogin = async (bridge: string, flow: string) =>
-  (await provision(
+  await provision<LoginStep>(
     bridge,
     `login/start/${encodeURIComponent(flow)}`,
     loginCall({})
-  )) as unknown as LoginStep;
+  );
 
 /**
  * Sends one step's answers (its fields' or cookies' values by id; none for a display-and-wait step, which returns once
@@ -202,11 +203,11 @@ export const submitLoginStep = async (
   step: Pick<LoginStep, "login_id" | "step_id" | "type">,
   answers: Record<string, string>
 ) =>
-  (await provision(
+  await provision<LoginStep>(
     bridge,
     `login/step/${[step.login_id, step.step_id, step.type].map(encodeURIComponent).join("/")}`,
     loginCall(answers)
-  )) as unknown as LoginStep;
+  );
 
 /** Logs every login of his on the bridge out. */
 export async function unlinkBridge(bridge: string) {

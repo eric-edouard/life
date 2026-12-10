@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
 import { byInstant } from "../core/clock";
+import type { SourceName } from "../core/names";
 import { readMessagingSignals } from "../core/settings";
 import { decode, encode } from "../memory/changes";
 import {
@@ -57,7 +58,7 @@ export interface ChatPageRequest {
 interface Stream {
   key: string;
   read: (at: { after?: ChatCursor; before?: ChatCursor }) => ChatMessage[];
-  source: string;
+  source: SourceName;
 }
 
 /** A row as read, with the stream it came from. */
@@ -339,11 +340,11 @@ function replyOf(
 }
 
 /** Who wrote a message, as Life knows them: none for his own. */
-function senderOf(fold: ChatFoldNow, m: ChatMessage, source: string) {
+function senderOf(fold: ChatFoldNow, m: ChatMessage, source: SourceName) {
   if (m.fromMe) {
     return null;
   }
-  const ref = fold.people.resolve(m.sender, source as Descriptor["name"]);
+  const ref = fold.people.resolve(m.sender, source);
   const party = ref ? fold.people.partyOf(ref) : undefined;
   return {
     name: party?.name ?? m.senderName ?? m.sender,
@@ -391,8 +392,8 @@ function shownOf(
   pageChat: string,
   texts: ReadonlyMap<string, { durationMs?: number; text?: string }>
 ) {
-  const nameOf = (source: string) => (handle: string) => {
-    const person = fold.people.resolve(handle, source as Descriptor["name"]);
+  const nameOf = (source: SourceName) => (handle: string) => {
+    const person = fold.people.resolve(handle, source);
     return person ? fold.people.partyOf(person).name : handle;
   };
   return taken.flatMap(({ m, stream }) => {
@@ -454,12 +455,8 @@ const mergedOf = (member: Member) => {
       : null,
     mine: e?.mine ? messageRefOf(member.source.name, e.mine.id) : null,
     ref: member.ref,
-    signals: {
-      readReceipts: readMessagingSignals(member.source.name).readReceipts,
-    },
-    takes: {
-      readReceipts: Boolean(member.source.send?.takes(member.key).readReceipts),
-    },
+    signals: readMessagingSignals(member.source.name),
+    takes: member.source.send?.takes(member.key) ?? null,
     unread: e?.unread ?? 0,
   };
 };
@@ -590,9 +587,7 @@ function headerOf(
     isGroup: Boolean(e?.summary.isGroup),
     languages: chatLanguagesOf(
       fold.people,
-      (e?.summary.members ?? []).map((h) =>
-        fold.people.resolve(h, e?.source as Descriptor["name"])
-      )
+      (e?.summary.members ?? []).map((h) => fold.people.resolve(h, e?.source))
     ),
     marks,
     members: (e?.summary.members.length ?? 0) + 1,

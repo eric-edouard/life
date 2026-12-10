@@ -431,15 +431,12 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
 }
 
 /// Coming forward on Messaging with no list held, page one is read first and waited for, joined with the tab's own
-/// read; on Life, or with a list held, nothing.
+/// read; with a live list held, nothing.
 @Test @MainActor func messagingFirstAtLaunchWhenSelected() async throws {
     let life = FakeLife()
     let slow = Held<String>()
     life.listed = { _ in try await slow.wait() }
     let store = messaging(life)
-    await store.readListFirst(on: .life)
-    #expect(life.listAsks.withLock { $0.count } == 0)
-
     let tab = Task { await store.list.refresh() }
     try await until { slow.waiting == 1 }
     let isFirstDone = Mutex(false)
@@ -472,6 +469,19 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
     await launch.value
     #expect(cached.list.read.phase == .loaded)
     #expect(cached.list.rows.map(\.name) == ["Chat fresh"])
+}
+
+/// root-view-single-list-read: the Life tab seeds languages through the same list read, then reuses them.
+@Test @MainActor func rootViewSingleListRead() async throws {
+    let life = FakeLife()
+    life.listed = { _ in try listText(["a"]) }
+    let store = messaging(life)
+    await store.readListFirst(on: .life)
+    #expect(store.list.read.value?.owner != nil)
+    #expect(life.listAsks.withLock { $0.count } == 1)
+    await store.readListFirst(on: .life)
+    await store.readListFirst(on: .messaging)
+    #expect(life.listAsks.withLock { $0.count } == 1)
 }
 
 // MARK: The held poll and the reach seam

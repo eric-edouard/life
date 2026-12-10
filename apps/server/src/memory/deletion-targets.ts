@@ -17,8 +17,8 @@ import { findMessage } from "./message-by-id";
 import { readFiles } from "./message-files";
 import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs";
 import { dayUnitId, voiceUnitId } from "./unit-ids";
-import { clip, isFrozen } from "./units";
-import { transcripts } from "./words";
+import { transcripts } from "./unit-words";
+import { clip, isFrozen, textOf } from "./units";
 import { localDate } from "./zones";
 
 // What a deletion names (`delete-from-memory.ts`): each ref it is asked for resolved to its kind, a short line, its day
@@ -53,7 +53,7 @@ function resolvedMessage(
       day: localDate(found.event.at),
       id,
       kind: "message",
-      line: clip(found.event.text, 120),
+      line: clip(textOf(found.event), 120),
     },
     // A sticker sits in no unit (`read` never gives one): naming its day's unit would delete that day's facts.
     unit: found.isSticker ? undefined : dayUnitId(found.event),

@@ -1,5 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { eachField } from "../core/protobuf";
+import { fieldsOf } from "../core/protobuf";
 import {
   archiveCheckpointPath,
   backfilledTo,
@@ -35,28 +35,9 @@ interface DetailsRow {
   url: string | null;
 }
 
-const STANZA = /^[0-9A-Za-z]{8,64}$/;
-const UTF8 = new TextDecoder("utf-8", { fatal: false });
+const UTF8 = new TextDecoder();
 
-/** The text fields of a protobuf message, its nested messages' too (two levels down). */
-function* textsOf(buf: Uint8Array, depth = 0): Generator<string> {
-  for (const [, value] of eachField(buf)) {
-    if (value instanceof Uint8Array) {
-      const text = UTF8.decode(value);
-      if (STANZA.test(text)) {
-        yield text;
-      } else if (depth < 2) {
-        yield* textsOf(value, depth + 1);
-      }
-    }
-  }
-}
-
-/**
- * The stanza id a reply quotes, from its media item's metadata: the text field naming another message of its chat.
- * ponytail: the field is not pinned (no probe of his store yet); matched against the chat's own messages, so a field
- * that names none gives no quote (replies then show none). Pin the field once a read-only probe names it.
- */
+/** The quoted stanza is metadata field 5, pinned by a read-only ChatStorage backup probe (10 Dec 2026). */
 function quotedOf(
   r: DetailsRow,
   isInChat: (session: number, stanza: string) => boolean
@@ -64,12 +45,11 @@ function quotedOf(
   if (!(r.metadata instanceof Uint8Array && r.session !== null)) {
     return null;
   }
-  for (const text of textsOf(r.metadata)) {
-    if (text !== r.id && isInChat(r.session, text)) {
-      return text;
-    }
-  }
-  return null;
+  const field = fieldsOf(r.metadata).get(5);
+  const stanza = field instanceof Uint8Array ? UTF8.decode(field) : "";
+  return stanza && stanza !== r.id && isInChat(r.session, stanza)
+    ? stanza
+    : null;
 }
 
 /**

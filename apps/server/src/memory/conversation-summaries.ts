@@ -30,9 +30,9 @@ import {
   spokenPartsOf,
 } from "./spoken-conversations";
 import { voiceUnitId } from "./unit-ids";
+import { transcripts } from "./unit-words";
 import { clip, turnKey, turnRefOf, voiceNames } from "./units";
 import type { People } from "./who";
-import { transcripts } from "./words";
 import { dayStart, localDate, time } from "./zones";
 
 // The conversation summaries (docs/glossary.md): one per long conversation recorded in person, written by a model

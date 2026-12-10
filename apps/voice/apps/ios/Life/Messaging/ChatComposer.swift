@@ -39,7 +39,16 @@ struct ChatComposer: View {
     private var draftEdit: ThreadAsks.DraftEdit? { life.asks.draftEdit(in: target) }
 
     /// The chat a new send goes into: the page's own, or on a merged page the one picked under "via".
-    private var into: ChatRef? { target.chatRef ?? via ?? chat?.sendVia?.first }
+    private var into: ChatRef? {
+        switch slot.target {
+        case .editMessage(_, let own)?: return own
+        case .reply(let id)?: return page.messages.first { $0.id == id }?.chat
+        case nil: return target.chatRef ?? via ?? chat?.sendVia?.first
+        }
+    }
+
+    private var takes: ChatTakes? { into.flatMap { chat?.takes(in: $0) } }
+    private var signals: ChatSignals? { into.flatMap { chat?.signals(in: $0) } }
 
     /// The chat's language (§6.3): the most common of their last 30 messages here, else Life's for the chat.
     private var language: String? {
@@ -207,7 +216,7 @@ struct ChatComposer: View {
 
     private var field: some View {
         AskField(
-            owner: .chat(target), text: text, attachments: attachments, canAttach: chat?.takes?.file == true,
+            owner: .chat(target), text: text, attachments: attachments, canAttach: takes?.file == true,
             isWorking: false, isFocused: $isFocused,
             contextPrompt: into.map { "Message \(chat?.name ?? "") on \(Channel.name($0.source))" },
             draftEdit: draftEdit,
@@ -329,14 +338,14 @@ struct ChatComposer: View {
 
     /// His typing, said to the chat; finished even if the app goes away meanwhile.
     private func act(typing isOn: Bool) async {
-        guard let chat = target.chatRef else { return }
+        guard let chat = into else { return }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "typing") { awake.end() }
         await life.messaging.act(.typing(isOn, in: chat))
         awake.end()
     }
 
-    private var isTypingShown: Bool { chat?.signals?.typing == true && chat?.takes?.typing == true }
+    private var isTypingShown: Bool { signals?.typing == true && takes?.typing == true }
 
     // MARK: Translation
 

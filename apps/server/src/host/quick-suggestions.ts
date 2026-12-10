@@ -122,7 +122,7 @@ export interface SuggestionChat {
   /** The chat's one person (a 1:1's), when known. */
   person: string | null;
   ref: string;
-  source: string;
+  source: SourceName;
 }
 
 /** A chat's head in every answer, so a tap lands on it. */
@@ -481,8 +481,7 @@ export const probeOf = (
   people: Pick<People, "resolve">
 ): Matchable => {
   const [m] = c.messages;
-  const writer =
-    m && !m.fromMe ? people.resolve(m.sender, c.source as SourceName) : null;
+  const writer = m && !m.fromMe ? people.resolve(m.sender, c.source) : null;
   return {
     at: m?.at,
     channel: c.source,
@@ -568,9 +567,7 @@ export async function askInChat(
       dir: run.dir,
       input,
       prompt,
-      reads: readsOf(
-        read.at.map((at) => ({ source: source as SourceName, unit: at }))
-      ),
+      reads: readsOf(read.at.map((at) => ({ source, unit: at }))),
     });
     run.end({ ok: 1 });
     return reply;

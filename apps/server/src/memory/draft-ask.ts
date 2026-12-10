@@ -82,7 +82,7 @@ function recentOf(
       .filter(
         (e) =>
           (mail || (e.at >= since && e.at <= now.toISOString())) &&
-          !(e.phoneCall || e.deleted) &&
+          !(e.phoneCall || e.deleted || e.isReaction) &&
           (messageWordsOf(e.text) || e.files?.length)
       )
       .toSorted((a, b) => a.at.localeCompare(b.at))

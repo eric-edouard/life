@@ -346,6 +346,24 @@ test("the chat page's wire: a person's chats merged, and a page around one messa
     [chatRefOf("telegram", BEN_TG), `msg:telegram|telegram:${BEN_TG}/7`],
     [chatRefOf("whatsapp", BEN), `msg:whatsapp|${id("2")}`],
   ]);
+  // merged-page-acts-own-chat: full capabilities follow each member, never the merged page's head.
+  expect(
+    person.chat.merged?.find((m: { ref: string; takes: unknown }) =>
+      m.ref.startsWith("chat:whatsapp|")
+    )?.takes
+  ).toMatchObject({
+    edit: { maxAgeS: 900 },
+    file: true,
+    reaction: true,
+    reply: true,
+    typing: true,
+    unsend: { maxAgeS: 172_800 },
+  });
+  expect(
+    person.chat.merged?.find((m: { ref: string; takes: unknown }) =>
+      m.ref.startsWith("chat:telegram|")
+    )?.takes
+  ).toBeNull();
   expectWire("read_chat_page_person", steadyTokens(person));
   for (const n of ["4", "5", "6"]) {
     wa.add(BEN, {
@@ -565,4 +583,28 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     deps.cards = was.cards;
     deps.decisionsStamp = was.stamp;
   }
+});
+
+test("chat-open-link-https-wire: a read page carries the exact HTTPS link and its app fallback", async () => {
+  const chat = "123";
+  const instagram = fakeMessaging([{ chat, members: ["@ben"] }]);
+  instagram.add(chat, { at: AT, id: "instagram:123/1", text: "Lunch?" });
+  set.sources([
+    {
+      appOpenUrl: "instagram://direct-inbox",
+      chatOpenOf: () => "https://www.instagram.com/direct/t/123/",
+      label: "Instagram",
+      messaging: instagram.reads,
+      name: "instagram",
+    },
+  ]);
+  const page = await toolAnswerOf("read_chat_page", {
+    chat: chatRefOf("instagram", chat),
+  });
+  expect(page.chat.open).toEqual({
+    fallback: "instagram://direct-inbox",
+    label: "Open in Instagram",
+    url: "https://www.instagram.com/direct/t/123/",
+  });
+  expectWire("read_chat_page_https_open", page);
 });

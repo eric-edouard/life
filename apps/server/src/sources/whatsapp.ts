@@ -22,7 +22,9 @@ import {
   openArchive,
   type Row,
   readArchived,
+  readArchivedMessageAt,
 } from "./archived";
+import { idPartsOf } from "./chat-reads";
 import { PHONE_WRITTEN } from "./contacts";
 import { type Copied, type Picture, sourceFile } from "./contract";
 import { fromAppleS, toAppleS } from "./imessage";
@@ -41,6 +43,11 @@ import {
   WHATSAPP,
   whatsappJidOf,
 } from "./whatsapp-lids";
+import {
+  parseWhatsappReactionId,
+  readWhatsappReactions,
+  whatsappReactionIdOf,
+} from "./whatsapp-reactions";
 import {
   hasPhoneCallsTable,
   type WhatsappRow,
@@ -326,21 +333,21 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
   return unique;
 }
 
+// ponytail: native receipts have no index by reaction time; cap target lookback until the store exposes one.
+const REACTION_LOOKBACK = 30 * DAY;
+
 /** Live call history adds timing evidence after the archive resolves the messages. */
 export function readWhatsapp(
   since: Date,
   before?: Date,
   { archive = ARCHIVE, bridges = BRIDGES, whatsapp = WHATSAPP } = {}
 ): SourceEvent[] {
-  const events = readWhatsappMessages(
-    since,
-    before,
-    archive,
-    readWhatsappLidPhones(bridges, whatsapp)
-  );
+  const phones = readWhatsappLidPhones(bridges, whatsapp);
+  const events = readWhatsappMessages(since, before, archive, phones);
   const calls = Map.groupBy(
     events.flatMap((e) => {
-      if (!e.phoneCall) {
+      const id = idPartsOf("whatsapp", e.id)?.key;
+      if (!(e.phoneCall && id)) {
         return [];
       }
       e.phoneCall.history = null;
@@ -348,7 +355,7 @@ export function readWhatsapp(
         {
           call: e.phoneCall,
           chat: e.chat,
-          id: e.id.slice(`whatsapp:${e.chat}/`.length),
+          id,
         },
       ];
     }),
@@ -368,7 +375,38 @@ export function readWhatsapp(
       }
     }
   }
-  return events;
+  const sender = senderOf(phones);
+  const reactions: SourceEvent[] = readWhatsappReactions(whatsapp, {
+    before,
+    since: new Date(since.getTime() - REACTION_LOOKBACK),
+  }).flatMap((target) =>
+    target.reactions
+      .filter(
+        (r) =>
+          Date.parse(r.at) - Date.parse(target.at) <= REACTION_LOOKBACK &&
+          Date.parse(r.at) >= since.getTime() &&
+          (!before || Date.parse(r.at) < before.getTime())
+      )
+      .map((r) => ({
+        at: r.at,
+        chat: target.chat,
+        fromMe: r.fromMe,
+        id: whatsappReactionIdOf(target.chat, target.onId, r),
+        isReaction: true,
+        reaction: {
+          key: r.key,
+          onId: `whatsapp:${target.chat}/${target.onId}`,
+          onSender: target.onSender ? sender(target.onSender) : undefined,
+          onText: target.onText,
+        },
+        sender: r.fromMe ? "me" : sender(r.sender),
+        source: "whatsapp",
+        text: "",
+      }))
+  );
+  return [...events, ...reactions].sort(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at)
+  );
 }
 
 /** One native record per call id. Check uniqueness across history, including duplicates outside an end window. */
@@ -705,4 +743,19 @@ export function copyWhatsapp(
     whatsapp.close();
     archive.close();
   }
+}
+
+/** An archived message's versions, or an encoded reaction's instant through its archived target. */
+export function readWhatsappMessageAt(id: string, archive = ARCHIVE) {
+  const reaction = parseWhatsappReactionId(id);
+  if (!reaction) {
+    return readArchivedMessageAt("whatsapp", id, archive);
+  }
+  return readArchivedMessageAt(
+    "whatsapp",
+    `whatsapp:${reaction.chat}/${reaction.onId}`,
+    archive
+  )
+    ? { first: reaction.at, last: reaction.at }
+    : undefined;
 }

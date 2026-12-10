@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { readPeople } from "../memory/who";
-import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
+import { openBridged } from "../sources/bridged";
+import { readEndedBridgedCalls } from "../sources/bridged-reads";
 import { NETWORKS } from "../sources/networks";
 import { readEndedCalls } from "./ended-calls";
 

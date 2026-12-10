@@ -39,7 +39,7 @@ import {
 } from "./change-directory-entry";
 import { AskedChange, changeAskedTodoItem } from "./change-todo-item";
 import { chatMarksCommand } from "./chat-marks-command";
-import { chatSyncCommand } from "./chat-sync";
+import { chatSyncCommand } from "./chat-sync-command";
 import { refusingCommand } from "./cli-output";
 import { memoryCommand, step } from "./command";
 import { computerCommand } from "./computer";

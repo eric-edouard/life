@@ -93,7 +93,7 @@ export const showFiles = (
     ]
       .filter(Boolean)
       .join("\n");
-    return text || e.phoneCall ? [{ ...e, text }] : [];
+    return text || e.phoneCall || e.reaction ? [{ ...e, text }] : [];
   });
 
 /** Every line the ledger read, the latest for each ref winning: what the description paths ask, so a file he deleted is never read again. */

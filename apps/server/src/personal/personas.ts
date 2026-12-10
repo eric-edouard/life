@@ -35,9 +35,10 @@ import {
 } from "../memory/run";
 import { isDirect, kindOf, safely, tables } from "../memory/sources";
 import { dayUnitId } from "../memory/unit-ids";
+import { spokenLines } from "../memory/unit-words";
 import { clip, isFrozen, speakerOf, textOf } from "../memory/units";
 import { type People, readPeople, unitNow } from "../memory/who";
-import { messageLine, spokenLines } from "../memory/words";
+import { messageLine } from "../memory/words";
 import { localDate, time } from "../memory/zones";
 import { callCharsOf } from "../models/llm";
 import { readOwnerName } from "../models/prompt-parts";

@@ -26,9 +26,11 @@ import {
   idPartsOf,
   type PageSide,
   pageOf,
+  parseChatJson,
   readChatsActive,
   readRowsPast,
   readTablesEnd,
+  StoredChatPreview,
   textVersionsOf,
   withReadOnlyDb,
 } from "./chat-reads";
@@ -44,6 +46,7 @@ import {
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
+import { readWhatsappReactions } from "./whatsapp-reactions";
 import {
   hasPhoneCallsTable,
   readWhatsappPage,
@@ -55,8 +58,6 @@ import {
 // window query (`whatsapp-window.ts`), read through and in-place fingerprints live from the app's own store, read-only.
 // One 1:1 conversation is filed under its phone JID and each `@lid` WhatsApp later gives it: the chat key is the phone
 // JID when one is known for a `@lid` (`readChatKeyOf`), and a page reads every key; ids keep the key a row was archived under.
-// Chat reactions are not read yet: where ChatStorage keeps them is unverified (no read-only probe of his store yet;
-// spec §3.2's fallback), so a page shows none. Receipts ("theirs", "delivered") wait on the same probe of `ZMESSAGESTATUS`.
 
 /** WhatsApp allows an edit for 15 minutes; a version copied later than this after its message was not seen live. */
 const EDIT_SEEN_LIVE_MS = 20 * 60 * 1000;
@@ -88,9 +89,6 @@ interface Details {
   preview: string | null;
   replyTo: string | null;
 }
-
-const parse = <T>(json: string | null | undefined, fallback: T): T =>
-  json ? (JSON.parse(json) as T) : fallback;
 
 const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
   withReadOnlyDb(
@@ -162,12 +160,11 @@ function messageOf(
   versions: { seenAt: string; text: string }[],
   deletedAt: string | null
 ): ChatMessage {
-  const preview = parse<{
-    description: string | null;
-    image: string | null;
-    title: string | null;
-    url: string | null;
-  } | null>(details.findLast((d) => d.preview)?.preview, null);
+  const preview = parseChatJson(
+    details.findLast((d) => d.preview)?.preview,
+    StoredChatPreview.nullable(),
+    null
+  );
   const file = fileOfRow(ctx, r);
   const isSticker = r.type === STICKER;
   const format = stickerFormatOf(file?.mime, r.media);
@@ -214,6 +211,12 @@ function messagesOf(
   if (!rows.length) {
     return [];
   }
+  const reactions = Map.groupBy(
+    readWhatsappReactions(ctx.whatsapp, {
+      wanted: rows.map((r) => ({ chat: r.chat, id: String(r.id) })),
+    }),
+    (r) => JSON.stringify([r.chat, r.onId])
+  );
   const wanted = JSON.stringify(
     rows.map((r) => ({
       at: r.at,
@@ -258,8 +261,8 @@ function messagesOf(
           .get(r.chat, r.at, r.fromMe)?.at ?? null,
       ])
   );
-  return rows.map((r) =>
-    messageOf(
+  return rows.map((r) => ({
+    ...messageOf(
       ctx,
       chatOf(r),
       sender,
@@ -267,8 +270,15 @@ function messagesOf(
       details.get(pairOf(r)) ?? [],
       versions.get(pairOf(r)) ?? [],
       deleted.get(pairOf(r)) ?? null
-    )
-  );
+    ),
+    reactions: (reactions.get(pairOf(r))?.[0]?.reactions ?? []).map(
+      (reaction) => ({
+        fromMe: reaction.fromMe,
+        key: reaction.key,
+        sender: reaction.fromMe ? "me" : sender(reaction.sender),
+      })
+    ),
+  }));
 }
 
 /** One canonical chat's page side, over every key it is kept under. */
@@ -524,12 +534,24 @@ function readInPlace(ctx: Ctx, now: number) {
         .all(toAppleS(now - IN_PLACE_MS)),
     []
   );
+  const reactions = Map.groupBy(
+    readWhatsappReactions(ctx.whatsapp, { since: new Date(now - IN_PLACE_MS) }),
+    (r) => canonical(r.chat)
+  );
   const prints = new Map<string, string>();
   for (const [chat, sessions] of Map.groupBy(rows, (r) => canonical(r.jid))) {
     prints.set(
       chat,
-      fingerprintOf(sessions.toSorted((a, b) => a.jid.localeCompare(b.jid)))
+      fingerprintOf({
+        reactions: reactions.get(chat) ?? [],
+        sessions: sessions.toSorted((a, b) => a.jid.localeCompare(b.jid)),
+      })
     );
+  }
+  for (const [chat, active] of reactions) {
+    if (!prints.has(chat)) {
+      prints.set(chat, fingerprintOf(active));
+    }
   }
   return prints;
 }

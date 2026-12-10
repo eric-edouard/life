@@ -265,7 +265,7 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     let saved = try #require(cache.load("thread"))
     var kept = try #require(JSONSerialization.jsonObject(with: Data(saved.text.utf8)) as? [String: Any])
     kept["changes"] = [
-        ["at": "1970-01-01T00:00:00Z", "key": "face_id_before_send", "value": "off"],
+        ["at": "1970-01-01T00:00:00Z", "key": "unknown_setting", "value": "off"],
         ["at": "1970-01-01T00:00:00Z", "key": "halo", "value": "on"],
         ["at": "1970-01-01T00:00:00Z", "key": "appearance", "value": "dark"],
         ["at": "1970-01-01T00:00:00Z", "key": "location", "value": "off"],

@@ -260,11 +260,21 @@ export function readArchivedMessageAt(
   const db = openReadOnly(path);
   try {
     // A seek: every archive's messages are indexed by chat first.
-    const at = db
+    let at = db
       .query<{ first: string | null; last: string | null }, [string, string]>(
         "select min(at) as first, max(at) as last from messages where chat = ? and id = ?"
       )
       .get(parts.chat, parts.key);
+    if (
+      !at?.first &&
+      db.query("select 1 from sqlite_master where name = 'reactions'").get()
+    ) {
+      at = db
+        .query<{ first: string | null; last: string | null }, [string, string]>(
+          "select min(at) as first, max(at) as last from reactions where chat = ? and eventId = ?"
+        )
+        .get(parts.chat, parts.key);
+    }
     return at?.first && at.last
       ? { first: at.first, last: at.last }
       : undefined;
@@ -396,6 +406,7 @@ export const BRIDGED_CHAT_TABLES = `create table if not exists reactions (
     key text not null, at text not null, removed integer not null default 0, seenAt text not null,
     unique (chat, eventId, removed));
   create index if not exists reactions_on on reactions (chat, onEventId);
+  create index if not exists reactions_by_at on reactions (at);
   create table if not exists stickers (
     chat text not null, eventId text not null, stream integer not null, sender text not null, fromMe integer not null,
     at text not null, alt text, file text not null, removed integer not null default 0, seenAt text not null,

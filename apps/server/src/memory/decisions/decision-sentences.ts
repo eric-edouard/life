@@ -11,9 +11,10 @@ import { locate, type SourceLine } from "../quote-check";
 import { OWNER } from "../read-truth";
 import { parseRef } from "../refs";
 import { kindOf, sourceOf } from "../sources";
+import { readEach, spokenLines } from "../unit-words";
 import { holdsName, isFrozen, nameKey } from "../units";
 import type { People } from "../who";
-import { readEach, spokenLines, unitLines } from "../words";
+import { unitLines } from "../words";
 import type { Quote } from "./decision-quotes";
 import type { Decision, Said } from "./life-decisions";
 

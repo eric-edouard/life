@@ -1,9 +1,11 @@
+import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
+import type { ChatReaction } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
 import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
@@ -81,11 +83,13 @@ interface Row {
   attributedBody: Uint8Array | null;
   chat: string | null;
   chatName: string | null;
-  date: number;
+  date: string;
+  emoji: string | null;
   // JSON: the message's attachments, link previews left out.
   files: string;
   fromMe: number;
   guid: string;
+  onGuid: string | null;
   sender: string | null;
   text: string | null;
   // Its `associated_message_type`: 0 for a message, a tapback's 2000s (`isTapbackType`).
@@ -132,10 +136,50 @@ export function readImessage(
 ): SourceEvent[] {
   const db = openReadOnly(path);
   try {
+    const columns = new Set(
+      db
+        .query<{ name: string }, []>("pragma table_info(message)")
+        .all()
+        .map((c) => c.name)
+    );
+    const parent = db.query<
+      {
+        text: string | null;
+        attributedBody: Uint8Array | null;
+        fromMe: number;
+        sender: string | null;
+      },
+      [string]
+    >(
+      "select m.text, m.attributedBody, m.is_from_me as fromMe, h.id as sender from message m left join handle h on h.ROWID = m.handle_id where m.guid = ? limit 1"
+    );
+    const reactionOf = (
+      r: Row
+    ): Pick<SourceEvent, "isReaction" | "reaction"> => {
+      if (!isTapbackType(r.type)) {
+        return {};
+      }
+      const key = tapbackKeyOf(r.type, r.emoji);
+      const onGuid = r.onGuid ? tapbackTargetOf(r.onGuid) : undefined;
+      const target = onGuid ? parent.get(onGuid) : undefined;
+      return {
+        isReaction: true,
+        reaction: key
+          ? {
+              key,
+              onId: onGuid ? messageIdOf(onGuid) : undefined,
+              onSender: target?.fromMe ? "me" : (target?.sender ?? undefined),
+              onText: target ? imessageTextOf(target) : undefined,
+            }
+          : undefined,
+      };
+    };
     const rows = db
       .query<Row, [bigint, bigint | null, bigint | null]>(
-        `select m.guid, m.date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
+        `select m.guid, cast(m.date as text) as date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
                 h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
+                ${columns.has("associated_message_guid") ? "m.associated_message_guid" : "null"} as onGuid,
+                ${columns.has("associated_message_emoji") ? "m.associated_message_emoji" : "null"} as emoji,
                 (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type,
                         'name', a.transfer_name, 'path', a.filename))
                    from message_attachment_join j join attachment a on a.ROWID = j.attachment_id
@@ -152,29 +196,50 @@ export function readImessage(
         before ? toAppleNs(before) : null,
         before ? toAppleNs(before) : null
       );
-    return rows.map((r) => {
-      // A chat Messages names (an empty name is none), else, for a 1:1 chat (its identifier a handle, a group's is
-      // `chat…`), the name his Contacts give that handle: every message of the chat, his own included.
-      const named =
-        r.chatName ||
-        (r.chat && !isImessageGroup(r.chat)
-          ? names.get(handleKey(r.chat))
-          : undefined);
-      return {
-        at: fromAppleNs(r.date).toISOString(),
-        chat: r.chat ?? r.sender ?? "unknown",
-        ...(named ? { chatName: named } : {}),
-        files: (JSON.parse(r.files) as Parameters<typeof sourceFile>[0][]).map(
-          (a) => sourceFile({ ...a, path: a.path?.replace(TILDE, HOME) })
-        ),
-        fromMe: r.fromMe === 1,
-        id: messageIdOf(r.guid),
-        ...(isTapbackType(r.type) ? { isReaction: true as const } : {}),
-        sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
-        source: "imessage" as const,
-        text: imessageTextOf(r),
-      };
-    });
+    const active = new Set(
+      [
+        ...readImessageTapbacks(
+          db,
+          rows.flatMap((r) =>
+            r.onGuid && isTapbackType(r.type) ? [tapbackTargetOf(r.onGuid)] : []
+          ),
+          columns.has("associated_message_emoji")
+        ).values(),
+      ]
+        .flat()
+        .map((r) => r.guid)
+    );
+    return rows
+      .filter(
+        (r) =>
+          !isTapbackType(r.type) ||
+          ((r.type ?? 0) < 3000 && (!r.onGuid || active.has(r.guid)))
+      )
+      .map((r) => {
+        // A chat Messages names (an empty name is none), else, for a 1:1 chat (its identifier a handle, a group's is
+        // `chat…`), the name his Contacts give that handle: every message of the chat, his own included.
+        const named =
+          r.chatName ||
+          (r.chat && !isImessageGroup(r.chat)
+            ? names.get(handleKey(r.chat))
+            : undefined);
+        return {
+          at: fromAppleNs(BigInt(r.date)).toISOString(),
+          chat: r.chat ?? r.sender ?? "unknown",
+          ...(named ? { chatName: named } : {}),
+          files: (
+            JSON.parse(r.files) as Parameters<typeof sourceFile>[0][]
+          ).map((a) =>
+            sourceFile({ ...a, path: a.path?.replace(TILDE, HOME) })
+          ),
+          fromMe: r.fromMe === 1,
+          id: messageIdOf(r.guid),
+          ...reactionOf(r),
+          sender: r.fromMe === 1 ? "me" : (r.sender ?? "unknown"),
+          source: "imessage" as const,
+          text: isTapbackType(r.type) ? "" : imessageTextOf(r),
+        };
+      });
   } finally {
     db.close();
   }
@@ -328,4 +393,77 @@ export function readImessageChatPictures(path = DB): Picture[] {
   } finally {
     db.close();
   }
+}
+
+const TAPBACKS = ["❤️", "👍", "👎", "😂", "‼️", "❓"];
+const TAPBACK_PREFIX = /^(?:p:\d+\/|bp:)/;
+/** The emoji of a tapback (or its removal), including a custom emoji. */
+export function tapbackKeyOf(
+  type: number | null | undefined,
+  emoji: string | null
+) {
+  if (!isTapbackType(type)) {
+    return;
+  }
+  const kind = (type ?? 0) % 1000;
+  return kind === 6 ? emoji : TAPBACKS[kind];
+}
+/** The message guid a tapback points at, without its balloon/part prefix. */
+export const tapbackTargetOf = (guid: string) =>
+  guid.replace(TAPBACK_PREFIX, "");
+
+/** The chat reactions on each message, by its guid: each sender's last tapback of a kind, unless it took it back. */
+export function readImessageTapbacks(
+  db: Database,
+  guids: string[],
+  hasEmoji = true
+) {
+  if (!guids.length) {
+    return new Map<string, (ChatReaction & { guid: string })[]>();
+  }
+  const targets = guids.flatMap((g) => [
+    `bp:${g}`,
+    ...Array.from({ length: 10 }, (_, i) => `p:${i}/${g}`),
+  ]);
+  const rows = db
+    .query<
+      {
+        guid: string;
+        emoji: string | null;
+        fromMe: number;
+        on: string;
+        sender: string | null;
+        type: number;
+      },
+      [string]
+    >(
+      `select m.guid, m.associated_message_guid as "on", m.associated_message_type as type, ${hasEmoji ? "m.associated_message_emoji" : "null"} as emoji,
+          m.is_from_me as fromMe, h.id as sender
+        from message m left join handle h on h.ROWID = m.handle_id
+        where m.associated_message_guid in (select value from json_each(?1)) order by m.date, m.ROWID`
+    )
+    .all(JSON.stringify(targets));
+  const shown = new Map<string, Map<string, ChatReaction & { guid: string }>>();
+  for (const r of rows) {
+    const key = tapbackKeyOf(r.type, r.emoji);
+    if (!(key && isTapbackType(r.type))) {
+      continue;
+    }
+    const on = tapbackTargetOf(r.on);
+    const sender = r.fromMe ? "me" : (r.sender ?? "");
+    const mine =
+      shown.get(on) ?? new Map<string, ChatReaction & { guid: string }>();
+    if (r.type < 3000) {
+      mine.set(`${sender} ${key}`, {
+        fromMe: r.fromMe === 1,
+        guid: r.guid,
+        key,
+        sender,
+      });
+    } else {
+      mine.delete(`${sender} ${key}`);
+    }
+    shown.set(on, mine);
+  }
+  return new Map([...shown].map(([on, m]) => [on, [...m.values()]]));
 }

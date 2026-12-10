@@ -41,6 +41,7 @@ import { othersIn } from "./read-truth";
 import { begin, inBatches, readsOf } from "./run";
 import { isWithPeople, kindOf } from "./sources";
 import { areaLookup } from "./tags";
+import { chatLines, spokenLines } from "./unit-words";
 import { type Built, linesHashOf, MARKED, UNKNOWN } from "./units";
 import {
   episodeNow,
@@ -50,7 +51,6 @@ import {
   unitNow,
   who,
 } from "./who";
-import { chatLines, spokenLines } from "./words";
 import { localTime } from "./zones";
 
 // `bun life memory extract`: stage 2 of the memory cascade. For every unit kept (importance >= KEEP_AT, i.e. 2, episodes.ts),

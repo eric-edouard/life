@@ -1,6 +1,7 @@
 import { clock, DAY } from "../core/clock";
 import { readFileStamp } from "../core/files";
 import { oneAtATime } from "../core/lock";
+import type { SourceName } from "../core/names";
 import { readStoreStamp } from "../core/sqlite";
 import { chatMessagesShownOf } from "../memory/chat-deletions";
 import {
@@ -105,7 +106,7 @@ export interface ChatEntry {
   /** The later of the network's read point for him and Life's read-through. */
   mine: ChatCursor | null;
   ref: string;
-  source: string;
+  source: SourceName;
   summary: ChatSummary;
   through: ReadThrough | undefined;
   unread: number;

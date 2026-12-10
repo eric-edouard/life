@@ -195,14 +195,12 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let deleted: Bool
     }
 
-    /// One chat of a merged row (or of a merged page's `chat.merged`): its own unread, newest and newest incoming.
+    /// One chat of a merged row: its own unread, newest and newest incoming.
     public struct Member: Decodable, Sendable, Equatable {
         public let ref: ChatRef
         public let unread: Int
         public let last: ChatCursor
         public let lastIncoming: ChatCursor?
-        /// Where he read it through (a merged page only, `read_chat_page`), nil on the list.
-        public let mine: MessageRef?
         /// His read receipts switch for its network, and whether it takes one now; nil from an older Life.
         public let signals: ReadReceipts?
         public let takes: ReadReceipts?
@@ -350,7 +348,7 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     /// Nil on a merged page and where the source can't send.
     public let takes: ChatTakes?
     /// A merged page's chats, each with its own read point.
-    public let merged: [ChatRow.Member]?
+    public let merged: [Member]?
     /// A merged page's chats he can send through, newest first.
     public let sendVia: [ChatRef]?
     /// The chat's languages as Life knows them (BCP 47; the person's, or a group's most common), most likely first.
@@ -361,6 +359,21 @@ public struct ChatPageChat: Decodable, Sendable, Equatable {
     public let open: ChatOpen?
     /// A 1:1's person (a merged page's own) and his notify mark on them; nil for a group or no one known.
     public let personNotify: PersonNotify?
+
+    /// One member of a merged page, with the capabilities and signals of its own chat.
+    public struct Member: Decodable, Sendable, Equatable {
+        public let ref: ChatRef
+        public let unread: Int
+        public let last: ChatCursor
+        public let lastIncoming: ChatCursor?
+        public let mine: MessageRef?
+        public let signals: ChatSignals?
+        public let takes: ChatTakes?
+
+        var receipt: ChatAct? {
+            ChatAct.read(lastIncoming?.id, in: ref, isOn: signals?.readReceipts, isTaken: takes?.readReceipts)
+        }
+    }
 
     /// A person and how they notify, his pick; `notify` nil: their network's.
     public struct PersonNotify: Decodable, Sendable, Equatable {

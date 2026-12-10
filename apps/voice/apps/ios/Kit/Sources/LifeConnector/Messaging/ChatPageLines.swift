@@ -3,6 +3,17 @@ import Foundation
 /// What a chat page says in words, read off the chat wire alone: its head's subline, its first line, its day pills, a
 /// call's line and a message's time. The page draws them as they are.
 extension ChatPageChat {
+    /// The capabilities of the message's or composer's own chat, including a member of a merged page.
+    public func takes(in chat: ChatRef) -> ChatTakes? {
+        if ref == chat { return takes }
+        return merged?.first { $0.ref == chat }?.takes
+    }
+
+    public func signals(in chat: ChatRef) -> ChatSignals? {
+        if ref == chat { return signals }
+        return merged?.first { $0.ref == chat }?.signals
+    }
+
     /// Its networks: a merged page's chats', newest first and each once, else its own.
     public var networks: [String] {
         guard let merged else { return ref.map { [$0.source] } ?? [] }

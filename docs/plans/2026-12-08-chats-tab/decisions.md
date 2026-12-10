@@ -58,3 +58,13 @@
 - Live iMessage tests may message his own account (his OK, 9 Dec): the handle is kept outside the repo, read at test time, never committed or written into code, tests, docs or logs.
 - Settings rebuild alignment (owner, 9 Dec; settings thread 097390c4): (1) every key of settings.json's messaging block keeps its default and allowed values in the zod schema, no hidden code defaults (the settings gate lists them, B); (2) changeChatMarks gets an Ask Life door (main session tool, his words) and a bun life command, both through changeChatMarks, its rules and action-log line unchanged (B, with tests; acts-and-sends.md and SECURITY.md updated in the same PR); (3) MessagingSettings is one self-contained view, its rows drawn only with the design system's pieces (Pieces.swift), no hand-drawn rows (C, D); (4) his languages live only on his truth entry, written only through changeDirectoryEntry, never a settings key (B).
 - Compact tabs (owner, 9 Dec 14:50; his ChatGPT screenshots): today's system tab bar is much too large. On compact-width iPhones, tabs are small icon-only glass buttons under the field, like ChatGPT's: the chosen one in a glass pill, no labels (accessibility labels kept), Messaging's unread badge kept; when the field is focused (keyboard up) the tabs hide and the field takes the room, with a native spring. On iPhone Duo, foldables and other regular-width layouts, keep the native side tabs (sidebarAdaptable). Use a native API if one gives this; else one small custom bar built only from Liquid Glass (GlassEffectContainer, glassEffectID morph), looking native. Own PR (feat/messaging-compact-tabs), merged after C.
+
+## Reaction memory (10 Dec 2026)
+
+“All reactions should be part of memory, they're like messages.” This overrides the earlier exclusions in spec §1.2,
+§3.3 and §5.1, and round 1's tapback-unit exclusion. Active reactions from iMessage, WhatsApp and bridged networks
+become structured source events; units supply one line with the reactor, emoji and a short target quote. Removals,
+arrivals, wrote-since checks, style samples and recent-message previews exclude them. Target deletions scrub the quote.
+Prospective only: the normal seven-day window rebuilds recent days; no migration, prompt bump or historical backfill.
+
+Reaction memory keeps the target author beside its quote. Extraction credits target words to that author and source message, never the reactor; unavailable attribution is rejected (`reaction-quote-speaker`).

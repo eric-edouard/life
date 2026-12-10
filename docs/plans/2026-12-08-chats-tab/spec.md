@@ -31,14 +31,17 @@ checked against this tree. Where `research.md` or `open-questions.md` cite pre-a
 3. **Life-only state never reaches a network.** Mute, pin, archive, marked unread, read in Life, hidden ("delete for
    me") and notify levels are labelled "Only in Life".
 
-The memory pipeline (`SourceEvent`, units, extraction) is **not changed** by this feature, with one forward-only
-exception in PR B: `isLifeOutput` also drops iMessage automation's test rows, by the ids the test recorded (§5.7),
-and `readImessage` marks tapback rows with a new optional `SourceEvent.isReaction`, from the one tapback predicate,
-without changing their text or units (§5.1). Nothing is re-processed.
-This holds by construction: no new row of any kind enters an archive's `messages` table (chat reactions and bridged
-stickers have their own tables, §3.2), so `LATEST_VERSIONS`, `readBridged`, `readArchived` and `incomingArchived` read
-exactly what they read today, and PR A proves it by diffing `read` and `incoming` output on a copy before and after
-its backfills (`memory-reads-unchanged`, §12).
+**Reaction memory (owner, 10 Dec 2026).** “All reactions should be part of memory, they're like messages.”
+This supersedes the earlier exclusions in §1.2, §3.3 and §5.1. Sources emit active reactions as
+`SourceEvent {isReaction: true, reaction: {key, onId?, onText?, onSender?}}`; units own the one line: who reacted, the emoji, the target author,
+and a short quote of its target. Removals produce no line. Target deletions and cuts scrub that quote through `onId`.
+Reactions never enter an archive's `messages`, wake an agent as `message.received`, count as "wrote since", or enter
+style samples and cards' recent-message previews. Stickers stay in Messaging. `memory-reads-unchanged` pins unchanged
+messages and incoming events while `readBridged` includes active reactions.
+
+This is prospective: no migration, prompt-version bump or historical backfill. The nightly's normal seven-day window
+naturally rebuilds recent days. Episodes and extraction are measured before and after on two or three days of a data
+copy, never the live memory. iMessage automation's test rows stay excluded.
 
 **One id rule** (pinned by `chat-ids-are-read-refs`): a chat message's id is `messageRefOf(source, <the id `read`
 gives>)` (`memory/deletions.ts:164`), so deletions, cards' `onMessage`/`seenUpTo`, `read_chats`, deep links and
@@ -84,7 +87,7 @@ shape from its own row: `<source>:<room>/<stream number of the sticker event>`, 
 | D20 | Notifications per platform, chat and person; "Draft for X is ready: <draft>"; the tap opens that chat with the draft and a loading state, never the last screen | §8, §9.1 | B, D |
 | D21 | New archive tables (reactions, replies, read state, stickers, typing): yes | §3.1. Reactions and details are built. Read state and typing need no history, so they are read live and those tables are not built (the yes stays unspent). WhatsApp reactions change in place in ChatStorage, so they are read live too, as iMessage tapbacks are (§3.2) | A |
 | D22 | What he types is his own card, Send is his answer; it replaces an agent's open draft | §5.1 typed card (asked only from his app's token), owner preemption at his Send for cards carrying new words (reactions and edits never contest) | B |
-| D23 | Face ID on send: a user preference | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
+| D23 | Superseded 9 Dec: no Face ID on send | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
 | D24 | Several messages in a row send as he goes | §5.1 typed cards in a row: his own typed cards never block each other's ask, one send per chat at a time, own sends exempt by id; the phone answers N+1 after N's `sent` | B, D |
 | D25 | Drafts: no monthly cap; only when contextually needed | §7.1 triggers, §7.4 cost | B |
 | D26 | Translating his text through his provider: OK; prefer on-device | §6.3 | B, D |
@@ -126,7 +129,7 @@ Open-questions defaults taken (`open-questions.md` §3):
 | A stored chat-list table, and read-state and typing tables | A cache and live reads are enough (§3.5) |
 | A phone-side disk cache of message text | Nothing of his at rest on the phone |
 | Polls and locations beyond their text line | |
-| Changing what memory reads (iMessage tapbacks stay as today's lines in units) | Would re-cut units: "Ask first" re-processing. A debt issue is filed (§3.3) |
+| Historical reaction backfill | Not requested; reaction memory follows the normal seven-day window (§1.2, owner decision of 10 Dec) |
 
 ---
 
@@ -370,11 +373,12 @@ copied into `message_details`. The copier (`copyWhatsapp`, `:611`) fills:
   of the message's first version (a quote and a preview are set at send, never by an edit), so it orders with the live
   copier's rows. It writes no `messages` row.
 
-The ChatStorage columns for reactions and the quoted parent are **unverified**. PR A's first commit probes a copy
-read-only (schema plus 20 rows, no text logged) and records the columns in the reader's comment. The table shapes don't
-depend on the answer. Fallback: no WhatsApp reactions until a probe finds where ChatStorage keeps them (never
-through the 43 bridged portals: their reactions name Matrix events, while WhatsApp pages are ChatStorage stanzas), and
-replies shown with no quote.
+**Pinned on 10 Dec 2026 from a read-only SQLite backup.** Reactions live in
+`ZWAMESSAGEINFO.ZRECEIPTINFO` field 7. Its repeated field 1 holds stanza (1), sender JID (2), emoji (3) and epoch ms (4);
+field 2 holds his own stanza (1), emoji (2) and epoch ms (3). An empty emoji removes it; field 3 is counts, never a
+second reaction. A quoted parent is `ZWAMEDIAITEM.ZMETADATA` field 5, checked against its chat's stanza ids.
+The reader comments pin these fields. An absent or older store gives no live reactions; bridged portals are never
+used to stand in for ChatStorage stanzas. The probe copy is deleted after use.
 
 **WhatsApp scan fix** (a query change only; the 13,058 churned copies stay, per D34). `sqlOf`'s correlated version
 subquery (`whatsapp.ts:62-64`) becomes one window over the same rows, with the old subquery's own filter inside the
@@ -552,12 +556,10 @@ read-only on a copy, the notice rows in `telegram.sqlite` that `telegramCallOf` 
 nothing is re-processed. If not, `telegramCallOf` is wired into the chat reader only and units keep reading Telegram
 with no `callOf`, with a debt issue for his OK (it would re-cut those days), like the iMessage tapbacks below.
 
-**The iMessage tapback fix lives only in this reader.** `readImessage` and `incomingImessage` (`imessage.ts:101`,
-`:178`; their `item_type = 0` filters at `:123` and `:194`) are untouched, so units still read tapback lines as today.
-The chat reader classifies them as chat reactions. No unit changes, so nothing is re-processed.
-
-A debt issue is filed: "iMessage tapbacks reach units as message text (3,494 rows)". It carries its measurement plan:
-extraction before and after on 3 sample days, on a copy. It is for his OK, since it re-cuts units.
+**Reaction memory.** The owner's 10 Dec decision (§1.2) supersedes the earlier tapback-unit exclusion.
+`readImessage` classifies tapbacks once, drops removals, and supplies the target id and words; `readBridged` reads
+active archive reactions, joining targets without a since bound; `readWhatsapp` reads active receipt metadata from
+ChatStorage read-only and folds lids. Units format all three alike. No historical archive is reprocessed.
 
 **Files under the 800-line cap** (fallow enforces it; `matrix.ts` is at 800, `whatsapp.ts` 733, `bridged.ts` 655,
 `events/events.ts` 751). Everything A adds goes into new files, after pure moves:
@@ -1386,6 +1388,8 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 
 ### 5.1 The typed card (D22, D16, D23, D24)
 
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
+
 **Path.** Unchanged, and still pinned by `scripts/imports.test.ts` ("only `agent-questions.ts` imports `sendDraft`"):
 
 1. The phone's Send calls `request_decision` with its connector-only `typed` part (§4.6).
@@ -1510,21 +1514,12 @@ message:
   open and unchanged, and an edit after Mai wrote is sent. Its test runs on a Matrix chat **and** an iMessage chat (the
   tapback row, then an unreact row, within 30 s of the agent's ask: `withdrawDraftsAnsweredInChat` withdraws nothing
   and records no `take`).
-- **A reaction is never "wrote since", on any source.** Today `readImessage` reads every `item_type = 0` row
-  (`sources/imessage.ts:123`), tapbacks and un-tapbacks (`associated_message_type` 2000 to 3999) included, as `fromMe`
-  text. B selects `associated_message_type` there and sets `isReaction: true` on those events (text, ids and units
-  unchanged: A's before-and-after unit diff is re-run in B); `wroteSince` skips `isReaction` events. Bridged reactions
-  are never in `messages`, so every source agrees: Mai's 👍 never blocks his send, and his own 👍 or unreact never
-  withdraws an agent's draft as "he answered himself".
-  - **One classifier.** A's `sources/imessage-chats.ts` already tells tapbacks by `associated_message_type`. B moves
-    that test into one exported predicate in `sources/imessage.ts` (`isTapbackType(type)`, and the SQL fragment built
-    from it), and both `imessage-chats.ts` and `readImessage` call it; no second range is written.
-  - **The new field is named.** `SourceEvent` is `.strict()` (`records/source.ts:50-100`), so `isReaction` is a new
-    optional field on it, set only by `readImessage`, read only by `wroteSince`; units never copy it (the re-run unit
-    diff proves it). `docs/SCHEMA.md` and B's debt plan name it.
-  - **A's pin moves in the same PR.** A's `imessage-tapback-is-chat-reaction` test pins "`readImessage` unchanged"; B
-    rewrites that row and its test to "`readImessage`'s text, ids and units unchanged; tapback rows carry `isReaction`
-    from the one predicate", never leaving a pin it breaks.
+- **A reaction is never "wrote since", on any source.** Each source sets `isReaction: true` and structured
+  `reaction: {key, onId?, onText?, onSender?}` on its active reactions. `wroteSince` and `recentOf` skip them; `incoming*` never
+  includes them. Neither another person's emoji nor his own reaction or unreact blocks a send or withdraws a draft.
+  Units retain additions in their own line format (§1.2), with deleted-target quotes scrubbed, and drop removals.
+  The one tapback classifier (`isTapbackType`, `sources/imessage.ts`) and emoji mapping serve both iMessage readers.
+  `reaction-units-all-sources` covers all three sources, removals and deleted/cut target quotes.
 - **Agents' own reaction and edit answers keep today's rule.** An agent card is never a `replacesMessage` (typed only);
   an agent's reaction card answered by him is "his answer to that agent's card", not a new message, so it withdraws
   nothing either (step 3).
@@ -1894,6 +1889,8 @@ When a send is blocked because someone wrote:
 
 ### 5.5 Words-carrying acts, as card draft kinds
 
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
+
 **The `SendPath` contract** (`sources/contract.ts`). Four optional members are new and one is widened. Each takes the
 message `id` as `read` gives it (each path maps it to its network's event or guid, as `eventOf` already does), resolves
 once the network or Messages **confirms** (the echo read back from the archive, the homeserver or chat.db), and is
@@ -2004,7 +2001,7 @@ They are read from `RoomFeatures` (`matrix-content.ts:10`, widened to `edit`, `e
 
 - delivered silently like every typed card (never pushed, never in his inbox: check 2);
 - never preempts nor waits on another card in that chat, and skips `wroteSince` (§5.1 checks 3 and 4);
-- Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
+- Superseded 9 Dec: no Face ID. Previously: Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
   (§8.3; named for his veto, §13);
 - the answer runs in `LifeActions` with one `life/answerKey` made at his tap, so a dropped answer repeated is never sent
   twice (`ios/AGENTS.md`).
@@ -2376,11 +2373,10 @@ is not involved.
   makes each style under `locked`, model call included, as the night does. While the lock is held (a night run), it
   waits and retries every 10 s; nothing is made outside the lock and no style lives anywhere but
   `memory/communication-styles/`.
-- Reads never write: `read_chats`, the door packet (`desk/assignments/agent-packet.ts`; the desk never takes the memory
-  lock), the `request_decision` refusal, quick suggestions and `translate_text` only read, and when a chat has no style
+- Style readers never write memory: `read_chats`, the `request_decision` refusal, quick suggestions and `translate_text`
+  only read, and when a chat has no style
   they append one line `{ "ref": "chat:…", "at": "…" }` to `LIFE_STATE_DIR/style-wants.jsonl` (state, not memory;
-  single-line appends under `oneAtATimeAcross("style-wants")`). The desk process can append it; it takes no memory
-  lock.
+  single-line appends under `oneAtATimeAcross("style-wants")`). The agent packet reads no styles and appends no wants.
 - `host/style-refresh.ts` drains the wants first, then the event refreshes (below), makes each style (one call each;
   the 20-an-hour cap applies to event refreshes only, never to a want), and rewrites the wants file without the refs
   it persisted **under the same `oneAtATimeAcross("style-wants")`** the appenders take, so no append is lost to the
@@ -2405,7 +2401,7 @@ is not involved.
     is being made; try again in a minute".
   - **An agent's draft** is refused at ask: "Not asked: this chat's communication style is being made: read it with
     `read_chats` again in a minute". The want is made within the minute outside a night run, once per chat.
-    `read_chats` (and the packet, `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
+    `read_chats` (and `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
     with no digest meanwhile, so an agent that reads first never wastes a call.
 - Case `drafts-always-styled` (merging `chat-draft-carries-style`, `group-gets-chat-style`,
   `chat-style-for-unpaged-one-to-one` and `style-made-once-on-demand` into one case, one test file): every
@@ -2423,13 +2419,12 @@ tool, never the value: "Not asked: the chat's communication style changed or was
 (`chat`) and draft with it". An agent can't copy a digest back without re-reading.
 
 - **Every place an agent reads a style gives its digest**, read only: `read_chats`, `read_matter`'s
-  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`), and
-  the door packet. The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
+  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`).
+  The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
   agent's first draft after B is refused for want of knowing the field.
-- **The agent packet carries no style today** (`desk/assignments/agent-packet.ts`), against `decisions.md`'s premise.
-  B adds it: a new desk read of memory (`styleForChat`, a pure read), named in the PR body and `docs/architecture.md`.
-  The desk only appends wants to `style-wants.jsonl` (state, `oneAtATimeAcross`), never under the memory lock and
-  never into `memory/`.
+- **The agent packet stays style-free** (`desk/assignments/agent-packet.ts`). Agents read the target chat's style and
+  digest through the connector before drafting; `draftStyleRefusalOf` enforces that digest. The packet neither
+  reads styles nor appends wants.
 - His typed cards are exempt by the caller's `typed` flag (never by asker: the main session asks as `OWNER_ASKER` too
   and is checked).
 - Covered by case `drafts-always-styled` (above).
@@ -2498,6 +2493,8 @@ The spend shows in `read_spending` under the run step `memory.messaging-suggesti
 ## 8. Notifications and settings (D20)
 
 ### 8.1 What notifies
+
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 - **Messages never push.** The real apps do.
 - **An agent's chat draft** is the existing `decision.new`.
@@ -2601,6 +2598,8 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 - Case `draft-ready-off-for-muted-chat`.
 
 ### 8.3 Settings
+
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **Phone settings** (`PHONE_SETTINGS`, `records/main-session-wire.ts:49`):
 
@@ -3010,7 +3009,7 @@ path.
     queued pass, which runs the first queuer's closure: "a" runs, "ab" queues, "abc" joins "ab", and "abc" is never
     read. So search, chat-page and list reads each take a latest token when asked (the query; the open page's id and
     cursor; the list's shape and filter) and run side by side; an answer applies only if its token is still the
-    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 250 ms debounce stays, for cost
+    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 150 ms debounce stays, for cost
     only. `ios/AGENTS.md`'s phone rule ("every read runs one at a time per kind, `ReadFlights`") gains this exception
     in C (§11.5);
   - a pairing change (and `LifeStore.startOver()`) empties the store;
@@ -3147,7 +3146,7 @@ Messaging "Show chats by" row in C, §8.3):
 - "Messages": face, name, chat, date, and the snippet with its `\u0002…\u0003` spans in `fg` semibold, the rest
   muted. A hit always opens its own chat's page (not the merged page), `around` the hit with a flash.
 
-Debounced 250 ms.
+Debounced 150 ms.
 
 ### 10.3 Out of reach (D18, pick P6)
 
@@ -3291,7 +3290,7 @@ one shape):
   the typer (the server's own expiry, §4.7), so the dots never stick.
 - **An open draft** (agent or suggestion) and incoming translation are D's (§10.5, §6.2): C draws neither.
 
-**Long press a bubble (C).** The system context menu lifts the bubble. Its items, each shown only where it applies:
+**Long press a bubble (C).** `MessageFocus` lifts the bubble with its reaction bar and menu. Its items, each shown only where it applies:
 
 - Copy / Copy image
 - Delete for me ("Only in Life"), or Unhide on a hidden message shown (§10.4 "Hidden messages")
@@ -3301,6 +3300,8 @@ D adds the reaction bar, Reply, Forward…, Edit, Unsend and Translate / Show or
 swipe to reply with the reply bar. C ships no gesture or item whose target is D's.
 
 ### 10.5 Composer and sends (D)
+
+**Superseded 9 Dec: no Face ID.**
 
 **The field on a chat page.** The chat page's destination in `MessagingTab` takes `.safeAreaBar(edge: .bottom) {
 field(.chat(ref)) }`, the `AskField` view built by RootView and passed in, bound to that chat's slot in
@@ -4098,7 +4099,7 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
    maker: wants first, on each append, made and written under `locked`, the wants file rewritten under the appenders'
    `oneAtATimeAcross`, event refresh from the `chat-changes.sqlite` cursor), `style-wants.jsonl`, the
    style-digest refusal by the `typed` flag with "being made" (`decision-request.ts` and its `ask/draft` page,
-   `agent-packet.ts`, `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
+   `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
 9. `host/quick-suggestions.ts` with `prompts/messaging-quick-suggestions.v1.md` through `begin`/`step.ask`, waiting
    up to 60 s for the maker's style; in the `chat-sync` process: the arrival debounce (`isChatWatchedByAgent`, `max(45 s, settle +
    15 s)` and its re-check), the after-block timer (watching `DECISIONS`), `suggestion-pushes.json` and its removals;
@@ -4211,7 +4212,7 @@ for one on the `deliveryOf` push gap (§5.1 check 2) and, only if it exists, add
   `desk-store` import under `memory/`, fallow); a hand-edit copy and a remainder keep a file the sweep would otherwise
   remove; a file no card names and older than 1 h is removed by the next sweep, and one copied a minute ago is kept;
   the stamped file keeps its name and mime;
-- styles' writer (§7.3): `styleForChat`, `read_chats`, the door packet and the refusal never write under
+- styles' writer (§7.3): `styleForChat`, `read_chats` and the refusal never write under
   `memory/communication-styles/` (a test over a read-only folder); a missing style with no writing reads `"none"`; one
   with writing appends one want and reads "being made"; `host/style-refresh.ts` makes it under `locked`, and with the
   lock held (fake) makes nothing until it frees, then makes it once; wants appended from the gateway, `chat-sync` and
@@ -4745,7 +4746,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
 | L1 | platform-imessage on macOS 27.2.1 (UI automation; clipboard; touching his Messages window) | `proveAutomation` on note-to-self, on his tap, watched once with Messages open; his clipboard restored after | iMessage keeps text and files; menu items absent by `takes` |
 | L1a | No `imessage-cli` release binary | Check the pinned release in B | Build from the pinned tag into Life.app |
 | L2 | Accessibility grant waits on him | The setup step shows its state; the phone shows the access card | As L1 |
-| L3 | WhatsApp reactions and quote columns unknown | A's read-only probe on a copy | No WhatsApp reactions until a probe finds them (read live, never through the portals); replies with no quote |
+| L3 | A WhatsApp version changes its receipt or quote fields | Fields pinned from a read-only SQLite backup on 10 Dec (§3.2), with reaction change/removal and quoted-parent tests | Absent stores give no live reactions; a quoted stanza must exist in its own chat |
 | L4 | Joining 255 invited portals shows something on a network | Join one Messenger and one WhatsApp portal (`bun life chat-sync join-proof`); watch the other side and the bridge log for 10 min; record `--pass` or `--fail` in `portal-joins.json` (§4.7) | No joins: typing and receipts only in joined rooms |
 | L5 | Meta `read_receipts` flag absent but handler present | One Messenger receipt to a test chat with the switch on | Not offered there |
 | L6 | WhatsApp typing while presence is unavailable | Type to note-to-self from another device | Typing shows none for WhatsApp (no fake) |
@@ -4775,7 +4776,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
    Thai translated; the 18 contacts as lists), and the mail says so with the words quoted. Only if those words could
    not be found does the mail ask him to say it in his own session, which writes the 19 entries with his words as
    `said` (§6.1).
-5. The filed debt issue on iMessage tapbacks in units, for his OK to re-cut (it re-processes data).
+5. Nothing for reaction memory: his 10 Dec decision is prospective; no historical backfill is requested.
 6. A veto, if he wants one, on what the plan review approved for him by name (D31, B step 0): editing his sent
    messages, unsending his own messages for everyone, and the iMessage automation test's messages (S3, S4, S14); and
    his yes on any of the three it parked.
