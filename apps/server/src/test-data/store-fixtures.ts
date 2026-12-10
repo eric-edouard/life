@@ -219,7 +219,7 @@ export function imessageFixture(
 ) {
   const path = join(tmp("imessage-"), "chat.db");
   const db = new Database(path);
-  db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer, text text,
+  db.run(`create table message (ROWID integer primary key, guid text unique, date integer, is_from_me integer, text text,
     attributedBody blob, handle_id integer, item_type integer, associated_message_type integer default 0)`);
   db.run("create table handle (ROWID integer primary key, id text)");
   db.run(
@@ -343,7 +343,7 @@ export const claudeExport = [
 ];
 
 /** Synthetic imessage-chats schema shared by reader and query-plan tests. */
-export const IMESSAGE_STORE_SCHEMA = `create table message (ROWID integer primary key, guid text, date integer, is_from_me integer default 0,
+export const IMESSAGE_STORE_SCHEMA = `create table message (ROWID integer primary key, guid text unique, date integer, is_from_me integer default 0,
       text text, attributedBody blob, handle_id integer default 1, item_type integer default 0,
       associated_message_type integer default 0, associated_message_guid text, associated_message_emoji text,
       thread_originator_guid text, date_edited integer default 0, date_retracted integer default 0,
