@@ -12,6 +12,7 @@ struct SuggestionChips: View {
     let pick: (Int) -> Void
 
     var body: some View {
+        let previewLines: Int = typeSize.isAccessibilitySize ? Metrics.messagePreviewLines : 1
         let shown = Array(suggestions.prefix(3).enumerated()).filter { !($0.element.first ?? "").isEmpty }
         if !shown.isEmpty {
             ScrollView(.horizontal) {
@@ -22,7 +23,7 @@ struct SuggestionChips: View {
                                 pick(index)
                             } label: {
                                 HStack(spacing: Metrics.Spacing.xs) {
-                                    Text(bubbles[0]).font(.heading).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                                    Text(bubbles[0]).font(.heading).lineLimit(previewLines)
                                     if bubbles.count > 1 {
                                         Text("· \(bubbles.count) messages").font(.meta).monospacedDigit()
                                             .foregroundStyle(.secondary).fixedSize()

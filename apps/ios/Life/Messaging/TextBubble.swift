@@ -68,7 +68,9 @@ struct TextBubble<Media: View>: View {
         Button(action: quote.jump) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let sender = quote.sender { Text(sender).font(.heading) }
-                Text(quote.preview).font(.line).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).opacity(
+                Text(quote.preview).font(.line).lineLimit(
+                    typeSize.isAccessibilitySize ? Metrics.messagePreviewLines : 1
+                ).opacity(
                     Metrics.Opacity.dim * 1.6)
             }
             .foregroundStyle(look.ink(tone))

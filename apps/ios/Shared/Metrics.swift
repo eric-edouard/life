@@ -126,4 +126,9 @@ public enum Metrics {
 
     /// The dot before a matter’s current step.
     public static let stepDot: CGFloat = 5
+
+    /// The most lines a quoted message, reply or suggestion preview shows at accessibility sizes.
+    public static let messagePreviewLines: Int = 3
+    /// Live dictation stays a two-line preview at accessibility sizes, keeping the newest words.
+    public static let liveWordsLines: Int = 2
 }

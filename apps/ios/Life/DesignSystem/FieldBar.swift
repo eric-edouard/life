@@ -47,7 +47,7 @@ struct FieldBar: View {
                 switch kind {
                 case .replying(_, let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).lineLimit(
-                        typeSize.isAccessibilitySize ? 3 : 1)
+                        typeSize.isAccessibilitySize ? Metrics.messagePreviewLines : 1)
                 case .editingDraft(let title), .changingDraft(let title):
                     Text(title).font(.bodyStrong).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
