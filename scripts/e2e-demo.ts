@@ -14,12 +14,15 @@ import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
 import { removeClaudeTranscriptsOf } from "./claude-transcripts";
 import { inHeavyLane } from "./heavy-lane";
+import { parseScriptArgs } from "./script-cli";
 import {
   APP_ID,
   boot,
   buildApp,
   createSimulator,
   install,
+  launchForeground,
+  openUrl,
   remove,
   screenshot,
   shutdown,
@@ -151,7 +154,12 @@ const SCENARIOS: Record<string, Step[]> = {
 
 // A simulator job: in the sim lane.
 await inHeavyLane("sim");
-const name = process.argv[2] ?? "found-to-closed";
+const {
+  positionals: [name = "found-to-closed"],
+} = parseScriptArgs({
+  allowPositionals: true,
+  usage: `usage: bun run e2e:demo [${Object.keys(SCENARIOS).join("|")}]`,
+});
 const steps = SCENARIOS[name];
 if (!steps) {
   console.error(
@@ -230,7 +238,7 @@ db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agen
     300_000
   );
   const link = (await life(["pair", "--link"])).trim();
-  await execOk(["xcrun", "simctl", "openurl", sim, link]);
+  await openUrl(sim, link);
   await device(["wait", 'label="Open"', "30000"]);
   await device(["press", 'label="Open"']);
   await device(["wait", 'label="Pair this phone"', "30000"]);
@@ -307,13 +315,7 @@ async function run(step: Step) {
     async () => {
       if (step.refresh) {
         // Another app in front sends the app to the background; Home doesn't on the iPhone Duo.
-        await execOk([
-          "xcrun",
-          "simctl",
-          "launch",
-          sim,
-          "com.apple.Preferences",
-        ]);
+        await launchForeground(sim, "com.apple.Preferences");
         await device(["open", APP_ID]);
       }
       const ok =

@@ -1,6 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { exec } from "@life/server/src/core/proc";
+import { withScratchDir } from "./script-cli";
 
 // The Windows tray's two icons, from the brand's L (`assets/brand/life-l.svg`): a rounded black square with the cream L,
 // and the same with the flag's dot while something needs him. Run `bun scripts/tray-icons.ts` to write them again;
@@ -30,11 +31,11 @@ const svgOf = (
 `;
 
 /** The SVG as a PNG of `size`, by rsvg-convert (the one `scripts/app.ts` already draws the brand's icons with). */
-function pngOf(drawing: string, pixels: number, folder: string) {
+async function pngOf(drawing: string, pixels: number, folder: string) {
   const source = join(folder, "mark.svg");
   const png = join(folder, `${pixels}.png`);
   writeFileSync(source, drawing);
-  const { exitCode, stderr } = Bun.spawnSync([
+  const { code, stderr } = await exec([
     "rsvg-convert",
     "-f",
     "png",
@@ -46,8 +47,8 @@ function pngOf(drawing: string, pixels: number, folder: string) {
     png,
     source,
   ]);
-  if (exitCode !== 0) {
-    throw new Error(`rsvg-convert: ${stderr.toString().trim()}`);
+  if (code !== 0) {
+    throw new Error(`rsvg-convert: ${stderr.trim()}`);
   }
   return readFileSync(png);
 }
@@ -75,20 +76,20 @@ function icoOf(pngs: { bytes: Buffer; size: number }[]) {
   return Buffer.concat([header, ...entries, ...pngs.map((p) => p.bytes)]);
 }
 
-const scratch = mkdtempSync(join(tmpdir(), "life-tray-"));
-try {
+await withScratchDir("life-tray-", async (scratch) => {
   for (const [name, dot] of [
     ["tray", false],
     ["tray-broken", true],
   ] as const) {
     const svg = svgOf(dot);
-    const pngs = SIZES.map((size) => ({
-      bytes: pngOf(svg, size, scratch),
-      size,
-    }));
+    // biome-ignore lint/performance/noAwaitInLoops: two small icons
+    const pngs = await Promise.all(
+      SIZES.map(async (size) => ({
+        bytes: await pngOf(svg, size, scratch),
+        size,
+      }))
+    );
     writeFileSync(join(OUT, `${name}.ico`), icoOf(pngs));
     console.log(`${name}.ico: ${SIZES.join(", ")} px`);
   }
-} finally {
-  rmSync(scratch, { force: true, recursive: true });
-}
+});

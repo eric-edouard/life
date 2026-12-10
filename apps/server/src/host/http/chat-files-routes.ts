@@ -23,8 +23,8 @@ import { toJpeg } from "../../memory/message-files";
 import type { ChatFile } from "../../records/chat-message";
 import { ffmpegInto } from "../../sources/chat-voice-notes";
 import { chatReadDepsNow } from "../chat-fold";
+import { text } from "../connector-http";
 import { isHis, type Verify } from "./auth";
-import { text } from "./http";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and

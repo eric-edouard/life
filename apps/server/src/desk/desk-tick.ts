@@ -19,6 +19,7 @@ import {
   endUnbegunTurns,
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
+import { readMainBrief } from "./assignments/agent-packet";
 import { caretakerBriefOf, standUp } from "./assignments/role-agents";
 import {
   receiveComplaints,
@@ -30,7 +31,6 @@ import { recordArrivalHome } from "./decisions/later-home";
 import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
-import { readMainBrief } from "./main-session/main-session-prompt";
 import { receiveSpokenAndToldAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,

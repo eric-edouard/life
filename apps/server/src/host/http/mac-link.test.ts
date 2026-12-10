@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { RecvStream, SendStream } from "@number0/iroh";
 import { SECRETS } from "../../core/secret";
-import { PUBLIC_PORT } from "./http";
+import { PUBLIC_PORT } from "../connector-http";
+import { isPairedPhone } from "../oauth-store";
 import {
   acmeAnswers,
   answerAcme,
@@ -13,7 +14,7 @@ import {
   pipe,
   WEB_RELAY_ID,
 } from "./mac-link";
-import { isPairedPhone, pair } from "./oauth";
+import { pair } from "./oauth";
 
 /** A phone's stream, made up: `request` read in pieces, the answer kept as written, slowly (a phone on a slow link). */
 function streamOf(request: Uint8Array) {

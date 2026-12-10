@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sha256Hex } from "../src/config";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   mapEnvironment,
   openVoices,

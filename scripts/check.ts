@@ -1,10 +1,18 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
+import { exec, gitOut } from "@life/server/src/core/proc";
+import {
+  DESIGN_TESTS,
+  isDesignFile,
+  isNonProductionOnly,
+  isPhoneFile,
+  scopedSteps,
+  scopeOf,
+} from "./check-scope";
 import {
   readSwiftTestReads,
   SWIFT_SERIAL,
@@ -22,6 +30,7 @@ import {
 import { excuseFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
+import { parseScriptArgs } from "./script-cli";
 
 // A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
 // reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
@@ -29,7 +38,15 @@ import { startStep, TIMED_OUT } from "./run-step";
 // since it only runs the fast live steps.
 const landing =
   process.env.HEAVY_LANE === "land" || process.env.LIFE_CHECK_LANDING === "1";
-const fullFlag = process.argv.includes("--full");
+const { values: cli } = parseScriptArgs({
+  options: {
+    full: { type: "boolean" },
+    "unless-passed": { type: "boolean" },
+  },
+  usage: "Usage: bun scripts/check.ts [--full] [--unless-passed]",
+});
+const fullFlag = Boolean(cli.full);
+const unlessPassed = Boolean(cli["unless-passed"]);
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
 
@@ -129,6 +146,51 @@ let steps: Record<string, string[]> = {
   "voice test": voiceTestStep(),
 };
 
+// Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
+// lane and never run full checks or tests — even on a landing push (`--full` still runs everything). Keep only the
+// fast personal-data scrub on changed files, plus design checks when designs or brand tokens changed.
+if (!fullFlag) {
+  const { changed } = readCheckChanges(".");
+  const diffFiles = (changed ?? []).filter(Boolean);
+  if (isNonProductionOnly(diffFiles)) {
+    const scrubFiles = diffFiles.filter(
+      (f) => !f.startsWith(".claude/skills/")
+    );
+    const fast: Record<string, string[]> = {};
+    if (scrubFiles.length > 0) {
+      fast.scrub = ["bun", "scripts/scrub-check.ts", ...scrubFiles];
+    }
+    if (diffFiles.some(isDesignFile)) {
+      fast.test = testStep(DESIGN_TESTS);
+    }
+    const labels = Object.keys(fast);
+    console.log(
+      labels.length > 0
+        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and code checks)`
+        : "- non-production diff: skipped checks"
+    );
+    for (const [name, cmd] of Object.entries(fast)) {
+      const stepStarted = performance.now();
+      // biome-ignore lint/performance/noAwaitInLoops: fast non-production steps run sequentially
+      const res = await exec(cmd);
+      if (res.stdout) {
+        process.stdout.write(res.stdout);
+      }
+      if (res.stderr) {
+        process.stderr.write(res.stderr);
+      }
+      if (res.code !== 0) {
+        console.error(`✗ ${name} failed`);
+        process.exit(1);
+      }
+      console.log(
+        `✓ ${name} (${((performance.now() - stepStarted) / 1000).toFixed(1)} s)`
+      );
+    }
+    process.exit(0);
+  }
+}
+
 // Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
 // of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
 // already-passed tree, which takes the light lane.
@@ -136,7 +198,7 @@ if (!process.env.HEAVY_HELD) {
   const lane = checkLaneOf(".", {
     full: fullFlag,
     landing,
-    unlessPassed: process.argv.includes("--unless-passed"),
+    unlessPassed,
   });
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
@@ -155,11 +217,18 @@ if (!process.env.HEAVY_HELD) {
         : steps;
       for (const name of ["biome", "types", "design types"]) {
         const cmd = quick[name];
-        if (
-          cmd &&
-          Bun.spawnSync(cmd, { stdio: ["ignore", "inherit", "inherit"] })
-            .exitCode !== 0
-        ) {
+        if (!cmd) {
+          continue;
+        }
+        // biome-ignore lint/performance/noAwaitInLoops: fail fast in order before queueing
+        const res = await exec(cmd, { timeout: 120_000 });
+        if (res.code !== 0) {
+          if (res.stdout) {
+            process.stdout.write(res.stdout);
+          }
+          if (res.stderr) {
+            process.stderr.write(res.stderr);
+          }
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
           process.exit(1);
         }
@@ -170,6 +239,13 @@ if (!process.env.HEAVY_HELD) {
   process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);
 }
+
+// Each run gets its own temp folder, removed when it ends: tests that leak temp folders had grown the shared $TMPDIR to
+// about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
+// (10 Dec 2026).
+const runTmp = mkdtempSync("/private/tmp/life-check-");
+process.env.TMPDIR = `${runTmp}/`;
+process.on("exit", () => rmSync(runTmp, { force: true, recursive: true }));
 
 const xcodebuild = [
   "sh",
@@ -274,11 +350,17 @@ const changedTests = files.filter(isTestFile);
 const addedTests = new Set(
   baseRef === ""
     ? []
-    : (
-        await Bun.$`git diff --name-only --diff-filter=A ${baseRef}; git ls-files --others --exclude-standard`.text()
-      )
-        .split("\n")
-        .filter(isTestFile)
+    : [
+        ...gitOut(".", [
+          "diff",
+          "--name-only",
+          "--diff-filter=A",
+          baseRef,
+        ]).split("\n"),
+        ...gitOut(".", ["ls-files", "--others", "--exclude-standard"]).split(
+          "\n"
+        ),
+      ].filter(isTestFile)
 );
 if (full && changedTests.length > 0) {
   steps["changed tests repeated"] = [
@@ -303,10 +385,7 @@ const why = swiftSkipReason({
 const tree = readCleanTree(".");
 const swift = why === null;
 const run = { full, platform: process.platform, swift };
-const passed =
-  tree !== null &&
-  process.argv.includes("--unless-passed") &&
-  hasPassed(".", tree, run);
+const passed = tree !== null && unlessPassed && hasPassed(".", tree, run);
 if (scope && !passed) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`

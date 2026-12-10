@@ -6,6 +6,7 @@
 // as "mac".
 
 import { homedir } from "node:os";
+import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { serverFetch } from "./server";
 
@@ -13,14 +14,16 @@ const UNITS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 } as const;
 const SPAN = /^(\d+)([smhd])$/;
 const MAC_LINE = /^(\d{4}-\d\d-\d\dT\S+Z) (.*)$/;
 
-const args = process.argv.slice(2);
-const sinceAt = args.indexOf("--since");
-const span = sinceAt >= 0 ? args[sinceAt + 1] : "10m";
-const match = span?.match(SPAN);
+const { positionals: prefixes, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    since: { default: "10m", type: "string" },
+  },
+});
+const match = values.since.match(SPAN);
 if (!match) {
   throw new Error("usage: bun run events [--since 10m|2h|1d] [prefix ...]");
 }
-const prefixes = args.filter((_, i) => i !== sinceAt && i !== sinceAt + 1);
 const since = new Date(
   clock().getTime() - Number(match[1]) * UNITS[match[2] as keyof typeof UNITS]
 );

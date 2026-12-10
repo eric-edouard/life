@@ -59,7 +59,7 @@ import { dayNow, readEventZone } from "../memory/zones";
 import { answerIconOf } from "../records/answer-icon";
 import type { Correction } from "../records/observation";
 import { undoOf } from "./answer-undo";
-import { withCardChatFiles } from "./card-chat-files";
+import { withDecisionChatFiles } from "./decision-chat-files";
 import {
   answerVersionOf,
   checkWithEventZones,
@@ -306,8 +306,8 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxDecision`).
-  const checks = await openDecisionsNow();
-  const open = new Map(checks.filter(isInboxDecision).map((c) => [c.ref, c]));
+  const allOpen = await openDecisionsNow();
+  const open = new Map(allOpen.filter(isInboxDecision).map((c) => [c.ref, c]));
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
   const cards = all.filter(
     (d) =>
@@ -373,29 +373,29 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
         words: e.words,
       })),
     ...cards.flatMap((d) => {
-      const check = open.get(d.id);
-      return check
-        ? [askItemOf(d, withMatterIcons(checkWithEventZones(check), looks))]
+      const decision = open.get(d.id);
+      return decision
+        ? [askItemOf(d, withMatterIcons(checkWithEventZones(decision), looks))]
         : [];
     }),
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
       : []),
-    // Life's own checks, never asked at an instant: on the first page, as now (the phone places none by its `at`).
+    // Life's own decisions, never asked at an instant: on the first page, as now (the phone places none by its `at`).
     // His your move cards are on his opening screen only (his pick, 4 Dec 2026).
     ...(o.before
       ? []
       : [...open.values()]
-          .filter(isLifesThreadCheck)
-          .map((c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks))),
+          .filter(isLifesThreadDecision)
+          .map((c) => lifesDecisionItemOf(c, c.at ?? to, laterUntil, looks))),
   ].toSorted((a, b) => a.at.localeCompare(b.at));
   const opening = o.before
     ? undefined
     : openingOf(
-        checks,
+        allOpen,
         new Set(items.flatMap((i) => (i.kind === "ask" ? [i.ref] : []))),
         (c) => !laterUntil(c.ref),
-        (c) => lifesCheckItemOf(c, c.at ?? to, laterUntil, looks),
+        (c) => lifesDecisionItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
   const version = answerVersionOf(JSON.stringify({ items, opening }));
@@ -407,7 +407,7 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
     | NonNullable<typeof opening>["asks"][number];
   const withFiles = (item: Item) =>
     item.kind === "ask"
-      ? { ...item, decision: withCardChatFiles(item.decision) }
+      ? { ...item, decision: withDecisionChatFiles(item.decision) }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
   return {
@@ -467,12 +467,12 @@ const endedMoveItemOf = (e: MoveEnded) => ({
   timeZone: readEventZone(e.at),
 });
 
-/** Life's own check that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
-const isLifesThreadCheck = (c: Decision) =>
+/** Life's own decision that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
+const isLifesThreadDecision = (c: Decision) =>
   c.group !== "agent question" && c.group !== "your move";
 
-/** Life's own open check `c` as a thread item placed at `at`. */
-const lifesCheckItemOf = (
+/** Life's own open decision `c` as a thread item placed at `at`. */
+const lifesDecisionItemOf = (
   c: Decision,
   at: string,
   laterUntil: ReturnType<typeof readLaterUntil>,
@@ -511,14 +511,14 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * with every ask held he hears that nothing waits. Pure.
  */
 const openingOf = <I, E>(
-  checks: readonly Decision[],
+  decisions: readonly Decision[],
   inThread: ReadonlySet<string>,
   isWaiting: (c: Decision) => boolean,
   itemOf: (c: Decision) => I,
   ended: readonly E[] = []
 ) => {
   const byPart = Map.groupBy(
-    checks.filter(
+    decisions.filter(
       (c) =>
         isWaiting(c) && (c.group !== "agent question" || inThread.has(c.ref))
     ),

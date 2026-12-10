@@ -1,27 +1,105 @@
 import CoreAudio
 import Foundation
 import Network
-import QuietCore
 
-// MARK: The helper
+// The Foundation socket operations the helper uses, also driven synchronously by the transport tests.
+protocol HelperSocket: AnyObject, Sendable {
+    var response: URLResponse? { get }
+    var closeReason: Data? { get }
+    func resume()
+    func cancel()
+    func cancel(with closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?)
+    func send(_ message: URLSessionWebSocketTask.Message, completionHandler: @escaping @Sendable ((any Error)?) -> Void)
+    func receive(completionHandler: @escaping @Sendable (Result<URLSessionWebSocketTask.Message, any Error>) -> Void)
+    func sendPing(pongReceiveHandler: @escaping @Sendable ((any Error)?) -> Void)
+}
+extension URLSessionWebSocketTask: HelperSocket {}
+
+// MARK: Core Audio
+
+public enum Audio {
+    static func property(
+        _ selector: AudioObjectPropertySelector,
+        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    /// One object per process using audio.
+    public static func processes() -> [AudioObjectID] {
+        var address = property(kAudioHardwarePropertyProcessObjectList)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        return ids
+    }
+
+    /// Audio devices that carry at least one input stream.
+    static func inputDevices() -> [AudioObjectID] {
+        var address = property(kAudioHardwarePropertyDevices)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
+        return ids.filter { device in
+            var streamSize: UInt32 = 0
+            return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamSize) == noErr && streamSize > 0
+        }
+    }
+
+    static func bundleID(_ process: AudioObjectID) -> String? {
+        var address = property(kAudioProcessPropertyBundleID)
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        var value: Unmanaged<CFString>?
+        let status = withUnsafeMutablePointer(to: &value) {
+            AudioObjectGetPropertyData(process, &address, 0, nil, &size, $0)
+        }
+        guard status == noErr, let value else { return nil }
+        return value.takeRetainedValue() as String
+    }
+
+    /// Its bundle id, or for a process without one, its executable's name.
+    public static func name(_ process: AudioObjectID) -> String? {
+        if let id = bundleID(process), !id.isEmpty { return id }
+        var address = property(kAudioProcessPropertyPID)
+        var size = UInt32(MemoryLayout<pid_t>.size)
+        var pid: pid_t = 0
+        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &pid) == noErr, pid > 0 else { return nil }
+        var name = [UInt8](repeating: 0, count: 256)
+        let length = proc_name(pid, &name, UInt32(name.count))
+        return length > 0 ? String(decoding: name.prefix(Int(length)), as: UTF8.self) : nil
+    }
+
+    public static func isCapturing(_ process: AudioObjectID) -> Bool {
+        var address = property(kAudioProcessPropertyIsRunningInput)
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var value: UInt32 = 0
+        return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr && value != 0
+    }
+}
 
 /// Everything runs on `queue`: Core Audio's listeners, timers, sleep, the socket and network answers all land there,
 /// so its state needs no lock.
-final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
+public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "voice-quiet")
     /// Every process using audio, with its name and listener (needed to remove it).
     private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Every input device, with its running-somewhere listener (needed to remove it).
     private var inputDevices: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
-    private var outbox = Outbox()
+    var outbox = Outbox()
     /// Highest event seq confirmed by the server's `welcome` or `ack` on this connection.
-    private var ackedSeq = 0
+    var ackedSeq = 0
     /// The processes capturing as last reported; nil until the first report, which always goes.
     private var reported: [String]?
-    private var fence = SocketFence()
+    var fence = SocketFence()
     /// The socket to the server; `nil` while asleep or waiting to reconnect. It counts once it is open.
-    private var socket: URLSessionWebSocketTask?
+    var socket: (any HelperSocket)?
     private var awaitingPong = false
     private var heartbeats = 0
     private var backoff = Backoff()
@@ -33,7 +111,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// Calls running now, by id: the hello lists them.
     private var running: Set<String> = []
     /// Outputs finished while no socket was open, sent once one is.
-    private var unsent: [LLMOutput] = []
+    var unsent: [LLMOutput] = []
     /// Calls killed for running too long.
     private var timedOut: Set<String> = []
     private lazy var session: URLSession = {
@@ -44,7 +122,17 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    override init() {
+    private let server: String
+    private let outboxFile: URL
+    private let secrets: Secrets
+    private let log: @Sendable (String) -> Void
+    var makeSocket: ((URLRequest) -> any HelperSocket)?
+
+    public init(server: String, outboxFile: URL, secrets: Secrets, log: @escaping @Sendable (String) -> Void) {
+        self.server = server
+        self.outboxFile = outboxFile
+        self.secrets = secrets
+        self.log = log
         let style = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         encoder.dateEncodingStrategy = .custom { date, encoder in
             var container = encoder.singleValueContainer()
@@ -56,7 +144,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         super.init()
     }
 
-    func start() {
+    public func start() {
         queue.async { [self] in
             do {
                 // Protocol 1's ranges become events here (Outbox.read): the cutover loses none.
@@ -114,7 +202,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     /// The server hears "sleep", then the socket closes cleanly so the server freezes its watermark now.
-    func sleep() {
+    public func sleep() {
         queue.async { [self] in
             let sleepGeneration = fence.beginSleep()
             let sleepSocket = socket
@@ -127,7 +215,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     /// A fresh socket: one left from before sleep may be dead without knowing it. Its hello says the Mac is awake.
-    func wake() {
+    public func wake() {
         queue.async { [self] in
             fence.wake()
             socket?.cancel()
@@ -188,7 +276,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     /// A new event, now: the processes capturing, or nil for sleep. Kept until the server acks it; the outbox goes
     /// out, then `done`, once sent or when no socket is open.
-    private func enqueue(capturing: [String]?, then done: (@Sendable () -> Void)? = nil) {
+    func enqueue(capturing: [String]?, then done: (@Sendable () -> Void)? = nil) {
         outbox.add(capturing: capturing, at: .now)
         save()
         sendEvents(then: done)
@@ -228,7 +316,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     // MARK: The socket
 
     /// Opens the socket at this helper's protocol, authenticated with the Mac's token.
-    private func connect() {
+    func connect() {
         guard socket == nil, let generation = fence.beginConnect() else { return }
         let address = server.replacingOccurrences(of: "http", with: "ws", options: .anchored)
         guard let token = secrets.macToken,
@@ -241,14 +329,14 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let task = session.webSocketTask(with: request)
+        let task = makeSocket?(request) ?? session.webSocketTask(with: request)
         socket = task
         task.resume()
         listen(task, generation: generation)
     }
 
     /// The server speaks to ack an event or to ask for a model call; reading is also how a closed socket shows up.
-    private func listen(_ task: URLSessionWebSocketTask, generation: Int) {
+    private func listen(_ task: any HelperSocket, generation: Int) {
         task.receive { [self] result in
             queue.async { [self] in
                 switch result {
@@ -269,7 +357,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         }
     }
 
-    func urlSession(
+    public func urlSession(
         _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?
     ) {
         queue.async { [self] in
@@ -284,7 +372,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// The server said the last seq it applied: a file no welcome numbered yet goes above it (`Outbox.rebase`), then
     /// the outbox goes out, then the hello, which vouches for everything sent before it.
     /// Until then nothing is sent.
-    private func welcomed(_ task: URLSessionWebSocketTask, generation: Int, applied: Int) {
+    func welcomed(_ task: any HelperSocket, generation: Int, applied: Int) {
         guard task === socket, fence.markOpen(generation) else { return }
         ackedSeq = applied
         outbox.rebase(above: applied)
@@ -302,11 +390,13 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         }
     }
 
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        queue.async { [self] in drop(task, generation: fence.generation, error?.localizedDescription ?? "closed") }
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        guard let socketTask = task as? URLSessionWebSocketTask else { return }
+        queue.async { [self] in drop(socketTask, generation: fence.generation, error?.localizedDescription ?? "closed")
+        }
     }
 
-    private func tickHeartbeat() {
+    func tickHeartbeat() {
         guard let task = socket, fence.isOpen else { return }
         let generation = fence.generation
         heartbeats += 1
@@ -338,7 +428,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     /// Forgets a socket that closed or went quiet and opens another after the backoff. Asleep, it waits for the wake.
-    private func drop(_ task: URLSessionTask, generation: Int, _ why: String) {
+    private func drop(_ task: any HelperSocket, generation: Int, _ why: String) {
         guard task === socket, fence.drop(generation) else { return }
         refused(task)
         task.cancel()
@@ -358,8 +448,8 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// following at once; a seq behind marks the file for renumbering. Only the current socket, and on `queue`, so
     /// the acks it received before the close are already applied. The reason, not the code: Foundation's CloseCode
     /// has no case for a custom one.
-    private func refused(_ task: URLSessionTask) {
-        guard let reason = (task as? URLSessionWebSocketTask)?.closeReason else { return }
+    private func refused(_ task: any HelperSocket) {
+        guard let reason = task.closeReason else { return }
         let why = String(decoding: reason, as: UTF8.self)
         let now = capturing()
         let dropped = outbox.refused(reason: why, capturing: now, at: .now)
@@ -402,7 +492,7 @@ final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
-    private func answer(_ output: LLMOutput) {
+    func answer(_ output: LLMOutput) {
         guard let socket, fence.isOpen else { return unsent.append(output) }
         let generation = fence.generation
         socket.send(.string(output.message)) { [self] error in

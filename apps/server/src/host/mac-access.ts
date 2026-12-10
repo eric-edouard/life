@@ -1,5 +1,6 @@
 import { statfsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { Command } from "commander";
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { readJson, unreadable, writeJson } from "../core/files";
@@ -26,6 +27,7 @@ import {
   type AutomationProof,
   proveAutomation,
 } from "../sources/imessage-automation-proof";
+import { addSub, type ExitSlot } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -160,6 +162,14 @@ export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomat
   return { at, kind: "messages-check" };
 }
 
+async function printImessageAutomationState() {
+  const { statuses } = await readAccessNow();
+  const proven = readImessageAutomation();
+  const build = proven.provenFor === "" ? "" : automationBuildNow();
+  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
+  return 0;
+}
+
 /** `imessage-automation`'s answer with no verb (Life.app's `AutomationCheck.Read`): the permissions, the acts proven on
  * this build, and whether a proof of another build waits on a new check. Pure. */
 export const automationReadOf = (
@@ -179,14 +189,13 @@ export const automationCheckAnswerOf = (
 ) =>
   "proof" in started ? { proof: started.proof } : { [started.asked]: "asked" };
 
-/**
- * `imessage-automation [check|off]`, the Mac setup step's: with no argument, the acts proven on this build and whether a
- * proof of another build waits on a new check (JSON); `check`, his tap: Accessibility asked, or the live test run and
- * each act's outcome (JSON); `off`, his tap: no act proven any more (only a new check turns them on), the test's rows
- * still left out of memory, then what is proven now (JSON).
- */
-export async function imessageAutomationCommand([verb]: string[]) {
-  if (verb === "check") {
+/** Builds `bun life imessage-automation` (`[status]|check|off`). Zero options on `imessage-automation` itself. */
+export function buildImessageAutomationCommand(slot: ExitSlot): Command {
+  const cmd = new Command("imessage-automation");
+  addSub(cmd, "status", slot, () => printImessageAutomationState(), {
+    cmd: { hidden: true, isDefault: true },
+  });
+  addSub(cmd, "check", slot, async () => {
     try {
       const started = await startMessagesAutomationCheck();
       console.log(
@@ -201,13 +210,10 @@ export async function imessageAutomationCommand([verb]: string[]) {
       console.error((e as Error).message);
       return 1;
     }
-  }
-  if (verb === "off") {
+  });
+  addSub(cmd, "off", slot, () => {
     changeImessageAutomation({ acts: [], provenFor: "" });
-  }
-  const { statuses } = await readAccessNow();
-  const proven = readImessageAutomation();
-  const build = proven.provenFor === "" ? "" : automationBuildNow();
-  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
-  return 0;
+    return printImessageAutomationState();
+  });
+  return cmd;
 }

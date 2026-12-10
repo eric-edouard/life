@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { createServer, type ServerHttp2Stream } from "node:http2";
 import type { AddressInfo } from "node:net";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Push } from "@life/server/src/core/push";
 import {
   latestPushToken,
@@ -18,7 +19,6 @@ import {
   type PushRequest,
 } from "./apns-request";
 import { createApp } from "./app";
-import { sha256Hex } from "./config";
 import { pushRelayOf } from "./push-relay";
 import { services } from "./services";
 import { OWNER_TOKEN, testConfig, testDb } from "./testing";

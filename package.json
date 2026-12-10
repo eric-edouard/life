@@ -13,6 +13,7 @@
     "catalog": {
       "@modelcontextprotocol/server": "2.3.1",
       "@types/bun": "1.4.3",
+      "commander": "^15.1.0",
       "drizzle-kit": "0.31.11",
       "drizzle-orm": "0.45.3",
       "zod": "^4.6.5"
@@ -29,6 +30,7 @@
     "install:phone": "bun apps/voice/scripts/install-phone.ts",
     "install:phone:dev": "bun scripts/install-phone-ota.ts --dev",
     "install:phone:ota": "bun scripts/install-phone-ota.ts",
+    "install:phone:testflight": "bun scripts/testflight.ts",
     "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
@@ -43,6 +45,7 @@
     "@biomejs/biome": "2.5.15",
     "@life/config": "workspace:*",
     "@types/bun": "catalog:",
+    "commander": "catalog:",
     "fallow": "3.32.0",
     "lucide-static": "1.89.0",
     "playwright": "1.63.0",

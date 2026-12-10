@@ -4,6 +4,7 @@
 // The argument is days (default 14). `--json` prints one group per signature instead: ids (newest
 // first), kinds, count, builds, the app binary UUIDs (the dSYMs to symbolicate with) and first and
 // last seen. Symbolicate one with `bun run symbolicate <id>` from the repo root.
+import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { connect } from "@voice/db";
 import {
@@ -19,9 +20,14 @@ const url = process.env.DATABASE_PATH;
 if (!url) {
   throw new Error("DATABASE_PATH is not set");
 }
-const args = process.argv.slice(2);
-const json = args.includes("--json");
-const days = Number(args.find((a) => a !== "--json") ?? 14);
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    json: { type: "boolean" },
+  },
+});
+const json = Boolean(values.json);
+const days = Number(positionals[0] ?? 14);
 // Read-only: the file is the live archive.
 const db = connect(url, { readonly: true });
 const since = new Date(

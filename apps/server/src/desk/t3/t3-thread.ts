@@ -11,6 +11,11 @@ import {
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
 import { type Desk, queue } from "../store/desk-writes";
+import {
+  markT3ThreadTaken,
+  recordT3ThreadSend,
+  updateT3ThreadSeen,
+} from "../store/thread-writes";
 import { codingRepoOf } from "./coding-worktree";
 import {
   readT3Block,
@@ -110,10 +115,11 @@ export async function codeInT3(
   const sentAt = new Date(realTime()).toISOString();
   if (row && live) {
     await sendT3(t3, row.thread_id, brief);
-    desk.db.run(
-      "update t3_thread set sent_at = ?, sent_turn = ? where assignment_id = ?",
-      [sentAt, turn ?? null, s.id]
-    );
+    recordT3ThreadSend(desk.db, {
+      assignmentId: s.id,
+      sentAt,
+      sentTurn: turn ?? null,
+    });
     return { link: live.link, thread: row.thread_id };
   }
   // A first thread, or one T3 no longer knows (deleted, archived): a new one, on a branch of its own.
@@ -128,10 +134,13 @@ export async function codeInT3(
     `${briefText("t3-thread-opening.v1")}\n\n${brief}`
   );
   const link = (await readT3Thread(t3, thread))?.link ?? "";
-  desk.db.run(
-    "insert or replace into t3_thread (assignment_id, thread_id, link, sent_at, sent_turn) values (?, ?, ?, ?, ?)",
-    [s.id, thread, link, sentAt, turn ?? null]
-  );
+  recordT3ThreadSend(desk.db, {
+    assignmentId: s.id,
+    link,
+    sentAt,
+    sentTurn: turn ?? null,
+    threadId: thread,
+  });
   return { link, thread };
 }
 
@@ -174,10 +183,9 @@ function takeIfHeTyped(
   if (matter && holders.get(matter) === null) {
     recordMatterControl(matter, { kind: "take" });
   }
-  db.run("update t3_thread set taken_at = ? where assignment_id = ?", [
-    th.ownerTypedAt,
-    r.assignment_id,
-  ]);
+  if (th.ownerTypedAt) {
+    markT3ThreadTaken(db, r.assignment_id, th.ownerTypedAt);
+  }
 }
 
 /** A run of thread row `r` that ended, with its question and pull requests: `t3_thread.changed` once per run and state. */
@@ -208,10 +216,7 @@ function queueIfChanged(db: Desk["db"], r: T3ThreadRow, th: T3Thread) {
         },
       },
     ]);
-    db.run("update t3_thread set seen = ? where assignment_id = ?", [
-      seen,
-      r.assignment_id,
-    ]);
+    updateT3ThreadSeen(db, r.assignment_id, seen);
   })();
 }
 

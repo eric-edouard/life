@@ -20,13 +20,13 @@ import { type AccessStatuses, readAccessStatuses } from "../memory/access";
 import { NETWORKS } from "../sources/networks";
 import { readVoiceSecrets } from "../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "./backup";
-import { hasPairedPhone } from "./http/oauth";
 import {
   type IntegrationState,
   isIntegrationWorking,
 } from "./integration-health";
 import { integrationsNow } from "./integrations";
 import { readAccessNow, showAccessStepOnMac } from "./mac-access";
+import { hasPairedPhone } from "./oauth-store";
 import { hasElevenLabsKeyOf } from "./voice";
 import { openInBrowser, setupPageUrlOf } from "./windows/children";
 

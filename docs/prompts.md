@@ -2288,7 +2288,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v2 | An assignment's first turn, in its packet (`firstTurnOf`, `desk/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | unversioned | Every agent request: in the desk agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
 | [life-work-opening](#life-work-opening) | v1 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `desk/t3/life-work.ts`). |
-| [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
+| [main-session](#main-session) | v2 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v1 | A fresh main session's first message, before his ask (`carriedOf`, `desk/main-session/main-session-fresh.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `desk/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `desk/moves/moved-lines.ts`). |
@@ -2421,8 +2421,8 @@ From Life: a bug in Life or a feature of it, {{owner}}'s words in Ask Life, or a
 | | |
 |---|---|
 | File | [prompts/main-session.v2.md](../prompts/main-session.v2.md), v2 |
-| Used when | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/main-session/main-session-prompt.ts`). |
-| Called from | [apps/server/src/desk/main-session/main-session-prompt.ts](../apps/server/src/desk/main-session/main-session-prompt.ts) |
+| Used when | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `desk/assignments/agent-packet.ts`). |
+| Called from | [apps/server/src/desk/assignments/agent-packet.ts](../apps/server/src/desk/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{answerFirst}}`, `{{blockGuide}}`, `{{designHelper}}`, `{{owner}}`, `{{recipientRule}}` |

@@ -12,8 +12,8 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 ## The Mac
 
-- Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are serialized Mac-wide by `tools/heavy.sh`: strictly
-  one job per lane (`default`, `land`, `sim`, `light`, `release`). The scripts take their lane themselves
+- Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are limited Mac-wide by `tools/heavy.sh`:
+  three jobs in `default`, one per other lane (`land`, `sim`, `light`, `release`, `push`). The scripts take their lane themselves
   (`scripts/heavy-lane.ts`) and wait their turn; the check lints and type-checks the diff first, outside the lane; anything heavy you type by hand (`swift test`, `xcodebuild`, a big
   `bun test`) goes through `tools/heavy.sh <cmd>` (`tsc` and 1–3 file `bun test` auto-route to `light`; use
   `HEAVY_LANE=sim` for any simulator, mock, or screenshot run so threads never hijack `e2e-1`). Never invent another
@@ -32,11 +32,13 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
   (`derived/check/running/<step>.log`). Fix the cause (a fixed sleep, a real clock, a shared temp path or port, a wait with no
   bound), never only a longer timeout. Not yours and not reproducible alone: rerun once, then file an issue naming it.
 
-## Design lane (owner's ruling, 30 Nov)
+## Non-production changes (owner's ruling, 10 Dec 2026)
 
-A PR touching only `docs/design/**` and `assets/brand/` tokens and images runs only the design checks (the designs
-app's tests, `design-components`, `brand`, scrub), needs no debt verdict, and you merge it yourself with `tools/merge-pr.sh`
-once its push passes. `apps/design` (the designs app's code) is not in the lane.
+Changes touching no strict production code (`isNonProductionOnly` in `scripts/check-scope.ts`, mirrored in
+`.work-on-code.json` — workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
+configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing, full checks, test suites, PRs, debt plans
+and debt verdicts, and are cleared to commit and push directly to `main` (pre-push runs only the fast `scrub` check on
+changed files, plus design checks when `docs/design/**` or `assets/brand/**` changed).
 
 ## Waiting
 
@@ -45,7 +47,7 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 
 ## Review and merge
 
-- Put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree.
+- For strict production PRs, put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree. Non-production changes need no PR or verdict and push straight to `main`.
 - Close through `tools/close-epic.sh` with every box ticked and proved by a PR, closed issue or same-epic comment URL; no `--no-fetch` or unknown arguments.
 
 ## Report

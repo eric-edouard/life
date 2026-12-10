@@ -19,12 +19,14 @@ import {
   SessionLive,
 } from "../runtimes/contract";
 import { writeDoorFile } from "../runtimes/door-keys";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
   type Desk,
   recordSession,
   setMatterWorkLease,
   upsertMatterWork,
 } from "../store/desk-writes";
+import { claimTurnRow, rollbackUnbegunTurnRows } from "../store/turn-writes";
 import { trackActiveTurn, unwatchTurn } from "./active-turns";
 import {
   markTurnBegun,
@@ -81,26 +83,16 @@ export function claimAgentTurn(
     if (input.canClaim && !input.canClaim()) {
       return null;
     }
-    const id = Number(
-      db.run(
-        "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move) values (?, ?, ?, ?, ?, ?, ?)",
-        [
-          input.agent.id,
-          input.assignmentId,
-          input.agent.session,
-          input.cause,
-          now(),
-          turnModelOf(input.agent),
-          input.move ?? null,
-        ]
-      ).lastInsertRowid
-    );
-    if (input.threadEntryId !== undefined) {
-      db.run("update thread_entry set turn_id = ? where id = ?", [
-        id,
-        input.threadEntryId,
-      ]);
-    }
+    const id = claimTurnRow(db, {
+      agentId: input.agent.id,
+      assignmentId: input.assignmentId,
+      cause: input.cause,
+      model: turnModelOf(input.agent),
+      move: input.move ?? null,
+      session: input.agent.session,
+      startedAt: now(),
+      threadEntryId: input.threadEntryId,
+    });
     const matterId = assignmentOf(db, input.assignmentId)?.matter_id;
     if (matterId) {
       upsertMatterWork(db, {
@@ -128,16 +120,7 @@ export function claimAgentTurn(
 export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   return db.transaction(() => {
     const row = turnOf(db, turn);
-    const { changes } = db.run(
-      "delete from turn where id = ? and begun_at is null and ended_at is null",
-      [turn]
-    );
-    if (changes > 0) {
-      db.run(
-        "update thread_entry set turn_id = null, told = '[]' where turn_id = ?",
-        [turn]
-      );
-      db.run("delete from turn_input where turn_id = ?", [turn]);
+    if (rollbackUnbegunTurnRows(db, turn)) {
       const matterId = row
         ? assignmentOf(db, row.assignment_id)?.matter_id
         : null;
@@ -258,7 +241,7 @@ async function finishLaunchedTurn(
     } else {
       const ref = session?.ref ?? options.agent.session;
       if (ref) {
-        await desk.runtimes[options.agent.runtime]
+        await runtimeFor(desk, options.agent.runtime)
           ?.stop(ref)
           .catch(() => undefined);
       }

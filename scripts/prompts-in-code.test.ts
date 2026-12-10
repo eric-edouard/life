@@ -31,10 +31,11 @@ const SOURCE = [".ts", ".tsx"];
  * `promptText` puts first; the voice server's call is `apps/voice`'s own.
  */
 const STILL_IN_CODE: Record<string, number> = {
+  "apps/server/src/desk/assignments/agent-packet.ts": 1,
   "apps/server/src/desk/door/main-session-tools.ts": 2,
   "apps/server/src/desk/door/outside-work-tools.ts": 2,
   "apps/server/src/desk/door/work-tools.ts": 1,
-  "apps/server/src/desk/main-session/main-session-prompt.ts": 2,
+  "apps/server/src/desk/main-session/main-session-prompt.ts": 1,
   "apps/server/src/events/events.ts": 2,
   "apps/server/src/host/http/mcp.ts": 1,
   "apps/server/src/host/http/tools/decision-tools.ts": 2,

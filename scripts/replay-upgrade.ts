@@ -9,11 +9,6 @@ import { join } from "node:path";
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { linesOf, writeWhole } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import {
-  migrateCorrections,
-  migrateDecisionNames,
-  migrateMatterNames,
-} from "@life/server/src/host/migrate";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";
@@ -84,14 +79,11 @@ function renameVoiceSource(memory: string) {
 }
 
 /** The copy at `dir` (its owner data folder) in today's shape: the past steps it needs, then today's. */
-export async function upgradeCopy(dir: string) {
+export function upgradeCopy(dir: string) {
   if (!isReplayedCopy()) {
     throw new Error("only a replayed copy is upgraded here");
   }
   renameVoiceSource(join(dir, "memory"));
-  await migrateCorrections(dir);
-  await migrateMatterNames(dir);
-  await migrateDecisionNames(dir);
   const oldIcons = join(dir, "memory", "matter-icons.jsonl");
   const newIcons = join(dir, "memory", "icon-picks.jsonl");
   if (existsSync(oldIcons) && !existsSync(newIcons)) {
@@ -104,5 +96,5 @@ export async function upgradeCopy(dir: string) {
 }
 
 if (import.meta.main) {
-  await upgradeCopy(OWNER_DATA_DIR);
+  upgradeCopy(OWNER_DATA_DIR);
 }

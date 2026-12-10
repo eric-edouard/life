@@ -1,8 +1,9 @@
 import "../only-in-tests";
 import { McpServer } from "@modelcontextprotocol/server";
-import { lifeServerOf, type ToolCall } from "../../host/http/mcp-tool";
+import { lifeServerOf } from "../../host/http/mcp-tool";
 import { CORRECT_MEMORY } from "../../host/http/tools/his-word-tools";
 import { connectorCallerOf } from "../../host/http/tools/shared-write";
+import type { ToolCall } from "../../host/tool-call";
 
 /** `correct_memory` as the connector runs it: by `agent`'s token (none: his own), with `call` (its `report`). */
 export const correct = (

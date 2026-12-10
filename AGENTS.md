@@ -32,9 +32,10 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 
 ```sh
 bun install                      # also points git hooks at .githooks (pre-push runs the check)
-bun run check                    # the gate: lint, types, fallow, tests, scrub, cases, voice eval. Must pass before every commit
+bun run check                    # the gate for strict production code: lint, types, fallow, tests, scrub, cases, voice eval
+                                 # non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) skip the heavy lane and code checks (scrub only; design lane adds design tests)
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
-                                 # a push runs what its diff touches; a landing push (or --full) runs it whole, Swift included
+                                 # a push runs what its diff touches; a production landing push (or --full) runs it whole, Swift included
                                  # a changed test file runs 10x; a failure that passes alone twice is filed as flaky, not blocking
 bun test apps/server/src/memory/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
@@ -164,7 +165,7 @@ same in docs, app, email, connector and code. A new concept gets its glossary li
 
 ## Boundaries
 
-**Always:** run `bun run check` before committing; work in a worktree (the live checkout may be what runs his Life);
+**Always:** run `bun run check` before committing strict production code; work in a worktree (the live checkout may be what runs his Life);
 measure a change to episodes or extraction (`docs/operations.md`, "Measuring"); write an architectural decision or
 invariant into the rule file or doc it belongs to, and a one-line pointer here only if it is a hard invariant.
 
@@ -174,7 +175,7 @@ A user's pick under setup's "How far back" (`backfillFrom`) is that yes for his 
 
 **Never:** commit anything of his; hand-edit or wipe `memory/`; touch the archive's files; push or add a remote to the
 data repo; add a send beside a card's draft, a connector tool or an action; let Life's own code act or send on recorded
-content; print secrets; merge outside `tools/merge-pr.sh` or before the debt verdict passes on the PR's current head, or on a reviewed head followed only by fix commits listed under `Fixes after review:` (once it passes, any agent
+content; print secrets; for strict production code, merge outside `tools/merge-pr.sh` or before the debt verdict passes on the PR's current head, or on a reviewed head followed only by fix commits listed under `Fixes after review:` (once it passes, any agent
 merges, without asking him).
 
 ## Workflow
@@ -183,17 +184,26 @@ merges, without asking him).
   design to avoid migrations, backfills, or reshaping existing code. Data-safety invariants (never losing his archive
   or memory; migrations still ask first) still hold, but architectural choices optimize for the best end state, not
   minimizing migration work.
-- A branch and a PR per change, small commits. Prefer deleting code to adding it; one way to do each thing
-  (`.claude/rules/one-way.md`); docs stay short and written for humans.
-- Every PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before merge.
-  Builders read `docs/builders.md` first.
-- Merge only through `tools/merge-pr.sh`: verdict on the reviewed head or listed `fix-N`/`review-fix` commits, open non-epic issue or board.madworks.ai debt trackers, resolved Fix now (`Fixes after review:`), and retirement counts on the merged tree; labelled deferrals outside the verdict need a tracker.
+- **Non-production changes go straight to `main` (owner's ruling, 10 Dec 2026):** anything that is not strict production
+  code — workflows, merging, gating, agent/workflow/merging/gating rules & prompts (`AGENTS.md`, `CLAUDE.md`, `.claude/**`),
+  hooks (`.githooks/**`), GitHub workflows (`.github/**`), `tools/**`, `docs/**`, `.work-on-code.json`, lint/gate configs
+  (`biome.json`, `.fallowrc.json`), `apps/design/**`, `assets/brand/**`, `assets/readme/**`, and dev/gating `scripts/**`
+  (everything in `scripts/` except `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
+  test suites, heavy-lane queueing, PRs, debt plans, and debt reviews, and is cleared to commit and push directly to
+  `main` (pre-push runs only the fast `scrub` privacy check on changed files, plus design tests when `docs/design/**` or
+  `assets/brand/**` changed; `tools/merge-pr.sh` also skips verdict/base checks if opened as a PR). Strict production
+  code (`isProductionFile` in `scripts/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
+  `apps/design/`), `prompts/`, `packages/`, `patches/`, `assets/{fonts,icon,marks}/`, `package.json`, `bun.lock`,
+  `tsconfig.json`, `bunfig.toml`, and `scripts/{app,bundled-tools,helper,windows}.ts`.
+- For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
+  do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
+- Every production PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before
+  merge. Builders read `docs/builders.md` first.
+- Merge production PRs only through `tools/merge-pr.sh`: verdict on the reviewed head or listed `fix-N`/`review-fix` commits, open non-epic issue or board.madworks.ai debt trackers, resolved Fix now (`Fixes after review:`), and retirement counts on the merged tree; labelled deferrals outside the verdict need a tracker.
 - Close only through `tools/close-epic.sh`: every box ticked with a verified PR, closed issue or same-epic comment URL; all retirement searches empty on `origin/main`; unknown arguments and `--no-fetch` are refused.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
-- Design lane (owner's ruling): a designs-only PR (`docs/design/`, brand tokens and images; not `apps/design`)
-  runs the design checks alone and merges on them, with no verdict (paths: `scripts/check-scope.ts`, `.work-on-code.json`).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
   `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
   `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts`, `host/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/chat-acts.ts`, `host/draft-files.ts`, `host/quick-suggestions.ts`, `host/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.

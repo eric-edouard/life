@@ -19,6 +19,7 @@ import {
   stopOpenRun,
 } from "../assignments/assignment-writes";
 import type { RunEnd, Runtime } from "../runtimes/contract";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import { type Desk, deleteStaleDecisionAnswers } from "../store/desk-writes";
 import {
   BEGIN_WITHIN_MS,
@@ -46,7 +47,7 @@ const eachOpenTurn = (
   Promise.all(
     activeAgents(desk.db).flatMap((a) => {
       const t = openTurn(desk.db, a.id);
-      return t ? [f(a, t, desk.runtimes[a.runtime])] : [];
+      return t ? [f(a, t, runtimeFor(desk, a.runtime))] : [];
     })
   );
 
@@ -231,7 +232,7 @@ export function endTurnsCutByRestart(desk: Desk) {
       "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause = ?)"
     )
     .all(MAIN_ASK)) {
-    const read = t.runtime && desk.runtimes[t.runtime]?.readSpentSince;
+    const read = t.runtime && runtimeFor(desk, t.runtime)?.readSpentSince;
     const usage =
       t.session && read
         ? read(t.session, t.reminded_at ?? t.started_at)

@@ -6,6 +6,7 @@ import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { execOk, gitOut } from "@life/server/src/core/proc";
 import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import {
   piExchangesOf,
@@ -14,6 +15,7 @@ import {
 import { episodesNow } from "@life/server/src/memory/memory-files";
 import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";
+import { withScratchDir } from "./script-cli";
 
 /** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
 export const LIFE_COLUMN = "life";
@@ -28,10 +30,11 @@ export const columnOf = (agent?: string) =>
  * episode spanning days holds every day's units (`episodesNow`).
  */
 export async function readEpisodeUnitsAt(sha: string, repo = OWNER_DATA_DIR) {
-  const text =
-    await Bun.$`git -C ${repo} archive ${sha} memory/episodes | tar -xO`
-      .quiet()
-      .text();
+  const text = await withScratchDir("replay-episodes-", (scratch) => {
+    const tar = join(scratch, "episodes.tar");
+    gitOut(repo, ["archive", `--output=${tar}`, sha, "memory/episodes"]);
+    return execOk(["tar", "-xO", "-f", tar]);
+  });
   const lines = text
     .split("\n")
     .filter(Boolean)

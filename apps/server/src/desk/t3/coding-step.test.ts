@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -17,10 +17,13 @@ import { MATTER_LOG } from "../../memory/memory-files";
 import type { Matter } from "../../records/matter-version";
 import { seedMatters } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
+import { continueOnMac } from "../moves/continue-on-mac";
 import type { Agent } from "../runtimes/contract";
 import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";
 import { wakeDue } from "../wakes/wake-due";
+// biome-ignore lint/performance/noNamespaceImport: test spies on matterCodingRepoOf
+import * as codingWorktree from "./coding-worktree";
 import { codingFolderOf } from "./coding-worktree";
 
 // A matter's coding step (plan step 6, #2065): an agent on any runtime works in its own worktree of his repo, never his checkout;
@@ -225,4 +228,69 @@ test("a session its own file places in another folder (his checkout, before the 
   ranIn = repo;
   await wakeAgain();
   expect(starts).toEqual([tree, tree]);
+});
+
+test("case desk-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
+  const { desk, end, fake } = setup();
+  const repo = madeUpRepo();
+  const agentDir = mkdtempSync(join(tmpdir(), "life-agent-home-"));
+  const repoSpy = spyOn(codingWorktree, "matterCodingRepoOf").mockResolvedValue(
+    repo
+  );
+  const folders = {
+    continueOnMac: [] as string[],
+    remind: [] as string[],
+    start: [] as string[],
+  };
+  desk.runtimes.fake = {
+    ...fake.runtime,
+    continueOnMac: (agent) => {
+      folders.continueOnMac.push(agent.folder);
+      return Promise.resolve();
+    },
+    send: (agent, ref, message) => {
+      folders.remind.push(agent.folder);
+      return fake.runtime.send(agent, ref, message);
+    },
+    start: (agent, brief) => {
+      folders.start.push(agent.folder);
+      return fake.runtime.start(agent, brief);
+    },
+  };
+  try {
+    seedMatters([matter()]);
+    const id = register(desk, {
+      brief: "Test brief: fix the export button",
+      folder: agentDir,
+      matter: MATTER,
+      runtime: "fake",
+    });
+
+    // Wake uses the per-matter coding worktree.
+    await wakeDue(desk);
+    const matterTree = join(DESK_WORKTREES, MATTER);
+    expect(folders.start).toEqual([matterTree]);
+
+    // End the turn without calling a door tool: reminder keeps `codingFolderOf(a)` (agentDir) and never recreates a deleted matter worktree.
+    rmSync(matterTree, { force: true, recursive: true });
+    await end(id);
+    expect(folders.remind).toEqual([agentDir]);
+    expect(existsSync(matterTree)).toBe(false);
+
+    // Finish the reminded turn, then continueOnMac: keeps `codingFolderOf(a)` (agentDir) and creates no matter worktree.
+    await setWait(desk, on(desk, id), {
+      events: [],
+      reason: "waiting",
+      until: ahead(DAY),
+    });
+    await end(id);
+    const res = await continueOnMac(desk, id);
+    expect(res).toEqual({ id });
+    expect(folders.continueOnMac).toEqual([agentDir]);
+    expect(existsSync(matterTree)).toBe(false);
+  } finally {
+    repoSpy.mockRestore();
+    rmSync(agentDir, { force: true, recursive: true });
+    rmSync(repo, { force: true, recursive: true });
+  }
 });

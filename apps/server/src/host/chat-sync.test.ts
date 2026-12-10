@@ -14,6 +14,10 @@ import type { IndexedSource } from "../memory/chat-search-index";
 import type { Descriptor } from "../sources/contract";
 import type { SyncAnswer } from "../sources/matrix-homeserver";
 import { fakeMessaging } from "../test-data/messaging-fake";
+// biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
+import * as bridges from "./bridges";
+// biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
+import * as chatSync from "./chat-sync";
 import {
   applySyncAnswer,
   type ChatSyncDeps,
@@ -28,8 +32,10 @@ import {
   startChatSync,
   TYPING_MS,
 } from "./chat-sync";
-import { parseJoinProofArgs } from "./chat-sync-command";
+import { buildChatSyncCommand } from "./chat-sync-command";
+import { runCommander } from "./cli-output";
 import {
+  PORTAL_JOINS,
   portalJoinsAfter,
   readPortalJoins,
   recordPortalJoinProof,
@@ -492,24 +498,60 @@ test("the gate's one writer: a pass turns double puppeting on LinkedIn alone, a 
   });
 });
 
-test("join-proof's arguments: the room first or after --pass, --fail's why never taken for the room", () => {
-  expect(parseJoinProofArgs(["!proof:life.local"])).toEqual({
-    isPass: false,
-    room: "!proof:life.local",
-    why: undefined,
+test("join-proof's arguments: the room first or after --pass, --fail's why never taken for the room", async () => {
+  const joined: string[] = [];
+  let healed = 0;
+  const run = (args: string[]) => runCommander(buildChatSyncCommand, args);
+  const logSpy = spyOn(console, "log").mockImplementation(() => undefined);
+  const errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+  const writeSpy = spyOn(process.stderr, "write").mockImplementation(
+    () => true
+  );
+  const accSpy = spyOn(chatSync, "account").mockReturnValue({
+    homeserver: "http://127.0.0.1:8008",
+    token: "tok",
   });
-  expect(parseJoinProofArgs(["!proof:life.local", "--pass"])).toEqual({
-    isPass: true,
-    room: "!proof:life.local",
-    why: undefined,
+  const depsSpy = spyOn(chatSync, "chatSyncDepsNow").mockReturnValue({
+    join: (room: string) => {
+      joined.push(room);
+      return Promise.resolve();
+    },
+  } as unknown as ChatSyncDeps);
+  const healSpy = spyOn(bridges, "healBridges").mockImplementation(() => {
+    healed += 1;
+    return Promise.resolve();
   });
-  expect(parseJoinProofArgs(["--fail", "made-up why"])).toEqual({
-    isPass: false,
-    room: undefined,
-    why: "made-up why",
-  });
-  expect(parseJoinProofArgs(["--fail"])).toBeUndefined();
-  expect(parseJoinProofArgs([])).toBeUndefined();
+  rmSync(PORTAL_JOINS, { force: true });
+  try {
+    expect(await run(["join-proof"])).toBe(2);
+    expect(await run(["join-proof", "--fail"])).toBe(2);
+    expect(await run(["join-proof", "!proof:life.local"])).toBe(0);
+    expect(joined).toEqual(["!proof:life.local"]);
+    expect(readPortalJoins()).toMatchObject({
+      failedWhy: null,
+      passedAt: null,
+      proofRooms: ["!proof:life.local"],
+    });
+    expect(await run(["join-proof", "!proof:life.local", "--pass"])).toBe(0);
+    expect(joined).toEqual(["!proof:life.local", "!proof:life.local"]);
+    expect(readPortalJoins().passedAt).toBeTruthy();
+    expect(healed).toBe(1);
+    expect(await run(["join-proof", "--fail", "made-up why"])).toBe(0);
+    expect(joined).toEqual(["!proof:life.local", "!proof:life.local"]);
+    expect(readPortalJoins()).toMatchObject({
+      failedWhy: "made-up why",
+      passedAt: null,
+    });
+    expect(healed).toBe(2);
+  } finally {
+    rmSync(PORTAL_JOINS, { force: true });
+    healSpy.mockRestore();
+    depsSpy.mockRestore();
+    accSpy.mockRestore();
+    writeSpy.mockRestore();
+    errSpy.mockRestore();
+    logSpy.mockRestore();
+  }
 });
 
 test("a bubble's freshen asks the channel's copy and ends once messages arrived; a source read live is not waited for", async () => {

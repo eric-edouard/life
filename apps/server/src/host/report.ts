@@ -25,9 +25,9 @@ import { enabledSources, listening } from "../memory/sources";
 import { dayNow, localDate, localTime, time, when } from "../memory/zones";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { entryLine } from "../records/ledger-entry";
-import { polling, readHealth } from "./health";
 import type { Card } from "./status/card";
 import { isCrashLoopCard } from "./status/crash-card";
+import { isWatcherPolling, readWatcherHealth } from "./watcher-health";
 
 // The nightly report: one HTML email (with a plain-text alternative) to the owner's own address, composed by code from the steps' summaries
 // (no model). `sendReport` also carries the alerts (a failed action or delivery, the lock, a card in red).
@@ -52,7 +52,7 @@ export interface Night {
   /** The birthdays of the coming week (`readBirthdaysNear`): a name and when. */
   birthdays: { name: string; relation: string }[];
   /** What waits on his word (`readDecisionsFor`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
-  checks: Decision[];
+  decisions: Decision[];
   /** The matters that ended on the night's day (`doneOf`), and how: what got done, whoever closed it. */
   done: { name: string; relation: string }[];
   /** The days whose episodes were read again, and how many episodes they hold. */
@@ -158,8 +158,8 @@ function watcherLine() {
   if (!listening()) {
     return "no voice source";
   }
-  const h = readHealth();
-  if (h && polling(h)) {
+  const h = readWatcherHealth();
+  if (h && isWatcherPolling(h)) {
     return "the watcher is polling";
   }
   return `the watcher is NOT POLLING (last good poll ${h?.lastOkAt ? localTime(h.lastOkAt) : "never"}), so its store, read as it stands, may lag`;
@@ -171,10 +171,10 @@ export function successReport(day: string, ms: number, n: Night) {
   const { changes } = n.paged;
   const { actions: done, problems } = n.acted;
   const a = n.episodes.agreement;
-  const decisions = n.checks.flatMap((c) =>
+  const decisions = n.decisions.flatMap((c) =>
     c.kind === "agent question" ? [waitingRow(c)] : []
   );
-  const checks = n.checks.filter((c) => c.kind !== "agent question");
+  const lifesDecisions = n.decisions.filter((c) => c.kind !== "agent question");
   const models = [
     ...new Set([n.episodes, n.extracted, n.paged].map((s) => s.model)),
   ].join(", ");
@@ -186,7 +186,7 @@ export function successReport(day: string, ms: number, n: Night) {
       models,
       notes: [
         `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`,
-        ...(checks.length > 0
+        ...(lifesDecisions.length > 0
           ? [
               "Checks: Life keeps using its guesses; to settle one, tell Life in a chat or the app.",
             ]
@@ -224,7 +224,7 @@ export function successReport(day: string, ms: number, n: Night) {
         { kind: "pairs", list: n.done, title: "Done" },
         {
           kind: "pairs",
-          list: checks.map((c) => ({
+          list: lifesDecisions.map((c) => ({
             name: c.question,
             relation: `${c.context ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
           })),

@@ -35,6 +35,7 @@ import {
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
+import { exec, execOk } from "@life/server/src/core/proc";
 import { SECRETS, secretIn } from "@life/server/src/core/secret";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { stage } from "@life/server/src/host/export";
@@ -474,10 +475,7 @@ const isAlive = (pid: number) => {
  * file, never by a pid kept on disk that another process may hold by now.
  */
 export async function endWorkerOf(at: string) {
-  const out = await Bun.$`pgrep -f -- ${join(at, ASKED)}`
-    .nothrow()
-    .quiet()
-    .text();
+  const { stdout: out } = await exec(["pgrep", "-f", "--", join(at, ASKED)]);
   const pids = out.split("\n").filter(Boolean).map(Number);
   for (const pid of pids) {
     process.kill(pid, "SIGKILL");
@@ -507,7 +505,7 @@ async function askInClone(
   mkdirSync(join(snap.dir, "logs"), { recursive: true });
   let child: Bun.Subprocess | undefined;
   try {
-    await Bun.$`cp -cR ${join(snap.dir, "life")} ${at}`.quiet();
+    await execOk(["cp", "-cR", join(snap.dir, "life"), at]);
     const file = join(at, "state", "settings.json");
     writeJson(file, {
       ...readJson<object>(file),

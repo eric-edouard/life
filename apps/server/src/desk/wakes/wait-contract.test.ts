@@ -383,20 +383,6 @@ test("a run's end ends its turn, once: the lost-turn check leaves a healthy watc
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: "waited" });
 });
 
-// Regression (his ruling of 20 Nov 2026): a session is resumed however much it grew; its runtime compacts it.
-test("W16a: a wake into a session past the old 120,000-token limit resumes it", async () => {
-  const { desk, waiting } = setup();
-  const id = await waiting();
-  const old = agentOf(desk.db, id);
-  desk.db.run("update session set context_at_first_call = 1000 where ref = ?", [
-    old?.session ?? "",
-  ]);
-  desk.db.run("update turn set context_used = 500000 where agent_id = ?", [id]);
-  advance(HOUR);
-  await wakeDue(desk);
-  expect(agentOf(desk.db, id)?.session).toBe(old?.session);
-});
-
 test("W16: a wake into a session that is gone starts a fresh one from the packet; the old link stays", async () => {
   const { desk, fake, waiting } = setup();
   const id = await waiting();

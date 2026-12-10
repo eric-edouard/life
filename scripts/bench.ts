@@ -7,8 +7,7 @@
 // It prints the table and writes nothing of his.
 
 import { cpSync } from "node:fs";
-import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
@@ -38,6 +37,7 @@ import { readPeople } from "@life/server/src/memory/who";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
+import { withScratchDir } from "./script-cli";
 import { TruthSet, type timelineScore } from "./timeline";
 
 const EVALS = join(OWNER_DATA_DIR, "docs/evals");
@@ -211,129 +211,129 @@ export async function linkState(to: string, state: string[]) {
 }
 
 async function bench(models: string[], runs: number, judge?: string) {
-  const tmp = await mkdtemp(join(tmpdir(), "life-bench-"));
-  const base = join(tmp, "base");
-  const worktrees: string[] = [];
-  try {
-    await mkdir(join(base, "memory"), { recursive: true });
-    for (const p of SEED) {
-      // biome-ignore lint/performance/noAwaitInLoops: five small copies
-      await cp(join(OWNER_DATA_DIR, p), join(base, p), { recursive: true });
-    }
-    const files = await truthFiles();
-    const windows = await Promise.all(files.map(readTruth));
-    // The runs read the voice store linked from this process's state: a worktree's own is stale unless copied.
-    const last =
-      windows
-        .map((w) => w.to)
-        .toSorted()
-        .at(-1) ?? "";
-    if ((newestTurn() ?? "") < last) {
-      throw new Error(
-        `the voice store in ${LIFE_STATE_DIR}/watch ends before ${last}: copy the live one there`
-      );
-    }
-    const days = windows.map((w) =>
-      w.from === w.to ? w.from : `${w.from}–${w.to}`
-    );
-    const answered = answeredFactChecks()
-      .filter((f) => windows.some((w) => f.date >= w.from && f.date <= w.to))
-      .map((f) => ({ date: f.date, fact: f.fact, id: f.id, true: f.true }));
-    const answersFile = join(tmp, "answers.json");
-    // eval.ts takes one window: the first day to the last, holding only the truth days' fact checks.
-    await Bun.write(
-      answersFile,
-      JSON.stringify({
-        facts: answered,
-        from: windows.map((w) => w.from).toSorted()[0],
-        to: windows
+  await withScratchDir("life-bench-", async (tmp) => {
+    const base = join(tmp, "base");
+    const worktrees: string[] = [];
+    try {
+      await mkdir(join(base, "memory"), { recursive: true });
+      for (const p of SEED) {
+        // biome-ignore lint/performance/noAwaitInLoops: five small copies
+        await cp(join(OWNER_DATA_DIR, p), join(base, p), { recursive: true });
+      }
+      const files = await truthFiles();
+      const windows = await Promise.all(files.map(readTruth));
+      // The runs read the voice store linked from this process's state: a worktree's own is stale unless copied.
+      const last =
+        windows
           .map((w) => w.to)
           .toSorted()
-          .at(-1),
-      })
-    );
-    const facts = (
-      await Promise.all(
-        files.map(
-          async (f) => (await Bun.file(f).json()).facts.length as number
+          .at(-1) ?? "";
+      if ((newestTurn() ?? "") < last) {
+        throw new Error(
+          `the voice store in ${LIFE_STATE_DIR}/watch ends before ${last}: copy the live one there`
+        );
+      }
+      const days = windows.map((w) =>
+        w.from === w.to ? w.from : `${w.from}–${w.to}`
+      );
+      const answered = answeredFactChecks()
+        .filter((f) => windows.some((w) => f.date >= w.from && f.date <= w.to))
+        .map((f) => ({ date: f.date, fact: f.fact, id: f.id, true: f.true }));
+      const answersFile = join(tmp, "answers.json");
+      // eval.ts takes one window: the first day to the last, holding only the truth days' fact checks.
+      await Bun.write(
+        answersFile,
+        JSON.stringify({
+          facts: answered,
+          from: windows.map((w) => w.from).toSorted()[0],
+          to: windows
+            .map((w) => w.to)
+            .toSorted()
+            .at(-1),
+        })
+      );
+      const facts = (
+        await Promise.all(
+          files.map(
+            async (f) => (await Bun.file(f).json()).facts.length as number
+          )
         )
-      )
-    ).reduce((a, b) => a + b, 0);
-    const plan = [BASELINE, ...models.filter((m) => m !== BASELINE)].flatMap(
-      (m) =>
-        Array.from(
-          { length: m === BASELINE ? Math.max(2, runs) : runs },
-          (_, k) => ({
-            label: `${m.replaceAll("/", "-")}${k + 1}`,
-            llm: m === BASELINE ? undefined : (MODELS[m] ?? m),
-            model: m,
-          })
-        )
-    );
-    const rows = await Promise.all(
-      plan.map(async (p) => {
-        const code = join(tmp, p.label, "code");
-        const data = join(tmp, p.label, "data");
-        worktrees.push(code);
-        const started = performance.now();
-        try {
-          await checkout(code, ["watch", "settings.json"]);
-          cpSync(base, data, { recursive: true });
-          const read = await run(code, data, p.llm, [
-            "scripts/bench.ts",
-            "--read-days",
-            ...files,
-          ]);
-          const minutes = Math.round((performance.now() - started) / MIN);
-          const memoryLines = join(data, "memory-lines.jsonl");
-          const graded = (file: string) =>
-            run(code, data, judge, [
-              "scripts/eval.ts",
-              file,
-              memoryLines,
-              "--json",
-            ]) as Promise<Counts>;
-          // One after the other: an eval's run folder is named by the millisecond it starts.
-          const held: Counts[] = [];
-          for (const f of files) {
-            // biome-ignore lint/performance/noAwaitInLoops: see above
-            held.push(await graded(f));
+      ).reduce((a, b) => a + b, 0);
+      const plan = [BASELINE, ...models.filter((m) => m !== BASELINE)].flatMap(
+        (m) =>
+          Array.from(
+            { length: m === BASELINE ? Math.max(2, runs) : runs },
+            (_, k) => ({
+              label: `${m.replaceAll("/", "-")}${k + 1}`,
+              llm: m === BASELINE ? undefined : (MODELS[m] ?? m),
+              model: m,
+            })
+          )
+      );
+      const rows = await Promise.all(
+        plan.map(async (p) => {
+          const code = join(tmp, p.label, "code");
+          const data = join(tmp, p.label, "data");
+          worktrees.push(code);
+          const started = performance.now();
+          try {
+            await checkout(code, ["watch", "settings.json"]);
+            cpSync(base, data, { recursive: true });
+            const read = await run(code, data, p.llm, [
+              "scripts/bench.ts",
+              "--read-days",
+              ...files,
+            ]);
+            const minutes = Math.round((performance.now() - started) / MIN);
+            const memoryLines = join(data, "memory-lines.jsonl");
+            const graded = (file: string) =>
+              run(code, data, judge, [
+                "scripts/eval.ts",
+                file,
+                memoryLines,
+                "--json",
+              ]) as Promise<Counts>;
+            // One after the other: an eval's run folder is named by the millisecond it starts.
+            const held: Counts[] = [];
+            for (const f of files) {
+              // biome-ignore lint/performance/noAwaitInLoops: see above
+              held.push(await graded(f));
+            }
+            const stated = await graded(answersFile);
+            const timeline = await Promise.all(
+              files.map(
+                (f) =>
+                  run(code, data, undefined, [
+                    "scripts/timeline.ts",
+                    f,
+                    "--json",
+                  ]) as Promise<TimelineCounts>
+              )
+            );
+            return {
+              ...p,
+              calls: read.calls as number,
+              cost: read.cost as string,
+              failed: read.failed as number,
+              held: summed(held),
+              llm: read.model as string,
+              memoryLines: read.memoryLines as number,
+              minutes,
+              stated,
+              timeline: summed(timeline),
+            };
+          } catch (e) {
+            return { ...p, error: (e as Error).message };
           }
-          const stated = await graded(answersFile);
-          const timeline = await Promise.all(
-            files.map(
-              (f) =>
-                run(code, data, undefined, [
-                  "scripts/timeline.ts",
-                  f,
-                  "--json",
-                ]) as Promise<TimelineCounts>
-            )
-          );
-          return {
-            ...p,
-            calls: read.calls as number,
-            cost: read.cost as string,
-            failed: read.failed as number,
-            held: summed(held),
-            llm: read.model as string,
-            memoryLines: read.memoryLines as number,
-            minutes,
-            stated,
-            timeline: summed(timeline),
-          };
-        } catch (e) {
-          return { ...p, error: (e as Error).message };
-        }
-      })
-    );
-    console.log(factTable(rows, { answered: answered.length, days, facts }));
-  } finally {
-    for (const dir of worktrees) {
-      git(LIFE_CODE_DIR, ["worktree", "remove", "--force", dir]);
+        })
+      );
+      console.log(factTable(rows, { answered: answered.length, days, facts }));
+    } finally {
+      for (const dir of worktrees) {
+        git(LIFE_CODE_DIR, ["worktree", "remove", "--force", dir]);
+      }
     }
-    await rm(tmp, { force: true, recursive: true });
-  }
+  });
 }
 
 type Row = {

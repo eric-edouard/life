@@ -2,7 +2,11 @@ import { clock } from "../core/clock";
 import { log } from "../core/log";
 import type { Engine, SourceName } from "../core/names";
 import type { Unit } from "../records/unit";
-import { type Store, withStore } from "../sources/voice-server/voice-store";
+import {
+  requireCaughtUp,
+  type Store,
+  withStore,
+} from "../sources/voice-server/voice-store";
 import { readConversations } from "../sources/voice-server/voice-turns";
 import {
   deletionsNow,
@@ -224,7 +228,10 @@ export async function hearChatVoiceNotes(window: Window) {
  * among them (`frozenUnits`).
  */
 export async function voiceUnits(store: Store, since: Date, truth: Truth) {
-  const conversations = readConversations(store, since, voiceNames(truth));
+  const conversations = store.db.transaction(() => {
+    requireCaughtUp(store);
+    return readConversations(store, since, voiceNames(truth));
+  })();
   const read = new Set(conversations.map((c) => c.id));
   const from = [since.toISOString(), ...conversations.map((c) => c.startedAt)]
     .map(localDate)

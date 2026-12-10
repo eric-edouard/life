@@ -51,7 +51,7 @@ export async function describePhotos(
     const images = new Map<string, string>();
     for (const w of waiting) {
       // biome-ignore lint/performance/noAwaitInLoops: one conversion at a time
-      const image = await imageOf(w, join(tmp, `${w.uuid}.jpg`));
+      const image = await readPhotoImage(w, join(tmp, `${w.uuid}.jpg`));
       if (image) {
         images.set(w.uuid, image);
       } else {
@@ -104,7 +104,7 @@ export async function describePhotos(
 }
 
 /** The image the model reads: Photos' preview as it is, else the original as a JPEG at `jpeg`; none when Photos holds neither here. */
-export async function imageOf(
+export async function readPhotoImage(
   w: { original?: string; preview?: string },
   jpeg: string
 ) {

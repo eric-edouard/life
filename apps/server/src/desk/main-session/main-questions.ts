@@ -4,6 +4,12 @@ import { log } from "../../core/log";
 import { agentOf, assignmentOf } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { type Desk, queue } from "../store/desk-writes";
+import {
+  deleteMainQuestion,
+  insertMainQuestion,
+  markMainQuestionRead,
+  pruneSettledMainQuestions,
+} from "../store/thread-writes";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { followEntry } from "./thread-entries";
@@ -73,16 +79,7 @@ export function applyThreadDeletions(db: Desk["db"]) {
   }
 }
 function dropExpired(db: Desk["db"]) {
-  const gone = db
-    .query<{ id: string }, []>(
-      `delete from main_question where
-        exists (select 1 from assignment s where s.id = main_question.assignment_id and s.closed_at is not null)
-        or exists (select 1 from event e where e.assignment_id = main_question.assignment_id and e.event_id = main_question.id and (e.consumed_at is not null or e.dropped_at is not null))
-        or exists (select 1 from turn t where t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))
-      returning id`
-    )
-    .all();
-  for (const { id } of gone) {
+  for (const { id } of pruneSettledMainQuestions(db)) {
     waitersOf(db).delete(id);
   }
 }
@@ -116,10 +113,13 @@ export function askAssignment(
   };
   waitersOf(desk.db).set(id, w);
   desk.db.transaction(() => {
-    desk.db.run(
-      "insert into main_question (id, assignment_id, asked_at, entry, words) values (?, ?, ?, ?, ?)",
-      [id, assignment, clock().toISOString(), entry, words]
-    );
+    insertMainQuestion(desk.db, {
+      askedAt: clock().toISOString(),
+      assignmentId: assignment,
+      entry,
+      id,
+      words,
+    });
     queue(desk.db, MAIN_QUESTION, [
       { assignment, eventId: id, payload: { question: id } },
     ]);
@@ -145,10 +145,7 @@ function questionOf(db: Desk["db"], s: { id: string }, id: string) {
 /** `read_question`: his words of question `id` to assignment `s`, as data; read, its turn may then end. */
 export function readQuestion({ db }: Desk, s: { id: string }, id: string) {
   const q = questionOf(db, s, id);
-  db.run(
-    "update main_question set read_at = coalesce(read_at, ?) where id = ?",
-    [clock().toISOString(), id]
-  );
+  markMainQuestionRead(db, id, clock().toISOString());
   return { words: q.words };
 }
 
@@ -164,7 +161,7 @@ export async function answerQuestion(
   text: string
 ) {
   const q = questionOf(db, s, id);
-  const done = () => db.run("delete from main_question where id = ?", [id]);
+  const done = () => deleteMainQuestion(db, id);
   const w = waitersOf(db).get(id);
   waitersOf(db).delete(id);
   if (w && !w.isLate) {
@@ -177,7 +174,7 @@ export async function answerQuestion(
   // replies to one question only the first is written.
   const isWritten = db.transaction(() => {
     blankDeletedThreadEntries(db);
-    if (!(done().changes > 0 && checked?.text)) {
+    if (!(done() > 0 && checked?.text)) {
       return false;
     }
     // Its `turn_id`, the agent's desk turn that wrote it (none from its own session on the Mac): his reaction on it reaches that assignment (`react`).

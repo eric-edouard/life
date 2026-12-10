@@ -1,11 +1,27 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { tasksOf } from "../memory/memory-files";
 import { LedgerEntry } from "../records/ledger-entry";
 import { action } from "../test-data/record-fixtures";
 import type { Snapshot } from "../todo-list/backend";
 import type { TodoItem } from "../todo-list/contract";
 import { autoAddRefusal } from "./change-todo-item";
-import { inbound, lagLeftOf } from "./inbound";
+import {
+  inbound as inboundFold,
+  lagLeftOf as lagFold,
+  readTodoLedger,
+  todoLedgerOf,
+} from "./inbound";
+
+const inbound = (
+  s: Parameters<typeof inboundFold>[0],
+  lines: readonly LedgerEntry[],
+  at: string
+) => inboundFold(s, todoLedgerOf(lines), at);
+const lagLeftOf = (prefix: string, lines: readonly LedgerEntry[], at: string) =>
+  lagFold(prefix, todoLedgerOf(lines), at);
 
 const AT = "2026-10-21T12:00:00.000Z";
 /** His lines, without the imports (what Life only learns). */
@@ -410,4 +426,33 @@ test("a pass inside Life's write lag says when to come back; his own read-back l
   expect(
     lagLeftOf("reminder", [action({ at: at(5), target: "gtask:1" })], at(10))
   ).toBeUndefined();
+});
+
+test("todo-ledger-incremental: a second read parses only appended lines and keeps prior snapshots", () => {
+  const dir = mkdtempSync(join(tmpdir(), "todo-fold-"));
+  const path = join(dir, "ledger.jsonl");
+  const parse = spyOn(LedgerEntry, "parse");
+  try {
+    writeFileSync(path, `${JSON.stringify(added)}\n`);
+    const first = readTodoLedger(path);
+    const calls = parse.mock.calls.length;
+    expect(calls).toBe(1);
+    expect(readTodoLedger(path)).toBe(first);
+    expect(parse.mock.calls.length).toBe(calls);
+    const changed = action({
+      after: { title: "Updated" },
+      kind: "edit",
+      target: added.target,
+    });
+    appendFileSync(path, `${JSON.stringify(changed)}\n`);
+    const second = readTodoLedger(path);
+    expect(parse.mock.calls.length).toBe(calls + 1);
+    expect(second).toEqual(todoLedgerOf([added, changed]));
+    expect(first).toEqual(todoLedgerOf([added]));
+    writeFileSync(path, `${JSON.stringify(changed)}\n`);
+    expect(readTodoLedger(path)).toEqual(todoLedgerOf([changed]));
+  } finally {
+    parse.mockRestore();
+    rmSync(dir, { force: true, recursive: true });
+  }
 });

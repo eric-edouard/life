@@ -10,7 +10,7 @@ import { writeJson } from "../core/files";
 import { logEvents, logFileOf } from "../core/log";
 import { endWithDriver } from "../core/proc";
 import { askDesk } from "../host/http/tools/agent-tools";
-import { RUNTIMES } from "./desk-helper";
+import { replayRuntimes } from "./desk-helper";
 import { openDoor } from "./door/desk-door";
 import { openDesk } from "./store/desk-writes";
 
@@ -26,7 +26,7 @@ if (!(isMeasuredCopy() && words && out)) {
 const day = logFileOf(clock().toISOString());
 const callsSoFar = () => logEvents(day, "mcp.call");
 const before = callsSoFar().length;
-openDoor({ db: openDesk(), runtimes: { claude: RUNTIMES.claude } });
+openDoor({ db: openDesk(), runtimes: replayRuntimes() });
 const answer = await askDesk({ words }, () => undefined);
 writeJson(out, { answer, calls: callsSoFar().slice(before) });
 process.exit(0);

@@ -1,4 +1,5 @@
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { HOUR_PRICES, priceOn } from "@life/server/src/core/prices";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import { z } from "zod";
@@ -245,8 +246,6 @@ export const loadConfig = (env: Record<string, string | undefined>): Config =>
 
 // Token hashes (DEVICE_TOKEN_HASH and the others) and audio hashes; `Sha256` is one, as sent.
 export const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
-export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
-  new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 // A uuid that is the same for the same text (version 8, from its sha256): ids derived from a key.
 export const uuidOf = (text: string) => {

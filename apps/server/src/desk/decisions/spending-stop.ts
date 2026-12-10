@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfDecision,
   HIS_ASK_CAUSES,
   openTurn,
   SPENDING_STOP,
@@ -17,6 +17,10 @@ import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { spendOfTurn, type TurnSpent } from "../../memory/spends";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
+import {
+  markTurnStoppedSpending,
+  upsertSpendingStopDecision,
+} from "../store/turn-writes";
 
 // Per-assignment spending-stop evaluation and wait binding (`spending_stop_decision`): holds non-answer wakes only while
 // a visible approval card for this exact assignment is open, and raises the stop only on his visible approval of that
@@ -58,10 +62,13 @@ export function recordSpendingStopDecision(
       `Not done: at the spending stop, the card's options are \`${KEEP_GOING}\` and \`${STOP_HERE}\`.`
     );
   }
-  db.run(
-    "insert or replace into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
-    [decision, home.id, turn.id, KEEP_GOING, clock().toISOString()]
-  );
+  upsertSpendingStopDecision(db, {
+    approveOption: KEEP_GOING,
+    askedAt: clock().toISOString(),
+    assignmentId: home.id,
+    decisionId: decision,
+    turnId: turn.id,
+  });
 }
 
 /** What turn `t` cost: what its provider billed (pi on OpenRouter, its searches too), else its model's list price (a plan's runtime: Claude, Codex). */
@@ -90,11 +97,16 @@ function spentOf(db: Desk["db"], id: string, since = "") {
   }
   const now = clock();
   const byId = new Map(agentQuestionsNow(now).map((d) => [d.id, d]));
+  const boundCards = bound.flatMap((row) => {
+    const d = byId.get(row.decision_id);
+    return d ? [d] : [];
+  });
+  const owners = decisionAssignmentsOf(db, boundCards);
   let isWaitingApproval = false;
   let approvedTurn = -1;
   for (const row of bound) {
     const d = byId.get(row.decision_id);
-    if (!d || assignmentOfDecision(db, d) !== id) {
+    if (!d || owners.get(d.id) !== id) {
       continue;
     }
     const delivery = deliveryOf(d, now).state;
@@ -185,7 +197,7 @@ export function spendingStopInTurn({ db }: Desk, agent: string, usd: number) {
   if (!stop) {
     return null;
   }
-  db.run("update turn set stopped_spending = 1 where id = ?", [t.id]);
+  markTurnStoppedSpending(db, t.id);
   log("desk.turn", { agent, turn: t.id, what: "spending_stop.in_turn" });
   return stop.line;
 }

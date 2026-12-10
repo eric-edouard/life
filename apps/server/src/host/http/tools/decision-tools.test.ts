@@ -32,7 +32,8 @@ import * as messageById from "../../../memory/message-by-id";
 import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { memoryCommand } from "../../command";
+import { runCommander } from "../../cli-output";
+import { buildMemoryCommand } from "../../memory-command";
 
 // His typed card (chats-tab spec §5.1): asked and answered from his phone's Life app alone, silently, preempting an
 // agent's draft only at his Send. Made-up people and chats.
@@ -215,7 +216,9 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
     expect(r.content[0]?.text).toBe(TYPED_ANSWER_REFUSAL);
   }
   using errors = spyOn(console, "error").mockImplementation(() => undefined);
-  expect(await memoryCommand(["answer-decision", ref, "send"])).toBe(1);
+  expect(
+    await runCommander(buildMemoryCommand, ["answer-decision", ref, "send"])
+  ).toBe(1);
   expect(errors).toHaveBeenCalledWith(TYPED_ANSWER_REFUSAL);
   expect(sends).not.toHaveBeenCalled();
   expect(
@@ -305,24 +308,29 @@ for (const asker of ["planner", OWNER_ASKER]) {
 }
 
 test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
-  const past = new Date(clocks.clock().getTime() + 2 * HOUR);
-  const main = await requestDecision(OWNER_ASKER, {
-    context: "A made-up reason to ask.",
-    deadline: new Date(clocks.clock().getTime() + HOUR).toISOString(),
-    draft: {
-      channel: "whatsapp",
-      styleDigest: "none",
-      text: "Running late",
-      to: "Mai",
+  const base = clocks.clock();
+  const past = new Date(base.getTime() + 2 * HOUR);
+  const main = await requestDecision(
+    OWNER_ASKER,
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(base.getTime() + HOUR).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Running late",
+        to: "Mai",
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Tell Mai you are late?",
+      title: "Answer Mai",
     },
-    options: [
-      { id: "send", label: "Send it", outgoing: true },
-      { id: "wait", label: "Wait" },
-    ],
-    question: "Tell Mai you are late?",
-    title: "Answer Mai",
-  });
-  const now = new Date(clocks.clock().getTime() + 90 * 60_000);
+    base
+  );
+  const now = new Date(base.getTime() + 90 * 60_000);
   const typed = await requestDecision(
     OWNER_ASKER,
     typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),

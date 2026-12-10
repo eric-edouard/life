@@ -1,9 +1,9 @@
 import { clock } from "../../core/clock";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
-  assignmentOfDecision,
   handedSteps,
   intentionOf,
   lastSweptEnd,
@@ -21,6 +21,7 @@ import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { clip } from "../../memory/units";
 import type { Desk } from "../store/desk-writes";
+import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
 
 // What a packet holds beside its own matter (the v4.1 plan): the standing intention an assignment is anchored on
@@ -61,7 +62,8 @@ function otherProjectLineOf(
   o: AssignmentRow,
   ids: readonly string[],
   book: readonly MatterView[],
-  list: ReturnType<typeof agentQuestionsNow>
+  planned: ReturnType<typeof agentQuestionsNow>,
+  planOwners: ReadonlyMap<string, string>
 ) {
   const a = agentOf(db, o.agent_id);
   if (!a || a.role === "main" || a.role === "caretaker") {
@@ -74,8 +76,7 @@ function otherProjectLineOf(
     return null;
   }
   const plan =
-    list.findLast((d) => d.plan && assignmentOfDecision(db, d) === o.id)
-      ?.plan ?? [];
+    planned.findLast((d) => planOwners.get(d.id) === o.id)?.plan ?? [];
   const last = readNotes(o).trim().split("\n").at(-1) ?? "";
   return `- \`${o.id}\` on ${v.name} (${v.id}); its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
 }
@@ -89,23 +90,20 @@ export function othersOnProjectsOf(
   if (ids.length === 0) {
     return [];
   }
-  const list = agentQuestionsNow();
+  const planned = agentQuestionsNow().filter((d) => Boolean(d.plan));
+  const planOwners = decisionAssignmentsOf(db, planned);
   return openAssignments(db).flatMap((o) => {
     const line =
-      o.id === s.id ? null : otherProjectLineOf(db, o, ids, book, list);
+      o.id === s.id
+        ? null
+        : otherProjectLineOf(db, o, ids, book, planned, planOwners);
     return line ? [line] : [];
   });
 }
 
 /** Hands matter steps `steps` to turn `turn` (`turn_input`): kept as shown once it ends unfailed (`closeTurnInTx`). */
 export function handStepsTo(db: Desk["db"], turn: number, steps: string[]) {
-  const at = clock().toISOString();
-  for (const step of steps) {
-    db.run(
-      "insert or ignore into turn_input (turn_id, source, ref, handed_at) values (?, 'step', ?, ?)",
-      [turn, step, at]
-    );
-  }
+  recordShownStepInputs(db, turn, steps, clock().toISOString());
 }
 
 /**
@@ -168,12 +166,11 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
   const changes = toldOnMatterOf(db, matter).filter(
     (t) => t.kind === "redraft"
   );
-  const edited = agentQuestionsNow().find(
-    (d) =>
-      isPending(d) &&
-      d.changed?.includes("edit:hand") &&
-      assignmentOfDecision(db, d) === asg
+  const editedCandidates = agentQuestionsNow().filter(
+    (d) => isPending(d) && d.changed?.includes("edit:hand")
   );
+  const owners = decisionAssignmentsOf(db, editedCandidates);
+  const edited = editedCandidates.find((d) => owners.get(d.id) === asg);
   return [
     ...(changes.length > 0
       ? [
@@ -195,11 +192,12 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
  */
 export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
   const since = lastSweptEnd(db, s.id, turn) ?? "";
-  return agentQuestionsNow()
-    .filter(
-      (d) =>
-        d.rated && d.rated.at > since && assignmentOfDecision(db, d) === s.id
-    )
+  const rated = agentQuestionsNow().filter((d) =>
+    Boolean(d.rated && d.rated.at > since)
+  );
+  const owners = decisionAssignmentsOf(db, rated);
+  return rated
+    .filter((d) => owners.get(d.id) === s.id)
     .map(
       (d) =>
         `His mark on your card ${d.id} (${JSON.stringify(d.question)}): ${d.rated?.mark ?? "taken back"}.`

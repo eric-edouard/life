@@ -14,10 +14,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { gitOut } from "@life/server/src/core/proc";
+import { exec, git, gitOut } from "@life/server/src/core/proc";
 import { launchdDomain, plistOf } from "@life/server/src/core/service";
 import { sendReport } from "@life/server/src/host/report";
 import { isPhoneFile } from "./check-scope";
+import { parseScriptArgs } from "./script-cli";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";
@@ -69,17 +70,12 @@ export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
 export const lastPassedDemoSha = (records: NightlyRecord[]) =>
   records.findLast((r) => r.demoSha)?.demoSha ?? null;
 
-function runCmd(cmd: string[], cwd: string) {
+async function runCmd(cmd: string[], cwd: string) {
   const started = performance.now();
-  const proc = Bun.spawnSync(cmd, {
-    cwd,
-    stderr: "pipe",
-    stdout: "pipe",
-    timeout: STEP_TIMEOUT_MS,
-  });
+  const proc = await exec(cmd, { cwd, timeout: STEP_TIMEOUT_MS });
   return {
-    code: proc.exitCode,
-    output: proc.stdout.toString() + proc.stderr.toString(),
+    code: proc.code,
+    output: proc.stdout + proc.stderr,
     seconds: Number(((performance.now() - started) / 1000).toFixed(1)),
   };
 }
@@ -87,7 +83,7 @@ function runCmd(cmd: string[], cwd: string) {
 const escapeHtml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-function installAgent(repo: string) {
+async function installAgent(repo: string) {
   mkdirSync(STATE_DIR, { recursive: true });
   const { path, text } = plistOf(
     { label: LABEL, output: join(STATE_DIR, "agent.log") },
@@ -103,10 +99,10 @@ function installAgent(repo: string) {
   );
   mkdirSync(join(homedir(), "Library/LaunchAgents"), { recursive: true });
   writeFileSync(path, text);
-  Bun.spawnSync(["launchctl", "bootout", `${launchdDomain()}/${LABEL}`]);
-  const boot = Bun.spawnSync(["launchctl", "bootstrap", launchdDomain(), path]);
-  if (boot.exitCode !== 0) {
-    console.error(boot.stderr.toString());
+  await exec(["launchctl", "bootout", `${launchdDomain()}/${LABEL}`]);
+  const boot = await exec(["launchctl", "bootstrap", launchdDomain(), path]);
+  if (boot.code !== 0) {
+    console.error(boot.stderr);
     process.exit(1);
   }
   console.log(`installed ${LABEL} (daily at 03:30)`);
@@ -145,7 +141,8 @@ async function runNightly(repo: string) {
         : []),
     ];
     for (const [name, cmd] of plan) {
-      const res = runCmd(cmd, wt);
+      // biome-ignore lint/performance/noAwaitInLoops: sequential steps on the clean worktree
+      const res = await runCmd(cmd, wt);
       steps[name] = { code: res.code, seconds: res.seconds };
       if (res.code !== 0) {
         failedStep = name;
@@ -161,7 +158,7 @@ async function runNightly(repo: string) {
     failureTail = e instanceof Error ? e.message : String(e);
   } finally {
     if (wt) {
-      Bun.spawnSync(["git", "-C", repo, "worktree", "remove", "--force", wt]);
+      git(repo, ["worktree", "remove", "--force", wt]);
       rmSync(wt, { force: true, recursive: true });
     }
   }
@@ -192,13 +189,18 @@ async function runNightly(repo: string) {
 
 if (import.meta.main) {
   const repo = process.cwd();
-  const [cmd = "run"] = process.argv.slice(2);
+  const {
+    positionals: [cmd = "run"],
+  } = parseScriptArgs({
+    allowPositionals: true,
+    usage: "usage: bun scripts/nightly-qa.ts [run|status|install]",
+  });
   if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
       console.log(JSON.stringify(r));
     }
   } else if (cmd === "install") {
-    installAgent(repo);
+    await installAgent(repo);
   } else if (cmd === "run") {
     await runNightly(repo);
   } else {

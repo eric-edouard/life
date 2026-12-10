@@ -14,7 +14,12 @@ import { openStore } from "../sources/voice-server/voice-store";
 const tmp = (prefix: string) => mkdtempSync(join(tmpdir(), prefix));
 
 /** An empty voice store in a fresh folder. */
-export const voiceStore = () => openStore(tmp("life-voice-"));
+export const voiceStore = () => {
+  const store = openStore(tmp("life-voice-"));
+  // Reader fixtures represent an already caught-up feed; refold tests use openStore directly.
+  store.db.run("update feed_state set refolding = 0 where id = 1");
+  return store;
+};
 
 /** A page of the voice server's change feed. */
 export const pageFixture = (over: Record<string, unknown> = {}) => ({

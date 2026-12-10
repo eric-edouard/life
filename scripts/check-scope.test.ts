@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   DESIGN_TESTS,
+  isNonProductionOnly,
   isPhoneFile,
+  isProductionFile,
   STATIC_TESTS,
   scopedSteps,
   scopeOf,
@@ -17,6 +19,75 @@ test("a push touching the phone app or its Kit compiles the phone (#2539)", () =
       "apps/server/src/core/clock.ts",
     ].map(isPhoneFile)
   ).toEqual([true, true, false, false]);
+});
+
+test("only strict production code counts as production; workflows, merging, gating, rules, hooks, tools, docs and dev scripts bypass checks", () => {
+  const production = [
+    "apps/server/src/host/http/server.ts",
+    "apps/mac/Sources/LifeApp/LifeApp.swift",
+    "apps/voice/apps/ios/Kit/A.swift",
+    "apps/web-relay/server.ts",
+    "apps/claude-plugin/index.ts",
+    "prompts/memory-episodes.v11.md",
+    "packages/config/tsconfig.base.json",
+    "patches/a.patch",
+    "assets/fonts/a.woff2",
+    "assets/icon/app.png",
+    "assets/marks/logo.svg",
+    "package.json",
+    "bun.lock",
+    "tsconfig.json",
+    "bunfig.toml",
+    "scripts/app.ts",
+    "scripts/bundled-tools.ts",
+    "scripts/helper.ts",
+    "scripts/windows.ts",
+  ];
+  const nonProduction = [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "SECURITY.md",
+    ".work-on-code.json",
+    "biome.json",
+    ".fallowrc.json",
+    ".githooks/pre-push",
+    ".github/workflows/release.yml",
+    ".claude/rules/desk.md",
+    ".claude/skills/life-design/SKILL.md",
+    ".claude/agents/ios-builder.md",
+    ".claude/workflows/life-architecture-audit.js",
+    "tools/heavy.sh",
+    "tools/merge-pr.sh",
+    "tools/close-epic.sh",
+    "docs/builders.md",
+    "docs/operations.md",
+    "docs/design/home/v1.html",
+    "assets/brand/tokens.css",
+    "assets/readme/hero.png",
+    "apps/design/src/catalog.ts",
+    "scripts/check.ts",
+    "scripts/check-scope.ts",
+    "scripts/merge-pr.ts",
+    "scripts/close-epic.ts",
+    "scripts/heavy-lane.ts",
+    "scripts/retiring.json",
+    "scripts/check-scope.test.ts",
+  ];
+  for (const f of production) {
+    expect(isProductionFile(f)).toBe(true);
+  }
+  for (const f of nonProduction) {
+    expect(isProductionFile(f)).toBe(false);
+  }
+  expect(isNonProductionOnly(nonProduction)).toBe(true);
+  expect(isNonProductionOnly([])).toBe(false);
+  expect(
+    isNonProductionOnly([
+      ...nonProduction,
+      "apps/server/src/host/http/server.ts",
+    ])
+  ).toBe(false);
 });
 
 test("a push scopes TS tests via --changed plus explicit non-import edges, and falls back on global files", () => {
@@ -42,32 +113,49 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     extra: STATIC_TESTS,
     voice: true,
   });
-
-  // Docs and Swift run only their static scanners, not the whole TS suite.
-  expect(scopeOf(["SECURITY.md", "docs/glossary.md"])).toEqual({
-    changed: false,
+  // Production packaging scripts keep their normal TS test scope.
+  expect(scopeOf(["scripts/helper.ts"])).toEqual({
+    changed: true,
     extra: STATIC_TESTS,
     voice: false,
   });
-  // Swift, tools/ and .githooks/ run ./scripts/ so every file-reading script test stays covered.
+
+  // Non-production files (workflows, merging, gating, docs, rules, hooks, tools, dev scripts, lint configs) request no tests.
   for (const f of [
-    "apps/voice/apps/ios/Kit/A.swift",
+    "AGENTS.md",
+    "SECURITY.md",
+    "docs/glossary.md",
     "tools/heavy.sh",
     ".githooks/pre-push",
+    ".github/workflows/release.yml",
+    ".claude/rules/desk.md",
+    ".claude/skills/life-design/SKILL.md",
+    ".work-on-code.json",
+    "biome.json",
+    ".fallowrc.json",
+    "scripts/merge-pr.ts",
+    "scripts/check-scope.ts",
+    "apps/design/src/catalog.ts",
   ]) {
     expect(scopeOf([f])).toEqual({
       changed: false,
-      extra: ["./scripts/"],
+      extra: [],
       voice: false,
     });
   }
+  // Swift sources still run ./scripts/ so every file-reading script test stays covered.
+  expect(scopeOf(["apps/voice/apps/ios/Kit/A.swift"])).toEqual({
+    changed: false,
+    extra: ["./scripts/"],
+    voice: false,
+  });
 
   // Wire fixtures also run the retiring ratchet so fixture-only pushes cannot slip past it.
   expect(scopeOf(["apps/voice/fixtures/foo.json"])?.extra).toContain(
     "./scripts/retiring.test.ts"
   );
 
-  // Prompts, root config, packages and patches run everything.
+  // Production prompts, root dependency/compiler config, packages and patches run everything.
   for (const f of [
     "prompts/a.md",
     "package.json",
@@ -78,15 +166,9 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
   ]) {
     expect(scopeOf(["scripts/check.ts", f])).toBeNull();
   }
-
-  // The designs app's code is not a design-only file.
-  const designApp = scopeOf(["apps/design/src/catalog.ts"]);
-  expect(designApp?.changed).toBe(true);
-  expect(designApp?.extra).toContain("./scripts/imports.test.ts");
-  expect(designApp?.extra).toContain("./apps/design/");
 });
 
-test("a scoped run keeps what the diff needs; designs alone keep scrub and their tests", () => {
+test("a scoped run keeps what the diff needs; non-production keeps scrub only (plus design tests for designs)", () => {
   const steps = Object.fromEntries(
     [
       "biome",
@@ -119,6 +201,18 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
     scrub: ["scrub"],
     test: ["test", ...DESIGN_TESTS],
   });
+  expect(
+    run([
+      "AGENTS.md",
+      "tools/merge-pr.sh",
+      "scripts/merge-pr.ts",
+      ".githooks/pre-push",
+      ".claude/rules/desk.md",
+      "apps/design/src/a.tsx",
+    ])
+  ).toEqual({
+    scrub: ["scrub"],
+  });
   const server = run([
     "apps/server/src/desk/a.ts",
     "apps/server/src/desk/gone.ts",
@@ -141,9 +235,9 @@ test("a scoped run keeps what the diff needs; designs alone keep scrub and their
     "./scripts/",
   ]);
   expect(server["static tests"]).toEqual(["test", ...STATIC_TESTS]);
-  expect(run(["apps/design/src/a.tsx"])["design types"]).toEqual([
-    "design types",
-  ]);
+  expect(
+    run(["apps/server/src/desk/a.ts", "apps/design/src/a.tsx"])["design types"]
+  ).toEqual(["design types"]);
   const voice = run(["apps/voice/apps/server/src/a.ts"]);
   expect(voice["voice test"]).toEqual(["voice", "--changed=abc123"]);
   expect(voice.openapi).toEqual(["openapi"]);

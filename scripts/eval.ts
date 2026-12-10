@@ -35,6 +35,7 @@ import {
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { EvalScore } from "@life/server/src/records/fact-check";
 import { z } from "zod";
+import { parseArgsOrThrow } from "./script-cli";
 
 const Facts = z.object({
   facts: z.array(
@@ -211,10 +212,19 @@ async function factsRun(factsPath: string, memoryLinesPath?: string) {
   };
 }
 
-const args = process.argv.slice(2);
-const asJson = args.includes("--json");
-const [mode, memoryLinesFile] = args.filter((a) => a !== "--json");
-if (!mode) {
+const parsed = parseArgsOrThrow({
+  allowPositionals: true,
+  options: {
+    "fact-check-answers": { type: "boolean" },
+    json: { type: "boolean" },
+    "judge-cases": { type: "string" },
+  },
+});
+const asJson = Boolean(parsed.values.json);
+const factCheckAnswers = Boolean(parsed.values["fact-check-answers"]);
+const judgeCases = parsed.values["judge-cases"];
+const [factsFile, memoryLinesFile] = parsed.positionals;
+if (!(factCheckAnswers || judgeCases || factsFile)) {
   throw new Error(
     "usage: bun scripts/eval.ts <facts.json> [memory-lines.jsonl] | --fact-check-answers | --judge-cases <cases.json>"
   );
@@ -224,22 +234,18 @@ if (!asJson) {
   await spareQuota();
 }
 // A metered run: what the judge's calls spent of his Codex plan is in its `use`.
-const rec = await metered("eval", { args });
+const rec = await metered("eval", { args: process.argv.slice(2) });
 const { run } = rec;
 const DIR = join(OUT, "evals", run);
 // The judge's calls, as `inBatches` runs them: in this run's folder, as many at once as its engine takes.
 const JUDGING = { dir: DIR, llm: llmFor("judge") };
 await ended(rec, async () => {
-  if (mode === "--judge-cases") {
-    if (!memoryLinesFile) {
-      throw new Error("usage: bun scripts/eval.ts --judge-cases <cases.json>");
-    }
-    return await judgeCasesRun(memoryLinesFile);
+  if (judgeCases) {
+    return await judgeCasesRun(judgeCases);
   }
-  const result =
-    mode === "--fact-check-answers"
-      ? await locked(factCheckAnswersRun)
-      : await factsRun(mode, memoryLinesFile);
+  const result = factCheckAnswers
+    ? await locked(factCheckAnswersRun)
+    : await factsRun(factsFile ?? "", memoryLinesFile);
   if (!result) {
     throw new Error("a run holds the lock: score when it is done");
   }

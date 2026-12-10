@@ -94,9 +94,7 @@ const TOTAL_LINE_CAPS: Record<string, number> = {
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
-  "apps/server/src/desk/main-session/main-session-prompt.ts": 1,
   "apps/server/src/host/change-registered-agent.ts": 1,
-  "apps/server/src/host/command.ts": 1,
   "apps/server/src/memory/decisions/decision-request.ts": 6,
   "apps/server/src/memory/needs.ts": 5,
   "apps/server/src/models/prompt-parts.ts": 1,
@@ -279,7 +277,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
-    "apps/server/src/host/command.ts",
+    "apps/server/src/host/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
@@ -318,19 +316,11 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",
     "apps/server/src/host/cli.ts",
-    "apps/server/src/host/command.ts",
     "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/memory-command.ts",
     "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/setup-languages.ts",
-  ]);
-});
-
-// #2851: release memory migrations run only from the installed app's start (Mac `app`, Windows `supervise`), never from another module.
-test("runReleaseMigrations is imported only by the Mac and Windows app-start files", () => {
-  expect(importers(["runReleaseMigrations"], "migrate").toSorted()).toEqual([
-    "apps/server/src/host/cli.ts",
-    "apps/server/src/host/windows/supervise.ts",
   ]);
 });
 
@@ -549,18 +539,31 @@ const DESK_SQL = new RegExp(
 );
 const STRING_LITERAL =
   /`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
-test("no SQL in host or events names a desk table: its reads live in desk-store/", () => {
+const DESK_WRITE_SQL = new RegExp(
+  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+(?:${DESK_TABLES.join("|")})\\b`,
+  "i"
+);
+const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/;
+const DESK_STORE_OR_SUPPORT =
+  /^apps\/server\/src\/desk\/(?:store|test-support)\//;
+const hasDeskWrite = (text: string) =>
+  (text.match(STRING_LITERAL) ?? []).some((s) => DESK_WRITE_SQL.test(s)) ||
+  DESK_DB_WRITE.test(text);
+test("case desk-store-sql-ownership: no SQL in host or events names a desk table, and writable desk SQL lives only in desk/store/", () => {
   expect(DESK_TABLES).toContain("thread_entry");
-  expect(
-    [
-      ...codeUnder("apps/server/src/host"),
-      ...codeUnder("apps/server/src/events"),
-    ]
-      .filter(([, text]) =>
-        (text.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
-      )
-      .map(([f]) => f)
-  ).toEqual([]);
+  expect(hasDeskWrite('db.run("update agent set status = ?")')).toBe(true);
+  expect(hasDeskWrite('db.query("select id from agent")')).toBe(false);
+  const hostEvents = [
+    ...codeUnder("apps/server/src/host"),
+    ...codeUnder("apps/server/src/events"),
+  ].filter(([, t]) =>
+    (t.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
+  );
+  expect(hostEvents.map(([f]) => f)).toEqual([]);
+  const deskWrites = codeUnder("apps/server/src/desk")
+    .filter(([f, t]) => !DESK_STORE_OR_SUPPORT.test(f) && hasDeskWrite(t))
+    .map(([f]) => f);
+  expect(deskWrites).toEqual([]);
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its

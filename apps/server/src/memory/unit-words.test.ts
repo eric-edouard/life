@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { setSettings, settings } from "../core/settings";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import { readConversations } from "../sources/voice-server/voice-turns";
@@ -236,3 +236,29 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
 });
 
 /** The `before` a cut chats answer names. */
+
+beforeAll(() => {
+  setSettings({ sources: [...settings().sources, "voice"] });
+  serverOf();
+});
+
+test("voice-off-extraction-no-store: stored voice units do not open a disabled source", async () => {
+  const before = settings().sources;
+  setSettings({ sources: [] });
+  let opens = 0;
+  try {
+    const lines = await spokenLines(
+      [unit({ source: "voice" })],
+      () => null,
+      { people: [] } as unknown as Truth,
+      () => {
+        opens += 1;
+        throw new Error("voice off");
+      }
+    );
+    expect(lines.size).toBe(0);
+    expect(opens).toBe(0);
+  } finally {
+    setSettings({ sources: before });
+  }
+});

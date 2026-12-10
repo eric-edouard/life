@@ -5,6 +5,13 @@ import type {
   MainSessionScreen,
 } from "../../records/main-session-wire";
 import { type Desk, queue } from "../store/desk-writes";
+import {
+  insertLateReplyEntry,
+  insertThreadEntryWithFiles,
+  recordThreadEntryOutcome,
+  recordThreadEntryTold,
+  updateThreadEntryReactions,
+} from "../store/thread-writes";
 
 // The thread entries of his asks (`thread_entry`, the desk's store: `desk-store/desk-schema.ts`): the one place that opens one,
 // reads one by its key, writes the main session's answer onto one, ends one with a line, records the cards its prompt
@@ -18,29 +25,16 @@ export const screenOf = (stored: string | null | undefined) =>
   stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
 
 /** His ask as a new thread entry, with its files in his order: its id. */
-export const openEntry = (db: Desk["db"], ask: MainSessionAsk) => {
-  const entry = db.transaction(() => {
-    const id = Number(
-      db.run(
-        "insert into thread_entry (ask_key, asked_at, words, screen) values (?, ?, ?, ?)",
-        [
-          ask.key ?? null,
-          clock().toISOString(),
-          ask.words ?? "",
-          ask.screen ? JSON.stringify(ask.screen) : null,
-        ]
-      ).lastInsertRowid
-    );
-    for (const [position, f] of (ask.files ?? []).entries()) {
-      db.run(
-        "insert into thread_entry_file (entry_id, position, file_id, name, type) values (?, ?, ?, ?, ?)",
-        [id, position, f.id, f.name, f.type]
-      );
-    }
-    return id;
-  })();
-  return entry;
-};
+export const openEntry = (db: Desk["db"], ask: MainSessionAsk) =>
+  db.transaction(() =>
+    insertThreadEntryWithFiles(db, {
+      askedAt: clock().toISOString(),
+      files: ask.files,
+      key: ask.key ?? null,
+      screen: ask.screen ? JSON.stringify(ask.screen) : null,
+      words: ask.words ?? "",
+    })
+  )();
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and
@@ -52,19 +46,14 @@ export const followEntry = (
   entry: number,
   checked: { refs: string[]; text: string },
   assignment: string | null = null
-) => {
-  const r = db.run(
-    "insert into thread_entry (asked_at, answer, refs, answered_at, follows, turn_id) select ?1, ?2, ?3, ?1, id, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
-    [
-      clock().toISOString(),
-      checked.text,
-      JSON.stringify(checked.refs),
-      entry,
-      assignment,
-    ]
-  );
-  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
-};
+) =>
+  insertLateReplyEntry(db, {
+    answer: checked.text,
+    assignmentId: assignment,
+    at: clock().toISOString(),
+    follows: entry,
+    refs: checked.refs,
+  });
 
 interface StoredEntry {
   answer: string | null;
@@ -91,10 +80,11 @@ export const answerEntry = (
   entry: number,
   { refs, text }: { refs: string[]; text: string }
 ) =>
-  db.run(
-    "update thread_entry set answer = ?, refs = ?, answered_at = ? where id = ? and deleted_at is null",
-    [text, JSON.stringify(refs), clock().toISOString(), entry]
-  );
+  recordThreadEntryOutcome(db, entry, {
+    answer: text,
+    answeredAt: clock().toISOString(),
+    refs,
+  });
 
 /** Ends entry `entry` with line `why`, answered now when `isEnded` (else a retry under its key asks again); never a deleted one. */
 export const endEntryWith = (
@@ -103,21 +93,17 @@ export const endEntryWith = (
   why: string,
   isEnded: boolean
 ) =>
-  db.run(
-    "update thread_entry set error = ?, answered_at = ? where id = ? and deleted_at is null",
-    [why, isEnded ? clock().toISOString() : null, entry]
-  );
+  recordThreadEntryOutcome(db, entry, {
+    answeredAt: isEnded ? clock().toISOString() : null,
+    error: why,
+  });
 
 /** Records the cards the prompt of entry `entry` was told were posted (`postedSinceOf`), written as the prompt is built: a retry rewrites its own. */
 export const recordTold = (
   db: Desk["db"],
   entry: number,
   told: readonly string[]
-) =>
-  db.run("update thread_entry set told = ? where id = ?", [
-    JSON.stringify(told),
-    entry,
-  ]);
+) => recordThreadEntryTold(db, entry, told);
 
 /**
  * Puts reaction `r` by `by` on entry `entry`'s words (Life's) or answer (his): one each, a new one replacing it, null
@@ -153,10 +139,11 @@ export function react(
   }
   const at = clock().toISOString();
   db.transaction(() => {
-    db.run("update thread_entry set reactions = ? where id = ?", [
-      JSON.stringify(r === null ? others : [...others, { at, by, with: r }]),
+    updateThreadEntryReactions(
+      db,
       entry,
-    ]);
+      JSON.stringify(r === null ? others : [...others, { at, by, with: r }])
+    );
     if (by === "owner" && r !== null && row.assignment) {
       queue(db, REPLY_REACTED, [
         {

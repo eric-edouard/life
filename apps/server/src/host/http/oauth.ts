@@ -1,6 +1,4 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { Hono } from "hono";
 import {
   createLocalJWKSet,
@@ -12,14 +10,16 @@ import {
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
-import { withSyncLock } from "../../core/lock";
+import { same } from "../../core/secret";
+import { HEADERS, TOKENS, text } from "../connector-http";
 import {
-  type OwnerChangeFrom,
-  recordOwnerChange,
-} from "../../core/owner-changes";
-import { SECRETS, same, writeSecret } from "../../core/secret";
+  isPhoneClient,
+  readOAuthState as read,
+  type Stored,
+  updateOAuthState as update,
+  withOAuthState as withState,
+} from "../oauth-store";
 import { SCOPE } from "./auth";
-import { HEADERS, TOKENS, text } from "./http";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
 // `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
@@ -52,69 +52,6 @@ const REDIRECTS = [
 /** Who may name itself by a client ID metadata document: ChatGPT and Claude. */
 const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 
-const Stored = z.object({
-  clients: z.record(
-    z.string(),
-    z.object({
-      name: z.string(),
-      /** Native-phone authorization from the QR-only proof, never the displayed code. */
-      phone: z.literal(true).optional(),
-      // Existing Mac-link proof: its endpoint ids remain transport authorization; revoking the client drops them.
-      phoneIds: z.array(z.string()).optional(),
-      redirects: z.array(z.string()),
-    })
-  ),
-  key: z.record(z.string(), z.unknown()).optional(),
-  pairing: z
-    .object({
-      agent: z.string().optional(),
-      expires: z.number(),
-      hash: z.string(),
-      // The endpoint ids this code's proof bound: the app that spends it keeps them (`spendPairing`).
-      phoneIds: z.array(z.string()).optional(),
-      phoneProofHash: z.string().optional(),
-      // The connection that proved this code (`provePairing`): it alone may prove it again.
-      prover: z.string().optional(),
-      tries: z.number(),
-    })
-    .optional(),
-  // The endpoint ids of every phone that proved a pairing code: alone the ones the Mac link pipes a byte.
-  phoneIds: z.array(z.string()).optional(),
-  refresh: z.record(
-    z.string(),
-    z.object({
-      agent: z.string().optional(),
-      client: z.string(),
-      expires: z.number(),
-      uses: z.number().optional(),
-    })
-  ),
-});
-type Stored = z.infer<typeof Stored>;
-
-const read = (): Stored =>
-  existsSync(SECRETS.oauth)
-    ? Stored.parse(JSON.parse(readFileSync(SECRETS.oauth, "utf8")))
-    : { clients: {}, refresh: {} };
-
-/**
- * Runs `change` against the live on-disk OAuth state under a sibling cross-process lock, writing only when `next` is
- * returned. Every mutation to `SECRETS.oauth` goes here, so CLI (`pair`) and gateway never overwrite each other.
- */
-function withState<T>(change: (s: Stored) => { next?: Stored; result: T }): T {
-  mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
-  return withSyncLock(`${SECRETS.oauth}.lock`, () => {
-    const { next, result } = change(read());
-    if (next) {
-      writeSecret("oauth", `${JSON.stringify(next, null, 2)}\n`);
-    }
-    return result;
-  });
-}
-
-/** Changes the state as it is on disk now (under the cross-process lock), for its owner only. */
-const update = (change: (s: Stored) => Stored) =>
-  withState((s) => ({ next: change(s), result: undefined }));
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 /** Only the QR capability, never the displayed code, grants new phone authority. */
 function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
@@ -271,118 +208,6 @@ export function provePairing(
       result: true,
     };
   });
-}
-
-/** The name an app registered under (its `client_name`), or undefined for a client Life doesn't keep. */
-export const clientNameOf = (clientId: string) =>
-  read().clients[clientId]?.name;
-
-/** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
-export function isPairedPhone(id: string) {
-  return read().phoneIds?.includes(id) === true;
-}
-
-/** A phone client is authorized by a native --link code or its existing proved Mac-link endpoints. */
-function isPhoneClient(s: Stored, clientId: string): boolean {
-  const client = s.clients[clientId];
-  return (
-    client?.phone === true ||
-    client?.phoneIds?.some((id) => s.phoneIds?.includes(id)) === true
-  );
-}
-
-/** Setup completes only for a live, non-agent refresh belonging to a phone client. */
-export function hasPairedPhone(now = clock().getTime()) {
-  const s = read();
-  return Object.values(s.refresh).some(
-    (r) =>
-      !r.agent &&
-      r.expires >= now &&
-      (r.uses ?? 0) < 2 &&
-      isPhoneClient(s, r.client)
-  );
-}
-
-/** An app's name as he reads it: the one it registered under, else its metadata document's host, else its id. */
-const appNameOf = (s: Stored, id: string) =>
-  s.clients[id]?.name ?? (URL.canParse(id) ? new URL(id).host : id);
-
-/** Whether `client` is still paired: Life keeps it, or holds an unexpired refresh token for it. Its tokens are refused once not (`ownerTokens`). */
-const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
-  client in s.clients ||
-  Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
-
-/**
- * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), and whether it has native-phone or existing Mac-link phone authorization.
- */
-export function readPairedApps(now = clock().getTime()) {
-  const s = read();
-  const ids = [
-    ...new Set([
-      ...Object.keys(s.clients),
-      ...Object.values(s.refresh).map((r) => r.client),
-    ]),
-  ].filter((id) => isPairedIn(s, id, now));
-  return ids.map((client) => {
-    const agent = Object.values(s.refresh).find(
-      (r) => r.client === client && r.expires >= now && r.agent
-    )?.agent;
-    return {
-      client,
-      name: appNameOf(s, client),
-      ...(agent ? { agent } : {}),
-      isPhone: isPhoneClient(s, client),
-    };
-  });
-}
-
-export const isPairedClient = (client: string, now = clock().getTime()) =>
-  isPairedIn(read(), client, now);
-
-/**
- * His revoke of one paired app, the one writer of it: the app, its refresh tokens and the Mac-link ids its pairing
- * bound go at once, so its access tokens are refused from the next call (`isPairedClient`) and its phone's link from
- * the next connection; one owner change. Refused for an app not paired.
- */
-export function revokePairedApp(
-  client: string,
-  allowedBy: string,
-  from: OwnerChangeFrom
-) {
-  const name = withState((s) => {
-    if (!isPairedIn(s, client)) {
-      const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
-      throw new Error(
-        `Not done: no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
-      );
-    }
-    const { [client]: gone, ...clients } = s.clients;
-    // Its ids, but those another app's pairing also bound.
-    const kept = new Set(
-      Object.values(clients).flatMap((c) => c.phoneIds ?? [])
-    );
-    const bound = new Set(gone?.phoneIds?.filter((id) => !kept.has(id)));
-    return {
-      next: {
-        ...s,
-        clients,
-        phoneIds: s.phoneIds?.filter((id) => !bound.has(id)),
-        refresh: Object.fromEntries(
-          Object.entries(s.refresh).filter(([, r]) => r.client !== client)
-        ),
-      },
-      result: appNameOf(s, client),
-    };
-  });
-  recordOwnerChange({
-    act: "paired-app",
-    allowedBy,
-    from,
-    ref: client,
-    what: `revoked ${name}`,
-  });
-  return { client, name, revoked: true };
 }
 
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */

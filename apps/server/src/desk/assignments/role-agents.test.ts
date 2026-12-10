@@ -12,17 +12,18 @@ import {
 } from "../../desk-store/desk-read";
 import { parkedSessionOf, runtimeFallbackOf } from "../../desk-store/move-read";
 import { AgentChange } from "../../records/registered-agent";
-import { sessionAgentOf } from "../agent-turns/settle-agent-turn";
 import { writeRuntimeBlocks } from "../moves/agent-moves";
 import { movedLinesOf } from "../moves/moved-lines";
 import {
   returnFromFallbacks,
   runnableAgentOf,
+  runtimeFor,
   startBlockOf,
   switchRuntime,
 } from "../runtimes/runtime-fallback";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { readMainBrief } from "./agent-packet";
 import { insertAgent, openAssignment } from "./assignment-writes";
 import {
   readWorkerBrief,
@@ -31,6 +32,7 @@ import {
   standUp,
   workerStartBlockOf,
 } from "./role-agents";
+import { sessionAgentFor } from "./session-agent";
 
 // A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the desk's default. Made-up briefs.
@@ -118,22 +120,29 @@ test("the main session and the caretaker stand from the desk's start: an agent r
 
 test("a standing role's session is titled by its role until he names it", () => {
   const a = agentInRole(desk.db, "main");
-  expect(a && sessionAgentOf(a).title).toBe("Agent: Ask Life");
-  expect(a && sessionAgentOf({ ...a, name: "Mine" }).title).toBe("Agent: Mine");
+  expect(a && sessionAgentFor(desk.db, a).title).toBe("Agent: Ask Life");
+  expect(a && sessionAgentFor(desk.db, { ...a, name: "Mine" }).title).toBe(
+    "Agent: Mine"
+  );
 });
 
-test("the main session is marked so and runs at low effort unless one is set; another agent is neither", () => {
+test("case desk-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
   const a = agentInRole(desk.db, "main");
   const c = agentInRole(desk.db, "caretaker");
   if (!(a && c)) {
     throw new Error("no standing agents");
   }
-  expect(sessionAgentOf(a)).toMatchObject({
+  expect(sessionAgentFor(desk.db, a)).toMatchObject({
     effort: "low",
     isMainSession: true,
+    rules: readMainBrief(),
   });
-  expect(sessionAgentOf({ ...a, effort: "high" }).effort).toBe("high");
-  expect(sessionAgentOf(c).isMainSession).toBeUndefined();
+  expect(sessionAgentFor(desk.db, { ...a, effort: "high" }).effort).toBe(
+    "high"
+  );
+  expect(sessionAgentFor(desk.db, c).isMainSession).toBeUndefined();
+  expect(runtimeFor(desk, a.runtime)).toBe(desk.runtimes[a.runtime]);
+  expect(runtimeFor(desk, "missing-runtime")).toBeUndefined();
 });
 
 test("a fresh install, no runtime or AI provider in its settings: every role and every worker runs on pi; with Codex as his AI, on Codex", () => {

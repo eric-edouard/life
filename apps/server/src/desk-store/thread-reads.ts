@@ -149,6 +149,17 @@ export function quietLineOf(db: Database, id: string) {
   return line && !isQuietLineDeleted(line) ? line : undefined;
 }
 
+/** Every non-deleted thread entry that carries at least one reaction, via `thread_entry_reacted`. */
+export const reactedThreadEntriesOf = (db: Database) =>
+  db
+    .query<
+      { answer: string | null; id: number; reactions: string; refs: string },
+      []
+    >(
+      "select id, answer, reactions, refs from thread_entry where reactions != '[]' and deleted_at is null"
+    )
+    .all();
+
 /** Every quiet line's words, by assignment; none in a store the desk has not opened since quiet lines came. */
 export const quietLinesOf = (db: Database) =>
   hasTable(db, "quiet_line")

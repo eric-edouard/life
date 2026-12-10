@@ -5,7 +5,8 @@
 //   bun run --cwd apps/server build:server [out]
 import { copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import { $ } from "bun";
+import { parseArgs } from "node:util";
+import { execOk } from "@life/server/src/core/proc";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -19,14 +20,32 @@ export async function buildServer(out: string, target?: string) {
     ? target.includes("windows")
     : process.platform === "win32";
   const binary = join(out, windows ? "voice-server.exe" : "voice-server");
-  await $`bun build --compile ${target ? [`--target=${target}`] : []} ./src/index.ts ./src/thin-phone/vad-worker.ts ./src/voice-map-worker.ts ./src/archive-copy-worker.ts --asset ../../packages/db/src/migrations ${runtime} --outfile ${binary}`
-    .cwd(root)
-    .quiet();
+  await execOk(
+    [
+      "bun",
+      "build",
+      "--compile",
+      ...(target ? [`--target=${target}`] : []),
+      "./src/index.ts",
+      "./src/thin-phone/vad-worker.ts",
+      "./src/voice-map-worker.ts",
+      "./src/archive-copy-worker.ts",
+      "--asset",
+      "../../packages/db/src/migrations",
+      ...runtime,
+      "--outfile",
+      binary,
+    ],
+    { cwd: root, timeout: 300_000 }
+  );
   await copyFile(join(root, "NOTICE"), join(out, "NOTICE"));
   return binary;
 }
 
 if (import.meta.main) {
-  const out = resolve(process.argv[2] ?? join(root, "../../.build/host"));
+  const {
+    positionals: [targetOut],
+  } = parseArgs({ allowPositionals: true });
+  const out = resolve(targetOut ?? join(root, "../../.build/host"));
   console.log(`built ${await buildServer(out)}`);
 }

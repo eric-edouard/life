@@ -4,7 +4,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { git } from "@life/server/src/core/proc";
 import { handlesOf, loadTruth } from "@life/server/src/memory/read-truth";
+import { parseArgsOrThrow } from "./script-cli";
 
 if (!existsSync(join(OWNER_DATA_DIR, "truth"))) {
   console.log(`scrub: skipped, no ${OWNER_DATA_DIR}/truth`);
@@ -37,14 +39,21 @@ const terms = new Set(
     ...chats.flatMap((c) => [c.id, c.whatsapp ?? ""]),
   ].filter((t) => t.length > 2)
 );
+const { positionals: paths } = parseArgsOrThrow({ allowPositionals: true });
 const pattern = `(?<![\\p{L}\\d])(${[...terms].map(term).join("|")})(?![\\p{L}\\d])`;
 // git grep reads the tracked text files (binaries skipped); exit 1 means no match.
-const grep =
-  await Bun.$`git grep -I -n -o -P ${pattern} -- ${process.argv.slice(2)}`
-    .nothrow()
-    .quiet();
+const grep = git(".", [
+  "grep",
+  "-I",
+  "-n",
+  "-o",
+  "-P",
+  pattern,
+  "--",
+  ...paths,
+]);
 if (grep.exitCode > 1) {
-  throw new Error(`scrub: git grep failed: ${grep.stderr}`);
+  throw new Error(`scrub: git grep failed: ${grep.stderr.toString()}`);
 }
 const hits = grep.stdout.toString().trim();
 if (hits) {

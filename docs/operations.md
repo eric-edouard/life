@@ -96,17 +96,21 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 ## The check
 
-No CI: the pre-push hook runs `bun run check`. A push is scoped to the branch's diff against `origin/main`
-(`scripts/check-scope.ts`: Bun's import-graph selection `bun test --changed=<base>` plus a small table of non-import
-edges for designs, Swift, fixtures and whole-repo static scanners; prompts, root config, packages and patches run every
-test), with lint and types on what changed and
-scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`)
+No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
+`scripts/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
+configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and all code/test checks — even on landing
+pushes — running only the fast `scrub` privacy check on changed files (plus design tests when `docs/design/**` or
+`assets/brand/**` changed), and are cleared to push directly to `main` without a PR or debt review. A production push is
+scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun's import-graph selection
+`bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
+production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
+changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
 everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install]`,
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`): `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
+`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. A worker
 is stalled after 150 s (voice: 180 s) on one file without CPU progress in its descendants; its own CPU does not
 extend this window. If ps is unavailable, file age and a liveness probe enforce the same cutoff. The test step
@@ -267,7 +271,7 @@ enabled source is available and the passages' collected windows are complete.
 
 - Triggers (`onFileChange`, `core/file-trigger.ts`): a job a file's change runs keeps a slower fallback run; `trigger.missed` (the job's name, whether its watch was up, the files it missed) counts each change only the fallback found. Its count over a day is in the log (`grep -c trigger.missed`): 0 is the goal, any other number a watch to explain.
 - New cards: `pushNewDecisionsIfChanged` (`host/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
-- Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life status`), one per
+- Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life watch status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
   the watcher calls `poll`: a page folded in anywhere else would never be heard. Its `marks` table (his spans'
@@ -582,13 +586,6 @@ case (`OWNER_DATA_DIR/docs/evals/cases/`), and ends with a proposal.
   10. **Adversarial pass:** what it found and how each point was settled.
   11. **Proposal:** a bounded fix, its regression case, success criteria.
 
-### The code's architecture audit
-
-A separate audit of the code itself, not of his memory: the saved Claude Code workflow `.claude/workflows/life-architecture-audit.js`
-(an auditor and a skeptic per area, then one synthesis; read-only, on a detached worktree of origin/main). Its args name
-the worktree and the previous report, so a re-run says what got better. Each report is
-`docs/plans/<date>-architecture-audit/report.md`, with the owner's decisions on its fix plan.
-
 ## Regression cases
 
 A bug fix merges with its regression case; a proven failure in an audit always leaves one. Cases live in the data repo (`OWNER_DATA_DIR/docs/evals/cases/*.json`, each citing
@@ -654,7 +651,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
   deletion would lose, one line per ref, with the digest of that exact set, and nothing written; with `--dry` it never
   writes, else the same JSON with the preview's `confirm` writes it and reads its days again (`docs/glossary.md`,
   "deletion").
-- `status`, `runs`, `changes`, `observation`: the status reads (`docs/status-reads.md`).
+- `runs`, `changes`, `observation` (and top-level `bun life status`): the status reads (`docs/status-reads.md`).
 
 Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`whatsapp.sqlite`, `line.sqlite`, `instagram.sqlite`, `messenger.sqlite`,
 `linkedin.sqlite`, `telegram.sqlite`, `github.sqlite`, `notes.sqlite`, each with a `deleted` view, and `screen.sqlite`, Screen Time's records) and `~/Library/Messages/chat.db`, read-only.

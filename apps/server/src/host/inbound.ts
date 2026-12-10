@@ -1,6 +1,8 @@
+import { readAppended } from "../core/files";
 import { digest } from "../core/hash";
+import { LEDGER } from "../memory/memory-files";
 import { normalize } from "../memory/units";
-import { type LedgerEntry, stands } from "../records/ledger-entry";
+import { LedgerEntry, stands } from "../records/ledger-entry";
 import { openOf, type Snapshot } from "../todo-list/backend";
 import type { TodoItem } from "../todo-list/contract";
 import {
@@ -117,42 +119,92 @@ function linesOf(
  * How long until Life's newest write to this backend leaves the lag window (the items a pass leaves alone), for one
  * more pass then; none when no write is in it.
  */
-export function lagLeftOf(
-  prefix: string,
-  ledger: readonly LedgerEntry[],
-  at: string
-) {
-  const newest = ledger.findLast(
-    (a) => a.via !== "todo_list" && a.target.startsWith(`${prefix}:`)
-  );
-  const left = newest ? Date.parse(newest.at) + LAG_MS - Date.parse(at) : 0;
+export function lagLeftOf(prefix: string, ledger: TodoLedger, at: string) {
+  const newest = ledger.get(prefix)?.wrote;
+  const left = newest ? Date.parse(newest) + LAG_MS - Date.parse(at) : 0;
   return left > 0 ? left : undefined;
 }
 
+interface BackendLedger {
+  imported: Set<string>;
+  items: Map<string, LedgerTodoItem>;
+  pending: Map<string, LedgerEntry>;
+  settled: Set<string>;
+  wrote?: string;
+}
+type TodoLedger = Map<string, BackendLedger>;
+
+const copyTodoLedger = (last?: TodoLedger): TodoLedger =>
+  new Map(
+    [...(last ?? [])].map(([prefix, b]) => [
+      prefix,
+      {
+        ...b,
+        imported: new Set(b.imported),
+        items: new Map(b.items),
+        pending: new Map(b.pending),
+        settled: new Set(b.settled),
+      },
+    ])
+  );
+const addTodoLine = (all: TodoLedger, a: LedgerEntry) => {
+  const colon = a.target.indexOf(":");
+  if (colon < 0) {
+    return;
+  }
+  const prefix = a.target.slice(0, colon);
+  const b = all.get(prefix) ?? emptyBackend();
+  all.set(prefix, b);
+  todoItemsOf([a], b.items);
+  if (a.via !== "todo_list") {
+    b.wrote = a.at;
+  }
+  if (stands(a)) {
+    b.settled.add(a.id);
+    b.pending.delete(a.id);
+  }
+  if (a.kind === "import") {
+    b.imported.add(normalize(`${a.after.title}`));
+  }
+  if (a.kind === "add" && !b.settled.has(a.id)) {
+    b.pending.delete(a.id);
+    b.pending.set(a.id, a);
+  }
+};
+const emptyBackend = (): BackendLedger => ({
+  imported: new Set(),
+  items: new Map(),
+  pending: new Map(),
+  settled: new Set(),
+});
+/** The to-do projection of ledger lines, also used for in-memory comparisons. */
+export function todoLedgerOf(lines: readonly LedgerEntry[]) {
+  const all: TodoLedger = new Map();
+  for (const a of lines) {
+    addTodoLine(all, a);
+  }
+  return all;
+}
+/** Only new complete lines are parsed and folded; a replacement starts again. */
+export const readTodoLedger = (path = LEDGER) =>
+  readAppended(path, LedgerEntry, copyTodoLedger, addTodoLine);
+
 /** The lines this pass adds: his changes and his new to-do items (`add`), and imports, which change nothing. */
-export function inbound(
-  s: Snapshot,
-  ledger: readonly LedgerEntry[],
-  at: string
-) {
+export function inbound(s: Snapshot, ledger: TodoLedger, at: string) {
   // Only this backend's lines: another backend's items (before a switch) are never read here, never marked lost.
-  const actions = ledger.filter((a) => a.target.startsWith(`${s.prefix}:`));
-  const first = !actions.some((a) => a.kind === "import");
+  const backend = backendOf(ledger, s.prefix);
+  const first = !backend.imported.size;
   const byId = new Map(s.live.map((r) => [r.id, r]));
   const byLink = new Map(s.live.map((r) => [deepLinkIdOf(r), r]));
   const lines: LedgerEntry[] = [];
-  for (const it of todoItemsOf(actions).values()) {
+  for (const it of backend.items.values()) {
     const r =
       byId.get(itemId(it)) ??
       (it.deepLinkId ? byLink.get(it.deepLinkId) : undefined);
     if (r) {
       byId.delete(r.id);
     }
-    const gone = s.deleted.some(
-      (d) =>
-        d.id === itemId(it) ||
-        (it.deepLinkId !== undefined && deepLinkIdOf(d) === it.deepLinkId)
-    );
+    const gone = s.deleted.some((d) => matchesTodoItem(it, d));
     // Left alone: one Life wrote to moments ago (reads lag writes, and a write may land during the read), one on a
     // shared list (never read), one removed and then purged.
     const alone =
@@ -162,7 +214,7 @@ export function inbound(
     lines.push(...(alone ? [] : linesOf(s.prefix, it, r, gone, first, at)));
   }
   // Left, linked to nothing: his new to-do item, or Life's add whose answer was lost (or is still coming: it waits).
-  const lost = lostAdds(actions);
+  const lost = lostAdds(backend);
   for (const r of byId.values()) {
     const tried = lost.get(normalize(r.title));
     if (
@@ -181,16 +233,17 @@ export function inbound(
   return lines;
 }
 
-/** The titles of Life's adds with no answer yet (an intent or a failure, no ok), each with when it was tried: such a to-do item is Life's. */
-function lostAdds(actions: readonly LedgerEntry[]) {
-  const ok = new Set(actions.filter(stands).map((a) => a.id));
-  const title = (a: LedgerEntry) => normalize(`${a.after.title}`);
-  // Once imported, the title is free again: a later to-do item of his by that name is his.
-  const imported = new Set(
-    actions.filter((a) => a.kind === "import").map(title)
+function lostAdds(backend: BackendLedger) {
+  return new Map(
+    [...backend.pending.values()]
+      .filter((a) => !backend.imported.has(normalize(`${a.after.title}`)))
+      .map((a) => [normalize(`${a.after.title}`), a.at])
   );
-  const lost = actions.filter(
-    (a) => a.kind === "add" && !(ok.has(a.id) || imported.has(title(a)))
-  );
-  return new Map(lost.map((a) => [title(a), a.at]));
 }
+
+const matchesTodoItem = (it: LedgerTodoItem, d: TodoItem) =>
+  d.id === itemId(it) ||
+  (it.deepLinkId !== undefined && deepLinkIdOf(d) === it.deepLinkId);
+
+const backendOf = (ledger: TodoLedger, prefix: string) =>
+  ledger.get(prefix) ?? emptyBackend();

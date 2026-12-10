@@ -1,3 +1,4 @@
+import { Command } from "commander";
 import { z } from "zod";
 import {
   clock,
@@ -13,6 +14,7 @@ import { errorOf } from "../core/log-line";
 import type { RuntimeName } from "../core/names";
 import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
+import { type ExitSlot, setExit } from "../host/cli-output";
 import { dayNow } from "../memory/zones";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
 import { tickIfOn, tickOnWrites } from "./desk-tick";
@@ -33,6 +35,11 @@ export const RUNTIMES: Record<RuntimeName, Runtime> = {
   codex: codexAppRuntime(),
   pi: piRuntime(),
 };
+
+/** The runtime map for frozen question-case runs (`ask-in-copy.ts`): Claude alone, whose requests route through the replay proxy. */
+export const replayRuntimes = (): Record<string, Runtime> => ({
+  claude: RUNTIMES.claude,
+});
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 
@@ -46,27 +53,17 @@ const ReportLinePosted = z
   })
   .strict();
 
-/**
- * `life desk`: the helper, kept running by the app; `life desk report-line '<json>'` posts a line for the nightly
- * report's Agents section (one per source per day: a second replaces it).
- */
-export async function desk() {
+async function runDeskDaemon(): Promise<number> {
   const why = off("desk");
   if (why) {
     console.log(why);
     return 0;
   }
-  const [verb, json] = process.argv.slice(3);
   // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
   // desk, only a question case's one ask (`ask-in-copy.ts`). A replayed copy's clock moves: its desk runs.
-  if (isMeasuredCopy() && !isReplayedCopy() && verb !== "report-line") {
+  if (isMeasuredCopy() && !isReplayedCopy()) {
     console.error("a frozen copy runs no desk");
     return 1;
-  }
-  if (verb === "report-line") {
-    const r = ReportLinePosted.parse(JSON.parse(json ?? ""));
-    postReportLine(openDesk(), { ...r, day: r.day ?? dayNow() });
-    return 0;
   }
   const d = await openDeskHelper();
   let since = performance.now();
@@ -88,6 +85,37 @@ export async function desk() {
     });
   });
   return await new Promise<number>(() => undefined);
+}
+
+/**
+ * Builds `life desk`: the helper kept running by the app, and `life desk report-line '<json>'` which posts a line for
+ * the nightly report's Agents section. Zero options on `desk` itself.
+ */
+export function buildDeskCommand(slot: ExitSlot): Command {
+  const cmd = new Command("desk").description(
+    "The desk helper and report-line posting"
+  );
+  cmd
+    .command("run", { hidden: true, isDefault: true })
+    .description("Run the desk helper loop")
+    .action(setExit(slot, () => runDeskDaemon()));
+  cmd
+    .command("report-line")
+    .description("Post a line for the nightly report's Agents section")
+    .argument("<json>", "ReportLinePosted JSON")
+    .action(
+      setExit(slot, (json: string) => {
+        const why = off("desk");
+        if (why) {
+          console.log(why);
+          return 0;
+        }
+        const r = ReportLinePosted.parse(JSON.parse(json));
+        postReportLine(openDesk(), { ...r, day: r.day ?? dayNow() });
+        return 0;
+      })
+    );
+  return cmd;
 }
 
 /**

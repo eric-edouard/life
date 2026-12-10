@@ -33,11 +33,12 @@ import {
 import type { InboxDecision } from "../memory/decisions/decisions";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
+import { runCommander } from "./cli-output";
 import { lookAtMac, lookForAccessDone } from "./done-seen";
 import {
   automationCheckAnswerOf,
   automationReadOf,
-  imessageAutomationCommand,
+  buildImessageAutomationCommand,
   startMessagesAutomationCheck,
   TCC_DB,
 } from "./mac-access";
@@ -271,7 +272,7 @@ test("his off on the Mac's tile: no act on and no check asked again after a macO
     testRows: ["imessage:row-1"],
   });
   const printed = spyOn(console, "log").mockImplementation(() => undefined);
-  expect(await imessageAutomationCommand(["off"])).toBe(0);
+  expect(await runCommander(buildImessageAutomationCommand, ["off"])).toBe(0);
   const [said] = printed.mock.calls.map((c) => String(c[0]));
   printed.mockRestore();
   expect(readImessageAutomation()).toEqual({

@@ -23,9 +23,9 @@ import {
   markedSince,
   nightly,
   readDecisionsFor,
-  readSpokenConversations,
   runNight,
 } from "./nightly";
+import { runSpokenConversations } from "./processing-steps";
 
 test("each marked unit is listed once read since the last night, with the observations citing its marked lines", () => {
   const u = unit({ marked: ["j:1@a", "j:2@a"] });
@@ -232,14 +232,18 @@ test("the report's checks leave out the ending checks, keep every other one", as
   }
 });
 
-test("a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async () => {
-  const [summaries, naming, who, logs] = await Promise.all([
+// Regression case: spoken-conversations-skip-when-not-listening (#2958): no voice source listening skips spoken reads.
+test("spoken-conversations-skip-when-not-listening: a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async () => {
+  const [summaries, naming, who, logs, sources] = await Promise.all([
     import("../memory/conversation-summaries"),
     import("../memory/voice-naming"),
     import("../memory/who"),
     import("../core/log"),
+    import("../memory/sources"),
   ]);
+  const listening = spyOn(sources, "listening").mockReturnValue(false);
   const spies = [
+    listening,
     spyOn(who, "readPeople").mockResolvedValue({} as never),
     spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
       counts: { conversations: 0, parts: 0 },
@@ -258,7 +262,10 @@ test("a voice naming that cannot read lifelog's voices is logged once under its 
   const before = settings().voiceNaming;
   setSettings({ voiceNaming: true });
   try {
-    await readSpokenConversations(new Date(), []);
+    await runSpokenConversations(new Date(), []);
+    expect(spies[1]).not.toHaveBeenCalled();
+    listening.mockReturnValue(true);
+    await runSpokenConversations(new Date(), []);
     expect(logged.mock.calls).toEqual([
       [
         "run.error",

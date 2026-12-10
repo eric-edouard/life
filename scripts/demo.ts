@@ -21,6 +21,7 @@ import { readMe } from "@life/server/src/memory/read-truth";
 import { MatterEvent } from "@life/server/src/records/matter-event";
 import { Matter } from "@life/server/src/records/matter-version";
 import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
+import { parseScriptArgs } from "./script-cli";
 
 // A made-up Life for the README and docs/examples.md: `bun scripts/demo.ts <new folder>` writes `data/` and `state/` there (the tests'
 // apps/server/src/test-data, plus a week of invented memory: a landlord, a plumber, a friend, runs, a side project and the owner's goals) and builds its search index.
@@ -39,7 +40,14 @@ import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 //     "Has my past week been aligned with my goals? What should I change next week?"
 // (The landlord transcript ran on 22 Oct with an earlier, shorter prompt.)
 
-const out = resolve(process.argv[2] ?? "");
+const {
+  positionals: [target],
+} = parseScriptArgs({
+  allowPositionals: true,
+  usage:
+    "usage: bun scripts/demo.ts <a new folder, outside Life's data and state>",
+});
+const out = resolve(target ?? "");
 const inside = (root: string) => pathInside(root, out) !== null;
 const live = [
   OWNER_DATA_DIR,
@@ -48,7 +56,7 @@ const live = [
   ...Object.values(APP_FOLDERS),
   join(homedir(), "Life"),
 ];
-if (!process.argv[2] || existsSync(out) || live.some(inside)) {
+if (!target || existsSync(out) || live.some(inside)) {
   console.error(
     "usage: bun scripts/demo.ts <a new folder, outside Life's data and state>"
   );

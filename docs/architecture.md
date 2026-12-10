@@ -16,6 +16,9 @@ memory, across voice and every other source, is Life's.
 - Life reads the voice server through its REST API with a device token (`apps/server/src/sources/voice-server/`): the change feed
   into a small store of who spoke when, never the words (except an ask's), and a turn's words, search and places on
   demand.
+- The local voice projection has a schema version. A changed shape clears the projection and its cursor, then
+  refolds the feed from zero, preserving hearing marks. Memory reads fail until the watcher catches up, so a night
+  cannot publish partial voice evidence; the voice archive and stored memory stay as they are.
 - Life builds its voice units from the voice server's conversations and their turns, by code; the voice server's summaries are never
   read. The chapter units already stored stay as they are: facts, his ratings and corrections cite them.
 - Life writes to the voice server through one logged door, `writeVoiceServer`, refused in a measured copy, and only to the
@@ -240,7 +243,7 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | `personal/` | The add-ons' code (`docs/glossary.md`, "add-on"): personas, histories and the person read's parts they supply (`person-parts.ts`, with `readPerson`, the person read as the connector and the command give it). Imports `memory/`; `memory/` never imports it, so the core runs with every add-on off |
 | `events/` | What wakes an agent: the events (MCP's Events extension, `events.ts`), the event channels (`event-channels.ts`) and their poll (`channel-events-poll.ts`), ended calls, the one matcher (`event-match.ts`) and the wait filters' checks. Imports `memory/` and below, never `host/` or `desk/` |
 | `desk-store/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/imports.test.ts`) |
-| `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup, gateway), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
+| `host/` | What runs, and the only layer that knows which host it is on: the jobs (watch, hear, archive, nightly, backup, gateway), the asks (`asks.ts`), `changeTodoItem` and `inbound`, the CLI and its commands (import, export, init, watcher health), `http/` (the connector, the issuer, the brand), `status/` (the status snapshot, Life's status), and the outputs (report, the Past calendar, the appointments) |
 | `desk/` | The desk, which starts and wakes his registered agents: its folders, in their order, are listed below the table |
 | `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/imports.test.ts`) |
 
@@ -260,7 +263,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
 
 1. `runtimes/contract.ts`: the contract every runtime implements.
-2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, the event queue's one insert `queue` among them; its shape changed only by `STORE_STEPS`, `store-step.ts`).
+2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/imports.test.ts`; its shape changed only by `STORE_STEPS`, `store-step.ts`).
 3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure.
 4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
 5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
@@ -291,7 +294,7 @@ The repo around it is a Bun workspace:
 | `apps/voice` | Voice, the pendant pipeline: the phone app, the voice server, the Mac helper ([its AGENTS.md](../apps/voice/AGENTS.md)) |
 | `apps/web-relay` | The web relay on Fly: each install's web address (`<name>.hostedbyme.app`), routed by SNI to the Mac over iroh, TLS unopened; HTTP-01 challenges on port 80; sign-up proved by the iPhone app's App Attest; a CAA record per name naming the Mac's own ACME account. Its in-memory maps and limits are keyed by Mac ids, which are free keys, so each is bounded in all. Self-contained: it imports nothing of the server (deploy steps in `fly.toml`) |
 | `packages/config` | The shared TypeScript base (`tsconfig.base.json`), which the root `tsconfig.json` extends |
-| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, one heavy job at a time; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
+| `tools/` | The builders' shell tools on his Mac (`heavy.sh`, three default jobs and one per other lane; `build-and-swap.sh` and `swap-life.sh`, Life.app rebuilt from main and swapped with rollback; `release-main.sh`, the LaunchAgent that releases main's merges to his Mac app, phone and push relay, its pure parts in `release-targets.zsh`; `sweep.sh`) |
 | `scripts/` | The helper, the app build, releases, the check, the benches and evals. Outside the zones; they import the server as the workspace package `@life/server/src/…` |
 | `prompts/`, `assets/` | The model prompts and what the pages, the app and the email show (Life's type, DM Sans, in `assets/fonts` for every app) (`LIFE_CODE_DIR`, `docs/operations.md`) |
 | `derived/` | Generated, gitignored: a checkout's state |
@@ -319,6 +322,9 @@ Only list page one persists, through encrypted `ReadCache`, protected with compl
 from backup. Its key derives from the install's Keychain secret and pairing; pairing changes, edit/marks/reread facts
 and local hides clear it. Chat-file
 HTTP responses use a separate memory-only URLCache, cleared on edit, marks and reread facts and a local hide.
+
+The to-do reader folds only newly appended ledger lines. It keeps each backend's linked items, unresolved adds
+and newest Life write in a process-local projection; a replaced ledger starts the fold again.
 
 ## The app
 
@@ -386,6 +392,6 @@ in JSON, sent once as text; it acts through the same tools (`answer_decision`, `
 Everything Life shows follows Life's brand, one source in `assets/brand/tokens.css`: where each surface takes it is
 `docs/brand.md`.
 
-Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/card-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_inbox`, `read_matter`, `read_thread`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
+Messaging reads keep voice-note duration with the hearing in `FileEntry`; the chat page reads that ledger and never calls the voice server. A card stamps each recent chat message's source id; its card reads share `host/decision-chat-files.ts` to mint sealed chat-file tokens after version checks (`read_inbox`, `read_matter`, `read_thread`), and `/chat-files` rechecks the source and deletions when opened. Neither a token nor an attachment path is written back into the card.
 
 The permissions helper checks and requests Life's permission to control Messages before the iMessage live test. Its silent status and explicit ask use Apple's Automation API; bun never requests that grant itself.

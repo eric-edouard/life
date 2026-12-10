@@ -1,5 +1,5 @@
 import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
-import { text } from "./http";
+import { text } from "../connector-http";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
 // (`oauth.ts`) issues the tokens for Life's resource; this checks them.

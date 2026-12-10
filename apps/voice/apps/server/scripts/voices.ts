@@ -4,8 +4,8 @@ import { lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
-import { sha256Hex } from "../src/config";
 import { mintToken } from "./mint-token";
 
 const PROCESS = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/gm;

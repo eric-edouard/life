@@ -3,6 +3,7 @@ import { cp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
+import { parseScriptArgs } from "./script-cli";
 
 // The app's helper: Life compiled to one binary (`bun build --compile`), and the files it reads at run time (prompts,
 // every page's assets, the pinned codex, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
@@ -74,7 +75,12 @@ export async function buildResources(resources: string, codex = CODEX) {
 }
 
 if (import.meta.main) {
-  const out = process.argv[2] ?? join(ROOT, "dist", "helper");
+  const {
+    positionals: [out = join(ROOT, "dist", "helper")],
+  } = parseScriptArgs({
+    allowPositionals: true,
+    usage: "Usage: bun scripts/helper.ts [out]",
+  });
   const resources = join(out, "resources");
   await rm(out, { force: true, recursive: true });
   await execOk(

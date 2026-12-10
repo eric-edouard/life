@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   chapters,
   conversations,
@@ -9,7 +10,6 @@ import {
 import { sql } from "drizzle-orm";
 import { createApp } from "./app";
 import { latestSeq, logChange } from "./change-log";
-import { sha256Hex } from "./config";
 import { feed, parseCursor } from "./feed";
 import { storeHistory } from "./location";
 import { addQuietRange } from "./quiet-ranges";

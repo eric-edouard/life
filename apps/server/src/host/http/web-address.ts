@@ -2,6 +2,7 @@ import { createHash, createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
+import { Command } from "commander";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -9,9 +10,10 @@ import { clock } from "../../core/clock";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
+import { addSub, type ExitSlot } from "../cli-output";
+import { LOCAL_PORT, text } from "../connector-http";
+import { localKey } from "../local-key";
 import { isHis, type Verify } from "./auth";
-import { LOCAL_PORT, text } from "./http";
-import { localKey } from "./local-key";
 import {
   acmeAnswers,
   macLinkAddress,
@@ -615,21 +617,7 @@ export function webAddressRoutes(verify: Verify) {
   );
 }
 
-const USAGE =
-  "usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>";
-
-/** `bun life web-address …`: setup's helper verbs, asked of the running gateway on the local port; JSON lines out. */
-export async function webAddressCommand([verb, arg]: string[]) {
-  const asks: Record<string, object | undefined> = {
-    check: arg ? { name: arg, op: "check" } : undefined,
-    "own-domain": arg ? { domain: arg, op: "own-domain" } : undefined,
-    pick: { name: arg, op: "pick" },
-  };
-  const ask = asks[verb ?? ""];
-  if (verb !== "status" && !ask) {
-    console.error(USAGE);
-    return 2;
-  }
+async function requestWebAddress(ask?: object) {
   const res = await fetch(`http://127.0.0.1:${LOCAL_PORT}/web-address`, {
     headers: { authorization: `Bearer ${localKey()}` },
     ...(ask ? { body: JSON.stringify(ask), method: "POST" } : {}),
@@ -645,4 +633,20 @@ export async function webAddressCommand([verb, arg]: string[]) {
     printed += Buffer.from(chunk).toString("utf8");
   }
   return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
+}
+
+/** Builds `bun life web-address` (`status|check|pick|own-domain`). Zero options on `web-address` itself. */
+export function buildWebAddressCommand(slot: ExitSlot): Command {
+  const cmd = new Command("web-address");
+  addSub(cmd, "status", slot, () => requestWebAddress());
+  addSub(cmd, "check <name>", slot, (name: string) =>
+    requestWebAddress({ name, op: "check" })
+  );
+  addSub(cmd, "pick [name]", slot, (name?: string) =>
+    requestWebAddress({ name, op: "pick" })
+  );
+  addSub(cmd, "own-domain <domain>", slot, (domain: string) =>
+    requestWebAddress({ domain, op: "own-domain" })
+  );
+  return cmd;
 }

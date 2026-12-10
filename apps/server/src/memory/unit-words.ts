@@ -6,7 +6,10 @@ import {
   voiceKey,
 } from "../sources/voice-server/voice-server-speakers";
 import { readTranscript } from "../sources/voice-server/voice-server-transcript";
-import { openStore, withStore } from "../sources/voice-server/voice-store";
+import {
+  readStore,
+  withCaughtUpStore,
+} from "../sources/voice-server/voice-store";
 import {
   authorOf,
   turnRef,
@@ -17,7 +20,7 @@ import { deletedWordsOf } from "./deletions";
 import { deletionsNow } from "./memory-files";
 import type { SourceLine } from "./quote-check";
 import { OWNER, type Truth } from "./read-truth";
-import { kindOf } from "./sources";
+import { kindOf, listening } from "./sources";
 import {
   type Built,
   conversationKeyOf,
@@ -125,14 +128,14 @@ export async function spokenLines(
   units: Unit[],
   resolve: Resolve,
   truth: Truth,
-  open = openStore
+  open = readStore
 ) {
   const voice = units.filter((u) => kindOf(u.source) === "voice");
-  if (voice.length === 0) {
+  if (!listening() || voice.length === 0) {
     return new Map<string, SourceLine[]>();
   }
   const names = voiceNames(truth);
-  const turns = await withStore(
+  const turns = await withCaughtUpStore(
     (store) =>
       new Map(
         voice.map((u) => [
@@ -161,7 +164,7 @@ export async function voiceText(
   units: Built[],
   resolve: Resolve,
   truth: Truth,
-  open = openStore
+  open = readStore
 ) {
   const spoken = await spokenLines(
     units.map((b) => b.unit).filter((u) => !isFrozen(u)),

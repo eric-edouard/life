@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl } from "@life/server/src/core/files";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
+import { execOk } from "@life/server/src/core/proc";
 import { WakePointer } from "@life/server/src/core/replay";
 import type { ReplayEvent } from "./replay";
 import { LIFE_COLUMN } from "./replay-log";
@@ -66,7 +67,7 @@ if (import.meta.main) {
     throw new Error("run by scripts/replay.ts --run only");
   }
   const event = JSON.parse(await Bun.stdin.text()) as ReplayEvent;
-  const key = (await Bun.$`op read ${KEY_ITEM}`.text()).trim();
+  const key = (await execOk(["op", "read", KEY_ITEM])).trim();
   const before = await spentOf(key);
   const lastTurn = turnsAfter(0).at(-1)?.id ?? 0;
   const linesBefore = sessionsNow();

@@ -20,8 +20,6 @@ const PUBLIC_SOURCE =
   /^apps\/server\/src\/sources\/(?:contract|archived|networks|voice-server\/.*)$/;
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {
-  "apps/server/src/desk/moves/continue-on-mac.ts:runtime:\\/pi-terminal\\.[jt]s(?: |$)": 1,
-  "apps/server/src/desk/moves/continue-on-mac.ts:runtime:claude": 1,
   "apps/server/src/desk/runtimes/host-sessions.ts -> apps/server/src/sources/mail": 1,
   "apps/server/src/events/event-match.ts -> apps/server/src/sources/mail-accounts": 1,
   "apps/server/src/events/events.ts -> apps/server/src/sources/mail-accounts": 1,
@@ -168,6 +166,15 @@ const runtimeNamesOf = (nodes: SyntaxNode[]) =>
       node.type === "RegExpLiteral" ? (node.pattern as string) : textOf(node);
     return value && RUNTIME.test(value) ? [value] : [];
   });
+const directRuntimeLookupsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter(
+    (node) =>
+      node.type === "MemberExpression" &&
+      node.computed === true &&
+      (node.object as SyntaxNode | undefined)?.type === "MemberExpression" &&
+      ((node.object as SyntaxNode).property as SyntaxNode | undefined)?.name ===
+        "runtimes"
+  );
 const swiftNamesOf = (text: string) =>
   [...swiftCodeOf(text).matchAll(SWIFT_DEPENDENCY)].map((match) => match[0]);
 
@@ -212,6 +219,14 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
   expect(runtimeNamesOf(nodesOf("const launcher = /pi-terminal/;"))).toEqual([
     "pi-terminal",
   ]);
+  expect(
+    directRuntimeLookupsOf(nodesOf("const r = desk.runtimes[a.runtime];"))
+      .length
+  ).toBe(1);
+  expect(
+    directRuntimeLookupsOf(nodesOf("const r = runtimeFor(desk, a.runtime);"))
+      .length
+  ).toBe(0);
   expect(layerOf(`${ROOT}desk/test-support/example.ts`)).toBeUndefined();
   expect(layerOf("scripts/example.ts")).toBeUndefined();
 });
@@ -246,6 +261,14 @@ test("source internals, runtime details and Swift stores stay behind their publi
     }
   }
   expect(found).toEqual(CAPS);
+  const directLookups = sources.flatMap(({ file, nodes }) =>
+    file.startsWith(`${ROOT}desk/`) &&
+    file !== `${ROOT}desk/runtimes/runtime-fallback.ts` &&
+    directRuntimeLookupsOf(nodes).length > 0
+      ? [file]
+      : []
+  );
+  expect(directLookups).toEqual([]);
 });
 
 test("a core helper with importers in only one production layer has a recorded reason", () => {

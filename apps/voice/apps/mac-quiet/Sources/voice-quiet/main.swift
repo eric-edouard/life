@@ -15,11 +15,7 @@
 //
 // On power it holds off idle sleep, so summaries run while the owner is away from the Mac.
 import AppKit
-import CoreAudio
 import Foundation
-import IOKit.ps
-import IOKit.pwr_mgt
-import Network
 import QuietCore
 
 /// The server: Life.app's voice job passes it (`apps/server/src/host/voice.ts`); a helper run on its own needs it.
@@ -38,7 +34,7 @@ if server.isEmpty {
     exit(1)
 }
 let secrets = loadSecrets()
-let helper = Helper()
+let helper = Helper(server: server, outboxFile: outboxFile, secrets: secrets, log: log)
 helper.start()
 StayAwake.start()
 let workspace = NSWorkspace.shared.notificationCenter

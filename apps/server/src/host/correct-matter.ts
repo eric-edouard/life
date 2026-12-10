@@ -33,8 +33,8 @@ import {
 import { backendPrefix, canRestoreTodoItems } from "../todo-list/backend";
 import { todoItemsOf } from "../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "./change-todo-item";
-import type { ToolCall } from "./http/mcp-tool";
 import { openDecisionOf } from "./inbox";
+import type { ToolCall } from "./tool-call";
 
 // His word on a whole matter, by its id (`correct_memory` with `matter`): Life reads which of its steps he means as
 // the matter stands now (`matterOf`), so his app never decides what is open or what a goal is pinned to.

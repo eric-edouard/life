@@ -226,7 +226,7 @@
       "apps/server/src/sources/voice-server/voice-store.ts"
     ],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": [
@@ -235,7 +235,7 @@
       "apps/server/src/host/appointments-calendar.ts"
     ],
     "issue": 2872,
-    "max": 4
+    "max": 0
   },
   {
     "args": ["\\bOldJob\\b", "apps/voice/apps/ios/Kit/Sources/Upload"],
@@ -265,32 +265,32 @@
       "apps/server/src/desk-store/desk-turn-reads.ts"
     ],
     "issue": 2872,
-    "max": 1
+    "max": 0
   },
   {
     "args": ["\\bmigrateCorrections\\b", "apps/server/src/host/migrate.ts"],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["\\bmigrateMatterNames\\b", "apps/server/src/host/migrate.ts"],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["\\bmigrateDecisionNames\\b", "apps/server/src/host/migrate.ts"],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["\\bmigrateDraftFiles\\b", "apps/server/src/host/migrate.ts"],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": ["\\bmigrateMessageSenders\\b", "apps/server/src/host/migrate.ts"],
     "issue": 2872,
-    "max": 3
+    "max": 0
   },
   {
     "args": [

@@ -20,6 +20,7 @@ import {
   bundleGog,
 } from "./bundled-tools";
 import { inHeavyLane } from "./heavy-lane";
+import { parseScriptArgs } from "./script-cli";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/voice.ts`): its
@@ -36,8 +37,15 @@ import { inHeavyLane } from "./heavy-lane";
 await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "..");
-const sparkleOnly = process.argv[2] === "--sparkle";
-const out = (!sparkleOnly && process.argv[2]) || join(ROOT, "dist");
+const parsed = parseScriptArgs({
+  allowPositionals: true,
+  options: {
+    sparkle: { type: "boolean" },
+  },
+  usage: "Usage: bun scripts/app.ts [out] [--sparkle]",
+});
+const sparkleOnly = Boolean(parsed.values.sparkle);
+const out = (!sparkleOnly && parsed.positionals[0]) || join(ROOT, "dist");
 const app = join(out, "Life.app");
 const contents = join(app, "Contents");
 const identity = process.env.LIFE_SIGN_IDENTITY ?? "-";

@@ -1,7 +1,7 @@
 import { Hono } from "hono";
+import { HEADERS, LOCAL_PORT, text } from "../connector-http";
 import { integrationsNow } from "../integrations";
 import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
-import { HEADERS, LOCAL_PORT, text } from "./http";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):

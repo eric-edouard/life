@@ -25,7 +25,7 @@ import { readObservationSource } from "../memory/read-appointments";
 import { askDeepLinkOf } from "../memory/refs";
 import { withPayeeAccountsOf } from "../memory/your-move";
 import { readEventZone } from "../memory/zones";
-import { withCardChatFiles } from "./card-chat-files";
+import { withDecisionChatFiles } from "./decision-chat-files";
 import { monthBudgetOf } from "./spending";
 
 // The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
@@ -98,13 +98,13 @@ export const inboxDecisionsNow = async () =>
 export const openDecisionsAndKeyNow = () =>
   decisionsAndKeyNow(readHeld(), monthBudgetOf());
 
-/** The open check `ref`; throws when none is open. */
+/** The open decision `ref`; throws when none is open. */
 export async function openDecisionOf(ref: string) {
-  const check = (await openDecisionsNow()).find((c) => c.ref === ref);
-  if (!check) {
+  const decision = (await openDecisionsNow()).find((c) => c.ref === ref);
+  if (!decision) {
     throw new Error(NO_LONGER_OPEN);
   }
-  return check;
+  return decision;
 }
 
 /** Where a clip or quoted message was recorded. Only the read copy is enriched; the draft he approves stays as stamped. */
@@ -136,7 +136,7 @@ export const unchangedOf = (version: string) => ({
 
 /** Attaches each connector decision card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_thread`. */
 const withDecisionDeepLink = <C extends Partial<Decision>>(c: C) => {
-  const shown = withCardChatFiles(c);
+  const shown = withDecisionChatFiles(c);
   return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
 };
 
@@ -168,11 +168,11 @@ export async function readInbox(
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
-  const checks = o.pushId
+  const page = o.pushId
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    decisions: hisDecisionsOf(checks, o.his).map(withDecisionDeepLink),
+    decisions: hisDecisionsOf(page, o.his).map(withDecisionDeepLink),
     ...counts,
     version,
   };
@@ -192,9 +192,9 @@ function readStepSourceText(step: string) {
 export const hisDecisionsOf = <
   C extends Parameters<typeof withPayeeAccountsOf>[0][number],
 >(
-  checks: readonly C[],
+  decisions: readonly C[],
   his = false
-) => (his ? withPayeeAccountsOf(checks, readStepSourceText) : checks);
+) => (his ? withPayeeAccountsOf(decisions, readStepSourceText) : decisions);
 
 /** A matter's open asks as shown to this reader, oldest first. */
 export const matterDecisionsOf = (open: Decision[], id: string, his: boolean) =>

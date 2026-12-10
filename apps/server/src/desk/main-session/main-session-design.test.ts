@@ -10,8 +10,8 @@ import {
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 import { designCatalogAt } from "../../host/design-catalog-store";
+import { readMainBrief } from "../assignments/agent-packet";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
-import { readMainBrief } from "./main-session-prompt";
 
 const COMMAND = /\(not shell syntax\): (.+?)\. On Test's words/;
 

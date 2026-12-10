@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Command } from "commander";
 import { clock, DAY, HOUR, MIN, realTime } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
 import { isSameStamp, readFileStamp } from "../core/files";
@@ -29,6 +30,7 @@ import {
 import type { Copied } from "../sources/contract";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
+import { addSub, type ExitSlot } from "./cli-output";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.
@@ -379,33 +381,7 @@ export async function runArchiveLoop({
   }
 }
 
-/**
- * `archive` runs until a commit changes the code (the app starts it again), `archive --once` once,
- * `archive deleted [days]` prints deleted messages; `archive whatsapp <folder>` copies a full older store once.
- */
-export async function archiveCommand(args: string[]): Promise<number> {
-  if (args[0] === "deleted") {
-    printDeleted(Number(args[1] ?? 7));
-    return 0;
-  }
-  if (args[0] === "whatsapp") {
-    const [, folder] = args;
-    if (
-      args.length !== 2 ||
-      !folder ||
-      !existsSync(join(folder, "ChatStorage.sqlite"))
-    ) {
-      console.error(
-        "usage: bun life archive whatsapp <folder containing ChatStorage.sqlite>"
-      );
-      return 2;
-    }
-    await hold("archive");
-    console.log(
-      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
-    );
-    return 0;
-  }
+async function runArchive(once: boolean): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
@@ -413,7 +389,6 @@ export async function archiveCommand(args: string[]): Promise<number> {
     openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys()
   );
   const ownerNames = ownerNamesOf(await loadTruth());
-  const once = args.includes("--once");
   const stop = new AbortController();
   const onStop = () => stop.abort();
   process.on("SIGTERM", onStop);
@@ -434,6 +409,36 @@ export async function archiveCommand(args: string[]): Promise<number> {
     console.log(`${clock().toISOString()} new code or sources: restarting`);
   }
   return 0;
+}
+
+/** Builds `bun life archive` (`[--once] | deleted [days] | whatsapp <folder>`). Zero options on `archive` itself. */
+export function buildArchiveCommand(slot: ExitSlot): Command {
+  const cmd = new Command("archive");
+  addSub(
+    cmd,
+    "run",
+    slot,
+    (opts: { once?: boolean }) => runArchive(Boolean(opts.once)),
+    { cmd: { hidden: true, isDefault: true }, options: ["--once"] }
+  );
+  addSub(cmd, "deleted [days]", slot, (days = "7") => {
+    printDeleted(Number(days));
+    return 0;
+  });
+  addSub(cmd, "whatsapp <folder>", slot, async (folder: string) => {
+    if (!existsSync(join(folder, "ChatStorage.sqlite"))) {
+      console.error(
+        "usage: bun life archive whatsapp <folder containing ChatStorage.sqlite>"
+      );
+      return 2;
+    }
+    await hold("archive");
+    console.log(
+      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
+    );
+    return 0;
+  });
+  return cmd;
 }
 
 /** The WhatsApp export copies read since this process started: one that failed is retried only by a new one (an update). */

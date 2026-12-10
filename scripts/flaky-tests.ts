@@ -8,6 +8,7 @@ import { relative } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { startStep } from "./run-step";
+import { parseArgsOrThrow } from "./script-cli";
 
 const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;
@@ -275,9 +276,25 @@ export async function excuseFlaky(
 
 /** Each file's runs: a file the push adds `RUNS_NEW`, one it edits `RUNS_EDITED`, from the step's `<edited…> --new <added…>`. Pure. */
 export function repeatsOf(argv: string[]) {
-  const at = argv.indexOf("--new");
-  const edited = at === -1 ? argv : argv.slice(0, at);
-  const added = at === -1 ? [] : argv.slice(at + 1);
+  const { tokens } = parseArgsOrThrow(
+    {
+      allowPositionals: true,
+      options: {
+        new: { type: "boolean" },
+      },
+      tokens: true,
+    },
+    argv
+  );
+  const at = tokens.findIndex(
+    (token) => token.kind === "option" && token.name === "new"
+  );
+  const filesOf = (slice: typeof tokens) =>
+    slice.flatMap((token) =>
+      token.kind === "positional" ? [token.value] : []
+    );
+  const edited = filesOf(at === -1 ? tokens : tokens.slice(0, at));
+  const added = at === -1 ? [] : filesOf(tokens.slice(at + 1));
   return [
     ...edited.map((file) => ({ file, runs: RUNS_EDITED })),
     ...added.map((file) => ({ file, runs: RUNS_NEW })),

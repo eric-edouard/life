@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { expectWire } from "../test-data/connector/wire-fixture";
+import { runCommander } from "./cli-output";
 import {
-  computerCommand,
+  buildComputerCommand,
   computerLineOf,
   freeSpaceOf,
   isCapable,
@@ -73,7 +74,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
   const output = spyOn(console, "log").mockImplementation(() => undefined);
   try {
     expect(
-      await computerCommand([
+      await runCommander(buildComputerCommand, [
         "--languages",
         '["English","Thai"]',
         "--capable",
@@ -82,7 +83,12 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
     ).toBe(0);
     expect(output).toHaveBeenLastCalledWith('"speech"');
     expect(
-      await computerCommand(["--languages", '["Other"]', "--capable", "true"])
+      await runCommander(buildComputerCommand, [
+        "--languages",
+        '["Other"]',
+        "--capable",
+        "true",
+      ])
     ).toBe(0);
     expect(output).toHaveBeenLastCalledWith('"scribe"');
   } finally {

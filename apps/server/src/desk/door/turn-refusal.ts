@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfDecision,
   MAIN_ASK,
   openTurn,
   type TurnRow,
@@ -13,6 +13,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { Desk } from "../store/desk-writes";
+import { markTurnEventInputsApplied } from "../store/turn-writes";
 import { isHoldingHisWords } from "../wakes/wake-rule";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,
@@ -67,14 +68,15 @@ const mainOffTurnRefusalOf = (
 /** An act of turn `turn` waits on his words: unread or hand-edited since it began, or steered in and not yet applied. */
 function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
   const { db } = desk;
+  const edited = agentQuestionsNow().filter(
+    (d) =>
+      d.changed?.includes("edit:hand") &&
+      (d.delivered?.at ?? d.at) > turn.started_at
+  );
+  const owners = decisionAssignmentsOf(db, edited);
   if (
     isHoldingHisWords(db, s, turn) ||
-    agentQuestionsNow().some(
-      (d) =>
-        d.changed?.includes("edit:hand") &&
-        (d.delivered?.at ?? d.at) > turn.started_at &&
-        assignmentOfDecision(db, d) === s.id
-    )
+    edited.some((d) => owners.get(d.id) === s.id)
   ) {
     return "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.";
   }
@@ -96,10 +98,7 @@ function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
  */
 export function applyRefusal({ db }: Desk, turn: number) {
   const nowMs = clock().getTime();
-  db.run(
-    "update turn_input set applied_at = ? where turn_id = ? and source = 'event' and applied_at is null",
-    [new Date(nowMs).toISOString(), turn]
-  );
+  markTurnEventInputsApplied(db, turn, new Date(nowMs).toISOString());
   const active = drivenTurnOf(db, turn);
   if (active && refusedStepAt(active, nowMs) === null) {
     active.stepRefusal = { at: nowMs, step: active.step?.() };

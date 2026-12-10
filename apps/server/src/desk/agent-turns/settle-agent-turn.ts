@@ -1,8 +1,6 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AgentRole } from "../../core/names";
-import { isOwnLife } from "../../core/platform";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -11,41 +9,42 @@ import {
   type COMPACTION,
   type CONTINUED_ON_MAC,
   currentAssignmentOf,
-  DESK_RUN,
-  eventRefOf,
-  handedCountOf,
   isWaiting,
   lastTurns,
   MAIN_ASK,
-  modelOf,
   type SelectedEvent,
   type TurnRow,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
-import { MAIN_QUESTION } from "../../events/events";
-import { inForceOf } from "../../memory/instructions";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { rulesOf } from "../assignments/agent-packet";
 import {
   commitAgentFiles,
   stopOpenRun,
 } from "../assignments/assignment-writes";
+import { sessionAgentFor } from "../assignments/session-agent";
 import {
   type Run,
   type RunEnd,
-  type Agent as SessionAgent,
   SessionLive,
   type Usage,
 } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
+import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
   closeAssignmentRow,
   type Desk,
   recordMatterWorkTurn,
   writeWait,
 } from "../store/desk-writes";
-import { codingFolderOf } from "../t3/coding-worktree";
+import {
+  beginTurnRow,
+  clearTurnReminded,
+  closeTurnRows,
+  insertSpendOnlyTurnRow,
+  recordTurnInputEvents,
+  recordTurnUsageRows,
+  setTurnReminded,
+} from "../store/turn-writes";
 import {
   defaultWaitOf,
   failuresOf,
@@ -69,124 +68,6 @@ const REMINDER =
 
 const now = () => clock().toISOString();
 
-/** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
-const ROLE_NAMES: Record<AgentRole, string> = {
-  caretaker: "Caretaker",
-  main: "Ask Life",
-};
-
-/** The main session's effort when neither he nor the desk's settings set one: every runtime takes `low`. */
-const MAIN_EFFORT = "low";
-
-/** Whether a session started by this turn is interactive (Ask Life, user-initiated agent/matter, card answer, main question, or work handed from Ask Life). */
-function isInteractiveStart(
-  db: Desk["db"],
-  a: Pick<AgentRow, "role">,
-  start: { assignmentId: string; at: string; cause: string }
-) {
-  if (
-    a.role === "main" ||
-    start.cause === MAIN_QUESTION ||
-    start.cause === "answer"
-  ) {
-    return true;
-  }
-  const handed = db
-    .query<{ n: number }, [string, string]>(
-      "select 1 as n from handed_work where assignment_id = ? and handed_at <= ? limit 1"
-    )
-    .get(start.assignmentId, start.at);
-  if (handed) {
-    return true;
-  }
-  return (
-    a.role === null &&
-    assignmentOf(db, start.assignmentId)?.opened_by === "owner"
-  );
-}
-
-/**
- * The OpenRouter/pi routing speed for a session (`fast` for interactive & follow-throughs, `cheap` for background),
- * sticky to what started that session so a session never switches hosts mid-task (#1931).
- */
-export function sessionSpeedOf(
-  db: Desk["db"],
-  a: Pick<AgentRow, "id" | "role">,
-  start: {
-    assignmentId?: string;
-    at?: string;
-    cause?: string;
-    session: string | null;
-  }
-): "cheap" | "fast" {
-  if (a.role === "main") {
-    return "fast";
-  }
-  if (start.session) {
-    const first = db
-      .query<
-        { assignment_id: string; cause: string; started_at: string },
-        [string, string]
-      >(
-        `select assignment_id, cause, started_at from turn where agent_id = ? and session = ? and ${DESK_RUN} order by id limit 1`
-      )
-      .get(a.id, start.session);
-    if (first) {
-      return isInteractiveStart(db, a, {
-        assignmentId: first.assignment_id,
-        at: first.started_at,
-        cause: first.cause,
-      })
-        ? "fast"
-        : "cheap";
-    }
-  }
-  if (start.assignmentId && start.cause) {
-    return isInteractiveStart(db, a, {
-      assignmentId: start.assignmentId,
-      at: start.at ?? now(),
-      cause: start.cause,
-    })
-      ? "fast"
-      : "cheap";
-  }
-  return "cheap";
-}
-
-/** What a session of `a` is given: its door, its folder (a coding agent's own worktree, `codingFolderOf`), its title, its model, its routing speed (`routeSpeed`), its rules (`rulesOf`), and what holds on every request (`inForceOf`), read fresh. */
-export const sessionAgentOf = (
-  a: AgentRow,
-  routeSpeed?: "cheap" | "fast",
-  folder?: string
-): SessionAgent => {
-  const model = modelOf(a);
-  return {
-    ...model,
-    ...(routeSpeed ? { routeSpeed } : {}),
-    ...(a.role === "main"
-      ? {
-          effort: model.effort ?? MAIN_EFFORT,
-          isMainSession: true,
-          routeSpeed: "fast" as const,
-        }
-      : {}),
-    door: doorOf(a.id),
-    folder: folder ?? codingFolderOf(a),
-    id: a.id,
-    inForce: inForceOf(),
-    rules: rulesOf(a, isOwnLife()),
-    title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
-  };
-};
-
-/** `sessionAgentOf` with its sticky session routing speed (`sessionSpeedOf`). */
-export const sessionAgentFor = (
-  db: Desk["db"],
-  a: AgentRow,
-  start: Parameters<typeof sessionSpeedOf>[2] & { folder?: string }
-): SessionAgent =>
-  sessionAgentOf(a, sessionSpeedOf(db, a, start), start.folder);
-
 /**
  * Marks turn `turn` under way, once, and hands it the exact event rows frozen and dispatched to it
  * (`active.selectedEvents`, `handEventsTo`): settlement touches only them, live, across `SessionLive` parks, and after
@@ -202,7 +83,7 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     if (!t) {
       return false;
     }
-    db.run("update turn set begun_at = ? where id = ?", [now(), turn]);
+    beginTurnRow(db, turn, now());
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
     handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
@@ -220,20 +101,17 @@ export function handEventsTo(
   isSteered = false
 ) {
   const at = now();
-  for (const e of events) {
-    db.run(
-      "insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at) select ?, 'event', ?, ?, ? where exists (select 1 from event where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null)",
-      [
-        turn,
-        `${e.eventId}@${e.receivedAt}`,
-        at,
-        isSteered && HIS_WORDS.includes(e.name) ? null : at,
-        e.assignmentId,
-        e.rowid,
-        e.eventId,
-        e.receivedAt,
-      ]
-    );
+  const applied = events.filter(
+    (e) => !(isSteered && HIS_WORDS.includes(e.name))
+  );
+  const deferred = events.filter(
+    (e) => isSteered && HIS_WORDS.includes(e.name)
+  );
+  if (applied.length > 0) {
+    recordTurnInputEvents(db, turn, applied, at, at);
+  }
+  if (deferred.length > 0) {
+    recordTurnInputEvents(db, turn, deferred, at, null);
   }
 }
 
@@ -277,24 +155,7 @@ function applyUsage(
   if (!usage) {
     return;
   }
-  db.run(
-    "update turn set tokens_in = coalesce(tokens_in, 0) + ?1, tokens_cached = coalesce(tokens_cached, 0) + ?2, tokens_out = coalesce(tokens_out, 0) + ?3, context_used = coalesce(?4, context_used), cost_usd = case when tokens_in is null then ?5 else cost_usd + ?5 end, search_usd = case when tokens_in is null then ?7 else search_usd + ?7 end where id = ?6",
-    [
-      usage.tokensIn,
-      usage.tokensCached,
-      usage.tokensOut,
-      usage.contextLast,
-      usage.billedUsd ?? null,
-      t.id,
-      usage.searchUsd ?? null,
-    ]
-  );
-  if (typeof usage.contextFirst === "number" && t.session) {
-    db.run(
-      "update session set context_at_first_call = ? where ref = ? and context_at_first_call is null",
-      [usage.contextFirst, t.session]
-    );
-  }
+  recordTurnUsageRows(db, t.id, t.session, usage);
 }
 
 /**
@@ -315,17 +176,15 @@ export function recordSpendTurn(
   }
   const at = now();
   db.transaction(() => {
-    const id = Number(
-      db.run(
-        "insert into turn (agent_id, assignment_id, session, cause, started_at, ended_at, model) values (?, ?, ?, ?, ?, ?, ?)",
-        [a.id, s.id, a.session, cause, at, at, turnModelOf(a)]
-      ).lastInsertRowid
-    );
-    applyUsage(
-      db,
-      { id, session: null },
-      { ...usage, contextFirst: null, contextLast: null }
-    );
+    insertSpendOnlyTurnRow(db, {
+      agentId: a.id,
+      assignmentId: s.id,
+      at,
+      cause,
+      model: turnModelOf(a),
+      session: a.session,
+      usage,
+    });
   })();
 }
 
@@ -365,39 +224,20 @@ export function closeTurnInTx(
   const refusedAt = refusedStepAt(drivenTurnOf(db, t.id), clock().getTime());
   unwatchTurn(db, t.id);
   const at = now();
-  const ended = db.run(
-    "update turn set ended_at = ?, outcome = ? where id = ? and ended_at is null",
-    [at, outcome, t.id]
-  ).changes;
-  if (ended === 0) {
-    return false;
-  }
-  db.run(
-    outcome === "failed" || outcome === "cut"
-      ? "delete from turn_input where turn_id = ? and source = 'step'"
-      : "update turn_input set applied_at = ?2 where turn_id = ?1 and source = 'step'",
-    outcome === "failed" || outcome === "cut" ? [t.id] : [t.id, at]
-  );
-  applyUsage(db, t, usage);
-  if (outcome !== "cut") {
-    const settles =
-      outcome === "waited" || outcome === "finished"
-        ? "consumed_at = ?1 where true"
-        : `dropped_at = ?1 where ${handedCountOf("event")} >= ${MAX_HANDED}`;
-    db.run(
-      `update event set ${settles} and assignment_id = ?2 and consumed_at is null and dropped_at is null and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,
-      [
-        at,
-        t.assignment_id,
-        t.id,
+  if (
+    !closeTurnRows(db, {
+      assignmentId: t.assignment_id,
+      at,
+      maxHanded: MAX_HANDED,
+      outcome,
+      refusedBeforeIso:
         refusedAt === null ? null : new Date(refusedAt).toISOString(),
-      ]
-    );
-    // A settled event keeps its state on its own row: the ledger forgets the turns it was handed to (#2385).
-    db.run(
-      `delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select ${eventRefOf("e")} from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
-      [t.assignment_id]
-    );
+      session: t.session,
+      turnId: t.id,
+      usage,
+    })
+  ) {
+    return false;
   }
   options?.settleInTx?.(db, t, outcome);
   const s = assignmentOf(db, t.assignment_id);
@@ -450,7 +290,7 @@ async function tryRemind(
     if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
       return { kind: "closed" as const };
     }
-    const runtime = curAgent && desk.runtimes[curAgent.runtime];
+    const runtime = curAgent && runtimeFor(desk, curAgent.runtime);
     if (
       cur.reminded_at ||
       curAgent?.status !== "active" ||
@@ -459,11 +299,7 @@ async function tryRemind(
     ) {
       return { kind: "no_remind" as const };
     }
-    const changed = db.run(
-      "update turn set reminded_at = ? where id = ? and reminded_at is null and ended_at is null",
-      [now(), t.id]
-    ).changes;
-    if (changed === 0) {
+    if (!setTurnReminded(db, t.id, now())) {
       return { kind: "closed" as const };
     }
     applyUsage(db, cur, usage);
@@ -508,11 +344,7 @@ async function tryRemind(
   } catch (error) {
     if (error instanceof SessionLive) {
       db.transaction(() => {
-        const { changes } = db.run(
-          "update turn set reminded_at = null, outcome = coalesce(outcome, 'default_wait') where id = ? and ended_at is null",
-          [t.id]
-        );
-        if (changes > 0) {
+        if (clearTurnReminded(db, t.id)) {
           // `turn_input` keeps what it was handed across parks and restarts; mark unwatched so `endLostTurns` resumes it.
           trackActiveTurn(db, t.id, { isReminding: false, isWatched: false });
         } else {

@@ -27,7 +27,7 @@ const check = (
   });
 
 // Regression case: epic-guards-merge-verdict
-test("verdict passes when valid or pasted from verdict-review; design-only skips verdict", () => {
+test("verdict passes when valid or pasted from verdict-review; non-production skips verdict", () => {
   expect(check(validBody())).toEqual([]);
   const pasted = [
     "Part of #2881",
@@ -48,6 +48,17 @@ test("verdict passes when valid or pasted from verdict-review; design-only skips
   expect(
     check("Updated mockups.", {
       files: ["docs/design/home/v1.html", "assets/brand/tokens.css"],
+    })
+  ).toEqual([]);
+  expect(
+    check("Updated workflow and gating scripts.", {
+      files: [
+        "AGENTS.md",
+        "tools/merge-pr.sh",
+        "scripts/merge-pr.ts",
+        ".githooks/pre-push",
+        ".claude/rules/desk.md",
+      ],
     })
   ).toEqual([]);
   expect(

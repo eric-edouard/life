@@ -5,7 +5,6 @@ import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
 import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
@@ -45,7 +44,6 @@ import { AppointmentEvent } from "../records/appointment";
 import type { CalendarEvent } from "../sources/google-calendar-events";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
-import { isAppOnOwnLife, migrateDecisionEventTags } from "./migrate";
 
 // The appointments in his calendar (his request, 8 Nov 2026): `memory/appointments.json` and the appointments agreed
 // in new lines (`memory/arrival-appointments.ts`, his word of 21 Nov 2026) brought into the `appointments` setting's
@@ -295,15 +293,6 @@ async function sync(now: Date) {
     return null;
   }
   const cal = googleCalendar(appointments.calendar, appointments.account);
-  // ponytail: the release step of #2452; delete once it ran on his install (host/migrate.ts).
-  if (isAppOnOwnLife()) {
-    await migrateDecisionEventTags(cal).catch((e: Error) =>
-      log("run.error", {
-        ...errorOf(e),
-        step: "calendar.migrate.decision_tags",
-      })
-    );
-  }
   const ledger = readAppointmentEvents();
   const known = ledger.byAppointment;
   const arrivals = readCalendarArrivals(now, ledger);
