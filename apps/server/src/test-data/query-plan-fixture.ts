@@ -66,7 +66,8 @@ const SQL_KEYWORDS = new Set(
 /** A correlated query is per-row work even when its inner seek has an index. */
 export function planProblemsOf(
   { plan, sql }: ExplainedQuery,
-  tables: string[]
+  tables: string[],
+  options: { flagIndexScans?: boolean } = {}
 ) {
   const big = new Set(tables.map((t) => t.toLowerCase()));
   const aliases = [
@@ -89,16 +90,20 @@ export function planProblemsOf(
     return (
       name !== undefined &&
       big.has(tableOf.get(name) ?? name) &&
-      !INDEXED.test(line)
+      (options.flagIndexScans || !INDEXED.test(line))
     );
   });
 }
 
 /** Reader-named plan exceptions, with counts: removing work requires lowering its baseline. */
-export function queryProblemsOf(queries: ExplainedQuery[], tables: string[]) {
+export function queryProblemsOf(
+  queries: ExplainedQuery[],
+  tables: string[],
+  options: { flagIndexScans?: boolean } = {}
+) {
   const problems: Record<string, number> = {};
   for (const query of queries) {
-    for (const detail of planProblemsOf(query, tables)) {
+    for (const detail of planProblemsOf(query, tables, options)) {
       const key = `${query.name ?? "query"}: ${detail}`;
       problems[key] = (problems[key] ?? 0) + 1;
     }

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, HOUR, iso, SECOND } from "../core/clock";
@@ -59,8 +60,24 @@ const PHONE_STORE_SHAPE: StoreShape = {
   ZHANDLE: ["Z_PK", "ZVALUE"],
 };
 
+// `<source>\0<dir>` -> last completed copy's source+archive store stamp.
+const copiedPhoneStamp = new Map<string, string>();
+
 /** Copies every call still present, including updates and late syncs; Apple's deletions never delete a copy. */
 export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
+  const stampKey = `${source}\0${dir}`;
+  const storeStamp = readStoreStamp(source);
+  const archiveFile = archiveDb("phone", dir);
+  if (
+    storeStamp &&
+    existsSync(archiveFile) &&
+    copiedPhoneStamp.get(stampKey) ===
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+  ) {
+    return 0;
+  }
+  copiedPhoneStamp.delete(stampKey);
+  let added = 0;
   const db = openNativeStore(source, "phone", PHONE_STORE_SHAPE);
   try {
     const rows = db
@@ -84,7 +101,7 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
       );
     const archive = openPhone(dir);
     try {
-      return appendPhoneCalls(
+      added = appendPhoneCalls(
         archive,
         rows.map((r) => [
           r.id,
@@ -101,6 +118,13 @@ export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
   } finally {
     db.close();
   }
+  if (storeStamp) {
+    copiedPhoneStamp.set(
+      stampKey,
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+    );
+  }
+  return added;
 }
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
@@ -134,10 +158,35 @@ function readCalls(
 ): SourceEvent[] {
   const db = openArchiveReadOnly("phone", dir);
   try {
-    const window =
+    const sql =
       by === "start"
-        ? "at >= ?1 and (?2 is null or at < ?2)"
-        : "duration > 0 and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2";
+        ? `with touched as materialized (
+            select distinct +id as id from calls where at >= ?1 and (?2 is null or at < ?2)
+          ),
+          ranked as (
+            select c.at, c.id, c.payload, json_extract(c.payload, '$.duration') as duration,
+              row_number() over (partition by c.id order by c.rowid desc) as n
+            from touched t cross join calls c on c.id = t.id
+          )
+          select at, duration, payload, case when duration > 0 then max(1, round(duration))
+            when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
+          from ranked
+          where n = 1 and at >= ?1 and (?2 is null or at < ?2)
+          order by at, id`
+        : `with touched as materialized (
+            select distinct +id as id from calls where at <= ?2
+          ),
+          ranked as (
+            select c.at, c.id, c.payload, json_extract(c.payload, '$.duration') as duration,
+              row_number() over (partition by c.id order by c.rowid desc) as n
+            from touched t cross join calls c on c.id = t.id
+          )
+          select at, duration, payload, case when duration > 0 then max(1, round(duration))
+            when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
+          from ranked
+          where n = 1 and duration > 0
+            and strftime('%Y-%m-%dT%H:%M:%fZ', at, duration || ' seconds') between ?1 and ?2
+          order by at, id`;
     return db
       .query<
         {
@@ -147,13 +196,7 @@ function readCalls(
           seconds: number | null;
         },
         [string, string | null]
-      >(`
-      select at, duration, payload, case when duration > 0 then max(1, round(duration))
-        when duration = 0 and json_extract(payload, '$.answered') = 0 then 0 end as seconds
-      from (select rowid as version, at, id, payload, json_extract(payload, '$.duration') as duration from calls) c
-      where ${window} and version = (select max(rowid) from calls x where x.id = c.id)
-      order by at, id
-    `)
+      >(sql)
       .all(since.toISOString(), before?.toISOString() ?? null)
       .map((r) => {
         const c = Call.parse(JSON.parse(r.payload));

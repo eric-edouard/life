@@ -12,6 +12,7 @@ import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
 import {
+  INCOMING_LIMIT,
   isSentToAny,
   normalizedRecipientsOf,
   normalizeMessageId,
@@ -254,7 +255,8 @@ const idOf = (r: Pick<Row, "globalId" | "header">) =>
  */
 export function incomingMail(
   from: number | undefined,
-  root = mailRoot()
+  root = mailRoot(),
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
   const db = openIndex(root);
   try {
@@ -271,7 +273,7 @@ export function incomingMail(
           received: number;
           row: number;
         },
-        [number | null]
+        [number | null, number]
       >(
         `select m.ROWID as row, m.date_received as received, m.global_message_id as globalId,
                 g.message_id_header as header
@@ -279,9 +281,9 @@ export function incomingMail(
           where m.ROWID >= ? and m.deleted = 0
             and not exists (select 1 from messages x
               where x.global_message_id = m.global_message_id and x.ROWID < m.ROWID)
-          order by m.ROWID`
+          order by m.ROWID limit ?`
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: new Date(r.received * 1000).toISOString(),
         id: idOf(r),

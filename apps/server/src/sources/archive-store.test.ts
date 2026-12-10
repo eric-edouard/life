@@ -47,6 +47,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       type: "index",
     },
     {
+      name: "messages_by_at",
+      sql: "CREATE INDEX messages_by_at on messages (at)",
+      tbl_name: "messages",
+      type: "index",
+    },
+    {
       name: "messages_by_chat_at",
       sql: "CREATE INDEX messages_by_chat_at on messages (chat, at)",
       tbl_name: "messages",
@@ -89,6 +95,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       name: "details_by_message",
       sql: "CREATE INDEX details_by_message on message_details (chat, eventId, stream)",
       tbl_name: "message_details",
+      type: "index",
+    },
+    {
+      name: "messages_by_at",
+      sql: "CREATE INDEX messages_by_at on messages (at)",
+      tbl_name: "messages",
       type: "index",
     },
     {
@@ -173,8 +185,8 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
 
   expect(schemaOf(openGmail)).toEqual([
     {
-      name: "messages_at",
-      sql: "CREATE INDEX messages_at on messages (at)",
+      name: "messages_by_at",
+      sql: "CREATE INDEX messages_by_at on messages (at)",
       tbl_name: "messages",
       type: "index",
     },
@@ -236,6 +248,18 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       type: "index",
     },
     {
+      name: "versions_by_at",
+      sql: "CREATE INDEX versions_by_at on versions (at)",
+      tbl_name: "versions",
+      type: "index",
+    },
+    {
+      name: "versions_by_seenAt",
+      sql: "CREATE INDEX versions_by_seenAt on versions (seenAt)",
+      tbl_name: "versions",
+      type: "index",
+    },
+    {
       name: "versions",
       sql: "CREATE TABLE versions ( note text not null, title text, folder text, shared integer not null, at text not null, text text not null, files text not null, deleted integer not null, seenAt text not null)",
       tbl_name: "versions",
@@ -251,6 +275,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
 
   expect(schemaOf(openPhone)).toEqual([
     {
+      name: "calls_by_at",
+      sql: "CREATE INDEX calls_by_at on calls (at)",
+      tbl_name: "calls",
+      type: "index",
+    },
+    {
       name: "calls_id",
       sql: "CREATE INDEX calls_id on calls (id)",
       tbl_name: "calls",
@@ -265,6 +295,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
   ]);
 
   expect(schemaOf(openScreen)).toEqual([
+    {
+      name: "events_by_at",
+      sql: "CREATE INDEX events_by_at on events (at)",
+      tbl_name: "events",
+      type: "index",
+    },
     {
       name: "events",
       sql: "CREATE TABLE events (device text not null, stream text not null, at text not null, starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null, unique (device, stream, at, bundle, domain, starting))",

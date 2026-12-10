@@ -449,3 +449,54 @@ test("capture-descriptor-members-read: every optional Descriptor member and publ
     ).filter((name) => !new RegExp(`(?:\\.|\\b)${name}\\b`).test(consumerCode))
   ).toEqual(["unusedDemoCap"]);
 });
+
+const SQL_LIMIT = /\blimit\s+\?/i;
+const BOUNDED_EVENT_READ =
+  /deletedReadOf\(s\.name,\s*s\.read\)\(\s*new Date\(since\),\s*before\s*\)/;
+
+const hasSqlLimit = (code: string, fnName: string) => {
+  const start = code.indexOf(`export function ${fnName}(`);
+  if (start < 0) {
+    return false;
+  }
+  const end = code.indexOf("\nexport ", start + 1);
+  const body = code.slice(start, end > start ? end : undefined);
+  return SQL_LIMIT.test(body);
+};
+
+test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL LIMIT, events.ts bounds read, and local copiers stamp-gate unchanged polls", () => {
+  // Rejecting checks for SQL LIMIT detector.
+  expect(
+    hasSqlLimit(
+      'export function incomingDemo() { return db.query("select rowid from m order by rowid").all(); }',
+      "incomingDemo"
+    )
+  ).toBe(false);
+  expect(
+    hasSqlLimit(
+      'export function incomingDemo() { return db.query("select rowid from m order by rowid limit ?").all(); }',
+      "incomingDemo"
+    )
+  ).toBe(true);
+  // Every incoming arrival query carries SQL LIMIT.
+  expect(
+    hasSqlLimit(readCode(`${ROOT}sources/archived.ts`), "incomingArchived")
+  ).toBe(true);
+  expect(
+    hasSqlLimit(readCode(`${ROOT}sources/imessage.ts`), "incomingImessage")
+  ).toBe(true);
+  expect(hasSqlLimit(readCode(`${ROOT}sources/mail.ts`), "incomingMail")).toBe(
+    true
+  );
+  // events.ts passes an explicit upper time bound to deletedReadOf(s.name, s.read)(new Date(since), before).
+  expect(readCode(`${ROOT}events/events.ts`)).toMatch(BOUNDED_EVENT_READ);
+  // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
+  for (const [file, token] of [
+    [`${ROOT}sources/notes-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/phone.ts`, "readStoreStamp"],
+    [`${ROOT}sources/whatsapp-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/screen.ts`, "readHeadCount"],
+  ] as const) {
+    expect(readCode(file), file).toContain(token);
+  }
+});

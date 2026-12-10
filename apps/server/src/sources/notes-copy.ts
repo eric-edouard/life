@@ -5,9 +5,13 @@ import { unzipSync } from "node:zlib";
 import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
 import { eachField, fieldsOf } from "../core/protobuf";
-import { openNativeStore, type StoreShape } from "../core/sqlite";
+import {
+  openNativeStore,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import { appendNoteVersions, openNotes } from "./archive-store";
-import { ARCHIVE } from "./archived";
+import { ARCHIVE, archiveDb } from "./archived";
 import { fromAppleS } from "./contract";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
@@ -164,6 +168,8 @@ const MASS_VANISH = 20;
 // and not the text.
 const checked = new Map<string, string>();
 const refused = new Set<string>();
+// `<path>\0<dir>` -> composite source+archive store stamp from the last completed copy with no quiet-pending notes.
+const copiedNoteStamp = new Map<string, string>();
 
 interface Latest {
   at: string;
@@ -212,6 +218,78 @@ const NOTES_STORE_SHAPE: StoreShape = {
   ZICNOTEDATA: ["ZNOTE", "ZDATA"],
 };
 
+function collectNoteRows(
+  store: Database,
+  archive: Database,
+  source: string,
+  dir: string,
+  now: number
+) {
+  const latest = new Map(
+    archive
+      .query<Latest, []>(
+        `select rowid, note, title, folder, shared, at, deleted from versions
+          where rowid in (select max(rowid) from versions group by note)`
+      )
+      .all()
+      .map((v) => [v.note, v])
+  );
+  const previous = archive.query<
+    { deleted: number; files: string; text: string },
+    [number]
+  >("select text, files, deleted from versions where rowid = ?");
+  const seenAt = new Date(now).toISOString();
+  const notes = listNotes(store);
+  const rows: SQLQueryBindings[][] = [];
+  const nextChecked: [string, string][] = [];
+  let hasQuietPending = false;
+  // ponytail: a note is compared again only when its edit time moves, so a change that leaves the time alone (Apple's
+  // OCR of a photo finishing later) waits for the next edit.
+  for (const n of notes) {
+    const key = `${dir}\n${n.id}`;
+    const last = latest.get(n.id);
+    const stamp = `${last?.rowid} ${n.at} ${n.deleted}`;
+    if (
+      n.unreadable ||
+      (last?.at === n.at && last.deleted === n.deleted) ||
+      checked.get(key) === stamp
+    ) {
+      continue;
+    }
+    if (now - Date.parse(n.at) < QUIET_MS) {
+      hasQuietPending = true;
+      continue;
+    }
+    const row = (body: { files: string; text: string }, deleted: number) => [
+      ...[n.id, n.title, n.folder, n.shared, n.at],
+      ...[body.text, body.files, deleted, seenAt],
+    ];
+    // A note in Recently Deleted still has its text: its last edit is kept before the deleted row.
+    const { files, text } = noteVersion(store, source, n.pk);
+    const v = { files: JSON.stringify(files), text };
+    const p = last && previous.get(last.rowid);
+    if (
+      !p ||
+      (p.deleted ? !n.deleted : p.text !== v.text || p.files !== v.files)
+    ) {
+      rows.push(row(v, 0));
+    }
+    if (n.deleted && !p?.deleted) {
+      rows.push(row({ files: "[]", text: "" }, 1));
+    }
+    nextChecked.push([key, stamp]);
+  }
+  rows.push(
+    ...goneRows(
+      [...latest.values()],
+      new Set(notes.map((n) => n.id)),
+      dir,
+      seenAt
+    )
+  );
+  return { hasQuietPending, nextChecked, rows };
+}
+
 /** Archives a new version of each note whose text, attachments or deleted state changed. Returns how many. */
 export function copyNotes(
   source = NOTES,
@@ -222,75 +300,39 @@ export function copyNotes(
   if (!existsSync(path)) {
     return 0;
   }
+  const stampKey = `${path}\0${dir}`;
+  const storeStamp = readStoreStamp(path);
+  const archiveFile = archiveDb("notes", dir);
+  if (
+    storeStamp &&
+    existsSync(archiveFile) &&
+    copiedNoteStamp.get(stampKey) ===
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+  ) {
+    return 0;
+  }
+  copiedNoteStamp.delete(stampKey);
   const archive = openNotes(dir);
   const store = openNativeStore(path, "notes", NOTES_STORE_SHAPE);
+  let hasQuietPending = false;
+  let added = 0;
   try {
-    const latest = new Map(
-      archive
-        .query<Latest, []>(
-          `select rowid, note, title, folder, shared, at, deleted from versions
-            where rowid in (select max(rowid) from versions group by note)`
-        )
-        .all()
-        .map((v) => [v.note, v])
-    );
-    const previous = archive.query<
-      { deleted: number; files: string; text: string },
-      [number]
-    >("select text, files, deleted from versions where rowid = ?");
-    const seenAt = new Date(now).toISOString();
-    const notes = listNotes(store);
-    const rows: SQLQueryBindings[][] = [];
-    const nextChecked: [string, string][] = [];
-    // ponytail: a note is compared again only when its edit time moves, so a change that leaves the time alone (Apple's
-    // OCR of a photo finishing later) waits for the next edit.
-    for (const n of notes) {
-      const key = `${dir}\n${n.id}`;
-      const last = latest.get(n.id);
-      const stamp = `${last?.rowid} ${n.at} ${n.deleted}`;
-      if (
-        n.unreadable ||
-        (last?.at === n.at && last.deleted === n.deleted) ||
-        checked.get(key) === stamp ||
-        now - Date.parse(n.at) < QUIET_MS
-      ) {
-        continue;
-      }
-      const row = (body: { files: string; text: string }, deleted: number) => [
-        ...[n.id, n.title, n.folder, n.shared, n.at],
-        ...[body.text, body.files, deleted, seenAt],
-      ];
-      // A note in Recently Deleted still has its text: its last edit is kept before the deleted row.
-      const { files, text } = noteVersion(store, source, n.pk);
-      const v = { files: JSON.stringify(files), text };
-      const p = last && previous.get(last.rowid);
-      if (
-        !p ||
-        (p.deleted ? !n.deleted : p.text !== v.text || p.files !== v.files)
-      ) {
-        rows.push(row(v, 0));
-      }
-      if (n.deleted && !p?.deleted) {
-        rows.push(row({ files: "[]", text: "" }, 1));
-      }
-      nextChecked.push([key, stamp]);
-    }
-    rows.push(
-      ...goneRows(
-        [...latest.values()],
-        new Set(notes.map((n) => n.id)),
-        dir,
-        seenAt
-      )
-    );
-    const added = appendNoteVersions(archive, rows);
+    const collected = collectNoteRows(store, archive, source, dir, now);
+    ({ hasQuietPending } = collected);
+    added = appendNoteVersions(archive, collected.rows);
     // Record checked stamps only after the insert commits so a failed write retries on the next poll.
-    for (const [key, stamp] of nextChecked) {
+    for (const [key, stamp] of collected.nextChecked) {
       checked.set(key, stamp);
     }
-    return added;
   } finally {
     store.close();
     archive.close();
   }
+  if (!hasQuietPending && storeStamp) {
+    copiedNoteStamp.set(
+      stampKey,
+      `${storeStamp}\n${readStoreStamp(archiveFile)}`
+    );
+  }
+  return added;
 }

@@ -25,6 +25,7 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
     at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
   create index if not exists messages_by_id on messages (chat, id);
   create index if not exists messages_by_chat_at on messages (chat, at);
+  create index if not exists messages_by_at on messages (at);
   ${messageDetailsOf("id")};
   drop view if exists deleted;
   create view deleted as
@@ -219,7 +220,6 @@ export function commitBridgedPass(
 const GMAIL_SCHEMA = `${matrixArchive("account text not null, bulk integer not null default 0, recipients text,")};
   create table if not exists cursors (account text primary key, page text, done integer not null);
   create index if not exists messages_event on messages (eventId);
-  create index if not exists messages_at on messages (at);
   create index if not exists messages_id on messages (id)`;
 
 /** The archive's Gmail store, its tables made. */
@@ -283,6 +283,8 @@ export const openNotes = (dir: string) =>
     note text not null, title text, folder text, shared integer not null, at text not null,
     text text not null, files text not null, deleted integer not null, seenAt text not null);
   create index if not exists versionsByNote on versions (note);
+  create index if not exists versions_by_at on versions (at);
+  create index if not exists versions_by_seenAt on versions (seenAt);
   drop view if exists deleted;
   create view deleted as
     select v.*, v.title as chatName, null as senderName, d.seenAt as deletedSeenAt
@@ -311,7 +313,8 @@ export const openPhone = (dir: string) =>
     "phone",
     `create table if not exists calls (
       id text not null, at text not null, payload text not null, seenAt text not null);
-      create index if not exists calls_id on calls (id)`
+      create index if not exists calls_id on calls (id);
+      create index if not exists calls_by_at on calls (at)`
   );
 
 /** Appends phone call versions when the latest stored payload for that id differs. */
@@ -334,7 +337,8 @@ export const openScreen = (dir: string) =>
     "screen",
     `create table if not exists events (device text not null, stream text not null, at text not null,
       starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null,
-      unique (device, stream, at, bundle, domain, starting))`
+      unique (device, stream, at, bundle, domain, starting));
+    create index if not exists events_by_at on events (at)`
   );
 
 /** Appends Screen Time event rows (deduped by the table's unique key). */

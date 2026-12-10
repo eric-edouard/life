@@ -11,6 +11,7 @@ import { handleKey, readContacts } from "./contacts";
 import {
   APPLE_EPOCH_S,
   type Holding,
+  INCOMING_LIMIT,
   isMailAddress,
   type MessageAt,
   type Newest,
@@ -307,7 +308,8 @@ export function readImessageAt(id: string, path = DB): MessageAt | undefined {
 /** The messages Messages first stored from row `from` on (`incoming`): an edit changes its row in place. */
 export function incomingImessage(
   from: number | undefined,
-  path = DB
+  path = DB,
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
   const db = openNativeStore(path, "imessage", IMESSAGE_INCOMING_SHAPE);
   try {
@@ -319,11 +321,11 @@ export function incomingImessage(
     const rows = db
       .query<
         { date: number | bigint; guid: string; row: number },
-        [number | null]
+        [number | null, number]
       >(
-        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 and associated_message_type = 0 order by ROWID"
+        "select ROWID as row, guid, date from message where ROWID >= ? and item_type = 0 and associated_message_type = 0 order by ROWID limit ?"
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: fromAppleNs(r.date).toISOString(),
         id: messageIdOf(r.guid),

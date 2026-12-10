@@ -539,13 +539,12 @@ function readNewMessages(s: ListenedSource, from: number | undefined) {
   const visible = later === -1 ? rows : rows.slice(0, later);
   const kept = visible.slice(0, MAX_PAGE);
   const since = kept.reduce((t, r) => (r.at < t ? r.at : t), kept[0]?.at ?? "");
-  // ponytail: `read` has no upper bound, so a cursor far behind (an agent's first, a long backlog) reads from its oldest
-  // kept row to now on each page; give `read` an `until` if an agent ever pages through months.
+  const until = kept.reduce((t, r) => (r.at > t ? r.at : t), kept[0]?.at ?? "");
+  const before = until ? new Date(Date.parse(until) + 1) : undefined;
   const byId = new Map(
-    (since ? deletedReadOf(s.name, s.read)(new Date(since)) : []).map((e) => [
-      e.id,
-      e,
-    ])
+    (since ? deletedReadOf(s.name, s.read)(new Date(since), before) : []).map(
+      (e) => [e.id, e]
+    )
   );
   // Rows past the clock are not a cut page: `hasMore` would spin on them until the clock passes.
   const isCut = visible.length > kept.length;

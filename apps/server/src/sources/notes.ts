@@ -9,14 +9,30 @@ import { copyNotes, type NoteFile } from "./notes-copy";
 // Each version in the window, with the base of what it changed: the last live version before it (from before the
 // window too). A deletion, and a restore after it, are dated when Life saw them: Notes keeps no time for either. A shared
 // note's lines may be a co-editor's: they are never his.
-const SQL = `select v.rowid as id, v.note as chat, v.title || iif(v.shared, ' (shared)', '') as chatName,
-    iif(v.shared, 'shared note', null) as sender, not v.shared as fromMe, iif(v.deleted or p.deleted, v.seenAt, v.at) as at,
-    v.text, v.files, v.deleted, p.deleted as restored, l.text as before, l.files as filesBefore
-  from versions v
-  left join versions p on p.rowid = (select max(x.rowid) from versions x where x.note = v.note and x.rowid < v.rowid)
-  left join versions l on l.rowid =
-    (select max(x.rowid) from versions x where x.note = v.note and x.rowid < v.rowid and not x.deleted)
-  where iif(v.deleted or p.deleted, v.seenAt, v.at) >= ?`;
+const SQL = `with candidates as materialized (
+    select +rowid as rowid from versions where at >= ?1
+    union
+    select +rowid as rowid from versions where seenAt >= ?1
+  ),
+  touched_notes as materialized (
+    select distinct +v.note as note from candidates c join versions v on v.rowid = c.rowid
+  ),
+  timeline as (
+    select v.rowid, v.note, v.title, v.shared, v.at, v.seenAt, v.text, v.files, v.deleted,
+      lag(v.deleted) over (partition by v.note order by v.rowid) as restored,
+      max(case when not v.deleted then v.rowid end) over (
+        partition by v.note order by v.rowid rows between unbounded preceding and 1 preceding
+      ) as liveRowid
+    from touched_notes tn cross join versions v on v.note = tn.note
+  )
+  select t.rowid as id, t.note as chat, t.title || iif(t.shared, ' (shared)', '') as chatName,
+      iif(t.shared, 'shared note', null) as sender, not t.shared as fromMe,
+      iif(t.deleted or t.restored, t.seenAt, t.at) as at,
+      t.text, t.files, t.deleted, t.restored, l.text as before, l.files as filesBefore
+    from timeline t
+    join candidates c on c.rowid = t.rowid
+    left join versions l on l.rowid = t.liveRowid
+   where iif(t.deleted or t.restored, t.seenAt, t.at) >= ?1`;
 
 /** A version's lines: its text, and Apple's text of each attachment that has no file to read (a table, a scan). */
 const linesOf = (text: string, files: NoteFile[]) =>

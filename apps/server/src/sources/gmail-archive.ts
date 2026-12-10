@@ -68,14 +68,25 @@ const sqlTextOf = (values: string[]) =>
  * One row per message (Gmail's never change), with its files, its account and what marks it: `fromMe` from whether the
  * sender is one of `mine`, and of a message two accounts hold, its first row alone.
  */
-const rowsSql = (mine: string[]) => `select m.id, m.chat, m.chatName, m.sender,
+const rowsSql = (mine: string[]) => `with touched as materialized (
+    select distinct +id as id from messages where at >= ?1
+  ),
+  ranked as (
+    select m.*, row_number() over (partition by m.id order by m.rowid) as n
+    from touched t cross join messages m on m.id = t.id
+  ),
+  latest_files as (
+    select f.chat, f.eventId, f.files,
+      row_number() over (partition by f.chat, f.eventId order by f.rowid desc) as n
+    from ranked r cross join files f on f.chat = r.chat and f.eventId = r.eventId
+    where r.n = 1
+  )
+  select m.id, m.chat, m.chatName, m.sender,
     coalesce(m.sender in (${sqlTextOf(mine)}), 0) as fromMe,
-    m.at, m.type, m.text, m.deleted, m.account, m.bulk, m.eventId, m.recipients, f.files
-  from messages m
-  left join files f on f.rowid = (select max(rowid) from files x
-    where x.chat = m.chat and x.eventId = m.eventId)
-  where m.at >= ?
-    and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`;
+    m.at, m.type, m.text, m.deleted, m.account, m.bulk, m.eventId, m.recipients, lf.files
+  from ranked m
+  left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
+  where m.n = 1 and m.at >= ?1`;
 
 /** A file `filesOf` named: `gmail:<Gmail id>#<Gmail part id>`. */
 const GMAIL_FILE = /^gmail:([^#/]+)#(\d+(?:\.\d+)*)$/;
@@ -139,13 +150,29 @@ export async function readGmailFileBytes(
   return mimePart(lastRaw.raw, section);
 }
 
-/** The accounts the archive holds a message of; none before its first copy. */
+/** The accounts the archive holds (from its tiny `cursors` PK table, falling back to `messages` only on cursorless fixtures). */
 function accountsIn(archive: string) {
   if (!existsSync(archiveDb("gmail", archive))) {
     return [];
   }
   const db = openArchiveReadOnly("gmail", archive);
   try {
+    const hasCursors = Boolean(
+      db
+        .query(
+          "select 1 from sqlite_master where type = 'table' and name = 'cursors'"
+        )
+        .get()
+    );
+    if (hasCursors) {
+      const rows = db
+        .query<{ account: string }, []>("select account from cursors")
+        .all()
+        .map((r) => r.account);
+      if (rows.length > 0) {
+        return rows;
+      }
+    }
     return db
       .query<{ account: string }, []>("select distinct account from messages")
       .all()
@@ -217,9 +244,16 @@ export function readGmailSentTo(
         },
         [string]
       >(
-        `select m.id, m.chat, m.at, m.chatName, m.recipients from messages m
-          where m.at >= ? and m.recipients is not null and m.sender in (${sqlTextOf(mine)})
-            and m.rowid = (select min(x.rowid) from messages x where x.id = m.id)`
+        `with touched as materialized (
+            select distinct +id as id from messages where at >= ?1 and recipients is not null
+          ),
+          ranked as (
+            select m.id, m.chat, m.at, m.chatName, m.recipients, m.sender,
+              row_number() over (partition by m.id order by m.rowid) as n
+            from touched t cross join messages m on m.id = t.id
+          )
+          select id, chat, at, chatName, recipients from ranked
+          where n = 1 and at >= ?1 and recipients is not null and sender in (${sqlTextOf(mine)})`
       )
       .all(since.toISOString())
       .flatMap((r) =>

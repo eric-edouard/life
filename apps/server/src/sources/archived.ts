@@ -9,6 +9,7 @@ import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import {
   type Holding,
+  INCOMING_LIMIT,
   idPartsOf,
   type MessageAt,
   type Newest,
@@ -301,7 +302,8 @@ export function incomingArchived(
   source: SourceEvent["source"],
   key: "eventId" | "id",
   from: number | undefined,
-  archive = ARCHIVE
+  archive = ARCHIVE,
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
   const db = openReadOnly(archiveDb(source, archive));
   try {
@@ -313,15 +315,15 @@ export function incomingArchived(
     const rows = db
       .query<
         { at: string; chat: string; id: number | string; row: number },
-        [number | null]
+        [number | null, number]
       >(
         `select m.rowid as row, m.chat, m.id, m.at from messages m
           where m.rowid >= ? and not (${key === "eventId" ? EXPORT_ROW : EXPORT_ROW_ID})
             and m.rowid = (select min(x.rowid) from messages x
             where x.chat is m.chat and x.${key} = m.${key})
-          order by m.rowid`
+          order by m.rowid limit ?`
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: r.at,
         id: archivedMessageId(source, r.chat, r.id),
@@ -375,6 +377,7 @@ export const matrixArchive = (
     text text not null, deleted integer not null, seenAt text not null);
   create index if not exists messages_by_event on messages (chat, eventId);
   create index if not exists messages_by_chat_at on messages (chat, at);
+  create index if not exists messages_by_at on messages (at);
   create table if not exists files (chat text not null, eventId text not null, files text not null,
     unique (chat, eventId, files));
   drop view if exists deleted;
@@ -403,10 +406,35 @@ export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (s
 export const DELETED_OF_SHOWN =
   "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
 
-/** `SHOWN_VERSIONS` as `read` takes them, from `?` on. */
-export const LATEST_VERSIONS = `select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, f.files,
-    exists (select 1 ${DELETED_OF_SHOWN}) as deleted
-  ${SHOWN_VERSIONS} and m.at >= ?`;
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` over `messages_by_at` + window ranking (no full-table scan or correlated subqueries). */
+export const LATEST_VERSIONS = `with touched as materialized (
+    select distinct +chat as chat, +eventId as eventId from messages where at >= ?1
+  ),
+  latest_files as (
+    select f.chat, f.eventId, f.files,
+      row_number() over (partition by f.chat, f.eventId order by f.rowid desc) as n
+    from touched t cross join files f on f.chat = t.chat and f.eventId = t.eventId
+  ),
+  has_deleted as materialized (
+    select distinct m.chat, m.eventId
+    from touched t
+    cross join messages m on m.chat = t.chat and m.eventId = t.eventId
+    cross join messages d on d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
+    left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
+    where m.deleted = 0 and (m.text <> '' or lf.chat is not null)
+  ),
+  ranked as (
+    select m.rowid as rowid, m.*,
+      row_number() over (partition by m.chat, m.eventId order by m.rowid desc) as n
+    from touched t cross join messages m on m.chat = t.chat and m.eventId = t.eventId
+    where (m.text <> '' or not m.deleted)
+  )
+  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, lf.files,
+    (hd.chat is not null) as deleted
+  from ranked m
+  left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
+  left join has_deleted hd on hd.chat = m.chat and hd.eventId = m.eventId
+  where m.n = 1 and m.at >= ?1`;
 
 /**
  * What a bridged archive keeps beside its messages (`sources/bridged-details.ts`; his OK, 8 Dec 2026): one row per

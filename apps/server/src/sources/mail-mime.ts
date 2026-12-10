@@ -269,6 +269,8 @@ export function emlxPath(
  * Whether a partial message's saved attachment exists is read then too: one Mail downloads later shows at the next
  * process.
  */
+// Swap to core/bounded-cache.ts once H2 lands.
+const MAX_PARSED_EMLX = 2000;
 const parsed = new Map<
   string,
   { date: string | undefined; files: SourceFile[]; words: string }
@@ -277,6 +279,8 @@ const parsed = new Map<
 export function parseEmlx(path: string, id: string) {
   const hit = parsed.get(path);
   if (hit) {
+    parsed.delete(path);
+    parsed.set(path, hit);
     return hit;
   }
   const message = splitPart(rfc822(readFileSync(path)));
@@ -285,6 +289,12 @@ export function parseEmlx(path: string, id: string) {
     files: filesOf(message, path, id),
     words: wordsOf(message),
   };
+  if (parsed.size >= MAX_PARSED_EMLX) {
+    const oldest = parsed.keys().next().value;
+    if (oldest !== undefined) {
+      parsed.delete(oldest);
+    }
+  }
   parsed.set(path, read);
   return read;
 }

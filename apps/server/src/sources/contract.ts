@@ -753,6 +753,9 @@ export const isWithin = (since: Date, before?: Date) => {
   return (item: { at: string }) => item.at >= from && (!to || item.at < to);
 };
 
+/** Default SQL LIMIT for `incoming` arrival queries (`MAX_PAGE + 1` so `events.ts` detects cut pages without reading unbounded backlogs). */
+export const INCOMING_LIMIT = 501;
+
 /**
  * A file as every reader makes one: typed by its name or path when the source gives no type (or only "bytes", as mail
  * often types a PDF), `path` only if it is there.
