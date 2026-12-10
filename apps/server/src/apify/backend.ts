@@ -4,8 +4,8 @@
 // never a price of Life's.
 
 import { clock } from "../core/clock";
+import { type CaptureSecretEnv, envSecret } from "../core/env-secret";
 import { refuseOutwardInCopy } from "../core/replay";
-import { type CaptureSecretEnv, envSecret } from "../core/secret";
 
 const API = "https://api.apify.com/v2";
 const APIFY_SECRET: CaptureSecretEnv = "APIFY_TOKEN";

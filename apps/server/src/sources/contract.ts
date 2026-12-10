@@ -746,6 +746,32 @@ export const isSentToAny = (
   return addresses.some((a) => to.has(a.toLowerCase()));
 };
 
+/** Merges active Gmail accounts with Mail.app accounts so active addresses keep their aliases without duplicating across accounts. */
+export function mergeOwnMailAccounts(
+  active: readonly string[],
+  fromMail: readonly { address?: string; addresses: readonly string[] }[]
+): OwnMailAccount[] {
+  const read = [...new Set(active.map((a) => a.toLowerCase()))];
+  const mail = fromMail.map((a) => ({
+    address: a.address?.toLowerCase(),
+    addresses: a.addresses.map((x) => x.toLowerCase()),
+  }));
+  const own = (address: string, addresses: string[]): OwnMailAccount => ({
+    address,
+    addresses: addresses.filter((x) => x === address || !read.includes(x)),
+  });
+  return [
+    ...read.map((a) =>
+      own(a, mail.find((m) => m.address === a)?.addresses ?? [a])
+    ),
+    ...mail.flatMap((m) =>
+      m.address && !read.includes(m.address)
+        ? [own(m.address, m.addresses)]
+        : []
+    ),
+  ];
+}
+
 /** Whether an item is in a `read`'s window: from `since` on, before `before`. */
 export const isWithin = (since: Date, before?: Date) => {
   const from = since.toISOString();

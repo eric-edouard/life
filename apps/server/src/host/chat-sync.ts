@@ -28,7 +28,7 @@ import {
   joinMatrixRoom,
   matrixService,
   readMatrixSync,
-  type SyncAnswer,
+  type MatrixSyncAnswer as SyncAnswer,
 } from "../sources/matrix-service";
 import {
   CHANGES_FILE_ID,

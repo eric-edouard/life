@@ -25,8 +25,8 @@ import { setSettings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import { dayNow } from "../memory/zones";
 import {
-  type CookieStep,
-  type LoginStep,
+  type MatrixCookieStep as CookieStep,
+  type MatrixLoginStep as LoginStep,
   matrixService,
 } from "../sources/matrix-service";
 import { NETWORKS, type Network } from "../sources/networks";

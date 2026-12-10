@@ -36,10 +36,12 @@ import {
 // Keeps homeserver/login/remembered-sign-in internals behind one documented public surface while preserving the
 // `scripts/imports.test.ts` pins on room joins (`joinMatrixRoom`) and `/sync` (`readMatrixSync`).
 
-export type Login = Awaited<ReturnType<typeof readLogins>>[number];
-export type LoginStep = Awaited<ReturnType<typeof startLogin>>;
-export type CookieStep = NonNullable<LoginStep["cookies"]>;
-export type SyncAnswer = NonNullable<Awaited<ReturnType<typeof readSync>>>;
+export type MatrixLogin = Awaited<ReturnType<typeof readLogins>>[number];
+export type MatrixLoginStep = Awaited<ReturnType<typeof startLogin>>;
+export type MatrixCookieStep = NonNullable<MatrixLoginStep["cookies"]>;
+export type MatrixSyncAnswer = NonNullable<
+  Awaited<ReturnType<typeof readSync>>
+>;
 
 /** The one public door to join a Matrix room from host (`host/chat-sync.ts` alone, pinned by `scripts/imports.test.ts`). */
 export const joinMatrixRoom: typeof joinRoom = (...args) => joinRoom(...args);

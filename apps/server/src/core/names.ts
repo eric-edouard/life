@@ -180,29 +180,29 @@ export const capabilitiesOf = (runtime: string) =>
     | (typeof RUNTIME_CAPABILITIES)[RuntimeName]
     | undefined;
 
-/** Every source in cut order (the one dependency-safe source inventory driving `SourceName`, `Settings`, and `DESCRIPTORS`). */
+/** Every source's name in schema/wire order (the one dependency-safe source inventory driving `SourceName` and `Settings`). */
 export const SOURCE_NAMES = [
   "voice",
-  "imessage",
-  "whatsapp",
-  "phone",
   "line",
   "instagram",
   "messenger",
-  "telegram",
   "linkedin",
-  "github",
+  "telegram",
+  "whatsapp",
+  "imessage",
+  "phone",
   "mail",
   "gmail",
+  "github",
+  "git",
+  "screen",
+  "apple-health",
+  "photos",
   "notes",
   "claude",
   "chatgpt",
   "told-life",
   AGENT_WORD,
-  "git",
-  "screen",
-  "apple-health",
-  "photos",
 ] as const;
 
 /** Where a unit or an observation comes from. */

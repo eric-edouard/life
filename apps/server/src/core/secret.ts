@@ -121,22 +121,6 @@ export function writeSignInKey(name: string, value: string) {
   );
 }
 
-/** Declared environment variables holding capture/API backend credentials (never stored in `settings.json`). */
-export const CAPTURE_SECRET_ENVS = [
-  "APIFY_TOKEN",
-  "BRAVE_SEARCH_API_KEY",
-  "PERPLEXITY_API_KEY",
-  "SERPAPI_API_KEY",
-  "SERPER_API_KEY",
-  "TAVILY_API_KEY",
-  "VOICE_TOKEN",
-] as const;
-export type CaptureSecretEnv = (typeof CAPTURE_SECRET_ENVS)[number];
-
-/** Reads one declared capture/API secret from the process environment; undefined when absent or blank. */
-export const envSecret = (name: CaptureSecretEnv): string | undefined =>
-  process.env[name]?.trim() || undefined;
-
 /** The sign-in keys into this process's environment, over whatever copy it started with. */
 export function loadSignInKeys() {
   for (const [name, value] of Object.entries(readSignInKeys())) {

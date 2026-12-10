@@ -32,6 +32,10 @@ export const MAIL_INDEX_SHAPE: StoreShape = {
   mailboxes: ["ROWID", "url"],
   messages: ["ROWID", "date_received", "mailbox"],
 };
+const MAIL_SKIPPED_SHAPE: StoreShape = {
+  mailboxes: ["ROWID", "url"],
+  messages: ["deleted", "global_message_id", "mailbox"],
+};
 
 export const openIndex = (root: string, shape: StoreShape = MAIL_INDEX_SHAPE) =>
   openNativeStore(join(root, "MailData", "Envelope Index"), "mail", shape);
@@ -65,7 +69,7 @@ export function readMailAt(
   if (!header) {
     return;
   }
-  const db = openIndex(root);
+  const db = openIndex(root, MAIL_SKIPPED_SHAPE);
   try {
     const row = db
       .query<{ received: number }, [string, string, string]>(
@@ -96,7 +100,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   if (byHeader.size === 0) {
     return skipped;
   }
-  const db = openIndex(root);
+  const db = openIndex(root, MAIL_SKIPPED_SHAPE);
   try {
     const boxes = db
       .query<{ id: number; url: string }, []>(

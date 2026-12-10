@@ -4,10 +4,6 @@
 
 import { enabledSources } from "../memory/sources";
 import { matrixService } from "../sources/matrix-service";
-
-const { bridgeBlockOf, isBridgeAdded, isBridgeLinked, readLogins, signInOf } =
-  matrixService;
-
 import { NETWORKS, type Network } from "../sources/networks";
 import { needsAppKeys } from "./app-keys";
 
@@ -33,7 +29,7 @@ export async function readBridgeCheck(
   n: Network
 ): Promise<BridgeCheck | undefined> {
   // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge or never linked is no problem.
-  if (n.readByItsApp && !isBridgeAdded(n.name)) {
+  if (n.readByItsApp && !matrixService.isBridgeAdded(n.name)) {
     return;
   }
   const check = await bridgeStateOf(n);
@@ -45,7 +41,7 @@ export async function readBridgeCheck(
 
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
 async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
-  if (!isBridgeAdded(n.name)) {
+  if (!matrixService.isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,
       needsSignIn: true,
@@ -54,7 +50,7 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
       text: "no bridge",
     };
   }
-  if (!isBridgeLinked(n.name) && (await needsAppKeys(n))) {
+  if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
     return {
       command: `bun life bridge link ${n.name}`,
       needsKeys: true,
@@ -65,10 +61,10 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
     };
   }
   try {
-    const logins = await readLogins(n.name);
-    const signIn = signInOf(logins);
+    const logins = await matrixService.readLogins(n.name);
+    const signIn = matrixService.signInOf(logins);
     const needsSignIn = signIn !== undefined;
-    const why = bridgeBlockOf(n.name, logins);
+    const why = matrixService.bridgeBlockOf(n.name, logins);
     return why
       ? {
           ...(needsSignIn ? { needsSignIn: true as const } : {}),
@@ -81,7 +77,7 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
   } catch (e) {
     return {
       ok: false,
-      signedIn: isBridgeLinked(n.name),
+      signedIn: matrixService.isBridgeLinked(n.name),
       text: `${n.name} bridge not answering: ${(e as Error).message}`,
     };
   }
@@ -91,7 +87,7 @@ async function bridgeStateOf(n: Network): Promise<BridgeCheck> {
 async function bridgeChecksNow() {
   const on = new Set(enabledSources().map((d) => d.name as string));
   const networks = NETWORKS.filter(
-    (n) => on.has(n.name) || isBridgeAdded(n.name)
+    (n) => on.has(n.name) || matrixService.isBridgeAdded(n.name)
   );
   const found = await Promise.all(
     networks.map(async (n) => ({

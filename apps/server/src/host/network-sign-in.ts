@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { clock, MIN } from "../core/clock";
 import { WINDOWS } from "../core/platform";
-import { type LoginStep, matrixService } from "../sources/matrix-service";
+import {
+  type MatrixLoginStep as LoginStep,
+  matrixService,
+} from "../sources/matrix-service";
 import { NETWORKS, type Network, networkNamed } from "../sources/networks";
 
 const {

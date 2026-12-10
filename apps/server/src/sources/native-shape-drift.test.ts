@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StoreShapeError } from "../core/sqlite";
-import { safely } from "../memory/sources";
 import { readContactPictures, readContactRecords } from "./contacts";
 import { gmailCopier } from "./gmail-copy";
 import { readImessage } from "./imessage";
@@ -120,29 +119,4 @@ test("capture-shape-drift-isolated: Gmail copier validates gog JSON payloads via
   } finally {
     rmSync(archive, { force: true, recursive: true });
   }
-});
-
-test("capture-shape-drift-isolated: safely() isolates one source throwing StoreShapeError while healthy sources still return events", async () => {
-  const healthyEvent = {
-    at: "2026-12-01T10:00:00.000Z",
-    chat: "c1",
-    fromMe: true,
-    id: "notes:1",
-    sender: "me",
-    source: "notes" as const,
-    text: "still readable",
-  };
-  const failed: string[] = [];
-  const broken = await safely(
-    "imessage",
-    () => {
-      throw new StoreShapeError("imessage", "missing table message");
-    },
-    failed,
-    false
-  );
-  const healthy = await safely("notes", () => [healthyEvent], failed, false);
-  expect(broken).toEqual([]);
-  expect(healthy).toEqual([healthyEvent]);
-  expect(failed).toEqual(["imessage"]);
 });

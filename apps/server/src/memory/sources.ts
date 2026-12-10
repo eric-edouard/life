@@ -10,11 +10,12 @@ import { appleHealthSource } from "../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../sources/archived";
 import { assistantSources } from "../sources/assistants";
 import { bridgedSources } from "../sources/bridged-sources";
-import type {
-  AppStore,
-  Descriptor,
-  ExportConversation,
-  OwnMailAccount,
+import {
+  type AppStore,
+  type Descriptor,
+  type ExportConversation,
+  mergeOwnMailAccounts,
+  type OwnMailAccount,
 } from "../sources/contract";
 import { githubSource, gitSource } from "../sources/github";
 import { imessageSource } from "../sources/imessage-source";
@@ -35,9 +36,28 @@ import { toldLifeSource } from "./told-life";
 // order. The tables of sources are derived from it (`tablesOf`, below).
 
 /**
- * Every source, keyed exhaustively by `SourceName` (compile-time completeness) and ordered by `SOURCE_NAMES` (cut order:
- * of two units with the same content, the first stays and the second is dropped as a duplicate).
+ * Cut order: of two units with the same content, the first stays and the second is dropped as a duplicate.
+ * Verified at runtime against `SOURCE_NAMES` so every source in `core/names.ts` is registered once.
  */
+const CUT_ORDER: readonly SourceName[] = [
+  "voice",
+  "imessage",
+  "whatsapp",
+  "phone",
+  ...bridgedSources.map((s) => s.name),
+  "github",
+  "mail",
+  "gmail",
+  "notes",
+  ...assistantSources.map((s) => s.name),
+  "told-life",
+  "agent",
+  "git",
+  "screen",
+  "apple-health",
+  "photos",
+];
+
 const DESCRIPTORS: Record<SourceName, Descriptor> = Object.fromEntries(
   [
     voiceSource,
@@ -59,7 +79,14 @@ const DESCRIPTORS: Record<SourceName, Descriptor> = Object.fromEntries(
   ].map((s) => [s.name, s])
 ) as Record<SourceName, Descriptor>;
 
-const LISTED: Descriptor[] = SOURCE_NAMES.map((name) => DESCRIPTORS[name]);
+if (
+  CUT_ORDER.length !== SOURCE_NAMES.length ||
+  SOURCE_NAMES.some((n) => !(n in DESCRIPTORS))
+) {
+  throw new Error("SOURCES registry does not match SOURCE_NAMES");
+}
+
+const LISTED: Descriptor[] = CUT_ORDER.map((name) => DESCRIPTORS[name]);
 
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
@@ -282,32 +309,10 @@ export function ownMailAccountsNow(now = clock().getTime()): OwnMailAccount[] {
     const parts = SOURCES.flatMap((s) =>
       s.ownAccounts ? [s.ownAccounts()] : []
     );
-    const active = [
-      ...new Set(parts.flatMap((p) => p.active.map((a) => a.toLowerCase()))),
-    ];
-    const fromMail = parts
-      .filter((p) => p.active.length === 0)
-      .flatMap((p) =>
-        p.accounts.map((a) => ({
-          address: a.address?.toLowerCase(),
-          addresses: a.addresses.map((x) => x.toLowerCase()),
-        }))
-      );
-    const own = (address: string, addresses: string[]) => ({
-      address,
-      addresses: addresses.filter((x) => x === address || !active.includes(x)),
-    });
-    const accounts: OwnMailAccount[] = [
-      ...active.map((address) =>
-        own(
-          address,
-          fromMail.find((a) => a.address === address)?.addresses ?? [address]
-        )
-      ),
-      ...fromMail.flatMap(({ address, addresses }) =>
-        address && !active.includes(address) ? [own(address, addresses)] : []
-      ),
-    ];
+    const accounts = mergeOwnMailAccounts(
+      parts.flatMap((p) => p.active),
+      parts.filter((p) => p.active.length === 0).flatMap((p) => p.accounts)
+    );
     mailAccountsCache = { accounts, at: now };
   }
   return mailAccountsCache.accounts;
@@ -321,6 +326,18 @@ export const ownMailAddressesNow = (): string[] => [
     )
   ),
 ];
+
+/** Reads events from one enabled non-voice source over `[since, before)` (empty when off or voice). */
+export function readSource(
+  name: SourceName,
+  since: Date,
+  before?: Date
+): SourceEvent[] {
+  const s = sourceOf(name);
+  return isSourceOn(name) && s.kind !== "voice" && s.read
+    ? s.read(since, before)
+    : [];
+}
 
 /** Full imported conversation by id (`Descriptor.readConversation`). */
 export const readConversationFromSources = (

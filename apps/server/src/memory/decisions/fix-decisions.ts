@@ -8,7 +8,10 @@ import {
   readImessageAutomation,
 } from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
-import { type Login, matrixService } from "../../sources/matrix-service";
+import {
+  type MatrixLogin as Login,
+  matrixService,
+} from "../../sources/matrix-service";
 import { NETWORKS } from "../../sources/networks";
 
 const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;

@@ -147,8 +147,14 @@ export function readChangeStamp(paths: readonly string[]) {
  * Publishes `path` atomically by running `write` onto a unique sibling temp file and renaming it into place,
  * unlinking the temp file if `write` or `renameSync` throws.
  */
-function publishViaTemp(path: string, write: (temp: string) => void) {
-  const temp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+function publishViaTemp(
+  path: string,
+  write: (temp: string) => void,
+  unique = false
+) {
+  const temp = unique
+    ? `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`
+    : `${path}.${process.pid}.tmp`;
   try {
     write(temp);
     renameSync(temp, path);
@@ -168,8 +174,10 @@ export function writeWhole(path: string, data: string | Uint8Array) {
  */
 export function cloneFileAtomically(from: string, to: string) {
   mkdirSync(dirname(to), { recursive: true });
-  publishViaTemp(to, (temp) =>
-    copyFileSync(from, temp, constants.COPYFILE_FICLONE)
+  publishViaTemp(
+    to,
+    (temp) => copyFileSync(from, temp, constants.COPYFILE_FICLONE),
+    true
   );
 }
 

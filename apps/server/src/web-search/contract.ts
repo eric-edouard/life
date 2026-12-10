@@ -1,4 +1,4 @@
-import type { CaptureSecretEnv } from "../core/secret";
+import type { CaptureSecretEnv } from "../core/env-secret";
 
 // The web search contract: what a result is to Life (`WebResult`) and what a provider does (`WebSearchProvider`). Each
 // provider is one file; `backend.ts` names them (`WEB_SEARCH_PROVIDERS`) and asks them in his order (`webSearch`).

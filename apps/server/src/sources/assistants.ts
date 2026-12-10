@@ -656,14 +656,11 @@ export const readAssistant =
   };
 
 /** What an export holds: how many conversations and the first message among them. */
-export const readAssistantHolding = (source: Assistant): Holding => {
-  const { result, turns } = mergedOf(source);
-  return {
-    count: result.length,
-    earliest: turns[0]?.event.at ?? null,
-    noun: "conversations",
-  };
-};
+export const readAssistantHolding = (source: Assistant): Holding => ({
+  count: conversationsOf(source).length,
+  earliest: mergedOf(source).turns[0]?.event.at ?? null,
+  noun: "conversations",
+});
 
 /** When his newest imported message was. */
 export function newestAssistant(source: Assistant): Newest {

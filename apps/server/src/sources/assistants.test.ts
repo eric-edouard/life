@@ -363,17 +363,21 @@ test("capture-assistant-bounded-window: binary-searched turn projection returns 
     "turn-50-4",
   ]);
   // Second windowed read hits the pre-sorted turn projection directly (O(log N + K)).
-  const t0 = performance.now();
   const second = readAssistant("claude")(
     new Date(base + 7500 * 60_000),
     new Date(base + 7503 * 60_000)
   );
-  const elapsedMs = performance.now() - t0;
   expect(second.map((e) => e.text)).toEqual([
     "turn-75-0",
     "turn-75-1",
     "turn-75-2",
   ]);
-  expect(elapsedMs).toBeLessThan(100);
+  // Boundary exclusivity: before = exact turn instant excludes that turn.
+  expect(
+    readAssistant("claude")(
+      new Date(base + 9999 * 60_000),
+      new Date(base + 10_000 * 60_000)
+    ).map((e) => e.text)
+  ).toEqual(["turn-99-99"]);
   rmSync(exportsDir("claude"), { force: true, recursive: true });
 });

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { envSecret } from "../../core/env-secret";
 import { log } from "../../core/log";
 import { isOwnLife, WINDOWS } from "../../core/platform";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { envSecret, SECRETS } from "../../core/secret";
+import { SECRETS } from "../../core/secret";
 import { settings } from "../../core/settings";
 
 /** Voice's server, on loopback only (`host/voice.ts` runs it there); Life's origin forwards `/voice` to it. */

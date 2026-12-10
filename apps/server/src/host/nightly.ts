@@ -58,7 +58,7 @@ import {
 } from "../memory/schedule";
 import { screenLine } from "../memory/screen-blocks";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { isSourceOn, keptStores, quietly, sourceOf } from "../memory/sources";
+import { isSourceOn, keptStores, quietly, readSource } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
 import type { Built } from "../memory/units";
 import { observationsNow, readPeople } from "../memory/who";
@@ -173,20 +173,12 @@ async function readAgentsFor(rec: Pick<RunRecorder, "error">, since: string) {
 /** Yesterday's line on his screens (`screenLine`): one local day of stints. Never fails the night. */
 function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
   try {
-    const yesterday = daysBefore(day, 1);
-    const screen = sourceOf("screen");
-    const line =
-      isSourceOn("screen") && screen.kind !== "voice" && screen.read
-        ? screenLine(
-            windowRanges({ from: yesterday, to: yesterday }).flatMap(
-              ({ from, to }) =>
-                screen.read?.(
-                  from ? new Date(from) : new Date(0),
-                  new Date(to)
-                ) ?? []
-            )
-          )
-        : "";
+    const y = daysBefore(day, 1);
+    const line = screenLine(
+      windowRanges({ from: y, to: y }).flatMap(({ from, to }) =>
+        readSource("screen", from ? new Date(from) : new Date(0), new Date(to))
+      )
+    );
     return line && `Screens yesterday: ${line}`;
   } catch (e) {
     rec.error(e as Error, { step: "memory.nightly.screen" });

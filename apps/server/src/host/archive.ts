@@ -428,24 +428,19 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
     if (!copyFull) {
       continue;
     }
-    addSub(
-      cmd,
-      `${fullSource.name} <folder>`,
-      slot,
-      async (folder: string) => {
-        if (fullStoreFile && !existsSync(join(folder, fullStoreFile))) {
-          console.error(
-            `usage: bun life archive ${fullSource.name} <folder containing ${fullStoreFile}>`
-          );
-          return 2;
-        }
-        await hold("archive");
-        console.log(
-          `${copyFull(folder).messages} new ${fullSource.label} message versions`
+    addSub(cmd, `${fullSource.name} <folder>`, slot, async (folder: string) => {
+      if (fullStoreFile && !existsSync(join(folder, fullStoreFile))) {
+        console.error(
+          `usage: bun life archive ${fullSource.name} <folder containing ${fullStoreFile}>`
         );
-        return 0;
+        return 2;
       }
-    );
+      await hold("archive");
+      console.log(
+        `${copyFull(folder).messages} new ${fullSource.label} message versions`
+      );
+      return 0;
+    });
   }
   return cmd;
 }

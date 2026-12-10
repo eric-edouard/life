@@ -1,5 +1,5 @@
+import { envSecret } from "../core/env-secret";
 import type { WebSearchProviderName } from "../core/names";
-import { envSecret } from "../core/secret";
 import { brave } from "./brave";
 import type { Searched, WebResult, WebSearchProvider } from "./contract";
 import { perplexitySearch } from "./perplexity-search";

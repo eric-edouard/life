@@ -582,6 +582,7 @@ test("an archive of export rows and bridge rows honors its cutover and adds none
 test("capture-atomic-media-recopy: bridged copy rolls back on mid-transaction failure and resumes cleanly without duplicates", () => {
   const { event, synapse } = stores();
   const archive = mkdtempSync(join(tmpdir(), "archive-interrupt-"));
+  const now = Date.UTC(2026, 11, 1, 12, 0);
   event("m.room.message", ANA, { body: "first", msgtype: "m.text" });
   event("m.room.message", ANA, { body: "second", msgtype: "m.text" });
   const db = openBridged("line", archive);
@@ -589,7 +590,7 @@ test("capture-atomic-media-recopy: bridged copy rolls back on mid-transaction fa
     "create trigger fail_copied before insert on copied begin select raise(abort, 'simulated crash'); end"
   );
   db.close();
-  expect(() => copyBridged("line", archive, Date.now(), synapse)).toThrow(
+  expect(() => copyBridged("line", archive, now, synapse)).toThrow(
     "simulated crash"
   );
   const afterFail = openBridged("line", archive);
@@ -600,8 +601,8 @@ test("capture-atomic-media-recopy: bridged copy rolls back on mid-transaction fa
   ).toEqual({ n: 0 });
   afterFail.run("drop trigger fail_copied");
   afterFail.close();
-  expect(copyBridged("line", archive, Date.now(), synapse).messages).toBe(2);
-  expect(copyBridged("line", archive, Date.now(), synapse).messages).toBe(0);
+  expect(copyBridged("line", archive, now, synapse).messages).toBe(2);
+  expect(copyBridged("line", archive, now, synapse).messages).toBe(0);
 });
 
 // Regression (#1897): `unique (chat, eventId, text, deleted)` dropped the third row on `A -> B -> A` reverts, leaving stale `B`.
