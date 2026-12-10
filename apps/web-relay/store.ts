@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 
 // The relay's one store: which Mac each name and own domain belongs to. Routes only, never a key, never an IP address
-// (rate limits live in memory). A name belongs to its Mac id for good: it is never given out again, even retired.
+// (the weekly new-name cap reads `created_at` here; per-Mac ask limits live in memory). A name belongs to its Mac id for good: it is never given out again, even retired.
 
 export interface NameRow {
   account_uri: string;
@@ -30,10 +30,10 @@ export function openStore(path: string) {
   )`);
   const now = () => new Date().toISOString();
   return {
-    add(name: string, macId: string, accountUri: string) {
+    add(name: string, macId: string, accountUri: string, at = now()) {
       db.query(
         "INSERT INTO names (name, mac_id, account_uri, created_at, last_seen) VALUES (?, ?, ?, ?, ?)"
-      ).run(name, macId, accountUri, now(), now());
+      ).run(name, macId, accountUri, at, at);
     },
     byMac: (macId: string) =>
       db
@@ -43,6 +43,12 @@ export function openStore(path: string) {
       db
         .query<NameRow, [string]>("SELECT * FROM names WHERE name = ?")
         .get(name),
+    countCreatedSince: (since: string) =>
+      db
+        .query<{ n: number }, [string]>(
+          "SELECT COUNT(*) AS n FROM names WHERE created_at >= ?"
+        )
+        .get(since)?.n ?? 0,
     /** The Mac a visitor's host reaches: a live name, or a live name's own domain. */
     macOfHost(name: string | null, host: string): string | null {
       const row = name

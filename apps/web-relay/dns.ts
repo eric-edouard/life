@@ -1,5 +1,5 @@
 import { resolveTxt } from "node:dns/promises";
-import { DOMAIN } from "./names";
+import { DOMAIN, isNameShape } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
 // HTTP-01 (RFC 8657), beside a copy of the wildcard's A and AAAA records (a name with a record of its own no longer
@@ -49,6 +49,9 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
     // The new record first, then the name's others: never a moment with no record of its own, when the zone's
     // (Let's Encrypt, any account) would apply. A failed create leaves the old record as it was.
     async setNameRecords(name, record) {
+      if (!isNameShape(name)) {
+        throw new Error(`invalid name for DNS record: "${name}"`);
+      }
       const before =
         (await call(`retrieveByNameType/${DOMAIN}/CAA/${name}`)).records ?? [];
       // A retry after a failed delete finds its record already there: no second create.
