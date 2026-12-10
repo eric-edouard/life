@@ -19,6 +19,9 @@ import {
   deleteFromMemory,
   deletionProblemOf,
 } from "./delete-from-memory";
+
+const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
+
 import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 import { buildIndex } from "./index-writer";
 import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
@@ -367,7 +370,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
       refs: ["msg:whatsapp|m2"],
       said: "remove the whatsapp beacon message",
     };
-    const preview = await deleteFromMemory(ask);
+    const preview = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     expect("askAgain" in preview).toBe(true);
     if (!("askAgain" in preview)) {
       throw new Error("expected preview");
@@ -388,8 +391,8 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     let doneB: Awaited<ReturnType<typeof deleteFromMemory>>;
     try {
       [doneA, doneB] = await Promise.all([
-        deleteFromMemory({ ...ask, confirm: preview.confirm }),
-        deleteFromMemory({ ...ask, confirm: preview.confirm }),
+        deleteFromMemory({ ...ask, confirm: preview.confirm }, NO_ADD_ON_SHOWN),
+        deleteFromMemory({ ...ask, confirm: preview.confirm }, NO_ADD_ON_SHOWN),
       ]);
     } finally {
       releasePath(LOCK, lockOwner);
@@ -426,9 +429,12 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
         refs: ["msg:imessage|m2"],
         said: "also remove imessage beacon",
       };
-      const imPreview = await deleteFromMemory(askIm);
+      const imPreview = await deleteFromMemory(askIm, NO_ADD_ON_SHOWN);
       const imConfirm = "confirm" in imPreview ? imPreview.confirm : "";
-      const imDone = await deleteFromMemory({ ...askIm, confirm: imConfirm });
+      const imDone = await deleteFromMemory(
+        { ...askIm, confirm: imConfirm },
+        NO_ADD_ON_SHOWN
+      );
       expect("reindexed" in imDone && imDone.reindexed).toBe(false);
       expect("rebuildError" in imDone ? imDone.rebuildError : "").toContain(
         "disk full"
@@ -501,10 +507,13 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
   });
   try {
     // Preview by cited message ref reaches the matter via merged DeletionLayers.
-    const byMsg = await deleteFromMemory({
-      refs: ["msg:whatsapp|att_m1"],
-      said: "remove studio deposit message",
-    });
+    const byMsg = await deleteFromMemory(
+      {
+        refs: ["msg:whatsapp|att_m1"],
+        said: "remove studio deposit message",
+      },
+      NO_ADD_ON_SHOWN
+    );
     expect("reaches" in byMsg && byMsg.reaches.matters).toEqual([createdId]);
     expect("matterEvents" in byMsg && byMsg.matterEvents).toEqual([
       step.event?.id ?? "",
@@ -515,13 +524,13 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       refs: [createdId],
       said: "delete studio deposit matter",
     };
-    const preview = await deleteFromMemory(askById);
+    const preview = await deleteFromMemory(askById, NO_ADD_ON_SHOWN);
     // The log's matter is what readers read: his opening's goal, no reading of Life's on it.
     expect("confirm" in preview && preview.refs[0]?.line).toBe(
       "Pay studio deposit"
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
-    await deleteFromMemory({ ...askById, confirm });
+    await deleteFromMemory({ ...askById, confirm }, NO_ADD_ON_SHOWN);
     expect(projectMatterLog().matters).toEqual([]);
   } finally {
     waSource.messageAt = savedMessageAt;
@@ -548,12 +557,12 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
   try {
     expect(readOpenMattersIndexed().map((m) => m.id)).toEqual([id]);
     const ask = { refs: [id], said: "delete the parking permit matter" };
-    const preview = await deleteFromMemory(ask);
+    const preview = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     expect("confirm" in preview && preview.refs[0]?.line).toBe(
       "Renew the parking permit"
     );
     const confirm = "confirm" in preview ? preview.confirm : "";
-    await deleteFromMemory({ ...ask, confirm });
+    await deleteFromMemory({ ...ask, confirm }, NO_ADD_ON_SHOWN);
     expect(readOpenMattersIndexed()).toEqual([]);
     expect(readMatterByIdIndexed(id)).toBeNull();
   } finally {
@@ -602,22 +611,25 @@ test("delete-about-through-worker: `about` previews what the search worker finds
       standing: new Map(),
     });
     const about = { about: "lantern", said: "forget the lantern" };
-    const preview = await deleteFromMemory(about);
+    const preview = await deleteFromMemory(about, NO_ADD_ON_SHOWN);
     expect(
       "refs" in preview &&
         preview.refs.map((n) => (typeof n === "string" ? n : n.id))
     ).toEqual([fact.id]);
     const ask = { refs: [fact.id], said: "forget the lantern" };
-    const named = await deleteFromMemory(ask);
-    await deleteFromMemory({
-      ...ask,
-      confirm: "confirm" in named ? named.confirm : "",
-    });
+    const named = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
+    await deleteFromMemory(
+      {
+        ...ask,
+        confirm: "confirm" in named ? named.confirm : "",
+      },
+      NO_ADD_ON_SHOWN
+    );
     expect(readCorrections().filter((c) => c.kind === "deleted")).toHaveLength(
       1
     );
     // Once deleted, the same `about` finds nothing to preview.
-    const again = await deleteFromMemory(about);
+    const again = await deleteFromMemory(about, NO_ADD_ON_SHOWN);
     expect("refs" in again && again.refs).toEqual([]);
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
@@ -645,7 +657,7 @@ test("deletion-preview-reads-matter-log: poisoned versions are ignored, event id
   writeFileSync(versions, "poisoned version history\n");
   const ask = { refs: [id], said: "delete the permit matter" };
   try {
-    const preview = await deleteFromMemory(ask);
+    const preview = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     if (!("confirm" in preview)) {
       throw new Error("expected a preview");
     }
@@ -665,19 +677,22 @@ test("deletion-preview-reads-matter-log: poisoned versions are ignored, event id
       refs: [{ at, ref: id }],
       text: "Finish the permit",
     });
-    const refused = await deleteFromMemory({
-      ...ask,
-      confirm: preview.confirm,
-    });
+    const refused = await deleteFromMemory(
+      {
+        ...ask,
+        confirm: preview.confirm,
+      },
+      NO_ADD_ON_SHOWN
+    );
     expect("confirm" in refused).toBe(true);
     expect(readCorrections()).toEqual([]);
-    const fresh = await deleteFromMemory(ask);
+    const fresh = await deleteFromMemory(ask, NO_ADD_ON_SHOWN);
     if (!("confirm" in fresh)) {
       throw new Error("expected a fresh preview");
     }
     expect(fresh.matterEvents).toEqual([step.event?.id ?? ""]);
     expect(fresh.confirm).not.toBe(preview.confirm);
-    await deleteFromMemory({ ...ask, confirm: fresh.confirm });
+    await deleteFromMemory({ ...ask, confirm: fresh.confirm }, NO_ADD_ON_SHOWN);
     const line = readCorrections().find((c) => c.kind === "deleted");
     expect(line?.kind === "deleted" && line.refs).toContain(id);
     expect(line?.kind === "deleted" && line.refs).toContain(

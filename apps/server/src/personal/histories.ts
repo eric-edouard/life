@@ -26,7 +26,7 @@ import {
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
 } from "../memory/exchanges";
-import { deletionsNow, historyPath } from "../memory/memory-files";
+import { deletionsNow, MEMORY } from "../memory/memory-files";
 import { foundQuotes } from "../memory/quote-check";
 import { begin, inBatches, inputsOf, readsOf, type Step } from "../memory/run";
 import { dayUnitId } from "../memory/unit-ids";
@@ -189,6 +189,30 @@ function hiddenUntilRedone(ref: string, history: History) {
       : null;
   return { ...history, months, story };
 }
+
+/** Each person's past months with him, summarised once, and their story, one file per person. */
+export const HISTORIES = join(MEMORY, "histories");
+export const historyPath = (ref: string) =>
+  join(HISTORIES, `${ref.slice("person:".length)}.json`);
+
+/** Whether their story stands now: `histories` is on, a story is written, and it was not shown words he deleted since. */
+export const hasStoryNow = (ref: string) => {
+  if (!hasAddOn("histories")) {
+    return false;
+  }
+  const story = readJson<{ story?: { built: string; through: string } | null }>(
+    historyPath(ref)
+  )?.story;
+  return (
+    story !== null &&
+    story !== undefined &&
+    !isHiddenUntilRedone(
+      shownKeyOf.history(ref, `story:${story.through}`),
+      story.built,
+      deletionsNow()
+    )
+  );
+};
 
 /** Their story's text, for the situation call to read (shown, never in its digest); none while the add-on is off. */
 export const storyTextOf = (ref: string) =>

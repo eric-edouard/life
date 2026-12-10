@@ -25,6 +25,7 @@ import { tiesNow } from "../memory/ties";
 import { placementOf, readPeople } from "../memory/who";
 import { chatsOf } from "../memory/words";
 import { isDay } from "../memory/zones";
+import { situationReadingsNow } from "../personal/personal-add-ons";
 import { readPublishedMeeting } from "./appointments-calendar";
 import { addSub, type ExitSlot } from "./cli-output";
 import { recordHisCorrection } from "./correct-matter";
@@ -121,6 +122,7 @@ function addProcessingStepCommand(
             only: opts.only,
             publishUnits: entry.cliPublishUnits,
             rebuild: opts.rebuild,
+            refuseWhenOff: true,
             to: opts.to,
           }) as Promise<{ failed: number }>
       );
@@ -418,7 +420,10 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     "search <words...>",
     slot,
     (rest: string[], v: { from?: string; to?: string }, cmd: Command) =>
-      printed(search(words(rest), v), cmd),
+      printed(
+        search(words(rest), v, undefined, situationReadingsNow().extraLiveOf),
+        cmd
+      ),
     { options: ["--from <day>", "--to <day>"] }
   );
 

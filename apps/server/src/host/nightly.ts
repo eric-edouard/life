@@ -1,6 +1,5 @@
 import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clock, DAY, daysBefore, iso } from "../core/clock";
 import { filesIn } from "../core/files";
 import { holder, isOtherLife } from "../core/lock";
@@ -518,7 +517,6 @@ export async function runNight(
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
     const stepCtx: ProcessingStepContext = {
-      addOns: { histories: addOnOf("histories") },
       now,
       window,
     };
@@ -591,9 +589,7 @@ export async function runNight(
     }
     // Off until the `personas` add-on. After the situations, which read the persona already built: a week's heavy rebuild never holds them up.
     steps.at = "personas";
-    if (hasAddOn("personas")) {
-      await runProcessingStep("personas", stepCtx);
-    }
+    await runProcessingStep("personas", stepCtx);
     // The histories' months not read yet: a failure is logged and never stops the night.
     if (pending) {
       await runNightStep(steps, "histories", stepCtx);

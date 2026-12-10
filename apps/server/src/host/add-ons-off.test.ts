@@ -2,11 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
-import {
-  historyPath,
-  personaPath,
-  situationPath,
-} from "../memory/memory-files";
+import { situationPath } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
 import * as run from "../memory/run";
 import { readSituationNow } from "../memory/situations";
@@ -14,9 +10,15 @@ import { readSituationNow } from "../memory/situations";
 import * as sources from "../memory/sources";
 import { readPeople } from "../memory/who";
 import { promptNameOf } from "../models/prompt-parts";
-import { histories, readHistoryWork, storyTextOf } from "../personal/histories";
+import {
+  histories,
+  historyPath,
+  readHistoryWork,
+  storyTextOf,
+} from "../personal/histories";
 import { personalParts } from "../personal/person-parts";
-import { personaReadingsOf, personas } from "../personal/personas";
+import { situationReadingsNow } from "../personal/personal-add-ons";
+import { personaPath, personaReadingsOf, personas } from "../personal/personas";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
@@ -97,7 +99,12 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
   });
   // Sanity: while histories is ON, both parts show.
   expect(
-    readSituationNow(REF, [{ id: EP, people: [{ ref: REF }] }], (r) => r)
+    readSituationNow(
+      REF,
+      [{ id: EP, people: [{ ref: REF }] }],
+      (r) => r,
+      situationReadingsNow().extraLiveOf
+    )
   ).toHaveLength(2);
 
   // Now switch every add-on OFF.
@@ -125,7 +132,9 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     ).rejects.toThrow("the `histories` add-on is off");
 
     // Direct step calls also self-gate before any source read or model start.
-    expect(await personas({ events: [], failed: [] })).toMatchObject({
+    expect(
+      await personas({ events: [], failed: [], since: new Date(0) })
+    ).toMatchObject({
       failed: 0,
       written: 0,
     });
@@ -137,7 +146,8 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     ).toBeNull();
     expect(
       await histories({
-        counts: { calls: 0, chars: 0, months: 0, people: 0, tokens: 0 },
+        counts: { calls: 0, months: 0, people: 0, tokens: 0 },
+        today: "2026-11-10",
         work: [],
       })
     ).toEqual({ failed: 0, months: 0, stories: 0 });
@@ -149,7 +159,12 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     expect(storyTextOf(REF)).toBeUndefined();
     expect(personalParts()).toEqual({});
     expect(
-      readSituationNow(REF, [{ id: EP, people: [{ ref: REF }] }], (r) => r)
+      readSituationNow(
+        REF,
+        [{ id: EP, people: [{ ref: REF }] }],
+        (r) => r,
+        situationReadingsNow().extraLiveOf
+      )
     ).toEqual([]);
 
     // Turning add-ons back ON surfaces stored data cleanly without anything having been deleted.

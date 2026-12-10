@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { z } from "zod";
 import { hasAddOn } from "../core/add-ons";
 import { DAY, daysBefore } from "../core/clock";
@@ -17,9 +18,8 @@ import {
 } from "../memory/exchange-counts";
 import {
   deletionsNow,
-  PERSONAS,
+  MEMORY,
   pagePath,
-  personaPath,
   readUnits,
 } from "../memory/memory-files";
 import { meContext } from "../memory/model-context";
@@ -59,6 +59,11 @@ import { openStore } from "../sources/voice-server/voice-store";
 // (`sampleOf`), with their page and code's counts over those 1:1 messages (`exchange-counts.ts`), and writes the
 // persona whole when something new was said, at most once a week (a rate cap beside the rule). Every quote is checked
 // against what was shown. Nothing is sent.
+
+/** What each person with a page is like, wants and can give, and what keeps happening between them and him, one file per person. */
+export const PERSONAS = join(MEMORY, "personas");
+export const personaPath = (ref: string) =>
+  join(PERSONAS, `${ref.slice("person:".length)}.json`);
 
 const PERSONA_PROMPT = "memory-persona.v3";
 /** Characters of their page shown (Life's own text). */

@@ -5,7 +5,6 @@ import { newestWithin } from "../core/lists";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import type { HeldSummary } from "../memory/conversation-summaries";
-import { historyPath } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { inputsOf } from "../memory/run";
 import { readPeople } from "../memory/who";
@@ -14,6 +13,7 @@ import { IN_PERSON } from "../models/prompt-parts";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
 import {
+  historyPath,
   isStoryDue,
   type MonthCalls,
   monthCallsOf,

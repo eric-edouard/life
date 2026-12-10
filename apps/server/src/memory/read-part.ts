@@ -23,13 +23,15 @@ export const READ_PARTS = [
   "reach",
   "conversation",
 ] as const;
-/** The parts an add-on supplies (`personal/`): offered only while it is on. */
-export const ADD_ON_PARTS: readonly string[] = [
-  "persona",
-  "story",
-  "year",
-  "month",
-];
+/** The core read parts `memory/` supplies; any active add-on parts are injected via `PersonalParts`. */
+export const CORE_READ_PARTS = [
+  "now",
+  "page",
+  "evidence",
+  "latest",
+  "reach",
+  "conversation",
+] as const;
 export type ReadPart = (typeof READ_PARTS)[number];
 
 /** About how many characters a part holds; a day is never cut, so the last one may pass it. */

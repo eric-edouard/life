@@ -20,7 +20,7 @@ import {
 import { dayNow, localDate, monthsOf } from "../memory/zones";
 import { readOwnerName } from "../models/prompt-parts";
 import type { History } from "../records/history";
-import { readHistory } from "./histories";
+import { hasStoryNow, readHistory } from "./histories";
 import { personaBlock, readPersona } from "./personas";
 
 // A person's read, the parts the add-ons supply (`personas`: `persona`; `histories`: `story`, `year`, `month`), and the
@@ -243,4 +243,7 @@ export const readPerson = (
   name: string | undefined,
   o: Parameters<typeof person>[1],
   open: Parameters<typeof person>[3]
-) => person(name, o, personalParts(), open);
+) =>
+  person(name, o, personalParts(), open, (ref) =>
+    hasStoryNow(ref) ? [`${ref}/story`] : []
+  );

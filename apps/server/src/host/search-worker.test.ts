@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { NO_DELETIONS } from "./deletions";
+import { NO_DELETIONS } from "../memory/deletions";
+import type { Reader } from "../memory/visibility";
 import { searchFor } from "./search-worker";
-import type { Reader } from "./visibility";
 
 test("the worker searches without what is hidden from the reader its message names", async () => {
   const reader = { id: "agt_one", kind: "agent" as const };

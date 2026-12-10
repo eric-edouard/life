@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { writeJson } from "../core/files";
@@ -7,7 +7,7 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { MAY_KEEP, promptNameOf, promptText } from "../models/prompt-parts";
 import type { Episode } from "../records/episode";
-import { historyPath, situationPath } from "./memory-files";
+import { situationPath } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { inputsOf } from "./run";
 import { situationBlock } from "./situation-parts";
@@ -27,10 +27,9 @@ const B = "ep_bbbbbbbbbbbb";
 
 afterEach(async () => {
   await rm(situationPath(REF), { force: true });
-  await rm(historyPath(REF), { force: true });
 });
 
-test("a reader shows only parts whose episodes are still live; the page and the story always stand", () => {
+test("a reader shows only parts whose episodes are still live; the page and injected extra refs always stand", () => {
   const was = settings().personal;
   setSettings({ personal: { histories: { from: "2024-01" } } });
   try {
@@ -52,20 +51,14 @@ test("a reader shows only parts whose episodes are still live; the page and the 
       shown: [],
       subject: REF,
     });
-    writeJson(historyPath(REF), {
-      months: [],
-      schemaVersion: 1,
-      story: {
-        built: "2026-11-01T00:00:00.000Z",
-        inputs: "x",
-        text: "Met in 2019.",
-        through: "2025",
-      },
-    });
     const withAna = { id: A, people: [{ ref: REF }] };
     const same = (r: string) => r;
+    const withStory = (ref: string) => [`${ref}/story`];
     expect(
-      situationBlock("Situation", readSituationNow(REF, [withAna], same))
+      situationBlock(
+        "Situation",
+        readSituationNow(REF, [withAna], same, withStory)
+      )
     ).toEqual([
       'Situation (Life\'s reading, written to Test as "you"):',
       `Ana stays at your flat since 20 Mar. [${A}]`,
@@ -74,13 +67,12 @@ test("a reader shows only parts whose episodes are still live; the page and the 
     ]);
     // An episode still standing but no longer with her: her part on it goes.
     expect(
-      readSituationNow(REF, [{ id: A, people: [] }], same).map(
+      readSituationNow(REF, [{ id: A, people: [] }], same, withStory).map(
         (p) => p.markdown
       )
     ).toEqual(["Friends since 2019."]);
     // Her story gone: the part citing it goes too.
-    rmSync(historyPath(REF), { force: true });
-    expect(readSituationNow(REF, [], same)).toEqual([]);
+    expect(readSituationNow(REF, [], same, () => [])).toEqual([]);
   } finally {
     setSettings({ personal: was ?? null });
   }

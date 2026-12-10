@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
-import { personaPath } from "../memory/memory-files";
 import type { Truth } from "../memory/read-truth";
 import { inputsOf, isDue } from "../memory/run";
 import type { SourceEvent } from "../records/source";
@@ -22,6 +21,7 @@ import {
   groupDaysOf,
   personaBlock,
   personaLines,
+  personaPath,
   personaRecordingsOf,
   personaShownOf,
   personaWindowOf,

@@ -89,7 +89,8 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
         refs: [`msg:${name}|${fixture.target.id}`],
         said: "Delete this message",
       };
-      const preview = await deleteFromMemory(request);
+      const noAddOns = { addOnShownDerivedOf: () => Promise.resolve([]) };
+      const preview = await deleteFromMemory(request, noAddOns);
       if (!("confirm" in preview)) {
         throw new Error("expected deletion preview");
       }
@@ -103,10 +104,13 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
         }
       );
       try {
-        const done = await deleteFromMemory({
-          ...request,
-          confirm: preview.confirm,
-        });
+        const done = await deleteFromMemory(
+          {
+            ...request,
+            confirm: preview.confirm,
+          },
+          noAddOns
+        );
         expect("published" in done && done.published).toEqual([
           targetDay,
           reactionDay,
