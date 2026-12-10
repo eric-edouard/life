@@ -91,7 +91,9 @@ test("reaction-not-an-arrival: a reaction is never fresh, and his own reaction i
       ...over,
     });
   expect(gate([first, thumbs({ at: ago(3) })], read)).toEqual(["nothing-new"]);
-  expect(gate([first, thumbs({ at: ago(3), fromMe: true })])).toEqual(["due"]);
+  expect(freshTexts([first, thumbs({ at: ago(3), fromMe: true })])).toEqual([
+    first.text,
+  ]);
 });
 
 test("a recording is the night's: voice waits for a measured cut of its own", () => {
