@@ -29,5 +29,16 @@
     "beforeFileSha256": "967ca200fafb2f22ae04cf013b30ef4b71c3dae83e4596bb15a9c4bf0687ff2b",
     "afterFileSha256": "37ed997f924c481b108e3e8c90d69b82c2ea871449e04e004237ec145e602c36",
     "diff": "--- decision-request-before-comment-rename\n+++ decision-request-after-comment-rename\n@@ -15,7 +15,7 @@\n // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments\n // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at\n // a time (the asks contract): `DECISION_RULES`, the short rules every tool that asks one shows, names each part in one line; the\n-// details of each come from `fetch(\"ask/<name>\")` (`askPageOf`), so an agent reads only what it uses. The pages here are\n+// details of each come from `fetch(\"ask/<name>\")` (`readAskPage`), so an agent reads only what it uses. The pages here are\n // the parts that are no need's kind (`needs.ts` holds those).\n \n /** How Life can see a card's step done (`doneSeenBy`). */\n"
+  },
+  "captureRebase": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "B-CAPTURE extracted accountsLineOf from sources/contract.ts to sources/normalize.ts unchanged. Only its import path in events.ts differs among receipt-digested files. Paid outputs, cases, prompt text, evaluation and provider logs preserved; no paid rerun.",
+    "base": "814fec637",
+    "beforeCodeSha256": "2231590223326c94516a36b9cea2c5e4bb4da9af99e12c9736e939a81a390ec1",
+    "afterCodeSha256": "0f8c5af83ca11b95ef14b43c560556e2035b0de8f66206adae752f2b862214d7",
+    "file": "apps/server/src/events/events.ts",
+    "beforeFileSha256": "8ca4730d240985f52161a84f092dd2fe85bbec615c78d83d74e86437c50c1ca6",
+    "afterFileSha256": "dc2e26641cbdc0a76ae0ef90f3feebe196d5a60ead044d626baf91beb608d0eb",
+    "diff": "--- events-before-capture-rebase\n+++ events-after-capture-rebase\n@@ -51,7 +51,8 @@\n import { EventFilter } from \"../records/registered-agent\";\n import { eventKey, type SourceEvent } from \"../records/source\";\n import type { Unit } from \"../records/unit\";\n-import { accountsLineOf, type Descriptor } from \"../sources/contract\";\n+import type { Descriptor } from \"../sources/contract\";\n+import { accountsLineOf } from \"../sources/normalize\";\n import { EVENT_CHANNELS } from \"./event-channels\";\n import { type Matchable, matcherOf, unknownInFilterOf } from \"./event-match\";\n import { windowRefusalOf } from \"./wait-filters\";\n"
   }
 }

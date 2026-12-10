@@ -679,8 +679,7 @@ test("no two of the server's files export a function of the same name", () => {
   expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
 });
 
-// 19 Nov 2026: a night's spend missed two of its steps, and no call said what it read. Each memory call goes through
-// askOnce, which refuses one that names no reads; reads are made only by readsOf, so none is written by hand.
+// askOnce requires reads from readsOf, so each memory call names its inputs.
 test("every model call is made in a known file, and every memory call goes through askOnce with reads made by readsOf", () => {
   expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
     "apps/server/src/memory/runs/run.ts",

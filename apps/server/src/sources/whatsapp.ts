@@ -20,13 +20,7 @@ import {
 } from "./archived";
 import { fieldsOf } from "./formats/protobuf";
 import { BRIDGES } from "./matrix-homeserver";
-import {
-  digitsOf,
-  fromAppleS,
-  idPartsOf,
-  sourceFile,
-  toAppleS,
-} from "./normalize";
+import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./normalize";
 import {
   readWhatsappLidPhones,
   senderOf,

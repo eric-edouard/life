@@ -30,14 +30,15 @@ struct DrainBackpressureTests {
 
     @Test("paused-drain-idle-timeout Omi", arguments: [false, true])
     func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async {
-        let fake = FakeOmiTransport(
-            freesOnDelivery: !custody, custody: custody, notificationInterval: .microseconds(200))
+        // Held persistence supplies backpressure without real notification delays.
+        let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
         let clock = TestClock()
         let sink = TestSink()
         let coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
+            // Keep the ring cursor fixed while this backpressure case resumes through INFO/READ.
             configuration: CaptureConfiguration(
-                ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
+                ackPolicy: .acknowledge, ackBatchSize: 600, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)),
             now: { clock.date }, clock: clock)
         await fake.record(600)
         await sink.holdPersists()

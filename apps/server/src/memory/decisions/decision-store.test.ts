@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { HOUR, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { openMemoryStore } from "../index/memory-store";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
 import { CARD_FOLD } from "./agent-question-state";

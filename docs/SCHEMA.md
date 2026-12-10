@@ -3,7 +3,7 @@
 Reference: every file in `memory/`.
 
 Life's long-term memory, written for a future system that has never seen this code. The enforced copy of every record below is its zod schema in `apps/server/src/records/` (truth, ledger, sources, units,
-episodes, observations, fact checks), with the fixed names in `core/life-names.ts`.
+episodes, observations, fact checks), with source names in `core/source-name.ts` and fixed identity labels in `core/life-names.ts`.
 Everything is plain text: JSON Lines (one JSON object per line), UTF-8. Times are ISO 8601 with a zone; dates
 (`YYYY-MM-DD`) and local times are where the owner was at that instant (`zones.jsonl`), whatever zone the Mac is in
 when they are read again. Every record has `schemaVersion`; a record a model judged says
@@ -21,9 +21,15 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/appointment.ts`, `records/ledger-entry.ts`, `records/owner-change.ts` | appointments, the actions ledger, the owner changes |
 | `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
 | `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
-| `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/truth.ts` | the desk's agents, chat marks, source events, truth/ |
+| `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/people-file.ts`, `records/organizations.ts`, `records/chats.ts`, `records/areas.ts`, `records/project.ts`, `records/owner-text.ts` | the desk's agents, chat marks, source events, truth/ |
+| `records/extracted.ts`, `records/unresolved.ts`, `records/supersession.ts` | extraction runs, unresolved mentions and superseding observations (`memory/`) |
+| `records/correction.ts`, `records/inferred-person.ts`, `records/contact-person.ts`, `records/imported.ts`, `records/closeness-line.ts` | correction, inferred-person, Contacts, assistant-import and closeness append histories (`memory/`) |
+| `records/appointment-event.ts`, `records/fact-check-answer.ts`, `records/chat-read-through.ts` | appointment events, fact-check answers and the derived chat read-through file |
 | `records/fields.ts`, `records/icon-pick.ts` | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`) |
+| `wire/agent-status.ts` | never stored: an agent’s activity projected from its stored lifecycle |
 | `wire/answer-icon.ts`, `wire/life-icons.ts`, `wire/matter-id.ts`, `wire/main-session-wire.ts` | never stored: the answer icons, Life's icon set, a matter's id shape, the main session's wire |
+
+A measured copy’s attempted writes and wake/session pointers use `core/replay-intent.ts` and `core/replay-wake.ts` in its `state/replay/`, never the live memory. Their pure schemas remain below the copy guard and writer.
 
 The raw material stays in its own app (the voice server, Messages, Mail). These files hold ids, refs, hashes,
 metadata, the voice server's own chapter summaries (on the chapter units stored before conversation-days), short model verdicts and, in observations, short verbatim quotes; never

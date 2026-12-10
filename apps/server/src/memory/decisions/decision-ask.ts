@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
+import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
-import { OWNER_ASKER } from "../../core/names";
 import { notDone } from "../../core/refused";
 import { type Cursor, isNewMessageDraft } from "../asks/draft";
 import { draftStyleRefusalOf } from "../communication-styles/communication-style-read";

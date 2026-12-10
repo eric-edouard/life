@@ -14,8 +14,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { holder } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { conversationsOf } from "../../sources/assistants";
 import { Imported } from "../../records/imported";
+import { conversationsOf } from "../../sources/assistants";
 import {
   exportsDir,
   readAssistantExport,

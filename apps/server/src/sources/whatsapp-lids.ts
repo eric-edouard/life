@@ -8,7 +8,6 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import { BRIDGES, bridgeDbFile, withBridgeDb } from "./matrix-homeserver";
-import { digitsOf } from "./normalize";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
