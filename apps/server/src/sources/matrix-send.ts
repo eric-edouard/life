@@ -115,6 +115,13 @@ async function sendEvent(
 }
 
 /** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
+/** A send's call failed: refused, nothing went (`not sent:`); else it may have gone. */
+const throwSendFailure = (e: Error): never => {
+  throw REFUSED.test(e.message)
+    ? notSent(`the homeserver refused it: ${e.message}`)
+    : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
+};
+
 async function putEvent(
   bridge: string,
   room: string,
@@ -126,13 +133,7 @@ async function putEvent(
     `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
     at.token as string,
     { body: JSON.stringify(content), method: "PUT" }
-  ).catch((e: Error) => {
-    throw REFUSED.test(e.message)
-      ? notSent(`the homeserver refused it: ${e.message}`)
-      : mayHaveGone(
-          `the homeserver didn't answer (${e.message}): read the chat`
-        );
-  });
+  ).catch(throwSendFailure);
   const event = String(sent.event_id);
   onHanded?.();
   const confirmed = () =>
@@ -396,13 +397,7 @@ export function matrixSend(
           }),
           method: "PUT",
         }
-      ).catch((e: Error) => {
-        throw REFUSED.test(e.message)
-          ? notSent(`the homeserver refused it: ${e.message}`)
-          : mayHaveGone(
-              `the homeserver didn't answer (${e.message}): read the chat`
-            );
-      });
+      ).catch(throwSendFailure);
       const isCounted = () =>
         (editCountOf(bridge, event, w.bridges) ?? 0) > (edits ?? 0);
       if (!(await confirmedWithin(w.confirmMs, isCounted))) {
