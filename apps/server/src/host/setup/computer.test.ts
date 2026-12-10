@@ -1,8 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { runCommander } from "../commands/cli-output";
+import { buildComputerCommand } from "../commands/computer-command";
 import {
-  buildComputerCommand,
   computerLineOf,
   freeSpaceOf,
   isCapable,

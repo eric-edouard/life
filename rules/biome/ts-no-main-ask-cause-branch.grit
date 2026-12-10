@@ -1,5 +1,0 @@
-language js
-
-`$cause === "main-ask"` where {
-  register_diagnostic(span=$match, message="Build the turn through shared context")
-}

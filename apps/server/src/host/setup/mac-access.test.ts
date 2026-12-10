@@ -30,10 +30,10 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "../cards/answer-result";
 import { lookAtMac, lookForAccessDone } from "../cards/done-seen";
 import { runCommander } from "../commands/cli-output";
+import { buildImessageAutomationCommand } from "../commands/imessage-automation-command";
 import {
   automationCheckAnswerOf,
   automationReadOf,
-  buildImessageAutomationCommand,
   startMessagesAutomationCheck,
   TCC_DB,
 } from "./mac-access";

@@ -5,6 +5,7 @@ import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -229,7 +230,14 @@ async function readUnlistedAppointments(
       continue;
     }
     // biome-ignore lint/performance/noAwaitInLoops: one call at a time, Google's rate limit
-    const event = await cal.read(last.event).catch(() => undefined);
+    const event = await cal
+      .read(last.event)
+      .catch((error: unknown): undefined => {
+        log("run.error", {
+          ...errorOf(error),
+          step: "appointmentsCalendar.read",
+        });
+      });
     if (event === null) {
       if (
         !listed.some(

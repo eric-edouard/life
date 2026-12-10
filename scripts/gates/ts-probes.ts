@@ -1,13 +1,15 @@
 // Harvest probes emit candidates, never a pass/fail judgment about the code.
-import probes from "./ts-probes.json";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import probes from "./ts-probes.json";
+
 const { positionals } = parseScriptArgs({
   allowPositionals: true,
-  usage: "Usage: bun scripts/gates/ts-probes.ts <1..59>",
+  usage: "Usage: bun scripts/gates/ts-probes.ts <1..62>",
 });
 const probe = probes.find((row) => String(row.id) === positionals[0]);
 if (!probe) {
-  console.error("scripts/gates/ts-probes.ts:1: expected probe id 1..59");
+  console.error("scripts/gates/ts-probes.ts:1: expected probe id 1..62");
   process.exitCode = 2;
 } else {
   const result = execSyncResult(

@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Command } from "commander";
 import { clock, DAY, HOUR, MIN, realTime } from "../../core/clock";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { onFileChange } from "../../core/file-trigger";
@@ -25,8 +24,6 @@ import {
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
 import type { Copied } from "../../sources/shared/contract";
-import type { ExitSlot } from "../commands/cli-output";
-import { addSub } from "../commands/cli-output";
 import { readRunning } from "./running-code";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -124,7 +121,7 @@ function deletedIn(name: string, since: string, media = "''") {
   }
 }
 
-function printDeleted(days: number) {
+export function printDeleted(days: number) {
   const since = new Date(clock().getTime() - days * DAY).toISOString();
   const rows = ARCHIVED.flatMap(({ name, store }) =>
     store.deleted ? deletedIn(name, since, store.deleted.media) : []
@@ -378,7 +375,7 @@ export async function runArchiveLoop({
   }
 }
 
-async function runArchive(once: boolean): Promise<number> {
+export async function runArchive(once: boolean): Promise<number> {
   const running = readRunning(LIFE_CODE_DIR);
   // A hand `--once` too: while the service runs, it would be a second archiver.
   await hold("archive");
@@ -406,42 +403,6 @@ async function runArchive(once: boolean): Promise<number> {
     console.log(`${clock().toISOString()} new code or sources: restarting`);
   }
   return 0;
-}
-
-/** Builds `bun life archive` (`[--once] | deleted [days] | whatsapp <folder>`). Zero options on `archive` itself. */
-export function buildArchiveCommand(slot: ExitSlot): Command {
-  const cmd = new Command("archive");
-  addSub(
-    cmd,
-    "run",
-    slot,
-    (opts: { once?: boolean }) => runArchive(Boolean(opts.once)),
-    { cmd: { hidden: true, isDefault: true }, options: ["--once"] }
-  );
-  addSub(cmd, "deleted [days]", slot, (days = "7") => {
-    printDeleted(Number(days));
-    return 0;
-  });
-  for (const fullSource of ARCHIVED) {
-    const { copyFull, fullStoreFile } = fullSource.store;
-    if (!copyFull) {
-      continue;
-    }
-    addSub(cmd, `${fullSource.name} <folder>`, slot, async (folder: string) => {
-      if (fullStoreFile && !existsSync(join(folder, fullStoreFile))) {
-        console.error(
-          `usage: bun life archive ${fullSource.name} <folder containing ${fullStoreFile}>`
-        );
-        return 2;
-      }
-      await hold("archive");
-      console.log(
-        `${copyFull(folder).messages} new ${fullSource.label} message versions`
-      );
-      return 0;
-    });
-  }
-  return cmd;
 }
 
 /**

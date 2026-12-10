@@ -82,6 +82,9 @@ export async function runCommander(
     return slot.code;
   } catch (e) {
     if (e instanceof CommanderError) {
+      if (e.exitCode !== 0 && e.code === "commander.unknownCommand") {
+        cmd.outputHelp({ error: true });
+      }
       return e.exitCode === 0 ? 0 : 2;
     }
     throw e;

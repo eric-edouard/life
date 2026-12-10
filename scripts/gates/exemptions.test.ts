@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -59,7 +59,9 @@ test("exemptions: past due and a due moved later are found", () => {
   expect(
     laterDuesOf([row()], [row({ due: "2026-12-20" })], keyOf)
   ).toHaveLength(1);
-  expect(laterDuesOf([row()], [row({ due: "2026-12-10" })], keyOf)).toEqual([]);
+  expect(
+    laterDuesOf([row()], [row({ due: "2026-12-10" })], keyOf)
+  ).toStrictEqual([]);
 });
 
 const normSql = (text: string) =>
@@ -111,22 +113,22 @@ test("exemptions: a test-only index or table in a shape gate is listed or fails"
   const prod = normSql(
     "db.run(`create table t (a text)`); create index t_by_a on t (a)"
   );
-  expect(testOnlySchemaOf('db.run("create index x on t(a)")', prod)).toEqual([
-    "x on t (a)",
-  ]);
+  expect(
+    testOnlySchemaOf('db.run("create index x on t(a)")', prod)
+  ).toStrictEqual(["x on t (a)"]);
   expect(
     testOnlySchemaOf(
       'db.run("create index if not exists t_by_a on t (a)")',
       prod
     )
-  ).toEqual([]);
-  expect(testOnlySchemaOf('db.run("create table t (a text)")', prod)).toEqual(
-    []
-  );
+  ).toStrictEqual([]);
+  expect(
+    testOnlySchemaOf('db.run("create table t (a text)")', prod)
+  ).toStrictEqual([]);
   // A pattern that reads DDL (`create table if not exists (\w+)`) defines no table named `if`.
   expect(
     testOnlySchemaOf(String.raw`/create table if not exists (\w+)/gi`, prod)
-  ).toEqual([]);
+  ).toStrictEqual([]);
 
   const prodText = normSql(
     repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".swift", ".sql"])
@@ -149,7 +151,7 @@ test("exemptions: a test-only index or table in a shape gate is listed or fails"
       )
       .map((sig) => `${file}: ${sig}`)
   );
-  expect(unlisted).toEqual([]);
+  expect(unlisted).toStrictEqual([]);
 });
 
 const NOT_PRODUCTION = /\.test\.tsx?$|test-data\/|test-support\/|testing\.ts$/;
@@ -164,7 +166,7 @@ test("exemptions: a gate test skips a production folder only through isExempt", 
       ...readFileSync(join(LIFE_CODE_DIR, file), "utf8").matchAll(HARD_SKIP),
     ].map((m) => `${file}: ${m[1]}`)
   );
-  expect(hard).toEqual([]);
+  expect(hard).toStrictEqual([]);
 });
 
 /** Whether a gate's file (`scripts/gates/<gate>.test.ts` or `.ts`) skips through `isExempt("<gate>"`. */
@@ -207,5 +209,54 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
     }
     return !isReadByGate(r.gate);
   });
-  expect(unused.map((r) => `${r.gate} ${r.path}`)).toEqual([]);
+  expect(unused.map((r) => `${r.gate} ${r.path}`)).toStrictEqual([]);
+});
+
+describe("hygiene regressions", () => {
+  it("biome-permanent-offs: permanent reasons exactly cover config offs and never overlap temporary rows", async () => {
+    // regression case: biome-permanent-offs
+    const permanent: Record<
+      "biome" | "fallow",
+      Record<string, string>
+    > = JSON.parse(
+      await Bun.file(
+        join(LIFE_CODE_DIR, "scripts/gates/permanent-allowances.json")
+      ).text()
+    );
+    const temporary = readExemptions();
+    const offs = biomeOffsOf(
+      await Bun.file(join(LIFE_CODE_DIR, "biome.json")).text()
+    );
+    expect(offs.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
+      [
+        ...Object.keys(permanent.biome),
+        ...temporary
+          .filter((r) => r.gate === "biome")
+          .map((r) => r.match ?? ""),
+      ].toSorted((a, b) => a.localeCompare(b))
+    );
+    const binaries = fallowAllowancesOf(
+      await Bun.file(join(LIFE_CODE_DIR, ".fallowrc.json")).text()
+    ).ignoreBinaries;
+    expect(binaries.toSorted((a, b) => a.localeCompare(b))).toStrictEqual(
+      [
+        ...Object.keys(permanent.fallow),
+        ...temporary
+          .filter(
+            (r) => r.gate === "fallow" && binaries.includes(r.match ?? "")
+          )
+          .map((r) => r.match ?? ""),
+      ].toSorted((a, b) => a.localeCompare(b))
+    );
+    for (const [gate, reasons] of Object.entries(permanent)) {
+      expect(
+        Object.values(reasons).every((reason) => reason.trim().length > 0)
+      ).toBe(true);
+      expect(
+        temporary.filter(
+          (r) => r.gate === gate && r.match !== undefined && r.match in reasons
+        )
+      ).toStrictEqual([]);
+    }
+  });
 });

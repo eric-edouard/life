@@ -1,6 +1,8 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
 import { integrationsNow } from "../integrations/integrations";
 import {
@@ -31,6 +33,10 @@ import { updateLoopOf } from "./update";
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
 // (`tray.ps1`: the Mac's menu bar here). Windows-only: nothing but the CLI entry imports this folder.
+
+const reportSupervisorError = (error: unknown): void => {
+  log("run.error", { ...errorOf(error), step: "supervisor" });
+};
 
 /** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
@@ -171,7 +177,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Serializes concurrent reconciles (`minute` and setup mutations) so an older read never overwrites a newer one. */
   function reconcile(): Promise<SupervisorAnswer> {
     const run = queue.then(reconcileNow, reconcileNow);
-    queue = run.catch(() => undefined);
+    // The caller observes its rejection; the next reconcile handles either completion above.
+    queue = run;
     return run;
   }
 
@@ -272,7 +279,7 @@ export function quitOf(steps: QuitSteps) {
     steps.hideTray();
     steps
       .stopChildren()
-      .catch(() => undefined)
+      .catch(reportSupervisorError)
       .then(() => {
         steps.release();
         steps.exit();
@@ -380,7 +387,7 @@ export async function superviseCommand(): Promise<number> {
     wait: (ms) => Bun.sleep(ms),
   });
   reconcileOnMutate = () => {
-    supervisor.reconcile().catch(() => undefined);
+    supervisor.reconcile().catch(reportSupervisorError);
   };
 
   const tray = Bun.spawn(
@@ -450,7 +457,7 @@ export async function superviseCommand(): Promise<number> {
       .minute()
       .then(() => supervisor.menu())
       .then(tell)
-      .catch(() => undefined);
+      .catch(reportSupervisorError);
     updates.tick();
   }, MIN);
 

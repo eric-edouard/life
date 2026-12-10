@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
 import { existedAtOf, risesOf } from "./baselines";
 
+const MAX_CANDIDATES = 5;
+
 export interface GateFinding {
   key: string;
   line: number;
@@ -46,6 +48,28 @@ export function baselineProblemsOf(
   return problems;
 }
 
+/** Only changed files in a rising bucket, bounded per rule; a count alone cannot identify which old finding is new. */
+export const risingFindingsOf = (
+  findings: GateFinding[],
+  baseline: Record<string, number>,
+  changed: Set<string>,
+  limit = MAX_CANDIDATES
+): GateFinding[] => {
+  const actual = findingCountsOf(findings);
+  const printed = new Map<string, number>();
+  return findings.filter((finding) => {
+    if (
+      !changed.has(finding.path) ||
+      (actual[finding.key] ?? 0) <= (baseline[finding.key] ?? 0)
+    ) {
+      return false;
+    }
+    const count = printed.get(finding.key) ?? 0;
+    printed.set(finding.key, count + 1);
+    return count < limit;
+  });
+};
+
 export function checkFindingBaseline(
   file: string,
   findings: GateFinding[],
@@ -75,12 +99,14 @@ export function checkFindingBaseline(
       problems.push(`${key}: safety baseline must stay zero`);
     }
   }
-  for (const finding of findings) {
-    if ((actual[finding.key] ?? 0) > (baseline[finding.key] ?? 0)) {
-      console.error(
-        `${finding.path}:${finding.line}: ${finding.message.replace(/\s*\n\s*/g, " ")}`
-      );
-    }
+  const changed = new Set([
+    ...gitOut(".", ["diff", "--name-only", "--relative", base]).split("\n"),
+    ...gitOut(".", ["ls-files", "--others", "--exclude-standard"]).split("\n"),
+  ]);
+  for (const finding of risingFindingsOf(findings, baseline, changed)) {
+    console.error(
+      `${finding.path}:${finding.line}: ${finding.message.replace(/\s*\n\s*/g, " ")}`
+    );
   }
   for (const problem of problems) {
     console.error(`${file}:1: ${problem}`);

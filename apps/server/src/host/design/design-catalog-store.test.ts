@@ -12,11 +12,12 @@ import { rowsOf } from "../../core/jsonl";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";
+import { buildDesignCommand } from "../commands/design-command";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { defaultBasics } from "./design-basics";
 import type { CatalogEntry, Components } from "./design-catalog";
 import { BLOCKS_VERSION, bundledCatalog } from "./design-catalog";
-import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
+import { designCatalogAt } from "./design-catalog-store";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;
 

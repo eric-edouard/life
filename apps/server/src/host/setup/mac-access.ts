@@ -1,13 +1,11 @@
 import { statfsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { Command } from "commander";
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { unreadable } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
 import {
   automationBuildNow,
-  changeImessageAutomation,
   isAutomationStaleOf,
   provenActsOf,
   readImessageAutomation,
@@ -23,8 +21,6 @@ import { readOwnerHandles } from "../../memory/identity/read-truth";
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
-import type { ExitSlot } from "../commands/cli-output";
-import { addSub } from "../commands/cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -167,7 +163,7 @@ export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomat
   return { at, kind: "messages-check" };
 }
 
-async function printImessageAutomationState() {
+export async function printImessageAutomationState() {
   const { statuses } = await readAccessNow();
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();
@@ -195,32 +191,3 @@ export const automationCheckAnswerOf = (
     | { proof: Awaited<ReturnType<AutomationProver>> | undefined }
 ) =>
   "proof" in started ? { proof: started.proof } : { [started.asked]: "asked" };
-
-/** Builds `bun life imessage-automation` (`[status]|check|off`). Zero options on `imessage-automation` itself. */
-export function buildImessageAutomationCommand(slot: ExitSlot): Command {
-  const cmd = new Command("imessage-automation");
-  addSub(cmd, "status", slot, () => printImessageAutomationState(), {
-    cmd: { hidden: true, isDefault: true },
-  });
-  addSub(cmd, "check", slot, async () => {
-    try {
-      const started = await startMessagesAutomationCheck();
-      console.log(
-        JSON.stringify(
-          automationCheckAnswerOf(
-            "proof" in started ? { proof: await started.proof } : started
-          )
-        )
-      );
-      return 0;
-    } catch (e) {
-      console.error((e as Error).message);
-      return 1;
-    }
-  });
-  addSub(cmd, "off", slot, () => {
-    changeImessageAutomation({ acts: [], provenFor: "" });
-    return printImessageAutomationState();
-  });
-  return cmd;
-}

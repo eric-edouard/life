@@ -1,26 +1,30 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import {
-  readFileSync,
-  mkdtempSync,
   mkdirSync,
-  writeFileSync,
+  mkdtempSync,
+  readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { execSyncResult } from "../shared/script-cli";
-import { baselineProblemsOf, findingCountsOf } from "./findings-baseline";
+import {
+  baselineProblemsOf,
+  findingCountsOf,
+  risingFindingsOf,
+} from "./findings-baseline";
 import { biomeFindingsOf } from "./ts-static";
 
 test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", () => {
-  expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toEqual([]);
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
   for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
     string,
     number
   >[])
-    expect(baselineProblemsOf({ rule: 2 }, actual)).not.toEqual([]);
-  expect(baselineProblemsOf({}, { rule: 1 })).not.toEqual([]);
-  expect(baselineProblemsOf({ rule: -1 }, {})).not.toEqual([]);
+    expect(baselineProblemsOf({ rule: 2 }, actual)).not.toStrictEqual([]);
+  expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
+  expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
   const finding = biomeFindingsOf({
     diagnostics: [
       {
@@ -31,13 +35,22 @@ test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail",
       },
     ],
   });
-  expect(findingCountsOf(finding)).toEqual({ "lint/style/useImportType": 1 });
+  expect(findingCountsOf(finding)).toStrictEqual({
+    "lint/style/useImportType": 1,
+  });
   expect(finding[0]?.line).toBe(3);
 });
 
 const fixtures = JSON.parse(
   readFileSync("rules/biome/fixtures.json", "utf8")
-) as { rule: string; bad: string; good: string; path: string }[];
+) as {
+  rule: string;
+  bad: string;
+  good: string;
+  path: string;
+  message: string | null;
+  plugin?: string;
+}[];
 for (const fixture of fixtures) {
   test(`ts-grit-rejections: ${fixture.rule}`, () => {
     const dir = mkdtempSync(join(tmpdir(), "life-grit-"));
@@ -78,7 +91,11 @@ for (const fixture of fixtures) {
         const messages = report.diagnostics.filter(
           (d: { category: string }) => d.category === "plugin"
         );
-        expect(messages.length > 0).toBe(fails);
+        expect(
+          messages.map((d: { message: string }) => d.message)
+        ).toStrictEqual(
+          fails && fixture.message !== null ? [fixture.message] : []
+        );
         expect([0, 1]).toContain(result.code);
       }
     } finally {
@@ -168,4 +185,36 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+describe("hygiene regressions", () => {
+  it("ts-gate-bounded-diagnostics: a growing rule reports changed files only, with a per-rule bound", () => {
+    // regression case: ts-gate-bounded-diagnostics
+    const finding = (path: string) => ({
+      path,
+      key: "lint/rule",
+      line: 1,
+      message: "rule",
+    });
+    const candidateLimit = 5;
+    const old = Array.from({ length: 12_027 }, () => finding("old.ts"));
+    const added = finding("changed.ts");
+    expect(
+      risingFindingsOf(
+        [...old, added],
+        { "lint/rule": old.length },
+        new Set(["changed.ts"])
+      )
+    ).toStrictEqual([added]);
+    expect(
+      risingFindingsOf(
+        [...old, ...Array.from({ length: 8 }, () => added)],
+        { "lint/rule": old.length },
+        new Set(["changed.ts"])
+      )
+    ).toHaveLength(candidateLimit);
+    expect(
+      risingFindingsOf([added], { "lint/rule": 1 }, new Set(["changed.ts"]))
+    ).toStrictEqual([]);
+  });
 });

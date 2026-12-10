@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
+import { recentEvents } from "../../core/log";
 import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { readAppointmentEvents } from "../../memory/appointments/appointments";
@@ -125,6 +126,7 @@ test("an event Life wrote and no longer lists is a refusal only when Google says
     allDay: false,
     props: { lifeAppointment: list[0]?.id ?? "", lifeOutput: "appointments" },
   });
+  // regression case: appointment-read-failure-visible
   const read = spyOn(fake, "read").mockImplementation((id) => {
     if (id === "unreadable") {
       return Promise.reject(new Error("offline"));
@@ -151,6 +153,11 @@ test("an event Life wrote and no longer lists is a refusal only when Google says
       created: 3,
       updated: 1,
     });
+    expect(
+      (await recentEvents(1, "run.error")).some(
+        (e) => e.step === "appointmentsCalendar.read" && e.error === "offline"
+      )
+    ).toBe(true);
     expect([...events.values()].map((e) => e.props.lifeAppointment)).toEqual([
       "apt_000000000001",
       "apt_000000000005",
