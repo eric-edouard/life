@@ -1,6 +1,6 @@
-import { mergeOwnMailAccounts, type OwnMailAccount } from "./contract";
 import { accountsGmailReads } from "./gmail-archive";
 import { type MailAccount, readMailAccountsOrNone } from "./mail";
+import { mergeOwnMailAccounts, type OwnMailAccount } from "./normalize";
 
 // His mail accounts, each as the address mail reaching it carries (`SourceEvent.account`): what a wait's `account` names.
 

@@ -24,16 +24,16 @@ import {
   submitLoginStep,
   unlinkBridge,
 } from "./matrix-login";
-import { pastedValues } from "./pasted-request";
+import { pastedValues } from "./matrix-pasted-request";
 import {
   forgetForm,
   readPin,
   rememberForm,
   signBackIn,
-} from "./remembered-sign-in";
+} from "./matrix-remembered-sign-in";
 
 // Public facade for the local Matrix homeserver & bridge sign-in/lifecycle service (`sources/matrix-service.ts`).
-// Keeps homeserver/login/remembered-sign-in internals behind one documented public surface while preserving the
+// Keeps homeserver/login/matrix-remembered-sign-in internals behind one documented public surface while preserving the
 // `scripts/gates/imports.test.ts` pins on room joins (`joinMatrixRoom`) and `/sync` (`readMatrixSync`).
 
 export type MatrixLogin = Awaited<ReturnType<typeof readLogins>>[number];

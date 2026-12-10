@@ -18,7 +18,7 @@ import {
   chatsNamedOf,
   searchChatIndex,
 } from "../../../memory/search/chat-search-index";
-import { idPartsOf } from "../../../sources/contract";
+import { idPartsOf } from "../../../sources/normalize";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";

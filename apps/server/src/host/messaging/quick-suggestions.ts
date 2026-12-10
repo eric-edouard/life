@@ -43,7 +43,7 @@ import { begin, readsOf } from "../../memory/runs/run";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import { firstNameOf } from "../../records/truth";
-import { idPartsOf } from "../../sources/contract";
+import { idPartsOf } from "../../sources/normalize";
 import type { ChatMessage } from "../../wire/chat-message";
 import { mattersWatchingOf } from "../matters/matter-waits";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";

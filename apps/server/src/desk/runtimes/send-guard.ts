@@ -58,7 +58,7 @@ const SEND_COMMANDS = [
   /\bgog\b[^\n|;&]*\bgmail\b[^\n|;&]*\b(send|reply|reply-all|replyall|forward|fwd|post)\b/,
   /\bgog\b[^\n|;&]*\bcalendar\b[^\n|;&]*--attendees?\b/,
   /\bimsg\s+send\b/,
-  // Life's iMessage automation (`sources/messages-app.ts`): every command of it acts in Messages in his name, and its
+  // Life's iMessage automation (`sources/imessage-app.ts`): every command of it acts in Messages in his name, and its
   // live test sends into his own chat: his tap only.
   /\bimessage-cli\b/,
   /\bimessage-automation\s+check\b/,

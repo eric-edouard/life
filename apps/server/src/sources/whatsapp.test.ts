@@ -18,8 +18,8 @@ import {
   incomingArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
+import { toAppleS } from "./normalize";
 import { phoneCallOf, readEndedWhatsappCalls, readWhatsapp } from "./whatsapp";
 import {
   whatsappEventOf,

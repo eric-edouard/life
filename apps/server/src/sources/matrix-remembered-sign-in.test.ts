@@ -11,13 +11,13 @@ import { HOUR, MIN } from "../core/clock";
 import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
 import { BRIDGES } from "./matrix-homeserver";
-import { NETWORKS, type Network } from "./networks";
 import {
   forgetForm,
   readPin,
   rememberForm,
   signBackIn,
-} from "./remembered-sign-in";
+} from "./matrix-remembered-sign-in";
+import { NETWORKS, type Network } from "./networks";
 
 // LINE signed out: the watcher signs it back in with the remembered form, and every reader sees the PIN he confirms.
 

@@ -6,7 +6,7 @@ import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import { messageIdOfMail } from "../../sources/contract";
+import { messageIdOfMail } from "../../sources/normalize";
 import type { Store } from "../../sources/voice-server/voice-store";
 import { liveConversations } from "../../sources/voice-server/voice-turns";
 import { OWNER } from "../identity/read-truth";

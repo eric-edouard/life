@@ -10,12 +10,8 @@ import type { StoredDraft } from "../../memory/asks/draft";
 import { unsendDraft } from "../../memory/decisions/draft-unsend";
 import { chatRefOf } from "../../memory/refs/refs";
 import { OwnerChange } from "../../records/owner-change";
-import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
-import {
-  type Descriptor,
-  type SendPath,
-  windowProblemOf,
-} from "../../sources/contract";
+import { NO_MESSAGE_ACTS, windowProblemOf } from "../../sources/chat-takes";
+import type { Descriptor, SendPath } from "../../sources/contract";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../settings/owner-changes";

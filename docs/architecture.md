@@ -258,7 +258,7 @@ Voice's server keeps pure policy in `shared/`, table-family reads and transition
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
 The bridge family stays flat in `sources/` (`matrix-homeserver.ts`, `matrix-login.ts`, `matrix-send.ts`, the
-`bridged*` readers, `bridge-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/gates/imports.test.ts`,
+`bridged*` readers, `bridged-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/gates/imports.test.ts`,
 and a folder move in the Messaging tab's PR would have buried its review in import churn (audit item 7, decided
 8 Dec 2026). A `sources/bridges/` folder is a later pure move if the family grows; don't reopen it otherwise.
 

@@ -17,9 +17,9 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./contract";
 import { fieldsOf } from "./formats/protobuf";
 import { BRIDGES } from "./matrix-homeserver";
+import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./normalize";
 import {
   readWhatsappLidPhones,
   senderOf,

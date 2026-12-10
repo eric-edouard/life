@@ -22,9 +22,9 @@ import {
   extractMailAddresses,
   normalizeMessageId,
   sourceFile,
-} from "./contract";
+} from "./normalize";
 
-// The Gmail copier: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail.sqlite`.
+// The Gmail copier: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail-send.sqlite`.
 // One row a message (Gmail's never change): its Message-ID is its id, so a reply finds it again (`rfc822msgid:`,
 // gmail.ts), and its thread its chat. A message deleted in Gmail stays in the copy.
 

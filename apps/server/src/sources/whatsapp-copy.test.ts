@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { openReadOnly } from "../core/sqlite";
 import { whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, archiveDb } from "./archived";
-import { toAppleS } from "./contract";
+import { toAppleS } from "./normalize";
 import { copyWhatsapp } from "./whatsapp-copy";
 
 test("capture-bounded-ingest-whatsapp: paged copyWhatsapp matches unpaged row-for-row across null-chat, edit, delete, and cross-page shared keys and is idempotent", () => {

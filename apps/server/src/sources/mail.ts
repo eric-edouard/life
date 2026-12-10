@@ -11,12 +11,7 @@ import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
-import {
-  INCOMING_LIMIT,
-  isSentToAny,
-  normalizedRecipientsOf,
-  normalizeMessageId,
-} from "./contract";
+import { isSentToAny } from "./contract";
 import {
   isSkippedMailbox,
   MAIL_HOLDING_SHAPE,
@@ -27,6 +22,11 @@ import {
   parseMailboxUrl,
 } from "./mail-lookup";
 import { emlxPath, parseEmlx } from "./mail-mime";
+import {
+  INCOMING_LIMIT,
+  normalizedRecipientsOf,
+  normalizeMessageId,
+} from "./normalize";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 

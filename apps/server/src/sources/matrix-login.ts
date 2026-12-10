@@ -10,7 +10,7 @@ import {
   OWNER,
   withBridgeDb,
 } from "./matrix-homeserver";
-import type { PastedRequest } from "./pasted-request";
+import type { PastedRequest } from "./matrix-pasted-request";
 
 // His logins on each bridge, through the bridge's own provisioning API: whether it is added, linked and connected,
 // and each step of a sign-in.

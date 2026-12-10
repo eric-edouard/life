@@ -304,6 +304,6 @@ export type Network = (typeof NETWORKS)[number] & {
   fallbackLoginFlow?: string;
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
   readByItsApp?: true;
-  /** The login step whose answers Life keeps (`sources/remembered-sign-in.ts`), to sign the network back in itself. */
+  /** The login step whose answers Life keeps (`sources/matrix-remembered-sign-in.ts`), to sign the network back in itself. */
   remembersForm?: string;
 };

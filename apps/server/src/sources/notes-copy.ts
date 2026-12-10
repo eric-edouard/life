@@ -10,16 +10,18 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import {
+  readCopierCheckpoint,
+  writeCopierCheckpoint,
+} from "./archive-checkpoints";
+import {
   type LatestNoteVersion,
   type NotesArchive,
   type NoteVersion,
-  readCopierCheckpoint,
   withNotesArchive,
-  writeCopierCheckpoint,
 } from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
-import { fromAppleS } from "./contract";
 import { eachField, fieldsOf } from "./formats/protobuf";
+import { fromAppleS } from "./normalize";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
 // Only the Notes app writes it, iCloud sync included, so an iPhone edit lands here while Notes runs on the Mac.

@@ -1,5 +1,5 @@
-import { takesProblemOf } from "./chat-takes";
-import { type ChatTakes, mentionsAt, type Outgoing } from "./contract";
+import { mentionsAt, takesProblemOf } from "./chat-takes";
+import type { ChatTakes, Outgoing } from "./contract";
 
 // What a bridge's room takes, and a draft as the event it becomes (`matrixSend`, `sources/matrix-send.ts`): both pure.
 

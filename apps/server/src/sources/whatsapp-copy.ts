@@ -10,8 +10,9 @@ import {
 } from "../core/sqlite";
 import { type WhatsappArchive, withWhatsappArchive } from "./archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "./archived";
-import { type Copied, fromAppleS, toAppleS } from "./contract";
+import type { Copied } from "./contract";
 import { BRIDGES, bridgeDbFile } from "./matrix-homeserver";
+import { fromAppleS, toAppleS } from "./normalize";
 import { readCallHistory } from "./whatsapp";
 import {
   copyWhatsappDetails,

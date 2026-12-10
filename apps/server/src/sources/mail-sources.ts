@@ -2,7 +2,6 @@ import { HOUR } from "../core/clock";
 import { FULL_DISK } from "../core/files";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
 import type { Descriptor } from "./contract";
-import { gmailSend } from "./gmail";
 import {
   accountsGmailReads,
   isGmailFileRef,
@@ -12,6 +11,7 @@ import {
   readGmailSentTo,
 } from "./gmail-archive";
 import { copyGmail } from "./gmail-copy";
+import { gmailSend } from "./gmail-send";
 import {
   incomingMail,
   newestMail,

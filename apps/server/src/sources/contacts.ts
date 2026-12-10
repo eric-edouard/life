@@ -12,6 +12,7 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import { Birthday } from "../records/fields";
+import { readGoogleContacts } from "./google-contacts";
 import {
   type Contact,
   digitsOf,
@@ -19,8 +20,7 @@ import {
   isMailAddress,
   PHONE_WRITTEN,
   stripDirectionMarks,
-} from "./contract";
-import { readGoogleContacts } from "./google-contacts";
+} from "./normalize";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
 // names the phone numbers and emails a source carries alone (iMessage), so a chat reads "Claire Dupont" rather than a

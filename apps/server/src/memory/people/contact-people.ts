@@ -12,7 +12,7 @@ import {
   readGoogleDirectory,
   writtenContactKeyOf,
 } from "../../sources/contacts";
-import type { Contact } from "../../sources/contract";
+import type { Contact } from "../../sources/normalize";
 import { nameKey } from "../identity/unit-names";
 import { CONTACT_PEOPLE } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";

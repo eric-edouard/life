@@ -10,16 +10,18 @@ import { appleHealthSource } from "../../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../../sources/archived";
 import { assistantSources } from "../../sources/assistants";
 import { bridgedSources } from "../../sources/bridged-sources";
-import {
-  type AppStore,
-  type Descriptor,
-  type ExportConversation,
-  mergeOwnMailAccounts,
-  type OwnMailAccount,
+import type {
+  AppStore,
+  Descriptor,
+  ExportConversation,
 } from "../../sources/contract";
 import { githubSource, gitSource } from "../../sources/github";
 import { imessageSource } from "../../sources/imessage-source";
 import { gmailSource, mailSource } from "../../sources/mail-sources";
+import {
+  mergeOwnMailAccounts,
+  type OwnMailAccount,
+} from "../../sources/normalize";
 import { notesSource } from "../../sources/notes";
 import { phoneSource } from "../../sources/phone";
 import { photosSource } from "../../sources/photos";

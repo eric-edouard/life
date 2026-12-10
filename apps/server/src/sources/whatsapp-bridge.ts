@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { PHONE_WRITTEN, type Picture } from "./contract";
+import type { Picture } from "./contract";
 import {
   BRIDGES,
   ghostOf,
@@ -11,6 +11,7 @@ import {
   withBridgeDb,
 } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";
+import { PHONE_WRITTEN } from "./normalize";
 import {
   readWhatsappLidPhones,
   senderOf,

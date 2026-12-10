@@ -18,7 +18,7 @@ import {
   SHOWN_VERSIONS,
   shownChatNameOf,
 } from "./archived";
-import { CALL_CONTEXT, withCalls } from "./bridge-calls";
+import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf } from "./bridged-reads";
@@ -37,7 +37,7 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "./chat-reads";
-import { fileMimeOf, idPartsOf, type MessagingReads } from "./contract";
+import type { MessagingReads } from "./contract";
 import {
   mediaOf,
   OWNER,
@@ -47,6 +47,7 @@ import {
 } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";
 import type { CallNotice, Network } from "./networks";
+import { fileMimeOf, idPartsOf } from "./normalize";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
 // `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it

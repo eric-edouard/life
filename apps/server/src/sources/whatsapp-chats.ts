@@ -33,14 +33,9 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "./chat-reads";
-import {
-  fileMimeOf,
-  fromAppleS,
-  idPartsOf,
-  type MessagingReads,
-  toAppleS,
-} from "./contract";
+import type { MessagingReads } from "./contract";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
+import { fileMimeOf, fromAppleS, idPartsOf, toAppleS } from "./normalize";
 import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
 import {
   phoneOf,

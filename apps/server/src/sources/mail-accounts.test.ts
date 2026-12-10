@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { accountOf } from "./contract";
 import { readOwnMailAccounts } from "./mail-accounts";
+import { accountOf } from "./normalize";
 
 test("his mail accounts: the ones Gmail reads, with Mail's aliases, then Mail's others", () => {
   const mail = () => [

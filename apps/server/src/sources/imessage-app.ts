@@ -12,16 +12,9 @@ import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
 import { mayHaveGone, notSent } from "../core/refused";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { takesProblemOf } from "./chat-takes";
-import {
-  laterPartFailed,
-  type Outgoing,
-  type SendPath,
-  windowProblemOf,
-} from "./contract";
+import { laterPartFailed, takesProblemOf, windowProblemOf } from "./chat-takes";
+import type { Outgoing, SendPath } from "./contract";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
-import { imessageEditCheck } from "./imessage-chats";
-import { automationTakesOf } from "./imessage-takes";
 import {
   CLI,
   type CliRun,
@@ -29,11 +22,13 @@ import {
   DONE,
   messagesAutomation,
   SENT,
-} from "./messages-app-automation";
+} from "./imessage-app-automation";
+import { imessageEditCheck } from "./imessage-chats";
+import { automationTakesOf } from "./imessage-takes";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
 // `scripts/gates/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
-// Messages, asked at the first send. Accessibility acts live in `messages-app-automation.ts`.
+// Messages, asked at the first send. Accessibility acts live in `imessage-app-automation.ts`.
 
 /**
  * Where a file is written for Messages to read: a folder of the user's own that the app can open (a sandboxed app

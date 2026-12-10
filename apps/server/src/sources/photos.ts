@@ -8,22 +8,20 @@ import type { Photo, SourceEvent } from "../records/source";
 import { readContactRecords } from "./contacts";
 import {
   addressBeyond,
-  type Contact,
   type Descriptor,
-  fromAppleS,
   type Holding,
   type Newest,
   ocrText,
-  toAppleS,
 } from "./contract";
 import { type Plist, readKeyedArchive } from "./formats/bplist";
+import { type Contact, fromAppleS, toAppleS } from "./normalize";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,
   readDescriptions,
   readHandled,
   writeDescriptions,
-} from "./photo-descriptions";
+} from "./photos-descriptions";
 
 // His photos and videos from the Mac's Photos library, opened read-only. Never written, never copied: Photos keeps its own
 // history (Recently Deleted, iCloud), and no image, face or face print is read, only what Apple's analysis and he wrote

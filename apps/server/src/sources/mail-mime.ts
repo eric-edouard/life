@@ -2,8 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { htmlTextOf } from "../core/html-text";
 import type { SourceFile } from "../records/source";
-import { sourceFile } from "./contract";
 import { parseMailboxUrl } from "./mail-lookup";
+import { sourceFile } from "./normalize";
 
 // RFC 822 / MIME / .emlx parsing for Apple Mail and Gmail raw message parts.
 

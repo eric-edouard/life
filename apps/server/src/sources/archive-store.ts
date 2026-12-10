@@ -1,8 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
-import { readJson, writeJson } from "../core/files";
 import { openWritable } from "../core/sqlite";
-import { ARCHIVE, archiveCheckpointPath, archiveDb } from "./archived";
+import { ARCHIVE, archiveDb } from "./archived";
 
 // Single persistence layer for every archive SQLite store (`archive/<source>.sqlite`): schemas, openers, and
 // version-deduped append operations. Copiers own external-store parsing and sync policy; this module owns all archive
@@ -36,30 +35,6 @@ function insertRecords(db: Database, sql: string, records: readonly object[]) {
   })();
   return added;
 }
-
-/**
- * A copier's checkpoint (`archiveCheckpointPath`): the store stamp it last finished on (written only when nothing is
- * open), its fresh high-water mark, and the lap it has open, if any.
- */
-export interface CopierCheckpoint<Lap> {
-  fresh: number;
-  lap?: Lap;
-  stamp?: string;
-}
-
-export const readCopierCheckpoint = <Lap>(
-  name: string,
-  dir: string
-): CopierCheckpoint<Lap> =>
-  readJson<CopierCheckpoint<Lap>>(archiveCheckpointPath(name, dir)) ?? {
-    fresh: 0,
-  };
-
-export const writeCopierCheckpoint = <Lap>(
-  name: string,
-  dir: string,
-  checkpoint: CopierCheckpoint<Lap>
-) => writeJson(archiveCheckpointPath(name, dir), checkpoint);
 
 /**
  * A Matrix-shaped chat archive (each bridge's, `sources/bridged.ts`): one row per version a message was
@@ -147,23 +122,6 @@ function insertDetails(
     details
   );
 }
-
-/**
- * A one-time backfill's next range (`after`, `through`], kept at `path`: started at `live`, where its store's live copier
- * stood (what is past it is the live copier's), none once done or when there was nothing to fill.
- */
-export function backfillRangeOf(path: string, live: number) {
-  const stored = readJson<{ after: number; through: number }>(path);
-  if (!stored) {
-    writeJson(path, { after: 0, through: live });
-    return live > 0 ? { after: 0, through: live } : undefined;
-  }
-  return stored.after < stored.through ? stored : undefined;
-}
-
-/** Records how far a backfill went: the last item of its slice, `through` once it reached its end. */
-export const backfilledTo = (path: string, after: number, through: number) =>
-  writeJson(path, { after, through });
 
 /**
  * Index-only DDL on the live archive (the owner's A1 yes, 10 Dec 2026; `.claude/rules/sources.md`): each store's

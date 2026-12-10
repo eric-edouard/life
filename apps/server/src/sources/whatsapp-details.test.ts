@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { openWhatsapp } from "./archive-store";
 import { archiveCheckpointPath } from "./archived";
-import { toAppleS } from "./contract";
+import { toAppleS } from "./normalize";
 import { phoneCallOf } from "./whatsapp";
 import { copyWhatsapp } from "./whatsapp-copy";
 

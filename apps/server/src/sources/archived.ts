@@ -6,17 +6,14 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
+import type { Holding, MessageAt, Newest, NewRow } from "./contract";
+import { NETWORKS } from "./networks";
 import {
-  type Holding,
   INCOMING_LIMIT,
   idPartsOf,
-  type MessageAt,
-  type Newest,
-  type NewRow,
   PHONE_MARKS,
   stripDirectionMarks,
-} from "./contract";
-import { NETWORKS } from "./networks";
+} from "./normalize";
 
 // Life's archive (apps/server/src/host/processes/archive.ts), read back read-only (its DDL and writes are `archive-store.ts`'s): WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version

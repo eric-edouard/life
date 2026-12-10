@@ -7,20 +7,16 @@ import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { ChatReaction } from "../wire/chat-message";
 import { handleKey, readContacts } from "./contacts";
-import {
-  APPLE_EPOCH_S,
-  type Holding,
-  INCOMING_LIMIT,
-  isMailAddress,
-  type MessageAt,
-  type Newest,
-  type NewRow,
-  PHONE_MARKS,
-  type Picture,
-  sourceFile,
-} from "./contract";
+import type { Holding, MessageAt, Newest, NewRow, Picture } from "./contract";
 import { type Plist, readBplist, readKeyedArchive } from "./formats/bplist";
 import type { ChatOpenFacts } from "./networks";
+import {
+  APPLE_EPOCH_S,
+  INCOMING_LIMIT,
+  isMailAddress,
+  PHONE_MARKS,
+  sourceFile,
+} from "./normalize";
 
 // iMessage and SMS from the Mac's Messages database, opened read-only. Never written.
 

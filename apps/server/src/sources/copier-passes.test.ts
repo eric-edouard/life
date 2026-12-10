@@ -9,7 +9,7 @@ import {
   whatsappFixture,
 } from "../test-data/store-fixtures";
 import { archiveCheckpointPath, archiveDb } from "./archived";
-import { toAppleS } from "./contract";
+import { toAppleS } from "./normalize";
 import { copyNotes } from "./notes-copy";
 import { copyPhone } from "./phone";
 import { copyWhatsapp } from "./whatsapp-copy";

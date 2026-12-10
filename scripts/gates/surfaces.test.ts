@@ -25,6 +25,8 @@ const SWIFT_DEPENDENCY =
 const PUBLIC_SERVICE_REASONS: Record<string, string> = {
   archived:
     "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  "chat-takes":
+    "What a chat takes and the one window and mention rules, shared by send paths and asks.",
   contacts:
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
   contract:
@@ -35,6 +37,8 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
   networks:
     "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
+  normalize:
+    "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
 };
 const PUBLIC_SOURCE = new RegExp(
   `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")}|voice-server/.*)$`
@@ -311,7 +315,7 @@ const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive-store.ts`]);
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
   `${ROOT}sources/apple-health.ts`,
   `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/photo-descriptions.ts`,
+  `${ROOT}sources/photos-descriptions.ts`,
 ]);
 const ARCHIVE_DDL_OR_DML =
   /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
@@ -416,7 +420,7 @@ const OWN_SQLITE_READERS = new Set([
   `${ROOT}sources/archived.ts`,
   `${ROOT}sources/chat-reads.ts`,
   `${ROOT}sources/instagram-export.ts`,
-  `${ROOT}sources/photo-descriptions.ts`,
+  `${ROOT}sources/photos-descriptions.ts`,
   `${ROOT}sources/whatsapp-export.ts`,
 ]);
 const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;

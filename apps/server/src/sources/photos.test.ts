@@ -5,8 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SourceEvent } from "../records/source";
 import { PHOTOS_STORE_SCHEMA } from "../test-data/store-fixtures";
-import { type Contact, toAppleS } from "./contract";
-import { writeDescriptions } from "./photo-descriptions";
+import { type Contact, toAppleS } from "./normalize";
 import {
   newestPhoto,
   readPhotoHolding,
@@ -15,6 +14,7 @@ import {
   readSlips,
   waitingPhotos,
 } from "./photos";
+import { writeDescriptions } from "./photos-descriptions";
 
 // A made-up Photos library: the tables and columns read only, as Photos and its search index name them.
 

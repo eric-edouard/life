@@ -4,7 +4,8 @@ import { z } from "zod";
 import { DAY, HOUR, minutes } from "../core/clock";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
-import { type Descriptor, type Holding, isWithin } from "./contract";
+import type { Descriptor, Holding } from "./contract";
+import { isWithin } from "./normalize";
 import { call, voiceServerMissing } from "./voice-server/voice-server-call";
 import { WATCH } from "./voice-server/voice-store";
 

@@ -10,7 +10,7 @@ import * as sqlite from "../../core/sqlite";
 import { SourceEvent } from "../../records/source";
 import { openPhone } from "../../sources/archive-store";
 import { writtenContactKeyOf } from "../../sources/contacts";
-import { toAppleS } from "../../sources/contract";
+import { toAppleS } from "../../sources/normalize";
 import {
   copyPhone,
   isPhoneGroup,

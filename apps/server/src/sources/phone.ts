@@ -11,9 +11,9 @@ import {
 import type { SourceEvent } from "../records/source";
 import {
   readCopierCheckpoint,
-  withPhoneArchive,
   writeCopierCheckpoint,
-} from "./archive-store";
+} from "./archive-checkpoints";
+import { withPhoneArchive } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
@@ -21,7 +21,8 @@ import {
   openArchiveReadOnly,
 } from "./archived";
 import { handleKey, readContacts, writtenContactKeyOf } from "./contacts";
-import { type Descriptor, fromAppleS } from "./contract";
+import type { Descriptor } from "./contract";
+import { fromAppleS } from "./normalize";
 
 export const PHONE = join(APP_DATA, "CallHistoryDB/CallHistory.storedata");
 

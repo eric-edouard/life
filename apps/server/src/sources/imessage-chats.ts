@@ -26,13 +26,8 @@ import {
   readTablesEnd,
   textVersionsOf,
 } from "./chat-reads";
-import {
-  type ChatTakes,
-  fileMimeOf,
-  fromAppleS,
-  type MessagingReads,
-  windowProblemOf,
-} from "./contract";
+import { windowProblemOf } from "./chat-takes";
+import type { ChatTakes, MessagingReads } from "./contract";
 import { type Plist, readBplist, readKeyedArchive } from "./formats/bplist";
 import {
   DB,
@@ -46,6 +41,7 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
+import { fileMimeOf, fromAppleS } from "./normalize";
 
 const IMESSAGE_NATIVE = { shape: IMESSAGE_READ_SHAPE, store: "imessage" };
 const withImessageDb = <T>(path: string, read: (db: Database) => T, none: T) =>

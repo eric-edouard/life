@@ -7,12 +7,8 @@ import {
   type Refused,
 } from "../core/refused";
 import { thrownErrorOf } from "../core/thrown-error";
-import {
-  laterPartFailed,
-  type Outgoing,
-  type SendPath,
-  windowProblemOf,
-} from "./contract";
+import { laterPartFailed, windowProblemOf } from "./chat-takes";
+import type { Outgoing, SendPath } from "./contract";
 import {
   chatTakesOf,
   contentOf,

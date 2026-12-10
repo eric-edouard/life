@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { withoutMarks } from "../core/fold-text";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { type MessageAt, messageIdOfMail } from "./contract";
+import type { MessageAt } from "./contract";
+import { messageIdOfMail } from "./normalize";
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
 

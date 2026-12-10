@@ -18,12 +18,9 @@ import {
   withWhatsappArchive,
 } from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
-import {
-  type ExportContext,
-  type ExportDoor,
-  stripDirectionMarks,
-} from "./contract";
+import type { ExportContext, ExportDoor } from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
+import { stripDirectionMarks } from "./normalize";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h

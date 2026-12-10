@@ -14,10 +14,10 @@ import {
   type Row,
   readArchived,
 } from "./archived";
-import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridge-calls";
-import { isWithin, sourceFile } from "./contract";
+import { CALL_CONTEXT, earlierCallNotices, withCalls } from "./bridged-calls";
 import { mediaOf, readHomeserverRooms, SYNAPSE } from "./matrix-homeserver";
 import type { CallNotice, Network } from "./networks";
+import { isWithin, sourceFile } from "./normalize";
 
 /**
  * A version the readers take (alias `m`), given the homeserver's rooms: not what the bridge backfilled from before a

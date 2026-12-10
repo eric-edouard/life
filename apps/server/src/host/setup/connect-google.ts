@@ -14,7 +14,7 @@ import {
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { writeSecret } from "../../core/secret";
 import { settings } from "../../core/settings";
-import { isMailAddress } from "../../sources/contract";
+import { isMailAddress } from "../../sources/normalize";
 import { changeSetting } from "../settings/settings-gate";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mentionsAt } from "../../sources/contract";
+import { mentionsAt } from "../../sources/chat-takes";
 import {
   bubblesOf,
   draftProblemOf,

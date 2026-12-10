@@ -33,7 +33,7 @@ import {
 import { isLocked, LOCK } from "../../memory/store/memory-lock";
 import { PASSAGES } from "../../memory/store/memory-paths";
 import { writePassages } from "../../memory/units/passages";
-import { DESCRIPTIONS } from "../../sources/photo-descriptions";
+import { DESCRIPTIONS } from "../../sources/photos-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";
 import { PORTAL_JOINS } from "../messaging/portal-joins";
@@ -247,7 +247,7 @@ test("a store in Life's state that is being written, in WAL, is exported whole a
     const dir = join(mkdtempSync(join(tmpdir(), "life-export-")), "out");
     const m = await stage(dir, archive);
     expect(
-      m.counts.rows["state/memory/photo-descriptions.sqlite"]
+      m.counts.rows["state/memory/photos-descriptions.sqlite"]
     ).toMatchObject({ made_up: 3 });
     expect(m.files.some((f) => f.path.endsWith("-wal"))).toBe(false);
   } finally {

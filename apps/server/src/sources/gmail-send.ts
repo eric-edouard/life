@@ -6,14 +6,9 @@ import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
 import { mayHaveGone, notSent } from "../core/refused";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
-import {
-  type ChatTakes,
-  isMailAddress,
-  messageIdOfMail,
-  type Outgoing,
-  type SendPath,
-} from "./contract";
+import type { ChatTakes, Outgoing, SendPath } from "./contract";
 import { readOwnMailAddressesNow } from "./mail";
+import { isMailAddress, messageIdOfMail } from "./normalize";
 
 // The one mail send: gog's Gmail does it, from an account gog holds (the only place Life names `gogCall("gmail"`,
 // `scripts/gates/imports.test.ts`; the archive's copy reads, `--readonly`, in `gmail-archive.ts`). A new mail, or a reply in

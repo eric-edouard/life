@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openScreen } from "./archive-store";
-import { toAppleS } from "./contract";
+import { toAppleS } from "./normalize";
 import {
   copyScreen,
   newestScreen,

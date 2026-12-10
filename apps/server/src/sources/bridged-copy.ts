@@ -2,12 +2,11 @@ import { existsSync } from "node:fs";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
+import { backfilledTo, backfillRangeOf } from "./archive-checkpoints";
 import {
   type BridgedArchive,
   type BridgedFiles,
   type BridgedVersion,
-  backfilledTo,
-  backfillRangeOf,
   withBridgedArchive,
 } from "./archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "./archived";
