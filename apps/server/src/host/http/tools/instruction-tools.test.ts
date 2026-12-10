@@ -203,8 +203,12 @@ test("a later narrower line overrides a broader one for its scope, and History k
     scope: "person:test-ana",
   });
   const withHistory = await read({ history: true });
-  // The phone's Instructions page decodes this (Kit's `InstructionsView`).
-  expectWire("read_instructions", withHistory, true);
+  // The phone's Instructions page decodes this (Kit's `InstructionsView`); its version digests ids made now, so it is pinned.
+  expectWire(
+    "read_instructions",
+    { ...withHistory, version: "0123456789abcdef" },
+    true
+  );
   const { history } = withHistory;
   expect(history.map((l: { id: string }) => l.id)).toEqual([ana.json.line.id]);
   expect(history[0].replacedBy).toBe(replaced.json.line.id);
