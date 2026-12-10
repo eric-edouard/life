@@ -163,6 +163,8 @@ struct ChatRowCell: View {
         guard case .failed(let failure, _) = list.markRuns[.row(row.target)] else { return nil }
         return ChatListStore.notSaved(failure)
     }
+    private func openChat(_ open: ChatOpen) { Task { _ = await ChatOpenLink.opens(open) } }
+
 }
 
 /// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
@@ -170,7 +172,5 @@ struct ChatMarksTip: Tip {
     var title: Text { Text(PhoneCopy.onlyInLife) }
     var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
     var options: [any TipOption] { [MaxDisplayCount(1)] }
-
-    private func openChat(_ open: ChatOpen) { Task { _ = await ChatOpenLink.opens(open) } }
 
 }
