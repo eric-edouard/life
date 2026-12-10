@@ -385,7 +385,8 @@ test("a stored GitHub comment is found by its id at its instant, which its archi
   const github = {
     kind: "chat" as const,
     label: "GitHub",
-    messageAt: (id: string) => readArchivedMessageAt("github", id, archive),
+    messageAt: (id: string) =>
+      readArchivedMessageAt("github", id, archive, true),
     read: (since: Date, before?: Date) =>
       readGithub(since, before, { archive }),
   };

@@ -366,6 +366,53 @@ function nextCheckpointOf(p: {
   };
 }
 
+/**
+ * When the last copy completed. An archive copied before checkpoints kept `fresh` resumes from its newest copied message,
+ * all of it lapped; a first copy still under way (`fresh` kept, no `completedAt`) is not one of those. That derived
+ * anchor is persisted before any insert, so a pass that fails after committing newer rows never moves it.
+ */
+function completedAtOf(
+  c: SliceContext,
+  checkpoint: WhatsappCheckpoint,
+  checkpointPath: string
+) {
+  if (checkpoint.completedAt !== undefined || checkpoint.fresh !== undefined) {
+    return checkpoint.completedAt;
+  }
+  const newest = c.archive.nativeSpan().last;
+  if (!newest) {
+    return;
+  }
+  const completedAt = Date.parse(newest);
+  writeJson(checkpointPath, { completedAt });
+  return completedAt;
+}
+
+/** The overlap lap a changed stamp opens: the window again through `endPk`, its inputs frozen for its length. */
+function newLapOf(
+  c: SliceContext,
+  l: {
+    endPk: number;
+    now: number;
+    seenAt: string;
+    since: number;
+    stamp: string;
+    windowFrom: number;
+  }
+): WhatsappLap {
+  return {
+    afterPk: 0,
+    // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the window.
+    callsSince: c.archive.hasCalls() ? l.since : 0,
+    endPk: l.endPk,
+    recentCallIds: recentCallIdsOf(c.source, l.windowFrom, l.now),
+    seenAt: l.seenAt,
+    since: l.since,
+    stamp: l.stamp,
+    startedAt: l.now,
+  };
+}
+
 /** One routine pass: a fresh slice, a lap slice, a details-fill slice; the checkpoint written after they commit. */
 function copyPass(
   c: SliceContext,
@@ -378,18 +425,7 @@ function copyPass(
     top: number;
   }
 ): Copied {
-  // An archive copied before checkpoints kept `fresh` resumes from its newest copied message, all of it lapped.
-  // A first copy still under way (`fresh` kept, no `completedAt`) is not one of those.
-  const newest =
-    o.checkpoint.completedAt === undefined && o.checkpoint.fresh === undefined
-      ? c.archive.nativeSpan().last
-      : undefined;
-  const completedAt =
-    o.checkpoint.completedAt ?? (newest ? Date.parse(newest) : undefined);
-  // Persisted before any insert, so a pass that fails after committing newer rows never moves this anchor.
-  if (o.checkpoint.completedAt === undefined && completedAt !== undefined) {
-    writeJson(o.checkpointPath, { completedAt });
-  }
+  const completedAt = completedAtOf(c, o.checkpoint, o.checkpointPath);
   const freshFrom =
     o.checkpoint.fresh ?? (completedAt === undefined ? 0 : o.top);
   const windowFrom =
@@ -409,17 +445,14 @@ function copyPass(
   const lap =
     o.checkpoint.lap ??
     (windowFrom !== undefined && o.checkpoint.stamp !== o.stamp
-      ? {
-          afterPk: 0,
-          // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the window.
-          callsSince: c.archive.hasCalls() ? since : 0,
+      ? newLapOf(c, {
           endPk: freshFrom,
-          recentCallIds: recentCallIdsOf(c.source, windowFrom, o.now),
+          now: o.now,
           seenAt: o.seenAt,
           since,
           stamp: o.stamp,
-          startedAt: o.now,
-        }
+          windowFrom,
+        })
       : undefined);
   const lapped = lap
     ? copySlice(c, {

@@ -72,12 +72,13 @@ export const accountsLineOf = (accounts: readonly OwnMailAccount[]) =>
 /**
  * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
  * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
+ * `atLastSlash`: the chat ends at the last `/` (a source's `idParts`); outside `sources/` read it by name through
+ * `idPartsOfSource` (`memory/units/sources.ts`; a reader cannot import the registry).
  */
-export const idPartsOf = (source: string, id: string) => {
-  const at =
-    source === "github"
-      ? id.lastIndexOf("/")
-      : id.indexOf("/", source.length + 1);
+export const idPartsOf = (source: string, id: string, atLastSlash = false) => {
+  const at = atLastSlash
+    ? id.lastIndexOf("/")
+    : id.indexOf("/", source.length + 1);
   return id.startsWith(`${source}:`) && at > source.length + 1
     ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
     : undefined;

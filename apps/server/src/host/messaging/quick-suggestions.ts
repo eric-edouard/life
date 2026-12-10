@@ -40,10 +40,10 @@ import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { begin, readsOf } from "../../memory/runs/run";
+import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
 import { firstNameOf } from "../../records/truth";
-import { idPartsOf } from "../../sources/normalize";
 import type { ChatMessage } from "../../wire/chat-message";
 import { mattersWatchingOf } from "../matters/matter-waits";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";
@@ -488,7 +488,7 @@ export const probeOf = (
   return {
     at: m?.at,
     channel: c.source,
-    chat: (m && idPartsOf(c.source, m.id)?.chat) ?? key,
+    chat: (m && idPartsOfSource(c.source, m.id)?.chat) ?? key,
     fromMe: m?.fromMe ?? false,
     isGroup: c.isGroup,
     people: [writer ?? c.person].filter((x): x is string => Boolean(x)),

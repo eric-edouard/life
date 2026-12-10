@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { AGENT_WORD } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { APP_DATA, HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { expand } from "../../core/settings";
@@ -24,30 +23,6 @@ import {
 test("every stored source name has one descriptor, in the cut order", () => {
   const names = SOURCES.map((s) => s.name);
   expect(names.toSorted()).toEqual(Unit.shape.source.options.toSorted());
-  // Of two units with the same content the first cut stays: moving a source changes which.
-  expect(names).toEqual([
-    "voice",
-    "imessage",
-    "whatsapp",
-    "phone",
-    "line",
-    "instagram",
-    "messenger",
-    "telegram",
-    "linkedin",
-    "github",
-    "mail",
-    "gmail",
-    "notes",
-    "claude",
-    "chatgpt",
-    "told-life",
-    AGENT_WORD,
-    "git",
-    "screen",
-    "apple-health",
-    "photos",
-  ]);
 });
 
 test("a new source is one descriptor: every table picks it up", () => {

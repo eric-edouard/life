@@ -112,6 +112,7 @@ const READ_PATHS: Record<
   holding: "plan",
   incoming: "plan",
   integration: "no: the source's terms",
+  junkMail: "no: Mail's skipped-mailbox read, proved in the Mail tests",
   messageAt: "plan",
   messaging: "messaging",
   missing: "no: a permission or a file's presence",
@@ -128,6 +129,7 @@ const READ_PATHS: Record<
   readSentTo: "plan",
   send: "no: a card's send, never a read",
   shownNameOf: "plan",
+  stints: "no: the screen read, planned as `read`",
   store: "no: the copier's app store, its reads in the copier tests",
   zoneSamples: "plan",
 };

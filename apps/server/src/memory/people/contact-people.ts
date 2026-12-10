@@ -16,7 +16,7 @@ import type { Contact } from "../../sources/normalize";
 import { nameKey } from "../identity/unit-names";
 import { CONTACT_PEOPLE } from "../store/memory-paths";
 import { readIndex } from "../store/read-index";
-import { isSourceOn, sourceOf } from "../units/sources";
+import { enabledSources, sourceOf } from "../units/sources";
 import { UNKNOWN } from "../units/units";
 import { readContactLines, readInferred } from "./inferred-people";
 
@@ -180,7 +180,7 @@ function seenHandles() {
  * birthday and the rest still come from his Mac's Contacts (`memory/people/details.ts`).
  */
 async function googleCards(): Promise<Contact[]> {
-  return isSourceOn("gmail")
+  return enabledSources().some((s) => s.googleAccount)
     ? readGoogleDirectory(await readGoogleAccounts())
     : [];
 }

@@ -20,8 +20,6 @@ import {
 import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/cards/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as sources from "../../memory/units/sources";
 import { AgentWait } from "../../records/registered-agent";
 import { readPacket } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
@@ -572,7 +570,8 @@ test("the door serves the connector's reads beside an agent's tools, by its key,
 async function everyRoleDoor() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
-  const toldLife = spyOn(sources, "isSourceOn").mockReturnValue(true);
+  const wasSources = settings().sources;
+  setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
   const was = settings().desk;
   setSettings({
     desk: {
@@ -604,7 +603,7 @@ async function everyRoleDoor() {
     setSettings({ desk: was ?? null });
     own.mockRestore();
     todoList.mockRestore();
-    toldLife.mockRestore();
+    setSettings({ sources: wasSources });
   }
 }
 

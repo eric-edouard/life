@@ -26,6 +26,7 @@
     "capture-poll-low-power-backoff",
     "capture-read-paths-typed",
     "capture-screen-crash-mid-slice",
+    "capture-registry-rejects-unregistered-or-duplicate",
     "capture-source-files-named",
     "capture-unchanged-poll-opens-no-store",
     "capture-whatsapp-fresh-row-first-pass",

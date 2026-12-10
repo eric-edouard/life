@@ -256,10 +256,11 @@ export const archivedMessageId = (
 export function readArchivedMessageAt(
   source: SourceEvent["source"],
   id: string,
-  archive = ARCHIVE
+  archive = ARCHIVE,
+  atLastSlash = false
 ): MessageAt | undefined {
   const path = archiveDb(source, archive);
-  const parts = idPartsOf(source, id);
+  const parts = idPartsOf(source, id, atLastSlash);
   if (!(parts && existsSync(path))) {
     return;
   }

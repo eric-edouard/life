@@ -18,7 +18,7 @@ import {
   chatsNamedOf,
   searchChatIndex,
 } from "../../../memory/search/chat-search-index";
-import { idPartsOf } from "../../../sources/normalize";
+import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
 import { actInChatByHisWord, ChatAct } from "../../messaging/chat-acts";
@@ -250,7 +250,10 @@ export function messagingToolsOf(
         if (!m) {
           throw notDone(`${source} is not on in Messaging.`);
         }
-        const versions = m.versions(idPartsOf(source, id)?.chat ?? "", id);
+        const versions = m.versions(
+          idPartsOfSource(source, id)?.chat ?? "",
+          id
+        );
         return Promise.resolve({
           versions: chatVersionsShownOf(source, id, versions, deps.deletions()),
         });
@@ -331,7 +334,8 @@ export function messagingToolsOf(
       run: async ({ message }) => {
         const { id, source } = messageOf(message);
         const reads = messagingOf(source);
-        const chat = idPartsOf(source, id)?.chat ?? reads?.chatOfMessage?.(id);
+        const chat =
+          idPartsOfSource(source, id)?.chat ?? reads?.chatOfMessage?.(id);
         const m = chat
           ? reads?.page(chat, { around: id }, 1).find((x) => x.id === id)
           : undefined;

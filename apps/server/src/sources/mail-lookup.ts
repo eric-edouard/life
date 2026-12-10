@@ -59,10 +59,6 @@ export const mailboxName = (url: string) =>
 export const isSkippedMailbox = (url: string) => SKIP.test(mailboxName(url));
 
 /** Life's id of a mail by its RFC Message-ID (no angle brackets): `mailIdOf`, and back by `messageIdOfMail`. */
-/** Mail's own id (`mail:<Message-ID>`) of a message a source read, when that source is Mail.app, else none. */
-export const mailIdOfMessage = (source: string, message: string) =>
-  source === "mail" ? message : undefined;
-
 export const mailIdOf = (messageId: string | number) => `mail:${messageId}`;
 
 /** When a mail `readMail` gives as `id` was received; none when Mail has no such message. */

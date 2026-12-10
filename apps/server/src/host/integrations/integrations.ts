@@ -367,7 +367,7 @@ const GOOGLE_TERMS: IntegrationTerms = {
 function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
-    on.has("gmail") ||
+    SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
     !!s.appointmentsCalendar ||
     !!s.pastCalendar?.account ||
     s.todoList?.backend === "google"

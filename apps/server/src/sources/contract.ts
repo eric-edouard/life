@@ -402,16 +402,25 @@ export type Descriptor = {
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
   /**
-   * A source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in `[since, before)` whose other
-   * party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
+   * Single implementer (Phone): a source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in
+   * `[since, before)` whose other party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
    */
   callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
   /** On by default on a fresh install (`host/setup/init.ts`, `DEFAULT_SOURCES`): needs nothing from the owner. */
   defaultOn?: true;
+  /** Single implementer (Gmail): its Google account is what Google's sign-in, integrations and contacts sync turn on (glossary "google account"). */
+  googleAccount?: true;
   /** Single implementer (WhatsApp): folds ephemeral `@lid` handles to phone numbers in `memory/people/who.ts`. */
   handleAliases?: () => Map<string, string>;
   /** How a person's directory/Contacts handles map to this source on the People page (`memory/people/reach.ts`), ordered by `order`. */
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
+  /** Single implementer (GitHub): its ids hold `/` in the id, so the chat ends at the last `/` (`idPartsOf`, `registry.ts`). */
+  idParts?: "last-slash";
+  /** Single implementer (Apple Mail): moved to junk or trash after it was read, a mail's id by a stored message (glossary "junk mail"); `close-junked-matters.ts`, the nightly. */
+  junkMail?: {
+    idOfMessage: (message: string) => string | undefined;
+    readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
+  };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {
     accounts: { address?: string; addresses: string[] }[];
@@ -443,6 +452,10 @@ export type Descriptor = {
   readFileBytes?: FileBytesReader;
   /** Historical time-zone evidence in `[since, before)` (`mail` sent Date headers, `photos` UTC offsets), for `memory/units/historical-zones.ts`. */
   zoneSamples?: (since: Date, before: Date) => ZoneSample[];
+  /** Single implementer (Screen Time): its bounded stints in `[since, before)` (glossary "stint"), read for the nightly's line, the calendar's screen blocks and the voice naming. */
+  stints?: (since: Date, before?: Date) => SourceEvent[];
+  /** Single implementer (Told Life): its words are what he told Life, so his-word tools are offered only while it is on (`host/http/tools/his-word-tools.ts`). */
+  toldLife?: true;
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */

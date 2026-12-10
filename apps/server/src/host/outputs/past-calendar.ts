@@ -20,7 +20,7 @@ import {
   wantedScreen,
 } from "../../memory/reads/screen-blocks";
 import { dayNow } from "../../memory/time/zone-store";
-import { isSourceOn } from "../../memory/units/sources";
+import { enabledSources } from "../../memory/units/sources";
 import { googleCalendar } from "./google-calendar";
 
 // The Past calendar's writes: what `memory/reads/past-events.ts` says it should hold, brought into the `past` setting's calendar,
@@ -174,7 +174,9 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   // listing) keeps its old copy until the night's whole sync.
   // Screen blocks (`memory/reads/screen-blocks.ts`) are read for the last 3 local days only: older ones are kept.
   const screenFrom = screenWindowStart(since, now);
-  const screen = isSourceOn("screen") ? wantedScreen(screenFrom) : [];
+  const screen = enabledSources().some((s) => s.stints)
+    ? wantedScreen(screenFrom)
+    : [];
   const rows = await cal.held(
     since ? iso(since.getTime() - DAY) : "2000-01-01T00:00:00Z",
     daysBefore(dayNow(now), -2)

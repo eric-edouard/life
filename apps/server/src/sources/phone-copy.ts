@@ -9,6 +9,7 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import {
+  type CopierCheckpoint,
   readCopierCheckpoint,
   writeCopierCheckpoint,
 } from "./archive-checkpoints";
@@ -58,6 +59,34 @@ interface PhoneLap {
   afterPk: number;
   endPk: number;
   stamp?: string;
+}
+
+/**
+ * The checkpoint after a pass committed: fresh moves to its last row (the top once caught up), a lap stays open while
+ * its slice was full, and the stamp moves only once nothing is open, to a lap's own, so a change during it starts the next.
+ */
+function nextPhoneCheckpointOf(p: {
+  checkpoint: CopierCheckpoint<PhoneLap>;
+  freshRows: readonly { pk: number }[];
+  lap: PhoneLap | undefined;
+  lapRows: readonly { pk: number }[];
+  slice: number;
+  stamp: string;
+  top: number;
+}): CopierCheckpoint<PhoneLap> {
+  const isFreshOpen = p.freshRows.length === p.slice;
+  const lapPk = p.lapRows.at(-1)?.pk;
+  const openLap =
+    p.lap && p.lapRows.length === p.slice && lapPk !== undefined
+      ? { ...p.lap, afterPk: lapPk }
+      : undefined;
+  const doneStamp =
+    isFreshOpen || openLap ? p.checkpoint.stamp : (p.lap?.stamp ?? p.stamp);
+  return {
+    fresh: isFreshOpen ? (p.freshRows.at(-1)?.pk ?? p.top) : p.top,
+    ...(openLap ? { lap: openLap } : {}),
+    ...(doneStamp ? { stamp: doneStamp } : {}),
+  };
 }
 
 /**
@@ -129,20 +158,19 @@ export function copyPhone(
         })
       )
     );
-    const isFreshOpen = freshRows.length === slice;
-    const lapPk = lapRows.at(-1)?.pk;
-    const openLap =
-      lap && lapRows.length === slice && lapPk !== undefined
-        ? { ...lap, afterPk: lapPk }
-        : undefined;
-    // The stamp moves only once nothing is open: a lap's own, so a change during it starts the next.
-    const doneStamp =
-      isFreshOpen || openLap ? checkpoint.stamp : (lap?.stamp ?? stamp);
-    writeCopierCheckpoint<PhoneLap>("phone", dir, {
-      fresh: isFreshOpen ? (freshRows.at(-1)?.pk ?? top) : top,
-      ...(openLap ? { lap: openLap } : {}),
-      ...(doneStamp ? { stamp: doneStamp } : {}),
-    });
+    writeCopierCheckpoint<PhoneLap>(
+      "phone",
+      dir,
+      nextPhoneCheckpointOf({
+        checkpoint,
+        freshRows,
+        lap,
+        lapRows,
+        slice,
+        stamp,
+        top,
+      })
+    );
     return added;
   } finally {
     db.close();

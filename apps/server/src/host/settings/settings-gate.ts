@@ -10,6 +10,7 @@ import {
 } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { dayNow } from "../../memory/time/zone-store";
+import { SOURCES } from "../../memory/units/sources";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { ownerNameOf } from "../../records/truth";
 import {
@@ -173,10 +174,10 @@ async function writeVoice(
  */
 function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
   const sources = changes.find((c) => c.key === "sources")?.value;
+  const photosNames = SOURCES.filter((s) => s.photos).map((s) => s.name);
   const isAdded =
     Array.isArray(sources) &&
-    sources.includes("photos") &&
-    !now.sources.includes("photos");
+    photosNames.some((n) => sources.includes(n) && !now.sources.includes(n));
   return isAdded &&
     !now.describePhotos &&
     !changes.some((c) => c.key === "describePhotos.from")
