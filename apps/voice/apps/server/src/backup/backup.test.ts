@@ -90,7 +90,7 @@ test("a pack is stored once by content, listed, and refused when its hash is wro
   expect(app.audioStore.writes).toBe(1);
 });
 
-test("a audio store that is down records nothing, and the pack goes in when it is back", async () => {
+test("an audio store that is down records nothing, and the pack goes in when it is back", async () => {
   const app = setup();
   const bytes = pack();
   app.audioStore.down = true;

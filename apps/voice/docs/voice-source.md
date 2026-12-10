@@ -17,9 +17,6 @@ Every route takes `Authorization: Bearer <token>`. A reader gets its own token, 
 Only the hash goes in the server's environment. Mint again to rotate. A token on a route it doesn't open gets 403; an
 unknown token 401. The phone's device token is for the iPhone app alone and opens everything, the reads included.
 
-`GET /capabilities` says what this source offers: `{ contract: 1, capabilities: [...] }`, each of `search`, `places`,
-`corrections`, `status` and `voices`. The feed and transcripts are always there. Lifelog offers all five.
-
 ## The feed: `GET /changes?since=&wait=`
 
 - `since` is the cursor, a decimal seq. Start with `0` (or none) for everything. Keep the `cursor` of each answer and

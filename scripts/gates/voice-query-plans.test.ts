@@ -109,7 +109,7 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
             sourceId: "query-plan-fixture",
           })
           .run();
-        dueConversations(db, null);
+        dueConversations(db, ["00000000-0000-4000-8000-000000000001"]);
       }, "runs.dueConversations"),
       ...explainedOf(() => {
         conversationsOf(db);

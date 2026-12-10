@@ -72,9 +72,7 @@ export const backingOff = (
   from intelligence_runs r where r.conversation_id = c.id
   order by r.created_at desc limit 1), 0)`;
 
-export function dueConversations(db: Db, ids: string[] | null) {
-  const candidates =
-    ids ?? liveConversationBatch(db, null, 50).map((row) => row.id);
+export function dueConversations(db: Db, candidates: string[]) {
   if (candidates.length === 0) {
     return [];
   }

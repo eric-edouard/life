@@ -255,7 +255,7 @@ test("a span placed again more than 1 s off under a job's pages is logged, its m
   expect(jobRow(jobId).map?.segments).toEqual([[T0, T0 + 60_000]]);
 });
 
-test("the worker keeps at most ELEVENLABS_SLOTS jobs at ElevenLabs; a finished one makes room", async () => {
+test("the worker keeps at most `scribe.slots` jobs at ElevenLabs; a finished one makes room", async () => {
   const app = appWith({ ELEVENLABS_SLOTS: "2" });
   const ids: string[] = [];
   for (const page of [0, 100, 200]) {
