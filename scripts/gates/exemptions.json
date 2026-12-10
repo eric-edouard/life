@@ -389,5 +389,19 @@
     "issue": 3004,
     "path": "apps/voice/apps/server/src/reads/feed.test.ts",
     "reason": "5.0 s alone (W1-MOVE pre-push, 10 Dec, Mac at load 16; untouched, surfaced because core/ changed): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "scripts/gates/door-hardening.test.ts",
+    "reason": "6.7 s alone (W1-MOVE pre-push, 10 Dec; unchanged by its move): B-TOOLS-DOCS deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "scripts/gates/heavy-lane.test.ts",
+    "reason": "10.6 s alone (W1-MOVE pre-push, 10 Dec; unchanged by its move): B-TOOLS-DOCS deletes or splits it, case re-homed (rule 13)"
   }
 ]
