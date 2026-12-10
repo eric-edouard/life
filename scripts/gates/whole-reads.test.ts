@@ -228,7 +228,6 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/watcher/watch.ts": 2,
   "apps/server/src/memory/people/read-people.ts": 1,
   "apps/server/src/memory/units/historical-zones.ts": 1,
-  "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/mac/mac-connection.ts": 1,
 };
 

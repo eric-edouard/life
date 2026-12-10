@@ -514,9 +514,9 @@ function readThroughOf(path: string, chats: string[]) {
           continue;
         }
         const count = db.query<{ n: number }, [number]>(
-          `select count(*) as n from message m cross join chat_message_join j
-            where m.is_read = 0 and m.is_from_me = 0 and m.item_type = 0 and m.associated_message_type = 0
-              and j.message_id = m.ROWID and j.chat_id = ?1`
+          `select count(*) as n from chat_message_join j cross join message m on m.ROWID = j.message_id
+            where j.chat_id = ?1 and m.is_read = 0 and m.is_from_me = 0 and m.item_type = 0
+              and m.associated_message_type = 0`
         );
         const unread = chatRowsIn(db, chat).reduce(
           (n, row) => n + (count.get(row)?.n ?? 0),

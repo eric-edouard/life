@@ -110,7 +110,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/sources/matrix-send.test.ts": 2,
   "apps/server/src/sources/memory-reads-unchanged.test.ts": 4,
   "apps/server/src/sources/messages-app.test.ts": 1,
-  "apps/server/src/sources/messaging-query-plans.test.ts": 2,
   "apps/server/src/sources/remembered-sign-in.test.ts": 1,
   "apps/server/src/sources/voice-server/voice-server-speakers.test.ts": 1,
   "apps/voice/apps/server/src/backup/archive-health.test.ts": 4,

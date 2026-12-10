@@ -18,8 +18,12 @@ import { isBridgeAdded } from "./matrix-login";
 const parse = <T>(json: string | null | undefined, fallback: T): T =>
   json ? (JSON.parse(json) as T) : fallback;
 
-/** Each homeserver room's people but him and the bridge's bot, as `read` writes senders; none while the bridge isn't added. */
-export function readRoomMembers(bridge: string, synapse: string) {
+/** Each of `rooms`' people but him and the bridge's bot, as `read` writes senders; none while the bridge isn't added. */
+export function readRoomMembers(
+  bridge: string,
+  synapse: string,
+  rooms: readonly string[]
+) {
   const members = new Map<string, string[]>();
   if (!isBridgeAdded(bridge)) {
     return members;
@@ -28,12 +32,13 @@ export function readRoomMembers(bridge: string, synapse: string) {
   const rows =
     withHomeserver(synapse, (hs) =>
       hs
-        .query<{ room: string; user: string }, []>(
-          `select room_id as room, user_id as user from room_memberships r where membership = 'join'
+        .query<{ room: string; user: string }, [string]>(
+          `select room_id as room, user_id as user from room_memberships r
+            where r.room_id in (select value from json_each(?1)) and membership = 'join'
             and event_stream_ordering = (select max(x.event_stream_ordering) from room_memberships x
               where x.room_id = r.room_id and x.user_id = r.user_id)`
         )
-        .all()
+        .all(JSON.stringify(rooms))
     ) ?? [];
   for (const r of rows) {
     if (r.user !== bot && !mine.has(r.user)) {
@@ -116,7 +121,7 @@ export function readBridgedThrough(
   if (!isBridgeAdded(bridge)) {
     return through;
   }
-  const rooms = readRoomMembers(bridge, synapse);
+  const rooms = readRoomMembers(bridge, synapse, chats);
   const his = JSON.stringify([...bridgeContextOf(bridge).mine]);
   withHomeserver(synapse, (hs) => {
     const has = (table: string) =>

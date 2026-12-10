@@ -15,46 +15,6 @@
   },
   {
     "due": "2026-12-24",
-    "gate": "test-only-schema",
-    "issue": 3005,
-    "match": "messages_by_at on messages (at)",
-    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
-    "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "test-only-schema",
-    "issue": 3005,
-    "match": "calls_by_at on calls (at)",
-    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
-    "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "test-only-schema",
-    "issue": 3005,
-    "match": "events_by_at on events (at)",
-    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
-    "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "test-only-schema",
-    "issue": 3005,
-    "match": "versions_by_at on versions (at)",
-    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
-    "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
-  },
-  {
-    "due": "2026-12-24",
-    "gate": "test-only-schema",
-    "issue": 3005,
-    "match": "versions_by_seenAt on versions (seenAt)",
-    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
-    "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
-  },
-  {
-    "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
     "path": "apps/server/src/core/file-trigger.test.ts",

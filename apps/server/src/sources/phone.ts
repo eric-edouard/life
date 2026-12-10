@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock, HOUR, iso, SECOND } from "../core/clock";
-import { keptOver } from "../core/files";
 import { APP_DATA } from "../core/platform";
 import {
   openNativeStore,
@@ -17,12 +16,7 @@ import {
   newestArchived,
   openArchiveReadOnly,
 } from "./archived";
-import {
-  contactStoresStampOf,
-  handleKey,
-  readContacts,
-  writtenContactKeyOf,
-} from "./contacts";
+import { handleKey, readContacts, writtenContactKeyOf } from "./contacts";
 import { type Descriptor, fromAppleS } from "./contract";
 
 export const PHONE = join(APP_DATA, "CallHistoryDB/CallHistory.storedata");
@@ -234,41 +228,6 @@ function readCalls(
   }
 }
 
-const callsByContact = keptOver(
-  (dir: string) =>
-    `${readStoreStamp(archiveDb("phone", dir))}\n${contactStoresStampOf()}`,
-  (dir: string) => {
-    const byContact = new Map<string, SourceEvent[]>();
-    for (const call of readPhone(new Date(0), undefined, { dir })) {
-      if (isPhoneGroup(call.chat)) {
-        continue;
-      }
-      const key = writtenContactKeyOf(call.chat, true);
-      if (!key) {
-        continue;
-      }
-      const calls = byContact.get(key) ?? [];
-      calls.push(call);
-      byContact.set(key, calls);
-    }
-    return byContact;
-  }
-);
-
-const callBoundOf = (calls: SourceEvent[], at: number) => {
-  let lo = 0;
-  let hi = calls.length;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (Date.parse(calls[mid]?.at ?? "") < at) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo;
-};
-
 /**
  * The 1:1 calls in `[since, before)` whose other party's contact key is one of `keys` (`callsWith`): raw, as `read`
  * gives them; the host applies deletions and merges them into that contact's chat page.
@@ -279,21 +238,6 @@ export function readPhoneCallsWith(
   before: Date,
   options: Parameters<typeof readPhone>[2] = {}
 ) {
-  if (!options.contacts) {
-    const byContact = callsByContact(options.dir ?? ARCHIVE);
-    return [...new Set(keys)]
-      .flatMap((key) => {
-        const calls = byContact.get(key) ?? [];
-        return calls.slice(
-          callBoundOf(calls, since.getTime()),
-          callBoundOf(calls, before.getTime())
-        );
-      })
-      .sort(
-        (a, b) =>
-          Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id)
-      );
-  }
   const wanted = new Set(keys);
   return readPhone(since, before, options).filter((call) => {
     const key = isPhoneGroup(call.chat)

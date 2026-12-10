@@ -359,15 +359,23 @@ export const IMESSAGE_STORE_SCHEMA = `create table message (ROWID integer primar
       is_read integer default 1);
     -- Apple's own index on the reaction target, as in a real chat.db.
     create index message_idx_associated_message2 on message(associated_message_guid) where associated_message_guid is not null;
+    -- Apple's own date indexes (macOS 27 chat.db, sqlite_master rows only).
+    create index message_idx_date on message(date);
+    create index message_idx_handle on message(handle_id, date);
     create table handle (ROWID integer primary key, id text);
+    create index handle_idx_id on handle(id, rowid);
     create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer default 0,
       last_read_message_timestamp integer default 0);
     create table chat_message_join (chat_id integer, message_id integer, message_date integer);
+    create index chat_message_join_idx_message_id_only on chat_message_join(message_id);
+    create index chat_message_join_idx_message_date_id_chat_id on chat_message_join(chat_id, message_date, message_id);
+    create index chat_message_join_idx_message_date_and_id on chat_message_join(message_date, message_id);
     create table chat_handle_join (chat_id integer, handle_id integer);
     create table attachment (ROWID integer primary key, guid text, filename text, mime_type text, transfer_name text,
       total_bytes integer, is_sticker integer default 0, hide_attachment integer default 0,
       ck_sync_state integer default 0);
     create table message_attachment_join (message_id integer, attachment_id integer);
+    create index message_attachment_join_idx_message_id on message_attachment_join(message_id);
 `;
 
 /** Synthetic mail schema shared by reader and query-plan tests. */
@@ -375,20 +383,33 @@ export const MAIL_STORE_SCHEMA = `create table messages (ROWID integer primary k
             subject_prefix text, subject integer, date_received integer, mailbox integer,
             deleted integer default 0, conversation_id integer default 0,
             list_id_hash integer default 0, unsubscribe_type integer);
+-- Apple's own date indexes (macOS 27 Envelope Index, sqlite_master rows only).
+create index messages_date_received_index on messages(date_received);
+create index messages_deleted_date_received_index on messages(deleted, date_received);
+create index messages_mailbox_date_received_index on messages(mailbox, date_received);
 create table subjects (ROWID integer primary key, subject text);
 create table addresses (ROWID integer primary key, address text, comment text);
 create table mailboxes (ROWID integer primary key, url text);
-create table labels (message_id integer, mailbox_id integer);
+create table labels (message_id integer, mailbox_id integer, primary key (message_id, mailbox_id)) without rowid;
+create index labels_mailbox_id_index on labels(mailbox_id);
 create table recipients (ROWID integer primary key, message integer, address integer, type integer, position integer);
+create index recipients_message_position_type_address_index on recipients(message, position, type, address);
+create index recipients_address_index on recipients(address);
 create table message_global_data (ROWID integer primary key, message_id_header text, model_category integer);`;
 
 /** Synthetic photos schema shared by reader and query-plan tests. */
 export const PHOTOS_STORE_SCHEMA = `create table ZASSET (Z_PK integer primary key, ZUUID text, ZDATECREATED real, ZKIND integer, ZFAVORITE integer,
     ZLATITUDE real, ZLONGITUDE real, ZMOMENT integer, ZTRASHEDSTATE integer, ZHIDDEN integer,
     ZISDETECTEDSCREENSHOT integer, ZVISIBILITYSTATE integer, ZDIRECTORY text, ZFILENAME text);
+-- Apple's own date index (macOS 27 Photos.sqlite, sqlite_master rows only).
+create index Z_Asset_byDateCreatedIndex on ZASSET (ZDATECREATED collate binary asc);
 create table ZADDITIONALASSETATTRIBUTES (Z_PK integer primary key, ZASSET integer, ZTIMEZONENAME text, ZTIMEZONEOFFSET integer, ZREVERSELOCATIONDATA blob, ZTITLE text, ZIMPORTEDBY integer, ZIMPORTEDBYBUNDLEIDENTIFIER text, ZIMPORTEDBYDISPLAYNAME text);
 create table ZASSETDESCRIPTION (ZASSETATTRIBUTES integer, ZLONGDESCRIPTION text);
+create index ZADDITIONALASSETATTRIBUTES_ZASSET_INDEX on ZADDITIONALASSETATTRIBUTES (ZASSET);
+create index ZASSETDESCRIPTION_ZASSETATTRIBUTES_INDEX on ZASSETDESCRIPTION (ZASSETATTRIBUTES);
 create table ZMOMENT (Z_PK integer primary key, ZTITLE text);
 create table ZDETECTEDFACE (ZASSETFORFACE integer, ZPERSONFORFACE integer);
+create index ZDETECTEDFACE_ZASSETFORFACE_INDEX on ZDETECTEDFACE (ZASSETFORFACE);
+create index ZDETECTEDFACE_ZPERSONFORFACE_INDEX on ZDETECTEDFACE (ZPERSONFORFACE);
 create table ZPERSON (Z_PK integer primary key, ZMERGETARGETPERSON integer, ZFULLNAME text,
     ZDISPLAYNAME text, ZPERSONURI text, ZISMECONFIDENCE real);`;

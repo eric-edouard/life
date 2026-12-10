@@ -376,7 +376,7 @@ export interface Picture {
 
 /**
  * A chat source's reads for Messaging (glossary "messaging reads"): its chats and their pages, read live or from the
- * archive. Every read bounds `at` or reads through a `(chat, …)` index (`messaging-query-plans.test.ts`). Ids are the ids
+ * archive. Every read bounds `at` or reads through a `(chat, …)` index (`scripts/gates/source-query-plans.test.ts`). Ids are the ids
  * `read` gives; chats are canonical keys (`readChatKeyOf`).
  */
 export interface MessagingReads {

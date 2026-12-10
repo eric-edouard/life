@@ -650,7 +650,7 @@ export function bridgedMessaging(
               : readChatsActive(db, ["messages", "stickers"], since, before)),
             ...named,
           ]);
-          const rooms = readRoomMembers(ctx.source, ctx.synapse);
+          const rooms = readRoomMembers(ctx.source, ctx.synapse, [...chats]);
           const summaryOf = (chat: string): ChatSummary[] => {
             const [last] = readSide(ctx, db, history, chat, {
               direction: "before",
