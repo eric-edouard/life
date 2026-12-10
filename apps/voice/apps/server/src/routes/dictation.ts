@@ -10,11 +10,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
-import { oggOpusSeconds } from "../audio";
+import { oggOpusSeconds } from "../cut/audio";
 import { record } from "../events";
-import { hearFirst, hearRouted, textFrom } from "../hear-routed";
 import type { Services } from "../services";
-import { blockKeyterms } from "../vocabulary";
+import { hearFirst, hearRouted, textFrom } from "../transcribe/hear-routed";
+import { blockKeyterms } from "../transcribe/vocabulary";
 import { ApiError, json, router, sizeLimit } from "./common";
 
 const MAX_BYTES = 16 * 1024 * 1024;

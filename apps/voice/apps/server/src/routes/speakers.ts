@@ -5,17 +5,17 @@ import { DAY } from "@life/server/src/core/clock";
 import { people, speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
-import { byteRange } from "../audio-store";
 import { logChange } from "../change-log";
 import { RECOGNITION } from "../config";
-import { readClip } from "../naming-clips";
-import { answerVoices, severalTarget } from "../naming-queue";
+import { byteRange } from "../cut/audio-store";
+import { Instant } from "../cut/timeline-spans";
+import { readClip } from "../naming/naming-clips";
+import { answerVoices, severalTarget } from "../naming/naming-queue";
+import { readSpeakerVoices } from "../naming/sounds-like";
+import { VOICE_SCOPES } from "../naming/voice-map";
 import type { Services } from "../services";
-import { readSpeakerVoices } from "../sounds-like";
 import { aliasesOf, personRow } from "../speakers/named-people";
 import { assign, merge } from "../speakers/owner-actions";
-import { Instant } from "../timeline-spans";
-import { VOICE_SCOPES } from "../voice-map";
 import {
   ApiError,
   IdParam,

@@ -169,7 +169,7 @@
           "apps/voice/**/*.test.ts",
           "apps/voice/**/fixtures/**",
           "apps/voice/apps/server/src/testing.ts",
-          "apps/voice/apps/server/src/job-bench.ts",
+          "apps/voice/apps/server/src/transcribe/job-bench.ts",
           "apps/voice/apps/server/src/speakers/recognize-fixture.ts"
         ]
       },

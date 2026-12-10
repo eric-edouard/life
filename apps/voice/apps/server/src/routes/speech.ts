@@ -2,12 +2,12 @@
 // blocks itself (cutter.ts), and the pages it holds of a source.
 import { createRoute, z } from "@hono/zod-openapi";
 import { joinTouching } from "@voice/db/schema";
-import { joinOggOpus } from "../audio";
 import { Sha256 } from "../config";
-import { sourcePages, storeFragment } from "../cutter";
-import { safeJson } from "../elevenlabs";
+import { joinOggOpus } from "../cut/audio";
+import { sourcePages, storeFragment } from "../cut/cutter";
+import { Instant } from "../cut/timeline-spans";
 import type { Services } from "../services";
-import { Instant } from "../timeline-spans";
+import { safeJson } from "../transcribe/elevenlabs";
 import { ApiError, FirstPage, json, router, SourceId } from "./common";
 import { MAX_PREPARED_SECONDS, measureUpload } from "./transcription";
 

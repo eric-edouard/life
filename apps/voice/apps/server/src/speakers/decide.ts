@@ -14,9 +14,9 @@
 
 import type { Candidates } from "@voice/db/schema";
 import { NAMING, RECOGNITION } from "../config";
-import { averageLinkageSync } from "../voice-linkage";
+import { averageLinkageSync } from "../naming/voice-linkage";
 
-import { cosine, type Vector } from "../voice-vectors";
+import { cosine, type Vector } from "../naming/voice-vectors";
 
 // A person's voice: one centroid per conversation of their evidence (profiles.ts `weighProfiles`).
 export interface Profile {

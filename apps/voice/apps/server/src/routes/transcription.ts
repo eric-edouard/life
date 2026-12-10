@@ -4,10 +4,11 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { transcripts } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { oggOpusSeconds } from "../audio";
-import { verifySignature } from "../elevenlabs";
+import { sha256Hex } from "../config";
+import { oggOpusSeconds } from "../cut/audio";
 import type { Services } from "../services";
-import { captureWordsOfJob } from "../transcript";
+import { verifySignature } from "../transcribe/elevenlabs";
+import { captureWordsOfJob } from "../transcribe/transcript";
 import {
   type ApiError,
   IdParam,

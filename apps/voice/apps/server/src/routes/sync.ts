@@ -10,9 +10,9 @@ import {
 } from "@voice/db/schema";
 import { latestSeq } from "../change-log";
 import { record } from "../events";
-import { feed, parseCursor, SEQ, waitForChange } from "../feed";
-import { MAC_PROTOCOL } from "../mac-socket";
-import { addQuietRange, quietRangeInput } from "../quiet-ranges";
+import { MAC_PROTOCOL } from "../mac/mac-socket";
+import { addQuietRange, quietRangeInput } from "../mac/quiet-ranges";
+import { feed, parseCursor, SEQ, waitForChange } from "../reads/feed";
 import type { Services } from "../services";
 import { switches } from "../switches";
 import { json, router, TimedWords } from "./common";

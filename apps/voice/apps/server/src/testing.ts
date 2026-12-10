@@ -18,16 +18,16 @@ import {
   type Word,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { pendantOggOpus } from "./audio";
 import { logChange } from "./change-log";
-import { type Config, loadConfig } from "./config";
-import { PARSER_VERSION } from "./elevenlabs";
-import { markDirty, pendantSources, regroupAfterCommit } from "./grouping";
-import { requestRoll } from "./intelligence";
-import type { ModelCall, Provider } from "./providers";
+import { type Config, loadConfig, sha256Hex } from "./config";
+import { pendantOggOpus } from "./cut/audio";
+import { markDirty, pendantSources, regroupAfterCommit } from "./cut/grouping";
+import { requestRoll } from "./intelligence/intelligence";
+import type { ModelCall, Provider } from "./mac/providers";
 import { services } from "./services";
-import type { Heard } from "./speech-service";
-import { rebuildTurns } from "./turns";
+import { PARSER_VERSION } from "./transcribe/elevenlabs";
+import type { Heard } from "./transcribe/speech-service";
+import { rebuildTurns } from "./transcribe/turns";
 
 export const OWNER_TOKEN = "owner-test-token";
 export const WEBHOOK_SECRET = "whsec-test";

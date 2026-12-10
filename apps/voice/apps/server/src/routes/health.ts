@@ -3,8 +3,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Push } from "@life/server/src/core/push";
 import { diagnosticKinds } from "@voice/db/schema";
-import { storePushToken } from "../apns";
-import { PUSH_TOKEN } from "../apns-request";
+import {
+  AppEvent,
+  Event,
+  listEvents,
+  record,
+  storeAppEvent,
+  tokenPrefix,
+} from "../events";
 import {
   Diagnostic,
   DiagnosticUpload,
@@ -15,16 +21,9 @@ import {
   MAX_HEARTBEAT_BYTES,
   storeDiagnostic,
   storeHeartbeat,
-} from "../diagnostics";
-import {
-  AppEvent,
-  Event,
-  listEvents,
-  record,
-  storeAppEvent,
-  tokenPrefix,
-} from "../events";
-import type { Services } from "../services";
+} from "../phone/diagnostics";
+import { storePushToken } from "../push/apns";
+import { PUSH_TOKEN } from "../push/apns-request";
 import {
   BackupStatus,
   IdentityStatus,
@@ -32,7 +31,8 @@ import {
   PendantStatus,
   Pipeline,
   status,
-} from "../status";
+} from "../reads/status";
+import type { Services } from "../services";
 import { ApiError, json, Notified, router, Stored, sizeLimit } from "./common";
 
 const MAX_EVENT_BYTES = 8 * 1024;

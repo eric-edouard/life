@@ -20,8 +20,10 @@ apps/voice/apps/ios/*
 apps/voice/apps/server/*
 !apps/voice/apps/server/src
 apps/voice/apps/server/src/*
-!apps/voice/apps/server/src/apns-request.ts
-!apps/voice/apps/server/src/push-relay.ts
+!apps/voice/apps/server/src/push
+apps/voice/apps/server/src/push/*
+!apps/voice/apps/server/src/push/apns-request.ts
+!apps/voice/apps/server/src/push/push-relay.ts
 !apps/server
 apps/server/*
 !apps/server/src

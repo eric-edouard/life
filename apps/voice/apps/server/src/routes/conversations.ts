@@ -8,10 +8,10 @@ import {
   type JobMap,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { latestRun, latestSummary, type Run } from "../runs";
+import { latestRun, latestSummary, type Run } from "../intelligence/runs";
+import { setOwnerTitle } from "../intelligence/titles";
+import { Result } from "../intelligence/voices-call";
 import type { Services } from "../services";
-import { setOwnerTitle } from "../titles";
-import { Result } from "../voices-call";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();

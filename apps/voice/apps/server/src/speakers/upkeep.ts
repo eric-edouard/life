@@ -13,9 +13,9 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { logChange } from "../change-log";
 import { ownerClock, RECOGNITION } from "../config";
-import { reportError } from "../diagnostics";
 import { type Fields, record, recordedOn } from "../events";
-import { averageLinkage } from "../voice-linkage";
+import { averageLinkage } from "../naming/voice-linkage";
+import { reportError } from "../phone/diagnostics";
 import { readProfiles } from "./profiles";
 import {
   nearbyVoices,

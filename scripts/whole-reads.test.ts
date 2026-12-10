@@ -201,18 +201,24 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/personal:readUnits": {
     "apps/server/src/personal/personas.ts": 1,
   },
-  "apps/voice/apps/server/src:voice-unfiltered-all": {
-    "apps/voice/apps/server/src/feed.ts": 1,
-    "apps/voice/apps/server/src/naming-clips.ts": 1,
-    "apps/voice/apps/server/src/naming-queue.ts": 3,
-    "apps/voice/apps/server/src/vocabulary.ts": 2,
-    "apps/voice/apps/server/src/voice-map.ts": 1,
-    "apps/voice/apps/server/src/voices-input.ts": 1,
+  "apps/voice/apps/server/src/intelligence:voice-unfiltered-all": {
+    "apps/voice/apps/server/src/intelligence/voices-input.ts": 1,
+  },
+  "apps/voice/apps/server/src/naming:voice-unfiltered-all": {
+    "apps/voice/apps/server/src/naming/naming-clips.ts": 1,
+    "apps/voice/apps/server/src/naming/naming-queue.ts": 3,
+    "apps/voice/apps/server/src/naming/voice-map.ts": 1,
+  },
+  "apps/voice/apps/server/src/reads:voice-unfiltered-all": {
+    "apps/voice/apps/server/src/reads/feed.ts": 1,
   },
   "apps/voice/apps/server/src/speakers:voice-unfiltered-all": {
     "apps/voice/apps/server/src/speakers/assignments.ts": 1,
     "apps/voice/apps/server/src/speakers/profiles.ts": 2,
     "apps/voice/apps/server/src/speakers/recognize-fixture.ts": 2,
+  },
+  "apps/voice/apps/server/src/transcribe:voice-unfiltered-all": {
+    "apps/voice/apps/server/src/transcribe/vocabulary.ts": 2,
   },
 };
 const EPOCH_BASELINE: Record<string, number> = {
@@ -225,9 +231,9 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/memory/who.ts": 1,
   "apps/server/src/personal/personas.ts": 1,
   "apps/server/src/sources/phone.ts": 1,
-  "apps/voice/apps/server/src/job-bench.ts": 2,
-  "apps/voice/apps/server/src/mac-socket.ts": 1,
+  "apps/voice/apps/server/src/mac/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,
+  "apps/voice/apps/server/src/transcribe/job-bench.ts": 2,
 };
 
 test("architecture-whole-read-ratchet: no new caller or whole-history call per folder", () => {

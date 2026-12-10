@@ -3,7 +3,7 @@
 // original packets.
 
 import type { JobMap } from "@voice/db/schema";
-import { pendantOggOpus } from "../audio";
+import { pendantOggOpus } from "../cut/audio";
 import { VAD_WORKER_URL } from "../worker-urls";
 import {
   type Interval,

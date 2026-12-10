@@ -5,10 +5,15 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { hasRawPages, sources } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+import { regroupAfterCommit } from "../cut/grouping";
+import {
+  Instant,
+  recorded,
+  saveSpans,
+  TimelineSpan,
+} from "../cut/timeline-spans";
 import { record } from "../events";
-import { regroupAfterCommit } from "../grouping";
 import type { Services } from "../services";
-import { Instant, recorded, saveSpans, TimelineSpan } from "../timeline-spans";
 import { json, router, sizeLimit } from "./common";
 
 const Timeline = z

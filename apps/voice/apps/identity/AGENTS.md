@@ -17,7 +17,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
 - **Dictation goes next, nothing is cut.** `X-Priority: interactive` has one waiting place of its own and is taken
   before the ordinary queue; each priority keeps arrival order. Work whose caller stopped waiting or hung up never runs, and the
   idle worker holds nothing of a request (`run_next`).
-- **Routing is the voice server's** (`apps/server/src/route-turns.ts`): the service answers what it heard, nothing
+- **Routing is the voice server's** (`apps/server/src/transcribe/route-turns.ts`): the service answers what it heard, nothing
   about Scribe.
 
 ## Running and testing

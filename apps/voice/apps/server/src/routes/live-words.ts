@@ -5,8 +5,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { record } from "../events";
 import type { Services } from "../services";
-import { scribeDisallowed } from "../speech-service";
 import { switches } from "../switches";
+import { scribeDisallowed } from "../transcribe/speech-service";
 import { ApiError, json, router } from "./common";
 
 const LiveWordsToken = z

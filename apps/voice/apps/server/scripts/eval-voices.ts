@@ -17,7 +17,7 @@ import { APP_MACHINE_DIR } from "@life/server/src/core/platform";
 import { connect, type Db } from "@voice/db";
 import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { recheckOf } from "../src/sounds-like";
+import { recheckOf } from "../src/naming/sounds-like";
 import { speakerOf, voiceId } from "../src/speakers/assignments";
 import { likeness, profilesWithout } from "../src/speakers/decide";
 import {

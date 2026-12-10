@@ -1,0 +1,559 @@
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
+import { countRows } from "@voice/db";
+import {
+  conversations,
+  events,
+  macWatch,
+  people,
+  quietRanges,
+  sources,
+  transcriptionJobs,
+  transcripts,
+} from "@voice/db/schema";
+import { eq, sql } from "drizzle-orm";
+import { sha256Hex } from "../config";
+import { memoryAudioStore } from "../cut/audio-store";
+import { admit, bought } from "../cut/cutter";
+import { idle } from "../mac/dictation";
+import { MAC_PROTOCOL, macSocket, vouchedThrough } from "../mac/mac-socket";
+import { latency, spread } from "../reads/latency";
+import { setSwitches } from "../switches";
+import {
+  macHello,
+  providerTranscript,
+  seedTranscript,
+  testConfig,
+} from "../testing";
+import { PARSER_VERSION } from "./elevenlabs";
+import { jobBench } from "./job-bench";
+import { getJob } from "./job-results";
+import { jobWorker } from "./jobs";
+import { rebuildTurns } from "./turns";
+import { blockKeyterms } from "./vocabulary";
+
+const {
+  accept,
+  admitFragment,
+  appWith,
+  audio,
+  auth,
+  baseUrl,
+  completeByWebhook,
+  due,
+  env,
+  fake,
+  jobRow,
+  keep,
+  SOURCE,
+  T0,
+  uploads,
+} = jobBench();
+
+test("owner token is required except for health and webhook", async () => {
+  const app = appWith();
+  const usage = "/switches";
+  expect((await app.request(usage)).status).toBe(401);
+  expect(
+    (await app.request(usage, { headers: { Authorization: "Bearer nope" } }))
+      .status
+  ).toBe(401);
+  expect((await app.request(usage, { headers: auth })).status).toBe(200);
+  expect((await app.request("/health")).status).toBe(200);
+});
+
+test("page ranges round-trip, and admission never buys a page a job holds, failed or not", () => {
+  const request = (pages: [number, number][]) => ({
+    audioSha256: randomUUID(),
+    endedOnSilence: true,
+    map: {
+      segments: [[T0, T0 + 1000]] as [number, number][],
+      separatorMs: 400,
+    },
+    objectKey: "k",
+    pages,
+    preparedDurationSeconds: 1,
+    settings: { keyterms: [], languageCode: null, numSpeakers: null },
+    sourceId: SOURCE,
+  });
+  const first = admit(
+    env.db,
+    request([
+      [1200, 1290],
+      [1293, 1301],
+    ]),
+    []
+  );
+  expect(jobRow(first.id).pages).toEqual([
+    [1200, 1290],
+    [1293, 1301],
+  ]);
+
+  // Overlapping by one page: refused.
+  expect(() => admit(env.db, request([[1301, 1310]]), [])).toThrow("held");
+  // The gap between its ranges is free.
+  expect(admit(env.db, request([[1291, 1292]]), []).pages).toEqual([
+    [1291, 1292],
+  ]);
+  // A failed job's pages stay its own: paid work happens once.
+  env.db
+    .update(transcriptionJobs)
+    .set({ state: "failed" })
+    .where(eq(transcriptionJobs.id, first.id))
+    .run();
+  expect(() => admit(env.db, request([[1301, 1310]]), [])).toThrow("held");
+});
+
+test("block keyterms are the vocabulary then the people, and a new person never buys a block twice", async () => {
+  const app = appWith();
+  // The owner's list, whole each time: sent again, nothing changes.
+  const words = (terms: string[]) =>
+    app.request("/vocabulary", {
+      body: JSON.stringify({ terms }),
+      headers: { ...auth, "Content-Type": "application/json" },
+      method: "PUT",
+    });
+  await words(["Oakridge", "Lifelog"]);
+  for (const _ of [1, 2]) {
+    // biome-ignore lint/performance/noAwaitInLoops: the same request twice, in order
+    expect(await (await words(["Lifelog"])).json()).toEqual({
+      terms: ["Lifelog"],
+    });
+  }
+  expect((await words(["<bad>"])).status).toBe(400);
+  // Life's settings read the list back.
+  expect(
+    await (await app.request("/vocabulary", { headers: auth })).json()
+  ).toEqual({ terms: ["Lifelog"] });
+  expect(
+    (await (await app.request("/changes", { headers: auth })).json()).vocabulary
+  ).toEqual(["Lifelog"]);
+  env.db
+    .insert(people)
+    .values([
+      { aliases: ["Jojo", "lifelog"], name: "Marie-Jo" },
+      { name: "Nok" },
+    ])
+    .run();
+  const a = audio(300);
+  const jobId = await admitFragment(app, a, 1200);
+  expect(jobRow(jobId).settings.keyterms).toEqual([
+    "Lifelog",
+    "Marie-Jo",
+    "Jojo",
+    "Nok",
+  ]);
+  // Sent again with new keyterms: the same fragment, and its job.
+  env.db.insert(people).values({ name: "Théo" }).run();
+  expect(await keep(app, a, 1200)).toMatchObject({ jobId });
+  expect(countRows(env.db, transcriptionJobs)).toBe(1);
+
+  // Never more than the provider takes.
+  env.db
+    .insert(people)
+    .values(Array.from({ length: 120 }, (_, i) => ({ name: `Person ${i}` })))
+    .run();
+  expect(blockKeyterms(env.db)).toHaveLength(100);
+});
+
+test("a job past the Mac's watermark waits queued in the worker too, then goes once the Mac vouches", async () => {
+  const app = appWith();
+  const jobId = await admitFragment(app, audio(60), 1);
+  // The Mac is awake and heard, its watermark 30 s into the minute: an open dictation there isn't a
+  // range yet.
+  const open = { source: "claude", start: T0 + 31_000 };
+  env.db
+    .insert(macWatch)
+    .values({ heardAt: new Date(T0 + 35_000), state: { ...idle, open } })
+    .run();
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(0);
+  expect(getJob(env.db, jobId)?.state).toBe("queued");
+  env.db.update(macWatch).set({ heardAt: new Date(), state: idle }).run();
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(1);
+});
+
+test("a block's words group its source at once", async () => {
+  const app = appWith();
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // The phone heard 5 minutes, no speech labelled: only the words make a conversation.
+  const timeline = await app.request(`/sources/${SOURCE}/timeline`, {
+    body: JSON.stringify({
+      heardThrough: iso(T0 + 120_000),
+      spans: [
+        {
+          audible: [[iso(T0), iso(T0 + 300_000)]],
+          breaks: [],
+          endAt: iso(T0 + 300_000),
+          firstPage: 1,
+          pauses: [],
+          speech: [],
+          startAt: iso(T0),
+          unanalyzed: [],
+        },
+      ],
+    }),
+    headers: { ...auth, "Content-Type": "application/json" },
+    method: "PUT",
+  });
+  expect(timeline.status).toBe(200);
+  expect(countRows(env.db, conversations)).toBe(0);
+  const jobId = await admitFragment(app, audio(60), 1);
+  await app.s.worker.work();
+  await completeByWebhook(app, jobRow(jobId));
+  const [conversation] = env.db.select().from(conversations).all();
+  expect(conversation?.captureStartedAt.getTime()).toBe(T0);
+});
+
+test("a span placed again more than 1 s off under a job's pages is logged, its map left", async () => {
+  const app = appWith();
+  const jobId = await admitFragment(app, audio(60), 1);
+  const put = (firstPage: number, at: number) =>
+    app.request(`/sources/${SOURCE}/timeline`, {
+      body: JSON.stringify({
+        heardThrough: null,
+        spans: [
+          {
+            audible: [],
+            breaks: [],
+            endAt: new Date(at + 60_000).toISOString(),
+            firstPage,
+            pauses: [],
+            speech: [],
+            startAt: new Date(at).toISOString(),
+            unanalyzed: [],
+          },
+        ],
+      }),
+      headers: { ...auth, "Content-Type": "application/json" },
+      method: "PUT",
+    });
+  // Page 1 is the job's, page 50 nobody's; 1 s off is within the clock's play.
+  for (const [page, at] of [
+    [1, T0],
+    [50, T0],
+    [1, T0 + 1000],
+    [1, T0 + 6000],
+    [50, T0 + 9000],
+  ] as const) {
+    // biome-ignore lint/performance/noAwaitInLoops: in order
+    expect((await put(page, at)).status).toBe(200);
+  }
+  const logged = env.db
+    .select({ fields: events.fields })
+    .from(events)
+    .where(eq(events.name, "job.span_moved"))
+    .all();
+  expect(logged.map((e) => e.fields)).toEqual([{ jobId, ms: 5000 }]);
+  expect(jobRow(jobId).map?.segments).toEqual([[T0, T0 + 60_000]]);
+});
+
+test("the worker keeps at most ELEVENLABS_SLOTS jobs at ElevenLabs; a finished one makes room", async () => {
+  const app = appWith({ ELEVENLABS_SLOTS: "2" });
+  const ids: string[] = [];
+  for (const page of [0, 100, 200]) {
+    // biome-ignore lint/performance/noAwaitInLoops: in order
+    ids.push(await admitFragment(app, audio(60), page));
+  }
+  await Promise.all([app.s.worker.work(), app.s.worker.work()]);
+  expect(uploads()).toHaveLength(2);
+  expect(jobRow(ids[2] ?? "").state).toBe("queued");
+
+  // The webhook frees a slot and starts the worker.
+  await completeByWebhook(app, jobRow(ids[0] ?? ""));
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(3);
+  expect(jobRow(ids[2] ?? "").state).toBe("submitted");
+});
+
+test("429: the job stays queued, not an attempt, and goes once its next attempt is due", async () => {
+  const app = appWith();
+  fake.respond = () => new Response("busy", { status: 429 });
+  const jobId = await admitFragment(app, audio(60), 1);
+  await app.s.worker.work();
+  const waiting = jobRow(jobId);
+  expect(waiting).toMatchObject({
+    attempts: 0,
+    requestSentAt: null,
+    state: "queued",
+  });
+  expect(waiting.nextAttemptAt?.getTime()).toBeGreaterThan(Date.now());
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(1);
+
+  fake.respond = accept;
+  due(jobId);
+  await app.s.worker.work();
+  expect(jobRow(jobId).state).toBe("submitted");
+  expect(uploads()).toHaveLength(2);
+});
+
+test("transcription off or credits used up: nothing is sent; jobs wait queued", async () => {
+  const app = appWith();
+  let used = 49_217;
+  fake.respond = (call) =>
+    call.path.endsWith("/v1/user/subscription")
+      ? Response.json({ character_count: used, character_limit: 49_217 })
+      : accept();
+  setSwitches(env.db, { transcription: false });
+  const jobId = await admitFragment(app, audio(60), 1);
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(0);
+  setSwitches(env.db, { transcription: true });
+
+  const { worker } = app.s;
+  await worker.checkCredits();
+  await worker.work();
+  expect(uploads()).toHaveLength(0);
+  expect(jobRow(jobId).state).toBe("queued");
+
+  used = 1000;
+  await worker.tick();
+  expect(uploads()).toHaveLength(1);
+});
+
+test("credits: one email under 20 % and one when out, at most once per 12 h each", async () => {
+  const config = testConfig(baseUrl);
+  let used = 0;
+  fake.respond = () =>
+    Response.json({ character_count: used, character_limit: 1000 });
+  let clock = Date.parse("2026-10-14T00:00:00Z");
+  const worker = jobWorker(
+    env.db,
+    config,
+    memoryAudioStore(),
+    macSocket(env.db),
+    () => clock
+  );
+  const alerts = () =>
+    env.db
+      .all<{ level: string }>(
+        sql`select fields ->> '$.level' as level from events where name = 'elevenlabs.quota_alert' order by at`
+      )
+      .map((r) => r.level);
+  const read = async (n: number) => {
+    used = n;
+    clock += 60_000;
+    await worker.checkCredits();
+  };
+
+  await read(500);
+  await read(850);
+  await read(900);
+  expect(alerts()).toEqual(["low"]);
+  await read(1000);
+  expect(alerts()).toEqual(["low", "out"]);
+  // Renewed, then low again within 12 h: no second email.
+  await read(0);
+  await read(850);
+  expect(alerts()).toEqual(["low", "out"]);
+  clock += 12 * 3600 * 1000;
+  await read(0);
+  await read(850);
+  expect(alerts()).toEqual(["low", "out", "low"]);
+});
+
+test("the Mac's watermark cases", async () => {
+  const { cases } = await Bun.file(
+    `${import.meta.dir}/../../fixtures/mac-vouches.json`
+  ).json();
+  for (const c of cases) {
+    expect([
+      c.why,
+      new Date(c.end) <= vouchedThrough(c.watch, new Date(c.now)),
+    ]).toEqual([c.why, c.vouches]);
+  }
+});
+
+// Polls a condition the Mac's socket reaches asynchronously.
+const until = async (ok: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 300; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: polling
+    if (await ok()) {
+      return;
+    }
+    await Bun.sleep(10);
+  }
+  throw new Error("never happened");
+};
+
+test("dictation the Mac hasn't reported yet reaches the bucket, never ElevenLabs: its range withdraws the job, and the Mac's word sends the rest", async () => {
+  const MAC_TOKEN = "mac-test-token";
+  const app = appWith({ MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN) });
+  const server = Bun.serve({
+    fetch: app.fetch,
+    port: 0,
+    websocket: app.s.mac.websocket,
+  });
+  try {
+    // The owner dictated 21 s into the first minute while open: the watermark holds at its start.
+    const open = { source: "claude", start: T0 + 21_000 };
+    env.db
+      .insert(macWatch)
+      .values({ heardAt: new Date(T0 + 25_000), state: { ...idle, open } })
+      .run();
+
+    // Two jobs made past the watermark wait in the bucket: the worker's gate holds them.
+    const dictated = await admitFragment(app, audio(60), 1);
+    const clean = await admitFragment(app, audio(60), 11);
+    await app.s.worker.work();
+    expect(uploads()).toHaveLength(0);
+    expect(app.audio.objects.size).toBe(2);
+
+    // Closing the dictation stores the range; hello frees the watermark and runs the worker.
+    const BunSocket = WebSocket as unknown as new (
+      url: string,
+      options: Bun.WebSocketOptions
+    ) => WebSocket;
+    const ws = new BunSocket(
+      `ws://localhost:${server.port}/quiet-ranges/socket?protocol=${MAC_PROTOCOL}`,
+      { headers: { Authorization: `Bearer ${MAC_TOKEN}` } }
+    );
+    await new Promise((resolve) => {
+      ws.onopen = resolve;
+    });
+    const at = new Date(T0 + 29_000).toISOString();
+    ws.send(JSON.stringify({ at, capturing: [], seq: 1, type: "mic" }));
+    ws.send(macHello(["claude"], { lastSeq: 1 }));
+    await until(() => countRows(env.db, quietRanges) === 1);
+    await until(() => uploads().length === 1);
+    await until(() => getJob(env.db, dictated) === undefined);
+    expect(jobRow(clean).state).toBe("submitted");
+    expect(uploads()).toHaveLength(1);
+    expect(app.audio.objects.size).toBe(1);
+
+    // The feed brings the range, then says the job went from page 1: the phone sends those pages
+    // again without it.
+    const feed = await (
+      await app.request("/changes?since=0", { headers: auth })
+    ).json();
+    expect(feed.quietRanges).toHaveLength(1);
+    const removed = { firstPage: 1, kind: "job", sourceId: SOURCE };
+    expect(feed.removed).toContainEqual({ ...removed, ref: dictated });
+    ws.close();
+    await until(() => app.s.mac.live() === null);
+  } finally {
+    await server.stop(true);
+  }
+});
+
+test("handed over: old parts' pages and bought audio are never bought again", async () => {
+  const app = appWith();
+  const [old] = env.db
+    .insert(transcriptionJobs)
+    .values({
+      audioSha256: "old",
+      billableSeconds: 1,
+      // Bought before the handover (instants are milliseconds: not the same one).
+      createdAt: new Date(Date.now() - 60_000),
+      preparedDurationSeconds: 1,
+      settings: { keyterms: [], languageCode: null, numSpeakers: null },
+      settingsHash: "h",
+      state: "completed",
+    })
+    .returning()
+    .all();
+  const blocks = async () =>
+    (await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })).json();
+  expect((await blocks()).handedOver).toBe(false);
+  // As the cutover left it: the old part holds its pages and the source is handed over.
+  env.db
+    .insert(sources)
+    .values({ handedOverAt: new Date(), id: SOURCE })
+    .onConflictDoUpdate({
+      set: { handedOverAt: new Date() },
+      target: sources.id,
+    })
+    .run();
+  env.db
+    .update(transcriptionJobs)
+    .set({ pages: [[0, 9]], sourceId: SOURCE })
+    .where(eq(transcriptionJobs.id, old?.id ?? ""))
+    .run();
+  expect(await blocks()).toEqual({
+    blocks: [{ pages: [[0, 9]] }],
+    handedOver: true,
+    sentThrough: null,
+  });
+  // The phone's last word: a new install starts its cursor at the page holding it.
+  const sent = new Date("2026-10-23T10:56:37.615Z");
+  env.db
+    .update(sources)
+    .set({ sentThrough: sent })
+    .where(eq(sources.id, SOURCE))
+    .run();
+  expect((await blocks()).sentThrough).toBe(sent.toISOString());
+
+  // A fragment on an old part's pages is refused: nothing is bought twice.
+  expect(await keep(app, audio(60), 0)).toBe("held");
+  // Old audio on other pages that the old job bought (it kept no pages, or lost them to another
+  // job): bought, so the cutter covers it.
+  env.db
+    .update(transcriptionJobs)
+    .set({
+      captureEnd: new Date(T0 + 1_300_000),
+      captureStart: new Date(T0 + 1_150_000),
+      map: { segments: [[T0 + 1_150_000, T0 + 1_300_000]], separatorMs: 400 },
+    })
+    .where(eq(transcriptionJobs.id, old?.id ?? ""))
+    .run();
+  const at = (from: number) => ({
+    segments: [[from, from + 60_000]] as [number, number][],
+    separatorMs: 400,
+  });
+  expect(bought(env.db, at(T0 + 1_200_000), SOURCE)).toBe(true);
+  const later = Date.now() - 5 * 60_000;
+  await admitFragment(app, audio(60), 60, at(later).segments);
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(1);
+  // Since the handover the source's own jobs are their pages: a sent job's map placed by an older
+  // clock model (it overlaps here by 30 s) covers nothing on other pages.
+  expect(bought(env.db, at(later + 30_000), SOURCE)).toBe(false);
+});
+
+test("latency: median and 90th percentile from speech end to upload to words", async () => {
+  const app = appWith();
+  const jobId = await admitFragment(app, audio(60), 1);
+  await app.s.worker.work();
+  await completeByWebhook(app, jobRow(jobId));
+  env.db.run(
+    sql`update transcription_jobs set capture_end = created_at - 120000, completed_at = created_at + 40000`
+  );
+  expect(latency(env.db, new Date(Date.now() - 60_000))).toEqual({
+    jobs: 1,
+    transcriptionSeconds: { median: 40, p90: 40 },
+    uploadSeconds: { median: 120, p90: 120 },
+  });
+  // Interpolated as Postgres' percentile_cont, rounded.
+  expect(spread([1, 2, 3, 4])).toEqual({ median: 3, p90: 4 });
+  expect(spread([0, 10])).toEqual({ median: 5, p90: 9 });
+  expect(spread([])).toEqual({ median: null, p90: null });
+});
+
+test("a parser bump gives stored words their spacing from raw and leaves turns alone", () => {
+  // Stored before the pause split: one turn where today's parser would make two.
+  const spoken = [
+    { end: 5.5, speakerId: "speaker_0", start: 0, text: "One two three" },
+  ];
+  const jobId = seedTranscript(env.db, spoken);
+  env.db
+    .update(transcripts)
+    .set({ parserVersion: PARSER_VERSION - 1, raw: providerTranscript })
+    .where(sql`job_id = ${jobId}`)
+    .run();
+  rebuildTurns(env.db, jobId);
+  const row = env.db.query.transcripts
+    .findFirst({
+      where: (t, { eq: is }) => is(t.jobId, jobId),
+    })
+    .sync();
+  expect(row?.parserVersion).toBe(PARSER_VERSION);
+  expect(row?.parsed.turns).toEqual(spoken);
+  expect(row?.parsed.words.map((w) => [w.spacing, w.text])).toEqual([
+    ["", "Hello"],
+    [" ", "there."],
+    [" ", "Bonjour!"],
+  ]);
+});

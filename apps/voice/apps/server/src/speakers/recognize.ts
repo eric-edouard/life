@@ -25,8 +25,8 @@ import {
   type Recognition,
   recognizedRows,
   unchanged,
-} from "../recognized-rows";
-import type { Vector } from "../voice-vectors";
+} from "../naming/recognized-rows";
+import type { Vector } from "../naming/voice-vectors";
 import { type Assignment, coveredByRow, speakerSample } from "./assignments";
 import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
 import {

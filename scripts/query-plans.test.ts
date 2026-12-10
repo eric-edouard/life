@@ -5,12 +5,12 @@ import {
   planProblemsOf,
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
-import { memoryAudioStore } from "../apps/voice/apps/server/src/audio-store";
-import { jobWorker } from "../apps/voice/apps/server/src/jobs";
-import { searchFor } from "../apps/voice/apps/server/src/search";
+import { memoryAudioStore } from "../apps/voice/apps/server/src/cut/audio-store";
+import { searchFor } from "../apps/voice/apps/server/src/reads/search";
 import { holdingConversations } from "../apps/voice/apps/server/src/speakers/samples";
 import { setSwitches } from "../apps/voice/apps/server/src/switches";
 import { testConfig } from "../apps/voice/apps/server/src/testing";
+import { jobWorker } from "../apps/voice/apps/server/src/transcribe/jobs";
 import { connect, migrateDb } from "../apps/voice/packages/db/src";
 
 const BASELINE: Record<string, number> = {

@@ -8,19 +8,19 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
-import { oggOpusSeconds } from "../audio";
 import { Sha256 } from "../config";
-import { parseTranscript } from "../elevenlabs";
+import { oggOpusSeconds } from "../cut/audio";
 import { record } from "../events";
+import type { Services } from "../services";
+import { parseTranscript } from "../transcribe/elevenlabs";
 import {
   type HeardRoute,
   hearFirst,
   hearRouted,
   textFrom,
-} from "../hear-routed";
-import type { Services } from "../services";
-import { timedWords } from "../transcript";
-import { blockKeyterms } from "../vocabulary";
+} from "../transcribe/hear-routed";
+import { timedWords } from "../transcribe/transcript";
+import { blockKeyterms } from "../transcribe/vocabulary";
 import { ApiError, json, router, sizeLimit, TimedWords } from "./common";
 
 const MAX_BYTES = 16 * 1024 * 1024;

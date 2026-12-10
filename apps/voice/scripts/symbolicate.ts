@@ -11,7 +11,7 @@ import {
   Diagnostic,
   frameLabel,
   problemLines,
-} from "../apps/server/src/diagnostics";
+} from "../apps/server/src/phone/diagnostics";
 import { findDwarfs } from "./dsyms";
 import { serverFetch } from "./server";
 

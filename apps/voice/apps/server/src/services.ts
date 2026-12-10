@@ -1,37 +1,37 @@
-import { type QueueCache, queueCache } from "./naming-cache";
+import { type QueueCache, queueCache } from "./naming/naming-cache";
 // Everything the routes and the background loops share, built once: index.ts serves it, the
 // tests override parts of it, scripts/openapi.ts only reads the routes it gives.
 
 import type { Db } from "@voice/db";
+import { type HealthWatch, healthWatch } from "./backup/archive-health";
+import { type Restic, resticFor } from "./backup/restic";
+import type { Config } from "./config";
+import { type AudioStore, memoryAudioStore } from "./cut/audio-store";
+import {
+  type ConversationStates,
+  conversationStates,
+} from "./cut/conversation-state";
+import { type Rolling, rollingVoices } from "./intelligence/rolling";
+import { type MacSocket, macSocket } from "./mac/mac-socket";
+import { macProvider, type Provider } from "./mac/providers";
+import { type ExcerptSampler, excerptSampler } from "./naming/excerpts";
+import { reportError } from "./phone/diagnostics";
 import {
   type Notice,
   type Nudge,
   phoneNotice,
   phoneNudger,
   pusherFor,
-} from "./apns";
-import type { Pusher } from "./apns-request";
-import { type HealthWatch, healthWatch } from "./archive-health";
-import { type AudioStore, memoryAudioStore } from "./audio-store";
-import type { Config } from "./config";
-import {
-  type ConversationStates,
-  conversationStates,
-} from "./conversation-state";
-import { reportError } from "./diagnostics";
-import { type ExcerptSampler, excerptSampler } from "./excerpts";
-import { type JobWorker, jobWorker } from "./jobs";
-import { type MacSocket, macSocket } from "./mac-socket";
-import { macProvider, type Provider } from "./providers";
-import { type Restic, resticFor } from "./restic";
-import { type Rolling, rollingVoices } from "./rolling";
-import type { Search } from "./search";
+} from "./push/apns";
+import type { Pusher } from "./push/apns-request";
+import type { Search } from "./reads/search";
 import { type VoiceUpkeep, voiceUpkeep } from "./speakers/upkeep";
 import { switches } from "./switches";
 import {
   type PageProcessor,
   pageProcessor,
 } from "./thin-phone/page-processing";
+import { type JobWorker, jobWorker } from "./transcribe/jobs";
 
 export function services(
   config: Config,

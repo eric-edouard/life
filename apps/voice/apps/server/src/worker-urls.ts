@@ -6,11 +6,11 @@ export const VAD_WORKER_URL = new URL(
   import.meta.url
 ).href;
 export const VOICE_MAP_WORKER_URL = new URL(
-  "./voice-map-worker.ts",
+  "./naming/voice-map-worker.ts",
   import.meta.url
 ).href;
 
 export const ARCHIVE_COPY_WORKER_URL = new URL(
-  "./archive-copy-worker.ts",
+  "./backup/archive-copy-worker.ts",
   import.meta.url
 ).href;
