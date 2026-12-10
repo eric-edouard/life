@@ -12,8 +12,8 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 ## The Mac
 
-- Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are serialized Mac-wide by `tools/heavy.sh`: strictly
-  one job per lane (`default`, `land`, `sim`, `light`, `release`). The scripts take their lane themselves
+- Heavy jobs (the check, Swift and Xcode builds, simulators, e2e) are limited Mac-wide by `tools/heavy.sh`:
+  three jobs in `default`, one per other lane (`land`, `sim`, `light`, `release`, `push`). The scripts take their lane themselves
   (`scripts/heavy-lane.ts`) and wait their turn; the check lints and type-checks the diff first, outside the lane; anything heavy you type by hand (`swift test`, `xcodebuild`, a big
   `bun test`) goes through `tools/heavy.sh <cmd>` (`tsc` and 1–3 file `bun test` auto-route to `light`; use
   `HEAVY_LANE=sim` for any simulator, mock, or screenshot run so threads never hijack `e2e-1`). Never invent another

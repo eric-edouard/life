@@ -1,8 +1,8 @@
 #!/bin/bash
-# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac: strictly one job
-# per lane (default, land, sim, light, release) so full checks never time each other out.
+# heavy.sh <cmd...>: run heavy local jobs (check, tests, tsc, xcodebuild, simulator) across the Mac:
+# three default jobs, one per other lane (land, sim, light, release, push).
 # First come, first served in the default queue (HEAVY_PRIORITY=1 jumps ahead, backwards-compatible with sort -n).
-# The default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
+# A default slot starts whenever memory/swap are safe and no release build is running (never gated on vm.loadavg,
 # which a booted iOS Simulator inflates to 300+).
 # Fast commands (tsc, or bun test on 1-10 explicit test files) auto-route to light when HEAVY_LANE is unset;
 # plain `git push` auto-routes to push so branch pushes never stall behind xcodebuild in default (use HEAVY_LANE=land to land).
@@ -12,6 +12,7 @@
 # HEAVY_LANE=sim: iOS Simulator jobs (e2e:phone, e2e:demo, mock screenshots); serializes e2e-1 without blocking checks.
 # HEAVY_LANE=light: a job under a minute (one test file, one tsc, already-passed check); its own lane, one at a time.
 # The locks are shared by every session's builders, and by any repo on the Mac: run this script by its absolute path.
+readonly DEFAULT_SLOTS=3
 # A job already inside a slot (HEAVY_HELD) runs at once: waiting would deadlock on its own parent's lock (28 Nov: a
 # build-and-swap wrapped in heavy.sh waited 35 minutes on the release lock it held, and every push queued behind it).
 [ -n "${HEAVY_HELD:-}" ] && exec "$@"
@@ -92,6 +93,13 @@ holder_info() {
   age=$(( $(date +%s) - ${ts:-$(date +%s)} ))
   printf '%s in %s (%ds)' "${cmd:-?}" "${cwd:-?}" "$age"
 }
+default_slot() {
+  if [ "$1" -eq 1 ]; then
+    printf '%s/check.lock' "$D"
+  else
+    printf '%s/check.lock.%s' "$D" "$1"
+  fi
+}
 waited=0
 if [ -n "${HEAVY_LANE:-}" ]; then
   poll=2; [ "$HEAVY_LANE" = "light" ] && poll=1
@@ -108,9 +116,13 @@ if [ -n "${HEAVY_LANE:-}" ]; then
   trap 'rm -f "$lw"; rm -rf "$L"' EXIT
   # A landing waits for any already-running default build to drain so both don't peg 100% CPU and time out tests.
   if [ "$HEAVY_LANE" = "land" ]; then
-    while kill -0 "$(cat "$D/check.lock/pid" 2>/dev/null)" 2>/dev/null; do
-      [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=land, draining default=$(holder_info "$D/check.lock"))" >&2; }
-      sleep 2
+    for ((slot=1; slot<=DEFAULT_SLOTS; slot++)); do
+      d=$(default_slot "$slot")
+      waited=0
+      while kill -0 "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null; do
+        [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=land, slot=$(basename "$d"), draining default=$(holder_info "$d"))" >&2; }
+        sleep 2
+      done
     done
     rm -f "$lw"
   fi
@@ -140,14 +152,21 @@ else
         kill -0 "${lf##*.}" 2>/dev/null && blocked=1 || rm -f "$lf"
       done
       if [ "$blocked" -eq 0 ]; then
-        take "$D/check.lock" && L="$D/check.lock"
+        for ((slot=1; slot<=DEFAULT_SLOTS; slot++)); do
+          d=$(default_slot "$slot")
+          take "$d" && { L="$d"; break; }
+        done
       fi
     fi
     if [ -z "$L" ]; then
       if [ "$waited" -eq 0 ]; then
         waited=1
-        if [ -d "$D/check.lock" ]; then
-          echo "[heavy] waiting (lane=default, holder=$(holder_info "$D/check.lock"))" >&2
+        full=1
+        for ((slot=1; slot<=DEFAULT_SLOTS; slot++)); do
+          kill -0 "$(cat "$(default_slot "$slot")/pid" 2>/dev/null)" 2>/dev/null || { full=0; break; }
+        done
+        if [ "$full" -eq 1 ]; then
+          echo "[heavy] waiting (lane=default, slots=$DEFAULT_SLOTS, slot=check.lock, holder=$(holder_info "$D/check.lock"))" >&2
         elif [ -n "$first" ] && [ "$first" != "$me" ]; then
           echo "[heavy] waiting (lane=default, ahead=pid ${first##*.})" >&2
         else
