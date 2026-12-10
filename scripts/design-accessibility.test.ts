@@ -85,7 +85,7 @@ const onTap = /\.onTapGesture\b/;
 const buttonTrait = /\.isButton\b/;
 const progress = /\bProgressView\(/;
 const progressLabel = /accessibilityLabel|accessibilityHidden/;
-export const screenRulesOf = (swift: string) => {
+const screenRulesOf = (swift: string) => {
   const code = swiftCodeOf(swift);
   const counts: Record<string, number> = {
     // `.motion`, which Reduce Motion turns off; a raw `.animation` ignores it.

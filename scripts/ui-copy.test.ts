@@ -123,14 +123,14 @@ const quoted = /"((?:[^"\\\n]|\\[^(])*)"/g;
 const capitalFirst = /^[A-Z]/;
 const hasWords = /[a-z…]/;
 const identifier = /^[A-Z]+[a-z]+[A-Z]\S*$/;
-export const shownWordsOf = (swift: string) =>
+const shownWordsOf = (swift: string) =>
   [...swiftCodeOf(swift).matchAll(quoted)]
     .map(([, word]) => word as string)
     .filter(
       (word) =>
         capitalFirst.test(word) && hasWords.test(word) && !identifier.test(word)
     );
-export const repeatsOf = (files: Record<string, string>) => {
+const repeatsOf = (files: Record<string, string>) => {
   const where = new Map<string, Set<string>>();
   for (const [file, swift] of Object.entries(files)) {
     for (const word of shownWordsOf(swift)) {
