@@ -3,7 +3,9 @@
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
-const VOICE_TS = /^apps\/voice\/(?:apps\/(?:server|stt-bench)|packages)\//;
+// The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
+const VOICE_TS =
+  /^apps\/(?:voice\/(?:apps\/(?:server|stt-bench)|packages)|push-relay)\//;
 const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//;
 const PRODUCTION_BUILD_SCRIPT =
   /^scripts\/(?:app|bundled-tools|helper|windows)\.ts$/;
@@ -97,6 +99,7 @@ export const STATIC_TESTS = [
   "./scripts/provider-imports.test.ts",
   "./scripts/design-system.test.ts",
   "./scripts/sqlite-assertions.test.ts",
+  "./scripts/shared-helpers.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [

@@ -283,3 +283,39 @@ test("every static scanner among the script tests runs on a push: listed in STAT
   expect(unlisted).toEqual([]);
   expect(SCANS_REPO.test(["repo", "Files(dirs)"].join(""))).toBe(true);
 });
+
+// Regression case: every-app-tested (H9 review, 10 Dec 2026): apps/push-relay's tests and types ran nowhere. Each app
+// folder holding a test is in the check's test roots (voice has its own step) and is type-checked (the root
+// tsconfig, or its own).
+const TEST_ROOTS_LIST = /const TEST_ROOTS = \[([^\]]*)\]/;
+const QUOTED_PATH = /"\.\/([^"]+)\/"/g;
+test("every-app-tested: each app folder with tests is in the test roots and type-checked", () => {
+  const check = readFileSync(join(LIFE_CODE_DIR, "scripts/check.ts"), "utf8");
+  const roots = new Set(
+    [...(check.match(TEST_ROOTS_LIST)?.[1] ?? "").matchAll(QUOTED_PATH)].map(
+      ([, root = ""]) => root
+    )
+  );
+  const include: string[] = JSON.parse(
+    readFileSync(join(LIFE_CODE_DIR, "tsconfig.json"), "utf8")
+  ).include;
+  const apps = new Set(
+    Bun.spawnSync(["git", "ls-files", "apps/*.test.ts", "apps/**/*.test.ts"], {
+      cwd: LIFE_CODE_DIR,
+    })
+      .stdout.toString()
+      .split("\n")
+      .map((f) => f.split("/").slice(0, 2).join("/"))
+      .filter((app) => app.startsWith("apps/") && app !== "apps/voice")
+  );
+  const untested = [...apps].filter(
+    (app) =>
+      !(
+        [...roots].some((r) => r === app || r.startsWith(`${app}/`)) &&
+        (include.some((i) => i === app || i.startsWith(`${app}/`)) ||
+          Bun.file(join(LIFE_CODE_DIR, app, "tsconfig.json")).size > 0)
+      )
+  );
+  expect(untested).toEqual([]);
+  expect(apps.has("apps/push-relay")).toBe(true);
+});

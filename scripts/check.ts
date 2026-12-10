@@ -101,6 +101,7 @@ const TEST_ROOTS = [
   "./apps/server/src/",
   "./scripts/",
   "./apps/web-relay/",
+  "./apps/push-relay/",
   "./apps/design/",
 ];
 const voiceTestStep = (extraArgs: string[] = []) => [

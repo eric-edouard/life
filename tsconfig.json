@@ -20,6 +20,7 @@
     "apps/server/src",
     "apps/claude-plugin",
     "apps/web-relay",
+    "apps/push-relay",
     "scripts",
     "apps/voice/apps/server/src",
     "apps/voice/apps/server/scripts",
