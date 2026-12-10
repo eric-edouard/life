@@ -37,7 +37,7 @@ export const readDecisionRules = () =>
 export const RECIPIENT_RULE =
   "when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chats` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else";
 
-/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v2.md`, one `## <name>` heading each). */
+/** The pages `fetch("ask/<name>")` opens (`prompts/ask-pages.v2.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`). */
 const PAGES: Record<string, string> = Object.fromEntries(
   briefText("ask-pages.v2", [], {
     answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", "),
