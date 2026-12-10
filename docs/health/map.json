@@ -122,6 +122,8 @@
         "zones.jsonl",
         "pages and situations",
         "communication-styles/",
+        "appointments.json",
+        "style-wants.jsonl",
         "the memory search index"
       ]
     },
@@ -173,7 +175,8 @@
       ],
       "owns": [
         "the desk store (desk.sqlite)",
-        "the ask files beside the desk store"
+        "the ask files beside the desk store",
+        "agent-acts.jsonl"
       ]
     },
     {
@@ -202,9 +205,8 @@
       "owns": [
         "ledger.jsonl (the to-do ledger)",
         "settings.json",
-        "appointments.json",
-        "the agent-acts and owner-changes logs",
-        "style-wants.jsonl",
+        "appointment-events.jsonl",
+        "owner-changes.jsonl",
         "the backups"
       ]
     },
@@ -245,7 +247,12 @@
     {
       "key": "relay",
       "kinds": ["server", "infra"],
-      "scope": ["apps/web-relay/**", "apps/voice/apps/server/push-relay/**"],
+      "scope": [
+        "apps/web-relay/**",
+        "apps/voice/apps/server/push-relay/**",
+        "apps/voice/apps/server/src/push-relay*.ts",
+        "apps/voice/apps/server/src/apns-request*.ts"
+      ],
       "owns": ["the relay's name registry"]
     },
     {
@@ -262,7 +269,8 @@
         "apps/voice/scripts/**",
         "packages/config/**",
         "patches/**",
-        "*package.json",
+        "package.json",
+        "apps/server/package.json",
         "biome.json",
         ".fallowrc.json",
         "tsconfig.json",
@@ -594,7 +602,7 @@
         "F": "More than 100 imports of source internals from outside sources/"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\" -> apps/server/src/sources/\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 3,
@@ -792,12 +800,12 @@
       "angle": "modularity",
       "question": "Does Life talk to the voice server only through its REST contract?",
       "anchors": {
-        "A": "The two processes' contracts are independently consumable, with no implementation coupling either way",
-        "B": "Life uses REST only; voice uses only the declared core/ allowlist",
-        "C": "Life uses REST, but voice imports Life modules outside the allowlist",
+        "A": "Life talks to the voice server only through the declared REST contract, with no implementation or database coupling",
+        "B": "Life uses REST only, with no imports of voice code or database",
+        "C": "Life mostly uses REST, with a few direct imports of voice helpers or types",
         "D": "REST exists, but storage or implementation imports remain",
         "E": "Life reads voice's code and database directly",
-        "F": "Life writes voice's store, or either side's change breaks the other at run time"
+        "F": "Life writes voice's store, or an internal voice change breaks Life at run time"
       }
     },
     {
@@ -902,11 +910,11 @@
       "id": "voice.gating.process-contract",
       "area": "voice",
       "angle": "gating",
-      "question": "Do executable checks enforce the REST and core/ boundaries?",
+      "question": "Do executable checks enforce the REST boundary between Life and the voice server?",
       "anchors": {
-        "A": "`bun run check` runs the openapi contract test, scripts/zones-and-cycles.test.ts and the voice-shared list in scripts/imports.test.ts over both processes, each rejecting a boundary violation",
-        "B": "REST access and the allowed core/ imports have passing checks",
-        "C": "REST is pinned, but implementation imports are unchecked",
+        "A": "`bun run check` runs the openapi contract test and the Life-to-voice check in scripts/zones-and-cycles.test.ts over both sides, each rejecting a boundary violation",
+        "B": "REST contract and no-direct-voice-import checks pass",
+        "C": "REST is pinned, but direct voice imports from Life are unchecked",
         "D": "Only an endpoint snapshot is checked",
         "E": "No process-boundary check",
         "F": "The contract check passes while the two sides disagree on a route's shape"
@@ -1136,7 +1144,7 @@
         "F": "More than 30 whole-history read calls"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>k.startsWith(\"apps/server/src/memory:\")).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/whole-reads.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"BASELINE\")).filter(([k])=>k.startsWith(\"apps/server/src/memory:\")).flatMap(([,v])=>Object.values(v)).reduce((s,v)=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 2,
@@ -1685,14 +1693,14 @@
       "question": "How many runtime names or runtime process details does the surface gate (scripts/surfaces.test.ts) count in the desk outside runtimes/?",
       "anchors": {
         "A": "No runtime names in the desk outside runtimes/",
-        "B": "1 runtime names in the desk outside runtimes/",
+        "B": "1 runtime name in the desk outside runtimes/",
         "C": "2 to 4 runtime names in the desk outside runtimes/",
         "D": "5 to 10 runtime names in the desk outside runtimes/",
         "E": "11 to 25 runtime names in the desk outside runtimes/",
         "F": "More than 25 runtime names in the desk outside runtimes/"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 1,
@@ -1912,7 +1920,7 @@
         "F": "More than 50 imports of host/http from host files outside it"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/zones-and-cycles.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(lit(\"HTTP_IMPORTERS\").length)'",
         "max": {
           "A": 0,
           "B": 2,
@@ -2531,14 +2539,14 @@
       "question": "How many times do design primitives import transport or name an app store, as the surface gate (scripts/surfaces.test.ts) counts them?",
       "anchors": {
         "A": "No transport imports or store names in design primitives",
-        "B": "1 transport imports or store names in design primitives",
+        "B": "1 transport import or store name in design primitives",
         "C": "2 to 4 transport imports or store names in design primitives",
         "D": "5 to 10 transport imports or store names in design primitives",
         "E": "11 to 25 transport imports or store names in design primitives",
         "F": "More than 25 transport imports or store names in design primitives"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\".swift:\")).reduce((s,[,v])=>s+v,0))'",
         "max": {
           "A": 0,
           "B": 1,
@@ -2636,10 +2644,10 @@
       "id": "phone.gating.visual-reuse",
       "area": "phone",
       "angle": "gating",
-      "question": "Do visual checks cover tokens and component boundaries across the clients?",
+      "question": "Do visual checks cover tokens and component boundaries across the phone targets?",
       "anchors": {
-        "A": "`bun run check` runs scripts/design-system.test.ts over screens, primitives and the accessory targets (Widgets, Watch, notifications, the Mac app), with documented exceptions, caps that only go down and rejecting fixtures for raw styles and wrong imports",
-        "B": "Screens, primitives and accessory clients have passing visual guards",
+        "A": "`bun run check` runs scripts/design-system.test.ts over screens, primitives and the accessory targets (Widgets, Watch, notifications), with documented exceptions, caps that only go down and rejecting fixtures for raw styles and wrong imports",
+        "B": "Screens, primitives and accessory targets have passing visual guards",
         "C": "Screens are checked, but the design-system folder or accessory targets escape",
         "D": "Only selected phone screens are scanned",
         "E": "No visual guard",
@@ -3220,7 +3228,7 @@
         "F": "More than 40 files over the 800-line cap"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*= ([\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.keys(lit(\"CAPS\")).length+Object.keys(lit(\"TOTAL_LINE_CAPS\")).length)'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(new Set([...Object.keys(lit(\"CAPS\")),...Object.keys(lit(\"TOTAL_LINE_CAPS\"))]).size)'",
         "max": {
           "A": 0,
           "B": 2,
