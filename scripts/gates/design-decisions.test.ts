@@ -344,9 +344,6 @@ const checks: Record<string, () => void> = {
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
   },
   "native-push-pages": () => {
-    for (const router of ["PageRouter", "SheetRouter"]) {
-      expect(phone(`Shared/${router}.swift`)).toContain("NavigationStack(");
-    }
     const rootView = app("Root/RootView");
     expect(rootView).toContain("PageRouter(path: Bindable(door).lifePath)");
     expect(rootView).toContain(
@@ -603,6 +600,12 @@ const rows = [
 const approved = rows
   .filter(([, , status]) => status === "approved")
   .map(([, id]) => id ?? "");
+
+test("LIFE-315: shared routers keep native NavigationStack", () => {
+  for (const router of ["PageRouter", "SheetRouter"]) {
+    expect(phone(`Shared/${router}.swift`)).toContain("NavigationStack(");
+  }
+});
 
 test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
   expect(new Set(rows.map((m) => m[1])).size).toBe(rows.length);
