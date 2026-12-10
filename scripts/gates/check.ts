@@ -618,6 +618,12 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
           .catch(() => "")
       : "";
   // Per-file times, and a file over 5 s alone fails the step (rule 13; scripts/gates/slow-tests.ts).
+  // Wait for sibling parallel steps before timing any file "alone" so CPU load from voice test / fallow doesn't inflate it.
+  if (code === 0 && report) {
+    await Promise.allSettled(
+      procs.filter((p) => p.name !== name).map((p) => p.result)
+    );
+  }
   const slow =
     code === 0 && report
       ? await exec(["bun", "scripts/gates/slow-tests.ts", String(reportPath)])
