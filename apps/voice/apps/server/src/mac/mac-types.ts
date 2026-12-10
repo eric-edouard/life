@@ -3,6 +3,7 @@
 
 import type { MacEngine } from "@voice/db/schema";
 import type { ServerWebSocket } from "bun";
+import type { ConnectionState } from "./mac-connection";
 
 // The Mac went away (asleep, offline, signed out, at its limit) before answering: the run
 // waits for it rather than failing.
@@ -45,9 +46,7 @@ export interface MacRunner {
   llm: (call: MacCall, late?: Late) => Promise<ModelReply>;
 }
 
-// What the phone reads in the feed (openapi `MacWatch`).
-
 export interface Session {
-  connection: import("./mac-connection").ConnectionState;
+  connection: ConnectionState;
 }
 export type Socket = ServerWebSocket<Session>;

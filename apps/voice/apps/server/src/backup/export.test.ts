@@ -1,4 +1,5 @@
 // The archive as a folder and back (export.ts): a round trip, and every refusal leaving nothing.
+
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
@@ -25,6 +26,7 @@ import {
 import { sql } from "drizzle-orm";
 import { searchFor } from "../search/search";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";
+import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { exportArchive, importArchive, runCommand } from "./export";
 
 let env: ReturnType<typeof testDb>;
@@ -85,7 +87,12 @@ const exported = async () => {
   const folder = join(dir, `export-${randomUUID()}`);
   return {
     folder,
-    totals: await exportArchive(env.db, join(dir, "audio"), folder),
+    totals: await exportArchive(
+      env.db,
+      join(dir, "audio"),
+      folder,
+      ARCHIVE_COPY_WORKER_URL
+    ),
   };
 };
 const target = () => {
@@ -105,7 +112,7 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
   expect(totals.files).toBe(2);
   // Refused over anything there.
   await expect(
-    exportArchive(env.db, join(dir, "audio"), folder)
+    exportArchive(env.db, join(dir, "audio"), folder, ARCHIVE_COPY_WORKER_URL)
   ).rejects.toThrow("is not empty");
 
   const to = target();
@@ -200,8 +207,12 @@ test("an import waits for the server to stop; the command answers one JSON line"
   console.log = (line: string) => lines.push(line);
   try {
     const vars = { AUDIO_DIR: to.audio, DATABASE_PATH: to.db };
-    expect(await runCommand(["import", folder], vars)).toBe(0);
-    expect(await runCommand(["import", folder], vars)).toBe(1);
+    expect(
+      await runCommand(["import", folder], vars, ARCHIVE_COPY_WORKER_URL)
+    ).toBe(0);
+    expect(
+      await runCommand(["import", folder], vars, ARCHIVE_COPY_WORKER_URL)
+    ).toBe(1);
   } finally {
     console.log = log;
   }

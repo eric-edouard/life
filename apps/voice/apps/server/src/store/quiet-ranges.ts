@@ -1,6 +1,3 @@
-import type { JobMap } from "@voice/db/schema";
-import { inArray, sql } from "drizzle-orm";
-import { captureRange } from "../shared/job-map";
 // Quiet ranges: stretches the owner spent dictating to the Mac (its events, turned into ranges by
 // shared/quiet-dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
 // are hidden (transcript.ts `keptWords`). The Mac also vouches for time: every dictation before its
@@ -10,8 +7,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
+import type { JobMap } from "@voice/db/schema";
 import { type Dictation, macWatch, quietRanges } from "@voice/db/schema";
-import { and, eq, gt, lt, ne } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
+import { captureRange } from "../shared/job-map";
 import type { MacView } from "../shared/mac-watch";
 import {
   blocked,
@@ -302,8 +302,5 @@ export const quietRangesByIds = (db: Db, ids: string[]) =>
 export const dictationRanges = (db: Pick<Db, "select">, after: number) =>
   quietIn(db, [after, Number.POSITIVE_INFINITY], { playback: false });
 /** Same exclusions as dictationRanges, composed into the conversation classification query. */
-export const dictationContains = (
-  from: import("drizzle-orm").SQL,
-  to: import("drizzle-orm").SQL
-) =>
+export const dictationContains = (from: SQL, to: SQL) =>
   sql`exists (select 1 from quiet_ranges q where q.source not in ('playback', ${PHONE_DICTATION}) and q.started_at <= ${from} and q.ended_at >= ${to})`;

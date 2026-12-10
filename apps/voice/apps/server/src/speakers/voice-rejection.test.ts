@@ -1,11 +1,10 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { voiceSamples } from "@voice/db/schema";
-import { isRejected } from "../store/assignments";
+import { expireVoiceSamples, isRejected } from "../store/assignments";
 import { strangerRows } from "../store/profiles";
 import { keepServerSamples } from "../store/samples";
 import { seedConversation, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
-import { expire } from "./upkeep";
 
 const env = testDb();
 afterAll(() => env.drop());
@@ -66,7 +65,7 @@ test("media expiry respects a turn's own unknown answer, preserving its negative
     turnIndex: 1,
   });
   expect(strangerRows(db)).toHaveLength(1);
-  expect(expire(db)).toBe(1);
+  expect(expireVoiceSamples(db)).toBe(1);
   expect(
     db
       .select()

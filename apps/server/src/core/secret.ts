@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { sameSecret } from "./hash";
 import { LIFE_STATE_DIR } from "./paths";
 import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 
@@ -165,5 +166,3 @@ export function secretIn(
   }
   return readFileSync(path, "utf8");
 }
-
-import { sameSecret } from "./hash";

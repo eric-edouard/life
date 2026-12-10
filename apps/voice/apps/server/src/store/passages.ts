@@ -1,10 +1,12 @@
-import { clock } from "@life/server/src/core/clock";
 // Search's candidate index: an inverted file over passage embeddings, in SQLite. A model's passages are split into
 // about 2√n clusters by k-means over a sample; each passage keeps its nearest centroid (`search_passages.cluster`), and
 // a query reads only the passages of its nearest clusters, which search.ts then scores exactly as before. Derived:
 // trained again from the stored embeddings when the model has none or its passage count doubled since. Training
 // runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP, Scribe's
 // webhooks and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
+
+import type { Database } from "bun:sqlite";
+import { clock } from "@life/server/src/core/clock";
 import { CANDIDATES, vectorOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
 import {
@@ -359,3 +361,12 @@ export const staleConversations = (db: Db, model: string, limit: number) =>
       sql`select c.id from conversations c where c.retired_at is null and not exists (select 1 from search_index i where i.conversation_id=c.id and i.model=${model}) limit ${limit}`
     )
     .map((r) => r.id);
+
+export function clearCopiedSearch(copy: Pick<Database, "run">) {
+  // Voice samples/profiles are identity evidence, not rebuildable search data.
+  copy.run("delete from search_passage_people");
+  copy.run("delete from search_passages");
+  copy.run("delete from search_index");
+  copy.run("vacuum");
+  copy.run("insert into search_text(search_text) values ('rebuild')");
+}

@@ -17,11 +17,12 @@ import { vadWorker } from "../thin-phone/page-audio";
 import { pageLabeler } from "../thin-phone/page-labels";
 import { pageProcessor } from "../thin-phone/page-processing";
 import { storePages } from "../thin-phone/pages";
+import { VAD_WORKER_URL } from "../worker-urls";
 
 const tables =
   /\b(page_pieces|raw_pages|transcription_jobs|speech_fragments)\b/;
 export async function pageProcessingBench() {
-  const vad = vadWorker();
+  const vad = vadWorker(VAD_WORKER_URL);
   const dir = new URL("../../../../fixtures/pages/", import.meta.url);
   const bin = new Uint8Array(
     await Bun.file(new URL("omi.bin", dir)).arrayBuffer()

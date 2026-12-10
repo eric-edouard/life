@@ -14,6 +14,7 @@ import {
   unfinishedJobStates,
   waitsForCredits,
 } from "@voice/db/schema";
+import type { Column, SQL } from "drizzle-orm";
 import {
   and,
   count,
@@ -38,10 +39,16 @@ import type { AudioStore } from "./audio-store";
 import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 
+// One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
+// service at its claim, to Scribe at its POST. A queued job picked for Scribe is one not sent yet.
 export type Send = Pick<
   typeof jobs.$inferSelect,
   "attempts" | "id" | "requestSentAt" | "state"
 >;
+// The one way a picked or submitted job changes: only while it is still the send that was read, so
+// a stale reader (a reconcile that read before a retry, a late webhook) never moves a newer
+// send; the feed hears of it. False when the job had moved on. Only a queued job picked for Scribe
+// is matched as queued: every other change needs it still submitted, so a settled job never reopens.
 export function onSend(
   db: Db,
   send: Send,
@@ -69,6 +76,7 @@ export function onSend(
   });
 }
 
+// The bucket key of a job's audio, if it has one.
 export const readJobObjectKey = (db: Db, jobId: string) =>
   db.query.transcriptionJobs
     .findFirst({
@@ -545,7 +553,14 @@ export const jobsHoldingPage = (
     )
     .all();
 
+// A send not answered after this was lost by ElevenLabs if it no longer knows it; until then it
+// counts as one of the transcriptions running there.
 export const LOST_AFTER_MS = 30 * 60 * 1000;
+// The submitted jobs ElevenLabs may still be working on, each holding one of its slots until it is
+// settled: a Scribe send it knows by a transcription id for LOST_AFTER_MS from its POST (then it was
+// lost), one without (a POST cut off before its answer was stored, a 202 without ids) and any send
+// that may have been billed (a routed excerpt under way, one cut off by a restart). A block heard
+// at the speech service holds none.
 export const atScribe = (db: Db) =>
   db
     .select({ id: jobs.id })
@@ -657,10 +672,7 @@ export const heldPagesNear = (
   db: Db,
   sourceId: string,
   wanted: PageRanges,
-  near: (
-    start: import("drizzle-orm").Column,
-    end: import("drizzle-orm").Column
-  ) => import("drizzle-orm").SQL | undefined
+  near: (start: Column, end: Column) => SQL | undefined
 ) => [
   ...db
     .select({ pages: jobs.pages })
@@ -693,3 +705,39 @@ export const storeOldJobAudio = (db: Db, id: string, key: string) =>
     .set({ objectKey: key })
     .where(and(eq(jobs.id, id), isNull(jobs.objectKey)))
     .run();
+
+export function jobPipeline(db: Db, since: number) {
+  // An aggregate answers one row. An open fragment's speech: its map's kept intervals (ms).
+  interface Row {
+    failed: number;
+    forCredits: number;
+    lastTranscript: number | null;
+    oldestSent: number | null;
+    queued: number;
+    queuedSeconds: number;
+    speechMs: number;
+    submitted: number;
+  }
+  const [t] = db.all<Row>(sql`
+    select total(state = 'queued') as queued,
+      total(case when state = 'queued' then prepared_duration_seconds end) as queuedSeconds,
+      total(state = 'submitted') as submitted,
+      total(${waitsForCredits()}) as forCredits,
+      min(case when state = 'submitted' then request_sent_at end) as oldestSent,
+      total(state = 'failed' and updated_at >= ${since}) as failed,
+      max(completed_at) as lastTranscript,
+      (select total(s.value ->> 1 - s.value ->> 0)
+        from speech_fragments f, json_each(f.map, '$.segments') s
+        where f.object_key is not null) as speechMs
+    from transcription_jobs`) as [Row];
+
+  return t;
+}
+
+export function jobAudioCounts(db: Db) {
+  const [counts] = db.all<{ with: number | null; without: number | null }>(
+    sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
+      from transcription_jobs where state = 'completed'`
+  );
+  return counts;
+}

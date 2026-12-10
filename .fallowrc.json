@@ -2878,7 +2878,8 @@
           "voice-store",
           "voice-thin-phone",
           "voice-transcribe",
-          "voice-wiring"
+          "voice-wiring",
+          "voice-workers"
         ]
       },
       {
@@ -2913,7 +2914,8 @@
           "voice-speakers",
           "voice-store",
           "voice-thin-phone",
-          "voice-transcribe"
+          "voice-transcribe",
+          "voice-workers"
         ]
       },
       {
@@ -2929,7 +2931,8 @@
           "voice-search",
           "voice-shared",
           "voice-store",
-          "voice-wiring"
+          "voice-wiring",
+          "voice-workers"
         ]
       },
       {
@@ -2955,8 +2958,7 @@
           "voice-cut",
           "voice-db",
           "voice-shared",
-          "voice-store",
-          "voice-workers"
+          "voice-store"
         ]
       },
       {
@@ -2998,8 +3000,7 @@
           "voice-shared",
           "voice-speakers",
           "voice-store",
-          "voice-transcribe",
-          "voice-workers"
+          "voice-transcribe"
         ]
       },
       {
@@ -3019,8 +3020,7 @@
           "voice-db",
           "voice-push",
           "voice-shared",
-          "voice-store",
-          "voice-workers"
+          "voice-store"
         ]
       },
       {

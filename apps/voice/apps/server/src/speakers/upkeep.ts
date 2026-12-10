@@ -1,22 +1,15 @@
 // Voice upkeep: the nightly sweep, regrouping of unnamed voices and expiry of samples nobody owns.
+
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import {
-  speakerAssignments as assignments,
-  conversationJobs,
-  transcripts,
-  voiceProfiles,
-  voiceSamples,
-} from "@voice/db/schema";
+import { conversationJobs, transcripts } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { ownerClock } from "../shared/process-state";
 import { RECOGNITION } from "../shared/recognition";
 import { averageLinkage } from "../shared/voice-linkage";
-// Matches every live transcript again against today's profiles, then rebuilds the unnamed
-// groups. Owner rows are never touched; only rows whose result changes are rewritten.
-import { storeCandidateGroups } from "../store/assignments";
+import { expireVoiceSamples, storeCandidateGroups } from "../store/assignments";
 import { reportError } from "../store/error-reporting";
 import { type Fields, record, recordedOn } from "../store/events";
 import { readProfiles } from "../store/profiles";
@@ -26,6 +19,9 @@ import {
   type UnnamedVoice,
   unnamedVoices,
 } from "./recognize";
+
+// Matches every live transcript again against today's profiles, then rebuilds the unnamed
+// groups. Owner rows are never touched; only rows whose result changes are rewritten.
 export async function sweep(db: Db) {
   const profiles = readProfiles(db);
   // Only transcripts with voice samples: before that there is nothing to match, and rows written
@@ -107,28 +103,6 @@ export async function regroup(db: Db) {
   return db.transaction((tx) => storeCandidateGroups(tx, changes, wanted));
 }
 
-// Deletes non-evidence embeddings: effective owner media rows now, retired jobs after a day.
-// Other samples and recognized labels stay; audio and transcripts are never removed.
-export function expire(db: Db) {
-  const days = (n: number) => clock().getTime() - n * 86_400_000;
-  const removed = db.all<{ id: string }>(sql`
-    delete from ${voiceSamples} as s
-    where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)
-      and (
-        (s.created_at < ${days(1)}
-          and not exists (select 1 from ${conversationJobs} j where j.job_id = s.job_id))
-        or exists (
-          select 1 from ${assignments} a
-          where a.job_id = s.job_id and a.speaker_label = s.speaker_label
-            and a.source = 'owner' and a.status = 'media' and a.candidates is null
-            and (a.turn_index = s.turn_index or (a.turn_index is null
-              and not exists (select 1 from ${assignments} t
-                where t.job_id = s.job_id and t.turn_index = s.turn_index))))
-      )
-    returning id`);
-  return removed.length;
-}
-
 const UPKEEP_HOUR = 3;
 const AFTER_CORRECTION_MS = 60_000;
 
@@ -164,7 +138,7 @@ export function voiceUpkeep(db: Db) {
       return run(async () =>
         recordedOn(db, "voices.upkeep", date)
           ? null
-          : { ...(await sweep(db)), day: date, expired: expire(db) }
+          : { ...(await sweep(db)), day: date, expired: expireVoiceSamples(db) }
       );
     },
     soon() {

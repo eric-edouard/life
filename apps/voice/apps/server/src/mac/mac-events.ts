@@ -33,11 +33,11 @@ import {
   settleMac,
   storeMacHeard,
 } from "../store/quiet-ranges";
-// Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
-// applied (its next welcome renumbers it).
 import type { ConnectionEvent, ConnectionState } from "./mac-connection";
 import type { Socket } from "./mac-types";
 
+// Close codes when an event is refused: invalid (the helper drops it), or a seq behind what was
+// applied (its next welcome renumbers it).
 const MAC_INVALID = 4400;
 const MAC_BEHIND = 4409;
 

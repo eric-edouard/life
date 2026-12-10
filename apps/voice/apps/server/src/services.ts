@@ -1,4 +1,3 @@
-import { type QueueCache, queueCache } from "./naming/naming-cache";
 // Everything the routes and the background loops share, built once: index.ts serves it, the
 // tests override parts of it, scripts/openapi.ts only reads the routes it gives.
 
@@ -10,6 +9,7 @@ import { type Rolling, rollingVoices } from "./intelligence/rolling";
 import { type MacSocket, macSocket } from "./mac/mac-socket";
 import { macProvider, type Provider } from "./mac/providers";
 import { type ExcerptSampler, excerptSampler } from "./naming/excerpts";
+import { type QueueCache, queueCache } from "./naming/naming-cache";
 import {
   type Notice,
   type Nudge,
@@ -33,6 +33,11 @@ import {
   pageProcessor,
 } from "./thin-phone/page-processing";
 import { type JobWorker, jobWorker } from "./transcribe/jobs";
+import {
+  ARCHIVE_COPY_WORKER_URL,
+  VAD_WORKER_URL,
+  VOICE_MAP_WORKER_URL,
+} from "./worker-urls";
 
 export function services(
   config: Config,
@@ -51,7 +56,7 @@ export function services(
     // Tells the phone a transcript or summary is ready (a silent push to the same app).
     nudge = phoneNudger(db, apns),
     // The voices to name.
-    queue = queueCache(db),
+    queue = queueCache(db, VOICE_MAP_WORKER_URL),
     // A push another app of the owner's asks for (Life: each voice ask it heard, its cards).
     notice = phoneNotice(db, apns),
     // The voices read, window by window as conversations go on, on the Mac.
@@ -65,9 +70,9 @@ export function services(
     // The archive's invariants, hourly, with an email to the owner when one breaks.
     health = healthWatch(db, config),
     // The daily restic snapshot, when RESTIC_* is set.
-    restic = resticFor(db, config),
+    restic = resticFor(db, config, ARCHIVE_COPY_WORKER_URL),
     // Silero's worker, one per process: a thin phone's pages are labeled there one call at a time.
-    vad = vadWorker(),
+    vad = vadWorker(VAD_WORKER_URL),
     // A thin phone's raw pages, labeled and cut into speech fragments here.
     pages = pageProcessor(db, audio, worker, {
       vad,

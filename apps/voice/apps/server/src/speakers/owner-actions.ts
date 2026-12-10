@@ -1,14 +1,18 @@
 // The owner's answers: naming, assigning or correcting a speaker or a turn, and merging people.
+
 import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   type Candidates,
   people,
   voiceProfiles,
-  voiceSamples,
 } from "@voice/db/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { assignmentRows, coveredByRow } from "../store/assignments";
+import { eq, inArray } from "drizzle-orm";
+import {
+  assignmentRows,
+  mergeSpeakerAssignments,
+  writeOwnerAssignment,
+} from "../store/assignments";
 import { logChange } from "../store/change-log";
 import { readProfiles } from "../store/profiles";
 import { loadTranscript, setEvidence } from "../store/samples";
@@ -55,70 +59,28 @@ export function assign(
       return { error: "not_found" as const, message: "no such person" };
     }
 
-    writeOwnerRow(tx, {
+    const candidates = target.kind === "several" ? target.candidates : null;
+    const samples = writeOwnerAssignment(tx, {
       ...input,
-      candidates: target.kind === "several" ? target.candidates : null,
+      candidates,
       personId,
       status: statusOf(target, personId),
     });
+    setEvidence(
+      tx,
+      samples.map((sample) => sample.id),
+      candidates ? null : personId
+    );
+    if (candidates) {
+      // Its turns decide among them before the summaries the phone asks for.
+      recognizeJob(tx, jobId, readProfiles(tx));
+    }
     logChange(tx, "assignment", jobId);
     if (personId && target.kind === "new") {
       logChange(tx, "person", personId);
     }
     return assignmentRows(tx, eq(assignments.jobId, jobId));
   });
-}
-
-// Replaces the owner row for a speaker or turn and moves
-// that scope's evidence in this transcript to the person (or drops it: several are nobody's).
-function writeOwnerRow(
-  tx: Db,
-  scope: {
-    candidates: Candidates | null;
-    jobId: string;
-    personId: string | null;
-    speakerLabel: string;
-    status: ReturnType<typeof statusOf>;
-    turnIndex: number | null;
-  }
-) {
-  const { jobId, personId, speakerLabel, status, turnIndex } = scope;
-  const scoped = and(
-    eq(assignments.jobId, jobId),
-    eq(assignments.speakerLabel, speakerLabel),
-    turnIndex === null
-      ? isNull(assignments.turnIndex)
-      : eq(assignments.turnIndex, turnIndex)
-  );
-  tx.delete(assignments).where(scoped).run();
-  const [row] = tx
-    .insert(assignments)
-    .values({
-      candidates: scope.candidates,
-      jobId,
-      personId,
-      source: "owner",
-      speakerLabel,
-      status,
-      turnIndex,
-    })
-    .returning({ id: assignments.id })
-    .all();
-  const samples = tx
-    .select({ id: voiceSamples.id })
-    .from(voiceSamples)
-    .innerJoin(assignments, coveredByRow)
-    .where(eq(assignments.id, row?.id ?? ""))
-    .all();
-  setEvidence(
-    tx,
-    samples.map((s) => s.id),
-    scope.candidates ? null : personId
-  );
-  if (scope.candidates) {
-    // Its turns decided among them now, before the summaries the phone asks for.
-    recognizeJob(tx, jobId, readProfiles(tx));
-  }
 }
 
 // His answer's status: a person's, else which kind of nobody.
@@ -185,32 +147,7 @@ export function merge(db: Db, intoId: string, fromId: string) {
       .set({ personId: intoId })
       .where(eq(voiceProfiles.personId, fromId))
       .run();
-    const moved = tx
-      .update(assignments)
-      .set({ personId: intoId })
-      .where(eq(assignments.personId, fromId))
-      .returning({ jobId: assignments.jobId })
-      .all();
-    // A voice of several people holds them under the id they merged into, once.
-    const several = tx
-      .select({ candidates: assignments.candidates, id: assignments.id })
-      .from(assignments)
-      .where(
-        sql`exists (select 1 from json_each(${assignments.candidates}, '$.people') where value = ${fromId})`
-      )
-      .all();
-    for (const { candidates, id } of several) {
-      if (!candidates) {
-        continue;
-      }
-      const ids = candidates.people.map((p) => (p === fromId ? intoId : p));
-      tx.update(assignments)
-        .set({
-          candidates: { ...candidates, people: [...new Set(ids)].sort() },
-        })
-        .where(eq(assignments.id, id))
-        .run();
-    }
+    const moved = mergeSpeakerAssignments(tx, intoId, fromId);
     tx.delete(people).where(eq(people.id, fromId)).run();
     logChange(tx, "person", [intoId, fromId]);
     logChange(

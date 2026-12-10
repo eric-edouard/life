@@ -169,6 +169,13 @@
       "when": 1796901715167,
       "tag": "20261210112155_a_round_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1796905391227,
+      "tag": "20261210122311_retain_job_state_index",
+      "breakpoints": true
     }
   ]
 }

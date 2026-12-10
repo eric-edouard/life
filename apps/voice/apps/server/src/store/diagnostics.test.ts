@@ -8,16 +8,16 @@ import {
   ownerTimeZone,
   setOwnerTimeZone,
 } from "../shared/process-state";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import {
   appBinaryUUIDs,
   DiagnosticUpload,
   problemLines,
   signatureOf,
   topFrames,
-} from "../store/diagnostics";
-import { reportError, serverErrorMessage } from "../store/error-reporting";
-import { latestHeartbeat, ownerZoneAt } from "../store/heartbeats";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+} from "./diagnostics";
+import { reportError, serverErrorMessage } from "./error-reporting";
+import { latestHeartbeat, ownerZoneAt } from "./heartbeats";
 
 const config = testConfig("http://localhost:1");
 let env: Awaited<ReturnType<typeof testDb>>;

@@ -6,5 +6,6 @@
   "voice-token-hash-boundary": "apps/voice/apps/server/src/app-capabilities.test.ts",
   "voice-paid-work-maybe-billed-refused": "apps/voice/apps/server/src/transcribe/paid-work-crash.test.ts",
   "voice-search-passages-bounded": "apps/voice/apps/server/src/store/passages.test.ts",
-  "voice-claim-unattempted-first": "apps/voice/apps/server/src/transcribe/jobs.test.ts"
+  "voice-claim-unattempted-first": "apps/voice/apps/server/src/transcribe/jobs.test.ts",
+  "voice-naming-evidence-expiry": "apps/voice/apps/server/src/naming/naming-incremental.test.ts"
 }

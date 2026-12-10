@@ -19,8 +19,9 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type AudioStore, audioKey, storeAudio } from "../store/audio-store";
 import { reportError } from "../store/error-reporting";
 import type { Job } from "../store/jobs";
-import { storeOldJobAudio } from "../store/jobs";
+import { jobAudioCounts, storeOldJobAudio } from "../store/jobs";
 import { copyArchive } from "./archive-copy";
+
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 // Snapshots kept per source (the phone's source.sqlite, the server's archive), one per UTC date.
 const SNAPSHOTS_KEPT = 7;
@@ -67,6 +68,7 @@ export const rawSnapshot = (
 export async function snapshotArchive(
   db: Db,
   audio: AudioStore,
+  archiveWorkerUrl: string,
   now = clock()
 ) {
   const date = now.toISOString().slice(0, 10);
@@ -80,7 +82,7 @@ export async function snapshotArchive(
   }
   const file = join(tmpdir(), `voice-archive-${randomUUID()}.sqlite`);
   try {
-    await copyArchive(db, file);
+    await copyArchive(db, file, archiveWorkerUrl);
     const bytes = Bun.file(file);
     const sha256 = await sha256Of(file);
     return await keepRaw(
@@ -221,10 +223,7 @@ export function backupStatus(db: Db) {
   const [snapshot] = db.all<{ at: number | null }>(
     sql`select max(created_at) as at from backup_files where kind = 'source_db'`
   );
-  const [jobs] = db.all<{ with: number | null; without: number | null }>(
-    sql`select sum(object_key is not null) as "with", sum(object_key is null) as without
-      from transcription_jobs where state = 'completed'`
-  );
+  const jobs = jobAudioCounts(db);
   return {
     jobsWithAudio: jobs?.with ?? 0,
     jobsWithoutAudio: jobs?.without ?? 0,

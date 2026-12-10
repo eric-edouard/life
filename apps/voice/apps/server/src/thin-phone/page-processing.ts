@@ -23,15 +23,9 @@ import { singleFlight } from "../shared/single-flight";
 import type { AudioStore } from "../store/audio-store";
 import { reportError } from "../store/error-reporting";
 import { record } from "../store/events";
-// Capture read at once while cutting (`Uploader.windowMillis`), and fragments stored in one pass.
 import { heldPagesNear } from "../store/jobs";
 import { quietIn } from "../store/quiet-ranges";
-import {
-  fragmentAudio,
-  type PacketsOf,
-  type VadWorker,
-  vadWorker,
-} from "./page-audio";
+import { fragmentAudio, type PacketsOf, type VadWorker } from "./page-audio";
 import {
   allLabeled,
   labeledUntil,
@@ -49,6 +43,7 @@ import {
   unheld,
 } from "./page-rules";
 
+// Capture read at once while cutting (`Uploader.windowMillis`), and fragments stored in one pass.
 const WINDOW_MS = 3_600_000;
 const FRAGMENTS_PER_PASS = 20;
 // The record being written and the drain's edge (`FactsBuilder.savedMarginMillis`): speech going
@@ -98,15 +93,15 @@ export function pageProcessor(
     batchPages = 3000,
     now = () => clock().getTime(),
     // Silero's worker; services.ts passes the one it holds.
-    vad = vadWorker(),
+    vad,
     // The Mac's watermark: nothing after it is labeled (mac-socket.ts `vouchedThrough`).
     vouched = () => Number.POSITIVE_INFINITY,
   }: {
     batchPages?: number;
     now?: () => number;
-    vad?: VadWorker;
+    vad: VadWorker;
     vouched?: () => number;
-  } = {}
+  }
 ) {
   const labelBatch = pageLabeler(db, audio, { batchPages, now, vad, vouched });
   let afterRegroup: () => void = () => undefined;

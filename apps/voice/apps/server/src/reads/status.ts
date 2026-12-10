@@ -11,7 +11,6 @@ import {
   diagnostics,
   intelligenceRuns,
   macWatch,
-  waitsForCredits,
 } from "@voice/db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { archiveHealth } from "../backup/archive-health";
@@ -24,6 +23,7 @@ import { Heartbeat, HeartbeatUpload } from "../shared/device-reports";
 import { Instant } from "../shared/wire";
 import { lastSteps } from "../store/events";
 import { latestHeartbeat, pendantRecording } from "../store/heartbeats";
+import { jobPipeline } from "../store/jobs";
 import { macView } from "../store/quiet-ranges";
 import { switches } from "../store/switches";
 import type { JobWorker } from "../transcribe/jobs";
@@ -170,29 +170,7 @@ const pipeline = (db: Db, mac: MacSocket, rolling: Rolling) => ({
 });
 
 function transcriptionNow(db: Db): z.infer<typeof Pipeline>["transcription"] {
-  // An aggregate answers one row. An open fragment's speech: its map's kept intervals (ms).
-  interface Row {
-    failed: number;
-    forCredits: number;
-    lastTranscript: number | null;
-    oldestSent: number | null;
-    queued: number;
-    queuedSeconds: number;
-    speechMs: number;
-    submitted: number;
-  }
-  const [t] = db.all<Row>(sql`
-    select total(state = 'queued') as queued,
-      total(case when state = 'queued' then prepared_duration_seconds end) as queuedSeconds,
-      total(state = 'submitted') as submitted,
-      total(${waitsForCredits()}) as forCredits,
-      min(case when state = 'submitted' then request_sent_at end) as oldestSent,
-      total(state = 'failed' and updated_at >= ${clock().getTime() - DAY_MS}) as failed,
-      max(completed_at) as lastTranscript,
-      (select total(s.value ->> 1 - s.value ->> 0)
-        from speech_fragments f, json_each(f.map, '$.segments') s
-        where f.object_key is not null) as speechMs
-    from transcription_jobs`) as [Row];
+  const t = jobPipeline(db, clock().getTime() - DAY_MS);
   return {
     atProvider: { jobs: t.submitted, oldestSentAt: iso(t.oldestSent) },
     failedLast24h: t.failed,

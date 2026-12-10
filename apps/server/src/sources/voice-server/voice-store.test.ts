@@ -1,8 +1,9 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore } from "./voice-store";
+import { openStore, requireCaughtUp } from "./voice-store";
 
 test("voice-derived-store-version: a store at the current version reopens as it was: rows, marks and cursor kept", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-voice-store-"));
@@ -67,7 +68,3 @@ for (const version of [0, 1, 2]) {
     }
   });
 }
-
-import { Database } from "bun:sqlite";
-import { rmSync } from "node:fs";
-import { requireCaughtUp } from "./voice-store";

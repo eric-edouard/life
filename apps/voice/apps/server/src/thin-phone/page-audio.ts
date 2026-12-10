@@ -5,7 +5,6 @@
 import type { JobMap } from "@voice/db/schema";
 import { pendantOggOpus } from "../cut/audio";
 import { type Interval, overlaps } from "../shared/intervals";
-import { VAD_WORKER_URL } from "../worker-urls";
 import { PACKET_MS, type PlacedRun, runEnd } from "./page-rules";
 
 // The packets of a page, by its index.
@@ -63,7 +62,7 @@ export class PastLimit extends Error {}
 
 // The VAD worker (services.ts holds the one), started on first use; it holds no process open. `life` counts the
 // workers that ended: a piece left open in one is gone, and is labeled again from its first page.
-export function vadWorker() {
+export function vadWorker(workerUrl: string) {
   let worker: Worker | undefined;
   let lives = 0;
   let chain: Promise<unknown> = Promise.resolve();
@@ -77,7 +76,7 @@ export function vadWorker() {
     if (worker) {
       return worker;
     }
-    const w = new Worker(VAD_WORKER_URL);
+    const w = new Worker(workerUrl);
     // Bun's Worker has `unref`; the DOM types it is declared with don't.
     (w as unknown as { unref: () => void }).unref();
     w.onmessage = ({ data }) => {

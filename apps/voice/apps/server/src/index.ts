@@ -16,11 +16,18 @@ import { audioStore } from "./store/audio-store";
 import { logged, reportError } from "./store/error-reporting";
 import { refreshOwnerTimeZone } from "./store/heartbeats";
 import { loadSwitches } from "./store/switches";
+import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
 const [command] = process.argv.slice(2);
 if (command === "export" || command === "import") {
-  process.exit(await runCommand(process.argv.slice(2), process.env));
+  process.exit(
+    await runCommand(
+      process.argv.slice(2),
+      process.env,
+      ARCHIVE_COPY_WORKER_URL
+    )
+  );
 }
 
 const config = loadConfig(process.env);
@@ -46,7 +53,7 @@ db.update(intelligenceRuns)
   .set({ error: "cut off by a restart", state: "waiting" })
   .where(eq(intelligenceRuns.state, "running"))
   .run();
-const queue = queueCache(db);
+const queue = queueCache(db, VOICE_MAP_WORKER_URL);
 process.on("exit", () => queue.close());
 const s = services(config, db, {
   audio: audioStore(config),
@@ -102,9 +109,10 @@ setInterval(() => {
   // bucket costs one copy an hour, never two at once.
   if (clock().getTime() >= snapshotAfter) {
     snapshotAfter = clock().getTime() + 3_600_000;
-    (s.restic ? s.restic.daily() : snapshotArchive(db, s.audio)).catch(
-      (error: unknown) => reportError(db, "archive snapshot", error)
-    );
+    (s.restic
+      ? s.restic.daily()
+      : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
+    ).catch((error: unknown) => reportError(db, "archive snapshot", error));
   }
   // Once an hour: the archive's invariants, and an email to the owner when one breaks.
   health

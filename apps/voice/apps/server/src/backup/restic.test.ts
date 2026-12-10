@@ -1,5 +1,6 @@
 // The daily restic backup (restic.ts) against a fake restic: the calls, Sunday's retention, the
 // day's three tries, and what `GET /status` reads.
+
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -7,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
 import { testConfig, testDb } from "../test-support/testing";
+import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { resticFor } from "./restic";
 
 let env: ReturnType<typeof testDb>;
@@ -39,7 +41,11 @@ const calls = async () => {
 
 test("without the three settings there is no restic backup", () => {
   expect(
-    resticFor(env.db, testConfig("http://x", { RESTIC_REPOSITORY: "/r" }))
+    resticFor(
+      env.db,
+      testConfig("http://x", { RESTIC_REPOSITORY: "/r" }),
+      ARCHIVE_COPY_WORKER_URL
+    )
   ).toBeNull();
 });
 
@@ -52,7 +58,8 @@ test("voice-restic-round-trip: a snapshot a day, the repository made once, Sunda
       RESTIC_BINARY: join(dir, "restic"),
       RESTIC_PASSWORD: "hunter2",
       RESTIC_REPOSITORY: join(dir, "repo"),
-    })
+    }),
+    ARCHIVE_COPY_WORKER_URL
   );
   if (!restic) {
     throw new Error("restic is set");

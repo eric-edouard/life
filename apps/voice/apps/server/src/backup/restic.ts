@@ -30,7 +30,7 @@ const SUNDAY = [resticForgetArgs("voice"), RESTIC_CHECK_ARGS];
 // The Mac's day (YYYY-MM-DD), as Sunday is: a day's snapshot and its tries follow the owner's clock.
 const localDate = (at: Date) => at.toLocaleDateString("sv-SE");
 
-export function resticFor(db: Db, config: Config) {
+export function resticFor(db: Db, config: Config, archiveWorkerUrl: string) {
   const {
     AUDIO_DIR,
     DATABASE_PATH,
@@ -88,6 +88,7 @@ export function resticFor(db: Db, config: Config) {
       db,
       AUDIO_DIR,
       staging,
+      archiveWorkerUrl,
       join(dirname(DATABASE_PATH), "restic-hash-cache.json")
     );
     // The staging is new each day (new inodes and ctimes, the same mtimes): only content that

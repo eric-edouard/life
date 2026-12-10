@@ -446,7 +446,6 @@ const cardPriority = (a: NamingCard, b: NamingCard) =>
   Number(b.likely.length > 0) - Number(a.likely.length > 0) ||
   b.words - a.words;
 
-// A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
 export function readVoiceMap(
   db: Db,
   cards: NamingCard[],

@@ -20,8 +20,7 @@ import { logChange } from "../store/change-log";
 import { reportError } from "../store/error-reporting";
 import { record } from "../store/events";
 import { ownerZoneAt } from "../store/heartbeats";
-// A block heard at the speech service stops waiting for a Scribe slot this long before its cut-off, so reconcile
-// never takes a live wait for a send cut off.
+import type { SubmittedPosition } from "../store/jobs";
 import {
   atScribe,
   claimDueJobs,
@@ -54,6 +53,8 @@ import {
   transcribeBlock,
 } from "./speech-service";
 
+// A block heard at the speech service stops waiting for a Scribe slot this long before its cut-off, so reconcile
+// never takes a live wait for a send cut off.
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
 // Who transcribes the next blocks: the speech service when effective mode is `speech` or `local` (and set up), else Scribe.
@@ -372,7 +373,7 @@ export function jobWorker(
   now = () => clock().getTime()
 ) {
   const reconcileCursor: {
-    after: import("../store/jobs").SubmittedPosition | null;
+    after: SubmittedPosition | null;
   } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
   const plan = creditsWatch(db, config, now);
@@ -489,5 +490,3 @@ export function jobWorker(
 }
 
 export type JobWorker = ReturnType<typeof jobWorker>;
-
-// The bucket key of a job's audio, if it has one.

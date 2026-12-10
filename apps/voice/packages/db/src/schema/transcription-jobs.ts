@@ -1,4 +1,5 @@
 // Transcription: the paid jobs, the speech fragments they are cut from, their transcripts and turns.
+
 import { clock } from "@life/server/src/core/clock";
 import { sql } from "drizzle-orm";
 import {
@@ -147,12 +148,13 @@ export const transcriptionJobs = sqliteTable(
       t.audioSha256,
       t.settingsHash
     ),
+    index("transcription_jobs_state_created").on(t.state, t.createdAt),
     // The job worker's claim: queued jobs, oldest first (jobs.ts).
     index("transcription_jobs_claim_due")
-      .on(t.lastAttemptAt, t.createdAt, t.id)
+      .on(t.state, t.lastAttemptAt, t.createdAt, t.id)
       .where(sql`${t.state} = 'queued'`),
     index("transcription_jobs_submitted_sent")
-      .on(t.requestSentAt, t.id)
+      .on(t.state, t.requestSentAt, t.id)
       .where(sql`${t.state} = 'submitted'`),
     // A source's jobs from a capture time on (page-processing.ts, the pages a window holds).
     index("transcription_jobs_source_end").on(t.sourceId, t.captureEnd),

@@ -25,6 +25,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { queueCache } from "./naming-cache";
 import { answerVoices } from "./naming-queue";
 
@@ -183,7 +184,7 @@ test("the existing answer settles either name, through the worker", async () => 
   const { first, second } = setup();
   const same = voice(first, [FIRST, SECOND]);
   const changed = voice(first, [SECOND, SECOND]);
-  cache = queueCache(env.db);
+  cache = queueCache(env.db, VOICE_MAP_WORKER_URL);
   const queue = cache;
   const config = testConfig("http://localhost:1", {
     CORRECTIONS_TOKEN_HASH: sha256Hex("corrector"),

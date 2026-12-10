@@ -10,12 +10,10 @@ import { CONVERSATION_ENDS_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
   conversations,
-  holdsTurn,
   transcriptionJobs as jobs,
   ownerEdits,
   sources,
   timelineSpans,
-  touchesJob,
   turns,
 } from "@voice/db/schema";
 import {
@@ -34,13 +32,16 @@ import {
   sql,
 } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-// Epoch milliseconds, [start, end).
 import { subtracting, unioned } from "../shared/intervals";
 import { logChange, logPlacedIn } from "../store/change-log";
+import { classifyConversationsSql } from "../store/conversation-reads";
 import { reportError } from "../store/error-reporting";
 import { record } from "../store/events";
 import { deleteConversationPassages } from "../store/passages";
-import { dictationContains, dictationRanges } from "../store/quiet-ranges";
+import { dictationRanges } from "../store/quiet-ranges";
+
+// Epoch milliseconds, [start, end).
+
 export type Range = [number, number];
 
 // The quiet that ends a conversation, `CONVERSATION_ENDS_AFTER` (`core/quiet.ts`); a deploy applies a change forward.
@@ -591,36 +592,8 @@ function closeAndClassify(
   const closeBy = heardThrough
     ? ms(heardThrough) - CONVERSATION_ENDS_AFTER
     : null;
-  const rows = tx.all<{ id: string }>(sql`
-    with live as (
-      select c.* from conversations c
-      where c.source_id = ${sourceId} and c.retired_at is null and c.kind <> 'imported'
-        and (c.closed_at is null or ${window})),
-    next as (
-      select l.id,
-        ${closeBy} is not null and l.capture_ended_at <= ${closeBy} as closed,
-        case
-          when ${dictationContains(sql`l.capture_started_at`, sql`l.capture_ended_at`)}
-            then 'dictation'
-          when exists (select 1 from transcription_jobs j where j.source_id = ${sourceId}
-              and ${touchesJob("l")})
-            and not exists (select 1 from transcription_jobs j where j.source_id = ${sourceId}
-              and ${touchesJob("l")} and j.state <> 'completed')
-            and not exists (select 1 from turns t join transcription_jobs j on j.id = t.job_id
-              where j.source_id = ${sourceId} and ${holdsTurn("l")})
-            then 'silent'
-          else 'conversation'
-        end as kind
-      from live l)
-    update conversations as c
-    set kind = n.kind,
-      closed_at = case when n.closed then coalesce(c.closed_at, ${clock().getTime()}) end
-    from next n
-    where c.id = n.id and (c.kind <> n.kind or (c.closed_at is not null) <> n.closed)
-    returning id`);
+  const rows = tx.all<{ id: string }>(
+    classifyConversationsSql(sourceId, window, closeBy, clock().getTime())
+  );
   written.conversations.push(...rows.map((r) => r.id));
 }
-
-// Every Pendant source: an edit is in capture time, which any of them may hold. Imported
-// recordings stay as handed over.
-// ponytail: one Pendant today; find the source by the edit's instant when there are several.

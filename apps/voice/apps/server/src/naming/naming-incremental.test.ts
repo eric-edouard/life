@@ -1,7 +1,12 @@
 import { expect, spyOn, test } from "bun:test";
-import { people, speakerAssignments } from "@voice/db/schema";
-import { logChange } from "../store/change-log";
-import { seedConversation, testDb } from "../test-support/testing";
+import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
+import { expireVoiceSamples } from "../store/assignments";
+import { latestSeq, logChange } from "../store/change-log";
+import {
+  seedConversation,
+  seedTranscript,
+  testDb,
+} from "../test-support/testing";
 import { namingQueue } from "./naming-queue";
 
 test("voice-claim-unattempted-first: one changed conversation rebuilds only its naming group", async () => {
@@ -63,6 +68,53 @@ test("voice-claim-unattempted-first: one changed conversation rebuilds only its 
     expect(after).toEqual(namingQueue(env.db).items());
   } finally {
     spy.mockRestore();
+    fixture.drop();
+  }
+});
+
+test("voice-naming-evidence-expiry: orphan sample expiry refreshes cached naming evidence", async () => {
+  const fixture = testDb();
+  const { db } = fixture;
+  db.insert(people).values({ isOwner: true, name: "Owner" }).run();
+  const turns = [
+    { end: 5, speakerId: "speaker_0", start: 0, text: "Synthetic words" },
+  ];
+  const held = seedConversation(db, turns);
+  const jobId = seedTranscript(db, turns);
+  db.insert(voiceSamples)
+    .values({
+      conversationId: held.id,
+      createdAt: new Date(0),
+      durationSeconds: 5,
+      embedding: [1, 0],
+      jobId,
+      modelId: "test",
+      modelRevision: "r1",
+      speakerLabel: "speaker_0",
+      turnIndex: 0,
+    })
+    .run();
+  const profiles = await import("../store/profiles");
+  const read = spyOn(profiles, "readSpeakerProfiles");
+  try {
+    const queue = namingQueue(db);
+    const before = queue.items();
+    expect(queue.items()).toBe(before);
+    expect(read).toHaveBeenCalledTimes(1);
+    const seq = latestSeq(db);
+    expect(expireVoiceSamples(db)).toBe(1);
+    expect(db.select().from(voiceSamples).all()).toEqual([]);
+    expect(latestSeq(db)).toBeGreaterThan(seq);
+    const after = queue.items();
+    expect(after).not.toBe(before);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(after).toEqual(namingQueue(db).items());
+    const afterSeq = latestSeq(db);
+    expect(expireVoiceSamples(db)).toBe(0);
+    expect(latestSeq(db)).toBe(afterSeq);
+    expect(queue.items()).toBe(after);
+  } finally {
+    read.mockRestore();
     fixture.drop();
   }
 });

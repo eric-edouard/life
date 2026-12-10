@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
-import { averageLinkage, averageLinkageSync } from "../shared/voice-linkage";
-import { cosine, type Vector } from "../shared/voice-vectors";
+import { assign } from "../speakers/owner-actions";
+import { regroup } from "../speakers/upkeep";
 import { seedTranscript, testDb } from "../test-support/testing";
-import { assign } from "./owner-actions";
-import { regroup } from "./upkeep";
+import { averageLinkage, averageLinkageSync } from "./voice-linkage";
+import { cosine, type Vector } from "./voice-vectors";
 
 // Deliberately slow oracle: score every original pair again, without the production sums/cache.
 function linkedByPairs(vectors: Vector[], threshold: number) {
@@ -82,7 +82,7 @@ test("a large linkage scan yields and uses less than a dense matrix's memory", a
   const result = await exec([
     process.execPath,
     "--eval",
-    `import { averageLinkage } from ${JSON.stringify(`${import.meta.dir}/../shared/voice-linkage.ts`)};
+    `import { averageLinkage } from ${JSON.stringify(`${import.meta.dir}/voice-linkage.ts`)};
      const before = process.resourceUsage().maxRSS;
      let ticks = 0;
      const timer = setInterval(() => { ticks += 1; }, 0);

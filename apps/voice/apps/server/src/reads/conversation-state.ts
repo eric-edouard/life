@@ -17,16 +17,13 @@ import type { Db } from "@voice/db";
 import {
   type ConversationState,
   conversations,
-  holdsTurn,
   settled,
-  touchesJob,
-  unfinishedJobStates,
   type waitingReasons,
-  waitsForCredits,
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { runDue } from "../intelligence/runs";
 import { logChange, touchedSince } from "../store/change-log";
+import { conversationFactsSql } from "../store/conversation-reads";
 import { latestHeartbeat, pendantRecords } from "../store/heartbeats";
 import { switches } from "../store/switches";
 
@@ -152,39 +149,14 @@ export function conversationStates(db: Db, inputs: Inputs) {
       lastInputs = key;
       return;
     }
-    // The jobs of its source over it, in some state.
-    const jobIn = (...states: string[]) =>
-      sql`exists (select 1 from transcription_jobs j where j.source_id = c.source_id
-        and ${touchesJob()} and j.state in (${sql.join(
-          states.map((state) => sql`${state}`),
-          sql`, `
-        )}))`;
-    const rows = db.all<Record<keyof Facts, unknown>>(sql`
-      select c.id, c.state, c.waiting_reason as reason, c.kind = 'imported' as imported,
-        not ${settled()} as open,
-        coalesce(s.heard_through < ${now.getTime() - STALLED_MS}
-          and s.heard_through < c.capture_ended_at, 1) as stalled,
-        coalesce(c.capture_ended_at > ${stuck?.getTime() ?? null}, 0) as mac_held,
-        ${jobIn(...unfinishedJobStates)}
-          or exists (select 1 from speech_fragments f where f.source_id = c.source_id
-            and f.object_key is not null and ${touchesJob("c", "f")}) as busy,
-        ${jobIn("submitted")} as sent, ${jobIn("failed")} as failed,
-        exists (select 1 from transcription_jobs j where j.source_id = c.source_id
-          and ${touchesJob()} and ${waitsForCredits("j")}) as for_credits,
-        exists (select 1 from turns t where ${holdsTurn()}) as words,
-        exists (select 1 from intelligence_runs r
-          where r.conversation_id = c.id and r.state = 'valid') as summarized,
-        ${runDue(db, scopedIds)} as due
-      from conversations c
-      left join sources s on s.id = c.source_id
-      where c.retired_at is null and (${
-        scopedIds
-          ? sql`c.id in (${sql.join(
-              scopedIds.map((id) => sql`${id}`),
-              sql`, `
-            )})`
-          : sql`1`
-      })`);
+    const rows = db.all<Record<keyof Facts, unknown>>(
+      conversationFactsSql(
+        now.getTime() - STALLED_MS,
+        stuck,
+        scopedIds,
+        runDue(db, scopedIds)
+      )
+    );
     const world: World = {
       ai: on.ai,
       creditsOut,

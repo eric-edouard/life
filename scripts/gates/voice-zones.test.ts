@@ -58,8 +58,8 @@ test("voice-zones-routes-thin: a route with a query or a transaction is caught",
 });
 
 const TEST_SUPPORT_IMPORT = /from ["'][^"']*test-support\//;
-const QUIET_QUERY =
-  /\.(?:from|join|leftJoin|innerJoin|insert|update|delete)\(quietRanges\)|(?:from|join|into|update) quiet_ranges\b/i;
+const STORE_QUERY =
+  /\.(?:from|join|leftJoin|innerJoin|insert|update|delete)\(\s*(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\s*\)|(?:from|join|into|update)\s+(?:quiet_ranges|transcription_jobs|search_passages|speaker_assignments)\b|(?:from|join|into|update)\s+\$\{(?:quietRanges|jobs|transcriptionJobs|searchPassages|speakerAssignments|assignments)\}/i;
 test("voice-zones-routes-thin: routes cannot fetch or import production test support", () => {
   expect(routeSqlOf("const token = await fetch(url)")).toEqual(["fetch("]);
   const root = "apps/voice/apps/server/src/";
@@ -74,17 +74,37 @@ test("voice-zones-routes-thin: routes cannot fetch or import production test sup
   expect(
     TEST_SUPPORT_IMPORT.test('import { testDb } from "../test-support/testing"')
   ).toBe(true);
-  // All quiet-range SQL, including writes and containment predicates, has one owner.
-  const queriesQuiet = (source: string) => QUIET_QUERY.test(source);
+  // These table families are queried and mutated only by their store APIs.
+  const queriesStore = (source: string) => STORE_QUERY.test(source);
   expect(
     files.filter(
       (f) =>
-        f !== "store/quiet-ranges.ts" &&
-        queriesQuiet(readFileSync(root + f, "utf8"))
+        !f.startsWith("store/") && queriesStore(readFileSync(root + f, "utf8"))
     )
   ).toEqual([]);
-  expect(queriesQuiet("db.update(quietRanges).set({})")).toBe(true);
-  expect(queriesQuiet("select * from quiet_ranges")).toBe(true);
+  for (const table of [
+    "quietRanges",
+    "transcriptionJobs",
+    "searchPassages",
+    "speakerAssignments",
+    "jobs",
+    "assignments",
+  ]) {
+    for (const method of ["from", "innerJoin", "insert", "update", "delete"]) {
+      expect(queriesStore(`db.${method}(${table})`)).toBe(true);
+    }
+  }
+  for (const table of [
+    "quiet_ranges",
+    "transcription_jobs",
+    "search_passages",
+    "speaker_assignments",
+  ]) {
+    expect(queriesStore(`select * from ${table}`)).toBe(true);
+  }
+  expect(queriesStore(["delete from ", "$", "{assignments}"].join(""))).toBe(
+    true
+  );
 });
 
 test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import", () => {

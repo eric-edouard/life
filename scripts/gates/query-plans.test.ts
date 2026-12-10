@@ -18,6 +18,8 @@ import { memoryAudioStore } from "../../apps/voice/apps/server/src/store/audio-s
 import { recordedOn } from "../../apps/voice/apps/server/src/store/events";
 import {
   claimDueJobs,
+  completedJobTimes,
+  earliestBusyCapture,
   submittedJobs,
 } from "../../apps/voice/apps/server/src/store/jobs";
 import { meaningCandidates } from "../../apps/voice/apps/server/src/store/passages";
@@ -358,6 +360,12 @@ test("voice-search-passages-bounded: production queue and filtered candidate SQL
   try {
     const plans = [
       ...explainedOf(() => {
+        earliestBusyCapture(db, new Date(1), new Date(2));
+      }, "busy"),
+      ...explainedOf(() => {
+        completedJobTimes(db, new Date(1));
+      }, "completed"),
+      ...explainedOf(() => {
         claimDueJobs(db, new Date(1), new Date(2), 4);
       }, "claim"),
       ...explainedOf(() => {
@@ -379,6 +387,8 @@ test("voice-search-passages-bounded: production queue and filtered candidate SQL
         .filter((p) => p.name === name)
         .flatMap((p) => p.plan)
         .join("\n");
+    expect(plan("busy")).toContain("transcription_jobs_state_created");
+    expect(plan("completed")).toContain("transcription_jobs_state_created");
     expect(plan("claim")).toContain("transcription_jobs_claim_due");
     expect(plan("reconcile")).toContain("transcription_jobs_submitted_sent");
     expect(plan("split")).toContain("speaker_assignments_split_candidates");

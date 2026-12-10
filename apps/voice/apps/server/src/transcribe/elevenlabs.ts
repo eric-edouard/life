@@ -3,8 +3,6 @@
 
 import { createHmac } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
-// 2: each word keeps the provider spacing before it (Thai comes as one token per letter, unspaced).
-// 3: a pause splits a turn only where the provider put a space, never inside a Thai word.
 import { sameSecret } from "@life/server/src/core/hash";
 import type {
   ParsedTranscript,
@@ -15,6 +13,9 @@ import type {
 import { z } from "zod";
 import type { Config } from "../shared/config";
 import { SCRIBE_MODEL } from "../shared/scribe-pricing";
+
+// 2: each word keeps the provider spacing before it (Thai comes as one token per letter, unspaced).
+// 3: a pause splits a turn only where the provider put a space, never inside a Thai word.
 export const PARSER_VERSION = 3;
 const SIGNATURE_MAX_AGE_SECONDS = 30 * 60;
 // A send: the upload, and without a webhook the transcription too.
@@ -122,8 +123,6 @@ export async function transcribeNow(
         later: answer.kind === "later",
       };
 }
-
-// The model every send uses (Scribe v3 since 11 Nov 2026, docs/decisions.md).
 
 // One POST to Scribe with the fields every send shares, and what its answer means.
 async function post(

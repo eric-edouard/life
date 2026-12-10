@@ -535,5 +535,15 @@
     "issue": 3004,
     "max": 0,
     "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": [
+      "\\bspeakerKinds\\b",
+      "apps/voice/apps/server/src/naming/naming-queue.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "Wave 5 (#2881): preserve the pre-v6 reader until the approved final archive migration maps its stored naming runs"
   }
 ]

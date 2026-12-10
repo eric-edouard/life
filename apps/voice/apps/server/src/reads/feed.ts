@@ -8,14 +8,12 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   changeLog,
-  conversationJobs,
   conversations,
   isSettled,
   transcriptionJobs as jobs,
   macWatch,
   ownerEdits,
   people,
-  speakerAssignments,
   turns,
 } from "@voice/db/schema";
 import { and, asc, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -24,11 +22,14 @@ import { latestSummary, latestValid, rendererFor } from "../intelligence/runs";
 import { placeName } from "../phone/places";
 import type { MacView } from "../shared/mac-watch";
 import { personRow } from "../speakers/named-people";
-import { assignmentsByJob, speakerOf, voiceId } from "../store/assignments";
+import {
+  assignmentsByJob,
+  speakerOf,
+  voicedIn,
+  voiceId,
+} from "../store/assignments";
 import { type ChangeKind, latestSeq, turnKey } from "../store/change-log";
 import { loadChapters } from "../store/old-chapters";
-// A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
-// nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
 import {
   macView,
   quietForTurns,
@@ -41,6 +42,10 @@ import {
   shownWords,
   loadTurns as transcriptOf,
 } from "../transcribe/transcript";
+
+// A cursor: the last seq read, then `.` and the seq a whole pull began at when the reader started from
+// nothing. Every row such a reader holds was rendered after that seq, so renames up to it re-send nothing.
+
 export const SEQ = /^\d+(\.\d+)?$/;
 
 export function parseCursor(cursor = "0") {
@@ -197,28 +202,6 @@ function loadAll<T extends SQLiteTable & { id: SQLiteColumn }>(
           .all()
       : []
   ) as T["$inferSelect"][];
-}
-
-// The live conversations whose words these jobs' voices or these people speak.
-function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
-  if (jobIds.length === 0 && personIds.length === 0) {
-    return [];
-  }
-  const named = db
-    .select({ jobId: speakerAssignments.jobId })
-    .from(speakerAssignments)
-    .where(inArray(speakerAssignments.personId, personIds));
-  const rows = db
-    .selectDistinct({ id: conversationJobs.conversationId })
-    .from(conversationJobs)
-    .where(
-      or(
-        inArray(conversationJobs.jobId, jobIds),
-        inArray(conversationJobs.jobId, named)
-      )
-    )
-    .all();
-  return rows.map((r) => r.id);
 }
 
 function loadConversations(db: Db, ids: string[]) {

@@ -1,5 +1,6 @@
 // Speakers: a job's audio, the owner's answers, and the people they name. Voice samples are cut on
 // the server (excerpts.ts).
+
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { speakerStatuses, suggestionKinds } from "@voice/db/schema";
@@ -484,7 +485,7 @@ export function speakerRoutes({
       createRoute({
         description:
           "The owner's answer for a queue item's voices: a new person (name), a person " +
-          "(personId), nobody they know (ignore), a video or TV playing (media), someone not worth naming " +
+          "(personId), nobody they know (stranger), a video or TV playing (media), someone not worth naming " +
           "(not_relevant: these voices are not asked again, and are no stranger), or several people " +
           "(several: who; each turn is decided among them), then the rest of their turns as they read " +
           "(rest). Each voice becomes the owner's correction of " +

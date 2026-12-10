@@ -21,8 +21,6 @@ import { dictatingSince } from "../shared/quiet-dictation";
 import { OffsetInstant } from "../shared/wire";
 import { record } from "../store/events";
 import { macRow, macView } from "../store/quiet-ranges";
-// The helper's socket protocol: 3 = hello and heartbeat always carry ordered proof (`at`,
-// `lastSeq`); 2 sent raw events and output; 1 sent ranges and answers.
 import { switches } from "../store/switches";
 import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
 import {
@@ -33,6 +31,9 @@ import {
 import { macEvents } from "./mac-events";
 import type { MacOutput } from "./mac-llm";
 import type { Session, Socket } from "./mac-types";
+
+// The helper's socket protocol: 3 = hello and heartbeat always carry ordered proof (`at`,
+// `lastSeq`); 2 sent raw events and output; 1 sent ranges and answers.
 export const MAC_PROTOCOL = 3;
 
 // The Mac silent this long is off, or its helper is gone.

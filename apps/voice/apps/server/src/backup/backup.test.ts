@@ -15,6 +15,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
+import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { backupStatus, snapshotArchive } from "./backup";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -240,8 +241,12 @@ test("only backup.ts knows the raw keys, and nothing reads an object back from t
 test("the server's archive is copied once a day, whole and readable, and the last 7 dates kept", async () => {
   const app = setup();
   const day = (d: number) => new Date(Date.UTC(2026, 9, d, 3));
-  expect(await snapshotArchive(env.db, app.bucket, day(1))).toBe(true);
-  expect(await snapshotArchive(env.db, app.bucket, day(1))).toBe(false);
+  expect(
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+  ).toBe(true);
+  expect(
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(1))
+  ).toBe(false);
   const [key] = [...app.bucket.objects.keys()].filter((k) =>
     k.startsWith("archive/")
   );
@@ -255,7 +260,7 @@ test("the server's archive is copied once a day, whole and readable, and the las
   copy.close();
   for (let d = 2; d <= 9; d += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: one night after the other
-    await snapshotArchive(env.db, app.bucket, day(d));
+    await snapshotArchive(env.db, app.bucket, ARCHIVE_COPY_WORKER_URL, day(d));
   }
   const archives = env.db
     .select()

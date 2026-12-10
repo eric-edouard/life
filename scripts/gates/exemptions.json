@@ -538,14 +538,6 @@
     "due": "2026-12-31",
     "gate": "fallow",
     "issue": 3005,
-    "match": "voice-thin-phone->voice-workers",
-    "path": ".fallowrc.json",
-    "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
-  },
-  {
-    "due": "2026-12-31",
-    "gate": "fallow",
-    "issue": 3005,
     "match": "voice-speakers->voice-shared",
     "path": ".fallowrc.json",
     "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
@@ -661,5 +653,29 @@
     "match": "voice-routes->voice-wiring",
     "path": ".fallowrc.json",
     "reason": "B-VOICE authorized voice-zone split replaces the old voice catch-all; keep this explicit renamed-zone edge until the main baseline records the split"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-entry->voice-workers",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-wiring->voice-workers",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "voice-tests->voice-workers",
+    "path": ".fallowrc.json",
+    "reason": "B-VOICE review fix: root wiring and tests inject worker URLs; stages no longer import worker entry wiring"
   }
 ]

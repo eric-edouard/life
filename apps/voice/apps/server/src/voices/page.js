@@ -441,7 +441,7 @@
     }
   };
   el("ignore").onclick = () =>
-    answer({ kind: "ignore" }).catch((e) => status(e.message));
+    answer({ kind: "stranger" }).catch((e) => status(e.message));
   el("media").onclick = () =>
     answer({ kind: "media" }).catch((e) => status(e.message));
   el("several").onclick = () => {

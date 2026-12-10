@@ -1,20 +1,12 @@
 // How a job's send changes once it was read: queued again, failed, sent again or settled, only while it
 // is still that send (jobs.ts and job-results.ts read it, then change it here).
+
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-
-// One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
-// service at its claim, to Scribe at its POST. A queued job picked for Scribe is one not sent yet.
-
-// The one way a picked or submitted job changes: only while it is still the send that was read, so
-// a stale reader (a reconcile that read before a retry, a late webhook) never moves a newer
-// send; the feed hears of it. False when the job had moved on. Only a queued job picked for Scribe
-// is matched as queued: every other change needs it still submitted, so a settled job never reopens.
-
-// Not sent after all (ElevenLabs busy, the bucket unreachable): queued again, not an attempt.
 import { changeUnbilledSend, onSend, type Send } from "../store/jobs";
 
 const BUSY_RETRY_MINUTES = 1;
+// Not sent after all (ElevenLabs busy, the bucket unreachable): queued again, not an attempt.
 export const back = (
   db: Db,
   send: Send,

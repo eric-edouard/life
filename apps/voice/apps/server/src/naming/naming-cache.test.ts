@@ -28,6 +28,7 @@ import {
 import { readSpeakerProfiles } from "../store/profiles";
 import { keepServerSamples } from "../store/samples";
 import { seedConversation, testDb } from "../test-support/testing";
+import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
 import { namingQueue } from "./naming-queue";
 
@@ -44,7 +45,7 @@ afterAll(() => {
 
 const caches: ReturnType<typeof queueCache>[] = [];
 const cache = () => {
-  const queue = queueCache(env.db);
+  const queue = queueCache(env.db, VOICE_MAP_WORKER_URL);
   caches.push(queue);
   return queue;
 };

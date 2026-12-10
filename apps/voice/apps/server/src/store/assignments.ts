@@ -1,8 +1,12 @@
+import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
+  type Candidates,
+  conversationJobs,
   people,
   speakerAssignments,
+  voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
 import {
@@ -17,7 +21,7 @@ import {
 } from "drizzle-orm";
 import { logChange, turnKey } from "./change-log";
 
-/** Recognition splits alone need a separate voice-map read. */
+// A split row is a recognized, unnamed turn in a candidate group, not a label or owner row.
 export const readSplitAssignments = (db: Db) =>
   db
     .select()
@@ -232,4 +236,131 @@ export function storeCandidateGroups(
     changes.map((r) => r.jobId)
   );
   return changes.length;
+}
+
+// The live conversations whose words these jobs' voices or these people speak.
+export function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
+  if (jobIds.length === 0 && personIds.length === 0) {
+    return [];
+  }
+  const named = db
+    .select({ jobId: speakerAssignments.jobId })
+    .from(speakerAssignments)
+    .where(inArray(speakerAssignments.personId, personIds));
+  const rows = db
+    .selectDistinct({ id: conversationJobs.conversationId })
+    .from(conversationJobs)
+    .where(
+      or(
+        inArray(conversationJobs.jobId, jobIds),
+        inArray(conversationJobs.jobId, named)
+      )
+    )
+    .all();
+  return rows.map((r) => r.id);
+}
+
+// Deletes non-evidence embeddings: effective owner media rows now, retired jobs after a day.
+// Other samples and recognized labels stay; audio and transcripts are never removed.
+export function expireVoiceSamples(db: Db) {
+  return db.transaction((tx) => {
+    const days = (n: number) => clock().getTime() - n * 86_400_000;
+    const removed = tx.all<{ id: string; jobId: string }>(sql`
+    delete from ${voiceSamples} as s
+    where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)
+      and (
+        (s.created_at < ${days(1)}
+          and not exists (select 1 from ${conversationJobs} j where j.job_id = s.job_id))
+        or exists (
+          select 1 from ${assignments} a
+          where a.job_id = s.job_id and a.speaker_label = s.speaker_label
+            and a.source = 'owner' and a.status = 'media' and a.candidates is null
+            and (a.turn_index = s.turn_index or (a.turn_index is null
+              and not exists (select 1 from ${assignments} t
+                where t.job_id = s.job_id and t.turn_index = s.turn_index))))
+      )
+    returning id, job_id as "jobId"`);
+    if (removed.length) {
+      logChange(tx, "assignment", [...new Set(removed.map((r) => r.jobId))]);
+    }
+    return removed.length;
+  });
+}
+
+// Replaces the owner row for a speaker or turn and returns its covered samples.
+// The caller applies their evidence and recognition policy in the same transaction.
+export function writeOwnerAssignment(
+  tx: Db,
+  scope: {
+    candidates: Candidates | null;
+    jobId: string;
+    personId: string | null;
+    speakerLabel: string;
+    status: Assignment["status"];
+    turnIndex: number | null;
+  }
+) {
+  const { jobId, personId, speakerLabel, status, turnIndex } = scope;
+  const scoped = and(
+    eq(assignments.jobId, jobId),
+    eq(assignments.speakerLabel, speakerLabel),
+    turnIndex === null
+      ? isNull(assignments.turnIndex)
+      : eq(assignments.turnIndex, turnIndex)
+  );
+  tx.delete(assignments).where(scoped).run();
+  const [row] = tx
+    .insert(assignments)
+    .values({
+      candidates: scope.candidates,
+      jobId,
+      personId,
+      source: "owner",
+      speakerLabel,
+      status,
+      turnIndex,
+    })
+    .returning({ id: assignments.id })
+    .all();
+  const samples = tx
+    .select({ id: voiceSamples.id })
+    .from(voiceSamples)
+    .innerJoin(assignments, coveredByRow)
+    .where(eq(assignments.id, row?.id ?? ""))
+    .all();
+  return samples;
+}
+
+export function mergeSpeakerAssignments(
+  tx: Db,
+  intoId: string,
+  fromId: string
+) {
+  const moved = tx
+    .update(assignments)
+    .set({ personId: intoId })
+    .where(eq(assignments.personId, fromId))
+    .returning({ jobId: assignments.jobId })
+    .all();
+  // A voice of several people holds them under the id they merged into, once.
+  const several = tx
+    .select({ candidates: assignments.candidates, id: assignments.id })
+    .from(assignments)
+    .where(
+      sql`exists (select 1 from json_each(${assignments.candidates}, '$.people') where value = ${fromId})`
+    )
+    .all();
+  for (const { candidates, id } of several) {
+    if (!candidates) {
+      continue;
+    }
+    const ids = candidates.people.map((p) => (p === fromId ? intoId : p));
+    tx.update(assignments)
+      .set({
+        candidates: { ...candidates, people: [...new Set(ids)].sort() },
+      })
+      .where(eq(assignments.id, id))
+      .run();
+  }
+  return moved;
 }

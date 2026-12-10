@@ -23,7 +23,6 @@ import { openReadOnly } from "@life/server/src/core/sqlite";
 import { connect, type Db, holdArchive, migrateDb } from "@voice/db";
 import { keyPath } from "../store/audio-store";
 import { copyArchive } from "./archive-copy";
-
 import { exportHashes } from "./export-hashes";
 
 const FORMAT = 1;
@@ -98,6 +97,7 @@ export async function exportArchive(
   db: Db,
   audioDir: string | undefined,
   folder: string,
+  archiveWorkerUrl: string,
   hashCachePath?: string
 ) {
   if ((await readdir(folder).catch(() => [])).length > 0) {
@@ -106,7 +106,7 @@ export async function exportArchive(
   await mkdir(folder, { recursive: true });
   try {
     // Consistent while the server writes; its keyword index is rebuilt where it is restored.
-    await copyArchive(db, join(folder, ARCHIVE));
+    await copyArchive(db, join(folder, ARCHIVE), archiveWorkerUrl);
     const keys = audioDir ? await filesUnder(audioDir) : [];
     for (const key of keys) {
       if (key.endsWith(".part") || key.startsWith("archive/")) {
@@ -378,7 +378,8 @@ export async function importArchive(
 // `{ ok, files, bytes }`, or `{ ok: false, error }` and exit code 1.
 export async function runCommand(
   [command, folder]: string[],
-  env: Record<string, string | undefined>
+  env: Record<string, string | undefined>,
+  archiveWorkerUrl: string
 ) {
   const { AUDIO_DIR: audioDir, DATABASE_PATH: databasePath } = env;
   try {
@@ -392,7 +393,8 @@ export async function runCommand(
         ? await exportArchive(
             connect(databasePath, { readonly: true }),
             audioDir,
-            folder
+            folder,
+            archiveWorkerUrl
           )
         : await importArchive(folder, databasePath, audioDir as string);
     console.log(JSON.stringify({ ok: true, ...result }));

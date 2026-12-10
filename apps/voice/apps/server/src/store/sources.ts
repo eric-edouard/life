@@ -1,6 +1,7 @@
 import type { Db } from "@voice/db";
 import { isPendant, sources } from "@voice/db/schema";
 import { inArray, sql } from "drizzle-orm";
+
 export function markDirty(
   tx: Pick<Db, "update">,
   sourceIds: string[],
@@ -18,6 +19,9 @@ export function markDirty(
     .where(inArray(sources.id, sourceIds))
     .run();
 }
+// Every Pendant source: an edit is in capture time, which any of them may hold. Imported
+// recordings stay as handed over.
+// ponytail: one Pendant today; find the source by the edit's instant when there are several.
 export const pendantSources = (db: Pick<Db, "select">) =>
   db
     .select({ id: sources.id })

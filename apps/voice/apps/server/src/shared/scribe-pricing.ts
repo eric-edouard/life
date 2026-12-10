@@ -2,6 +2,8 @@ import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { HOUR_PRICES, priceOn } from "@life/server/src/core/prices";
 import type { TranscriptionSettings } from "@voice/db/schema";
+
+// The model every send uses (Scribe v3 since 11 Nov 2026, docs/decisions.md).
 export const SCRIBE_MODEL = "scribe_v3";
 
 export const billableSeconds = (

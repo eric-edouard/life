@@ -3,6 +3,7 @@
 // may appear only for a path the base did not have, with its table's total not rising (a move). A table the base lacks
 // is new: nothing to compare. A new fallow or biome allowance needs its `exemptions.json` row. Run by the check
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
+
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
@@ -49,8 +50,8 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/tool-names.test.ts", "PHONE_CAPS"],
   ["scripts/gates/whole-reads.test.ts", "BASELINE"],
   ["scripts/gates/whole-reads.test.ts", "EPOCH_BASELINE"],
-  ["scripts/gates/zones-and-cycles.test.ts", "HTTP_IMPORTERS"],
-  ["scripts/gates/zones-and-cycles.test.ts", "VOICE_CYCLES"],
+  ["scripts/gates/server-rest-boundary.test.ts", "HTTP_IMPORTERS"],
+  ["scripts/gates/voice-zone-cycles.test.ts", "VOICE_CYCLES"],
   ["scripts/gates/imports.test.ts", "CAPS"],
   ["scripts/gates/imports.test.ts", "INSTANTS_AT"],
   ["scripts/gates/imports.test.ts", "LONG_LINES"],
