@@ -197,18 +197,22 @@ export const styleHeadOf = (s: StyleNow) =>
     ? "(its communication style is being made: read again in a minute before drafting)"
     : `(styleDigest: ${s.digest}: a draft here carries it)`;
 
+/** One named style's state head and, when ready, its writing lines. */
+function communicationStyleLinesOf(subject: string, style: StyleNow) {
+  return [
+    `${subject} ${styleHeadOf(style)}:`,
+    ...(isBeingMade(style) ? [] : communicationStyleBlock(style.lines)),
+  ];
+}
+
 /** The communication styles of people `refs`, each headed by the person's name and its digest (`none` with no writing), or that it is being made. */
 export const communicationStylesOf = (
   refs: readonly string[],
   nameOf: (ref: string) => string
 ) =>
-  refs.flatMap((ref) => {
-    const style = styleForChat(ref);
-    const block = isBeingMade(style)
-      ? []
-      : communicationStyleBlock(style.lines);
-    return [`With ${nameOf(ref)} ${styleHeadOf(style)}:`, ...block];
-  });
+  refs.flatMap((ref) =>
+    communicationStyleLinesOf(`With ${nameOf(ref)}`, styleForChat(ref))
+  );
 
 /** One message of a sample as the call is shown it. */
 export interface StyleSampleMessage {
@@ -584,10 +588,10 @@ export async function chatStylesOf(
         now,
         readSent
       );
-      return [
-        `The communication style of ${chatRef} ${styleHeadOf(style)}:`,
-        ...(isBeingMade(style) ? [] : communicationStyleBlock(style.lines)),
-      ];
+      return communicationStyleLinesOf(
+        `The communication style of ${chatRef}`,
+        style
+      );
     })
   );
   return lines.flat();
