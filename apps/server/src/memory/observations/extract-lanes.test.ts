@@ -8,7 +8,6 @@ import { EXTRACTED, MEMORY } from "../store/memory-paths";
 import { gather } from "../units/gather";
 import { appendVerdicts } from "../units/record-verdicts";
 import { extract } from "./extract";
-import * as reading from "./record-reading";
 
 const noMatters = { endStepsOnRecords: () => [], mattersSince: () => [] };
 
@@ -45,8 +44,9 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
   const llm = await import("../../models/llm");
   let aWritten: string[] = [];
   // A's lane ending is the trigger B's call waits on: the reading written with A's unit in it.
+  const reading = await import("./record-reading");
   const { recordReading } = reading;
-  let aDown = () => undefined;
+  let aDown: () => void = () => undefined;
   const aLane = new Promise<void>((resolve) => {
     aDown = () => resolve();
   });
