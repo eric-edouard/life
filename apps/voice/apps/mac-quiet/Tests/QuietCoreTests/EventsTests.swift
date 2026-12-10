@@ -118,19 +118,6 @@ private let decoder = {
     #expect(event.capturing?.count == 200 && event.capturing?.allSatisfy { $0.count <= 200 } == true)
 }
 
-@Test func protocolOnesRangesBecomeTheEventsThatMakeThem() throws {
-    let file = """
-        [{"id":"\(UUID().uuidString)","startedAt":"2026-10-20T10:00:00Z","endedAt":"2026-10-20T10:00:12Z",
-          "source":"com.FluidApp.app"}]
-        """
-    let outbox = try Outbox.read(Data(file.utf8), using: decoder)
-    let start = try #require(ISO8601DateFormatter().date(from: "2026-10-20T10:00:00Z"))
-    #expect(outbox.events.map(\.capturing) == [["com.FluidApp.app"], []])
-    // The server pads them back: 1 s before, 0.5 s after.
-    #expect(outbox.events.map { $0.at.timeIntervalSince(start) } == [1, 11.5])
-    #expect(throws: (any Error).self) { try Outbox.read(Data("nonsense".utf8), using: decoder) }
-}
-
 @Test func theHelloListsTheEnginesAndTheCallsStillRunning() throws {
     let at = Date(timeIntervalSince1970: 1_790_000_000)
     let hello = try object(helloMessage(running: ["b", "a"], at: at, lastSeq: 42))

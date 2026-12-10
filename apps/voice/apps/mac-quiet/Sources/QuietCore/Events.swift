@@ -132,23 +132,10 @@ public struct Outbox: Codable, Equatable, Sendable {
         ackSeq(message: message) != nil
     }
 
-    /// The outbox file: this one's, or protocol 1's list of ranges not yet acked, sent as the events that make the
-    /// same ranges (the dictation app on 1 s after the range's start, off 0.5 s before its end), so the cutover
-    /// loses none.
     public static func read(_ data: Data, using decoder: JSONDecoder) throws -> Self {
-        if let outbox = try? decoder.decode(Self.self, from: data) { return outbox }
-        struct Range: Decodable {
-            let startedAt: Date
-            let endedAt: Date
-            let source: String
-        }
-        var outbox = Self()
-        for range in try decoder.decode([Range].self, from: data) {
-            outbox.add(capturing: [range.source], at: range.startedAt.addingTimeInterval(1))
-            outbox.add(capturing: [], at: range.endedAt.addingTimeInterval(-0.5))
-        }
-        return outbox
+        try decoder.decode(Self.self, from: data)
     }
+
 }
 
 /// The helper's first word on each socket, after its outbox: the engines it can run, the calls it still runs
