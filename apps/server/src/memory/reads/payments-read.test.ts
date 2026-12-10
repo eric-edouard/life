@@ -8,7 +8,7 @@ import {
   valueProblemOf,
 } from "../../wire/answer-blocks";
 import { stayChunksOf } from "../people/places";
-import { paymentsOf } from "./payments-read";
+import { readPaymentDays } from "./payments-read";
 
 // `read_payments` on a made-up money app: its ref and its per-category lines hold the catalog's example table.
 
@@ -37,7 +37,7 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
       ]),
   });
   const text = String(
-    await paymentsOf({ from: "2026-11-01", to: "2026-11-30" })
+    await readPaymentDays({ from: "2026-11-01", to: "2026-11-30" })
   );
   expect(text).toContain("(its ref: payments-days:2026-11-01/2026-11-30)");
   const table = parseBlock({
@@ -46,7 +46,9 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
   }) as AnswerBlock;
   expect(valueProblemOf(table, text)).toBeUndefined();
   expect(
-    String(await paymentsOf({ from: "2026-11-01", to: "2026-11-30", who: "x" }))
+    String(
+      await readPaymentDays({ from: "2026-11-01", to: "2026-11-30", who: "x" })
+    )
   ).not.toContain("its ref");
   spy.mockRestore();
 });
@@ -60,7 +62,7 @@ test("unknown who returns without reading payments or stays", async () => {
   });
   try {
     const text = String(
-      await paymentsOf({
+      await readPaymentDays({
         from: "2025-01-01",
         to: "2026-12-06",
         who: "NobodyKnownAnywhere",

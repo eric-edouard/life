@@ -11,13 +11,13 @@ import {
   isChatMessageCut,
 } from "../../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../../memory/corrections/deletions";
-import { decode, encode } from "../../../memory/reads/changes";
 import { chatRefOf, parseRef } from "../../../memory/refs/refs";
 import {
   ChatSearchCursor,
   chatsNamedOf,
   searchChatIndex,
 } from "../../../memory/search/chat-search-index";
+import { decode, encode } from "../../../memory/store/page-cursor";
 import { idPartsOfSource } from "../../../memory/units/sources";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";

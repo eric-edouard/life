@@ -8,10 +8,8 @@ import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-c
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import {
-  INSTRUCTIONS,
-  recordInstruction,
-} from "../../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import {
   closeAssignment,
   endTurnsCutByRestart,

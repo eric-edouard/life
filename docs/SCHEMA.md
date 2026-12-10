@@ -448,7 +448,7 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `ne
 
 ## icon-picks.jsonl
 
-Life's icon picks (`memory/ledger/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
+Life's icon picks (`memory/ledger/pick-icons.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
 asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
 ask's words, the keys' lines shown and the prompt version, never the words), `icon` (a key of `LIFE_ICONS`, or null when
 none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
@@ -482,14 +482,14 @@ line.
 
 ## told-life.jsonl
 
-What he told Life in a chat, append-only, one synchronous line each outside the lock (`recordToldLife`, `memory/units/told-life.ts`, from
+What he told Life in a chat, append-only, one synchronous line each outside the lock (`recordToldLife`, `memory/units/record-told-life.ts`, from
 the connector's `tell_life`): `{schemaVersion: 1, at, said, asked?}`. `said` is his words verbatim; `asked` is the question
 he answered, if any. Read back as the source `told-life`: his lines are marked, the question reads as the assistant's line,
 never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/ledger/instructions.ts`,
+What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/ledger/record-instruction.ts`,
 called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
 `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
@@ -823,8 +823,10 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` (`PRAGMA user_version = 3`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). It is a projection (`memory/store/projection.ts`, `openProjection`): any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
-- **The engine's cursor & stamp tables:** `projection_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `projection_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
+`derived/memory/index.sqlite` (`PRAGMA user_version = 4`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). It is a projection (`memory/store/projection.ts`, `openProjection`): any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+- **The engine's cursor & stamp tables:** `projection_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `projection_stamps` (`name`, `value`) storing keys `db_id`, `directory_stamp` (`readDirectoryStamp`: truth/, contacts, inferred people, pictures, the lid map; never his corrections), `frozen_switches` (the add-on switches the frozen-only set hangs on), `pages_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
+- **What `reindex` re-projects (B-MEMORY):** `index_dirty` (`seq`, `kind` `unit`/`unit-observations`/`observation`/`episode`/`ref`, `id`): every sync of a raw table, a reader's too, appends the ids it touched, and `reindex` deletes the rows it read once it re-projected them; `correction_refs` (`ref`): every ref `corrections.jsonl` names (`refsOfCorrection`, as written and as `refKeyOf` keys it), so a rewritten file marks them all; `person_digests` (`person`, `digest`, `names`: the names and handles the projection reads of each person or lid, JSON): a changed, added or removed one re-projects only the rows naming them (more than `MAX_DIRTY_PEOPLE` = 200 at once: one full pass); `frozen_only` (`observation`): the observations only a frozen section cites, diffed when the pages move.
+- **His answered fact checks (C1):** `answered_checks` (`ref` primary key, `at`, `answer`, `note`, `seq`: the ref's first line, kept on a later answer; index `(at, seq)`), the latest answer per ref of `fact-check-answers.jsonl`; `ending_checks` (`ref`): the refs of `fact-checks.jsonl`'s ending checks. Read a page at a time by `readAnsweredCorrectionsPage` (`memory/index/answered-checks.ts`), by key continuation.
 - **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
 - **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
 `detail` it states), full-text table
@@ -835,7 +837,7 @@ full-text table `unit_search` (title, a chapter's or repo-day's summary, verdict
 
 Messaging search (`derived/chat-search.sqlite`, user_version 2) holds each message's source, chat, id and instant, with Unicode prefix and Thai trigram FTS tables. Time-ordered rowids use millisecond buckets with ties. It is rebuildable: an old schema answers no hits until chat-sync rebuilds it. Every shown hit is checked against its source in a batched read, and deletions apply before it is returned.
 
-Add-on cursors (`derived/memory/addon-cursors.json`, schemaVersion 1, rebuildable, never exported; `personal/addon-cursors.ts`) store only `MessagingReads` `ChangeCursor`s, mail archive stamps, `FileCursor`s for `read-replies/` and `corrections.jsonl`, `peopleStamp`, `pagedRefs`, `from`, `closedMonth`, cap backlog (`pendingMonths`), and opaque per-`(person, month)` input digests (never summaries or words of his writing).
+Changed periods (`derived/memory/period-cursors.sqlite`, `user_version = 2`, WAL, rebuildable, never exported; `memory/units/changed-periods.ts`): `chat_months(source, chat, month, digest, seq)` (a digest per cell of his chats and mail, never words; an emptied cell keeps `digest = ''` at its new `seq`), `chats(source, chat, first_at, chat_name, all_calls, senders, he_wrote)` (what `chatPerson` decides a 1:1 chat's person from, and whether he ever wrote in it: the exchange reads' two-way chats), `period_cursors(consumer, source, cursor_json)` (each source's change cursor under the directory's empty consumer; each consumer's `seq` and `state`), the engine's `projection_cursors` (`<consumer>:<path>` for `read-replies/` and `corrections.jsonl`), `exchange_months(ref, month, digest)` and `history_months(ref, month, digest, inputs, calls)` (each consumer's per-(person, month) digests), `closeness_days(source, chat, day, sent, got, voice)` (closeness's per-(chat, local day) counts over its 3-year window, summed each night by today's person of each chat), `style_targets(ref, sample_json)` (each paged person's communication-style sample, the newest messages a style reads: his words, derived, never exported) and `persona_inputs(ref, inputs, heard)` (each eligible person's persona `inputs` digest and their recordings' ids and hashes). Delete it any time: each consumer reads cold once, its model calls still gated by its stored outputs. Replaces `addon-cursors.json`.
 
 ## The archive's chat rows (not in memory/)
 

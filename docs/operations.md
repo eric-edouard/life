@@ -172,12 +172,14 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   units behind a fact lost to a bug are read again by their days, never a whole backfill.
   Right after extract, before anything reads the matters, the night screens held arrivals and runs `sweepMatters` with its lock let go (`unlockedFor`, so the watcher keeps today's arrivals) to re-check due matters, oldest due first, at least 25 a night and as many as needed to look at every one due within 7 nights (`SWEEP_NIGHTS`): at 10 years it reads `matter-log.jsonl` once and makes one observer run (at most 3 calls) per matter it looks at. A matter with no check of its own is looked at again within 14 days, 30 once nothing new came for a month, 90 for three (`recheckOf`): 400 watched matters, half quiet a month, make about 40 looks a night; at 10 years, some 18,000 quiet ones would make about 400, still growing with the matters, since silence alone never closes one. Then it picks the icons of open matters and asks with none, and the your move cards' lines (`pickIcons`, 40 texts a call on the fast tier; the watcher too, one call a tick, `ICON_CALLS_A_DAY` a day), writes the matter situations (`bun life memory matter-situations`: one call per matter of two steps or more whose steps, goal or later records changed, the newest within 120,000 characters a night) and the project situations (`bun life memory project-situations`: one call per project underway with a running matter, only when its matters' words or its entry changed, never on the clock or a rename; at 10 years still those projects alone, 30,000 characters each).
   After the index the night writes the day records (`memory/reads/day-records.ts`): one call on his engine per day of its window that closed (before today), oldest first, only when that day's evidence changed (its `inputs` digest, refs only: its episodes, facts shown, summaries, payments and moved matters' steps), each shown the records of the 3 days before for linking. At 10 years still one to three calls a night, about 8,000 tokens each (about $0.003); a past day is never read again by the night. A backfill of past days needs his OK (about $10 for 10 years).
-  It reads his chats and mail of every year once (about a minute and a half, old mail mostly) and counts every
-  exchange again (`exchange-counts.json`, derived; by hand: `bun life memory exchange-counts`), keeps the mentions of the stored replies (`mentions/<month>.json`, derived; `bun life memory mentions` counts them by how they are placed, never a word), and asks the voice server
+  No step reads his chats and mail of every year: closeness, the communication styles and the personas read through the
+  changed-periods cursor too (closeness its stored day cells of the last three years, the styles and personas only the
+  people whose chats moved), and the exchange reads the night's window and the week before it. Each night step says what it reads per night at 10 years in its `perNight` line
+  (`host/night/processing-steps.ts`; `scripts/gates/night-cursors.test.ts` fails on a memory step without one). The exchange counts (`exchange-counts.json`, derived; by hand: `bun life memory exchange-counts`) and the mentions of the stored replies (`mentions/<month>.json`, derived; `bun life memory mentions` counts them by how they are placed, never a word) read through the changed-periods cursor (`period-cursors.sqlite`): at 10 years a night reads only the months whose cells moved (usually this month and the last), an unchanged night none; and it asks the voice server
   which days the pendant recorded on (`recorded-days.json`, derived, for coverage; by hand: `bun life memory
-  recorded-days`; a few seconds); closeness takes its last three years, the
-  communication styles (`bun life memory communication-styles`; at most 200 calls a night, a person at most weekly) and the personas the rest. With the `histories` add-on on, the same read gives the histories their
-  months not read yet (closed months from its `from`, newest first, 200 calls a night at most; a failure
+  recorded-days`; only the month before the last night's on, the closed months kept); closeness counts its last three years, the
+  communication styles (`bun life memory communication-styles`; at most 200 calls a night, a person at most weekly), the personas each person a week after their last. With the `histories` add-on on, the histories read through the same cursor their
+  months not read yet (at 10 years only the (person, month)s whose cells, conversations in person or corrections moved, and the months the cap left; an unchanged night reads no source) (closed months from its `from`, newest first, 200 calls a night at most; a failure
   costs its month only). It also gives the exchange reads (the mentions read) the
   exchanges finished in the night's days without a stored reply (after the histories; a failure costs its call only). Before turning it on or moving `from` back: `bun life memory histories --from YYYY-MM`
   prints the people, months, calls and a token ceiling, with no model; `bun life memory exchange-reads [--days n]` prints the
@@ -266,7 +268,7 @@ Search passages live in their own derived SQLite store, outside `index.sqlite`. 
 unit and is identified by source plus first-message id. Reconciliation follows complete grouping runs across adjacent
 days and monthly batches, so midnight never cuts or duplicates a passage. Ordinary `reindex` advances `index.sqlite`
 incrementally via the projection engine (`openProjection`, `syncFile`/`syncFolder`, its `projection_cursors`), refreshing only changed units, observations,
-episodes, verdicts, and non-log projection stamps (`peopleStampOf`, frozen add-ons, summaries) without scanning
+episodes, verdicts, the rows of people whose directory entry changed (`person_digests`), frozen add-ons and summaries, without scanning
 historical text or raw sources. To rebuild search text without changing units or zones:
 
 ```sh
@@ -277,6 +279,14 @@ The rebuild publishes one month at a time and reports the first failed month to 
 across the complete passage run, including neighboring days outside the requested range; a run touching a deferred
 day waits whole. Boundary source reads are shared once per source and interval. Vectors are pruned only when every
 enabled source is available and the passages' collected windows are complete.
+
+Every derived store is listed once (`DERIVED_STORES`, `memory/derived-stores.ts`; `.claude/rules/derived.md`). To build
+them again, under memory's lock (each moved aside, built again by its step or left for its next read, the old copy
+deleted on success and put back on a failure):
+
+```sh
+bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|mentions|recorded-days|period-cursors|matter-index|chat-search]
+```
 
 ## The watcher
 

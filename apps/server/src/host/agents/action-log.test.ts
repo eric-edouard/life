@@ -13,10 +13,8 @@ import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
-import {
-  INSTRUCTIONS,
-  recordInstruction,
-} from "../../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,

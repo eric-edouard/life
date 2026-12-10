@@ -8,6 +8,8 @@ import { stamp } from "../../models/llm";
 import { MAY_KEEP, promptText } from "../../models/prompt-parts";
 import { ReadReply } from "../../records/read-reply";
 import { eventKey, type SourceEvent } from "../../records/source";
+import { periodWorld } from "../../test-data/period-world";
+import { readChatDirectory } from "../units/changed-periods";
 import { callOf, readExchangeReadWork } from "./exchange-reads";
 import { exchangesOf } from "./exchanges";
 import { checkedOf } from "./moves";
@@ -19,8 +21,8 @@ import {
   readReplies,
   readReplyIndex,
   replyOf,
-  storeReply,
 } from "./read-replies";
+import { storeReply } from "./store-reply";
 
 const START = Date.parse("2026-10-01T12:00:00.000Z");
 const msg = (ms: number, fromMe: boolean, text = "hello"): SourceEvent => ({
@@ -88,8 +90,21 @@ const keepsStep = (keeps: boolean) => ({
 });
 /** Before every message: the window holds them all. */
 const FROM = "2026-09-01";
+/** The chat directory over `events` (each chat's person, whether both sides ever wrote), as the night reads it. */
+const directoryOf = (events: SourceEvent[]) => {
+  const world = periodWorld();
+  world.set(events);
+  return readChatDirectory(people.resolve, world.deps);
+};
 const workOf = (events: SourceEvent[], now = LATER) =>
-  readExchangeReadWork({ events, failed: [] }, people, now, FROM, where);
+  readExchangeReadWork(
+    { events, failed: [] },
+    directoryOf(events),
+    people,
+    now,
+    FROM,
+    where
+  );
 /** Calls and the exchanges they read. */
 const countsOf = (work: ReturnType<typeof workOf>) => ({
   calls: work?.length,
@@ -213,6 +228,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
   const from = "2026-10-02";
   const work = readExchangeReadWork(
     { events: talk, failed: [] },
+    directoryOf(talk),
     people,
     LATER,
     from,
@@ -222,6 +238,7 @@ test("a night asks only the exchanges finished in its window; a failed source gi
   expect(
     readExchangeReadWork(
       { events: talk, failed: ["mail"] },
+      directoryOf(talk),
       people,
       LATER,
       from,

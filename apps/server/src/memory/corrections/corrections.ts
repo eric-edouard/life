@@ -1,8 +1,7 @@
 import { join } from "node:path";
-import { clock } from "../../core/clock";
 import { keptReader } from "../../core/file-read-cache";
-import { appendJsonl, rowsOf } from "../../core/jsonl";
-import { Correction, WritableCorrection } from "../../records/correction";
+import { rowsOf } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import { FactCheck, isEndingDecision } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
@@ -53,29 +52,35 @@ const ENDING_ANSWERS: Record<
   true: "outdated",
 };
 
-/** His latest answers as the corrections they read as (`ANSWERS`), his note with them: an undo or a later answer lifts one. */
+/**
+ * The correction one answer reads as (`ANSWERS`; an ending check's `ENDING_ANSWERS`), his note with it; none for true,
+ * skip, an undo (null), or partly/false on an ending check. The one mapping: the fold and the paged reader both use it.
+ */
+export const correctionOfAnswer = (
+  { answer, at, note, ref }: FactCheckAnswer,
+  isEnding: boolean
+): Correction | undefined => {
+  const kind =
+    answer && (isEnding ? ENDING_ANSWERS[answer] : ANSWERS[answer].correction);
+  return kind
+    ? ({
+        at,
+        kind,
+        note: `rated ${answer}${note ? `: ${note}` : ""}`,
+        observations: [ref],
+        schemaVersion: 1,
+      } as Correction)
+    : undefined;
+};
+
+/** His latest answers as the corrections they read as (`correctionOfAnswer`): an undo or a later answer lifts one. */
 export const answeredFactCheckCorrections = (
   latest: Map<string, FactCheckAnswer>,
   endingChecks: ReadonlySet<string> = new Set()
 ): Correction[] =>
-  [...latest.values()].flatMap(({ answer, at, note, ref }) => {
-    const kind =
-      answer &&
-      (endingChecks.has(ref)
-        ? ENDING_ANSWERS[answer]
-        : ANSWERS[answer].correction);
-    return kind
-      ? [
-          {
-            at,
-            kind,
-            note: `rated ${answer}${note ? `: ${note}` : ""}`,
-            observations: [ref],
-            schemaVersion: 1,
-          } as Correction,
-        ]
-      : [];
-  });
+  [...latest.values()].flatMap(
+    (a) => correctionOfAnswer(a, endingChecks.has(a.ref)) ?? []
+  );
 
 /** Corrections from his answers to the fact checks (`answeredFactCheckCorrections`), read incrementally. */
 export const readAnsweredCorrections = (): Correction[] => {
@@ -93,6 +98,28 @@ export const readAnsweredCorrections = (): Correction[] => {
 export const readCorrections = (): Correction[] => [
   ...rowsOf(CORRECTIONS, Correction),
   ...readAnsweredCorrections(),
+];
+
+/** The fields of a correction that are no part of what it is about (a deletion's cuts are listed by their refs). */
+export const CORRECTION_NON_REF_FIELDS: ReadonlySet<string> = new Set([
+  "at",
+  "cuts",
+  "kind",
+  "note",
+  "oldHashes",
+  "said",
+  "schemaVersion",
+  "shown",
+  "withSources",
+]);
+
+/** The refs and ids a correction is about, by the values of its fields (its words aside), a deletion's cut refs with them. */
+export const refsOfCorrection = (c: Correction) => [
+  ...Object.entries(c)
+    .filter(([k]) => !CORRECTION_NON_REF_FIELDS.has(k))
+    .flatMap(([, v]) => [v].flat())
+    .filter((v): v is string => typeof v === "string"),
+  ...(c.kind === "deleted" ? c.cuts.map((cut) => cut.ref) : []),
 ];
 
 /** Every deletion as the reads apply them, worked out once per process and again only once corrections.jsonl changed. */
@@ -134,41 +161,6 @@ export const isRereadSince = (
   const since = rereads.get(unit);
   return !!since && Date.parse(since) > Date.parse(at);
 };
-
-/** A correction that hides observations (`wrong`, `not-important`): everywhere, or on its `page` only. */
-export const hides = (c: Correction) =>
-  c.kind === "wrong" || c.kind === "not-important" ? c : null;
-
-type Hider = NonNullable<ReturnType<typeof hides>>;
-
-// ponytail: keyed by the list itself, so a list must not change after it is read (none does).
-const hidersOf = new WeakMap<Correction[], Map<string, readonly Hider[]>>();
-
-/** The owner's corrections hiding `id`, in his order: everywhere (no page), or on a page. Indexed once per list. */
-export const hiding = (corrections: Correction[], id: string) => {
-  let index = hidersOf.get(corrections);
-  if (!index) {
-    index = new Map();
-    for (const h of corrections.flatMap((c) => hides(c) ?? [])) {
-      for (const o of new Set(h.observations)) {
-        index.set(o, [...(index.get(o) ?? []), h]);
-      }
-    }
-    hidersOf.set(corrections, index);
-  }
-  return index.get(id) ?? [];
-};
-
-/** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
-export async function recordCorrection(said: unknown) {
-  const correction = WritableCorrection.parse({
-    ...(said as object),
-    at: clock().toISOString(),
-    schemaVersion: 1,
-  });
-  await appendJsonl(CORRECTIONS, WritableCorrection, [correction]);
-  return correction;
-}
 
 /** The fact checks as he was shown them: every one, in the order written (the old ones drawn at night, an ending check with his answer). */
 export const readFactChecks = () => readAppendedList(FACT_CHECKS, FactCheck);

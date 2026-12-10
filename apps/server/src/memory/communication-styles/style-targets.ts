@@ -18,7 +18,7 @@ export const mailStyleRefOf = (address: string): StyleRef =>
   `mail:${address.trim().toLowerCase()}`;
 
 /** One chat, one key: a chat ref by its canonical key (`readChatKeyOf`), however a reader or a draft named it. */
-export function canonicalChatRefOf(
+export function readCanonicalChatRef(
   chatRef: string,
   messagingOf: (
     source: string
@@ -40,7 +40,7 @@ export async function styleTargetOfChat(
   ) => MessagingReads | undefined = messagingOfSource,
   now = clock()
 ): Promise<StyleRef> {
-  const ref = canonicalChatRefOf(chatRef, messagingOf);
+  const ref = readCanonicalChatRef(chatRef, messagingOf);
   const { chat: key, source } = chatOfRef(ref);
   const [summary] =
     messagingOf(source)?.chatList(now, undefined, { chats: [key] }) ?? [];

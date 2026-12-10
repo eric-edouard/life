@@ -1,11 +1,10 @@
 import { daysBefore } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
-import { episodesWhere } from "../episodes/read-episodes";
+import { readEpisodesOverlapping } from "../index/memory-reads";
 import { staysOnDays } from "../people/places";
 import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import { who as named } from "../people/who";
-import { inDays } from "../time/zone-time";
 import { asData } from "../units/unit-lines";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 
@@ -22,7 +21,7 @@ const staysOn = (days: readonly string[]) =>
  * `read_payments`: his payments placed in his days, what was paid per category, what each episode cost him, and the
  * people he was with then. Unnarrowed, it names its ref (`payments-days:<from>/<to>`), which `fetch` opens as the same.
  */
-export async function paymentsOf(q: {
+export async function readPaymentDays(q: {
   episode?: string;
   from: string;
   to?: string;
@@ -34,8 +33,9 @@ export async function paymentsOf(q: {
   if (q.who && !ref) {
     return `${nameRefusalOf(q.who, folks)}.`;
   }
-  const episodes = await episodesWhere(
-    inDays({ from: daysBefore(q.from, 1), to: daysBefore(to, -1) })
+  const episodes = readEpisodesOverlapping(
+    { from: daysBefore(q.from, 1), to: daysBefore(to, -1) },
+    folks.corrections
   );
   const ofDays = await placedOn(q.from, to, episodes, staysOn);
   if (ofDays.error) {

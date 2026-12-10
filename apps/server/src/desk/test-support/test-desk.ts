@@ -1,6 +1,6 @@
 import "../../test-data/only-in-tests";
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
@@ -14,9 +14,11 @@ import type { ListenedSource } from "../../events/events";
 import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { OWNER } from "../../memory/identity/read-truth";
-// biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
-import * as observationStatusModule from "../../memory/observations/observation-status";
-import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
+import {
+  CORRECTIONS,
+  MATTER_LOG,
+  OBSERVATIONS,
+} from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readUnitsModule from "../../memory/units/read-units";
@@ -357,7 +359,7 @@ interface BookLine {
 
 /**
  * Runs `f` over the real matter book made of `observations` and, when given, matter lines each holding `steps` (its id
- * `id`); only the observations' and the live units' reads are faked. Cleans every file it wrote.
+ * `id`); the observations written to the test's memory, only the live units' read faked. Cleans every file it wrote.
  */
 export async function withBook(
   observations: Observation[],
@@ -381,18 +383,21 @@ export async function withBook(
       title: "Pay the plumber",
     }))
   );
-  const read = spyOn(
-    observationStatusModule,
-    "readObservations"
-  ).mockResolvedValue(observations);
+  mkdirSync(OBSERVATIONS, { recursive: true });
+  for (const o of observations) {
+    appendFileSync(
+      join(OBSERVATIONS, `${o.date.slice(0, 7)}.jsonl`),
+      `${JSON.stringify(o)}\n`
+    );
+  }
   const live = spyOn(readUnitsModule, "readLiveUnits").mockResolvedValue(
     new Set(observations.map((o) => o.unit))
   );
   try {
     await f();
   } finally {
-    read.mockRestore();
     live.mockRestore();
+    rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }

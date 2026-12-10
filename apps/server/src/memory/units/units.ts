@@ -23,6 +23,7 @@ import { readFiles, showFiles } from "./message-files";
 import { keptConversations } from "./read-units";
 import {
   deletedReadOf,
+  enabledSources,
   hasReader,
   isDirect,
   isWithPeople,
@@ -623,7 +624,9 @@ export function builtFor(unit: Unit, resolve: Resolve) {
       new Date(Date.parse(unit.end) + DAY)
     ).filter((e) => ids.has(messageIdOfMail(e.id) ?? ""));
   const events = showFiles(
-    read.length ? read : otherMailReadersOf(source).flatMap(copies),
+    read.length
+      ? read
+      : otherMailReadersOf(source, enabledSources()).flatMap(copies),
     readFiles()
   );
   if (events.length > 0) {

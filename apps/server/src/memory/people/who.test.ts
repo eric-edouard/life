@@ -21,7 +21,7 @@ import { inferredId } from "../episodes/episode-people";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
-import { peopleStampOf } from "./people-stamp";
+import { readPeopleStamp } from "./people-stamp";
 import { meant } from "./read-people";
 import { decisionSubjectOf, voiceDecisionRefOf } from "./voice-guesses";
 import {
@@ -454,11 +454,11 @@ test("the people stamp moves when a file readPeople reads changes, and only then
     ? readFileSync(PERSON_PICTURES_INDEX)
     : null;
   try {
-    const before = peopleStampOf();
-    expect(peopleStampOf()).toBe(before);
+    const before = readPeopleStamp();
+    expect(readPeopleStamp()).toBe(before);
     mkdirSync(dirname(PERSON_PICTURES_INDEX), { recursive: true });
     writeFileSync(PERSON_PICTURES_INDEX, `${kept ?? "{}"} `);
-    expect(peopleStampOf()).not.toBe(before);
+    expect(readPeopleStamp()).not.toBe(before);
   } finally {
     if (kept) {
       writeFileSync(PERSON_PICTURES_INDEX, kept);
@@ -479,11 +479,11 @@ test("the people stamp moves with the lid map's rows, never with another bridge 
     );
     db.run("insert into whatsmeow_lid_map values ('900', '155')");
     const stampNow = () =>
-      peopleStampOf(readWhatsappLidPhones(bridges, bridges));
+      readPeopleStamp(readWhatsappLidPhones(bridges, bridges));
     const before = stampNow();
     db.run("insert into message values ('m1')");
     expect(stampNow()).toBe(before);
-    expect(peopleStampOf(new Map())).not.toBe(before);
+    expect(readPeopleStamp(new Map())).not.toBe(before);
     db.run("insert into whatsmeow_lid_map values ('901', '156')");
     expect(stampNow()).not.toBe(before);
   } finally {

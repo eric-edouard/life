@@ -1,4 +1,5 @@
 import { notAsked } from "../../../core/refused";
+import { bubbleDigestsOf } from "../../../memory/asks/draft";
 // request_decision's card flow at the connector: an asker's card, and his phone's typed card.
 // Called through `connectorCallerOf` (`shared-write.ts`); `decision-tools.ts` declares the tool.
 
@@ -13,7 +14,6 @@ import type {
   StoredDraft,
 } from "../../../memory/asks/draft";
 import { agentQuestionVersionOf } from "../../../memory/decisions/agent-question-card";
-import { bubbleDigestsOf } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import { requestDecision } from "../../../memory/decisions/decision-ask";
 import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";

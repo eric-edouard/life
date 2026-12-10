@@ -6,7 +6,7 @@ import {
   iso as instantAt,
   MIN,
 } from "../../core/clock";
-import { appendJsonl, rowsOf } from "../../core/jsonl";
+import { rowsOf } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { systemZone } from "../../core/platform";
@@ -121,8 +121,11 @@ export function dayStart(date: string, tz?: string, hm = "00:00") {
   );
 }
 
-/** The historical conversion used in persisted identifiers and old WhatsApp import rows. */
-export function legacyWallStart(date: string, tz?: string, hm = "00:00") {
+/**
+ * The WhatsApp export's wall-to-instant rule: the archive's imported rows were stored with it, so it is kept as it is
+ * (changing it would move their times at DST folds and gaps), and only `wallClockAt` calls it.
+ */
+function exportWallStart(date: string, tz?: string, hm = "00:00") {
   const utc = Date.parse(`${date}T${hm}:00Z`);
   const offset = (at: number) => offsetAt(instantAt(at), tz);
   return new Date(utc - offset(utc - offset(utc)));
@@ -130,12 +133,12 @@ export function legacyWallStart(date: string, tz?: string, hm = "00:00") {
 
 /**
  * The wall clock of the zone Life had at the instant `at`: a function from a day and a time there to the instant (ISO)
- * they name, by the historical conversion (`legacyWallStart`).
+ * they name, by the WhatsApp export's rule (`exportWallStart`).
  */
 export function wallClockAt(at: string) {
   const tz = zoneAt(at);
   return (day: string, hm: string) =>
-    legacyWallStart(day, tz, hm).toISOString();
+    exportWallStart(day, tz, hm).toISOString();
 }
 
 /**
@@ -169,32 +172,6 @@ export async function readZoneHere(
       source: "voice",
       what: "zone",
     });
-  }
-}
-
-/**
- * Records `tz`, where he is now (`readZoneHere`), when it is not the last one recorded: launchd's tick calls it, every
- * 30 minutes, holding the lock. What happened before it was noticed keeps its zone.
- */
-export async function noteZone(tz: string | undefined, now = clock()) {
-  const was = zoneNow();
-  if (tz && was && tz !== was) {
-    const effective = zoneAt(now.toISOString());
-    const from = cutAt(now, effective, tz).getTime();
-    // Neutralize an older future cut in place. A past instant never gains a new zone.
-    const pending = new Set(
-      zones()
-        .filter((z) => z.from > now.getTime())
-        .map((z) => z.from)
-    );
-    pending.delete(from);
-    await noteZones([
-      ...[...pending].map((at) => ({
-        from: instantAt(at),
-        tz: at < from ? effective : tz,
-      })),
-      { from: instantAt(from), tz },
-    ]);
   }
 }
 
@@ -331,16 +308,4 @@ export const windowRanges = ({ from, to }: Window, history?: ZoneLine[]) =>
 export function lastDays(now: Date, days: number): Window {
   const to = localDate(now.toISOString());
   return { from: daysBefore(to, days - 1), to };
-}
-
-/** The one writer of past and present zone runs; callers hold the memory lock. */
-export function noteZones(
-  runs: { from: string; source?: Zone["source"]; tz: string }[],
-  path = ZONES
-) {
-  appendJsonl(
-    path,
-    Zone,
-    runs.map((r) => ({ ...r, schemaVersion: 1 as const }))
-  );
 }

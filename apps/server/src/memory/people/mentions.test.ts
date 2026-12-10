@@ -4,6 +4,7 @@ import { Episode } from "../../records/episode";
 import { Person } from "../../records/people-file";
 import { ReadReply } from "../../records/read-reply";
 import { eventKey, type SourceEvent } from "../../records/source";
+import { periodWorld } from "../../test-data/period-world";
 import { said } from "../../test-data/record-fixtures";
 import { OWNER } from "../identity/read-truth";
 import { tiesNow } from "../identity/ties";
@@ -19,7 +20,8 @@ import {
   writeMentions,
 } from "./mentions";
 import { placementOf } from "./read-people";
-import { READS, storeReply } from "./read-replies";
+import { READS } from "./read-replies";
+import { storeReply } from "./store-reply";
 import { foldsOf } from "./who";
 
 const place = (
@@ -169,10 +171,9 @@ test("the night keeps mentions one file a month, with no person in them; a month
       ),
       nov.at
     );
-    expect(writeMentions({ events: [...chat, nov], failed: [] })).toEqual({
-      failed: 0,
-      mentions: 3,
-    });
+    const world = periodWorld();
+    world.set([...chat, nov]);
+    expect(writeMentions(world.deps)).toEqual({ failed: 0, mentions: 3 });
     expect(readdirSync(MENTIONS).sort()).toEqual([
       "2026-10.json",
       "2026-11.json",
@@ -188,14 +189,14 @@ test("the night keeps mentions one file a month, with no person in them; a month
       "person:"
     );
     const kept = readFileSync(mentionsPath("2026-10"), "utf8");
-    expect(writeMentions({ events: [], failed: ["mail"] })).toEqual({
-      failed: 1,
-      mentions: 0,
-    });
+    const failing = periodWorld(true);
+    failing.set([]);
+    expect(writeMentions(failing.deps)).toEqual({ failed: 1, mentions: 0 });
     expect(readFileSync(mentionsPath("2026-10"), "utf8")).toBe(kept);
     expect(existsSync(mentionsPath("2026-11"))).toBe(true);
     // The November message gone from the sources: its month's file goes.
-    writeMentions({ events: chat, failed: [] });
+    world.set(chat);
+    writeMentions(world.deps);
     expect(readdirSync(MENTIONS)).toEqual(["2026-10.json"]);
   } finally {
     rmSync(MENTIONS, { force: true, recursive: true });

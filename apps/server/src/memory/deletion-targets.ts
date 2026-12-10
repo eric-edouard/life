@@ -160,7 +160,7 @@ function resolvedThreadEntry(
  * A ref's kind, short line, day, and resolved unit id when known; a thread entry (`thread:<id>`) by its words, read by
  * the host (`entryWords`). Throws when it is not there.
  */
-export async function resolvedTargetOf(
+export async function readResolvedTarget(
   id: string,
   entryWords: (entry: number) => string | undefined = () => undefined
 ): Promise<ResolvedTarget> {

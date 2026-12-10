@@ -9,11 +9,14 @@ import {
 } from "@life/server/src/test-data/architecture-gate";
 import { isExempt } from "./exemptions";
 
+// `currentSummaries` has no ranged form: every call reads every summary.
 const WHOLE = new Set([
   "readObservations",
   "readEpisodes",
   "observationsNow",
+  "episodesWhere",
   "agentQuestionsNow",
+  "currentSummaries",
 ]);
 /** Indexed readers whose bound argument is required: calling one with fewer than its required args counts as a whole read. */
 const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
@@ -48,10 +51,19 @@ function isWholeCall(name: string, args: unknown[]) {
   }
   return (
     WHOLE.has(name) ||
-    ((name === "readUnits" || name === "readLedger") && args.length === 0) ||
-    (name === "episodesWhere" && nodeOf(nodeOf(args[0])?.body)?.value === true)
+    (["readUnits", "readLedger", "readReplies"].includes(name) &&
+      args.length === 0) ||
+    (name === "readObservationsForSubjects" && args.some(keepsAll))
   );
 }
+
+/** A `{ includeAllKeepAt: true }` argument: every observation at the importance, whatever its subjects. */
+const keepsAll = (arg: unknown) =>
+  ((nodeOf(arg)?.properties as unknown[] | undefined) ?? []).some(
+    (p) =>
+      codeNameOf(nodeOf(p)?.key) === "includeAllKeepAt" &&
+      nodeOf(nodeOf(p)?.value)?.value === true
+  );
 
 const callNameOf = (value: unknown, aliases: Map<string, string>): string =>
   aliases.get(calledOf(value)) ?? calledOf(value);
@@ -176,9 +188,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/messaging/chat-fold.ts": 1,
     "apps/server/src/host/messaging/quick-suggestions.ts": 1,
   },
-  "apps/server/src/host/night:observationsNow": {
-    "apps/server/src/host/night/nightly.ts": 1,
-  },
   "apps/server/src/host/night:readLedger": {
     "apps/server/src/host/night/nightly.ts": 1,
   },
@@ -213,19 +222,42 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/voice-server/src/store/vocabulary.ts": 2,
   },
 };
+/** The unranged reads first counted with B-MEMORY (their own table, so `BASELINE` never rose): only shrinks. */
+const UNRANGED = new Set([
+  "currentSummaries",
+  "readReplies",
+  "readObservationsForSubjects",
+]);
+const UNRANGED_BASELINE: typeof BASELINE = {
+  "apps/server/src/memory/pages:readObservationsForSubjects": {
+    "apps/server/src/memory/pages/pages.ts": 1,
+  },
+  "apps/server/src/memory/people:currentSummaries": {
+    "apps/server/src/memory/people/conversation-summaries.ts": 2,
+  },
+  "apps/server/src/memory/reads:currentSummaries": {
+    "apps/server/src/memory/reads/day-records.ts": 1,
+    "apps/server/src/memory/reads/read-day.ts": 1,
+  },
+  "apps/server/src/memory/search:currentSummaries": {
+    "apps/server/src/memory/search/index-writer.ts": 1,
+    "apps/server/src/memory/search/search.ts": 1,
+  },
+};
 const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/messaging/chat-fold.ts": 1,
   "apps/server/src/host/messaging/chat-page.ts": 1,
-  "apps/server/src/host/night/nightly.ts": 2,
-  "apps/server/src/host/night/processing-steps.ts": 1,
+  "apps/server/src/host/night/nightly.ts": 1,
   "apps/server/src/host/watcher/watch.ts": 2,
-  "apps/server/src/memory/people/read-people.ts": 1,
+  // A cold changed-periods cursor reads once from the epoch a source that names no earliest day: Messages, Mail read in place.
+  "apps/server/src/memory/units/changed-periods.ts": 1,
   "apps/server/src/memory/units/historical-zones.ts": 1,
   "apps/voice-server/src/mac/mac-connection.ts": 1,
 };
 
 test("architecture-whole-read-ratchet: no new caller or whole-history call per folder", () => {
   const found: typeof BASELINE = {};
+  const unranged: typeof BASELINE = {};
   const epochs: typeof EPOCH_BASELINE = {};
   for (const { file, source } of readGateCode([
     "apps/server/src",
@@ -240,12 +272,14 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
     }
     for (const call of calls) {
       const key = `${dirname(file)}:${call}`;
-      found[key] ??= {};
-      const callers = found[key];
+      const table = UNRANGED.has(call) ? unranged : found;
+      table[key] ??= {};
+      const callers = table[key];
       callers[file] = (callers[file] ?? 0) + 1;
     }
   }
   expect(found).toEqual(BASELINE);
+  expect(unranged).toEqual(UNRANGED_BASELINE);
   expect(epochs).toEqual(EPOCH_BASELINE);
 });
 
@@ -257,9 +291,19 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
   ).toEqual({ calls: [], epoch: 2 });
   expect(
     wholeReadsOf(`import { readObservations as r } from './memory';
-    r(); readUnits(); readLedger(); episodesWhere(() => true);`)
+    r(); readUnits(); readLedger(); episodesWhere((m) => m.day > d); readReplies(); readReplies(where);
+    currentSummaries(readStore); readObservationsForSubjects(people, { includeAllKeepAt: true, minImportance: 2 });
+    readObservationsForSubjects(people, { minImportance: 2, subjects });`)
   ).toEqual({
-    calls: ["episodesWhere", "readLedger", "readObservations", "readUnits"],
+    calls: [
+      "currentSummaries",
+      "episodesWhere",
+      "readLedger",
+      "readObservations",
+      "readObservationsForSubjects",
+      "readReplies",
+      "readUnits",
+    ],
     epoch: 0,
   });
   expect(

@@ -3,11 +3,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
+import { buildIndex } from "../../test-data/build-index";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { type Draft, reconcile } from "../appointments/calendar-events";
 import { readBy } from "../episodes/read-episodes";
-import { buildIndex } from "../search/index-writer";
 import { EPISODES, INDEX, UNITS } from "../store/memory-paths";
 import { described, drafts, readPastEvents, writtenOf } from "./past-events";
 import { dayLines, readDayParts } from "./read-day";
@@ -239,7 +239,7 @@ test("read_day and the incremental Past calendar use the recorded fold; an unres
   const unitFile = join(UNITS, `${day}.jsonl`);
   const stops = spyOn(
     await import("../people/places"),
-    "staysOf"
+    "readStays"
   ).mockResolvedValue([
     {
       arrivedAt: at("00:40"),

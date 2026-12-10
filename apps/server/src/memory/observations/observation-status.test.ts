@@ -8,24 +8,24 @@ import { writeWhole } from "../../core/files";
 import type { Correction } from "../../records/correction";
 import { Extracted } from "../../records/extracted";
 import type { FactCheckAnswer } from "../../records/fact-check-answer";
-import type { Observation } from "../../records/observation";
+import { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
+import { buildIndex } from "../../test-data/build-index";
+import { newSince } from "../../test-data/new-since-oracle";
 import { answeredFactCheckCorrections } from "../corrections/corrections";
 import { type Deletions, NO_DELETIONS } from "../corrections/deletions";
-import { outdatedBy, retiredBy } from "../index/retirements";
-import { knownOn } from "../pages/page-format";
-import { buildIndex } from "../search/index-writer";
-import { latestBy } from "../store/appended-reads";
-import { OBSERVATIONS } from "../store/memory-paths";
-import { standingReadings } from "../units/read-units";
 import {
   isCurrent,
-  newSince,
   type ObservationStatusInputs,
   observationStatusOf,
-  readObservations,
+  outdatedBy,
+  retiredBy,
   shownOf,
-} from "./observation-status";
+  standingReadings,
+} from "../corrections/status-folds";
+import { knownOn } from "../pages/page-format";
+import { latestBy, readAppendedList } from "../store/appended-reads";
+import { OBSERVATIONS } from "../store/memory-paths";
 
 const obs = (id: string, unit: string, unitHash: string, run = "r1") =>
   ({ id, madeBy: { run, unitHash }, unit }) as Observation;
@@ -484,7 +484,7 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
   ).toMatchObject({ by: "obs_b", state: "retired" });
 });
 
-test("readObservations reads an observation month once, then its new lines, and a rewrite whole", async () => {
+test("an observation month is read once, then its new lines, and a rewrite whole", async () => {
   const monthLine = (id: string, text: string) =>
     `${JSON.stringify({
       area: null,
@@ -508,7 +508,8 @@ test("readObservations reads an observation month once, then its new lines, and 
       when: null,
     })}\n`;
   const file = join(OBSERVATIONS, "2026-10.jsonl");
-  const texts = async () => (await readObservations()).map((o) => o.text);
+  const texts = async () =>
+    readAppendedList(file, Observation).map((o) => o.text);
   mkdirSync(OBSERVATIONS, { recursive: true });
   try {
     writeFileSync(file, monthLine("obs_00000000000a", "one"));

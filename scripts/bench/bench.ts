@@ -27,6 +27,8 @@ import { exec, execOk } from "@life/server/src/core/proc";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
 import { answeredFactChecks } from "@life/server/src/memory/corrections/corrections";
 import { episodes } from "@life/server/src/memory/episodes/episodes";
+import { endStepsOnRecords } from "@life/server/src/memory/matters/matter-controls";
+import { readMattersSinceIndexed } from "@life/server/src/memory/matters/matter-index-reads";
 import { extract } from "@life/server/src/memory/observations/extract";
 import { memoryLinesNow } from "@life/server/src/memory/pages/doubts";
 import { readPeople } from "@life/server/src/memory/people/read-people";
@@ -110,7 +112,10 @@ async function readDays(files: string[]) {
       }
       await publishUnits(days);
       const m = await episodes(days);
-      const e = await extract(days);
+      const e = await extract(days, {
+        endStepsOnRecords,
+        mattersSince: (at) => readMattersSinceIndexed(at),
+      });
       read.calls += m.calls + e.calls;
       read.failed += m.failed + e.failed;
     }

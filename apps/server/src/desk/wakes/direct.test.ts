@@ -8,8 +8,8 @@ import {
   INSTRUCTIONS,
   instructionsOn,
   isDirectOn,
-  recordInstruction,
 } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { appendMatterEvent } from "../../memory/matters/matter-events";

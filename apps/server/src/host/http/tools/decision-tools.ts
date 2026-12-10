@@ -10,7 +10,7 @@ import {
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
 import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
-import { MAX_PAGE } from "../../../memory/reads/changes";
+import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import {
   answerWithResult,

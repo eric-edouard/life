@@ -2,14 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
-import { placesOf } from "../../../memory/people/places";
+import { readPlacesVisited } from "../../../memory/people/places";
 import { readObservation } from "../../../memory/reads/changes";
 import { readsOnce } from "../../../memory/reads/find-refs";
 import { openById } from "../../../memory/reads/open-by-id";
 import { area } from "../../../memory/reads/read-area-page";
 import { day } from "../../../memory/reads/read-day";
 import { offersOf } from "../../../memory/reads/read-person-page";
-import { chatsOf } from "../../../memory/reads/words";
+import { readChatsPage } from "../../../memory/reads/words";
 import { deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
@@ -179,7 +179,7 @@ export const MEMORY_READ_TOOLS = [
       ...range,
     }),
     name: "read_chats",
-    run: (a) => chatsOf(a),
+    run: (a) => readChatsPage(a),
     says: "Read chats (WhatsApp, Telegram, LINE, Instagram, iMessage; deleted messages too), as far back as the archive goes. `who` (a person or handle: their 1:1 chats and what they wrote in groups; a chat's title: that chat) or `chat`: the latest 200 messages from `from` (without it, all of `who`'s, 7 days of a `chat`); `before` pages back. A `who` that is one person opens with their communication style: draft in it. Read the thread before drafting a reply. By words: `search`.",
     surfaces: ["connector", "reads"],
   }),
@@ -194,7 +194,7 @@ export const MEMORY_READ_TOOLS = [
       ...range,
     }),
     name: "read_places_visited",
-    run: (a) => placesOf(a),
+    run: (a) => readPlacesVisited(a),
     says: "Where the owner was, from his phone's location history, over the whole history. `at` an instant or a date, or `place` (part of a name), or `latitude`+`longitude` (+`radiusM`; you supply the coordinates). Each stay lists the conversations recorded during it; who he was with: `read_day`.",
     surfaces: ["connector", "reads"],
   }),

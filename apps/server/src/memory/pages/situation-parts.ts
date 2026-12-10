@@ -11,7 +11,6 @@ import { Situation, SituationPart } from "../../records/situation";
 import { deletionsNow } from "../corrections/corrections";
 import { isHiddenUntilRedone, shownKeyOf } from "../corrections/deletions";
 import { readMayKeep } from "../identity/read-truth";
-import type { MatterView } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { lifeRefsOf } from "../refs/refs";
 import { replyLines } from "../runs/run";
@@ -21,6 +20,13 @@ import { locate, unsupportedNumbersOf } from "../units/quote-check";
 // The situations' one set of rules (docs/glossary.md: situation): a person's, a project's and a matter's are written by
 // their own steps (`situations.ts`, `project-situations.ts`, `matter-situations.ts`) as Markdown parts to him ("you"),
 // checked here when written (`situationPartsOf`) and read here (`situationPartsNow`).
+
+/** A matter as the project situations read it (the matters' `MatterView`): its projects and the refs of its steps. */
+export interface ProjectMatter {
+  openSteps: readonly { ref: string }[];
+  projects: readonly string[];
+  steps: readonly { ref: string }[];
+}
 
 /** Where each project underway stands (`project-situations.ts`), one file per project, apart from the people's. */
 export const PROJECT_SITUATIONS = join(MEMORY, "project-situations");
@@ -219,7 +225,7 @@ export const withinWords = (parts: SituationPart[], maxWords: number) => {
 /** The project a matter shows under: of its projects in his directory, the first underway (`isUnderway`), else the first; none when his directory holds none of them. */
 export const projectOf =
   ({ projects }: Pick<People["truth"], "projects">) =>
-  (v: Pick<MatterView, "projects">) => {
+  (v: Pick<ProjectMatter, "projects">) => {
     const known = v.projects.flatMap(
       (id) => projects.find((x) => x.id === id) ?? []
     );
@@ -229,7 +235,7 @@ export const projectOf =
 /** The steps of the matters that show under project `id` (`projectOf`), running or not: what a project situation part may still cite. */
 export const projectStepRefsOf = (
   truth: Pick<People["truth"], "projects">,
-  book: readonly Pick<MatterView, "openSteps" | "projects" | "steps">[],
+  book: readonly ProjectMatter[],
   id: string
 ) =>
   new Set(
@@ -242,7 +248,7 @@ export const projectStepRefsOf = (
 export function readProjectSituationsNow(
   truth: Pick<People["truth"], "projects">,
   projectIds: readonly string[],
-  book: readonly MatterView[]
+  book: readonly ProjectMatter[]
 ) {
   return projectIds.map((id) => {
     const parts = readProjectSituationNow(

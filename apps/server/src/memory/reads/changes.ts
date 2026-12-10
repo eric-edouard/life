@@ -16,14 +16,16 @@ import {
 } from "../../records/ledger-entry";
 import { Observation, ObservationId } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import { hides, hiding, readCorrections } from "../corrections/corrections";
-import { directoryPartiesOf, OWNER } from "../identity/read-truth";
+import { readCorrections } from "../corrections/corrections";
 import {
+  hides,
+  hiding,
   isCitedOnlyByFrozen,
   isCurrent,
   observationStatusOf,
-  readOrigins,
-} from "../observations/observation-status";
+} from "../corrections/status-folds";
+import { directoryPartiesOf, OWNER } from "../identity/read-truth";
+import { readOrigins } from "../observations/observation-status";
 import {
   frozenTitles,
   headingOf,
@@ -45,6 +47,7 @@ import {
   readUnresolvedPeople,
 } from "../people/read-people";
 import { authorFrom, chatHandles } from "../people/who";
+import { latestInUseOf } from "../refs/ref-kinds";
 import { runAt } from "../runs/run-ids";
 import {
   CORRECTIONS,
@@ -54,6 +57,7 @@ import {
   OBSERVATIONS,
   SUPERSESSIONS,
 } from "../store/memory-paths";
+import { decode, encode, PAGE } from "../store/page-cursor";
 import { readIndex } from "../store/read-index";
 import { readUnit } from "../units/read-units";
 import { kindOf } from "../units/sources";
@@ -63,29 +67,6 @@ import { kindOf } from "../units/sources";
 // With run-log.ts (`read_processing_runs`) and host/status/life.ts (`lifeStatus`), the connector's status tools and `bun life memory changes|observation|status|runs`.
 // Read-only: no model, no write, no source except `read_observation`'s cited unit (docs/status-reads.md). Lists are complete: every item is reachable through its cursor, never cut
 // to "+N more". Contracts: docs/status-reads.md.
-
-export const PAGE = 50;
-export const MAX_PAGE = 500;
-
-export const encode = (c: unknown) =>
-  Buffer.from(JSON.stringify(c)).toString("base64url");
-/** An `encode`d cursor read back through `shape`; none is `empty` (refused when no `empty` is given). */
-export function decode<T>(
-  s: string | undefined,
-  shape: z.ZodType<T>,
-  empty?: T
-): T {
-  if (!s && empty !== undefined) {
-    return empty;
-  }
-  try {
-    return shape.parse(
-      JSON.parse(Buffer.from(s ?? "", "base64url").toString())
-    );
-  } catch (e) {
-    throw new Error("bad cursor: start again without one", { cause: e });
-  }
-}
 
 // --- the change feed -----------------------------------------------------------------------------------------------
 
@@ -599,7 +580,7 @@ export async function readObservation(id: string) {
     people,
     chats
   )[0] as Observation;
-  const inferred = new Map(people.inferred.map((p) => [`person:${p.id}`, p]));
+  const inferred = latestInUseOf(people.inferred);
   const handle = o.speaker === OWNER ? "me" : (authorFrom(o, chats) ?? null);
   const chat = unit && kindOf(unit.source) === "chat";
   return {

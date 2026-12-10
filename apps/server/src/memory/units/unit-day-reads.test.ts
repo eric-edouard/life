@@ -15,9 +15,9 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import { readPeople } from "../people/read-people";
-import { fetchOf } from "../reads/words";
+import { readFetch } from "../reads/words";
 import { UNITS, ZONES } from "../store/memory-paths";
-import { noteZones } from "../time/zone-store";
+import { noteZones } from "../time/note-zones";
 import { spokenLines } from "./unit-words";
 import { builtFor } from "./units";
 
@@ -82,7 +82,7 @@ test("conversation-day rereads omit the repeated-date gap while frozen chapters 
     expect(lines.get(chapter.id)?.map((l) => l.text)).toEqual(facts);
     appendJsonl(unitPath, Unit, [day, chapter]);
     const fetch = (id: string, from?: string) =>
-      fetchOf(id, undefined, 20, open, { at: from });
+      readFetch(id, undefined, 20, open, { at: from });
     expect(await fetch(day.id)).not.toContain("Gap on the previous date");
     const cut = await fetch(day.id, day.start);
     expect(cut).toContain("First visit");

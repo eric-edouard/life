@@ -28,7 +28,7 @@ import {
   loadTruth,
 } from "../../memory/identity/read-truth";
 import { commitMemory } from "../../memory/store/commit-memory";
-import { recordToldLife } from "../../memory/units/told-life";
+import { recordToldLife } from "../../memory/units/record-told-life";
 import { PERSON } from "../../memory/units/units";
 import { slug } from "../../records/fields";
 import { INFERRED_PREFIX } from "../../records/inferred-person";

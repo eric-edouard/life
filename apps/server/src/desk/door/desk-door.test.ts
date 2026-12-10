@@ -421,7 +421,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 
 test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
   const { recordInstruction } = await import(
-    "../../memory/ledger/instructions"
+    "../../memory/ledger/record-instruction"
   );
   const { answerAgentQuestion } = await import(
     "../../memory/decisions/answer-agent-question"

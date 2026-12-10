@@ -1,6 +1,6 @@
 import type { Observation } from "../../records/observation";
 import { eventKey } from "../../records/source";
-import type { observationStatusOf } from "./observation-status";
+import type { observationStatusOf } from "../corrections/status-folds";
 
 // A unit read again (a prompt bump, a grown chat) or regrouped away gives its facts new ids (docs/glossary.md,
 // "succeeds"): each current fact citing the same source line takes its earlier readings' places in their matters, what

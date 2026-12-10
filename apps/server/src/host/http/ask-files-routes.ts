@@ -8,12 +8,12 @@ import {
 import { readDesk } from "../../desk-store/desk-read";
 import { MAX_FILES } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { AgentQuestionId } from "../../memory/decisions/agent-question-lines";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/decisions/agent-question-state";
 import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
+import { AgentQuestionId } from "../../memory/refs/ref-kinds";
 import { isGoneOf } from "../cards/life-thread";
 import { text } from "../connector/connector-http";
 import { admitted, type Verify } from "./auth";

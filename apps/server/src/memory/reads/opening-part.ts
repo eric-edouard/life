@@ -1,7 +1,7 @@
-import { clock, daysBefore } from "../../core/clock";
+import { daysBefore } from "../../core/clock";
 import type { DecisionGroup } from "../../core/decision-group";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { wall, zoneNow } from "../time/zone-store";
+import { wall } from "../time/zone-store";
 
 /**
  * Where an open check stands on his opening screen (his words of 4 Dec 2026), the one rule for what needs him: `now`
@@ -136,7 +136,7 @@ const matterKeyOf = (c: Orderable) => {
  */
 export const inboxOrderOf = <C extends Orderable>(
   list: C[],
-  now = clock()
+  now: Date
 ): C[] => {
   const sorted = list.toSorted(beforeAt(now.getTime()));
   const ofMatter = Map.groupBy(sorted, matterKeyOf);
@@ -159,8 +159,7 @@ export const nowCountOf = (list: Rankable[]) =>
   list.filter((c) => openingPartOf(c) === "now").length;
 
 /** The inbox counts by group, for the badge, and for deadlines due by the end of the owner's current day. */
-export function inboxOf(list: Rankable[], now = clock()) {
-  const zone = zoneNow();
+export function inboxOf(list: Rankable[], now: Date, zone: string | undefined) {
   const today = wall(now.toISOString(), zone).day;
   return {
     counts: Object.fromEntries(

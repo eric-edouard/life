@@ -9,10 +9,11 @@ import { AnswerDecisionInput } from "../../memory/decisions/life-decisions";
 import { tiesNow } from "../../memory/identity/ties";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
+import { matterOpsOf } from "../../memory/matters/matter-catch";
 import { matterSituations } from "../../memory/matters/matter-situations";
 import { lookAt, writeWaitChecks } from "../../memory/matters/matter-sweep";
 import { readMentions } from "../../memory/people/mentions";
-import { placesOf } from "../../memory/people/places";
+import { readPlacesVisited } from "../../memory/people/places";
 import { placementOf, readPeople } from "../../memory/people/read-people";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
 import { readsOnce } from "../../memory/reads/find-refs";
@@ -20,7 +21,7 @@ import { openById } from "../../memory/reads/open-by-id";
 import { area, topicsOf } from "../../memory/reads/read-area-page";
 import { day } from "../../memory/reads/read-day";
 import { readSourceUse, sourceUseText } from "../../memory/reads/source-use";
-import { chatsOf } from "../../memory/reads/words";
+import { readChatsPage } from "../../memory/reads/words";
 import { runs } from "../../memory/runs/run-log";
 import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
@@ -42,6 +43,7 @@ import { spendGuard } from "../outputs/spending";
 import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { addSub, type ExitSlot } from "./cli-output";
+import { rebuildDerived } from "./rebuild-derived";
 
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,
 // beside the memory read and correction subcommands.
@@ -205,7 +207,7 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     "chats",
     slot,
     (v: Record<string, string | undefined>, cmd: Command) =>
-      printed(chatsOf(v), cmd),
+      printed(readChatsPage(v), cmd),
     {
       options: [
         "--who <name|handle>",
@@ -377,7 +379,7 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     slot,
     (v: Record<string, string | undefined>, cmd: Command) =>
       printed(
-        placesOf({
+        readPlacesVisited({
           ...v,
           latitude: count(v.latitude),
           longitude: count(v.longitude),
@@ -400,6 +402,14 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
 
   addSub(
     m,
+    "rebuild-derived",
+    slot,
+    (v: { only?: string }) => json(rebuildDerived(v.only)),
+    { options: ["--only <name>"] }
+  );
+
+  addSub(
+    m,
     "rule-matches <instruction...>",
     slot,
     (rest: string[], _o: unknown, cmd: Command) => {
@@ -408,7 +418,10 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
         return 2;
       }
       return json(
-        applyRuleToOpenMatters(OwnerInstruction.parse(JSON.parse(words(rest))))
+        applyRuleToOpenMatters(
+          OwnerInstruction.parse(JSON.parse(words(rest))),
+          matterOpsOf()
+        )
       );
     }
   );

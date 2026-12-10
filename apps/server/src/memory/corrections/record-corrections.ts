@@ -1,0 +1,19 @@
+import { clock } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
+import { type Correction, WritableCorrection } from "../../records/correction";
+import { CORRECTIONS } from "../store/memory-paths";
+
+/** Appends corrections already stamped, in one write (a page run's edits of his); throws on one that cannot be written. */
+export const recordCorrections = (list: Correction[]) =>
+  appendJsonl(CORRECTIONS, WritableCorrection, list);
+
+/** Stamps and checks what the owner said (the CLI's `correct` and the connector's) and appends it; throws when invalid. */
+export async function recordCorrection(said: unknown) {
+  const correction = WritableCorrection.parse({
+    ...(said as object),
+    at: clock().toISOString(),
+    schemaVersion: 1,
+  });
+  await recordCorrections([correction]);
+  return correction;
+}

@@ -3,13 +3,9 @@ import { AGENT_WORD } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/contract";
 import type { ChatMessage } from "../../wire/chat-message";
-import { bubblesOf, type StoredDraft } from "../asks/draft";
+import { bubbleDigestsOf, bubblesOf, type StoredDraft } from "../asks/draft";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
-import {
-  type AgentQuestion,
-  bubbleDigestsOf,
-} from "../decisions/agent-question-lines";
 import { pagedNow } from "../people/closeness";
 import { readPeople } from "../people/read-people";
 import { enabledSources, kindOf } from "../units/sources";
@@ -17,7 +13,7 @@ import { dayUnitId } from "../units/unit-ids";
 import { clip, isLifeOutput, textOf } from "../units/units";
 
 // Reading a communication style (glossary): which one a draft takes (`styleTargetOfChat`, `styleTargetOfMail`), the
-// style as stored (`styleForChat`, a pure read), its samples (`styleSampleOf`, `chatStyleSampleOf`, `mailStyleSampleOf`),
+// style as stored (`styleForChat`, a pure read), its samples (`styleSampleOf`, `readChatStyleSample`, `readMailStyleSample`),
 // and the style want a read leaves when there is writing and no style yet (`styleOrWant`). Nothing here writes memory/:
 // a style is made only by `memory/communication-styles/communication-styles.ts`, under the lock (`host/watcher/style-refresh.ts`, the night).
 
@@ -40,7 +36,18 @@ const MAIL_SINCE = 3 * 365 * DAY;
  * The drafts Life sent for him that are not his words (`sentDraftsOf` over the cards now), read only when a gate needs
  * them: given by the caller, since the cards' reader imports this file.
  */
-export type ReadSentDrafts = () => ReadonlySet<string>;
+export type ReadSentDrafts = (now?: Date) => ReadonlySet<string>;
+
+/** A card as `sentDraftsOf` reads it (the decisions' `AgentQuestion`): its draft, how it was sent and edited. */
+export interface SentCard {
+  changed?: readonly string[];
+  draft?: StoredDraft;
+  fromSuggestion?: { digest: string };
+  id: string;
+  origin?: string;
+  send?: unknown;
+  withdrawn?: { replacedBy?: string };
+}
 
 /** One message of a sample as the call is shown it. */
 export interface StyleSampleMessage {
@@ -67,7 +74,7 @@ const draftKeyOf = (source: string, chat: string, text: string) =>
  * card, all of a translated one (Apple's or the model's words) and any bubble kept unchanged from a quick suggestion
  * (`fromSuggestion`). His typed and hand-edited bubbles teach his style.
  */
-export function sentDraftsOf(list: readonly AgentQuestion[]) {
+export function sentDraftsOf(list: readonly SentCard[]) {
   const editedFrom = new Map(
     list.flatMap((d) =>
       d.withdrawn?.replacedBy ? [[d.withdrawn.replacedBy, d] as const] : []
@@ -88,7 +95,7 @@ export function sentDraftsOf(list: readonly AgentQuestion[]) {
 }
 
 function notHisBubblesOf(
-  d: AgentQuestion,
+  d: SentCard,
   x: StoredDraft,
   before: StoredDraft | undefined
 ) {
@@ -117,33 +124,46 @@ function notHisBubblesOf(
  * sent for him that are not his words (`sent`, `sentDraftsOf`) and the agent's reports are never writing (drafts must
  * not learn from drafts), nor is a call.
  */
-export function styleSampleOf(
+export const styleSampleOf = (
   events: SourceEvent[],
   sent: ReadonlySet<string> = new Set()
-): StyleSample {
-  const writing = events.filter(
-    (e) =>
-      !(
-        e.phoneCall ||
-        e.isReaction ||
-        e.bulk ||
-        isLifeOutput(e) ||
-        e.source === AGENT_WORD ||
-        (e.fromMe && sent.has(draftKeyOf(e.source, e.chat, e.text)))
-      ) && e.text.trim() !== ""
-  );
-  const newest = (kind: "chat" | "mail"): StyleSampleMessage[] =>
-    writing
-      .filter((e) => kindOf(e.source) === kind)
+): StyleSample => newestSampleOf(sampleMessagesOf(events, sent));
+
+/** Every message of `events` a style may read (`styleSampleOf`'s rule), as a sample shows it, not yet cut to the newest. */
+export const sampleMessagesOf = (
+  events: SourceEvent[],
+  sent: ReadonlySet<string> = new Set()
+): StyleSampleMessage[] =>
+  events
+    .filter(
+      (e) =>
+        !(
+          e.phoneCall ||
+          e.isReaction ||
+          e.bulk ||
+          isLifeOutput(e) ||
+          e.source === AGENT_WORD ||
+          (e.fromMe && sent.has(draftKeyOf(e.source, e.chat, e.text)))
+        ) && e.text.trim() !== ""
+    )
+    .map((e) => ({
+      at: e.at,
+      fromMe: e.fromMe,
+      source: e.source,
+      text: clip(
+        textOf(e),
+        MESSAGE_CHARS[kindOf(e.source) === "mail" ? "mail" : "chat"]
+      ),
+      unit: dayUnitId(e),
+    }));
+
+/** The newest `SAMPLE` of each kind among `messages`, oldest first. */
+export function newestSampleOf(messages: StyleSampleMessage[]): StyleSample {
+  const newest = (kind: "chat" | "mail") =>
+    messages
+      .filter((m) => kindOf(m.source) === kind)
       .toSorted((a, b) => a.at.localeCompare(b.at))
-      .slice(-SAMPLE[kind])
-      .map((e) => ({
-        at: e.at,
-        fromMe: e.fromMe,
-        source: e.source,
-        text: clip(textOf(e), MESSAGE_CHARS[kind]),
-        unit: dayUnitId(e),
-      }));
+      .slice(-SAMPLE[kind]);
   return { chat: newest("chat"), mail: newest("mail") };
 }
 
@@ -171,7 +191,7 @@ export const messagingOfSource = (source: string) =>
  * One chat's sample (a chat style's, or the gate of a paged person's wanted from that chat): its newest `SAMPLE.chat`
  * messages, his and others', read on the chat's `(chat, at)` index, what he deleted applied.
  */
-export function chatStyleSampleOf(
+export function readChatStyleSample(
   chatRef: string,
   sent: ReadonlySet<string> = new Set(),
   messagingOf: (
@@ -214,8 +234,8 @@ export const styleSampleFor = (
   sent: ReadonlySet<string>
 ) =>
   sample.startsWith("chat:")
-    ? chatStyleSampleOf(sample, sent)
-    : mailStyleSampleOf(sample.slice("mail:".length), now, sent);
+    ? readChatStyleSample(sample, sent)
+    : readMailStyleSample(sample.slice("mail:".length), now, sent);
 
 /**
  * Whether writing exists to make a style from, by the chat or address it samples: at least `MIN_HIS_MESSAGES` of his in
@@ -232,7 +252,7 @@ export const hasWritingFor = (
  * An address's sample: the mails both ways with it since his oldest of the newest `SAMPLE.mail` he sent it, read
  * through each mail source's `read`, what he deleted applied.
  */
-export function mailStyleSampleOf(
+export function readMailStyleSample(
   address: string,
   now: Date,
   sent: ReadonlySet<string> = new Set()

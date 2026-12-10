@@ -2,8 +2,8 @@ import { AGENT_WORD } from "../../core/life-names";
 import { askedAgent } from "../../records/ledger-entry";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../../sources/contract";
-import { lastUpdate, tasksOf } from "../ledger/read-ledger";
 import { localTime } from "../time/zone-store";
+import { lastUpdate, readIndexedTasks } from "./agent-tasks";
 
 // The agent's tasks closed done (apps/server/src/host/agent.ts), each one event: its outcome with the words he asked in. The agent's own report,
 // not checked by Life and not his words: extraction reads it only to close a prior to-do it shows done, never as a fact
@@ -14,7 +14,7 @@ const ASK_MAX = 1500;
 
 /** The tasks the agent closed done itself (its own last update, not his tick in Reminders), from the actions ledger. */
 const done = () =>
-  tasksOf().flatMap(({ ask, lines }) => {
+  readIndexedTasks().flatMap(({ ask, lines }) => {
     const last = lastUpdate({ ask, lines });
     return last?.after.state === "done" && last.via === "connector"
       ? [{ ask, last }]

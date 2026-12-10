@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import {
   agentOf,
@@ -22,7 +23,7 @@ import { inboxOf, isInboxDecision } from "../../memory/reads/opening-part";
 import { readObservationSource } from "../../memory/reads/read-appointments";
 import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
-import { readEventZone } from "../../memory/time/zone-store";
+import { readEventZone, zoneNow } from "../../memory/time/zone-store";
 import { findMessage } from "../../memory/units/message-by-id";
 import { readFiles, showFiles } from "../../memory/units/message-files";
 import { monthBudgetOf } from "../outputs/spending";
@@ -161,7 +162,7 @@ export async function readInbox(
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
   // and the counts change with his day (what is due today) while the cards stay the same.
-  const counts = inboxOf(shown);
+  const counts = inboxOf(shown, clock(), zoneNow());
   const version = answerVersionOf(
     JSON.stringify([shown, counts.deadlinesToday])
   );

@@ -7,7 +7,7 @@ import * as fileTrigger from "../../core/file-trigger";
 import { setSettings, settings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as answeredHimself from "../../memory/decisions/answered-himself";
-import { tasksOf } from "../../memory/ledger/read-ledger";
+import { readTasks } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as who from "../../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -175,7 +175,7 @@ test("a restart hears again every turn first seen in the 10 minutes before the n
     expect(await restart(seen + 30_000)).toEqual(["c1", "c2", "c3"]);
     // Restarted after it heard them, 30 min of failed polls later (nothing new arrived): heard again, recorded once.
     expect(await restart(seen + 30 * MIN)).toEqual(["c1", "c2", "c3"]);
-    expect(tasksOf().map((t) => t.ask.instruction.quote)).toEqual([
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
       "hey Life, call the bank",
     ]);
     // Seen over 10 min before the newest turn: long heard, never again.

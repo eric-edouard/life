@@ -15,23 +15,24 @@ export type Recorded = z.infer<typeof Recorded>;
 const PAGE = 31 * DAY;
 
 /**
- * Every stretch the pendant recorded up to `to`, oldest first, and `since` when the voice server can tell. Asked a page at a
- * time, newest first, stopping at the page `since` falls in: nothing is held before it, and with none (`since` null)
- * nothing is held at all. A stretch crossing a page's edge comes back in both, whole: its one reader keeps days
+ * Every stretch the pendant recorded up to `to` (back to `from` when given: the page it falls in is the last asked), oldest
+ * first, and `since` when the voice server can tell. Asked a page at a time, newest first, stopping at the page `since`
+ * falls in: nothing is held before it, and with none (`since` null) nothing is held at all. A stretch crossing a page's edge comes back in both, whole: its one reader keeps days
  * (`recordedDaysOf`), so none is merged.
  */
 export async function readRecorded(
   to: string,
+  o: { from?: string } = {},
   ask = (from: string, until: string) =>
     call(`/recorded?${new URLSearchParams({ from, to: until })}`)
 ): Promise<Recorded> {
   const end = Date.parse(to);
   const from = iso(end - PAGE);
   const page = Recorded.parse(await ask(from, iso(end)));
-  if (!page.since || page.since >= from) {
+  if (!page.since || page.since >= from || (o.from && o.from >= from)) {
     return page;
   }
-  const earlier = await readRecorded(from, ask);
+  const earlier = await readRecorded(from, o, ask);
   return {
     since: page.since,
     stretches: [...earlier.stretches, ...page.stretches],

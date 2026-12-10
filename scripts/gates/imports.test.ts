@@ -80,9 +80,7 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/codex.ts",
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
-const CAPS: Record<string, number> = {
-  "apps/server/src/memory/units/units.test.ts": 1024,
-};
+const CAPS: Record<string, number> = {};
 
 // Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const TOTAL_LINE_CAPS: Record<string, number> = {};
@@ -294,7 +292,7 @@ test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server-corrections")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
   ]);
-  expect(importers(["recordCorrection"], "corrections")).toEqual([
+  expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
     "apps/server/src/memory/delete-from-memory.ts",
@@ -310,7 +308,7 @@ test("forward and recordCorrection have only their known importers", () => {
 // His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
 // door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
 test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
-  expect(importers(["recordInstruction"], "instructions")).toEqual([
+  expect(importers(["recordInstruction"], "record-instruction")).toEqual([
     "apps/server/src/memory/ledger/apply-instruction.ts",
   ]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
@@ -498,7 +496,7 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   const off = biome.overrides.find((o) =>
     JSON.stringify(o.linter).includes('"noExcessiveLinesPerFile":"off"')
   );
-  expect(off?.includes).toEqual(Object.keys(CAPS).toSorted());
+  expect(off?.includes ?? []).toEqual(Object.keys(CAPS).toSorted());
   // Guard total lines (including blanks/comments) on every other server production file, script, voice file and Swift
   // file: none may silently drift past 800.
   const totalCapEntries = Object.keys(TOTAL_LINE_CAPS).map((path) => {

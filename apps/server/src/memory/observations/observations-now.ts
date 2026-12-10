@@ -1,45 +1,20 @@
-import type { Observation } from "../../records/observation";
-import { directoryPartiesOf, OWNER } from "../identity/read-truth";
-import {
-  aboutNow,
-  type People,
-  readUnresolvedPeople,
-} from "../people/read-people";
-import { chatHandles } from "../people/who";
-import { readUnitsFor } from "../units/read-units";
-import { UNKNOWN } from "../units/units";
-import {
-  readObservationStatusInputs,
-  readObservations,
-  shownOf,
-} from "./observation-status";
+import { join } from "node:path";
+import { filesIn } from "../../core/files";
+import { Observation } from "../../records/observation";
+import { shownOf } from "../corrections/status-folds";
+import { projectObservationsNow } from "../people/people-reads";
+import type { People } from "../people/read-people";
+import { readAppendedList } from "../store/appended-reads";
+import { OBSERVATIONS } from "../store/memory-paths";
+import { readObservationStatusInputs } from "./observation-status";
 
-export async function projectObservationsNow(
-  shown: Observation[],
-  people: People
-) {
-  if (shown.length === 0) {
-    return [];
-  }
-  const need = shown.filter(
-    (o) =>
-      !o.speakerFrom && o.speaker !== OWNER && !o.speaker.startsWith(UNKNOWN)
+/** Every observation, oldest month first (append-only files, read once per process, then their new lines: never mutate a row). */
+const readObservations = async () =>
+  (await filesIn(OBSERVATIONS)).flatMap((n) =>
+    readAppendedList(join(OBSERVATIONS, n), Observation)
   );
-  const units = readUnitsFor(
-    need.map((o) => o.unit),
-    need.map((o) => o.date)
-  );
-  return aboutNow(
-    shown,
-    await readUnresolvedPeople(),
-    directoryPartiesOf(people.truth),
-    people.inferred,
-    people.contacts,
-    people,
-    chatHandles(units)
-  );
-}
 
+/** Every observation as it stands now: a whole-history read, left for `matters.ts` alone until B-MATTERS reads by id (#3005). */
 export async function observationsNow(people: People) {
   const read = readObservations();
   const [all, statusInputs] = await Promise.all([

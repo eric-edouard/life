@@ -1,4 +1,4 @@
-import { mailStyleNowOf } from "../../memory/communication-styles/communication-style-read";
+import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
 import { sentDraftsNow } from "../../memory/decisions/agent-questions";
 import { decisionsOnMatterOf } from "../../memory/decisions/decisions";
 import type { Decision } from "../../memory/decisions/life-decisions";
@@ -98,7 +98,7 @@ async function readRowsAndChecksNow(
 /**
  * `read_people_and_organizations` and `bun life memory person`: the person read (`readPerson`) with the matter rows and
  * his open checks read now (the same list `read_inbox` reads). A mail address no paged person has carries the style a
- * mail to it takes (`mailStyleNowOf`): in its person's `now` when someone goes by it, else as the whole answer.
+ * mail to it takes (`readMailStyleNow`): in its person's `now` when someone goes by it, else as the whole answer.
  */
 export async function readPeopleAndOrganizations(
   name?: string,
@@ -114,7 +114,7 @@ export async function readPeopleAndOrganizations(
   const isNoOne = typeof read === "object" && "noOne" in read;
   const isNow = typeof read === "object" && "communicationStyleState" in read;
   const mail =
-    name && (isNoOne || isNow) && (await mailStyleNowOf(name, sentDraftsNow));
+    name && (isNoOne || isNow) && (await readMailStyleNow(name, sentDraftsNow));
   if (!mail) {
     return read;
   }

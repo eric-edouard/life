@@ -12,8 +12,8 @@ import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/integrations/paused-imports";
 import { recordComplaints } from "../../memory/ledger/complaint-record";
 import {
-  askOf,
   parseLedgerEntry,
+  readAsk,
   readLedger,
 } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -59,7 +59,7 @@ export function complaintWordsIn(
     .map((w) => w.ask);
   const found = locate(
     said,
-    asks.map((a) => askOf(a)?.instruction?.quote ?? "")
+    asks.map((a) => readAsk(a)?.instruction?.quote ?? "")
   );
   if (!found) {
     throw new Error(
@@ -179,7 +179,7 @@ export function readComplaint(
   ask: string
 ) {
   const a =
-    complaintReceiptOf(db, ask)?.assignment === s.id ? askOf(ask) : undefined;
+    complaintReceiptOf(db, ask)?.assignment === s.id ? readAsk(ask) : undefined;
   const c = a && complaintOf(a);
   if (!(a && c)) {
     return { error: `Not done: no complaint ${ask} was received here.` };

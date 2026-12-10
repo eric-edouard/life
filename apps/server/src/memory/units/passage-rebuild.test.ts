@@ -7,8 +7,8 @@ import { UNITS, ZONES } from "../store/memory-paths";
 import { dayStart, localDate } from "../time/zone-store";
 import { rebuildPassages } from "./passage-rebuild";
 import { readPassages } from "./passages";
+import { recordToldLife } from "./record-told-life";
 import { tables } from "./sources";
-import { recordToldLife } from "./told-life";
 
 const TOLD_LIFE_NAME = "told-life";
 

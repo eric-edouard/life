@@ -2,8 +2,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { writeJson } from "../../core/files";
 import { promptNameOf } from "../../models/prompt-parts";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matters from "../matters/matters";
+import { isOpenMatter } from "../matters/matter-events";
+import { isRunning } from "../matters/matter-steps";
 import { type MatterView, nextStepNow } from "../matters/matters";
 import type { People } from "../people/read-people";
 import { inputsOf } from "../runs/run";
@@ -17,6 +17,8 @@ import {
   projectStepRefsOf,
   readProjectSituationNow,
 } from "./situation-parts";
+
+const RULES = { isOpenMatter, isRunning, nextStepNow };
 
 const ID = "test-harbor";
 const S1 = "obs_aaaaaaaaaaaa";
@@ -97,23 +99,26 @@ test("only a project underway with a running matter gets a situation", () => {
   const running = matter();
   const dormant = matter({ status: "dormant" } as Partial<MatterView>);
   expect(
-    projectTargetsOf([running], people(project("active")), [])
+    projectTargetsOf([running], people(project("active")), [], RULES)
   ).toHaveLength(1);
   expect(
-    projectTargetsOf([running], people(project("waiting")), [])
+    projectTargetsOf([running], people(project("waiting")), [], RULES)
   ).toHaveLength(1);
-  expect(projectTargetsOf([running], people(project("parked")), [])).toEqual(
-    []
-  );
-  expect(projectTargetsOf([running], people(project("done")), [])).toEqual([]);
-  expect(projectTargetsOf([dormant], people(project("active")), [])).toEqual(
-    []
-  );
+  expect(
+    projectTargetsOf([running], people(project("parked")), [], RULES)
+  ).toEqual([]);
+  expect(
+    projectTargetsOf([running], people(project("done")), [], RULES)
+  ).toEqual([]);
+  expect(
+    projectTargetsOf([dormant], people(project("active")), [], RULES)
+  ).toEqual([]);
   expect(
     projectTargetsOf(
       [matter({ projects: ["other"] })],
       people(project("active")),
-      []
+      [],
+      RULES
     )
   ).toEqual([]);
 });
@@ -122,12 +127,13 @@ const digestOf = (book: MatterView[], notes = "", name = "Harbor") => {
   const [t] = projectTargetsOf(
     book,
     people({ ...project("active", notes), name }),
-    []
+    [],
+    RULES
   );
   if (!t) {
     throw new Error("no target");
   }
-  return inputsOf("p", projectInputOf(t, []));
+  return inputsOf("p", projectInputOf(t, [], RULES));
 };
 
 test("the digest moves with the matters' words and the entry, never with a status that follows the clock", () => {
@@ -154,13 +160,13 @@ test("a sibling matter going dormant, or a renamed project, matter or person, ch
   const withAnna = matter({
     openSteps: [{ ...step(S1), with: "person:anna" }],
   } as Partial<MatterView>);
-  expect(JSON.stringify(projectInputOf(targetOf(withAnna), []))).toContain(
-    "person:anna"
-  );
+  expect(
+    JSON.stringify(projectInputOf(targetOf(withAnna), [], RULES))
+  ).toContain("person:anna");
 });
 
 const targetOf = (m: MatterView) => {
-  const [t] = projectTargetsOf([m], people(project("active")), []);
+  const [t] = projectTargetsOf([m], people(project("active")), [], RULES);
   if (!t) {
     throw new Error("no target");
   }
@@ -177,7 +183,9 @@ test("a matter too large for one call keeps its project's situation: its steps a
   } as Partial<MatterView>);
   const t = targetOf(big);
   expect(t.matters).toHaveLength(1);
-  expect(JSON.stringify(projectInputOf(t, [])).length).toBeLessThan(30_000);
+  expect(JSON.stringify(projectInputOf(t, [], RULES)).length).toBeLessThan(
+    30_000
+  );
 });
 
 test("a matter open only for being recent is not shown: its closing with the clock regenerates nothing", () => {
@@ -198,7 +206,7 @@ test("the size a matter is packed at is what the call renders: names and statuse
       status: "moving",
     })
   );
-  const [t] = projectTargetsOf(books, people(project("active")), []);
+  const [t] = projectTargetsOf(books, people(project("active")), [], RULES);
   const rendered = JSON.stringify(
     t?.matters.map((v) => ({ ...v, name: v.name, status: v.status }))
   );
@@ -219,18 +227,17 @@ test("an open decision shows as his pending decision, not the draft next step", 
           ...targetOf(m),
           matters: [m],
         },
-        decisions
+        decisions,
+        RULES
       )
     )
   ).toContain("Approve the quote?");
   expect(nextStepNow(m, [])?.text).toBe("Send the quote");
 });
 
-test("a night with nothing changed reads no history: the records come from the night, and a built situation is not asked again", async () => {
+test("a night with nothing changed asks once: a built situation is not asked again", async () => {
   const models = await import("../../models/llm");
   const book = matter({ steps: [step(S1)] });
-  const bookOf = spyOn(matters, "matterBookAgain").mockReturnValue([book]);
-  const records = spyOn(matters, "readMatterRecords");
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     parts: [{ cites: [S1], markdown: "You sent the quote." }],
   } as never);
@@ -243,14 +250,15 @@ test("a night with nothing changed reads no history: the records come from the n
     },
   } as unknown as People;
   try {
-    const night = {} as never;
+    const night = {
+      book: () => Promise.resolve([book]),
+      decisions: () => [],
+      ...RULES,
+    };
     await projectSituations(p, night);
     await projectSituations(p, night);
     expect(ask).toHaveBeenCalledTimes(1);
-    expect(records).not.toHaveBeenCalled();
   } finally {
-    bookOf.mockRestore();
-    records.mockRestore();
     ask.mockRestore();
   }
 });

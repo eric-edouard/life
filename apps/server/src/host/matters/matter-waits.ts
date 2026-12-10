@@ -29,8 +29,8 @@ import {
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
-import { MAX_PAGE } from "../../memory/reads/changes";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { MAX_PAGE } from "../../memory/store/page-cursor";
 import {
   type MatterNow,
   MatterWatch,

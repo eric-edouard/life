@@ -13,8 +13,10 @@ import { readDesk } from "../../desk-store/desk-read";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
+  CORRECTION_NON_REF_FIELDS,
   deletionsNow,
   readAnsweredCorrections,
+  refsOfCorrection,
 } from "../../memory/corrections/corrections";
 import {
   type Deletions,
@@ -398,26 +400,6 @@ function* ownerChangeActsGen(
   }
 }
 
-/** The fields of a correction that are no part of what it is about (a deletion's cuts are counted, never shown). */
-const ABOUT = new Set([
-  "at",
-  "cuts",
-  "kind",
-  "note",
-  "oldHashes",
-  "said",
-  "schemaVersion",
-  "shown",
-  "withSources",
-]);
-
-/** The refs and ids a correction is about, by the values of its fields (its words aside). */
-const aboutOf = (c: Correction) =>
-  Object.entries(c)
-    .filter(([k]) => !ABOUT.has(k))
-    .flatMap(([, v]) => [v].flat())
-    .filter((v): v is string => typeof v === "string");
-
 /** Is any of `refs` gone or cut by what he deleted. */
 const touchesDeleted = (refs: string[], deleted: Deletions) =>
   refs.some((r) => isGone(r, deleted) || isCut(r, deleted));
@@ -427,7 +409,7 @@ function correctionActOf(c: Correction, deleted: Deletions): Act | undefined {
   const ref = `correction@${c.at}`;
   if (
     isGone(ref, deleted) ||
-    (c.kind !== "deleted" && touchesDeleted(aboutOf(c), deleted))
+    (c.kind !== "deleted" && touchesDeleted(refsOfCorrection(c), deleted))
   ) {
     return undefined;
   }
@@ -442,7 +424,7 @@ function correctionActOf(c: Correction, deleted: Deletions): Act | undefined {
     what: clip(
       [
         ...Object.entries(c)
-          .filter(([k]) => !ABOUT.has(k))
+          .filter(([k]) => !CORRECTION_NON_REF_FIELDS.has(k))
           .map(([k, v]) => `${k} ${JSON.stringify(v)}`),
         ...("cuts" in c && c.cuts.length > 0 ? [`${c.cuts.length} cuts`] : []),
       ].join("; "),

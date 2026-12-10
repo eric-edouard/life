@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY, daysBefore, HOUR, iso, MIN } from "../../core/clock";
+import { DAY, daysBefore, HOUR, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { isTimeZone } from "../../core/time-zone";
 import { isPromptFamily } from "../../models/prompt-parts";
@@ -10,10 +10,10 @@ import {
   type ReadReply,
 } from "../../records/read-reply";
 import type { CalendarEvent } from "../../sources/google-calendar-events";
-import { span } from "../episodes/episode-span";
 import { READS, readRepliesSince } from "../people/read-replies";
 import { READ_REPLIES } from "../store/memory-paths";
-import { dayStart, legacyWallStart, zoneNow } from "../time/zone-store";
+import { dayStart, zoneNow } from "../time/zone-store";
+import { span } from "../units/episode-span";
 import { locate } from "../units/quote-check";
 
 // The appointments agreed in new lines (the arrival reader's `arrival_appointment` read, his word of 21 Nov 2026):
@@ -96,45 +96,20 @@ export function publishedMeetingOf(
 export const meetingTimingOf = (a: Meeting) =>
   digest("sha1", JSON.stringify([a.start, a.end, a.allDay, a.zone]), 12);
 
-/** The original civil conversion is kept only for matching pre-existing persisted legacy arrival IDs. */
-const legacyInstant = (local: string, zone: string | undefined) => {
-  const [day = "", hm] = local.split(" ");
-  return legacyWallStart(day, zone, hm).toISOString();
-};
-
-const matchesLegacyUnzoned = (a: Meeting, published: PublishedMeeting) => {
-  if (published.timing || a.allDay || a.zone) {
-    return false;
-  }
-  const wallFrom = Date.parse(`${a.start.replace(" ", "T")}:00Z`);
-  const wallTo = Date.parse(`${a.end.replace(" ", "T")}:00Z`);
-  const offsetFrom = wallFrom - Date.parse(published.from);
-  const offsetTo = wallTo - Date.parse(published.to);
-  const step = 15 * MIN;
-  return (
-    offsetFrom >= -12 * HOUR &&
-    offsetFrom <= 14 * HOUR &&
-    offsetFrom % step === 0 &&
-    offsetTo >= -12 * HOUR &&
-    offsetTo <= 14 * HOUR &&
-    offsetTo % step === 0 &&
-    Math.abs(offsetTo - offsetFrom) <= HOUR
-  );
-};
-
-function preservedPublishedTimeOf(a: Meeting, published: PublishedMeeting) {
+function preservedPublishedTimeOf(
+  a: Meeting,
+  published: PublishedMeeting,
+  here: string | undefined
+) {
   if (a.allDay !== Boolean(published.allDay)) {
     return;
   }
-  if (
-    published.timing === meetingTimingOf(a) ||
-    matchesLegacyUnzoned(a, published)
-  ) {
+  if (published.timing === meetingTimingOf(a)) {
     return {
       allDay: a.allDay,
       from: published.from,
       to: published.to,
-      zone: published.zone ?? a.zone ?? zoneNow(),
+      zone: published.zone ?? a.zone ?? here,
     };
   }
   // An end-only edit on an unzoned event keeps its confirmed start and resolves the new end in its publication zone.
@@ -152,38 +127,21 @@ function preservedPublishedTimeOf(a: Meeting, published: PublishedMeeting) {
   }
 }
 
-/** A published zone-less time survives travel until the source changes its local time. Without an event (including Undo), resolve it in the owner's zone. */
-export function meetingTimeOf(a: Meeting, published?: PublishedMeeting) {
-  const kept = published && preservedPublishedTimeOf(a, published);
+/**
+ * A published zone-less time survives travel until the source changes its local time. Without an event (including Undo),
+ * resolve it in its own zone, else where he is now (`here`).
+ */
+export function meetingTimeOf(
+  a: Meeting,
+  here: string | undefined,
+  published?: PublishedMeeting
+) {
+  const kept = published && preservedPublishedTimeOf(a, published, here);
   if (kept) {
     return kept;
   }
-  const zone = a.zone ?? zoneNow();
-  const civil = span({ ...a, day: a.start }, zone);
-  const isLegacyGapOrFold =
-    published &&
-    !published.allDay &&
-    !a.allDay &&
-    a.zone &&
-    civil.from !== published.from &&
-    legacyInstant(a.start, a.zone) === published.from;
-  return isLegacyGapOrFold
-    ? { ...historicalMeetingTimeOf(a), zone: a.zone ?? undefined }
-    : { ...civil, zone };
-}
-
-/** A removed event has no provider bounds. Its original explicit civil clock is the surviving historical evidence. */
-export function historicalMeetingTimeOf(a: Meeting) {
-  if (a.allDay || !a.zone) {
-    return span({ ...a, day: a.start }, a.zone ?? zoneNow());
-  }
-  const from = legacyInstant(a.start, a.zone);
-  const end = legacyInstant(a.end, a.zone);
-  return {
-    allDay: false,
-    from,
-    to: end > from ? end : iso(Date.parse(from) + HOUR),
-  };
+  const zone = a.zone ?? here;
+  return { ...span({ ...a, day: a.start }, zone), zone };
 }
 
 /** A whole day's start where it is: its zone's midnight (two names of one zone are one). */
@@ -211,34 +169,6 @@ export const meetingKeyOf = (a: Meeting) => {
 export const arrivalIdOf = (a: Meeting) =>
   `apt_${digest("sha1", `arrival ${meetingKeyOf(a)}`, 12)}`;
 
-/** Legacy arrival ID for pre-existing persisted receipts created under `legacyWallStart`. */
-export const legacyArrivalIdOf = (a: Meeting) => {
-  const key = a.zone
-    ? (() => {
-        const start = legacyInstant(a.start, a.zone);
-        return a.allDay ? `day ${start}` : start;
-      })()
-    : `${a.start} `;
-  return `apt_${digest("sha1", `arrival ${key}`, 12)}`;
-};
-
-/** Both the resolved arrival ID and any legacy ID that can still exist in stored receipts. */
-export const arrivalIdsOf = (a: Meeting) => [
-  ...new Set([arrivalIdOf(a), legacyArrivalIdOf(a)]),
-];
-
-/** Bind an arrival back to its pre-existing legacy ledger ID when one already exists. */
-export function remapLegacyArrival(
-  a: ArrivalAppointment,
-  hasId: (id: string) => boolean
-): ArrivalAppointment {
-  if (hasId(a.id)) {
-    return a;
-  }
-  const legacyId = legacyArrivalIdOf(a);
-  return hasId(legacyId) ? { ...a, id: legacyId } : a;
-}
-
 /**
  * Whether two readings are one meeting, the one rule of the sync's join and the night's takeover: one start instant
  * when timed; one day when whole, and one midnight when both name a zone (a reading without a zone is where he is).
@@ -248,16 +178,16 @@ export const isSameMeeting = (
   b: Meeting,
   publishedB?: PublishedMeeting
 ) => {
+  const here = zoneNow();
   if ("from" in a) {
     if (
       Boolean(a.allDay) !== b.allDay ||
       a.from !==
         meetingTimeOf(
           b,
+          here,
           publishedB ??
-            (b.zone && a.arrivalId && arrivalIdsOf(b).includes(a.arrivalId)
-              ? a
-              : undefined)
+            (b.zone && a.arrivalId === arrivalIdOf(b) ? a : undefined)
         ).from
     ) {
       return false;
@@ -268,7 +198,7 @@ export const isSameMeeting = (
     const day = { ...b, end: daysBefore(a.to, 1), start: a.from };
     const unzoned = { ...day, zone: null };
     return a.arrivalId
-      ? [...arrivalIdsOf(day), arrivalIdOf(unzoned)].includes(a.arrivalId)
+      ? [arrivalIdOf(day), arrivalIdOf(unzoned)].includes(a.arrivalId)
       : !a.timing ||
           [meetingTimingOf(day), meetingTimingOf(unzoned)].includes(a.timing);
   }
@@ -276,7 +206,9 @@ export const isSameMeeting = (
     return false;
   }
   if (!a.allDay) {
-    return meetingTimeOf(a).from === meetingTimeOf(b, publishedB).from;
+    return (
+      meetingTimeOf(a, here).from === meetingTimeOf(b, here, publishedB).from
+    );
   }
   return (
     a.start === b.start && (!(a.zone && b.zone) || dayAtOf(a) === dayAtOf(b))
@@ -313,8 +245,8 @@ export function matchingArrivalsOf(
       .map(([id]) => id);
     // A named venue and an unspecified venue can both fit a civil day. Prefer its original arrival ID when known.
     if (meeting.allDay && ids.length > 1) {
-      const exact = arrivalIdsOf(meeting).find((id) => ids.includes(id));
-      if (exact) {
+      const exact = arrivalIdOf(meeting);
+      if (ids.includes(exact)) {
         return [exact];
       }
     }

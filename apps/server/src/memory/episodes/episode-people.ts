@@ -6,8 +6,8 @@ import {
   type InferredPerson,
   isSettledGuess,
 } from "../../records/inferred-person";
+import { slugOf } from "../identity/slugs";
 import { holdsName } from "../identity/unit-names";
-import { slugOf } from "../pages/page-format";
 import { keysOf } from "../people/name-reading";
 import { locate } from "../units/quote-check";
 import { kindOf } from "../units/sources";

@@ -10,6 +10,7 @@ import {
   INSTRUCTIONS,
   instructionsNow,
 } from "../../../memory/ledger/instructions";
+import { matterOpsOf } from "../../../memory/matters/matter-catch";
 import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
@@ -148,6 +149,7 @@ test("the read lists his two defaults on Everything; a pick replaces the line, t
       via: "tap",
     },
     {
+      ...matterOpsOf(),
       match: () => {
         asked += 1;
         return Promise.resolve([]);
@@ -295,14 +297,17 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
       scope: "all",
       text: "Supplier orders",
     },
-    { match: (_r, live) => Promise.resolve([...live]) }
+    { ...matterOpsOf(), match: (_r, live) => Promise.resolve([...live]) }
   );
-  await applyInstruction({
-    effect: "suppress",
-    said: "Ignore the gym",
-    scope: "all",
-    text: "The gym",
-  });
+  await applyInstruction(
+    {
+      effect: "suppress",
+      said: "Ignore the gym",
+      scope: "all",
+      text: "The gym",
+    },
+    matterOpsOf()
+  );
   const { groups } = await read();
   expect(groups[0].lines.map((l: { deciding: boolean }) => l.deciding)).toEqual(
     [true, true]
@@ -365,6 +370,7 @@ test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO inst
       via: "tap",
     },
     {
+      ...matterOpsOf(),
       match: () => {
         asked += 1;
         return Promise.resolve([]);

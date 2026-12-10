@@ -17,10 +17,8 @@ import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
-import {
-  INSTRUCTIONS,
-  recordInstruction,
-} from "../../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { replyHourOf } from "../../memory/people/exchange-counts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/runs/run";

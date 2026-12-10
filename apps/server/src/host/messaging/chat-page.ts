@@ -13,8 +13,8 @@ import { agentQuestionVersionOf } from "../../memory/decisions/agent-question-ca
 import { closingStepsForVersion } from "../../memory/decisions/decision-context";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
-import { decode, encode } from "../../memory/reads/changes";
 import { chatRefOf } from "../../memory/refs/refs";
+import { decode, encode } from "../../memory/store/page-cursor";
 import { dayNow } from "../../memory/time/zone-store";
 import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";

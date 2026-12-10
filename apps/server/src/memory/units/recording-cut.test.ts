@@ -12,7 +12,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { cutOf } from "../corrections/deletions";
 import { openById } from "../reads/open-by-id";
-import { fetchOf } from "../reads/words";
+import { readFetch } from "../reads/words";
 import { CORRECTIONS } from "../store/memory-paths";
 import { NOT_TIMED, WITHIN_REFUSED, wordsWithin } from "./recording-cut";
 
@@ -167,7 +167,7 @@ const open = (jobId = "job-call") => {
 };
 
 test("cut to a call: 30 s before and after left out, inside kept, a crossing turn kept to its timed words inside", async () => {
-  const read = await fetchOf("c-call", undefined, 200, open, CALL);
+  const read = await readFetch("c-call", undefined, 200, open, CALL);
   expect(read).toContain(`cut to ${CALL.at} until ${CALL.until}: 1–6 of 6`);
   expect(read).toContain("Call middle");
   expect(read).not.toContain("Room before");
@@ -189,7 +189,7 @@ test("cut to a call: 30 s before and after left out, inside kept, a crossing tur
 test("an older Voice server's unfiltered text stays out even when the turn is wholly inside", async () => {
   const before = server.seen.length;
   const old = () => open("job-legacy");
-  const read = await fetchOf("c-call", undefined, 200, old, CALL);
+  const read = await readFetch("c-call", undefined, 200, old, CALL);
   expect(read).not.toContain("Call middle");
   expect(read).not.toContain("hello");
   expect(read).toContain(NOT_TIMED);
@@ -220,15 +220,15 @@ const openTimed = () => {
 
 test("a cut reads beyond the playback preview and gives hidden turns no fallback", async () => {
   const before = timingRequests.length;
-  const cut = await fetchOf("c-timed", undefined, 200, openTimed, CALL);
+  const cut = await readFetch("c-timed", undefined, 200, openTimed, CALL);
   expect(cut).toContain("unknown:speaker: welcome");
   expect(cut).not.toContain("Before");
   expect(cut).not.toContain("Hidden phrase");
   expect(cut).not.toContain("Unplaced phrase");
   expect(cut.split(NOT_TIMED)).toHaveLength(2);
-  await fetchOf("c-timed", undefined, 3, openTimed);
+  await readFetch("c-timed", undefined, 3, openTimed);
   const requestsBefore = server.seen.length;
-  const broad = await fetchOf("c-timed", undefined, 3, openTimed, {
+  const broad = await readFetch("c-timed", undefined, 3, openTimed, {
     at: "2026-10-14T09:58:00.000Z",
     until: "2026-10-14T10:11:00.000Z",
   });
@@ -243,7 +243,7 @@ test("a cut reads beyond the playback preview and gives hidden turns no fallback
 });
 
 test("cut to a call: a turn ref opens at the span's first turn, and a page on keeps the span", async () => {
-  const first = await fetchOf(
+  const first = await readFetch(
     "job-call:2@2026-10-14T10:05:00.000Z",
     undefined,
     1,
@@ -291,7 +291,7 @@ test("only a recording takes a span", async () => {
   for (const r of refused) {
     expect(r).toContain(WITHIN_REFUSED);
   }
-  expect(await fetchOf("claude:abc", undefined, 200, open, CALL)).toContain(
+  expect(await readFetch("claude:abc", undefined, 200, open, CALL)).toContain(
     WITHIN_REFUSED
   );
 });
@@ -334,14 +334,14 @@ test("capture timing never restores deleted words", async () => {
     writeFileSync(CORRECTIONS, `${JSON.stringify(correction)}\n`, {
       flag: "a",
     });
-    const read = await fetchOf("c-call", undefined, 200, open, CALL);
+    const read = await readFetch("c-call", undefined, 200, open, CALL);
     // The saved deletion is measured against the original turn, so the cut never projects the word again.
     expect(read).not.toContain("hello");
     expect(read).not.toContain("Ringing");
     // The turns wholly inside the call are read as they were.
     expect(read).toContain("Call middle");
     expect(read).toContain("Goodbye");
-    const timed = await fetchOf("c-timed", undefined, 3, openTimed, CALL);
+    const timed = await readFetch("c-timed", undefined, 3, openTimed, CALL);
     expect(timed).not.toContain("welcome");
     expect(timed).not.toContain(NOT_TIMED);
   } finally {
@@ -385,7 +385,7 @@ test("fetch keeps an instantaneous word at from and excludes a room word past a 
     return store;
   };
   // 1.6-second call: instantaneous word at 10:00:00.000Z is kept, room word at 1.7–1.9s is excluded.
-  const cut = await fetchOf("c-edges", undefined, 200, openEdges, {
+  const cut = await readFetch("c-edges", undefined, 200, openEdges, {
     at: "2026-10-14T10:00:00.000Z",
     until: "2026-10-14T10:00:01.600Z",
   });

@@ -42,6 +42,7 @@ import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
 } from "../../memory/store/memory-paths";
+import { zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
 import type { CalendarEvent } from "../../sources/google-calendar-events";
@@ -74,7 +75,7 @@ export function appointmentDraft(
   published?: PublishedMeeting,
   reminderMinutes = PREFERENCE_DEFAULTS.calendarReminderMinutes
 ) {
-  const when = meetingTimeOf(a, published);
+  const when = meetingTimeOf(a, zoneNow(), published);
   const lines = [
     isConfirmed
       ? "Added by Life from your messages, confirmed."

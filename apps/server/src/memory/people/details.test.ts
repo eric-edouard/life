@@ -8,7 +8,7 @@ import {
   detailRefOf,
   detailsOf,
   nextBirthday,
-  readDetailsOf,
+  readDetails,
 } from "./details";
 import { decisionOwnerOf } from "./who";
 
@@ -84,7 +84,7 @@ test("details: his directory, then Contacts; one birthday (his directory's first
 });
 
 test("details from Contacts: a record is its owner's (`decisionOwnerOf`)", () => {
-  const detailsFor = readDetailsOf(
+  const detailsFor = readDetails(
     {
       ownerOfCard: decisionOwnerOf({
         canon: (r) => r,

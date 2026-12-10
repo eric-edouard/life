@@ -29,7 +29,7 @@ import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
-import { readUnitsOf } from "../../memory/units/read-units";
+import { readUnitDays } from "../../memory/units/read-units";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
@@ -195,7 +195,7 @@ function loadArrivalNews(
     first,
     localDate(now.toISOString()),
   ];
-  const unitList = o.units ?? readUnitsOf([...new Set(days)]);
+  const unitList = o.units ?? readUnitDays([...new Set(days)]);
   const file = o.matterFile ?? MATTER_LOG;
   const { minInterruptImpact } = readPreferences();
   const overrides = matterOverridesNow(now);

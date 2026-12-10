@@ -6,14 +6,8 @@ import {
   CommunicationStyleLine,
 } from "../../records/communication-style";
 import type { SourceEvent } from "../../records/source";
-import { sentDraftsNow } from "../decisions/agent-questions";
 import { OWNER } from "../identity/read-truth";
-import {
-  directChats,
-  pagedNow,
-  readWithPeople,
-  type WithPeople,
-} from "../people/closeness";
+import { directChats, pagedNow, readWithPeople } from "../people/closeness";
 import { readPeople } from "../people/read-people";
 import { meContext } from "../runs/model-context";
 import {
@@ -27,16 +21,19 @@ import {
   type Step,
 } from "../runs/run";
 import { localTime } from "../time/zone-store";
+import { type PeriodDeps, readChangedPeriods } from "../units/changed-periods";
 import { foundQuotesAt } from "../units/quote-check";
 import {
   communicationStylePath,
   readStyleOf,
 } from "./communication-style-read";
+import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
 import {
   chatOfRef,
   hasWritingOf,
   messagingOfSource,
   REBUILD_AFTER,
+  type ReadSentDrafts,
   type StyleSample,
   type StyleSampleMessage,
   styleSampleFor,
@@ -119,35 +116,72 @@ export const communicationStyleTargetsOf = (
     return hasWritingOf(sample) ? [{ ref, sample }] : [];
   });
 
-export async function communicationStyles({ events, failed }: WithPeople) {
-  const step = await begin("communication-style", "main", {
-    prompt: COMMUNICATION_STYLE_PROMPT,
-  });
-  // A source that could not be read would look like they stopped writing there: nothing is written or removed.
-  if (failed.length > 0) {
-    return step.end({ unread: failed, written: 0 });
-  }
-  const people = await readPeople();
-  const direct = directChats(events, people.resolve);
-  const targets = communicationStyleTargetsOf(
-    await pagedNow(people),
-    direct,
-    sentDraftsNow()
-  ).map((t) => {
-    const input = inputOf(people.nameOf(t.ref), t.sample);
-    return { ...t, input, inputs: inputsOf(COMMUNICATION_STYLE_PROMPT, input) };
-  });
+/**
+ * Today's due rule over every sample with writing (`hasWritingOf`): a style due by `isDue` against its stored file
+ * (`styleOf`), the newest `STYLE_CALLS` first; the rest wait for the next night.
+ */
+export function dueStylesOf(
+  samples: ReadonlyMap<string, StyleSample>,
+  named: (ref: string) => string,
+  styleOf: (ref: string) => { built: string; inputs: string } | null,
+  now: Date
+) {
+  const targets = [...samples]
+    .filter(([, sample]) => hasWritingOf(sample))
+    .map(([ref, sample]) => {
+      const input = inputOf(named(ref), sample);
+      return {
+        input,
+        inputs: inputsOf(COMMUNICATION_STYLE_PROMPT, input),
+        ref,
+        sample,
+      };
+    });
   const newest = (t: (typeof targets)[number]) =>
     [...t.sample.chat, ...t.sample.mail]
       .map((m) => m.at)
       .sort()
       .at(-1) ?? "";
   const due = newestWithin(
-    targets.filter((t) =>
-      isDue(readStyleOf(t.ref), t.inputs, step.now, REBUILD_AFTER)
-    ),
+    targets.filter((t) => isDue(styleOf(t.ref), t.inputs, now, REBUILD_AFTER)),
     STYLE_CALLS,
     { at: newest, size: () => 1 }
+  );
+  return { due, targets };
+}
+
+/**
+ * The night's styles: every paged person's sample (`readNightStyleSamples`, through the changed-periods cursor), then
+ * today's due rule over every one of them (`isDue`, the newest `STYLE_CALLS` first).
+ */
+export async function communicationStyles(
+  { sentDrafts }: { sentDrafts: ReadSentDrafts },
+  deps?: PeriodDeps
+) {
+  const step = await begin("communication-style", "main", {
+    prompt: COMMUNICATION_STYLE_PROMPT,
+  });
+  const people = await readPeople();
+  const periods = readChangedPeriods("communication-styles", {}, deps);
+  const sent = sentDrafts();
+  const read =
+    periods.failed.length > 0
+      ? { failed: periods.failed, samples: new Map<string, StyleSample>() }
+      : readNightStyleSamples(
+          periods,
+          { paged: await pagedNow(people), resolve: people.resolve, sent },
+          deps
+        );
+  // A source that could not be read would look like they stopped writing there: nothing is written or removed.
+  if (read.failed.length > 0) {
+    return step.end({ unread: read.failed, written: 0 });
+  }
+  periods.commit(sentKeysOf(sent));
+  const { due, targets } = dueStylesOf(
+    read.samples,
+    people.nameOf,
+    readStyleOf,
+    step.now
   );
   const writer = derivedRecordWriter();
   await inBatches(due, step, (t, dir) =>
@@ -215,14 +249,16 @@ export type StyleMade = "failed" | "made" | "no writing";
  * gate is `sample`'s (a chat's, or an address's), as every reader's (`hasWritingFor`): below `MIN_HIS_MESSAGES` of his,
  * the drafts Life sent for him left out, no call. A chat's or an address's style reads that sample; a paged person's,
  * their own as the night reads it (`personSampleOf`), never one chat's. A chat's own style asks `memory-chat-style.v1`;
- * a person's and an address's, `memory-communication-style.v3`.
+ * a person's and an address's, `memory-communication-style.v3`. A stored style made from the same input by the same prompt
+ * stands: no call, no write.
  */
 export async function makeCommunicationStyle(
   want: Pick<StyleWant, "ref" | "sample">,
+  { sentDrafts }: { sentDrafts: ReadSentDrafts },
   now = clock(),
   readPersonEvents = readWithPeople
 ): Promise<StyleMade> {
-  const sent = sentDraftsNow(now);
+  const sent = sentDrafts(now);
   const wanted = styleSampleFor(want.sample, now, sent);
   if (!hasWritingOf(wanted)) {
     return "no writing";
@@ -233,19 +269,22 @@ export async function makeCommunicationStyle(
     : wanted;
   const isChatStyle = want.ref.startsWith("chat:");
   const prompt = isChatStyle ? CHAT_STYLE_PROMPT : COMMUNICATION_STYLE_PROMPT;
-  const step = await begin(
-    isChatStyle ? "chat-style" : "communication-style",
-    "main",
-    {
-      prompt,
-    }
-  );
   const name = isChatStyle
     ? (chatNameOf(want.ref) ?? "this chat")
     : nameOf(want.ref, people);
   const input = isChatStyle
     ? chatStyleInputOf(name, sample)
     : inputOf(name, sample);
+  const inputs = inputsOf(prompt, input);
+  // The stored style was made from this same input by this prompt: it stands, no call.
+  if (readStyleOf(want.ref)?.inputs === inputs) {
+    return "made";
+  }
+  const step = await begin(
+    isChatStyle ? "chat-style" : "communication-style",
+    "main",
+    { prompt }
+  );
   const writer = derivedRecordWriter();
   await step.attempt(
     () =>
@@ -253,7 +292,7 @@ export async function makeCommunicationStyle(
         context: meContext(people.truth),
         dir: step.dir,
         input,
-        inputs: inputsOf(prompt, input),
+        inputs,
         prompt,
         ref: want.ref,
         sample,

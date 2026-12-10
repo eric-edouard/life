@@ -25,7 +25,8 @@ import { agentsNow } from "../../host/agents/agents-now";
 import { ask, asksFor } from "../../host/cards/asks";
 import { complainThroughAskLife } from "../../host/cards/complaints";
 import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
-import { COMPLAINTS, stageOf } from "../../memory/ledger/complaint-record";
+import { COMPLAINTS } from "../../memory/ledger/complaint-record";
+import { stageOf } from "../../memory/ledger/complaint-stage";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
@@ -435,7 +436,7 @@ const askedOnly = (key: string) =>
       complaint: {
         card: CARD,
         cause: "cause-dre",
-        ...stageOf(CARD),
+        ...stageOf(CARD, { inferred: [], prompts: {} }),
         ref: "name:dre",
         report: false,
       },

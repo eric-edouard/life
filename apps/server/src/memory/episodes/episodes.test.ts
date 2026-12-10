@@ -6,6 +6,7 @@ import type { Unit } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
 import { ledger, madeBy, unit, verdict } from "../../test-data/record-fixtures";
 import { isRereadSince, rereadAt } from "../corrections/corrections";
+import { episodesNow } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import { daysOf } from "../time/zone-time";
 import { areaLookup } from "../units/tags";
@@ -22,7 +23,6 @@ import {
   heldDaysOf,
   unread,
 } from "./episodes";
-import { episodesNow } from "./read-episodes";
 
 const built = (id: string, over: Parameters<typeof unit>[0] = {}): Built => ({
   messages: [],

@@ -34,6 +34,7 @@ import {
 import { readFiles } from "../units/message-files";
 import { readUnit } from "../units/read-units";
 import {
+  enabledSources,
   readConversationFromSources,
   readySources,
   type Tables,
@@ -313,7 +314,7 @@ async function findThread(id: string, reads: SharedReads) {
 
 /** Why no message of `source` opens by its id: it is off or holds none, or can't find one by its id (`findMessageIn`). */
 function messageSourceProblemOf(source: string) {
-  const d = messageSourceOf(source);
+  const d = messageSourceOf(source, enabledSources());
   if (!d) {
     return noMessagesIn(source);
   }
@@ -426,7 +427,7 @@ export function contextProblemOf(context: string, reads: SharedReads) {
       "`context` is required, in Markdown: why you ask, why you drafted this, what you tried, with links"
     );
   }
-  return refsProblemOf(
+  return readRefsProblem(
     lifeRefsOf(context),
     reads,
     (id) => `the link life:${id}`,
@@ -441,7 +442,7 @@ export async function decisionRefsProblemOf(
 ) {
   return (
     (await contextProblemOf(ask.context, reads)) ??
-    refsProblemOf(
+    readRefsProblem(
       needRefsOf(ask.needs),
       reads,
       (ref) => `the qr need's \`ref\` ${ref}`,
@@ -451,7 +452,7 @@ export async function decisionRefsProblemOf(
 }
 
 /** Why one of `ids` can't be opened: the first that opens nothing, named by `named`; none when all open. */
-export async function refsProblemOf(
+export async function readRefsProblem(
   ids: readonly string[],
   reads: SharedReads,
   named: (id: string) => string,

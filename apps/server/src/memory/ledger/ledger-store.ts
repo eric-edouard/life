@@ -8,6 +8,7 @@ import {
 } from "../index/memory-store";
 import { LEDGER } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
+import { askLinesIn } from "../units/agent-tasks";
 
 // Incremental ledger store inside `derived/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.
@@ -167,22 +168,6 @@ export function readLedgerByKind(
 ): LedgerEntry[] {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
-    const asks = db
-      .query<{ id: string; raw_json: string; seq: number }, [string]>(
-        "select seq, id, raw_json from ledger_lines where kind = ? and has_instruction = 1 order by seq"
-      )
-      .all(kind);
-    if (asks.length === 0) {
-      return [];
-    }
-    const ids = JSON.stringify(asks.map((a) => a.id));
-    const replies = db
-      .query<{ raw_json: string; seq: number }, [string]>(
-        "select seq, raw_json from ledger_lines where target in (select value from json_each(?)) order by seq"
-      )
-      .all(ids);
-    return [...asks, ...replies]
-      .sort((a, b) => a.seq - b.seq)
-      .map((r) => JSON.parse(r.raw_json) as LedgerEntry);
+    return askLinesIn(db, kind);
   }, indexPath);
 }

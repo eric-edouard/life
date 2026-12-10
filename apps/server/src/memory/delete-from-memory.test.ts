@@ -21,6 +21,7 @@ import {
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
+import { buildIndex } from "../test-data/build-index";
 import { deletionsNow, readCorrections } from "./corrections/corrections";
 import {
   cutOf,
@@ -38,7 +39,6 @@ import {
   matterSituationPath,
   readShownSituations,
 } from "./pages/situation-parts";
-import { buildIndex } from "./search/index-writer";
 import { search } from "./search/search";
 import { LOCK } from "./store/memory-lock";
 import {
@@ -528,7 +528,7 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
       step.event?.id ?? "",
     ]);
 
-    // Preview + confirm by matter-only matter id resolves via resolvedTargetOf and hides it.
+    // Preview + confirm by matter-only matter id resolves via readResolvedTarget and hides it.
     const askById = {
       refs: [createdId],
       said: "delete studio deposit matter",

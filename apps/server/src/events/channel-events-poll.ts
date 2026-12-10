@@ -6,7 +6,7 @@ import { errorOf } from "../core/log-line";
 import type { Deletions } from "../memory/corrections/deletions";
 import type { People } from "../memory/people/read-people";
 import { readPeople } from "../memory/people/read-people";
-import { decode, encode } from "../memory/reads/changes";
+import { decode, encode } from "../memory/store/page-cursor";
 import { enabledSources } from "../memory/units/sources";
 import { EventFilter } from "../records/registered-agent";
 import {

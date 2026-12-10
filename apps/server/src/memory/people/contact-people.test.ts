@@ -13,7 +13,7 @@ import {
   contactPeopleOf,
   contactsNow,
 } from "./contact-people";
-import { readDetailsOf } from "./details";
+import { readDetails } from "./details";
 import { isSameNameOrHandle } from "./name-reading";
 import { personPicturesOf } from "./person-pictures";
 import { meant } from "./read-people";
@@ -536,7 +536,7 @@ test("a card whose whole name says one person and whose number says another is n
     work: "Pilot",
   };
   const workOf = (f: Pick<typeof settled, "canon" | "resolve">, ref: string) =>
-    readDetailsOf(
+    readDetails(
       {
         ownerOfCard: decisionOwnerOf({ ...f, contacts: [mixed] }),
         truth: { areas: [], people: [], projects: [] } as never,

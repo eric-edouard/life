@@ -2,17 +2,13 @@ import { clock, iso } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
 import {
-  askOf,
   parseLedgerEntry,
-  tasksOf,
+  readAsk,
+  readTasks,
 } from "../../memory/ledger/read-ledger";
-import {
-  feedPage,
-  fileSource,
-  PAGE,
-  parseCursor,
-} from "../../memory/reads/changes";
+import { feedPage, fileSource, parseCursor } from "../../memory/reads/changes";
 import { LEDGER } from "../../memory/store/memory-paths";
+import { PAGE } from "../../memory/store/page-cursor";
 import { clip } from "../../memory/units/units";
 import {
   type Instruction,
@@ -55,7 +51,7 @@ export function ask(
     ...(timing ? { timing } : {}),
     why,
   } satisfies LedgerEntry;
-  const old = askOf(line.id);
+  const old = readAsk(line.id);
   if (!old) {
     appendJsonl(LEDGER, LedgerEntry, [line]);
   }
@@ -98,7 +94,7 @@ export function asksFor(agent: string, cursor?: string, limit = PAGE) {
  * had all of them, Life recorded the ask; null where unknown (not speech, or before 20 Oct). An old split's parts are
  * left out (they share their parent's times), and his complaints (`isComplaint`).
  */
-export function timings(from = "", to = "9999", tasks = tasksOf()) {
+export function timings(from = "", to = "9999", tasks = readTasks()) {
   return tasks
     .filter(
       (t) =>

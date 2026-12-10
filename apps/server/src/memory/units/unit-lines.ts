@@ -1,5 +1,4 @@
 import type { Unit } from "../../records/unit";
-import type { People } from "../people/read-people";
 import { chatLines } from "./unit-words";
 import { builtFor } from "./units";
 
@@ -17,7 +16,10 @@ export const asData = (lines: string[]) => [HEADER, "", ...lines].join("\n");
  * who wrote it as extraction sees it (today's directory and corrections). The one way `fetch` and the status reads'
  * `read_observation` re-read a unit.
  */
-export function unitLines(unit: Unit, { resolve }: People) {
+export function unitLines(
+  unit: Unit,
+  { resolve }: { resolve: Parameters<typeof builtFor>[1] }
+) {
   const built = builtFor(unit, resolve);
   return built ? { built, lines: chatLines(built, resolve) } : null;
 }

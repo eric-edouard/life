@@ -11,6 +11,7 @@ import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
+import { shownClipsOf } from "@life/server/src/memory/decisions/voice-decisions";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import {
@@ -450,9 +451,9 @@ if (import.meta.main) {
     const work = await readVoiceNamingWork(
       await readConversationSummaryWork(clock(), people, { from: values.from }),
       people,
+      { hiding: true, shownClipsOf },
       where,
-      openStore,
-      { hiding: true }
+      openStore
     );
     const voices = work.asked.reduce(
       (n, a) => n + (a.call.input as { voices: unknown[] }).voices.length,

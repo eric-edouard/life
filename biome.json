@@ -56,16 +56,6 @@
           }
         }
       }
-    },
-    {
-      "includes": ["apps/server/src/memory/units/units.test.ts"],
-      "linter": {
-        "rules": {
-          "style": {
-            "noExcessiveLinesPerFile": "off"
-          }
-        }
-      }
     }
   ],
   "linter": {

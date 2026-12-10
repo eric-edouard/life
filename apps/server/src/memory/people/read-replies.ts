@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { clock, DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { readAppended } from "../../core/jsonl";
 import type { CallReads } from "../../models/model-call";
 import {
   isPromptFamily,
@@ -19,6 +19,7 @@ import {
 import { checkedEntries, inBatches, type Step } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { ExchangeEntry } from "./moves";
+import { storeReply } from "./store-reply";
 
 // The store of a model's reads (docs/glossary.md, "read reply"): each reply kept as given (a voice naming's after `checkedVoices`) in
 // memory/read-replies/ (model output is expensive), what is pending derived from the stored lines (`replyOf`). The
@@ -256,16 +257,6 @@ export function replyOf(
     (same.length >= OMITTED_TRIES ? same.at(-1) : undefined)
   );
 }
-
-/**
- * Stores one reply line in the month file of its batch's first message (`firstAt`): the one writer of
- * memory/read-replies/ (or of a trial folder).
- */
-export const storeReply = (
-  line: ReadReply,
-  firstAt: string,
-  where = READ_REPLIES
-) => appendJsonl(readReplyPath(firstAt, where), ReadReply, [line]);
 
 /**
  * Makes each call, a few at a time, and stores its reply as given (except the voice naming, stored after `checkedVoices`), with what made it (`madeBy`), the

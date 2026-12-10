@@ -25,7 +25,7 @@ import {
   readFiles,
   showFiles,
 } from "./message-files";
-import { keptConversations, readUnits, readUnitsOf } from "./read-units";
+import { keptConversations, readUnitDays, readUnits } from "./read-units";
 import {
   enabledSources,
   hasReader,
@@ -132,7 +132,7 @@ export async function gather(
       .map((s) => s.name)
   );
   const built = [
-    ...(stored.size ? readUnitsOf(unitDays(window)) : [])
+    ...(stored.size ? readUnitDays(unitDays(window)) : [])
       .filter((u) => stored.has(u.source))
       .map(frozenBuilt),
     ...chapters.map(frozenBuilt),

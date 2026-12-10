@@ -30,7 +30,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { decisionsHearingOf } from "../../memory/decisions/draft-contest";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
-import { MAX_PAGE } from "../../memory/reads/changes";
+import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { type Desk, queue, saveCursor } from "../store/desk-writes";
 import {

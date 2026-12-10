@@ -4,6 +4,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SourceName } from "../../apps/server/src/core/source-name";
 import {
   nameOf,
+  nodesIn,
   nodesOf,
   ROOT,
   readCode,
@@ -24,6 +25,8 @@ const HEALTH_FILES =
 const SOURCE_OWNERS = ["sources/", "memory/units/sources.ts"];
 // Names the code is leaving, counted per file so none comes back (AGENTS.md "Names"; the 9 Dec 2026 audits):
 // - `async:` an exported async `xOf`: `xOf` is pure, one that reads is `readX`.
+// - `ioOf:` in memory (but decisions and matters) and the add-ons, an exported sync `xOf` that reads disk, settings,
+//   zones or the clock (`IO_CALLS`, in its parameters too): it takes the value read, or is `readX`.
 // - `rowsOf:` `rowsOf` on an append-only file: those are read through `readAppended` (docs/helpers.md).
 // - `sourceOn:` `isSourceOn("<name>")` outside `sources/`: a new step takes a descriptor capability instead.
 // - `doorName:` the door comparing a tool's name as a string: a flag on the tool's definition instead.
@@ -100,15 +103,9 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:checkWithEventZones": 3,
     "decisionName:readRowsAndChecksNow": 4,
   },
-  "apps/server/src/memory/communication-styles/communication-style-read.ts": {
-    "async:chatStylesOf": 1,
+  // Kept until B-CARDS splits `memory/decisions/agent-questions.ts`, its one caller, and renames it there (#3005).
+  "apps/server/src/memory/communication-styles/record-style-wants.ts": {
     "async:draftStyleRefusalOf": 1,
-    "async:mailStyleNowOf": 1,
-    "async:readChatsStyleLinesOf": 1,
-  },
-  "apps/server/src/memory/corrections/corrections.ts": {
-    "rowsOf:CORRECTIONS": 1,
-    "rowsOf:LABELS": 1,
   },
   "apps/server/src/memory/decisions/answer-decision.ts": {
     "async:liftLaterOf": 1,
@@ -116,52 +113,49 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/decisions/draft-send-parts.ts": {
     "async:pathRefusalOf": 1,
   },
-  "apps/server/src/memory/deletion-targets.ts": {
-    "async:resolvedTargetOf": 1,
-  },
-  "apps/server/src/memory/people/closeness.ts": {
-    "async:waitingOf": 1,
-  },
-  "apps/server/src/memory/people/inferred-people.ts": {
-    "rowsOf:CONTACT_PEOPLE": 1,
-    "rowsOf:INFERRED": 1,
-    "rowsOf:UNRESOLVED": 1,
-  },
-  "apps/server/src/memory/people/places.ts": {
-    "async:placesOf": 1,
-    "async:staysOf": 1,
-  },
-  "apps/server/src/memory/people/spoken-conversations.ts": {
-    "async:spokenPartsOf": 1,
-  },
+  // Kept until B-CARDS renames its caller in `memory/decisions/agent-questions.ts` (#3005).
   "apps/server/src/memory/reads/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,
-    "async:refsProblemOf": 1,
-  },
-  "apps/server/src/memory/reads/open-by-id.ts": {
-    "async:chatShownOf": 1,
-  },
-  "apps/server/src/memory/reads/payments-read.ts": {
-    "async:paymentsOf": 1,
-  },
-  "apps/server/src/memory/reads/words.ts": {
-    "async:chatsOf": 1,
-    "async:fetchOf": 1,
-  },
-  "apps/server/src/memory/refs/ref-kinds.ts": { "rowsOf:CLOSENESS": 1 },
-  "apps/server/src/memory/search/search.ts": {
-    "async:readSituationsOf": 1,
-  },
-  "apps/server/src/memory/time/zone-store.ts": {
-    "rowsOf:ZONES": 1,
-  },
-  "apps/server/src/personal/personas.ts": {
-    "async:spokenOf": 1,
   },
   "apps/server/src/todo-list/backend.ts": {
     "async:sectionsOf": 1,
   },
 };
+/**
+ * Each memory ledger's one named reader: its single `rowsOf` call is the read every other module goes through, so it is
+ * not counted (one per ledger, never a cap that grows).
+ */
+const READER_SITES: Record<string, string[]> = {
+  "apps/server/src/memory/corrections/corrections.ts": [
+    "rowsOf:CORRECTIONS",
+    "rowsOf:LABELS",
+  ],
+  "apps/server/src/memory/people/inferred-people.ts": [
+    "rowsOf:CLOSENESS",
+    "rowsOf:CONTACT_PEOPLE",
+    "rowsOf:INFERRED",
+    "rowsOf:UNRESOLVED",
+  ],
+  "apps/server/src/memory/time/zone-store.ts": ["rowsOf:ZONES"],
+};
+/** `found` less each ledger reader's one `rowsOf` call. */
+function withoutReaderSites(found: Record<string, Record<string, number>>) {
+  for (const [file, names] of Object.entries(READER_SITES)) {
+    const counts = found[file] ?? {};
+    for (const name of names) {
+      counts[name] = (counts[name] ?? 0) - 1;
+      if (counts[name] === 0) {
+        delete counts[name];
+      }
+    }
+    if (Object.keys(counts).length === 0) {
+      delete found[file];
+    } else {
+      found[file] = counts;
+    }
+  }
+  return found;
+}
 const LEDGERS = new Set([
   "AGENT_ACTS",
   "OWNER_CHANGES",
@@ -227,6 +221,63 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
       return [...specifiers, ...declared, ...variables]
         .filter((name) => PURE_SUFFIX.test(name ?? ""))
         .map((name) => `async:${name}`);
+    });
+}
+/** Where an exported sync `xOf` must be pure: memory (but decisions' and matters', B-CARDS' and B-MATTERS') and the add-ons. */
+const isPureScope = (file: string) =>
+  (file.startsWith(`${ROOT}memory/`) &&
+    !file.startsWith(`${ROOT}memory/decisions/`) &&
+    !file.startsWith(`${ROOT}memory/matters/`)) ||
+  file.startsWith(`${ROOT}personal/`);
+/** Calls that read disk, settings, zones or the clock: an `xOf` making one is `readX`, or takes the value read. */
+const IO_CALLS = new Set([
+  "rowsOf",
+  "readFileSync",
+  "statSync",
+  "existsSync",
+  "readdirSync",
+  "readIndex",
+  "openMemoryStore",
+  "settings",
+  "enabledSources",
+  "zones",
+  "zoneNow",
+  "clock",
+]);
+const isFunction = (node: SyntaxNode | null | undefined) =>
+  !!node &&
+  [
+    "FunctionDeclaration",
+    "ArrowFunctionExpression",
+    "FunctionExpression",
+  ].includes(node.type);
+/** `ioOf:` each exported sync `xOf` whose parameters or body call one of `IO_CALLS`. */
+function ioNamesOf(file: string, nodes: SyntaxNode[]) {
+  if (!isPureScope(file)) {
+    return [];
+  }
+  return nodes
+    .filter((node) => node.type === "ExportNamedDeclaration")
+    .flatMap((node) => {
+      const declaration = node.declaration as SyntaxNode | null;
+      const functions =
+        declaration?.type === "FunctionDeclaration"
+          ? [[nameOf(declaration.id), declaration] as const]
+          : ((declaration?.declarations as SyntaxNode[] | undefined) ?? [])
+              .filter((item) => isFunction(item.init as SyntaxNode))
+              .map(
+                (item) => [nameOf(item.id), item.init as SyntaxNode] as const
+              );
+      return functions
+        .filter(([name, fn]) => PURE_SUFFIX.test(name ?? "") && !fn.async)
+        .filter(([, fn]) =>
+          nodesIn(fn).some(
+            (n) =>
+              n.type === "CallExpression" &&
+              IO_CALLS.has(nameOf(n.callee) ?? "")
+          )
+        )
+        .map(([name]) => `ioOf:${name}`);
     });
 }
 function callNamesOf(file: string, nodes: SyntaxNode[]) {
@@ -325,6 +376,7 @@ function namesOf(file: string, text: string) {
       )
     : [
         ...exportedAsyncNames(nodes),
+        ...ioNamesOf(file, nodes),
         ...callNamesOf(file, nodes),
         ...doorNamesOf(file, nodes),
         ...decisionNamesOf(file, text, nodes),
@@ -354,6 +406,20 @@ test("gates-ii-ratchets: name scanner sees aliases and async exports, ignores co
     "sourceOn:gmail": 1,
   });
   expect(
+    namesOf(
+      `${ROOT}memory/example.ts`,
+      `
+    export const fooOf = () => rowsOf(X, S);
+    export const barOf = (d = zoneNow()) => d;
+    export const pureOf = (d: string) => d;
+    export async function readThing() { return zoneNow(); }
+  `
+    )
+  ).toEqual({ "ioOf:barOf": 1, "ioOf:fooOf": 1 });
+  expect(
+    namesOf(`${ROOT}host/example.ts`, "export const fooOf = () => clock();")
+  ).toEqual({});
+  expect(
     namesOf(`${ROOT}desk/door/example.ts`, 'tool.name ===\n"read_example"')
   ).toEqual({ "doorName:read_example": 1 });
   expect(
@@ -375,5 +441,17 @@ test("names and source vocabulary stay at their exact shrinking caps", () => {
       .map((file) => [file, namesOf(file, readCode(file))] as const)
       .filter(([, counts]) => Object.keys(counts).length)
   );
-  expect(found).toEqual(CAPS);
+  expect(withoutReaderSites(found)).toEqual(CAPS);
+});
+
+test("names: a ledger reader's second `rowsOf` call, or a reader site gone, fails", () => {
+  const reader = "apps/server/src/memory/time/zone-store.ts";
+  expect(withoutReaderSites({ [reader]: { "rowsOf:ZONES": 2 } })).toMatchObject(
+    {
+      [reader]: { "rowsOf:ZONES": 1 },
+    }
+  );
+  expect(withoutReaderSites({})).toMatchObject({
+    [reader]: { "rowsOf:ZONES": -1 },
+  });
 });

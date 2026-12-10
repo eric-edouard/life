@@ -3,8 +3,8 @@ import { errorOf } from "../../core/log-line";
 import { readThread } from "../../host/cards/life-thread";
 import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import {
+  readRefsProblem,
   readsOnce,
-  refsProblemOf,
   type SharedReads,
 } from "../../memory/reads/find-refs";
 import { openById } from "../../memory/reads/open-by-id";
@@ -146,7 +146,9 @@ async function checkOf(
       b.kind === "items"
         ? isOther(r)
         : "error" in ref || (b.kind === "pictures" && ref.kind !== "file");
-    return wrongKind || !!(await refsProblemOf([r], reads, (x) => x, "a ref"));
+    return (
+      wrongKind || !!(await readRefsProblem([r], reads, (x) => x, "a ref"))
+    );
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";

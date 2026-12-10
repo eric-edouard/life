@@ -6,13 +6,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { writeJson } from "../core/files";
 import { appendJsonl } from "../core/jsonl";
 import { newestWithin } from "../core/lists";
-import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
+import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
-import { shownKeyOf } from "../memory/corrections/deletions";
 import { OWNER } from "../memory/identity/read-truth";
 import type { HeldSummary } from "../memory/people/conversation-summaries";
 import { readPeople } from "../memory/people/read-people";
@@ -23,9 +22,11 @@ import { IN_PERSON } from "../models/prompt-parts";
 import { Correction } from "../records/correction";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
+import { periodWorld } from "../test-data/period-world";
 import {
   hasStoryNow,
   historyPath,
+  historyShownKeyOf,
   isStoryDue,
   type MonthCalls,
   monthCallsOf,
@@ -159,18 +160,16 @@ test("a conversation in person goes to each person heard in it, never to him", a
     } as HeldSummary;
     const work = await readHistoryWork(
       {
-        people: {
-          ...people,
-          resolve,
-          truth: {
-            ...people.truth,
-            people: [{ id: "test-ann" }, { id: "bo" }],
-          },
-        } as never,
-        withPeople: { events: [], failed: [] },
-      },
+        ...people,
+        resolve,
+        truth: {
+          ...people.truth,
+          people: [{ id: "test-ann" }, { id: "bo" }],
+        },
+      } as never,
       span,
-      () => Promise.resolve([talk])
+      () => Promise.resolve([talk]),
+      periodWorld().deps
     );
     const monthsOf = (ref: string) =>
       work?.work.find((w) => w.ref === ref)?.months.map((m) => m.month);
@@ -299,11 +298,10 @@ test("a night takes the newest months first, within its calls; a failed source r
   // A month must never be summarised without one of its sources.
   expect(
     await readHistoryWork(
-      {
-        people: await readPeople(),
-        withPeople: { events: [], failed: ["mail"] },
-      },
-      span
+      await readPeople(),
+      span,
+      () => Promise.resolve([]),
+      periodWorld(true).deps
     )
   ).toBeNull();
 });
@@ -447,13 +445,12 @@ test("a history in a shape the code does not know is an error naming the file an
     const people = await readPeople();
     work = await readHistoryWork(
       {
-        people: {
-          ...people,
-          truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
-        } as never,
-        withPeople: { events: [], failed: [] },
-      },
-      span
+        ...people,
+        truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
+      } as never,
+      span,
+      () => Promise.resolve([]),
+      periodWorld().deps
     );
   } finally {
     setSettings({ personal: was ?? null });
@@ -463,195 +460,6 @@ test("a history in a shape the code does not know is an error naming the file an
   expect(said).not.toContain(OWNER_DATA_DIR);
   expect(work?.work.map((w) => w.ref)).not.toContain(ref);
   expect(readFileSync(path, "utf8")).toBe(stored);
-});
-
-test("h2-addons-unchanged-cursor: durable cursors cover every input kind losslessly and persist no raw writing", async () => {
-  const cursorPath = join(LIFE_STATE_DIR, "memory", "test-addon-cursors.json");
-  const people = await readPeople();
-  const anaRef = "person:test-ana";
-  const histFile = historyPath(anaRef);
-  const anaPeople = {
-    ...people,
-    nameOf: (ref: string) => (ref === anaRef ? "Test Ana" : people.nameOf(ref)),
-    resolve: (s: string) => (s === "+1" ? anaRef : people.resolve(s)),
-  } as typeof people;
-  const baseEvents = [
-    msg("2026-08-10T10:00:00.000Z", false, "august note"),
-    msg("2026-09-10T10:00:00.000Z", false, "september note"),
-  ];
-  const writeBuilt = (months: { inputs: string; month: string }[]) => {
-    mkdirSync(dirname(histFile), { recursive: true });
-    writeFileSync(
-      histFile,
-      `${JSON.stringify({
-        months: months.map((m) => ({
-          built: "2026-11-10T00:00:00.000Z",
-          inputs: m.inputs,
-          madeBy,
-          month: m.month,
-          parts: [{ quotes: [], summary: "built summary" }],
-        })),
-        schemaVersion: 1,
-        story: null,
-      })}\n`
-    );
-  };
-  const was = settings().personal;
-  try {
-    setSettings({ personal: { histories: { from: "2026-08" } } });
-    rmSync(cursorPath, { force: true });
-    rmSync(histFile, { force: true });
-    rmSync(CORRECTIONS, { force: true });
-
-    // Initial run: both 2026-08 and 2026-09 are pending.
-    const first = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: baseEvents, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    const firstMonths = first?.work.find((w) => w.ref === anaRef)?.months ?? [];
-    expect(firstMonths.map((m) => m.month)).toEqual(["2026-08", "2026-09"]);
-
-    // Persisted cursor file holds zero raw message words or summaries.
-    const rawCursorText = readFileSync(cursorPath, "utf8");
-    expect(rawCursorText).not.toContain("august note");
-    expect(rawCursorText).not.toContain("september note");
-
-    // Mark both months built; second run with identical inputs skips them cleanly (0 pending).
-    writeBuilt(firstMonths.map((m) => ({ inputs: m.inputs, month: m.month })));
-    const second = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: baseEvents, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(second?.counts.months).toBe(0);
-
-    // 1. Edited message with identical {count, maxAt, deletedCount}: lossless digest MUST catch it!
-    const edited = [
-      baseEvents[0] as SourceEvent,
-      msg("2026-09-10T10:00:00.000Z", false, "september note EDITED"),
-    ];
-    const afterEdit = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: edited, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterEdit?.work.find((w) => w.ref === anaRef)?.months.map((m) => m.month)
-    ).toEqual(["2026-09"]);
-
-    // 2. Late arrival in an older closed month (2026-08)
-    const late = [
-      ...baseEvents,
-      msg("2026-08-20T10:00:00.000Z", true, "late august msg"),
-    ];
-    const afterLate = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: late, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterLate?.work.find((w) => w.ref === anaRef)?.months.map((m) => m.month)
-    ).toEqual(["2026-08"]);
-
-    // 3. New conversation summary in 2026-08
-    const summary: HeldSummary = {
-      at: "2026-08-15T12:00:00.000Z",
-      doubts: [],
-      keys: [],
-      quotes: [],
-      ref: "turn@2026-08-15",
-      speakers: [{ id: "+1", name: "Test Ana" }],
-      subjects: [],
-      summary: "Spoke in person.",
-    };
-    const afterSummary = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: baseEvents, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([summary])
-    );
-    expect(
-      afterSummary?.work
-        .find((w) => w.ref === anaRef)
-        ?.months.map((m) => m.month)
-    ).toEqual(["2026-08"]);
-
-    // 4. `from` widening exposes an earlier closed month (2026-07)
-    const withJuly = [
-      msg("2026-07-05T10:00:00.000Z", false, "july msg"),
-      ...baseEvents,
-    ];
-    const afterWiden = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: withJuly, failed: [] } },
-      { cursorPath, from: "2026-07", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterWiden?.work.find((w) => w.ref === anaRef)?.months.map((m) => m.month)
-    ).toEqual(["2026-07"]);
-
-    // 5. Month rollover (today moves into 2026-12 -> 2026-11 closes)
-    const withNov = [
-      ...baseEvents,
-      msg("2026-11-05T10:00:00.000Z", false, "nov msg"),
-    ];
-    const afterRoll = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: withNov, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-12-02" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterRoll?.work.find((w) => w.ref === anaRef)?.months.map((m) => m.month)
-    ).toEqual(["2026-11"]);
-
-    // 6. `deleted` correction hiding a built month marks it pending again
-    writeFileSync(
-      CORRECTIONS,
-      `${JSON.stringify({
-        at: "2026-11-12T00:00:00.000Z",
-        cuts: [],
-        kind: "deleted",
-        oldHashes: [],
-        refs: ["msg:whatsapp|del-1"],
-        said: "hide august",
-        schemaVersion: 1,
-        shown: [shownKeyOf.history(anaRef, "2026-08")],
-        withSources: false,
-      })}\n`
-    );
-    const afterDelete = await readHistoryWork(
-      { people: anaPeople, withPeople: { events: baseEvents, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterDelete?.work
-        .find((w) => w.ref === anaRef)
-        ?.months.map((m) => m.month)
-    ).toEqual(["2026-08"]);
-
-    // 7. Identity / resolved name change invalidates affected months
-    const renamed = {
-      ...anaPeople,
-      nameOf: (ref: string) =>
-        ref === anaRef ? "Ana Renamed" : people.nameOf(ref),
-    } as typeof people;
-    const afterRename = await readHistoryWork(
-      { people: renamed, withPeople: { events: baseEvents, failed: [] } },
-      { cursorPath, from: "2026-08", today: "2026-11-11" },
-      () => Promise.resolve([])
-    );
-    expect(
-      afterRename?.work
-        .find((w) => w.ref === anaRef)
-        ?.months.map((m) => m.month)
-    ).toEqual(["2026-08", "2026-09"]);
-  } finally {
-    setSettings({ personal: was ?? null });
-    rmSync(cursorPath, { force: true });
-    rmSync(histFile, { force: true });
-    rmSync(CORRECTIONS, { force: true });
-  }
 });
 
 test("hasStoryNow reflects a real written story file, add-on switch, and a deletion hiding it until redone", () => {
@@ -695,7 +503,7 @@ test("hasStoryNow reflects a real written story file, add-on switch, and a delet
         refs: ["msg:whatsapp|m1"],
         said: "0123456789abcdef",
         schemaVersion: 1,
-        shown: [shownKeyOf.history(ref, "story:2025")],
+        shown: [historyShownKeyOf(ref, "story:2025")],
         withSources: false,
       },
     ]);

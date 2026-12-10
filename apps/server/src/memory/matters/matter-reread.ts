@@ -5,13 +5,13 @@ import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
-import { hiding, readCorrections } from "../corrections/corrections";
+import { readCorrections } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
-import { episodesNow, readEpisodeFiles } from "../episodes/read-episodes";
-import { outdatedBy } from "../index/retirements";
+import { episodesNow, hiding, outdatedBy } from "../corrections/status-folds";
+import { readEpisodeFiles } from "../episodes/read-episodes";
 import { readPeople } from "../people/read-people";
 import { findIndexedObservation, findUnit } from "../reads/find-refs";
-import { fetchOf } from "../reads/words";
+import { readFetch } from "../reads/words";
 import { parseRef } from "../refs/refs";
 import { findMessage } from "../units/message-by-id";
 import { kindOf } from "../units/sources";
@@ -96,7 +96,7 @@ export async function readUnitForObserver(
   req: Extract<ReadRequest, { kind: "unit" }>
 ): Promise<ObserverReadResult> {
   try {
-    const text = await fetchOf(req.unitId);
+    const text = await readFetch(req.unitId);
     if (FETCH_MISSING.test(text)) {
       return unavailable(req);
     }

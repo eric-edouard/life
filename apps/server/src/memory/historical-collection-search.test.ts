@@ -5,14 +5,16 @@ import { dirname, join } from "node:path";
 import { writeWhole } from "../core/files";
 import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
+import { buildIndex } from "../test-data/build-index";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import { readChatsTitled } from "./people/person-units";
 import { readPeople } from "./people/read-people";
-import { chatsOf } from "./reads/words";
+import { readChatsPage } from "./reads/words";
 import { chatHits, mailHits } from "./search/chat-hits";
-import { buildIndex, reindex } from "./search/index-writer";
+import { reindex } from "./search/index-writer";
 import { INDEX, UNITS, ZONES } from "./store/memory-paths";
-import { localDate, noteZones } from "./time/zone-store";
+import { noteZones } from "./time/note-zones";
+import { localDate } from "./time/zone-store";
 import { writePassages } from "./units/passages";
 import { lifeChat, messageUnits } from "./units/units";
 
@@ -152,7 +154,7 @@ test("who: their one-to-one chats whole and their own words in groups, deleted o
     );
     const shown = (text: string | null) =>
       (text ?? "").split("\n").filter((l) => l.includes("[id "));
-    const found = shown(await chatsOf({ who: "Test Ana" }, { line }));
+    const found = shown(await readChatsPage({ who: "Test Ana" }, { line }));
     // The messages the name scan over every chat gave: the 1:1 chat whole, her own line in the group.
     expect(found.map((l) => l.slice(l.indexOf(" ") + 1))).toEqual([
       "10:00 Test Ana: Hello there [id a1]",
@@ -163,7 +165,7 @@ test("who: their one-to-one chats whole and their own words in groups, deleted o
     // Today read once, then each chat-day's span once; Zed's own chat never.
     expect(reads).toHaveLength(3);
     const older = shown(
-      await chatsOf(
+      await readChatsPage(
         { before: "2001-02-02T00:00:00.000Z", who: "Test Ana" },
         { line }
       )
@@ -174,15 +176,15 @@ test("who: their one-to-one chats whole and their own words in groups, deleted o
       "[id a3]",
     ]);
     expect(
-      shown(await chatsOf({ who: "+66600000009" }, { line }))
+      shown(await readChatsPage({ who: "+66600000009" }, { line }))
     ).toHaveLength(1);
-    expect(await chatsOf({ who: "Nobody Atall" }, { line })).toContain(
+    expect(await readChatsPage({ who: "Nobody Atall" }, { line })).toContain(
       "No one goes by Nobody Atall"
     );
     // #2607: an address no one goes by points to mail, which chats never hold.
-    expect(await chatsOf({ who: "notary@example.com" }, { line })).toContain(
-      "for mail, `search` it"
-    );
+    expect(
+      await readChatsPage({ who: "notary@example.com" }, { line })
+    ).toContain("for mail, `search` it");
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(INDEX, { force: true });
@@ -243,7 +245,9 @@ test("who: a 1:1 chat-day only he wrote in is theirs (its key names them), and t
     );
   try {
     await indexedFrom([sent]);
-    const found = messagesIn(await chatsOf({ who: "Test Ana" }, { whatsapp }));
+    const found = messagesIn(
+      await readChatsPage({ who: "Test Ana" }, { whatsapp })
+    );
     expect(found.map((l) => l.slice(l.lastIndexOf("[")))).toEqual([
       "[id w1]",
       "[id w2]",
@@ -280,7 +284,7 @@ test("who: a busy day past the cursor, or in other chats than `chat`, never hide
     );
   try {
     await indexedFrom(all);
-    const page = await chatsOf(
+    const page = await readChatsPage(
       { before: "2001-02-02T09:00:00.000Z", who: "Test Ana" },
       { line }
     );
@@ -289,7 +293,7 @@ test("who: a busy day past the cursor, or in other chats than `chat`, never hide
     // `chat` with `who` is counted before the page is cut too.
     expect(
       messagesIn(
-        await chatsOf(
+        await readChatsPage(
           {
             before: "2001-02-03T00:00:00.000Z",
             chat: "ana-room",
@@ -323,12 +327,14 @@ const lineSaid = (
   text: `said ${id}`,
 });
 
-/** The message ids `chatsOf` shows for `o`, read from `sources`. */
+/** The message ids `readChatsPage` shows for `o`, read from `sources`. */
 const idsOf = async (
   o: { chat?: string; who: string },
-  sources: Parameters<typeof chatsOf>[1]
+  sources: Parameters<typeof readChatsPage>[1]
 ) =>
-  messagesIn(await chatsOf(o, sources)).map((l) => l.slice(l.lastIndexOf("[")));
+  messagesIn(await readChatsPage(o, sources)).map((l) =>
+    l.slice(l.lastIndexOf("["))
+  );
 
 /** A source reading `all` between its bounds. */
 const sourceOver =
@@ -360,10 +366,12 @@ test("who: a day only he wrote in a LINE room her name names is hers; so is a me
     const line = sourceOver([room]);
     const imessage = sourceOver([fresh]);
     expect(
-      messagesIn(await chatsOf({ who: "Test Ana" }, { imessage, line }))
+      messagesIn(await readChatsPage({ who: "Test Ana" }, { imessage, line }))
     ).toHaveLength(1);
     expect(
-      messagesIn(await chatsOf({ who: "+66600000009" }, { imessage, line }))
+      messagesIn(
+        await readChatsPage({ who: "+66600000009" }, { imessage, line })
+      )
     ).toHaveLength(1);
   } finally {
     rmSync(UNITS, { force: true, recursive: true });
@@ -386,14 +394,14 @@ test("who: when the page's last two messages share an instant, it still looks fo
   const line = sourceOver([...older, ...busy]);
   try {
     await indexedFrom([...older, ...busy]);
-    const page = await chatsOf({ who: "Test Ana" }, { line });
+    const page = await readChatsPage({ who: "Test Ana" }, { line });
     expect(messagesIn(page)).toHaveLength(201);
     expect(page).toContain(
       `(earlier not shown: the same call with \`before\` ${at("02", 1)})`
     );
     expect(
       messagesIn(
-        await chatsOf({ before: at("02", 1), who: "Test Ana" }, { line })
+        await readChatsPage({ before: at("02", 1), who: "Test Ana" }, { line })
       )
     ).toHaveLength(5);
   } finally {
@@ -411,7 +419,7 @@ test("who: in a LINE group, a `from` after another member spoke never makes the 
   try {
     await indexedFrom(group);
     const found = messagesIn(
-      await chatsOf(
+      await readChatsPage(
         {
           before: "2001-04-01T12:00:00.000Z",
           from: "2001-04-01T09:30:00.000Z",
@@ -436,7 +444,7 @@ test("who: today's 1:1 LINE chat her name titles is hers whole, though Life does
   try {
     await indexedFrom([]);
     const found = messagesIn(
-      await chatsOf({ who: "Test Ana" }, { line: sourceOver(chat) })
+      await readChatsPage({ who: "Test Ana" }, { line: sourceOver(chat) })
     );
     expect(found.map((l) => l.slice(l.lastIndexOf("[")))).toEqual([
       "[id n1]",
@@ -458,7 +466,7 @@ test("who: a LINE room her name titles where she and a stranger both wrote is no
   try {
     await indexedFrom([]);
     const found = messagesIn(
-      await chatsOf({ who: "Test Ana" }, { line: sourceOver(room) })
+      await readChatsPage({ who: "Test Ana" }, { line: sourceOver(room) })
     );
     expect(found.map((l) => l.slice(l.lastIndexOf("[")))).toEqual(["[id t1]"]);
   } finally {
@@ -613,7 +621,7 @@ test("chats keeps both portions of a travel day and excludes instants outside it
           e.at >= since.toISOString() &&
           (!before || e.at < before.toISOString())
       );
-    const result = await chatsOf(
+    const result = await readChatsPage(
       { chat, from: "2026-11-03", to: "2026-11-03" },
       { line }
     );
@@ -673,7 +681,10 @@ test("a person's chat cursor keeps earlier instants whose local date is later, e
       all.filter(
         (e) => e.at >= start.toISOString() && (!end || e.at < end.toISOString())
       );
-    const page = await chatsOf({ before: at, who: "Test Ana" }, { line: read });
+    const page = await readChatsPage(
+      { before: at, who: "Test Ana" },
+      { line: read }
+    );
     expect(
       messagesIn(page).map((line) => line.slice(line.lastIndexOf("[id ")))
     ).toEqual(["[id before-rollback]", "[id in-rollback]"]);

@@ -2,13 +2,17 @@ import { expect, test } from "bun:test";
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import { INFERRED } from "../store/memory-paths";
-import { COMPLAINTS, recordComplaints, stageOf } from "./complaint-record";
+import { COMPLAINTS, recordComplaints } from "./complaint-record";
+import { stageOf } from "./complaint-stage";
 
 // The complaint record: one row per complaint in ledger order, a torn last line dropped first, a bad row (earlier, or
 // whole and last) shown, never rewritten. Made-up asks.
 
 const OBSERVER_PROMPT = /^memory-matter-observer\./;
+const STAGE_INPUTS = {
+  inferred: [],
+  prompts: { "matter-observer": "memory-matter-observer.v0" },
+};
 const complaint = (n: number, card: unknown): LedgerEntry => ({
   after: {
     agent: "desk",
@@ -19,7 +23,7 @@ const complaint = (n: number, card: unknown): LedgerEntry => ({
       ref: "r",
       report: false,
       shown: "s",
-      ...stageOf(card),
+      ...stageOf(card, STAGE_INPUTS),
     },
   },
   at: `2026-11-20T09:0${n}:00.000Z`,
@@ -127,7 +131,7 @@ test("a guessed person's prompt is the one its guess was made with, else unknown
     evidence: [{ quote: "Test: see you Friday", unit: "u1" }],
     id: "inf_test-kit",
     madeBy: {
-      engine: "codex",
+      engine: "codex" as const,
       model: "m",
       prompt: "memory-episodes.v3",
       run: "r",
@@ -138,20 +142,16 @@ test("a guessed person's prompt is the one its guess was made with, else unknown
     relation: "a neighbour",
     schemaVersion: 1,
   };
-  rmSync(INFERRED, { force: true });
-  try {
-    writeWhole(INFERRED, `${JSON.stringify(guess)}\n`);
-    expect(
-      stageOf({ group: "guessed person", ref: "person:inf_test-kit" })
-    ).toEqual({
-      kind: "guessed person",
-      prompt: "memory-episodes.v3",
-      stage: "episodes",
-    });
-    expect(
-      stageOf({ group: "guessed person", ref: "person:inf_test-gone" }).prompt
-    ).toBe("unknown");
-  } finally {
-    rmSync(INFERRED, { force: true });
-  }
+  const inputs = { inferred: [guess], prompts: {} };
+  expect(
+    stageOf({ group: "guessed person", ref: "person:inf_test-kit" }, inputs)
+  ).toEqual({
+    kind: "guessed person",
+    prompt: "memory-episodes.v3",
+    stage: "episodes",
+  });
+  expect(
+    stageOf({ group: "guessed person", ref: "person:inf_test-gone" }, inputs)
+      .prompt
+  ).toBe("unknown");
 });

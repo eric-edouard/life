@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock } from "../../core/clock";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../../sources/contract";
@@ -19,7 +18,7 @@ export const TellLife = z.object({
   said: z.string().min(1).max(8000),
 });
 
-const ToldLife = z
+export const ToldLife = z
   .object({
     asked: z.string().min(1).optional(),
     at: isoDateTime,
@@ -27,22 +26,10 @@ const ToldLife = z
     schemaVersion: z.literal(1),
   })
   .strict();
-type ToldLife = z.infer<typeof ToldLife>;
+export type ToldLife = z.infer<typeof ToldLife>;
 
 /** Who asks in a told line: the chat's assistant, never a person. */
 const ASSISTANT = "assistant";
-
-/** Appends what he told Life, stamped now. */
-export function recordToldLife(said: string, asked?: string) {
-  const line: ToldLife = {
-    ...(asked ? { asked } : {}),
-    at: clock().toISOString(),
-    said,
-    schemaVersion: 1,
-  };
-  appendJsonl(TOLD_LIFE, ToldLife, [line]);
-  return line;
-}
 
 const readAll = () =>
   readAppended<ToldLife, ToldLife[]>(

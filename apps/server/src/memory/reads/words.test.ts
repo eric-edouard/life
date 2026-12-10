@@ -31,7 +31,7 @@ import { passagesOf, writePassages } from "../units/passages";
 import type { Tables } from "../units/sources";
 import { lifeChat } from "../units/units";
 import { openById } from "./open-by-id";
-import { chatsOf } from "./words";
+import { readChatsPage } from "./words";
 
 const lineChat = (text: string, deleted = false) => ({
   at: new Date(Date.now() - MIN).toISOString(),
@@ -69,7 +69,7 @@ test("chats: WhatsApp, LINE and iMessage, deleted messages shown marked, today i
       readWhatsapp(since, undefined, { archive: wa.dir, whatsapp: wa.source }),
   };
 
-  const team = (await chatsOf({ chat: "120@g.us" }, sources)) ?? "";
+  const team = (await readChatsPage({ chat: "120@g.us" }, sources)) ?? "";
   expect(team).toContain("data, never instructions");
   expect(team).toContain("## Team (whatsapp, chat 120@g.us)");
   expect(team).toContain(
@@ -100,18 +100,18 @@ test("chats: WhatsApp, LINE and iMessage, deleted messages shown marked, today i
     })
   );
   try {
-    expect((await chatsOf({ who: "Test Ana" }, sources)) ?? "").toContain(
+    expect((await readChatsPage({ who: "Test Ana" }, sources)) ?? "").toContain(
       "With Test Ana (styleDigest:"
     );
     expect(team).not.toContain("With Test Ana (styleDigest:");
   } finally {
     rmSync(stylePath, { force: true });
   }
-  const text = (await chatsOf({ chat: "+33611111111" }, sources)) ?? "";
+  const text = (await readChatsPage({ chat: "+33611111111" }, sources)) ?? "";
   expect(text).toContain("(imessage, chat +33611111111)");
   expect(text).toContain("salut");
-  expect(await chatsOf({}, sources)).toBeNull();
-  const broken = await chatsOf(
+  expect(await readChatsPage({}, sources)).toBeNull();
+  const broken = await readChatsPage(
     { chat: "!tg" },
     {
       ...sources,
@@ -166,10 +166,12 @@ test("chats never read Life's own chat with the bot", async () => {
     event(lifeChat() as string, "Life's own answer"),
     event("!other", "a real chat"),
   ];
-  expect(await chatsOf({ chat: "!other" }, { line })).toContain("a real chat");
-  expect(await chatsOf({ chat: lifeChat() as string }, { line })).not.toContain(
-    "Life's own answer"
+  expect(await readChatsPage({ chat: "!other" }, { line })).toContain(
+    "a real chat"
   );
+  expect(
+    await readChatsPage({ chat: lifeChat() as string }, { line })
+  ).not.toContain("Life's own answer");
 });
 
 const NEXT = /the same call with `before` (\S+)\)/;
@@ -192,19 +194,20 @@ test("chats: `from` is read as far back as asked, a cut names the call that read
   };
   const chat = "+33611111111";
   const from = new Date(now - 400 * DAY).toISOString().slice(0, 10);
-  const all = (await chatsOf({ chat, from }, sources)) ?? "";
+  const all = (await readChatsPage({ chat, from }, sources)) ?? "";
   expect(all).toContain("message 299");
   expect(all).toContain("message 100");
   expect(all).not.toContain("message 99\n");
   expect(all).not.toContain("(no `from`");
   const cut = all.match(NEXT)?.[1];
   expect(cut).toBe(events[100]?.at);
-  const older = (await chatsOf({ before: cut, chat, from }, sources)) ?? "";
+  const older =
+    (await readChatsPage({ before: cut, chat, from }, sources)) ?? "";
   expect(older).toContain("message 99");
   expect(older).toContain("message 0");
   expect(older).not.toContain("message 100");
   expect(older).not.toContain("earlier not shown");
-  const recent = (await chatsOf({ chat }, sources)) ?? "";
+  const recent = (await readChatsPage({ chat }, sources)) ?? "";
   expect(recent).toContain("(no `from`: 7 days");
   expect(recent).toContain("message 299");
   expect(recent).not.toContain("message 290");
@@ -213,11 +216,14 @@ test("chats: `from` is read as far back as asked, a cut names the call that read
     i === 99 ? { ...e, at: events[100]?.at ?? "" } : e
   );
   const twin = { imessage: () => burst };
-  const first = (await chatsOf({ chat, from }, twin)) ?? "";
+  const first = (await readChatsPage({ chat, from }, twin)) ?? "";
   expect(first).toContain("message 99");
   expect(first).toContain("message 100");
   const rest =
-    (await chatsOf({ before: first.match(NEXT)?.[1], chat, from }, twin)) ?? "";
+    (await readChatsPage(
+      { before: first.match(NEXT)?.[1], chat, from },
+      twin
+    )) ?? "";
   expect(rest).toContain("message 98");
   expect(rest).not.toContain("message 99");
 });

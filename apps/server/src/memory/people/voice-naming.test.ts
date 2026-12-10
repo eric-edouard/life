@@ -16,11 +16,13 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { shownClipsOf } from "../decisions/voice-decisions";
 import type { Step } from "../runs/run";
 import { unnamedTurnKey } from "../units/voice-units";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
-import { READS, readReplies, storeReply } from "./read-replies";
+import { READS, readReplies } from "./read-replies";
+import { storeReply } from "./store-reply";
 import { readVoiceNamingWork, voiceNaming } from "./voice-naming";
 
 // Made-up conversation c1: 20 turns of 1,000 characters a minute apart, him then one other voice, in job-1.
@@ -163,6 +165,13 @@ const stepOf = (reply: (i: NamingInput) => unknown) =>
       stamp({ engine: "codex", model: "test" }, prompt, "r1"),
     run: "r1",
   }) as unknown as Step;
+/** The voice naming's work over `found`, as the step's edges read it (`shownClipsOf`). */
+const namingWorkOf = (
+  found: Parameters<typeof readVoiceNamingWork>[0],
+  s: Scene,
+  o: { again?: boolean; chats?: SourceEvent[]; hiding?: boolean } = {}
+) =>
+  readVoiceNamingWork(found, people, { shownClipsOf, ...o }, s.where, s.open);
 const workOf = async (
   s: Scene,
   chats?: SourceEvent[],
@@ -175,7 +184,7 @@ const workOf = async (
     s.where,
     s.open
   );
-  return readVoiceNamingWork(found, people, s.where, s.open, { chats, ...o });
+  return namingWorkOf(found, s, { chats, ...o });
 };
 const run = async (s: Scene, reply: (i: NamingInput) => unknown) => {
   asked = [];
@@ -370,10 +379,8 @@ test("the hidden run shows a voice he answered as an unnamed V with no likeness,
       s.open
     );
     return {
-      hidden: await readVoiceNamingWork(found, people, s.where, s.open, {
-        hiding: true,
-      }),
-      shown: await readVoiceNamingWork(found, people, s.where, s.open),
+      hidden: await namingWorkOf(found, s, { hiding: true }),
+      shown: await namingWorkOf(found, s),
     };
   };
   const one = await worksOf(answered);
@@ -431,9 +438,7 @@ test('the hidden run hides a voice he answered "A stranger" and does not check i
     s.where,
     s.open
   );
-  const work = await readVoiceNamingWork(found, people, s.where, s.open, {
-    hiding: true,
-  });
+  const work = await namingWorkOf(found, s, { hiding: true });
   expect(work.counts.parts).toBe(1);
   await voiceNaming(
     work,
@@ -503,9 +508,7 @@ test("again asks a part with a stored reply once more, and the newest line is th
     s.open
   );
   expect((await workOf(s)).counts.calls).toBe(0);
-  const again = await readVoiceNamingWork(found, people, s.where, s.open, {
-    again: true,
-  });
+  const again = await namingWorkOf(found, s, { again: true });
   expect(again.counts).toEqual({ calls: 1, parts: 1 });
   await voiceNaming(
     again,

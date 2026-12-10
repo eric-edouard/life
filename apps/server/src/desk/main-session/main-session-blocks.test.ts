@@ -87,7 +87,7 @@ test("a table whose number is not in its source is dropped and its words stand; 
   const shown = spyOn(openByIdModule, "openById").mockResolvedValue(
     "Bead House receipt: Tila 19 bags, Half Tila 14 bags. Total 4,820 baht."
   );
-  const refs = spyOn(findRefs, "refsProblemOf").mockResolvedValue(undefined);
+  const refs = spyOn(findRefs, "readRefsProblem").mockResolvedValue(undefined);
   try {
     const good = {
       columns: ["Bead", "Bags"],

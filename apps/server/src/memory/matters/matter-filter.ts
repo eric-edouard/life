@@ -15,7 +15,7 @@ import {
 } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import { localDate } from "../time/zone-store";
-import { readUnitsOf } from "../units/read-units";
+import { readUnitDays } from "../units/read-units";
 import {
   isActiveMatter,
   type MatterBatchItem,
@@ -124,7 +124,7 @@ export function readChatsOfMatters(
         ]
       : []
   );
-  const units = readUnitsOf([...new Set(days)]);
+  const units = readUnitDays([...new Set(days)]);
   return new Map(
     items.flatMap((m) => {
       const chat = chatOfSources(m.people, m.sources, units, refOf)?.chat;

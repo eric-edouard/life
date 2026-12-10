@@ -17,7 +17,8 @@ import { systemZone } from "../../core/platform";
 import type { Settings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { integrity, loadTruth } from "../../memory/identity/read-truth";
-import { noteZones, readZoneHere } from "../../memory/time/zone-store";
+import { noteZones } from "../../memory/time/note-zones";
+import { readZoneHere } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import type { SettingChange } from "../../wire/settings/setting-definitions";
 

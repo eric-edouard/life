@@ -12,7 +12,7 @@ import { dayNow, dayStart } from "./time/zone-store";
 import { monthsOf, unitDays } from "./time/zone-time";
 import { gather } from "./units/gather";
 import { readPassages } from "./units/passages";
-import { readUnitsOf } from "./units/read-units";
+import { readUnitDays } from "./units/read-units";
 import { SOURCES } from "./units/sources";
 import { publishUnits, writeUnits } from "./units/unit-writer";
 
@@ -103,11 +103,11 @@ test("historical collection has no voice/files model step; failed publication le
         to: date,
       }
     );
-    expect(readUnitsOf([date]).map((u) => u.id)).toEqual([voice.id, chat.id]);
+    expect(readUnitDays([date]).map((u) => u.id)).toEqual([voice.id, chat.id]);
     await publishUnits({ ...evidence, skipped: ["voice"] });
-    expect(readUnitsOf([date])).toEqual([voice]);
+    expect(readUnitDays([date])).toEqual([voice]);
     await publishUnits({ ...evidence, skipped: ["voice"] });
-    expect(readUnitsOf([date])).toEqual([voice]);
+    expect(readUnitDays([date])).toEqual([voice]);
     expect(snapshot()).toEqual(before);
   } finally {
     setSettings({ sources });
@@ -169,7 +169,7 @@ test("a failed later month preserves its files and reindexes the already publish
       months: 1,
       sources: ["told-life"],
     });
-    const [unit] = readUnitsOf([date]);
+    const [unit] = readUnitDays([date]);
     expect(unit).toBeDefined();
     expect(
       readIndex(

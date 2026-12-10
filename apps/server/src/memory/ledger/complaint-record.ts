@@ -13,8 +13,6 @@ import { DecisionGroup } from "../../core/decision-group";
 import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import { complaintOf, type LedgerEntry } from "../../records/ledger-entry";
-import { MATTER_OBSERVER_PROMPT } from "../matters/matter-observer";
-import { readInferred } from "../people/inferred-people";
 import { MEMORY } from "../store/memory-paths";
 
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what
@@ -25,31 +23,6 @@ import { MEMORY } from "../store/memory-paths";
 // pass, before the receipt.
 
 export const COMPLAINTS = join(MEMORY, "complaints.jsonl");
-
-/** The stage that makes each kind of Life's card, and its prompt when a model's: where a complaint about it points. */
-const STAGES: Record<DecisionGroup, { prompt: string | null; stage: string }> =
-  {
-    // An agent question takes no complaint; a row of one would be a bug's.
-    "agent question": { prompt: null, stage: "unknown" },
-    "at organization": { prompt: null, stage: "organizations" },
-    "contacts card": { prompt: null, stage: "contacts" },
-    ending: { prompt: MATTER_OBSERVER_PROMPT, stage: "matter-observer" },
-    // Written by code from a fixed list (`fix-decisions.ts`), no model.
-    fix: { prompt: null, stage: "fixes" },
-    // Its prompt is the guess's own (`guessPromptOf`), never the episodes prompt now.
-    "guessed person": { prompt: null, stage: "episodes" },
-    name: { prompt: null, stage: "names" },
-    "new matter": {
-      prompt: MATTER_OBSERVER_PROMPT,
-      stage: "matter-observer",
-    },
-    "same person": { prompt: null, stage: "names" },
-    voice: { prompt: null, stage: "voice naming" },
-    "your move": {
-      prompt: MATTER_OBSERVER_PROMPT,
-      stage: "matter-observer",
-    },
-  };
 
 export const ComplaintRow = z
   .object({
@@ -63,24 +36,6 @@ export const ComplaintRow = z
   })
   .strict();
 export type ComplaintRow = z.infer<typeof ComplaintRow>;
-
-/** The prompt the guess about who `ref` is was made with (its latest record's `madeBy`, as the card reads it), or `unknown`. */
-const guessPromptOf = (ref: unknown) =>
-  readInferred().findLast((p) => `person:${p.id}` === ref)?.madeBy.prompt ??
-  "unknown";
-
-/** Card `card`'s kind, the stage that made it and the prompt it was made with: frozen into his complaint when made. */
-export function stageOf(card: unknown) {
-  const c = card as { group?: unknown; ref?: unknown } | null;
-  const group = DecisionGroup.safeParse(c?.group);
-  if (!group.success) {
-    return { kind: "unknown" as const, prompt: null, stage: "unknown" };
-  }
-  const stage = STAGES[group.data];
-  return group.data === "guessed person"
-    ? { kind: group.data, ...stage, prompt: guessPromptOf(c?.ref) }
-    : { kind: group.data, ...stage };
-}
 
 /** The row of complaint `a`, from what its ask froze. */
 function rowOf(a: LedgerEntry): ComplaintRow {

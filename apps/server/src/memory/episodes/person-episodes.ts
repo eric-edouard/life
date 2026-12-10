@@ -1,8 +1,9 @@
 import { readCorrections } from "../corrections/corrections";
+import { episodesNow } from "../corrections/status-folds";
 import { readEpisodesByIds } from "../index/memory-reads";
 import { readIndex } from "../store/read-index";
 import { daysOf } from "../time/zone-time";
-import { episodesNow, readEpisodeFiles } from "./read-episodes";
+import { readEpisodeFiles } from "./read-episodes";
 
 // A person's episodes, and one episode, read through `derived/memory/index.sqlite` (`episode_days`, `episode_people`,
 // `episode_lines`): never every day of episodes.

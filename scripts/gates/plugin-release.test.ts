@@ -6,11 +6,16 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Settings } from "@life/server/src/core/settings";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
-import { PERSONAL_ADD_ONS } from "@life/server/src/personal/personal-add-ons";
+import {
+  ADD_ON_STEPS,
+  PERSONAL_ADD_ONS,
+} from "@life/server/src/personal/personal-add-ons";
 import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
 const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 const MOVED_ADD_ON_DIRS = /\b(PERSONAS|HISTORIES)\b/;
+const ADD_ON_NAMING =
+  /"(aboutMe|relationships|histories|personas)"|\b(hasAddOn|addOnOf)\(/;
 
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
@@ -50,6 +55,28 @@ const STEP_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "step")
 const PAGE_NAMES = ADD_ON_ENTRIES.filter(([, spec]) => spec.kind === "page")
   .map(([key]) => key)
   .sort();
+
+/** The step add-ons whose step is not in `steps`, the list the night and the CLI run. */
+const unlistedStepsOf = (
+  inventory: Record<string, { kind: string; step?: string }>,
+  steps: readonly { name: string }[]
+) =>
+  Object.entries(inventory)
+    .filter(
+      ([, spec]) =>
+        spec.kind === "step" && !steps.some((s) => s.name === spec.step)
+    )
+    .map(([key]) => key);
+
+test("addon-wiring: a step add-on missing from ADD_ON_STEPS fails", () => {
+  const listed = { kind: "step", step: "listed" };
+  const missing = { kind: "step", step: "fifth" };
+  expect(
+    unlistedStepsOf({ fifth: missing, listed, page: { kind: "page" } }, [
+      { name: "listed" },
+    ])
+  ).toEqual(["fifth"]);
+});
 
 test("gates-ii-ratchets: payload edits, additions, deletions and version changes invalidate the release pair", () => {
   const files: [string, string][] = [
@@ -97,10 +124,25 @@ test("the Claude plugin payload matches its release version and digest", () => {
 test("every add-on belongs to the single personal/personal-add-ons.ts inventory and no core/host surface duplicates its switches", () => {
   const personal = Settings.shape.personal.unwrap();
   expect(Object.keys(personal.shape).sort()).toEqual(ADD_ON_NAMES);
+  // Each page add-on switches its own sections, and the layout asks only for sections a page add-on owns.
   const layout = readCode("apps/server/src/memory/pages/page-format.ts");
-  expect([...new Set(callsOf(layout, "on"))].sort()).toEqual(PAGE_NAMES);
-  // Conditional page sections must still freeze and hide their section while off.
-  expect(layout).toContain("on: (addOn: AddOn) => boolean = hasAddOn");
+  expect(layout).toContain(
+    "on: (section: SwitchedSection) => boolean = isSectionOn"
+  );
+  const pageSections: string[] = ADD_ON_ENTRIES.flatMap(([, spec]) =>
+    "sections" in spec ? [...spec.sections] : []
+  );
+  expect(callsOf(layout, "on").every((s) => pageSections.includes(s))).toBe(
+    true
+  );
+  for (const [key, spec] of ADD_ON_ENTRIES) {
+    if ("sections" in spec) {
+      expect([
+        key,
+        spec.sections.some((s) => callsOf(layout, "on").includes(s)),
+      ]).toEqual([key, true]);
+    }
+  }
   const pagesPrompt = repoFiles(LIFE_CODE_DIR, ["prompts"], [".md"]).filter(
     (file) => PAGES_PROMPT.test(file)
   );
@@ -112,14 +154,20 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
     ).toBe(true);
   }
   const parts = readCode("apps/server/src/personal/person-parts.ts");
-  expect(parts).toContain("PERSONAL_ADD_ONS");
-  expect(callsOf(parts, "hasAddOn")).toEqual(["addOn"]);
-  const registeredSteps = new Set<string>(
-    PROCESSING_STEPS.map((step) => step.name)
+  expect(parts).toContain("addOnInputsNow()");
+  expect(callsOf(parts, "hasAddOn")).toEqual([]);
+  // Every step add-on's step is the one `ADD_ON_STEPS` entry, and the processing steps take theirs from there alone.
+  expect(unlistedStepsOf(PERSONAL_ADD_ONS, ADD_ON_STEPS)).toEqual([]);
+  expect(ADD_ON_STEPS.map((step): string => step.name).sort()).toEqual(
+    STEP_NAMES
   );
-  for (const key of STEP_NAMES) {
-    expect(registeredSteps.has(key)).toBe(true);
+  const registeredSteps = PROCESSING_STEPS.map((step) => step.name);
+  for (const step of ADD_ON_STEPS) {
+    expect(registeredSteps).toContain(step.name);
   }
+  expect(readCode("apps/server/src/host/night/processing-steps.ts")).toContain(
+    "...ADD_ON_STEPS.map(addOnStepOf)"
+  );
 
   // Host entrypoints dispatch through `personal/personal-add-ons.ts` rather than importing individual add-ons or switching on them.
   for (const file of [
@@ -144,6 +192,11 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
   expect(situations).not.toContain("historyPath");
   const memoryPaths = readCode("apps/server/src/memory/store/memory-paths.ts");
   expect(memoryPaths).not.toMatch(MOVED_ADD_ON_DIRS);
+  // No memory file names an add-on or asks its switch: memory asks for its own sections (`isSectionOn`).
+  const naming = repoFiles(LIFE_CODE_DIR, ["apps/server/src/memory"], [".ts"])
+    .filter((file) => !file.endsWith(".test.ts"))
+    .filter((file) => ADD_ON_NAMING.test(readCode(file)));
+  expect(naming).toEqual([]);
   const readPart = readCode("apps/server/src/memory/refs/read-part.ts");
   expect(readPart).not.toContain("ADD_ON_PARTS");
 });

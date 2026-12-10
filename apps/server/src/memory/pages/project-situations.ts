@@ -3,15 +3,6 @@ import { isUnderway } from "../../records/project";
 import type { Situation } from "../../records/situation";
 import { shownKeyOf } from "../corrections/deletions";
 import { readMayKeep } from "../identity/read-truth";
-import { isOpenMatter } from "../matters/matter-events";
-import { openAgentQuestions } from "../matters/matter-list";
-import { isRunning } from "../matters/matter-steps";
-import {
-  type MatterView,
-  matterBookAgain,
-  nextStepNow,
-  readMatterRecords,
-} from "../matters/matters";
 import type { People } from "../people/read-people";
 import { meContext } from "../runs/model-context";
 import {
@@ -25,6 +16,7 @@ import { clip } from "../units/units";
 import {
   PROJECT_SITUATIONS,
   PROJECT_SITUATION_PROMPT as PROMPT,
+  type ProjectMatter,
   projectOf,
   projectSituationPath,
   promptNameNow,
@@ -40,6 +32,37 @@ import {
 // dormant by days alone, a renamed project or person rebuilds nothing). Who is eligible today (a running matter) is the clock's.
 // Nothing is sent. A project's situation is read by `read_matters` of that project and by an agent's packet.
 
+/** A step of a matter as the call is shown it. */
+interface ShownStep {
+  at: string;
+  day: string;
+  ending?: unknown;
+  kind: string;
+  ref: string;
+  text: string;
+  when?: string;
+  with?: string;
+}
+
+/** A matter as the project situations read it (the matters' `MatterView`). */
+export interface SituationMatter extends ProjectMatter {
+  goal?: { text: string };
+  name: string;
+  openSteps: readonly ShownStep[];
+  status: string;
+  steps: readonly ShownStep[];
+}
+
+/** His open cards, as a matter's next step reads them (`nextStepNow`). */
+type OpenDecisions = readonly { question: string; subject?: string }[];
+
+/** The matters' rules the step reads with, given by its edge: matters sit above pages. */
+export interface MatterRules<V extends SituationMatter> {
+  isOpenMatter: (v: V) => boolean;
+  isRunning: (v: V) => boolean;
+  nextStepNow: (v: V, decisions: OpenDecisions) => { text: string } | undefined;
+}
+
 /** The most characters of matters one project's call is shown, the newest first. */
 const CALL_CHARS = 30_000;
 /** How many of a matter's newest steps the call sees, and how long each one's words. */
@@ -52,10 +75,11 @@ const SHOWN_CHARS = 200;
  * now (`nextStepNow`: his pending decision while a card is open), its newest open steps and steps. `withOf` names who a
  * step is with: the call's names, the digest's refs. Never its name or status: those move with a rename or the clock.
  */
-const shownOf = (
-  v: MatterView,
-  decisions: ReturnType<typeof openAgentQuestions>,
-  withOf: (ref: string) => string
+const shownOf = <V extends SituationMatter>(
+  v: V,
+  decisions: OpenDecisions,
+  withOf: (ref: string) => string,
+  { nextStepNow }: Pick<MatterRules<V>, "nextStepNow">
 ) => {
   const next = nextStepNow(v, decisions);
   return {
@@ -79,7 +103,7 @@ const shownOf = (
 };
 
 /** The steps a matter's call shows, whose refs a line may cite. */
-const shownStepsOf = (v: MatterView) => [
+const shownStepsOf = (v: SituationMatter) => [
   ...v.openSteps.slice(-SHOWN_OPEN),
   ...v.steps.slice(-SHOWN_STEPS),
 ];
@@ -89,16 +113,19 @@ const shownStepsOf = (v: MatterView) => [
  * eligibility), shown all the open matters under it, dormant ones too (so one going dormant changes nothing), the
  * newest within `CALL_CHARS`.
  */
-export const projectTargetsOf = (
-  book: readonly MatterView[],
+export const projectTargetsOf = <V extends SituationMatter>(
+  book: readonly V[],
   people: People,
-  decisions: ReturnType<typeof openAgentQuestions>
+  decisions: OpenDecisions,
+  rules: MatterRules<V>
 ) => {
   const { truth } = people;
   const of = projectOf(truth);
   return truth.projects.filter(isUnderway).flatMap((p) => {
-    const open = book.filter((v) => isOpenMatter(v) && of(v)?.id === p.id);
-    if (!open.some(isRunning)) {
+    const open = book.filter(
+      (v) => rules.isOpenMatter(v) && of(v)?.id === p.id
+    );
+    if (!open.some(rules.isRunning)) {
       return [];
     }
     // Only a matter with an open step is shown: one open only for being recent (nothing to do on it) closes with the
@@ -110,7 +137,7 @@ export const projectTargetsOf = (
         at: (v) => v.steps.at(-1)?.at ?? "",
         size: (v) =>
           JSON.stringify({
-            ...shownOf(v, decisions, people.nameOf),
+            ...shownOf(v, decisions, people.nameOf, rules),
             name: v.name,
             status: v.status,
           }).length,
@@ -120,12 +147,16 @@ export const projectTargetsOf = (
   });
 };
 
-type Target = ReturnType<typeof projectTargetsOf>[number];
+interface Target<V extends SituationMatter> {
+  matters: V[];
+  project: People["truth"]["projects"][number];
+}
 
 /** What a project's digest holds: its directory entry's facts and its matters' words by refs, never a name, a status or the clock. */
-export const projectInputOf = (
-  t: Target,
-  decisions: ReturnType<typeof openAgentQuestions>
+export const projectInputOf = <V extends SituationMatter>(
+  t: Target<V>,
+  decisions: OpenDecisions,
+  rules: Pick<MatterRules<V>, "nextStepNow">
 ) => ({
   entry: {
     deadlines: t.project.deadlines,
@@ -133,28 +164,36 @@ export const projectInputOf = (
     project: t.project.id,
     status: t.project.status,
   },
-  matters: t.matters.map((v) => shownOf(v, decisions, String)),
+  matters: t.matters.map((v) => shownOf(v, decisions, String, rules)),
 });
 
-/** `records`: the matter records the night already read (`readMatterRecords`), read here when not given. */
-export async function projectSituations(
+/** `matters`: the matter book as of a day and his open cards, read by the step's edge, with the matters' rules. */
+export async function projectSituations<V extends SituationMatter>(
   people: People,
-  records?: Awaited<ReturnType<typeof readMatterRecords>>
+  {
+    book,
+    decisions: readDecisions,
+    ...rules
+  }: MatterRules<V> & {
+    book: (today: string) => Promise<readonly V[]>;
+    decisions: () => OpenDecisions;
+  }
 ) {
   const mayKeep = readMayKeep();
   const step = await begin("project-situation", "main", { prompt: PROMPT });
-  const decisions = openAgentQuestions();
+  const decisions = readDecisions();
   const targets = projectTargetsOf(
-    matterBookAgain(records ?? (await readMatterRecords(people)), step.today),
+    await book(step.today),
     people,
-    decisions
+    decisions,
+    rules
   );
   const writer = derivedRecordWriter();
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
         const { project: p } = t;
-        const { entry, matters } = projectInputOf(t, decisions);
+        const { entry, matters } = projectInputOf(t, decisions, rules);
         // His words on what Life may keep are an input, like the person situation's.
         const inputs = inputsOf(promptNameNow(PROMPT, mayKeep), {
           entry,
@@ -173,7 +212,7 @@ export async function projectSituations(
         const input = {
           entry: { ...entry, name: t.project.name },
           matters: t.matters.map((v) => ({
-            ...shownOf(v, decisions, people.nameOf),
+            ...shownOf(v, decisions, people.nameOf, rules),
             name: v.name,
             status: v.status,
           })),

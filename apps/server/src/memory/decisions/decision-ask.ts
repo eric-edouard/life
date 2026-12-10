@@ -6,7 +6,7 @@ import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
 import { type Cursor, isNewMessageDraft } from "../asks/draft";
-import { draftStyleRefusalOf } from "../communication-styles/communication-style-read";
+import { draftStyleRefusalOf } from "../communication-styles/record-style-wants";
 import {
   isAwaitingHisWord,
   matterOfSteps,

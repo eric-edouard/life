@@ -5,17 +5,17 @@ import { appendJsonl } from "../../core/jsonl";
 import { FactCheck } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import type { Observation } from "../../records/observation";
+import { buildIndex } from "../../test-data/build-index";
 import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
 import {
   answeredFactChecks,
   readFactCheckAnswers,
 } from "../corrections/corrections";
-import { readEpisodes } from "../episodes/read-episodes";
+import { readEpisodeFiles } from "../episodes/read-episodes";
 import {
   readObservationStatusInputs,
   readOrigins,
 } from "../observations/observation-status";
-import { buildIndex } from "../search/index-writer";
 import { readUnit, readUnitsFor } from "../units/read-units";
 import {
   EPISODES,
@@ -156,11 +156,13 @@ test("an episode day is parsed again once rewritten, and an unchanged one hands 
   mkdirSync(EPISODES, { recursive: true });
   try {
     writeFileSync(path, dayLine("Lunch"));
-    const first = await readEpisodes();
-    expect(first.map((m) => m.title)).toEqual(["Lunch"]);
-    expect((await readEpisodes())[0]).toBe(first[0]);
+    const first = await readEpisodeFiles();
+    expect(first.map((m) => m.line.title)).toEqual(["Lunch"]);
+    expect((await readEpisodeFiles())[0]?.line).toBe(first[0]?.line);
     writeFileSync(path, dayLine("Dinner out"));
-    expect((await readEpisodes()).map((m) => m.title)).toEqual(["Dinner out"]);
+    expect((await readEpisodeFiles()).map((m) => m.line.title)).toEqual([
+      "Dinner out",
+    ]);
   } finally {
     rmSync(EPISODES, { force: true, recursive: true });
   }

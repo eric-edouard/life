@@ -8,8 +8,8 @@ import {
   readConfirmedArrivals,
   readReplyIndex,
   replyOf,
-  storeReply,
 } from "./read-replies";
+import { storeReply } from "./store-reply";
 
 let dir = "";
 beforeAll(async () => {

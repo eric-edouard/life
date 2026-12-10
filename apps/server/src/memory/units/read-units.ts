@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { keptReader } from "../../core/file-read-cache";
 import { filesIn } from "../../core/files";
 import { rowsOf } from "../../core/jsonl";
-import type { Extracted } from "../../records/extracted";
 import { Imported } from "../../records/imported";
 import { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
@@ -20,7 +19,7 @@ export const readUnits = async (day = "") =>
   undeleted(await readFolder(UNITS, Unit, day));
 
 /** The units of these days only, a deleted one left out. */
-export const readUnitsOf = (dates: string[]) =>
+export const readUnitDays = (dates: string[]) =>
   undeleted(dates.flatMap((d) => rowsOf(join(UNITS, `${d}.jsonl`), Unit)));
 
 /** Which of `ids` hold his own words: he wrote or spoke there (`stats.fromMe`). */
@@ -44,7 +43,7 @@ export function readUnitsFor(ids: string[], dates: string[] = []) {
         .all(JSON.stringify(ids))
         .map((r) => r.date)
     ) ?? [];
-  return readUnitsOf([...new Set([...indexed, ...dates])]).filter((u) =>
+  return readUnitDays([...new Set([...indexed, ...dates])]).filter((u) =>
     wanted.has(u.id)
   );
 }
@@ -52,27 +51,9 @@ export function readUnitsFor(ids: string[], dates: string[] = []) {
 /** One unit by id: its indexed day, else the latest seven stored days awaiting an index rebuild. */
 export const readUnit = async (id: string) =>
   readUnitsFor([id])[0] ??
-  readUnitsOf((await filesIn(UNITS)).slice(-7).map((n) => n.slice(0, -6))).find(
-    (u) => u.id === id
-  );
-
-/** The readings of each unit that stand, the latest last: its last line, and each before it while the later one `continues`. */
-export const standingReadings = (ledger: Extracted[]) => {
-  const standing = new Map<string, Extracted[]>();
-  for (const e of ledger) {
-    standing.set(
-      e.unit,
-      e.continues ? [...(standing.get(e.unit) ?? []), e] : [e]
-    );
-  }
-  return standing;
-};
-
-/** A unit's latest reading: the last of its standing ones. */
-export const latestReading = (
-  standing: Map<string, Extracted[]>,
-  unit: string
-) => standing.get(unit)?.at(-1);
+  readUnitDays(
+    (await filesIn(UNITS)).slice(-7).map((n) => n.slice(0, -6))
+  ).find((u) => u.id === id);
 
 /** The units an observation can stand on: in memory/units and not dropped by a code rule. */
 export const liveUnits = (units: Pick<Unit, "drop" | "id">[]) =>

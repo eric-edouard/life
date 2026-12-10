@@ -1,17 +1,16 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
 import { SourceName } from "../../core/source-name";
-import { Published } from "../../records/publication";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../sources/voice-server/voice-store";
 import { loadTruth } from "../identity/read-truth";
-import { PUBLICATIONS, UNITS } from "../store/memory-paths";
+import { UNITS } from "../store/memory-paths";
 import { unitDays } from "../time/zone-time";
 import { type Evidence, voiceUnits } from "./gather";
 import { preparePassages } from "./passages";
-import { readUnitsOf } from "./read-units";
+import { readUnitDays } from "./read-units";
+import { recordPublication } from "./record-publication";
 import { isStoredOnly, kindOf, sourceOf } from "./sources";
 import { applyRules, isFrozen } from "./units";
 
@@ -38,15 +37,13 @@ export async function publishUnits(evidence: Evidence, passages?: () => void) {
       isFrozen(u)
   );
   // What was read, for whoever asks later whether a day was seen (`coverage.ts`): the days and the sources, no content.
-  appendJsonl(PUBLICATIONS, Published, [
-    {
-      at: clock().toISOString(),
-      from: evidence.window.from,
-      schemaVersion: 1,
-      sources: SourceName.options.filter((s) => s in evidence.read),
-      to: evidence.window.to,
-    },
-  ]);
+  recordPublication({
+    at: clock().toISOString(),
+    from: evidence.window.from,
+    schemaVersion: 1,
+    sources: SourceName.options.filter((s) => s in evidence.read),
+    to: evidence.window.to,
+  });
 }
 
 /**
@@ -61,7 +58,7 @@ export async function writeUnits(
   const ids = new Set(fresh.map((u) => u.id));
   const units = [
     ...fresh,
-    ...readUnitsOf(dates)
+    ...readUnitDays(dates)
       .filter(keep)
       .filter((u) => !ids.has(u.id)),
   ];
@@ -174,7 +171,7 @@ export async function publishTodayUnits(
     .map((b) => Unit.parse(b.unit))
     .filter((u) => !kept(u));
   const diff = diffUnits(
-    readUnitsOf([day]).filter((u) => !kept(u)),
+    readUnitDays([day]).filter((u) => !kept(u)),
     want
   );
   if (diff.dates.length > 0) {

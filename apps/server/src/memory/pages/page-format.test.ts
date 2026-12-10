@@ -694,7 +694,7 @@ test("a page keeps what it was offered: rendered and parsed back, nothing is new
 });
 
 test("with relationships off a close person's Between us is frozen: not offered, not aged, not moved, still on the page", () => {
-  const off = (a: string) => a !== "relationships";
+  const off = (section: string) => section !== "between_us";
   const frozen = layoutOf("person:hans", true, off);
   expect(frozen.frozen).toEqual(["between_us"]);
   expect(frozen.live.map((l) => l.key)).toEqual(["now"]);
@@ -735,7 +735,7 @@ test("with relationships off a close person's Between us is frozen: not offered,
     title: "Hans",
   });
   expect(text).toContain("keep money apart");
-  const owner = layoutOf("person:me", false, (a) => a !== "aboutMe");
+  const owner = layoutOf("person:me", false, (section) => section !== "views");
   expect(owner.frozen).toEqual(["views", "health"]);
   expect(owner.live.map((l) => l.key)).toEqual(["now"]);
 });

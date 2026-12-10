@@ -4,8 +4,8 @@ import { notDone } from "../../core/refused";
 import {
   deletionsNow,
   readCorrections,
-  recordCorrection,
 } from "../../memory/corrections/corrections";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import {

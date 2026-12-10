@@ -1,4 +1,3 @@
-import { type AddOn, hasAddOn } from "../core/add-ons";
 import { HOUR } from "../core/clock";
 import {
   type ExchangeCounts,
@@ -21,8 +20,8 @@ import { dayNow, localDate } from "../memory/time/zone-store";
 import { monthsOf } from "../memory/time/zone-time";
 import { readOwnerName } from "../models/prompt-parts";
 import type { History } from "../records/history";
-import { hasStoryNow, readHistory } from "./histories";
-import { PERSONAL_ADD_ONS } from "./personal-add-ons";
+import { readHistory } from "./histories";
+import { addOnInputsNow, situationReadingsNow } from "./personal-add-ons";
 import { personaBlock, readPersona } from "./personas";
 
 // A person's read, the parts the add-ons supply (`personas`: `persona`; `histories`: `story`, `year`, `month`), and the
@@ -205,7 +204,7 @@ const historyPart = (
   },
 });
 
-/** The parts whose add-on is on, built from the single `PERSONAL_ADD_ONS` inventory. */
+/** The parts whose add-on is on (`addOnInputsNow`, from the single `PERSONAL_ADD_ONS` inventory). */
 export function personalParts(): PersonalParts {
   const byPart: PersonalParts = {
     month: historyPart(monthLines),
@@ -230,18 +229,7 @@ export function personalParts(): PersonalParts {
     },
     year: historyPart(yearLines),
   };
-  const enabled = new Set<string>();
-  for (const [addOn, spec] of Object.entries(PERSONAL_ADD_ONS) as [
-    AddOn,
-    (typeof PERSONAL_ADD_ONS)[AddOn],
-  ][]) {
-    if (!hasAddOn(addOn)) {
-      continue;
-    }
-    for (const part of spec.parts) {
-      enabled.add(part);
-    }
-  }
+  const enabled = new Set(addOnInputsNow().parts);
   return Object.fromEntries(
     Object.entries(byPart).filter(([part]) => enabled.has(part))
   );
@@ -252,7 +240,4 @@ export const readPerson = (
   name: string | undefined,
   o: Parameters<typeof person>[1],
   open: Parameters<typeof person>[3]
-) =>
-  person(name, o, personalParts(), open, (ref) =>
-    hasStoryNow(ref) ? [`${ref}/story`] : []
-  );
+) => person(name, o, personalParts(), open, situationReadingsNow().extraLiveOf);

@@ -6,7 +6,7 @@ import {
   EVENTS,
   PollParams,
 } from "../../../events/events";
-import { MAX_PAGE } from "../../../memory/reads/changes";
+import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import {
   listEvents,
   pollEvents,

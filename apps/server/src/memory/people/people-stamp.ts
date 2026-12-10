@@ -15,15 +15,20 @@ import { lidPhonesNow } from "./who";
 // are (the chat list's merged rows) knows when to fold again without reading them. Stats, and the lid map's own rows:
 // the bridge's database changes on every message it bridges, its lid map rarely.
 
-/** The files `readPeople` reads: truth/, his Contacts' people, Life's inferred people, his corrections and fact-check answers, the pictures' index. */
-const PEOPLE_READS = [
+/** The directory's files: truth/, his Contacts' people, Life's inferred people, the pictures' index. */
+const DIRECTORY_READS = [
   join(OWNER_DATA_DIR, "truth"),
   CONTACT_PEOPLE,
+  INFERRED,
+  PERSON_PICTURES_INDEX,
+];
+
+/** The files `readPeople` reads: the directory's, his corrections and fact-check answers. */
+const PEOPLE_READS = [
+  ...DIRECTORY_READS,
   CORRECTIONS,
   FACT_CHECKS,
   FACT_CHECK_ANSWERS,
-  INFERRED,
-  PERSON_PICTURES_INDEX,
 ];
 
 /** Each lid map's hash, once per map: the map is kept (`readWhatsappLidPhones`) until a store it reads moves. */
@@ -38,5 +43,10 @@ const lidHashOf = (lids: Map<string, string>) => {
 };
 
 /** The people stamp now: it moves whenever one of `readPeople`'s files does, or the lid map it reads (none while WhatsApp is off). */
-export const peopleStampOf = (lids: Map<string, string> = lidPhonesNow()) =>
+export const readPeopleStamp = (lids: Map<string, string> = lidPhonesNow()) =>
   `${readChangeStamp(PEOPLE_READS)}/${lidHashOf(lids)}`;
+
+/** The directory's stamp: the people stamp without his corrections (the index reads those by cursor). */
+export const readDirectoryStamp = (
+  lids: Map<string, string> = lidPhonesNow()
+) => `${readChangeStamp(DIRECTORY_READS)}/${lidHashOf(lids)}`;

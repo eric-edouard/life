@@ -10,7 +10,7 @@ import {
   readOwnerVoiceId,
   readVoiceNames,
 } from "../../sources/voice-server/voice-server-speakers";
-import { recordCorrection } from "../corrections/corrections";
+import { recordCorrection } from "../corrections/record-corrections";
 import { OWNER } from "../identity/read-truth";
 import { isHomeLaterOf } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";

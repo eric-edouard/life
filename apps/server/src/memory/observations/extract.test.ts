@@ -6,10 +6,13 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { VoiceConversation } from "../../sources/voice-server/voice-turns";
 import { ledger, madeBy, unit, verdict } from "../../test-data/record-fixtures";
-import { episodesNow } from "../episodes/read-episodes";
+import {
+  episodesNow,
+  isCurrent,
+  standingReadings,
+} from "../corrections/status-folds";
 import { episodeNow } from "../people/who";
 import { locate } from "../units/quote-check";
-import { standingReadings } from "../units/read-units";
 import { type Built, linesHashOf, messageUnits } from "../units/units";
 import {
   byDays,
@@ -24,7 +27,6 @@ import {
   toExtract,
   unkeptOf,
 } from "./extract";
-import { isCurrent } from "./observation-status";
 
 const conversation = (id: string, closed: boolean): VoiceConversation => ({
   closed,

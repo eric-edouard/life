@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   renameSync,
@@ -19,28 +20,32 @@ import type { Unit } from "../../records/unit";
 import { readSpokenTurns } from "../../sources/voice-server/voice-server-conversations";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import { buildIndex } from "../../test-data/build-index";
+import { countReads } from "../../test-data/read-counter";
 import { madeBy } from "../../test-data/record-fixtures";
 import {
   conversation,
   pageFixture,
   turnFixture,
 } from "../../test-data/store-fixtures";
-import { deletionsNow } from "../corrections/corrections";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { cutOf, type Deletions, NO_DELETIONS } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { currentSummaries } from "../people/conversation-summaries";
-import { READS, storeReply } from "../people/read-replies";
+import { READS } from "../people/read-replies";
+import { storeReply } from "../people/store-reply";
 import { heldLines } from "../reads/read-person-page";
 import {
   CORRECTIONS,
+  EPISODES,
   INDEX,
   readReplyPath,
   situationPath,
   UNITS,
 } from "../store/memory-paths";
 import { turnKey } from "../units/voice-units";
-import { buildIndex, reindex } from "./index-writer";
-import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
+import { reindex, syncSearchedEpisodes } from "./index-writer";
+import { readSituations, search, shownVoiceHitsOf } from "./search";
 
 const NO_EXTRA = () => [] as const;
 const searchPlain = (words: string, range = {}, hiddenOf = deletionsNow) =>
@@ -284,7 +289,7 @@ test("a search opens with his situation when it names no one, then others' lines
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
-      readSituationsOf(
+      readSituations(
         "what bothers me lately",
         live,
         new Set([ep]),
@@ -301,7 +306,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A search into given days is not about now: his own shows only where it cites what was found, like anyone's.
     await expect(
-      readSituationsOf(
+      readSituations(
         "what bothers me lately",
         live,
         new Set([other]),
@@ -315,7 +320,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A person named shows whole; his own then shows only where it cites what was found.
     await expect(
-      readSituationsOf("how is test ana", live, new Set([ep]), true, NO_EXTRA)
+      readSituations("how is test ana", live, new Set([ep]), true, NO_EXTRA)
     ).resolves.toEqual([
       `Situation with Test Ana ${header}`,
       `Ana helps with the house. [${ep}]`,
@@ -551,6 +556,94 @@ test("search hides deleted observations, units, and source-qualified messages li
     expect(await searchPlain("lantern")).not.toContain("Lantern chat");
   } finally {
     embed.mockRestore();
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(INDEX, { force: true });
+  }
+});
+
+test("search-unranged-sees-corrected-episode-text: an unranged search catches the episode text and his corrections up, decodes only those episodes, and waits at most 2 s for a held index", async () => {
+  const episode = (id: string, title: string, what: string) =>
+    `${JSON.stringify({
+      copies: [],
+      day: "2031-03-02",
+      end: null,
+      id,
+      importance: 2,
+      madeBy,
+      people: [],
+      place: null,
+      schemaVersion: 1,
+      start: "2031-03-02 10:00",
+      title,
+      units: [`unit_${id.slice(3)}`],
+      what,
+      within: null,
+    })}\n`;
+  const day = join(EPISODES, "2031-03-02.jsonl");
+  const others = join(EPISODES, "2031-03-01.jsonl");
+  mkdirSync(EPISODES, { recursive: true });
+  writeFileSync(
+    others,
+    Array.from({ length: 20 }, (_, i) =>
+      episode(
+        `ep_00000000a${String(i).padStart(3, "0")}`,
+        "Errand",
+        "Shopping."
+      )
+    ).join("")
+  );
+  writeFileSync(
+    day,
+    episode("ep_0000000000c1", "Harbour picnic", "Lunch by the harbour.") +
+      episode("ep_0000000000c2", "Lantern market", "Walked the lantern market.")
+  );
+  try {
+    await reindex();
+    appendFileSync(
+      day,
+      episode(
+        "ep_0000000000c1",
+        "Lighthouse picnic",
+        "Lunch at the lighthouse."
+      )
+    );
+    appendFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({
+        at: "2031-03-03T10:00:00.000Z",
+        kind: "wrong",
+        observations: ["ep_0000000000c2"],
+        schemaVersion: 1,
+      })}\n`
+    );
+    const count = await countReads(() =>
+      syncSearchedEpisodes(readCorrections())
+    );
+    expect(
+      count.statements
+        .filter((s) => s.sql.startsWith("select day, id, raw_json"))
+        .map((s) => s.rows)
+    ).toEqual([3]);
+    expect(await searchPlain("lighthouse")).toContain("ep_0000000000c1");
+    expect(await searchPlain("harbour")).not.toContain("ep_0000000000c1");
+    expect(await searchPlain("lantern")).not.toContain("ep_0000000000c2");
+
+    // Held index: another connection's write transaction; search returns the last indexed text, no error.
+    appendFileSync(
+      day,
+      episode("ep_0000000000c1", "Ferry picnic", "Lunch on the ferry.")
+    );
+    const holder = new Database(INDEX);
+    holder.run("begin immediate");
+    try {
+      expect(await searchPlain("lighthouse")).toContain("ep_0000000000c1");
+    } finally {
+      holder.run("rollback");
+      holder.close();
+    }
+  } finally {
+    rmSync(day, { force: true });
+    rmSync(others, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(INDEX, { force: true });
   }

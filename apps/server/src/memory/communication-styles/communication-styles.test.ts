@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
+import { periodWorld } from "../../test-data/period-world";
 import type { AgentQuestion } from "../decisions/agent-question-lines";
+import { directChats } from "../people/closeness";
+import { readChangedPeriods } from "../units/changed-periods";
 import { lifeChat } from "../units/units";
 import {
   communicationStyleBlock,
@@ -13,9 +16,11 @@ import {
 import {
   communicationStyles,
   communicationStyleTargetsOf,
+  dueStylesOf,
   inputOf,
   styleLines,
 } from "./communication-styles";
+import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
 import { sentDraftsOf, styleSampleOf } from "./style-samples";
 import { STYLE_WANTS } from "./style-wants";
 
@@ -197,7 +202,10 @@ test("a person who lost their page keeps their file: a night never removes one",
   const path = communicationStylePath(ref);
   try {
     await Bun.write(path, "{}\n");
-    await communicationStyles({ events: [], failed: [], since: new Date(0) });
+    await communicationStyles(
+      { sentDrafts: () => new Set() },
+      periodWorld().deps
+    );
     expect(await Bun.file(path).exists()).toBe(true);
   } finally {
     rmSync(path, { force: true });
@@ -255,4 +263,91 @@ test("communication-style-being-made-head: an agent read names the person whose 
   } finally {
     rmSync(STYLE_WANTS, { force: true });
   }
+});
+
+test("styles-due-same-with-cursor: each night's samples and due set through the cursor equal those read from every raw event", () => {
+  const world = periodWorld();
+  const resolve = (s: string) =>
+    s.startsWith("+") ? `person:p${s.slice(1)}` : null;
+  const line = (
+    p: number,
+    i: number,
+    fromMe: boolean,
+    day = 1
+  ): SourceEvent => ({
+    at: new Date(Date.UTC(2026, 8, day, 1, i)).toISOString(),
+    chat: `+${p}`,
+    fromMe,
+    id: `${p}:${day}:${i}`,
+    sender: fromMe ? "me" : `+${p}`,
+    source: "whatsapp",
+    text: `p${p} ${day} ${i}`,
+  });
+  // 204 people with 10 lines each (above the 200-call cap); p4 writes 130 over three months (a full sample).
+  let events: SourceEvent[] = [];
+  for (let p = 0; p < 204; p += 1) {
+    for (let i = 0; i < 10; i += 1) {
+      events.push(line(p, i, i % 2 === 0));
+    }
+  }
+  events.push(line(2, 10, true));
+  for (let i = 0; i < 130; i += 1) {
+    events.push(line(4, i, i % 2 === 0, 1 + (i % 3) * 30));
+  }
+  const paged = new Set(Array.from({ length: 203 }, (_, p) => `person:p${p}`));
+  const built = new Map<string, { built: string; inputs: string }>();
+  let sent = new Set<string>();
+  const night = (day: string) => {
+    const now = new Date(`${day}T23:00:00.000Z`);
+    world.set(events);
+    const periods = readChangedPeriods("communication-styles", {}, world.deps);
+    const cursor = readNightStyleSamples(
+      periods,
+      { paged, resolve, sent },
+      world.deps
+    );
+    periods.commit(sentKeysOf(sent));
+    const raw = new Map(
+      communicationStyleTargetsOf(
+        paged,
+        directChats(events, resolve),
+        sent
+      ).map((t) => [t.ref, t.sample])
+    );
+    const styleOf = (ref: string) => built.get(ref) ?? null;
+    const a = dueStylesOf(cursor.samples, (r) => r, styleOf, now);
+    const b = dueStylesOf(raw, (r) => r, styleOf, now);
+    const refs = (l: { ref: string }[]) => l.map((t) => t.ref).sort();
+    expect(refs(a.targets)).toEqual(refs(b.targets));
+    expect(new Map(a.targets.map((t) => [t.ref, t.inputs]))).toEqual(
+      new Map(b.targets.map((t) => [t.ref, t.inputs]))
+    );
+    expect(refs(a.due)).toEqual(refs(b.due));
+    for (const t of a.due) {
+      built.set(t.ref, { built: now.toISOString(), inputs: t.inputs });
+    }
+    return refs(a.due);
+  };
+  expect(night("2026-11-01")).toHaveLength(200);
+  // The capped backlog is carried to the next night.
+  expect(night("2026-11-02")).toHaveLength(3);
+  // A new line for p0 and a sent draft of p2's: not due before REBUILD_AFTER, due once it passed.
+  events.push(line(0, 50, true, 20));
+  sent = new Set([`whatsapp|+2|${line(2, 0, true).text}`]);
+  expect(night("2026-11-03")).toEqual([]);
+  // A prompt bump (another digest stored), p4's newest line deleted (its full sample read whole again), p203 paged.
+  built.set("person:p1", {
+    built: "2026-10-01T00:00:00.000Z",
+    inputs: "an older prompt's",
+  });
+  events = events.filter((e) => e.id !== "4:61:128");
+  paged.add("person:p203");
+  expect(night("2026-11-12")).toEqual([
+    "person:p0",
+    "person:p1",
+    "person:p2",
+    "person:p203",
+    "person:p4",
+  ]);
+  expect(night("2026-11-13")).toEqual([]);
 });

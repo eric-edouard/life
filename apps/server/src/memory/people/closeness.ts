@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { DAY, daysBefore } from "../../core/clock";
 import { filesIn } from "../../core/files";
-import { appendJsonl } from "../../core/jsonl";
+import type { SourceName } from "../../core/source-name";
 import { isPromptVersion } from "../../models/prompt-parts";
 import { Closeness, ClosenessLevel } from "../../records/closeness-line";
 import type { MadeBy } from "../../records/fields";
@@ -13,15 +13,24 @@ import {
   withCaughtUpStore,
 } from "../../sources/voice-server/voice-store";
 import { OWNER, type Truth } from "../identity/read-truth";
-import { readCloseness } from "../refs/ref-kinds";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
-import { CLOSENESS, PAGES } from "../store/memory-paths";
+import { PAGES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
 import { isAnsweredCall } from "../units/call-line";
+import {
+  monthOf,
+  type PeriodDeps,
+  readChangedPeriods,
+  readChatMonths,
+  readChatPersons,
+  readPeriodEvents,
+} from "../units/changed-periods";
 import { kindOf, listening, safely, tables } from "../units/sources";
 import { chatPerson, isLifeOutput } from "../units/units";
+import { readCloseness } from "./inferred-people";
 import { meant, type People, readPeople } from "./read-people";
+import { recordCloseness } from "./record-closeness";
 import { voicePersonOf } from "./who";
 
 /** Everyone whose page is written, by ref (the inverse of `pagePath`). */
@@ -48,7 +57,7 @@ export const YEARS = 3;
  * One day with someone: messages each way in a 1:1 chat and in mail (mostly work), and whether they spoke in a
  * recording or a completed 1:1 call.
  */
-interface Day {
+export interface Day {
   chat: { got: number; sent: number };
   mail: { got: number; sent: number };
   voice: boolean;
@@ -107,33 +116,6 @@ export function directOf(
     const { known } = meant(name, people);
     return { known, messages: direct.get(`person:${known}`) ?? [] };
   });
-}
-
-/** The 1:1 chats' and mail threads' days by person (`directChats`): a group is not a measure of closeness. */
-export function chatDays(
-  events: SourceEvent[],
-  resolve: (s: string) => string | null,
-  days: Days = new Map()
-) {
-  for (const [who, list] of directChats(events, resolve)) {
-    for (const e of list) {
-      if (e.phoneCall && !isAnsweredCall(e)) {
-        continue;
-      }
-      const day = dayOf(days, who, localDate(e.at));
-      if (e.phoneCall) {
-        day.voice = true;
-        continue;
-      }
-      const d = day[kindOf(e.source) === "mail" ? "mail" : "chat"];
-      if (e.fromMe) {
-        d.sent += 1;
-      } else {
-        d.got += 1;
-      }
-    }
-  }
-  return days;
 }
 
 /** Who a voice the voice server named (its person id, its name) is as someone he heard: the person it resolves to, never him. */
@@ -227,7 +209,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
 export const bucket = (t: Tally) =>
   `${Math.round(Math.log2(1 + t.recent))}/${Math.round(Math.log2(1 + t.lasting))}`;
 
-/** Who is worth judging: everyone waiting (`waitingOf`), and anyone with this much `lasting`. */
+/** Who is worth judging: everyone waiting (`readWaiting`), and anyone with this much `lasting`. */
 const JUDGED_FROM = 1;
 
 /**
@@ -363,7 +345,7 @@ export const contextPeopleBy = (levels: ReturnType<typeof levelsNow>) =>
 
 /**
  * The people who have a page: the owner, everyone whose personal or work level keeps one (not a service), and a person
- * `waiting` for a judgment (`waitingOf`).
+ * `waiting` for a judgment (`readWaiting`).
  */
 export function pagedBy(
   levels: ReturnType<typeof levelsNow>,
@@ -397,7 +379,7 @@ export const personallyClose = (levels: ReturnType<typeof levelsNow>) =>
 
 /** Who has a page now (`pagedBy` over the ledger and his corrections). */
 export async function pagedNow(people: Folds & Pick<People, "truth">) {
-  return pagedBy(levelsWith(people), await waitingOf(people));
+  return pagedBy(levelsWith(people), await readWaiting(people));
 }
 
 /** Each person's levels now, from the ledger, his corrections and the folds, as read by the caller (`readPeople`). */
@@ -408,7 +390,7 @@ export const levelsWith = (people: Folds) => levelsNow(readCloseness(), people);
  * said who they are) and everyone whose page is written, so a missing or empty closeness ledger never deletes a page.
  * Each as the person they are now (one folded into another is that one); never an organization.
  */
-export async function waitingOf({
+export async function readWaiting({
   canon,
   isOrganization,
   truth,
@@ -423,15 +405,13 @@ export async function waitingOf({
   );
 }
 
-/** Where the last YEARS years start: what closeness reads. */
-const yearsAgo = () =>
-  new Date(`${daysBefore(dayNow(), YEARS * 365)}T00:00:00Z`);
+/** Where the last YEARS years start before `today` (a local day): what closeness counts. */
+const windowStartOf = (today: string) => daysBefore(today, YEARS * 365);
+const yearsAgo = () => new Date(`${windowStartOf(dayNow())}T00:00:00Z`);
 
 /**
  * His chats and mail with people since `since` (`WITH_PEOPLE`), bulk mail and Life's own output left out; `failed`,
- * the sources that could not be read. The night reads every year once (`new Date(0)`): the exchange counts take all
- * of it, closeness its last YEARS years (`lastYearsOf`), the personas all of it (each reads the YEARS years ending at
- * the person's newest day).
+ * the sources that could not be read. The steps that need a span outside the changed-periods cursor read it here.
  */
 export async function readWithPeople(since = yearsAgo()) {
   const failed: string[] = [];
@@ -448,32 +428,126 @@ export async function readWithPeople(since = yearsAgo()) {
 }
 export type WithPeople = Awaited<ReturnType<typeof readWithPeople>>;
 
-/** The last YEARS years of a longer read, as a read from there would give them. */
-export function lastYearsOf(all: WithPeople): WithPeople {
-  const since = yearsAgo();
-  const from = since.toISOString();
-  return {
-    events: all.events.filter((e) => e.at >= from),
-    failed: all.failed,
-    since,
-  };
+interface CellRow {
+  chat: string;
+  day: string;
+  got: number;
+  sent: number;
+  source: string;
+  voice: number;
+}
+
+/** Each chat's days in `events` as closeness counts them (per chat: what the night sums by person): messages each way, an answered call. */
+function closenessCellsOf(events: SourceEvent[]) {
+  const cells = new Map<string, CellRow>();
+  for (const e of events) {
+    if (e.phoneCall && !isAnsweredCall(e)) {
+      continue;
+    }
+    const day = localDate(e.at);
+    const key = `${e.source}|${e.chat}|${day}`;
+    const c = cells.get(key) ?? {
+      chat: e.chat,
+      day,
+      got: 0,
+      sent: 0,
+      source: e.source,
+      voice: 0,
+    };
+    cells.set(key, c);
+    if (e.phoneCall) {
+      c.voice = 1;
+    } else if (e.fromMe) {
+      c.sent += 1;
+    } else {
+      c.got += 1;
+    }
+  }
+  return cells.values();
 }
 
 /**
- * The nightly step: counts every person's days over the last YEARS years from the chats and his recordings, then asks
+ * Each person's days of the YEARS years before `today`, through the changed-periods cursor: each chat's day cells are
+ * kept in `period-cursors.sqlite` (`closeness_days`) and counted again only for the months that moved (every month of
+ * the window on a cold cursor); then the window's cells are summed by today's person of each chat (`readChatPersons`).
+ * Reads no source on an unchanged night; `commit` once the night is done with them. `unread`: sources that failed.
+ */
+export function readClosenessDays(
+  resolve: (s: string) => string | null,
+  today: string,
+  deps?: PeriodDeps
+) {
+  const periods = readChangedPeriods("closeness", {}, deps);
+  const { db } = periods;
+  const from = windowStartOf(today);
+  const unread = [...periods.failed];
+  const floor = from.slice(0, 7);
+  const months = periods.cold
+    ? [...new Set([...readChatMonths(db).values()].flat())]
+    : [...periods.months];
+  const moved = months.filter((m) => m >= floor);
+  const read =
+    unread.length === 0 && moved.length > 0
+      ? readPeriodEvents(moved, deps)
+      : { events: [], failed: [] };
+  unread.push(...read.failed);
+  if (unread.length === 0) {
+    const isMoved = new Set(moved);
+    const put = db.query(
+      "insert or replace into closeness_days values (?, ?, ?, ?, ?, ?)"
+    );
+    db.transaction(() => {
+      if (periods.cold) {
+        db.run("delete from closeness_days");
+      }
+      for (const m of moved) {
+        db.run("delete from closeness_days where day >= ? and day < ?", [
+          `${m}-01`,
+          `${m}-32`,
+        ]);
+      }
+      db.run("delete from closeness_days where day < ?", [from]);
+      for (const c of closenessCellsOf(
+        read.events.filter((e) => isMoved.has(monthOf(e.at)))
+      )) {
+        put.run(c.source, c.chat, c.day, c.sent, c.got, c.voice);
+      }
+    }).immediate();
+  }
+  const persons = readChatPersons(db, resolve);
+  const days: Days = new Map();
+  for (const c of db
+    .query<CellRow, [string]>("select * from closeness_days where day >= ?")
+    .all(from)) {
+    const who = persons.get(`${c.source}|${c.chat}`);
+    if (!who) {
+      continue;
+    }
+    const d = dayOf(days, who, c.day);
+    d.voice ||= c.voice === 1;
+    const side = d[kindOf(c.source as SourceName) === "mail" ? "mail" : "chat"];
+    side.sent += c.sent;
+    side.got += c.got;
+  }
+  return { commit: () => periods.commit(), days, unread };
+}
+
+/**
+ * The nightly step: counts every person's days over the last YEARS years from the chats (`readClosenessDays`) and his
+ * recordings, then asks
  * the fast model about those whose counts moved since their last judgment (or never judged, or under an older prompt).
  */
-export async function closeness({ events, failed, since }: WithPeople) {
+export async function closeness(deps?: PeriodDeps) {
   const step = await begin("closeness", "fast", {
     prompt: MEMORY_CLOSENESS_PROMPT,
   });
   const people = await readPeople();
   const { names, resolve, truth } = people;
   const today = localDate(step.now.toISOString());
+  const since = new Date(`${windowStartOf(today)}T00:00:00Z`);
   // A source that could not be read would make everyone in it look distant: no one is judged this night, the levels
   // stand as they were (the night goes on; `unread` and the log say which source).
-  const unread = [...failed];
-  const days = chatDays(events, resolve);
+  const { commit, days, unread } = readClosenessDays(resolve, today, deps);
   if (listening()) {
     await safely(
       "voice",
@@ -485,7 +559,7 @@ export async function closeness({ events, failed, since }: WithPeople) {
       unread
     );
   }
-  const waiting = await waitingOf(people);
+  const waiting = await readWaiting(people);
   const judged = readCloseness();
   // Everyone waiting is judged, even with nothing counted (a relation alone can say close family).
   for (const ref of waiting) {
@@ -505,6 +579,8 @@ export async function closeness({ events, failed, since }: WithPeople) {
   let written = 0;
   let invalid = 0;
   if (unread.length === 0) {
+    // The cells are stored: the next night reads only what moves after this one.
+    commit();
     await inBatches(chunks(due, PER_CALL), step, (batch, dir) =>
       step.attempt(async () => {
         const json = await step.ask({
@@ -530,7 +606,7 @@ export async function closeness({ events, failed, since }: WithPeople) {
           ctx
         );
         // Written as each call ends: a stopped run resumes from them.
-        await appendJsonl(CLOSENESS, Closeness, checked.rows);
+        recordCloseness(checked.rows);
         written += checked.rows.length;
         invalid += checked.invalid;
       })

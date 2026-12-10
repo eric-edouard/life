@@ -11,7 +11,7 @@ import { setSettings, settings } from "../../core/settings";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { placesOf } from "../../memory/people/places";
+import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
@@ -411,17 +411,17 @@ test("places: each stay lists the conversations recorded during it", async () =>
     visits: () => Promise.resolve(stays),
     where: () => Promise.resolve([]),
   };
-  const answer = await placesOf({ place: "cafe" }, read, open);
+  const answer = await readPlacesVisited({ place: "cafe" }, read, open);
   expect(answer).toContain("Stays (2");
   expect(answer).toContain("Chatuchak Cafe (13.7563, 100.5018)");
   expect(answer).toContain("c1");
   expect(answer).toContain("c1 Conversation at");
   // The 13 Oct stay has no conversation, and the 12 Oct one is outside both stays.
   expect(answer).not.toContain("Elsewhere");
-  expect(await placesOf({}, read, open)).toBeNull();
+  expect(await readPlacesVisited({}, read, open)).toBeNull();
   // A date is his day where he was then, not where the phone is now: 6 Oct began in Jakarta and ended in Berlin.
   const asked: unknown[] = [];
-  await placesOf(
+  await readPlacesVisited(
     { at: "2026-10-06" },
     {
       visits: (q) => {

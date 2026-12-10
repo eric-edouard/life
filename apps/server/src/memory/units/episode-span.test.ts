@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { writeWhole } from "../../core/files";
 import { ZONES } from "../store/memory-paths";
-import { noteZones } from "../time/zone-store";
+import { noteZones } from "../time/note-zones";
 import { episodeRangesOf, episodeSpanOf, span } from "./episode-span";
 
 const day = "2025-10-26"; // Lisbon's 01:00 hour repeats in the test history.

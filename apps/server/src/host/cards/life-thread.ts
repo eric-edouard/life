@@ -60,7 +60,7 @@ import {
   shownMoveEndsOf,
 } from "../../memory/matters/move-ended";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
-import { peopleStampOf } from "../../memory/people/people-stamp";
+import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import {
   isInboxDecision,
@@ -220,7 +220,7 @@ const matterLooks = readOnChange(
 );
 
 /** Who people are, read again only when what `readPeople` reads moved (the people stamp): a poll reads stats, not truth/. */
-const peopleNow = readOnChange(peopleStampOf, () => readPeople());
+const peopleNow = readOnChange(readPeopleStamp, () => readPeople());
 
 /** An open check with its matters' icons (`MatterLook`), for the row's face. Pure. */
 export const withMatterIcons = <

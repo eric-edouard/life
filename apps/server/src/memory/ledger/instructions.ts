@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { digest, newId } from "../../core/hash";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { digest } from "../../core/hash";
+import { readAppended } from "../../core/jsonl";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { MatterMode } from "../../records/matter-event";
@@ -104,21 +104,6 @@ export const OwnerInstruction = InstructionRequest.extend({
 }).strict();
 export type OwnerInstruction = z.infer<typeof OwnerInstruction>;
 type Instruction = OwnerInstruction;
-
-/** Appends his instruction `r`, stamped now; `until: "now"` stamps that same instant on Life's clock. */
-export function recordInstruction(r: z.input<typeof InstructionRequest>) {
-  const { until, ...parsed } = InstructionRequest.parse(r);
-  const at = clock().toISOString();
-  const line: Instruction = {
-    ...parsed,
-    at,
-    id: newId("ins"),
-    schemaVersion: 1,
-    ...(until !== undefined && { until: until === "now" ? at : until }),
-  };
-  appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
-  return line;
-}
 
 /** Every instruction line as recorded, oldest first, replaced and deleted ones too. */
 export const readInstructions = () =>
@@ -344,7 +329,7 @@ export const lifeVoice = () => briefText("life-voice.v1");
  * What holds on every request a session makes, read fresh each time so it never fades in a long session or at a
  * compaction: Life's voice, then each `style` and `sensitive` instruction in force, whatever its scope.
  */
-export const inForceOf = (now = clock()) =>
+export const readInForce = (now = clock()) =>
   [
     lifeVoice(),
     ...instructionsNow(now).flatMap((i) =>

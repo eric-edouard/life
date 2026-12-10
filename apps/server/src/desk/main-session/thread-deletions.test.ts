@@ -10,8 +10,8 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import {
   INSTRUCTIONS,
   instructionsFor,
-  recordInstruction,
 } from "../../memory/ledger/instructions";
+import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { apply } from "../../sources/voice-server/voice-server-feed";

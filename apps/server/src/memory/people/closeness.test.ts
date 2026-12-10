@@ -1,12 +1,15 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import { daysBefore } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import type { Closeness } from "../../records/closeness-line";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
+import { chatDays } from "../../test-data/closeness-oracle";
+import { periodWorld } from "../../test-data/period-world";
 import {
   conversation,
   pageFixture,
@@ -16,10 +19,10 @@ import {
 } from "../../test-data/store-fixtures";
 import { organizationTestOf } from "../refs/ref-kinds";
 import { pagePath } from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
 import { LIFE_MAIL } from "../units/email";
 import {
   bucket,
-  chatDays,
   closeness,
   closenessTally,
   contextPeopleBy,
@@ -31,8 +34,10 @@ import {
   pagedNow,
   parseLevels,
   personallyClose,
+  readClosenessDays,
   readWithPeople,
   voiceDays,
+  YEARS,
 } from "./closeness";
 import { foldsOf } from "./who";
 
@@ -537,7 +542,7 @@ test("voice-refold-closeness-skips-judging: a ready refolding voice source leave
   const store = openStore();
   store.db.run("update feed_state set refolding = 1");
   store.db.close();
-  const input = { events: [], failed: [], since: new Date(0) };
+  const input = periodWorld().deps;
   try {
     setSettings({ sources: ["voice"] });
     const result = await closeness(input);
@@ -545,7 +550,6 @@ test("voice-refold-closeness-skips-judging: a ready refolding voice source leave
     expect(result.unread).toEqual(["voice"]);
     expect(result.judged).toBe(0);
     expect(asked).not.toHaveBeenCalled();
-    expect(input.failed).toEqual([]);
     setSettings({ sources: [] });
     const off = await closeness(input);
     expect(off.unread).toEqual([]);
@@ -557,4 +561,83 @@ test("voice-refold-closeness-skips-judging: a ready refolding voice source leave
     await rm(path);
     await rm(WATCH, { force: true, recursive: true });
   }
+});
+
+test("closeness-due-same-as-raw-events: each night's tallies and due set through the cursor equal those counted from every raw event", () => {
+  const world = periodWorld();
+  const resolve = (s: string) =>
+    ({ "+1": "person:ann", "+2": "person:bob", "+3": "person:cid" })[s] ?? null;
+  const at = (day: string, h = 10) =>
+    `${day}T${String(h).padStart(2, "0")}:00:00.000Z`;
+  const all: SourceEvent[] = [];
+  // Ann writes every week both ways; Bob goes quiet after two months (his bucket moves by decay alone); Cid's only
+  // days are over three years old by the end (the window passes them).
+  for (let d = 0; d < 400; d += 7) {
+    const day = daysBefore("2027-01-01", 400 - d);
+    all.push(msg("+1", at(day), true), msg("+1", at(day, 11), false));
+    if (d < 60) {
+      all.push(msg("+2", at(day), false, "+2"), msg("+2", at(day, 12), true));
+    }
+  }
+  all.push(
+    msg("+3", at(daysBefore("2027-01-01", YEARS * 365 + 100)), false, "+3"),
+    msg("+3", at(daysBefore("2027-01-01", YEARS * 365 + 100), 11), true)
+  );
+  const judged = new Map<string, Closeness>();
+  let quietDue = 0;
+  const prompt = "memory-closeness.v1";
+  for (let n = 0; n <= 400; n += 10) {
+    const today = daysBefore("2027-01-01", 400 - n);
+    const now = `${today}T23:00:00.000Z`;
+    const from = daysBefore(today, YEARS * 365);
+    // An old month edited on one night: a message of Ann's from long ago goes.
+    const seen = all.filter((e) => e.at <= now && !(n >= 200 && e === all[1]));
+    world.set(seen);
+    const raw = chatDays(
+      seen.filter((e) => localDate(e.at) >= from),
+      resolve
+    );
+    const cursor = readClosenessDays(resolve, today, world.deps);
+    const talliesOf = (days: typeof raw) =>
+      [...days].map(([ref, of]) => ({ ref, t: closenessTally(of, today) }));
+    expect(
+      talliesOf(cursor.days).toSorted((a, b) => a.ref.localeCompare(b.ref))
+    ).toEqual(talliesOf(raw).toSorted((a, b) => a.ref.localeCompare(b.ref)));
+    // A prompt bump on one night; a newly waiting person with nothing counted from another.
+    const waiting = new Set(n >= 300 ? ["person:dan"] : []);
+    if (n === 250) {
+      for (const [ref, c] of judged) {
+        judged.set(ref, {
+          ...c,
+          madeBy: { ...c.madeBy, prompt: "memory-closeness.v0" },
+        });
+      }
+    }
+    for (const ref of waiting) {
+      raw.set(ref, raw.get(ref) ?? new Map());
+      cursor.days.set(ref, cursor.days.get(ref) ?? new Map());
+    }
+    const due = dueFor(talliesOf(cursor.days), judged, waiting);
+    expect(due.map((d) => d.ref).sort()).toEqual(
+      dueFor(talliesOf(raw), judged, waiting)
+        .map((d) => d.ref)
+        .sort()
+    );
+    quietDue += Number(
+      n > 100 && n !== 250 && due.some((d) => d.ref === "person:bob")
+    );
+    cursor.commit();
+    // A capped backlog: every other night only the first due person is judged, the rest wait for the next.
+    for (const d of n % 20 === 0 ? due.slice(0, 1) : due) {
+      judged.set(
+        d.ref,
+        row(d.ref, { counts: bucket(d.t), madeBy: { prompt } as never })
+      );
+    }
+  }
+  // The quiet one moved by decay alone, and Cid left the window.
+  expect(quietDue).toBeGreaterThan(0);
+  expect(
+    readClosenessDays(resolve, "2027-01-01", world.deps).days.has("person:cid")
+  ).toBe(false);
 });

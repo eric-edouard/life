@@ -3,17 +3,18 @@ import type { Episode } from "../../records/episode";
 import type { FactCheck } from "../../records/fact-check";
 import type { Observation } from "../../records/observation";
 import {
+  isCitedOnlyByFrozen,
+  observationStatusOf,
+  shows,
+} from "../corrections/status-folds";
+import {
   readEpisodesForUnits,
   readEpisodesOverlapping,
   readObservationsForUnits,
   readObservationsInRange,
 } from "../index/memory-reads";
-import {
-  isCitedOnlyByFrozen,
-  observationStatusOf,
-  shows,
-} from "../observations/observation-status";
 import { pagedNow } from "../people/closeness";
+import { peopleReadsOf } from "../people/people-reads";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { when } from "../time/zone-time";
@@ -96,8 +97,8 @@ export async function memoryLinesNow(
   const people = await readPeople();
   const { observations, statusInputs: computed } =
     "from" in scope
-      ? await readObservationsInRange(people, scope)
-      : await readObservationsForUnits(people, {
+      ? await readObservationsInRange(peopleReadsOf(people), scope)
+      : await readObservationsForUnits(peopleReadsOf(people), {
           extraIds: scope.extraIds,
           unitIds: scope.units,
         });

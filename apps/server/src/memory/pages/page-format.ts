@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 import { z } from "zod";
-import { type AddOn, hasAddOn } from "../../core/add-ons";
+import { isSectionOn, type SwitchedSection } from "../../core/add-ons";
 import { wordCountOf } from "../../core/clip-words";
 import { daysBefore } from "../../core/clock";
 import { digest } from "../../core/hash";
@@ -8,13 +8,12 @@ import { PageSection } from "../../records/correction";
 import { MadeBy } from "../../records/fields";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT } from "../../records/unit";
-import { OWNER, othersIn, type Truth } from "../identity/read-truth";
-import { normalize } from "../identity/unit-names";
 import {
   type ObservationStatusInputs,
   observationStatusOf,
   shows,
-} from "../observations/observation-status";
+} from "../corrections/status-folds";
+import { OWNER, othersIn, type Truth } from "../identity/read-truth";
 
 // The pure parts of pages (docs/architecture.md, "The pipeline"): a page's file format, where each observation lives, the owner's
 // edits found in a page, the consolidation reply checked and merged into the previous page, and the rules code
@@ -43,12 +42,12 @@ const LIVE = SECTIONS.filter((s) => s.key !== "earlier");
  * What a page has: its live sections and words ("What I hold" included). The owner's page has Views and Health (the
  * `aboutMe` add-on); the page of someone close to him personally (`close`: their closeness level) has Between us (the
  * `relationships` add-on) and more words. A section whose add-on is off is `frozen`: not offered to the model, never
- * aged or moved to Earlier, its stored lines kept as they are (readers hide them). `on`: which add-ons are on.
+ * aged or moved to Earlier, its stored lines kept as they are (readers hide them). `on`: whether a switched section is on.
  */
 export const layoutOf = (
   ref: string,
   close = false,
-  on: (addOn: AddOn) => boolean = hasAddOn
+  on: (section: SwitchedSection) => boolean = isSectionOn
 ): {
   frozen: Key[];
   live: typeof LIVE;
@@ -56,11 +55,11 @@ export const layoutOf = (
 } => {
   const live = (...keys: Key[]) => LIVE.filter((s) => keys.includes(s.key));
   if (ref === OWNER) {
-    return on("aboutMe")
+    return on("views")
       ? { frozen: [], live: live("views", "health", "now"), words: 2000 }
       : { frozen: ["views", "health"], live: live("now"), words: 2000 };
   }
-  if (!on("relationships")) {
+  if (!on("between_us")) {
     return { frozen: ["between_us"], live: live("now"), words: 800 };
   }
   return close
@@ -747,7 +746,3 @@ export function frozenOnlyOf(pages: Parsed[]) {
   }
   return new Set([...frozen].filter((id) => !live.has(id)));
 }
-
-const SPACES = / +/g;
-/** A name as a slug, how page files are named: "Money & admin" -> "money-admin". */
-export const slugOf = (name: string) => normalize(name).replace(SPACES, "-");

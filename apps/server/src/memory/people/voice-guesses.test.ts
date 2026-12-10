@@ -16,13 +16,14 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import type { Truth } from "../identity/read-truth";
-import { fetchOf } from "../reads/words";
+import { readFetch } from "../reads/words";
 import { READ_REPLIES } from "../store/memory-paths";
 import { voiceUnitId } from "../units/unit-ids";
 import { voiceLines, voiceText } from "../units/unit-words";
 import type { Built } from "../units/units";
 import { unnamedTurnKey, voiceUnitsOf } from "../units/voice-units";
-import { READS, storeReply } from "./read-replies";
+import { READS } from "./read-replies";
+import { storeReply } from "./store-reply";
 import {
   conversationOf,
   NON_PERSON,
@@ -252,7 +253,7 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
       } as ReadReply,
       at(0)
     );
-    const shown = await fetchOf("c1", 0, 10, open);
+    const shown = await readFetch("c1", 0, 10, open);
     expect(shown).toContain("unknown:speaker_0 (probably me): Allo");
     expect(shown).toContain("unknown:speaker_0: Salut");
     const read = voiceLines(

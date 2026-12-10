@@ -6,6 +6,7 @@ import type { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import type { Truth } from "../identity/read-truth";
 import { isArriving } from "../intake/arrival-gate";
+import type { InstructionMatterOps } from "../ledger/apply-instruction";
 import {
   instructionsOn,
   matterRulesNow,
@@ -29,7 +30,9 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { MatterBatchItem } from "./matter-candidates";
-import type { FilterAsk } from "./matter-filter";
+import { recordMatterControl } from "./matter-controls";
+import { isOpenMatter } from "./matter-events";
+import { type FilterAsk, matterSubjectOf } from "./matter-filter";
 import { readOpenMattersIndexed } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
@@ -133,32 +136,35 @@ export async function catchUpOnRule(
   };
 }
 
-/** Starts background catch-up for a newly recorded `catch` rule. */
-export function startCatchUp(
-  line: OwnerInstruction,
-  readers?: ObserverReaders
-): Promise<void> {
-  if (line.effect !== "catch") {
-    return Promise.resolve();
-  }
-  const run = async () => {
-    if (!(await isOnline())) {
-      return;
+/** What his instruction does to the matters of `file`: a rule's dismissals (`applyRuleToOpenMatters`), a `catch`'s catch-up through `readers`. */
+export const matterOpsOf = (
+  readers?: ObserverReaders,
+  file = MATTER_LOG
+): InstructionMatterOps => ({
+  dismiss: (id, by) =>
+    recordMatterControl(id, { by, kind: "dismiss" }, { file })?.now,
+  readOpen: () =>
+    readOpenMattersIndexed(deletionsNow(), file).filter(isOpenMatter),
+  startCatchUp: async (line) => {
+    try {
+      if (line.effect !== "catch" || !(await isOnline())) {
+        return;
+      }
+      const now = clock();
+      const people = await readPeople();
+      const evidence = await gather(
+        {
+          from: dayNow(new Date(now.getTime() - (CATCH_DAYS - 1) * DAY)),
+          to: dayNow(now),
+        },
+        people,
+        { files: false, log: quietly }
+      );
+      const res = await catchUpOnRule(line, evidence, people, { now, readers });
+      log("matter.catch", { rule: line.id, ...res });
+    } catch (e) {
+      log("run.error", { ...errorOf(e), rule: line.id, step: "matter.catch" });
     }
-    const now = clock();
-    const people = await readPeople();
-    const evidence = await gather(
-      {
-        from: dayNow(new Date(now.getTime() - (CATCH_DAYS - 1) * DAY)),
-        to: dayNow(now),
-      },
-      people,
-      { files: false, log: quietly }
-    );
-    const res = await catchUpOnRule(line, evidence, people, { now, readers });
-    log("matter.catch", { rule: line.id, ...res });
-  };
-  return run().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), rule: line.id, step: "matter.catch" })
-  );
-}
+  },
+  subjectOf: matterSubjectOf,
+});

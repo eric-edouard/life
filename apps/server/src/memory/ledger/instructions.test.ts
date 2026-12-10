@@ -5,12 +5,12 @@ import {
   type EFFECTS,
   effectOf,
   INSTRUCTIONS,
-  inForceOf,
   instructionsFor,
   matterPolicyHash,
   modeOf,
-  recordInstruction,
+  readInForce,
 } from "./instructions";
+import { recordInstruction } from "./record-instruction";
 
 // His instructions: one writer, one reader. Made-up people and projects.
 
@@ -129,7 +129,7 @@ test("what is in force on every request: the voice, then every style and sensiti
     scope: "project:boat",
     text: "Leave it",
   });
-  const block = inForceOf();
+  const block = readInForce();
   expect(block).toStartWith("Life's voice");
   expect(block).toContain("Never an emoji");
   expect(block).toContain("(person:kit): The lawsuit");

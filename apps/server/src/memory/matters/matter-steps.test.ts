@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
+import { outdatedBy } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
-import { outdatedBy } from "../index/retirements";
 import { openItems } from "../reads/open-items";
 import { dayLines } from "../reads/read-day";
 import {

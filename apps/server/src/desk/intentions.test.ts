@@ -6,7 +6,8 @@ import {
   assignmentOfDecision,
 } from "../desk-store/desk-read";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
-import { INSTRUCTIONS, recordInstruction } from "../memory/ledger/instructions";
+import { INSTRUCTIONS } from "../memory/ledger/instructions";
+import { recordInstruction } from "../memory/ledger/record-instruction";
 import { register } from "./assignments/assignment-writes";
 import { askDecision } from "./decisions/decision-asks";
 import {

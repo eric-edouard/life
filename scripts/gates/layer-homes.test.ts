@@ -9,6 +9,7 @@ import { type Exemption, readExemptions } from "./exemptions";
 import {
   importsOf,
   nameOf,
+  nodesIn,
   nodesOf,
   type SyntaxNode,
   targetOf,
@@ -160,6 +161,7 @@ export const MEMORY_FOLDERS = [
 const MEMORY_ROOT = [
   "delete-from-memory.ts",
   "deletion-targets.ts",
+  "derived-stores.ts",
   "historical-collection.ts",
 ];
 
@@ -205,6 +207,18 @@ const CARD_FOLDERS = /\/(?:decisions|matters)\//;
 const CONSTANT = /^[A-Z][A-Z_]*$/;
 const EXPORTED = /^export (?:const|function|async function) (\w+)/gm;
 const folderOfZone = (zone: string) => zone.replace(ZONE_PREFIX, "");
+/** The folders whose `memory-allow-*` zone B-MEMORY retired (#3005): one coming back is a wrong-way import again. */
+const RETIRED_ALLOWANCES = [
+  "refs",
+  "runs",
+  "units",
+  "index",
+  "people",
+  "episodes",
+  "observations",
+  "pages",
+  "communication-styles",
+];
 
 /**
  * What is wrong with memory's zones: one `memory-<folder>` zone per stage folder in `MEMORY_FOLDERS`' order, each
@@ -247,6 +261,9 @@ export function memoryZoneProblemsOf(
   const dated = rows.filter((r) => r.gate === ZONES);
   const allowZones = zones.filter((z) => z.name.startsWith("memory-allow-"));
   for (const zone of allowZones) {
+    if (RETIRED_ALLOWANCES.includes(folderOfZone(zone.name))) {
+      problems.push(`${zone.name} is retired`);
+    }
     const want = dated
       .filter((r) => r.path.startsWith(`${MEMORY}${folderOfZone(zone.name)}/`))
       .map((r) => r.path)
@@ -289,24 +306,32 @@ test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowan
   expect(memoryZoneProblemsOf(below, [])).toEqual([
     "memory-store allows memory-reads, not above it",
   ]);
-  const refs = `${MEMORY}refs/refs.ts`;
+  const ledger = `${MEMORY}ledger/instructions.ts`;
   const row = {
     due: "2026-12-31",
     gate: ZONES,
     issue: 1,
-    path: refs,
+    path: ledger,
     reason: "r",
   };
   const withZone = {
     rules: [],
-    zones: [zone("memory-allow-refs", [refs]), ...folders],
+    zones: [zone("memory-allow-ledger", [ledger]), ...folders],
   };
   expect(memoryZoneProblemsOf(withZone, [row])).toEqual([]);
   expect(memoryZoneProblemsOf(withZone, [])).toEqual([
-    "memory-allow-refs is not its fallow-memory-zones rows",
+    "memory-allow-ledger is not its fallow-memory-zones rows",
   ]);
   expect(memoryZoneProblemsOf(ok, [row])).toEqual([
-    `${refs} has no memory-allow zone`,
+    `${ledger} has no memory-allow zone`,
+  ]);
+  const refs = `${MEMORY}refs/refs.ts`;
+  const retired = {
+    rules: [],
+    zones: [zone("memory-allow-refs", [refs]), ...folders],
+  };
+  expect(memoryZoneProblemsOf(retired, [{ ...row, path: refs }])).toEqual([
+    "memory-allow-refs is retired",
   ]);
 });
 
@@ -527,4 +552,57 @@ test("host/: every file sits in a job folder; the root holds only cli.ts and gat
       .split("\n")
       .find((line) => line.startsWith("| `host/` |")) ?? "";
   expect(HOST_FOLDERS.filter((f) => !row.includes(`\`${f}/\``))).toEqual([]);
+});
+
+// G12 (memory.modularity.pure-domain): rules compose independently of storage. A pure module takes every context it
+// needs (a zone history, the people, the rows) from its caller: no disk, store or settings import, and no default
+// parameter that calls a function (`tz = zoneAt(iso)` reads the store behind its caller's back).
+const PURE_MODULES = [
+  "corrections/status-folds.ts",
+  "identity/slugs.ts",
+  "people/who.ts",
+  "refs/ref-kinds.ts",
+  "time/zone-time.ts",
+  "units/unit-now.ts",
+];
+const IMPURE_IMPORT =
+  /^(?:node:fs|bun:sqlite)$|\/core\/(?:settings|files)$|\/memory\/time\/zone-store$|\/memory\/store\/(?!memory-paths$|page-cursor$)/;
+
+/** What makes `file` impure: each value import that reads storage, and each default parameter that calls. Pure. */
+export function impurityOf(file: string, text: string) {
+  const nodes = nodesOf(text, file);
+  const imports = nodes
+    .filter((n) => n.type === "ImportDeclaration" && n.importKind !== "type")
+    .flatMap((n) => importsOf([n]))
+    .filter((spec) => IMPURE_IMPORT.test(targetOf(file, spec)))
+    .map((spec) => `${file} imports ${spec}`);
+  const defaults = nodes
+    .filter(
+      (n) =>
+        n.type === "AssignmentPattern" &&
+        nodesIn(n.right).some((r) => r.type === "CallExpression")
+    )
+    .map((n) => `${file}: default ${nameOf(n.left) ?? "parameter"} calls`);
+  return [...imports, ...defaults];
+}
+
+test("memory/'s pure modules take their context from their callers", () => {
+  expect(
+    PURE_MODULES.flatMap((f) =>
+      impurityOf(`${MEMORY}${f}`, readFileSync(`${MEMORY}${f}`, "utf8"))
+    )
+  ).toEqual([]);
+  const at = `${MEMORY}time/zone-time.ts`;
+  expect(impurityOf(at, 'import { zoneAt } from "./zone-store";')).toEqual([
+    `${at} imports ./zone-store`,
+  ]);
+  expect(
+    impurityOf(at, "export const wall = (iso: string, tz = zoneAt(iso)) => tz;")
+  ).toEqual([`${at}: default tz calls`]);
+  expect(
+    impurityOf(
+      at,
+      'import type { ZoneLine } from "./zone-store";\nconst f = (n = 1) => n;'
+    )
+  ).toEqual([]);
 });

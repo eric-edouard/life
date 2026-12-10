@@ -12,6 +12,7 @@ import {
   DayRecord,
   type ReadReply,
 } from "../../records/read-reply";
+import { buildIndex } from "../../test-data/build-index";
 import { madeBy } from "../../test-data/record-fixtures";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -21,9 +22,9 @@ import * as summaries from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readReplyFiles from "../people/read-replies";
-import { makeReplies, readReplies, storeReply } from "../people/read-replies";
+import { makeReplies, readReplies } from "../people/read-replies";
+import { storeReply } from "../people/store-reply";
 import { readsOf, type Step } from "../runs/run";
-import { buildIndex } from "../search/index-writer";
 import { CORRECTIONS, EPISODES, INDEX } from "../store/memory-paths";
 import { askedDaysOf, dayRecordInputOf, dayRecords } from "./day-records";
 import { type DayParts, dayRecordsOf, readDayRecord } from "./read-day";

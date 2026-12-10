@@ -8,12 +8,13 @@ import {
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { matterOpsOf } from "../matters/matter-catch";
 import { reopenMatter } from "../matters/matter-controls";
 import {
   readOpenMattersIndexed,
   readUnmergedMattersIndexed,
 } from "../matters/matter-index-reads";
-import type { OwnerInstruction } from "./instructions";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
 
 // A standing rule closes the open work it covers at once; the rest stays. Made-up suppliers and shops.
@@ -66,7 +67,7 @@ test.each(["suppress", "out"] as const)(
     const match = (_r: unknown, live: readonly MatterNow[]) =>
       Promise.resolve(live.filter((m) => m.id !== rent.id));
     const closed = await applyRuleToOpenMatters(rule(effect), {
-      file,
+      ...matterOpsOf(undefined, file),
       match,
     });
     expect(closed.map((c) => c.id).toSorted()).toEqual(
@@ -83,7 +84,10 @@ test.each(["suppress", "out"] as const)(
 
     // His Undo: the reopened matter is never closed by that rule again.
     reopenMatter(order1.id, { file });
-    const again = await applyRuleToOpenMatters(rule(effect), { file, match });
+    const again = await applyRuleToOpenMatters(rule(effect), {
+      ...matterOpsOf(undefined, file),
+      match,
+    });
     expect(again).toEqual([]);
   }
 );
@@ -96,9 +100,12 @@ test("only a suppress closes anything", async () => {
     asked = true;
     return Promise.resolve([]);
   };
-  expect(await applyRuleToOpenMatters(rule("catch"), { file, match })).toEqual(
-    []
-  );
+  expect(
+    await applyRuleToOpenMatters(rule("catch"), {
+      ...matterOpsOf(undefined, file),
+      match,
+    })
+  ).toEqual([]);
   expect(asked).toBe(false);
 });
 
@@ -108,7 +115,10 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
   seedMatterEvents([tea], file);
   const failing = () => Promise.reject(new Error("made-up outage"));
   expect(
-    await applyRuleToOpenMatters(rule("suppress"), { file, match: failing })
+    await applyRuleToOpenMatters(rule("suppress"), {
+      ...matterOpsOf(undefined, file),
+      match: failing,
+    })
   ).toEqual([]);
   let shown = -1;
   const count = (_r: unknown, live: readonly unknown[]) => {
@@ -117,7 +127,7 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
   };
   await applyRuleToOpenMatters(
     { ...rule("suppress"), scope: "project:boat" },
-    { file, match: count }
+    { ...matterOpsOf(undefined, file), match: count }
   );
   expect(shown).toBe(0);
   expect(readUnmergedMattersIndexed(NO_DELETIONS, file)[0]?.lifecycle).toBe(

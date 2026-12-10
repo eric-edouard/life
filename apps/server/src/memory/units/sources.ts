@@ -149,10 +149,13 @@ export type Readable = Descriptor & {
 export const hasReader = (s: Descriptor): s is Readable =>
   s.kind !== "voice" && Boolean(s.read);
 
-/** The other mail sources Life reads, which may hold a copy of `source`'s mail (Gmail, for an account Mail leaves out). */
-export const otherMailReadersOf = (source: Descriptor) =>
+/** The other mail sources of `sources` (those he turned on), which may hold a copy of `source`'s mail (Gmail, for an account Mail leaves out). */
+export const otherMailReadersOf = (
+  source: Descriptor,
+  sources: readonly Descriptor[]
+) =>
   source.kind === "mail"
-    ? enabledSources()
+    ? sources
         .filter((s) => s.kind === "mail" && s.name !== source.name)
         .map((s) => sourceOf(s.name))
         .filter(hasReader)

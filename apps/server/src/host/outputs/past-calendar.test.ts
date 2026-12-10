@@ -3,7 +3,6 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
-import { buildIndex } from "../../memory/search/index-writer";
 import {
   CORRECTIONS,
   EPISODES,
@@ -13,6 +12,7 @@ import {
 import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
 import { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import type { GoogleCalendar } from "./google-calendar";
 import { syncPast } from "./past-calendar";

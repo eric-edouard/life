@@ -13,6 +13,7 @@ import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { LEDGER } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
 import * as messageById from "../units/message-by-id";
+import { matterOpsOf } from "./matter-catch";
 import {
   endMatterSteps,
   endStepsOnRecords,
@@ -274,7 +275,7 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
     text: "Ana's deposit is handled",
   };
   await applyRuleToOpenMatters(rule, {
-    file: log,
+    ...matterOpsOf(undefined, log),
     match: (_r, live) => {
       seen.push(...live.map((m) => m.title ?? m.goal));
       return Promise.resolve([]);

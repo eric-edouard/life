@@ -1,25 +1,24 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { daysBefore } from "../../core/clock";
-import { appendJsonl } from "../../core/jsonl";
 import { packed } from "../../core/lists";
 import { callCharsOf } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import { InferredPerson } from "../../records/inferred-person";
+import type { InferredPerson } from "../../records/inferred-person";
 import type { MemoryLabel } from "../../records/memory-label";
 import type { Unit } from "../../records/unit";
 import { KEEP_AT } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import {
-  hiding,
   isRereadSince,
   readCorrections,
   readLabels,
   rereadAt,
 } from "../corrections/corrections";
+import { episodesNow, hiding, wrongIdsOf } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import { readEpisodeLinesForWindow } from "../index/memory-reads";
 import {
@@ -27,9 +26,10 @@ import {
   levelsWith,
   personallyClose,
 } from "../people/closeness";
-import { staysOf, where } from "../people/places";
+import { readStays, where } from "../people/places";
 import { readPeople } from "../people/read-people";
-import { episodeNow, namedIn, nearNames, unitNow } from "../people/who";
+import { recordInferred } from "../people/record-inferred";
+import { episodeNow, namedIn, nearNames } from "../people/who";
 import {
   emailNameOf,
   emailsOf,
@@ -39,18 +39,15 @@ import {
 } from "../runs/model-context";
 import { begin, readsOf } from "../runs/run";
 import { runAt } from "../runs/run-ids";
-import { EPISODES, INFERRED } from "../store/memory-paths";
+import { EPISODES } from "../store/memory-paths";
 import { localTime } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import type { Evidence } from "../units/gather";
-import { readUnitsFor, readUnitsOf } from "../units/read-units";
+import { readUnitDays, readUnitsFor } from "../units/read-units";
+import { appendVerdicts } from "../units/record-verdicts";
 import { areaLookup } from "../units/tags";
-import {
-  appendVerdicts,
-  readVerdicts,
-  type Verdicts,
-  verdictOf,
-} from "../units/unit-verdicts";
+import { unitNow } from "../units/unit-now";
+import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
 import { voiceText } from "../units/unit-words";
 import { publishUnits } from "../units/unit-writer";
 import type { Built } from "../units/units";
@@ -62,7 +59,6 @@ import {
   unknownIn,
 } from "./episode-people";
 import { parseDay } from "./episode-reply";
-import { episodesNow } from "./read-episodes";
 
 // `bun life memory episodes`: what happened in the owner's life, day by day. For each day of the window with a unit not yet
 // judged on its current content, the deep-tier model reads the day (`EPISODES_PROMPT`): those units in full, the ones
@@ -335,13 +331,10 @@ export async function episodes(evidence: Evidence) {
   const named: InferredPerson[] = [];
   const areas = areaLookup(truth.areas);
   const madeBy = step.madeBy(EPISODES_PROMPT);
-  const wrongEpisodeIds = corrections.flatMap((c) =>
-    c.kind === "wrong" ? c.observations : []
-  );
   let lines =
     days.length > 0
       ? readEpisodeLinesForWindow({
-          extraIds: wrongEpisodeIds,
+          extraIds: wrongIdsOf(corrections),
           from: daysBefore(days[0] as string, CARRY_DAYS),
           to: days.at(-1) as string,
         })
@@ -353,7 +346,7 @@ export async function episodes(evidence: Evidence) {
   // Units the model gave no verdict for: their day is read again next time.
   let missing = 0;
   const held = heldDaysOf(
-    readUnitsOf(skipped.length + failed.length > 0 ? days : []),
+    readUnitDays(skipped.length + failed.length > 0 ? days : []),
     evidence
   );
   // Oldest day first: a day sees what the days before it planned.
@@ -385,7 +378,7 @@ export async function episodes(evidence: Evidence) {
         // Where he was: the voice server's stays, none on an install without it; the voice server set up but unreadable fails the attempt.
         const stays = voiceServerMissing()
           ? []
-          : ((await staysOf({ at: day })) ?? []);
+          : ((await readStays({ at: day })) ?? []);
         // Known: answered (`answeredBy`), or answered earlier in this run (one person, one id).
         const unknown = unknownIn(
           spoken,
@@ -541,7 +534,7 @@ export async function episodes(evidence: Evidence) {
       });
       await writeDay(day, kept);
       // Who the day's unknown people are (the resolver's from the next run on), before the verdicts mark the day read.
-      await appendJsonl(INFERRED, InferredPerson, got.who);
+      recordInferred(got.who);
       const judgedNow = fresh(got.verdicts, units, verdicts, rereads);
       await appendVerdicts(judgedNow);
       named.push(...got.who);

@@ -5,13 +5,16 @@ import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 const SHARED_PRIMITIVES = new Set([
   "DAYS",
   "NIGHT_CALLS",
+  "dayStart",
   "VOICE_NAMING_CALLS",
   "dayNow",
   "gather",
   "isDay",
+  "isOpenMatter",
   "lastDays",
   "listening",
   "localDate",
+  "readMatterRecords",
   "readPeople",
   "readWithPeople",
 ]);

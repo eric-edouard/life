@@ -10,24 +10,24 @@ import {
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
-import { episodesWhere, readBy } from "../episodes/read-episodes";
-import { OWNER } from "../identity/read-truth";
 import {
   agentReportsRetiredOf,
   isAgentReportSpeaker,
+  observationStatusOf,
   outdatedBy,
   reopenedAtOf,
-} from "../index/retirements";
+} from "../corrections/status-folds";
+import { episodesWhere, readBy } from "../episodes/read-episodes";
+import { OWNER } from "../identity/read-truth";
 import { matterOverridesNow } from "../ledger/instructions";
 import { readLedger } from "../ledger/read-ledger";
-import { observationStatusOf } from "../observations/observation-status";
 import { observationsNow } from "../observations/observations-now";
 import {
   inheritEndings,
   READ_AGAIN,
   succeedsOf,
 } from "../observations/re-read-succession";
-import { peopleStampOf } from "../people/people-stamp";
+import { readPeopleStamp } from "../people/people-stamp";
 import type { People } from "../people/read-people";
 import { parseRef } from "../refs/refs";
 import {
@@ -187,10 +187,6 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
 
-/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readIconPicks`) compare. Pure. */
-export const matterTextOf = (v: Pick<MatterView, "goal" | "name">) =>
-  v.goal ? `${v.name}: ${v.goal.text}` : v.name;
-
 /**
  * `v`'s next step as it reads now: waiting on his decision while one he has not answered is about one of its steps
  * (`wait_decision`, never stored), else its `nextStep`. Pure.
@@ -217,7 +213,7 @@ export function nextStepNow(
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
-/** Every file the matter records (`readMatterRecords`) are read from but who people are (`peopleStampOf`) and units. */
+/** Every file the matter records (`readMatterRecords`) are read from but who people are (`readPeopleStamp`) and units. */
 const MATTER_RECORD_READS = [
   EPISODES,
   EXTRACTED,
@@ -229,7 +225,7 @@ const MATTER_RECORD_READS = [
 
 /** What last changed in what the matter records are read from, units aside: the people stamp (the lid map and pictures' index too) and the records' files, with `extra`. */
 const matterRecordsStampOf = (extra: readonly string[] = []) =>
-  `${peopleStampOf()}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
+  `${readPeopleStamp()}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
 
 /** What last changed in what the matter book is read from (the records and the matter log), units aside, with `extra`: one key for every cache of the book. */
 export const matterBookStampOf = (extra: readonly string[] = []) =>

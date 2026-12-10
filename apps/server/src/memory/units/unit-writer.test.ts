@@ -16,7 +16,7 @@ import { loadTruth } from "../identity/read-truth";
 import { PUBLICATIONS, UNITS } from "../store/memory-paths";
 import { gather } from "./gather";
 import { showFiles } from "./message-files";
-import { readUnits, readUnitsOf } from "./read-units";
+import { readUnitDays, readUnits } from "./read-units";
 import {
   diffUnits,
   publishTodayUnits,
@@ -230,10 +230,10 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
     expect(heldDaysOf([git], evidence).size).toBe(0);
     expect((await publishTodayUnits(evidence)).written).toEqual([]);
     await publishUnits(evidence);
-    expect(readUnitsOf([date])).toEqual([git]);
+    expect(readUnitDays([date])).toEqual([git]);
     setSettings({ sources: [] });
     await publishUnits(await read());
-    expect(readUnitsOf([date])).toEqual([git]);
+    expect(readUnitDays([date])).toEqual([git]);
   } finally {
     setSettings({ sources });
     rmSync(PUBLICATIONS, { force: true });
@@ -274,7 +274,7 @@ test("voice-refold-night-keeps-units: nights refuse a partial feed until a caugh
       const e = await night();
       expect(e.failed).toEqual(["voice"]);
       await expect(publishUnits(e)).rejects.toThrow("sources failed: voice");
-      expect(readUnitsOf([date])).toEqual([kept]);
+      expect(readUnitDays([date])).toEqual([kept]);
     };
     await refusesNight();
     await poll(store, 0);

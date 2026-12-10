@@ -4,7 +4,7 @@ import { openReadOnly } from "../../core/sqlite";
 import { INDEX } from "./memory-paths";
 
 /**
- * Reads the index read-only with `read`, or null when it isn't built. A rebuild meanwhile is safe (`buildIndex`); the
+ * Reads the index read-only with `read`, or null when it isn't built. A rebuild meanwhile is safe (`reindex`); the
  * wait covers the moment it checkpoints its log into the file. `read` can't be async: the index closes when it returns.
  */
 export function readIndex<T>(

@@ -17,21 +17,22 @@ import {
   readStore,
   withCaughtUpStore,
 } from "../../sources/voice-server/voice-store";
+import { observationStatusOf } from "../corrections/status-folds";
 import { readObservationsForDays } from "../index/memory-reads";
-import { observationStatusOf } from "../observations/observation-status";
 import { chunks } from "../runs/run";
 import { dayStart, localDate } from "../time/zone-store";
 import { callWindowsOf, isAnsweredCall } from "../units/call-line";
-import { readUnitsOf } from "../units/read-units";
+import { readUnitDays } from "../units/read-units";
 import { enabledSources, kindOf, listening } from "../units/sources";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
-import { readDetailsOf } from "./details";
+import { readDetails } from "./details";
 import {
   companyMessagesOf,
   type DayEvent,
   HEARD_WITHIN,
   scheduledOf,
 } from "./naming-context";
+import { peopleReadsOf } from "./people-reads";
 import { staysOnDays } from "./places";
 import type { People } from "./read-people";
 import type { SpokenPart } from "./spoken-conversations";
@@ -136,7 +137,7 @@ export async function readNamingDays(
   span?: [string, string]
 ) {
   const pictured = new Map<string, Set<string>>();
-  for (const u of readUnitsOf(dates).filter(
+  for (const u of readUnitDays(dates).filter(
     (x) => kindOf(x.source) === "photos"
   )) {
     for (const p of u.people.map((x) => people.refOf(x, u.source))) {
@@ -144,9 +145,12 @@ export async function readNamingDays(
     }
   }
   const facts = new Map<string, Set<string>>();
-  const { observations, statusInputs } = await readObservationsForDays(people, {
-    dates,
-  });
+  const { observations, statusInputs } = await readObservationsForDays(
+    peopleReadsOf(people),
+    {
+      dates,
+    }
+  );
   const active = observations.filter(
     (o) =>
       kindOf(o.source.channel) !== "voice" &&
@@ -174,7 +178,7 @@ export interface NamingContext {
   callDays: Map<string, string[]>;
   /** The messages of each person's one-to-one and group chats (`companyMessagesOf`). */
   company: Map<string, SourceEvent[]>;
-  detailsFor: ReturnType<typeof readDetailsOf>;
+  detailsFor: ReturnType<typeof readDetails>;
   /** The messages of each person's one-to-one chats and mail threads. */
   direct: Map<string, SourceEvent[]>;
   events: SourceEvent[];
@@ -330,7 +334,7 @@ export async function readNamingContext(
     callDays,
     company,
     ...days,
-    detailsFor: readDetailsOf(people),
+    detailsFor: readDetails(people),
     direct,
     events,
     heard,

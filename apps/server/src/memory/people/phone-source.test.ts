@@ -18,8 +18,8 @@ import {
   readPhoneCallsWith,
 } from "../../sources/phone";
 import { copyPhone } from "../../sources/phone-copy";
+import { chatDays } from "../../test-data/closeness-oracle";
 import { chatPerson, textOf } from "../units/units";
-import { chatDays } from "./closeness";
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "life-phone-"));

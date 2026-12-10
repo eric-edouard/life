@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
 import { unit as unitFixture } from "../../test-data/record-fixtures";
-import { buildIndex } from "../search/index-writer";
 import { INDEX } from "../store/memory-paths";
 import { chatUnitsFor, readPersonUnits } from "./person-units";
 

@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
@@ -37,6 +37,16 @@ export const isRebuildable = (e: unknown) => {
     message?: string;
   };
   return REBUILD_SQLITE.test(code) || REBUILD_SQLITE.test(message);
+};
+
+const BUSY_SQLITE = /SQLITE_BUSY|database is locked/i;
+/** Whether `e` is SQLite saying another connection held the write lock past the wait. */
+export const isBusy = (e: unknown) => {
+  const { code = "", message = "" } = (e ?? {}) as {
+    code?: string;
+    message?: string;
+  };
+  return BUSY_SQLITE.test(code) || BUSY_SQLITE.test(message);
 };
 
 const versionOf = (db: Database) =>
@@ -194,16 +204,44 @@ const isSameCursor = (a: FileCursor | undefined, b: FileCursor | undefined) =>
 /**
  * `file`'s lines past its stored cursor, nothing written: for a projection that derives first and commits later, then
  * passes the cursor it read to `advanceCursor` in the transaction that writes what it derived (a later append waits).
+ * `as`: the cursor's own name, when several readers of one store each keep theirs for the same file.
  */
-export const peekFile = <T>(db: Database, file: string, schema: z.ZodType<T>) =>
-  readLogSince(file, readCursor(db, file), schema);
+export const peekFile = <T>(
+  db: Database,
+  file: string,
+  schema: z.ZodType<T>,
+  as = file
+) => readLogSince(file, readCursor(db, as), schema);
 
-/** Stores `file`'s cursor as `peekFile` read it (none: the file is gone), in the caller's transaction. */
+/** Stores `file`'s cursor (named `as`) as `peekFile` read it (none: the file is gone), in the caller's transaction. */
 export const advanceCursor = (
   db: Database,
   file: string,
-  cursor: FileCursor | undefined
-) => writeCursor(db, file, cursor);
+  cursor: FileCursor | undefined,
+  as = file
+) => writeCursor(db, as, cursor);
+
+/** `peekFile` over every `.jsonl` file of `dir`, its cursors named under `as`. */
+export const peekFolder = <T>(
+  db: Database,
+  dir: string,
+  schema: z.ZodType<T>,
+  as = dir
+) => readFolderSince(dir, readCursorsUnder(db, as), schema);
+
+/** Stores the cursors `peekFolder` read (a file gone: its cursor dropped), in the caller's transaction. */
+export function advanceFolder(
+  db: Database,
+  as: string,
+  scan: Pick<ReturnType<typeof readFolderSince>, "changed" | "removed">
+) {
+  for (const name of scan.removed) {
+    writeCursor(db, join(as, name), undefined);
+  }
+  for (const f of scan.changed) {
+    writeCursor(db, join(as, f.name), f.cursor);
+  }
+}
 
 /** Forgets `path`'s cursor (a file, or every file of a folder): its next sync reads it from 0 with `reset: true`. */
 export function forgetCursor(db: Database, path: string) {
@@ -314,3 +352,24 @@ export function writeProjectionStamp(
     value,
   ]);
 }
+
+/** A projection's membership test over one JSON list argument: `where x ${IN}`. */
+export const IN = "in (select value from json_each(?))";
+
+/** The `id` column of `sql`'s rows. */
+export const idsOf = (db: Database, sql: string, ...args: SQLQueryBindings[]) =>
+  db
+    .query<{ id: string }, SQLQueryBindings[]>(sql)
+    .all(...args)
+    .map((r) => r.id);
+
+/** The `raw_json` column of `sql`'s rows, each line as it was mirrored. */
+export const rawRowsOf = <T>(
+  db: Database,
+  sql: string,
+  ...args: SQLQueryBindings[]
+) =>
+  db
+    .query<{ raw_json: string }, SQLQueryBindings[]>(sql)
+    .all(...args)
+    .map((r) => JSON.parse(r.raw_json) as T);

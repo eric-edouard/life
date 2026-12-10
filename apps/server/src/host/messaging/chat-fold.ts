@@ -13,7 +13,7 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { openCardsByChat } from "../../memory/decisions/draft-contest";
 import { type Party, readChatPictureIndex } from "../../memory/identity/party";
-import { peopleStampOf } from "../../memory/people/people-stamp";
+import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { readFiles } from "../../memory/units/message-files";
@@ -136,7 +136,7 @@ export const chatReadDepsNow: ChatReadDeps = {
   fileTexts: readFiles,
   now: clock,
   people: readPeople,
-  peopleStamp: () => peopleStampOf(),
+  peopleStamp: () => readPeopleStamp(),
   sources: () =>
     enabledSources().filter((d): d is Descriptor & MessagingSource =>
       Boolean(d.messaging)

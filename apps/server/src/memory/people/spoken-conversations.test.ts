@@ -12,9 +12,9 @@ import {
 import {
   CONVERSATION_PART_CHARS,
   isSummarised,
+  readSpokenParts,
   SUMMARY_FROM_CHARS,
   spokenConversationsOf,
-  spokenPartsOf,
 } from "./spoken-conversations";
 
 // Made-up conversations: `n` turns of `size` characters, a minute apart unless a gap says otherwise.
@@ -100,7 +100,7 @@ const talk = (turns: number, size = 1000, other = "speaker_1") =>
     n % 2 === 0 ? say("speaker_0", size, { owner: true }) : say(other, size)
   );
 const partsOf = async (specs: Spec[], kinds: Kind[] = []) =>
-  spokenPartsOf(
+  readSpokenParts(
     (await Promise.resolve(sceneOf(specs, kinds))) as never,
     people
   );

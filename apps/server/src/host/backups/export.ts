@@ -37,19 +37,9 @@ import { execOk } from "../../core/proc";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import { copyDb, openReadOnly } from "../../core/sqlite";
 import { notesOutsideOf } from "../../desk-store/desk-read";
-import { MATTER_INDEX } from "../../memory/matters/matter-index";
-import { CHAT_SEARCH } from "../../memory/search/chat-search-index";
+import { DERIVED_STORES } from "../../memory/derived-stores";
 import { LOCK, locked } from "../../memory/store/memory-lock";
-import {
-  EXCHANGE_COUNTS,
-  INDEX,
-  MENTIONS,
-  PASSAGES,
-  RECORDED_DAYS,
-  VECTORS,
-} from "../../memory/store/memory-paths";
 import { ARCHIVED } from "../../memory/units/sources";
-import { ADDON_CURSORS } from "../../personal/addon-cursors";
 import { ARCHIVE, archiveDb } from "../../sources/archived";
 import { storeFiles, WATCH } from "../../sources/voice-server/voice-store";
 import { isEmpty } from "../setup/init";
@@ -65,24 +55,12 @@ export const FORMAT = 1;
 export const pathIn = (dir: string, p: string) => slashed(relative(dir, p));
 
 /**
- * In Life's state but never exported: rebuilt (the index, passages, vectors, the exchange counts, the mentions, the recorded days, the matter index, the chat search index, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, the quick suggestions and their pushes, `imessage-cli`), the watcher's store (copied whole on its own) and the
+ * In Life's state but never exported: rebuilt (every store memory derives, `DERIVED_STORES`, the chat files' cache, `chat-sync`'s changes and their stamp, open-chat leases, the quick suggestions and their pushes, `imessage-cli`), the watcher's store (copied whole on its own) and the
  * secrets.
  */
 const KEPT_OUT = [
   WATCH,
-  INDEX,
-  `${INDEX}-wal`,
-  `${INDEX}-shm`,
-  PASSAGES,
-  VECTORS,
-  EXCHANGE_COUNTS,
-  MENTIONS,
-  RECORDED_DAYS,
-  ADDON_CURSORS,
-  MATTER_INDEX,
-  `${MATTER_INDEX}-wal`,
-  `${MATTER_INDEX}-shm`,
-  CHAT_SEARCH,
+  ...DERIVED_STORES.flatMap((s) => s.paths),
   CHAT_FILES,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,

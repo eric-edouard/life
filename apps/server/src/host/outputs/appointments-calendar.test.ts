@@ -4,6 +4,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
 import { readAppointmentEvents } from "../../memory/appointments/appointments";
+import { meetingTimingOf } from "../../memory/appointments/arrival-appointments";
 import { plannedOf } from "../../memory/appointments/planned-appointments";
 import { readAppointmentSheet } from "../../memory/reads/read-appointments";
 import {
@@ -249,7 +250,11 @@ test("one draft per meeting: the night's and the arrival's of one start are one,
     new Map([
       [
         publishedArrival.id,
-        { from: "2031-03-12T10:00:00.000Z", to: "2031-03-12T11:00:00.000Z" },
+        {
+          from: "2031-03-12T10:00:00.000Z",
+          timing: meetingTimingOf(publishedArrival),
+          to: "2031-03-12T11:00:00.000Z",
+        },
       ],
     ])
   );

@@ -4,7 +4,8 @@ import {
   type EFFECTS,
   readInstructions,
 } from "../../memory/ledger/instructions";
-import { readInstructionsView } from "../../memory/ledger/instructions-view";
+import { matterOpsOf } from "../../memory/matters/matter-catch";
+import { readInstructionsView } from "../../memory/reads/instructions-view";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { hostObserverReaders } from "../matters/observer-readers";
 import {
@@ -66,9 +67,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               text: v.text ?? "",
               until: v.until,
             },
-            {},
-            true,
-            hostObserverReaders()
+            matterOpsOf(hostObserverReaders()),
+            true
           )
         )
       ),
@@ -102,9 +102,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               text: v.text ?? "",
               until: v.until,
             },
-            {},
-            true,
-            hostObserverReaders()
+            matterOpsOf(hostObserverReaders()),
+            true
           )
         );
       }),
@@ -130,9 +129,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               text: was.text,
               until: "now",
             },
-            {},
-            true,
-            hostObserverReaders()
+            matterOpsOf(hostObserverReaders()),
+            true
           )
         );
       }),

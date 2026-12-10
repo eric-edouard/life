@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DESK_AGENT } from "../../core/life-names";
-import { tasksOf } from "../../memory/ledger/read-ledger";
+import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
@@ -220,7 +220,7 @@ test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds
     }),
     "2026-10-19T10:00:30.000Z"
   );
-  const quotes = () => tasksOf().map((t) => t.ask.instruction.quote);
+  const quotes = () => readTasks().map((t) => t.ask.instruction.quote);
   try {
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:09Z"))).heard
@@ -252,7 +252,7 @@ test("his misheard wake with no speaker yet waits for lifelog to name him", asyn
     pageFixture({ turns: [fed(0, at, null, null)] }),
     "2026-10-19T10:00:30.000Z"
   );
-  const quotes = () => tasksOf().map((t) => t.ask.instruction.quote);
+  const quotes = () => readTasks().map((t) => t.ask.instruction.quote);
   try {
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:00:50Z"))).heard
@@ -327,7 +327,7 @@ test("his ask heard in a conversation is also marked, its whole span; heard agai
     );
     expect(marked()).toHaveLength(2);
     // The same span is his one ask.
-    expect(tasksOf().map((t) => t.ask.instruction.quote)).toEqual([
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
       "hey Life, the stones are for Nina and the vote is Sunday",
     ]);
   } finally {
@@ -354,7 +354,7 @@ test('"hey Life" heard is one ask of the desk, from the conversation it was said
   try {
     await hear(store, "c1", "", Date.parse("2026-10-19T10:05:00Z"));
     expect(
-      tasksOf().map((t) => [t.ask.after.agent, t.ask.after.conversation])
+      readTasks().map((t) => [t.ask.after.agent, t.ask.after.conversation])
     ).toEqual([[DESK_AGENT, "c1"]]);
   } finally {
     server.close();

@@ -195,7 +195,7 @@ export const birthdaysNear = (
     .map(({ b, p }) => ({ id: p.id, name: p.name, text: birthdayText(b) }));
 
 /** Each person's Contacts cards, read now (whose by `ownerOfCard`, the one rule). */
-export function readCardsOf(
+export function readCards(
   people: Pick<People, "ownerOfCard">,
   records: Contact[] = readContactRecords()
 ) {
@@ -209,12 +209,12 @@ export function readCardsOf(
   return (ref: string) => contacts.get(ref) ?? [];
 }
 
-/** Every person's details now (`detailsOf`): truth/ and his Contacts (`readCardsOf`). */
-export function readDetailsOf(
+/** Every person's details now (`detailsOf`): truth/ and his Contacts (`readCards`). */
+export function readDetails(
   people: Pick<People, "ownerOfCard" | "truth">,
   records: Contact[] = readContactRecords()
 ) {
-  const cardsOf = readCardsOf(people, records);
+  const cardsOf = readCards(people, records);
   const mapped = new Map(people.truth.people.map((p) => [`person:${p.id}`, p]));
   return (ref: string) =>
     detailsOf({ contacts: cardsOf(ref), person: mapped.get(ref) });
@@ -222,7 +222,7 @@ export function readDetailsOf(
 
 /** The birthdays of the coming week (`birthdaysNear`) of everyone in his directory or with a page. */
 export async function readBirthdaysNear(people: People, date: string) {
-  const detailsFor = readDetailsOf(people);
+  const detailsFor = readDetails(people);
   const refs = new Set([
     ...people.truth.people.map((p) => `person:${p.id}`),
     ...(await pagedNow(people)),

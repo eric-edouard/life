@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as styleRead from "../../memory/communication-styles/communication-style-read";
+import * as styleRead from "../../memory/communication-styles/record-style-wants";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readMatters from "../../memory/matters/matter-list";
 import { nextStepNow } from "../../memory/matters/matters";
@@ -99,7 +99,9 @@ test("a known person read by a mail address no paged person has keeps their whol
     communicationStyle: [],
     communicationStyleState: { state: "being made" as const },
   };
-  const style = spyOn(styleRead, "mailStyleNowOf").mockResolvedValue(mailStyle);
+  const style = spyOn(styleRead, "readMailStyleNow").mockResolvedValue(
+    mailStyle
+  );
   const read = spyOn(personParts, "readPerson");
   try {
     read.mockResolvedValue({

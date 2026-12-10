@@ -7,7 +7,7 @@ import {
   todoItemsOf,
 } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
-import { reopenedAtOf } from "../index/retirements";
+import { reopenedAtOf } from "../corrections/status-folds";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";

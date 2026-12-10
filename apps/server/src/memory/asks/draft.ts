@@ -149,6 +149,10 @@ export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) =>
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
   Boolean(d?.channel && (d.chat ?? d.from) && !d.sendBlocked);
 
+/** Bubbles as `fromSuggestion.digest` holds them: each bubble's sha256 (16 hex), space-separated, so a bubble sent unchanged is told per bubble. */
+export const bubbleDigestsOf = (bubbles: readonly string[]) =>
+  bubbles.map((b) => digest("sha256", b, 16)).join(" ");
+
 /** A draft's words, one per message it sends: its `bubbles`, else its `text` alone, else none. The only reader of a draft's words. */
 export const bubblesOf = (d: Pick<MessageDraft, "bubbles" | "text">) =>
   d.bubbles ?? (d.text ? [d.text] : []);

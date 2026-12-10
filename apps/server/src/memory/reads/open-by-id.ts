@@ -9,15 +9,15 @@ import { WITHIN_REFUSED, type Within } from "../units/recording-cut";
 import { asData } from "../units/unit-lines";
 import { textOf } from "../units/units";
 import { findRef, type Hit, readsOnce } from "./find-refs";
-import { paymentsOf } from "./payments-read";
-import { chatsOf, fetchOf } from "./words";
+import { readPaymentDays } from "./payments-read";
+import { readChatsPage, readFetch } from "./words";
 
 /**
  * `fetch`'s one entry, over the one ref grammar (`parseRef`): a malformed ref says why; a person's read part opens by
  * its reader (someone only heard has evidence and no part); any other ref is looked for first (`findRef`), a miss says
  * why, and a hit is shown: an ask page (how to ask a card's part, or the calling server's tool page, `toolPages`; a miss names them all), a matter, an episode, an observation, a message or a file's
- * reading; his payments of some days are `paymentsOf`'s, a paid card's slip `readPaymentSlip`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
- * turn `fetchOf`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
+ * reading; his payments of some days are `readPaymentDays`'s, a paid card's slip `readPaymentSlip`'s, a matter's thread `readMatterThread`'s, a conversation, unit or
+ * turn `readFetch`'s. `fromTurn` and `limit` page a conversation only, and `within` (`at`, `until`) cuts a recording only.
  */
 export async function openById(
   id: string,
@@ -45,9 +45,9 @@ export async function openById(
   if (own) {
     return own;
   }
-  // A conversation, unit or turn is looked up and shown by its own reader (`fetchOf`, over `findUnit` and `findTurn`).
+  // A conversation, unit or turn is looked up and shown by its own reader (`readFetch`, over `findUnit` and `findTurn`).
   if (isRecording) {
-    return fetchOf(id, from, limit, undefined, within);
+    return readFetch(id, from, limit, undefined, within);
   }
   const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
   if (page) {
@@ -59,7 +59,7 @@ export async function openById(
       ref.kind === "ask" ? noAskPageOf(id, [...toolPages.keys()]) : found.why;
     return asData([`(${why})`]);
   }
-  return shownOf(found, () => fetchOf(id, from, limit));
+  return shownOf(found, () => readFetch(id, from, limit));
 }
 
 /** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
@@ -101,7 +101,7 @@ function shownOf(
     case "ask":
       return asData([hit.page]);
     case "chat":
-      return chatShownOf(hit);
+      return readChatShown(hit);
     case "matter":
       return matterShownOf(hit);
     case "episode": {
@@ -131,7 +131,7 @@ function shownOf(
         ),
       ]);
     case "payments":
-      return paymentsOf(hit);
+      return readPaymentDays(hit);
     case "slip": {
       const slip = readPaymentSlip(hit.card);
       return "refused" in slip ? asData([`(${slip.refused})`]) : slip;
@@ -158,13 +158,13 @@ function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
 
 /**
  * A chat (`chat:<source>|<chat>`, a `life:` link in Life's own words) as agents read chats: its name and source, then
- * `read_chats`' own answer for it (`chatsOf`: redacted, its newest page). Never a Messaging read (no reactions,
+ * `read_chats`' own answer for it (`readChatsPage`: redacted, its newest page). Never a Messaging read (no reactions,
  * receipts or file tokens): his app opens a chat with `read_chat_page`.
  */
-export async function chatShownOf(hit: Extract<Hit, { kind: "chat" }>) {
+export async function readChatShown(hit: Extract<Hit, { kind: "chat" }>) {
   // `read_chats`' own lines, under its heading's place: the chat's name first.
   const read = String(
-    (await chatsOf({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
+    (await readChatsPage({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
   );
   return asData([
     `Chat "${hit.name}" on ${hit.label} (${hit.ref})`,

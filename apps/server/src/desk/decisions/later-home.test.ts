@@ -2,11 +2,11 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { clock, HOUR, iso } from "../../core/clock";
 import { writeWhole } from "../../core/files";
-import { recordCorrection } from "../../memory/corrections/corrections";
+import { recordCorrection } from "../../memory/corrections/record-corrections";
 import { laterUntilOf } from "../../memory/decisions/card-later";
 import { HOME_ARRIVAL, isHomeLaterOf } from "../../memory/intake/arrival-home";
 import { CORRECTIONS, ZONES } from "../../memory/store/memory-paths";
-import { noteZones } from "../../memory/time/zone-store";
+import { noteZones } from "../../memory/time/note-zones";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerCall from "../../sources/voice-server/voice-server-call";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

@@ -1,3 +1,4 @@
+import { daysBefore } from "../../core/clock";
 import {
   type InferredPerson,
   peopleOutsideDirectoryOf,
@@ -29,6 +30,7 @@ import { type HandleFrom, PERSON, UNKNOWN } from "../units/units";
 import type { ContactNow } from "./contact-people";
 import { contactsNow } from "./contact-people";
 import {
+  readCloseness,
   readContactLines,
   readInferred,
   readUnresolved,
@@ -76,10 +78,12 @@ export async function readPeople() {
   const latest = latestInUseOf(inferred);
   const isGuessNow = guessTestOf(corrections, latest);
   const isKnownNow = knownTestOf(corrections);
-  const isOrganizationNow = organizationTestOf(truth.organizations, latest, {
-    canon,
-    corrections,
-  });
+  const isOrganizationNow = organizationTestOf(
+    truth.organizations,
+    latest,
+    { canon, corrections },
+    readCloseness
+  );
   /** Who a ref is as of today: an unresolved one (`unknown:<as written>`) read again, from where it was read when known. */
   const refOf = (ref: string, from?: HandleFrom, inConversation?: string) =>
     ref.startsWith(UNKNOWN)
@@ -166,10 +170,18 @@ export async function readPeople() {
  * is not a test of whether a name is an agent's anywhere.
  */
 export async function readUnresolvedPeople() {
+  const unresolved = await readUnresolved();
+  // An agent unit's day is its report's: reports from the day before the oldest unresolved unit on (zones apart) cover them all.
+  const [oldest] = unresolved.map((u) => u.date).sort();
   const agentOf = new Map(
-    readAgentReports(new Date(0)).map((r) => [dayUnitId(r.event), r.agent])
+    oldest
+      ? readAgentReports(new Date(daysBefore(oldest, 1))).map((r) => [
+          dayUnitId(r.event),
+          r.agent,
+        ])
+      : []
   );
-  return (await readUnresolved()).filter((u) => {
+  return unresolved.filter((u) => {
     const agent = agentOf.get(u.unit);
     return !agent || nameKey(agent) !== nameKey(u.nameAsWritten);
   });

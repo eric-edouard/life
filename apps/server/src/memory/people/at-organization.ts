@@ -1,6 +1,6 @@
 import { digest } from "../../core/hash";
 import type { Contact } from "../../sources/normalize";
-import { detailRefOf, readCardsOf } from "./details";
+import { detailRefOf, readCards } from "./details";
 import type { People } from "./read-people";
 
 // The likely links of someone in his directory to an organization of his directory that his directory does not hold
@@ -83,7 +83,7 @@ export function atOrganizationPairsOf(
 export const readAtOrganizationPairs = (
   people: Parameters<typeof atOrganizationPairsOf>[0] &
     Pick<People, "ownerOfCard">
-) => atOrganizationPairsOf(people, readCardsOf(people));
+) => atOrganizationPairsOf(people, readCards(people));
 
 /** Each pair as its card asks it: the question with the role his Yes writes, the evidence as its context, the organization as who it may be. */
 export const atOrganizationAsksOf = (

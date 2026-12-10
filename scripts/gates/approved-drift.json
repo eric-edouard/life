@@ -135,7 +135,7 @@
     ],
     "before": ["[\"agents\",\"notifications\",\"aura\"]"],
     "key": "const:GONE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": ["\"/^[@+_\\\\d]|@/\""],
@@ -224,19 +224,19 @@
     "after": ["20"],
     "before": ["25"],
     "key": "const:MAX_CATCH_CHUNKS",
-    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": ["4"],
     "key": "const:MAX_CHUNKS_PER_TICK",
-    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["24000"],
     "before": ["48000"],
     "key": "const:MAX_CHUNK_CHARS",
-    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["150"],
@@ -300,19 +300,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -357,23 +357,6 @@
     "before": ["\"/^not deleted: the homeserver refused it/\""],
     "key": "const:REFUSED_REDACTION",
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
-  },
-  {
-    "after": [
-      "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
-      "sha256:33738f6e657b0bb2",
-      "sha256:4c163d1570fb58a7",
-      "sha256:a1471035450eaf69",
-      "sha256:c493a52ca47eb540",
-      "sha256:d3347f579133daa8"
-    ],
-    "before": [
-      "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
-      "sha256:863a33d17147413a",
-      "sha256:9239aac97283bc8a"
-    ],
-    "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
   },
   {
     "after": null,
@@ -451,12 +434,12 @@
     "after": ["\"/^(?:all|area|project|matter):/\""],
     "before": ["\"/^(project|matter):/\""],
     "key": "const:UNIT_BLIND",
-    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -597,5 +580,37 @@
     "before": ["1"],
     "key": "route:GET /capabilities",
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: retire unused capability discovery route and regenerate OpenAPI; per-route token enforcement stays."
+  },
+  {
+    "after": [
+      "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
+      "sha256:33738f6e657b0bb2",
+      "sha256:4c163d1570fb58a7",
+      "sha256:7628e576a300e947",
+      "sha256:a1471035450eaf69",
+      "sha256:c493a52ca47eb540",
+      "sha256:d3347f579133daa8"
+    ],
+    "before": [
+      "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
+      "sha256:863a33d17147413a",
+      "sha256:9239aac97283bc8a"
+    ],
+    "key": "const:SCHEMA",
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open)"
+  },
+  {
+    "after": ["\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\""],
+    "before": [
+      "[\"at\",\"cuts\",\"kind\",\"note\",\"oldHashes\",\"said\",\"schemaVersion\",\"shown\",\"withSources\"]"
+    ],
+    "key": "const:ABOUT",
+    "ruling": "B-MEMORY plan (Fable review): value unchanged, renamed CORRECTION_NON_REF_FIELDS beside refsOfCorrection; the action log imports it"
+  },
+  {
+    "after": null,
+    "before": ["\"memory-icons.v1\""],
+    "key": "const:PROMPT",
+    "ruling": "B-MEMORY plan (Fable review): value unchanged, renamed ICONS_PROMPT when pickIcons left the icon-picks read module"
   }
 ]

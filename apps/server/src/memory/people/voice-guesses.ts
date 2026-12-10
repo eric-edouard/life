@@ -14,11 +14,12 @@ import {
   voiceKey,
 } from "../../sources/voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
-import { episodeSpanOf, readEpisodeUnits } from "../episodes/episode-span";
-import { episodesNow, readEpisodeFiles } from "../episodes/read-episodes";
+import { episodesNow } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
+import { readEpisodeLinesForWindow } from "../index/memory-reads";
 import { READ_REPLIES } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
+import { episodeSpanOf, readEpisodeUnits } from "../units/episode-span";
 import { voiceUnitId } from "../units/unit-ids";
 import { UNKNOWN } from "../units/units";
 import {
@@ -467,28 +468,39 @@ export function conversationOf(
 }
 
 /** Each item's clips with the conversation each was heard in (`conversationOf`), from the standing episodes of their days and the day before (a conversation past midnight). */
-export async function withConversations<I extends NamingQueueItem>(
+export function withConversations<I extends NamingQueueItem>(
   items: readonly I[]
 ) {
-  const days = [
-    ...new Set(
-      items.flatMap((i) =>
-        i.clips.flatMap((c) =>
-          c.at ? [localDate(c.at), daysBefore(localDate(c.at), 1)] : []
+  // A promise either way: a failed read is its caller's rejection, never a throw.
+  return Promise.try(() => {
+    const days = [
+      ...new Set(
+        items.flatMap((i) =>
+          i.clips.flatMap((c) =>
+            c.at ? [localDate(c.at), daysBefore(localDate(c.at), 1)] : []
+          )
         )
-      )
-    ),
-  ];
-  const lines = (await readEpisodeFiles(days)).map((e) => e.line);
-  const episodes = episodesNow(lines, readCorrections());
-  const units = readEpisodeUnits(episodes, days);
-  return items.map((i) => ({
-    ...i,
-    clips: i.clips.map((c) => ({
-      ...c,
-      conversation: conversationOf(episodes, i.voices, c, units),
-    })),
-  }));
+      ),
+    ];
+    const sorted = days.toSorted();
+    const episodes = episodesNow(
+      sorted.length > 0
+        ? readEpisodeLinesForWindow({
+            from: sorted[0] as string,
+            to: sorted.at(-1) as string,
+          })
+        : [],
+      readCorrections()
+    );
+    const units = readEpisodeUnits(episodes, days);
+    return items.map((i) => ({
+      ...i,
+      clips: i.clips.map((c) => ({
+        ...c,
+        conversation: conversationOf(episodes, i.voices, c, units),
+      })),
+    }));
+  });
 }
 
 /** A queue item as a voice card reads it: the voice server's, with the voice naming's consensus/guesses and voice names from `withVoiceGuesses`. */
