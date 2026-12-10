@@ -368,5 +368,12 @@
     "issue": 3004,
     "path": "apps/server/src/desk/wakes/wait-contract.test.ts",
     "reason": "14.1 s alone (pre-existing desk test, 10 Dec): B-DESK deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/mac/mac-llm.test.ts",
+    "reason": "5.1 s alone (pre-existing voice test, W1-MOVE landing push, 10 Dec, Mac at load 26; 4.4 to 6.3 s alone): B-VOICE deletes or splits it, case re-homed (rule 13)"
   }
 ]
