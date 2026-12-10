@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import type { Party } from "../memory/party";
 import {
   type ChatCursor,

@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 import { tick } from "../desk-tick";
 import type { Desk } from "../store/desk-writes";
 

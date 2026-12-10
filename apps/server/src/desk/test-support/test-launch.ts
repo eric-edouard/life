@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 // One launch budget for tests that start a real runtime process: a loaded Mac (load 10 to 35) takes far longer than
 // production's 30 s to start bun or pi, and the test timeout outlasts the launch so a slow launch fails with its own message.
 

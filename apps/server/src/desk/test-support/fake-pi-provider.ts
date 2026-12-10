@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 import type { PiProvider } from "../runtimes/pi/pi-extension";
 
 // A made-up OpenAI-shaped model provider for the pi tests (`pi-extension.test.ts`, `pi-runtime.test.ts`): each request

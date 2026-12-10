@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import type { PartInputs } from "../memory/read-person-page";
 
 // The made-up person read the part tests share (memory/ and personal/): a few years of months, each with three days of

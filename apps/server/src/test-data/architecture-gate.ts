@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
