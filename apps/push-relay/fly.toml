@@ -6,8 +6,10 @@
 # below, and `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
 # Deploy, from the repo root, which the Dockerfile builds from (`.dockerignore` sends these files alone), where the
 # owner said yes: `fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml .`
-# Roll back: `fly releases -a life-push --image` lists each release's image; `fly deploy -a life-push --image <the
-# previous one>` puts it back. It keeps no volume: its counters live in memory.
+# Roll back: `tools/relay-rollback.sh apps/push-relay` puts the previous release's image back with its own commit's
+# fly.toml (each deploy's image is labelled with its commit). An image from before labels names no commit: restore it by
+# hand with `fly deploy -a life-push --image <its ImageRef> --config apps/push-relay/fly.toml`. It keeps no volume: its
+# counters live in memory.
 app = "life-push"
 primary_region = "sin"
 

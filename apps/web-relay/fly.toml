@@ -7,9 +7,12 @@
 # Deploy from the repo root: `fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml .`. tools/release-main.sh
 # runs it after each merge that touches the relay (the owner's yes of 10 Dec 2026 to deploy it after merge), then checks
 # that 443 answers.
-# Roll back: `fly releases -a hostedbyme --image` lists each release's image; `fly deploy -a hostedbyme --image <the
-# previous one>` puts it back. The `relay_data` volume (its names and challenges) is kept across both, so a release
-# never changes the store's shape without a migration the previous image can still read.
+# Roll back: `tools/relay-rollback.sh apps/web-relay` puts the previous release's image back with its own commit's
+# fly.toml (each deploy's image is labelled with its commit), since an image and this file go together (443's PROXY line).
+# Once only: the first rollback after the release that added the PROXY line meets an unlabelled image; restore it by
+# hand with `fly deploy -a hostedbyme --image <its ImageRef> --config <0d69a96ff's apps/web-relay/fly.toml>`.
+# The `relay_data` volume (its names) is kept across both: never change the store's shape in a way the previous image
+# cannot read.
 app = "hostedbyme"
 primary_region = "sin"
 
