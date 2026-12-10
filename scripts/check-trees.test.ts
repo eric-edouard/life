@@ -2,7 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gitOut } from "@life/server/src/core/proc";
+import { gitOut } from "@life/server/src/core/git";
 import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,

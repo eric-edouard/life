@@ -1,17 +1,9 @@
 import { z } from "zod";
 import { SourceName } from "../core/names";
-import {
-  ContentHash,
-  Importance,
-  isoDate,
-  isoDateTime,
-  MadeBy,
-  slug,
-  UnitId,
-} from "./fields";
+import { ContentHash, isoDate, isoDateTime, UnitId } from "./fields";
 
-// Memory's units (memory/units/, docs/SCHEMA.md), their verdicts, files, zones and labels. Every record carries
-// schemaVersion and, when a model judged it, the model and prompt version.
+// Memory's units (memory/units/, docs/SCHEMA.md); each record is one file (`verdict.ts`, `file-entry.ts`, `zone.ts`,
+// `memory-label.ts`). Every record carries schemaVersion and, when a model judged it, the model and prompt version.
 
 /** What a unit or observation is (owner's decision, 11 Oct). Owner-facing names: docs/SCHEMA.md, "Words used below". */
 export const MemoryType = z.enum([
@@ -50,50 +42,6 @@ export const SEARCHABLE_AT = 1;
 
 /** The top importance: what must not be missed (an open item, a to-do item the auto-add permission may make, a new fact the nightly email lists). */
 export const TOP_AT = 3;
-
-/**
- * memory/verdicts.jsonl: the episodes model's judgement of one unit's content (`unit` + `hash`), append-only. The latest
- * line for a (unit, hash) wins; a unit a code rule dropped (`Unit.drop`) has none that counts.
- */
-export const Verdict = z
-  .object({
-    // An id from truth/areas.yaml, or null when none fits.
-    area: slug.nullable(),
-    hash: ContentHash,
-    importance: Importance,
-    kind: RecordingKind.optional(),
-    madeBy: MadeBy,
-    reason: z.string(),
-    schemaVersion: z.literal(1),
-    // 1-3 lowercase English tags for what the unit is about (`bun life memory topics`); none before memory-triage.v3.
-    topics: z.array(z.string().min(1)).max(3).default([]),
-    type: MemoryType,
-    unit: UnitId,
-    // A date or deadline the unit carries, whatever its type.
-    when: isoDate.nullable(),
-  })
-  .strict();
-
-export type Verdict = z.infer<typeof Verdict>;
-
-/**
- * memory/files.jsonl: what Life read off one file a message carried (`SourceFile.ref`), append-only; the latest line for
- * a ref wins. `what` is the model's one sentence; `text` the words on the file (by code: a PDF's text layer, a
- * document; no `madeBy`). `hash`: 16 hex of SHA-256 over its bytes, so a copy met elsewhere is read once.
- */
-export const FileEntry = z
-  .object({
-    description: z.string().optional(),
-    durationMs: z.number().nonnegative().optional(),
-    hash: ContentHash,
-    madeBy: MadeBy.optional(),
-    ref: z.string(),
-    schemaVersion: z.literal(1),
-    text: z.string().optional(),
-  })
-  .strict();
-
-export type FileEntry = z.infer<typeof FileEntry>;
 
 /** L1: one conversation-day, chat-day or mail thread-day (or one of the voice server's chapters, as stored). Refs, hashes and metadata; never raw text. */
 export const Unit = z
@@ -136,32 +84,3 @@ export const Unit = z
   .strict();
 
 export type Unit = z.infer<typeof Unit>;
-
-/**
- * memory/zones.jsonl: the owner's IANA time zone from `from` on. `source` marks a run the history collection derived,
- * from his sent mail's Date headers or his photos' offsets; absent, it is a record of where he was.
- */
-export const Zone = z
-  .object({
-    from: isoDateTime,
-    schemaVersion: z.literal(1),
-    source: z.enum(["mail", "photos"]).optional(),
-    tz: z.string(),
-  })
-  .strict();
-
-export type Zone = z.infer<typeof Zone>;
-
-/** The owner's label on a unit: does it matter, and optionally the right type and area (an id from truth/areas.yaml). memory/labels.jsonl. */
-export const MemoryLabel = z
-  .object({
-    area: z.string().optional(),
-    at: isoDateTime.optional(),
-    important: z.boolean(),
-    schemaVersion: z.literal(1).optional(),
-    type: MemoryType.optional(),
-    unitId: UnitId,
-  })
-  .strict();
-
-export type MemoryLabel = z.infer<typeof MemoryLabel>;

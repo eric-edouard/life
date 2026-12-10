@@ -3,7 +3,7 @@ import { SourceName } from "../core/names";
 import { EpisodeId, isoDate, isoDateTime, SubjectRef, UnitId } from "./fields";
 import { ObservationId } from "./observation";
 
-// The fact checks, the owner's answers to them and the eval's scores (docs/SCHEMA.md).
+// The fact checks and the owner's answers to them (docs/SCHEMA.md).
 
 /** memory/fact-checks.jsonl: the fact checks, one per memory line, as he was shown it, its text and source (not the later step's words), written with his answer (docs/SCHEMA.md). */
 export const FactCheck = z
@@ -41,23 +41,3 @@ export const FactCheckAnswer = z
   .strict();
 
 export type FactCheckAnswer = z.infer<typeof FactCheckAnswer>;
-
-/** memory/scores.jsonl: one line per scored run (`bun scripts/eval.ts --fact-check-answers`), its counts (docs/SCHEMA.md). */
-export const EvalScore = z
-  .object({
-    answered: z.int().min(0),
-    at: isoDateTime,
-    // Kept both (stated and contradicted), counted apart since 28 Oct 2026; older lines counted it in contradicted or restated.
-    both: z.int().min(0).default(0),
-    contradicted: z.int().min(0),
-    gone: z.int().min(0),
-    held: z.int().min(0),
-    missed: z.int().min(0),
-    outdated: z.int().min(0).default(0),
-    restated: z.int().min(0),
-    run: z.string(),
-    schemaVersion: z.literal(1),
-    trues: z.int().min(0),
-    ungraded: z.int().min(0),
-  })
-  .strict();

@@ -7,12 +7,12 @@ import Wire
 private let apps = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-/// The runtimes the Start sheet offers are the ones the server names (`RuntimeName`, `core/names.ts`), each lists at least
+/// The runtimes the Start sheet offers are the ones the server names (`RuntimeName`, `core/runtimes.ts`), each lists at least
 /// one model to launch with, and a runtime the app does not know reads as `unknown`, never a failure.
 @Test func runtimeNamesAreTheServers() throws {
     let source = try String(
         contentsOf: apps.deletingLastPathComponent().deletingLastPathComponent().appending(
-            path: "server/src/core/names.ts"), encoding: .utf8)
+            path: "server/src/core/runtimes.ts"), encoding: .utf8)
     let named = try #require(source.firstMatch(of: /RuntimeName = z\.enum\(\[([^\]]*)\]\)/)).output.1
     let server = Set(named.matches(of: /"([a-z]+)"/).map { String($0.output.1) })
     #expect(server == Set(RuntimeName.offered.map(\.rawValue)))

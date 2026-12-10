@@ -10,6 +10,7 @@ import type { Engine } from "../core/names";
 import { exec } from "../core/proc";
 import { isOnline } from "../models/llm";
 import { isPromptFamily } from "../models/prompt-parts";
+import { FileEntry } from "../records/file-entry";
 import type { SourceEvent, SourceFile } from "../records/source";
 import { FileEntry } from "../records/unit";
 import type { FileBytesReader } from "../sources/contract";
@@ -17,6 +18,9 @@ import {
   readVoiceNoteWords,
   toOggOpus,
 } from "../sources/voice-server/voice-notes";
+import { readVoiceNoteWords, toOggOpus } from "../sources/chat-voice-notes";
+import { isGmailFileRef, readGmailFileBytes } from "../sources/gmail-archive";
+import { emlxPart } from "../sources/mail";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { type Deletions, fileRefOf, isGone } from "./deletions";
 import { deletionsNow, FILES, runAt } from "./memory-files";

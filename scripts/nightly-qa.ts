@@ -2,6 +2,7 @@
 // Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, desk, or host code changed since the last green
 // demo) `bun run e2e:demo` in a clean temporary worktree of `origin/main`. Logs each run to
 // `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
+
 import {
   appendFileSync,
   existsSync,
@@ -21,6 +22,8 @@ import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
 import { sendReport } from "@life/server/src/host/report";
 import { isPhoneFile } from "./check-scope";
 import { parseScriptArgs } from "./script-cli";
+import { gitOut } from "@life/server/src/core/git";
+import { maskCredentials } from "./scrub-check";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");
 const LOG_FILE = "derived/check/nightly-qa.jsonl";
@@ -77,7 +80,7 @@ async function runCmd(cmd: string[], cwd: string) {
   const proc = await exec(cmd, { cwd, timeout: STEP_TIMEOUT_MS });
   return {
     code: proc.code,
-    output: proc.stdout + proc.stderr,
+    output: maskCredentials(proc.stdout + proc.stderr),
     seconds: Number(((performance.now() - started) / 1000).toFixed(1)),
   };
 }

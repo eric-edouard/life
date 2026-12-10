@@ -31,61 +31,6 @@ export const AGENT_WORD = "agent";
 export const AGENT_POST_SIGNATURE =
   "— Posted by an AI agent for this account, not reviewed before posting.";
 
-/**
- * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the desk
- * (`LIFE_DESK_AGENT`, set on every desk agent's tools), as their twin in the send guard (`desk/runtimes/send-guard.ts`)
- * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
- */
-export const OWNER_WRITES: Record<string, true | readonly string[]> = {
-  agents: ["change"],
-  ai: true,
-  ask: true,
-  backup: ["start"],
-  bridge: ["add", "link", "remove"],
-  "change-directory-entry": true,
-  "chat-marks": true,
-  "chat-sync": ["join-proof", "double-puppet"],
-  connect: true,
-  "connect-google": true,
-  design: ["set", "reset-all", "undo", "save", "publish"],
-  "imessage-automation": ["off", "check"],
-  init: true,
-  instructions: ["add", "replace", "end", "delete"],
-  // Pairing, including listing grants, belongs to the owner; desk agents use their existing door.
-  pair: true,
-  "send-guard": ["repos"],
-  settings: ["set", "reset", "mac-step"],
-  "setup-languages": true,
-  "sign-in": true,
-  voice: ["key", "sign-in-chatgpt"],
-  "web-address": ["pick", "own-domain"],
-};
-
-/**
- * His connector's tools that write (each definition in `host/http/tools/` whose `access` is not `read`, on or off; a
- * test in `host/http/tools/connector-tools.test.ts` checks this mirror exactly): the send guard refuses them to an agent on any server but
- * its desk door, so an agent never writes as him. A mirror, not an import: the guard is bundled alone (`send-guard-hook.ts`).
- */
-export const CONNECTOR_WRITES = [
-  "act_in_chat",
-  "answer_decision",
-  "ask_main_session",
-  "change_appointment",
-  "change_chat_marks",
-  "change_design",
-  "change_directory_entry",
-  "change_registered_agent",
-  "change_setting",
-  "change_todo_item",
-  "correct_memory",
-  "delete_from_memory",
-  "open_mac_step",
-  "record_instruction",
-  "request_decision",
-  "revoke_paired_app",
-  "tell_life",
-];
-
 /** The built-in agent his words about his registered agents are asked of (`change_registered_agent`): the desk, which keeps its own list. */
 export const DESK_AGENT = "desk";
 
@@ -131,16 +76,6 @@ export type Level = z.infer<typeof Level>;
 export const AgentRole = z.enum(["caretaker", "main"]);
 export type AgentRole = z.infer<typeof AgentRole>;
 
-/** The runtimes the desk drives (`desk/runtimes/`), by name. */
-export const RuntimeName = z.enum(["claude", "codex", "pi"]);
-export type RuntimeName = z.infer<typeof RuntimeName>;
-/** pi, pinned in Life: every install runs it, so it is the runtime a start falls to when his settings name none, and the one an agent with no session takes when its own can't run (the owner's word of 22 Nov 2026). */
-export const BUILT_IN_RUNTIME: RuntimeName = "pi";
-
-/** The runtime that runs on `engine`'s own sign-in: Claude's or Codex's, else pi (OpenRouter, allmodels.io, none). */
-export const runtimeOfEngine = (engine?: Engine): RuntimeName =>
-  engine === "claude" || engine === "codex" ? engine : BUILT_IN_RUNTIME;
-
 /** A web search provider, by the name his `desk.webSearch` gives it (`web-search/backend.ts`). */
 export const WebSearchProviderName = z.enum([
   "brave",
@@ -150,35 +85,6 @@ export const WebSearchProviderName = z.enum([
   "tavily",
 ]);
 export type WebSearchProviderName = z.infer<typeof WebSearchProviderName>;
-
-/**
- * What each runtime is and can do, read wherever code would otherwise test a runtime's name: `word`, the program as
- * its maker calls it (as he reads it); `canListInHisClaudeApp`, its sessions listed in his Claude app's sidebar, where
- * the Life plugin runs in them, while the desk runs on his default login (`isDeskInHisClaudeApp`). What a runtime does (`paused`, `continueOnMac`) is on its `Runtime` (`desk/runtimes/contract.ts`).
- */
-export const RUNTIME_CAPABILITIES: Record<
-  RuntimeName,
-  {
-    canListInHisClaudeApp: boolean;
-    /** Who its turns are spent with (spending's provider): Claude's and Codex's plans, or OpenRouter on Life's key. */
-    spentWith: "claude" | "codex" | "openrouter";
-    word: string;
-  }
-> = {
-  claude: {
-    canListInHisClaudeApp: true,
-    spentWith: "claude",
-    word: "Claude Code",
-  },
-  codex: { canListInHisClaudeApp: false, spentWith: "codex", word: "Codex" },
-  pi: { canListInHisClaudeApp: false, spentWith: "openrouter", word: "pi" },
-};
-
-/** Runtime `runtime`'s capabilities (`RUNTIME_CAPABILITIES`), none for a runtime the desk doesn't know (a test's). */
-export const capabilitiesOf = (runtime: string) =>
-  RUNTIME_CAPABILITIES[runtime as RuntimeName] as
-    | (typeof RUNTIME_CAPABILITIES)[RuntimeName]
-    | undefined;
 
 /** Every source's name in schema/wire order (the one dependency-safe source inventory driving `SourceName` and `Settings`). */
 export const SOURCE_NAMES = [

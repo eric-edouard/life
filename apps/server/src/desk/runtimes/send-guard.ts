@@ -14,6 +14,9 @@ import {
   CONNECTOR_WRITES,
   OWNER_WRITES,
 } from "../../core/names";
+import { FILE_TOOLS } from "../../../../claude-plugin/hooks/door";
+import { AGENT_POST_SIGNATURE } from "../../core/names";
+import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { changesOf } from "./session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
 

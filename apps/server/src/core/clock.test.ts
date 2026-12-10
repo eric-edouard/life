@@ -3,8 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildNumber, byInstant, MIN, minutes } from "./clock";
+import { repoFiles } from "./git";
 import { LIFE_CODE_DIR } from "./paths";
-import { repoFiles } from "./proc";
 
 const RAW_NOW = /new Date\(\)|Date\.now\(\)/;
 /** Code that may read now itself: the clock, the install page's server, which runs alone under launchd and imports

@@ -5,7 +5,6 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
-import { readRunning, untilNewCode } from "../core/proc";
 import { settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
@@ -30,6 +29,7 @@ import { openStore, type Store } from "../sources/voice-server/voice-store";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
 import { hear, speechIn } from "./hear";
 import { openDecisionsNow } from "./inbox";
+import { readRunning, untilNewCode } from "./running-code";
 import { startTodoListRead } from "./todo-list-read";
 import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
 import {

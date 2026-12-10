@@ -1,7 +1,8 @@
 import { clock } from "../core/clock";
 import { DEFAULT_RADIUS_M } from "../core/distance";
 import { holder } from "../core/lock";
-import { capabilitiesOf, type SourceName } from "../core/names";
+import type { SourceName } from "../core/names";
+import { capabilitiesOf } from "../core/runtimes";
 import {
   type AssignmentRow,
   assignmentOf,

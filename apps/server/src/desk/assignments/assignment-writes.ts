@@ -1,13 +1,13 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock } from "../../core/clock";
+import { commitPaths } from "../../core/git";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { type AgentRole, DESK_AGENT } from "../../core/names";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
-import { commitPaths } from "../../core/proc";
 import { settings } from "../../core/settings";
 import {
   type AgentRow,

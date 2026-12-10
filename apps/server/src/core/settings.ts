@@ -3,16 +3,11 @@ import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 import { keptReader, writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import {
-  AgentRole,
-  Engine,
-  RuntimeName,
-  SourceName,
-  WebSearchProviderName,
-} from "./names";
+import { AgentRole, Engine, SourceName, WebSearchProviderName } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
+import { RuntimeName } from "./runtimes";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A

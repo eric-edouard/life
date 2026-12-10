@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
-import { type AgentRole, capabilitiesOf } from "../core/names";
+import type { AgentRole } from "../core/names";
 import { isOwnLife } from "../core/platform";
+import { capabilitiesOf } from "../core/runtimes";
 import { isDeskInHisClaudeApp } from "../core/settings";
 import {
   agentRowsOnMatter,

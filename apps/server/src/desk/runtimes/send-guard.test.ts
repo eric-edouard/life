@@ -3,9 +3,10 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
-import { AGENT_POST_SIGNATURE, OWNER_WRITES } from "../../core/names";
+import { AGENT_POST_SIGNATURE } from "../../core/names";
 import { CODEX } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { OWNER_WRITES } from "../../core/write-allowlists";
 import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./codex/codex-sessions";
 import { markTurnStopped } from "./plan-spending";
 import {
