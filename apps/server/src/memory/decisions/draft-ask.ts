@@ -4,6 +4,7 @@ import { clock, DAY, readEndOf } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { SourceName } from "../../core/names";
 import { redact } from "../../core/redact";
+import { notAsked, notDone } from "../../core/refused";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { ME } from "../../records/truth";
 import { shownChatNameOf } from "../../sources/archived";
@@ -143,12 +144,12 @@ async function stampFiles(paths: string[]) {
 
 async function stampFile(path: string, room: number) {
   const real = await realpath(path).catch(() => {
-    throw new Error(`Not done: no file at ${path}.`);
+    throw notDone(`no file at ${path}.`);
   });
   const info = await stat(real);
   if (!info.isFile() || info.size > room) {
-    throw new Error(
-      `Not done: ${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).`
+    throw notDone(
+      `${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).`
     );
   }
   const bytes = await Bun.file(real).bytes();
@@ -204,8 +205,8 @@ async function chatOf(
   const opened = chats.length
     ? undefined
     : await send.opens?.(draft.to).catch((e: Error) => {
-        throw new Error(
-          `Not done: ${s.name} couldn't say whether ${draft.to} exists: ${e.message}.`
+        throw notDone(
+          `${s.name} couldn't say whether ${draft.to} exists: ${e.message}.`
         );
       });
   if (opened) {
@@ -260,8 +261,8 @@ async function readWhere(
     (m) => !there.some((e) => !e.fromMe && e.sender === m.sender)
   );
   if (stranger) {
-    throw new Error(
-      `Not done: ${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
+    throw notDone(
+      `${stranger.sender} never wrote in ${name}: \`mentions\` takes the \`sender\` of a message there.`
     );
   }
   // His own message is `me` (a mail's `sender` stays his address: never read it when `fromMe`); anyone else's is the
@@ -327,8 +328,8 @@ async function draftToCopyOf(
     draft.forwards ||
     draft.replacesMessage
   ) {
-    throw new Error(
-      `Not done: ${block}, so the draft is his to copy and send himself: text only.`
+    throw notDone(
+      `${block}, so the draft is his to copy and send himself: text only.`
     );
   }
   const { chat, name, recent } = await readWhere(
@@ -364,20 +365,18 @@ function forwardedOf(
   );
   const found = s && message && findMessageIn(s, message.message);
   if (!found?.found || found.event.deleted) {
-    throw new Error("Not asked: that message was deleted.");
+    throw notAsked("that message was deleted.");
   }
   const files = found.event.files ?? [];
   const away = files.find((f) => !f.path);
   if (away) {
-    throw new Error(
-      `Not asked: that message's file ${away.name ?? away.ref} isn't on this Mac.`
+    throw notAsked(
+      `that message's file ${away.name ?? away.ref} isn't on this Mac.`
     );
   }
   const text = messageWordsOf(found.event.text);
   if (!(text || files.length)) {
-    throw new Error(
-      "Not asked: that message has no words or files to forward."
-    );
+    throw notAsked("that message has no words or files to forward.");
   }
   const copied = MessageDraft.safeParse({
     ...draft,
@@ -387,8 +386,8 @@ function forwardedOf(
       : {}),
   });
   if (!copied.success) {
-    throw new Error(
-      "Not asked: that message holds more words or files than a draft can send."
+    throw notAsked(
+      "that message holds more words or files than a draft can send."
     );
   }
   return copied.data;
@@ -399,7 +398,7 @@ function checkForwardDigest(draft: MessageDraft, hashes: string[]): void {
     draft.forwards &&
     forwardDigestOf(draft.text ?? "", hashes) !== draft.forwards.digest
   ) {
-    throw new Error("Not asked: that message changed since you previewed it.");
+    throw notAsked("that message changed since you previewed it.");
   }
 }
 
@@ -422,13 +421,13 @@ export async function resolveDraft(
   );
   const s = sending.find((x) => x.name === asked.channel);
   if (!s?.send) {
-    throw new Error(
-      `Not done: a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
+    throw notDone(
+      `a draft's \`channel\` is the source it goes through: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
     );
   }
   const problem = draftProblemOf(asked, s.kind === "mail" ? "mail" : "chat");
   if (problem) {
-    throw new Error(`Not done: ${problem}.`);
+    throw notDone(`${problem}.`);
   }
   const draft = asked.forwards
     ? forwardedOf({ ...asked, forwards: asked.forwards }, sources)
@@ -467,7 +466,7 @@ export async function resolveDraft(
     files.map((f) => f.bytes)
   );
   if (refusal) {
-    throw new Error(`Not done: ${s.label} can't send this: ${refusal}.`);
+    throw notDone(`${s.label} can't send this: ${refusal}.`);
   }
   return stored;
 }

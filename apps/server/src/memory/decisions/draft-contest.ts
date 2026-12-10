@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
+import { notDone } from "../../core/refused";
 import type { Descriptor, MessagingReads } from "../../sources/contract";
 import { type Cursor, type StoredDraft, secondOf } from "../asks/draft";
 import { enabledSources } from "../units/sources";
@@ -223,8 +224,8 @@ export function heldChatOf(
     // His sending typed card is never the main session's own (both ask as the owner): it waits on it.
     same.find((d) => isSameAsker(d, asker) && !isTypedCard(d));
   if (blocking) {
-    throw new Error(
-      `Not done: ${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${draft?.to}; wait until it is answered or withdrawn, then read the chat again.`
+    throw notDone(
+      `${blocking.id} already ${blocking.state === "waiting" ? "waits to ask" : "asks"} a draft into ${draft?.to}; wait until it is answered or withdrawn, then read the chat again.`
     );
   }
   return same.at(-1)?.id;
@@ -301,17 +302,17 @@ function revisedOf(
       : d !== undefined && isSameAsker(d, asker);
   // His Send can land between his "Change something…" and this revision: say so, so his change is never lost unsaid.
   if (d && isOwn && d.revision && d.state === "answered") {
-    throw new Error(
-      `Not done: he already answered ${id} before your revision came; tell him his change wasn't made.`
+    throw notDone(
+      `he already answered ${id} before your revision came; tell him his change wasn't made.`
     );
   }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
-    throw new Error(
-      `Not done: ${id} is no open card of yours he asked to change; read it again.`
+    throw notDone(
+      `${id} is no open card of yours he asked to change; read it again.`
     );
   }
   if (!changed?.includes("edit:words")) {
-    throw new Error('Not done: a revision says `changed: ["edit:words"]`.');
+    throw notDone('a revision says `changed: ["edit:words"]`.');
   }
   return d;
 }
@@ -333,7 +334,7 @@ export function contestOfAskIn(
   const all = cards.filter((d) => !isTypedCard(d) || isSending(d));
   const by = { agent: ask.agent, asker };
   if (ask.revises && ask.merges) {
-    throw new Error("Not done: a revision merges nothing; ask it alone.");
+    throw notDone("a revision merges nothing; ask it alone.");
   }
   const revised = ask.revises
     ? revisedOf(all, ask.revises, ask.changed, by)
@@ -341,8 +342,8 @@ export function contestOfAskIn(
   const merged = ask.merges ? waitingOnOf(all, ask.merges, by) : undefined;
   // A merge withdraws the held card at once: past its deadline it stays his until a new card reaches him instead.
   if (merged && Date.parse(merged.held.deadline) <= now.getTime()) {
-    throw new Error(
-      `Not done: ${merged.held.id} is past its deadline; ask a new card: it takes its place once he sees it.`
+    throw notDone(
+      `${merged.held.id} is past its deadline; ask a new card: it takes its place once he sees it.`
     );
   }
   // A redraft takes the place of the cards into its chat at once (his yes of 25 Nov 2026, question 10).
@@ -401,7 +402,7 @@ export function waitingOnOf(list: AgentQuestion[], id: string, asker: Asker) {
       ? held.asker === DESK_AGENT
       : isSameAsker(held, asker));
   if (!(waiting && isHolder && held?.state === "open")) {
-    throw new Error(`Not done: ${id} is no decision waiting on one of yours.`);
+    throw notDone(`${id} is no decision waiting on one of yours.`);
   }
   return { held, waiting };
 }

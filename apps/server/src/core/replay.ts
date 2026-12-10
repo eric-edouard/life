@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock, isMeasuredCopy } from "./clock";
 import { appendJsonl } from "./files";
 import { LIFE_STATE_DIR } from "./paths";
+import { notSent } from "./refused";
 
 // A measured copy (`isMeasuredCopy`) never acts outward, and a replayed one keeps what its agents tried to write as
 // intents, never done (docs/operations.md, "The replay").
@@ -46,6 +47,6 @@ export const recordIntent = (i: Omit<Intent, "at">) =>
 /** Refuses `what`, an outward act (a send, his to-do list, his calendar, a paid run), in any measured copy. */
 export function refuseOutwardInCopy(what: string) {
   if (isMeasuredCopy()) {
-    throw new Error(`not sent: ${what} is refused in a measured copy`);
+    throw notSent(`${what} is refused in a measured copy`);
   }
 }

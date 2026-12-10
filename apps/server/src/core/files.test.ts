@@ -34,7 +34,7 @@ import { openWritable, readStoreStamp } from "./sqlite";
 
 // Regression case h2-zero-copy-append-snapshot: readAppended calls start() only on a fresh or reset file and
 // mutates the kept fold in place on append without copying the whole fold.
-test("h2-zero-copy-append-snapshot: an append-only file is folded in place once: grown, rewritten, partial, bad line", () => {
+test("h2-zero-copy-append-snapshot, append-reader-in-place-only: an append-only file is folded in place once: grown, rewritten, partial, bad line", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-files-")), "f.jsonl");
   let parsed = 0;
   let starts = 0;
@@ -52,8 +52,7 @@ test("h2-zero-copy-append-snapshot: an append-only file is folded in place once:
       },
       (all, n) => {
         all.push(n);
-      },
-      { inPlace: true }
+      }
     );
   expect(read()).toEqual([]);
   writeFileSync(path, "1\n2\n3");

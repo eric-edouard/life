@@ -3,11 +3,11 @@ import { daysBefore } from "../../core/clock";
 import { LedgerEntry } from "../../records/ledger-entry";
 import {
   INDEX_PATH,
-  readStateStamp,
   syncLogInDb,
   withMemoryStore,
 } from "../index/memory-store";
 import { LEDGER } from "../store/memory-paths";
+import { readProjectionStamp } from "../store/projection";
 
 // Incremental ledger store inside `derived/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.
@@ -73,7 +73,7 @@ export function readLedgerIncremental(
 ): { asks: ReadonlyMap<string, number>; entries: readonly LedgerEntry[] } {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
-    const epoch = `${readStateStamp(db, "db_id") ?? "0"}:${readStateStamp(db, "ledger_epoch") ?? "0"}`;
+    const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "ledger_epoch") ?? "0"}`;
     if (
       !ledgerFoldCache ||
       ledgerFoldCache.epoch !== epoch ||

@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
+import { notDone } from "../../core/refused";
 import { recordMatterControl } from "../matters/matter-controls";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { localDate } from "../time/zone-store";
@@ -68,10 +69,10 @@ export function rateDecision(
 ) {
   const d = readAll().get(id);
   if (!d?.answer) {
-    throw new Error(`Not done: ${id} is not answered.`);
+    throw notDone(`${id} is not answered.`);
   }
   if (!rateOffersOf([...readAll().values()]).has(id)) {
-    throw new Error(`Not done: Life did not ask how it did on ${id}.`);
+    throw notDone(`Life did not ask how it did on ${id}.`);
   }
   const line = {
     at: now.toISOString(),
@@ -106,26 +107,24 @@ export function withdrawAnswer(
 ) {
   const d = readAll().get(id);
   if (!d?.answer) {
-    throw new Error(`Not done: ${id} has no answer to undo.`);
+    throw notDone(`${id} has no answer to undo.`);
   }
   const act = actDueOf(d);
   if (act && !actOutcomeOf(d, act)) {
-    throw new Error(
-      `Not done: the ${act} his answer started is still running.`
-    );
+    throw notDone(`the ${act} his answer started is still running.`);
   }
   const added = removed && d.added?.eventId === removed ? undefined : d.added;
   const done = d.end ?? added ?? d.ran ?? d.doneSeen;
   if (done) {
-    throw new Error(
-      `Not done: his answer already ${done.kind === "done-seen" ? "had Life look for the step" : `${done.kind} (${done.at})`}.`
+    throw notDone(
+      `his answer already ${done.kind === "done-seen" ? "had Life look for the step" : `${done.kind} (${done.at})`}.`
     );
   }
   // Only its sent message, deleted, is undone.
   const { send } = d;
   if (send && !(unsent && send.eventId === unsent)) {
-    throw new Error(
-      "Not done: his answer sent the draft; only deleting that message undoes it."
+    throw notDone(
+      "his answer sent the draft; only deleting that message undoes it."
     );
   }
   const line: AnswerWithdrawn = {

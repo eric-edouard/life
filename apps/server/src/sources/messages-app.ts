@@ -10,6 +10,7 @@ import {
 } from "../core/imessage-automation";
 import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
+import { mayHaveGone, notSent } from "../core/refused";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import { takesProblemOf } from "./chat-takes";
 import {
@@ -135,14 +136,14 @@ export function messagesApp({
     );
     // Messages writes the row before the message goes and sets `error` or `is_sent` later.
     if (row?.error) {
-      throw new Error(`not sent: Messages reports error ${row.error}`);
+      throw notSent(`Messages reports error ${row.error}`);
     }
     if (row?.sent) {
       return row.guid;
     }
     if (performance.now() > end) {
-      throw new Error(
-        "may have gone: Messages didn't show it in the chat in time: read the chat"
+      throw mayHaveGone(
+        "Messages didn't show it in the chat in time: read the chat"
       );
     }
     await Bun.sleep(pollMs);
@@ -170,11 +171,11 @@ export function messagesApp({
       file ? what.path : what.text,
     ]);
     if (r.killed) {
-      throw new Error("may have gone: Messages didn't answer: read the chat");
+      throw mayHaveGone("Messages didn't answer: read the chat");
     }
     if (r.code !== 0) {
-      throw new Error(
-        `not sent: ${r.stderr.trim().slice(-300)}${r.stderr.includes(NO_ACCESS) ? " (allow Life to control Messages: System Settings → Privacy & Security → Automation → Life → Messages)" : ""}`
+      throw notSent(
+        `${r.stderr.trim().slice(-300)}${r.stderr.includes(NO_ACCESS) ? " (allow Life to control Messages: System Settings → Privacy & Security → Automation → Life → Messages)" : ""}`
       );
     }
     onHanded?.();
@@ -234,10 +235,10 @@ export function messagesApp({
     tapback,
   } = messagesAutomation({ acts, cli, confirmMs, pollMs, read, run });
   /** The chat guid and message guid an act names, from the chat key and the id `read` gave. */
-  const targetOf = (chat: string, id: string, no = "not done") => {
+  const targetOf = (chat: string, id: string, no = DONE.no) => {
     const guid = guidOf(chat);
     if (!guid) {
-      throw new Error(`${no}: Messages holds no chat for this handle`);
+      throw no("Messages holds no chat for this handle");
     }
     return { guid, target: id.slice("imessage:".length) };
   };
@@ -295,7 +296,7 @@ export function messagesApp({
       };
       const guid = guidOf(d.chat);
       if (!guid) {
-        throw new Error("not sent: Messages holds no chat for this handle");
+        throw notSent("Messages holds no chat for this handle");
       }
       if (d.onMessage && (d.reaction || d.text)) {
         const { target } = targetOf(d.chat, d.onMessage);

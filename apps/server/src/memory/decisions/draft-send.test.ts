@@ -2,6 +2,7 @@ import { expect, mock, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
+import { notDeleted } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, SendPath } from "../../sources/contract";
 import {
@@ -317,7 +318,7 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
       ...deleting.send,
       unsend: (_chat: string, id: string) =>
         id === "ev4"
-          ? Promise.reject(new Error("not deleted: too old"))
+          ? Promise.reject(notDeleted("too old"))
           : Promise.resolve(),
     } as SendPath,
   } as Descriptor;

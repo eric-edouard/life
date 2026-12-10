@@ -55,8 +55,7 @@ const readRawCardLaters = () =>
       } else {
         fold.deferredHome.delete(key);
       }
-    },
-    { inPlace: true }
+    }
   );
 
 /** The key his Later holds on: a your move check's matter (`move:<matter>`, followed through merges), else the check. */

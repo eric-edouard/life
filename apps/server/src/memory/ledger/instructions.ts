@@ -128,8 +128,7 @@ export const readInstructions = () =>
     () => [],
     (all, i) => {
       all.push(i);
-    },
-    { inPlace: true }
+    }
   );
 
 /** What a reader holds an instruction against: the matter, people, projects and channels at hand; `all` always holds. */

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { log } from "../../core/log";
+import { notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import {
   Added,
@@ -255,7 +256,7 @@ export async function answerAgentQuestion(
     via,
   });
   if (problem) {
-    throw new Error(`Not done: ${problem}`);
+    throw notDone(`${problem}`);
   }
   const line: Answered = {
     at: now.toISOString(),
@@ -274,7 +275,7 @@ export async function answerAgentQuestion(
   appendJsonl(DECISIONS, Answered, [line]);
   const stored = readAll().get(id);
   if (!(stored && isDeepStrictEqual(stored.answer, line))) {
-    throw new Error(`Not done: ${id} was answered already.`);
+    throw notDone(`${id} was answered already.`);
   }
   log("decision.answered", { id, note: !!note, options: options.length, via });
   onStep?.("recorded");

@@ -3,9 +3,11 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DAY, HOUR } from "../../core/clock";
 import type { Episode } from "../../records/episode";
@@ -52,7 +54,11 @@ import {
   readObservationsInRange,
   readRecentEpisodesForPeople,
 } from "./memory-reads";
-import { readUnitQuoteDaysIndexed } from "./memory-store";
+import {
+  readUnitQuoteDaysIndexed,
+  syncObservationsInDb,
+  withMemoryStore,
+} from "./memory-store";
 
 const NOW = new Date("2031-07-10T10:00:00.000Z");
 
@@ -620,4 +626,37 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     rmSync(CORRECTIONS, { force: true });
     rmSync(INDEX, { force: true });
   }
+});
+
+test("observations-sync-one-transaction: a bad extracted.jsonl line leaves the observations cursor where it was", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-obs-sync-"));
+  const paths = {
+    extracted: join(dir, "extracted.jsonl"),
+    observationsDir: join(dir, "observations"),
+    supersessions: join(dir, "supersessions.jsonl"),
+  };
+  mkdirSync(paths.observationsDir);
+  writeFileSync(
+    join(paths.observationsDir, "2031-07.jsonl"),
+    `${JSON.stringify(makeObs())}\n`
+  );
+  writeFileSync(paths.extracted, "not json\n");
+  const cursors = () =>
+    withMemoryStore(
+      (db) =>
+        db
+          .query<{ n: number }, []>(
+            "select count(*) as n from projection_cursors"
+          )
+          .get()?.n,
+      join(dir, "index.sqlite")
+    );
+  expect(() =>
+    withMemoryStore(
+      (db) => syncObservationsInDb(db, paths),
+      join(dir, "index.sqlite")
+    )
+  ).toThrow();
+  expect(cursors()).toBe(0);
+  rmSync(dir, { force: true, recursive: true });
 });

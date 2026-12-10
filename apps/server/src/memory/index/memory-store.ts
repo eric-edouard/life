@@ -2,14 +2,7 @@ import type { Database } from "bun:sqlite";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
-import {
-  type FileCursor,
-  readFolderSince,
-  readLogSince,
-} from "../../core/files";
-import { withSyncLock } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { openIncrementalStore } from "../../core/sqlite";
 import { Episode } from "../../records/episode";
 import {
   Extracted,
@@ -25,13 +18,20 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
+import {
+  openProjection,
+  readProjectionStamp,
+  syncFile,
+  syncFolder,
+  writeProjectionStamp,
+} from "../store/projection";
 
 // Unified rebuildable SQLite store (`derived/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
-// state baked in) maintained incrementally by `FileCursor` (`readLogSince`/`readFolderSince`), alongside the projected
+// state baked in) maintained incrementally by the projection engine (`memory/store/projection.ts`), alongside the projected
 // search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`, `episode_people`, `search_hashes`,
 // `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly.
 
-export const MEMORY_STORE_VERSION = 2;
+export const MEMORY_STORE_VERSION = 3;
 
 const OUT_DIR = join(LIFE_STATE_DIR, "memory");
 export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
@@ -39,20 +39,6 @@ export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
 const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
 
 export const MEMORY_STORE_SCHEMA = `
-create table file_cursors (
-  path text primary key,
-  ino integer not null,
-  birthtime_ms real not null,
-  mtime_ms real not null,
-  size integer not null,
-  offset integer not null,
-  tail_digest text not null
-);
-create table state_stamps (
-  name text primary key,
-  value text not null
-);
-
 create table episode_lines (
   day text not null,
   line_no integer not null,
@@ -197,40 +183,20 @@ create table episode_days (episode text, day text, primary key (episode, day));
 create table episode_people (episode text, person text, primary key (episode, person));
 create index episode_people_person on episode_people (person);`;
 
-interface CursorRow {
-  birthtime_ms: number;
-  ino: number;
-  mtime_ms: number;
-  offset: number;
-  path: string;
-  size: number;
-  tail_digest: string;
-}
-
-const rowToCursor = (r: CursorRow): FileCursor => ({
-  birthtimeMs: r.birthtime_ms,
-  ino: r.ino,
-  mtimeMs: r.mtime_ms,
-  offset: r.offset,
-  size: r.size,
-  tailDigest: r.tail_digest,
-});
-
+/** Opens `index.sqlite` (`openProjection`): a store made again drops the retired `unit-quotes.sqlite` beside it. */
 export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
-  const opened = openIncrementalStore(
-    path,
-    MEMORY_STORE_VERSION,
-    MEMORY_STORE_SCHEMA,
+  const opened = openProjection(path, {
     busyMs,
-    (run) => withSyncLock(`${path}.lock`, run, 10, busyMs)
-  );
+    schema: MEMORY_STORE_SCHEMA,
+    version: MEMORY_STORE_VERSION,
+  });
   if (opened.rebuilt && path === INDEX_PATH) {
     for (const suffix of ["", "-wal", "-shm"]) {
       rmSync(join(OUT_DIR, `unit-quotes.sqlite${suffix}`), { force: true });
     }
   }
-  if (opened.rebuilt || !readStateStamp(opened.db, "db_id")) {
-    writeStateStamp(opened.db, "db_id", crypto.randomUUID());
+  if (opened.rebuilt || !readProjectionStamp(opened.db, "db_id")) {
+    writeProjectionStamp(opened.db, "db_id", crypto.randomUUID());
   }
   return opened;
 }
@@ -247,78 +213,9 @@ export function withMemoryStore<T>(
   }
 }
 
-export function readStateStamp(db: Database, name: string): string | undefined {
-  return (
-    db
-      .query<{ value: string }, [string]>(
-        "select value from state_stamps where name = ?"
-      )
-      .get(name)?.value ?? undefined
-  );
-}
-
-export function writeStateStamp(db: Database, name: string, value: string) {
-  db.run("insert or replace into state_stamps values (?, ?)", [name, value]);
-}
-
-function bumpEpoch(db: Database, name: string) {
-  const prev = Number(readStateStamp(db, name) ?? "0");
-  writeStateStamp(db, name, String(prev + 1));
-}
-
-export function readFileCursor(
-  db: Database,
-  path: string
-): FileCursor | undefined {
-  const r = db
-    .query<CursorRow, [string]>(
-      "select path, ino, birthtime_ms, mtime_ms, size, offset, tail_digest from file_cursors where path = ?"
-    )
-    .get(path);
-  return r ? rowToCursor(r) : undefined;
-}
-
-export function writeFileCursor(db: Database, path: string, c: FileCursor) {
-  db.run("insert or replace into file_cursors values (?, ?, ?, ?, ?, ?, ?)", [
-    path,
-    c.ino,
-    c.birthtimeMs,
-    c.mtimeMs,
-    c.size,
-    c.offset,
-    c.tailDigest,
-  ]);
-}
-
-export function deleteFileCursor(db: Database, path: string) {
-  db.run("delete from file_cursors where path = ?", [path]);
-}
-
-function setFileCursor(
-  db: Database,
-  path: string,
-  c: FileCursor | null | undefined
-) {
-  if (c) {
-    writeFileCursor(db, path, c);
-  } else {
-    deleteFileCursor(db, path);
-  }
-}
-
-const sameCursor = (a: FileCursor | undefined, b: FileCursor | undefined) =>
-  a === b ||
-  (a !== undefined &&
-    b !== undefined &&
-    a.ino === b.ino &&
-    a.birthtimeMs === b.birthtimeMs &&
-    a.offset === b.offset &&
-    a.tailDigest === b.tailDigest);
-
 /**
- * Shared cursor-checked `BEGIN IMMEDIATE` log sync into `index.sqlite`: reads `file` outside the write lock, reuses the
- * parsed rows when the cursor didn't race, resets + bumps `epochKey` on file replacement/truncation, and commits rows
- * plus cursor atomically.
+ * `syncFile` of one log into `index.sqlite`: a reset drops its rows (`onReset`) and bumps `epochKey`, so in-process folds
+ * keyed on the epoch start again.
  */
 export function syncLogInDb<T>(
   db: Database,
@@ -330,41 +227,14 @@ export function syncLogInDb<T>(
     onRows: (rows: readonly T[]) => void;
   }
 ): boolean {
-  const before = readFileCursor(db, file);
-  const pre = readLogSince(file, before, schema);
-  if (!pre.reset && pre.rows.length === 0) {
-    return false;
-  }
-  db.transaction(() => {
-    const cur = readFileCursor(db, file);
-    const got = sameCursor(cur, before) ? pre : readLogSince(file, cur, schema);
-    if (!got.reset && got.rows.length === 0) {
-      return;
-    }
-    if (got.reset) {
+  return syncFile(db, file, schema, (rows, reset) => {
+    if (reset) {
       o.onReset();
-      bumpEpoch(db, o.epochKey);
+      const prev = Number(readProjectionStamp(db, o.epochKey) ?? "0");
+      writeProjectionStamp(db, o.epochKey, String(prev + 1));
     }
-    o.onRows(got.rows);
-    setFileCursor(db, file, got.cursor);
-  }).immediate();
-  return true;
-}
-
-function readFolderCursors(
-  db: Database,
-  prefix: string
-): Map<string, FileCursor> {
-  const rows = db
-    .query<CursorRow, [string, string]>(
-      "select path, ino, birthtime_ms, mtime_ms, size, offset, tail_digest from file_cursors where path >= ? and path < ?"
-    )
-    .all(prefix, `${prefix}\uffff`);
-  const map = new Map<string, FileCursor>();
-  for (const r of rows) {
-    map.set(r.path.slice(prefix.length), rowToCursor(r));
-  }
-  return map;
+    o.onRows(rows);
+  });
 }
 
 function indexOneEpisodeRefs(
@@ -434,50 +304,35 @@ export function syncEpisodesInDb(
   db: Database,
   dir = EPISODES
 ): { changed: boolean; episodeIds: Set<string> } {
-  const prefix = `${dir}/`;
-  const preScan = readFolderSince(dir, readFolderCursors(db, prefix), Episode);
-  if (preScan.changed.length === 0 && preScan.removed.length === 0) {
-    return { changed: false, episodeIds: new Set() };
-  }
   const touched = new Set<string>();
-  db.transaction(() => {
-    const { changed, removed } = readFolderSince(
-      dir,
-      readFolderCursors(db, prefix),
-      Episode
-    );
-    if (changed.length === 0 && removed.length === 0) {
-      return;
+  const dropDay = (day: string) => {
+    for (const r of db
+      .query<{ id: string }, [string]>(
+        "select distinct id from episode_lines where day = ?"
+      )
+      .all(day)) {
+      touched.add(r.id);
     }
-    const delDay = db.prepare("delete from episode_lines where day = ?");
-    const idsOnDay = db.prepare(
-      "select distinct id from episode_lines where day = ?"
-    );
-    const maxLineOnDay = db.prepare(
-      "select coalesce(max(line_no), -1) as n from episode_lines where day = ?"
-    );
-    const insLine = db.prepare(
-      "insert into episode_lines values (?, ?, ?, ?, ?, ?, ?)"
-    );
-    const dropDay = (day: string) => {
-      for (const r of idsOnDay.all(day) as { id: string }[]) {
-        touched.add(r.id);
-      }
-      delDay.run(day);
-    };
-    for (const name of removed) {
-      dropDay(name.slice(0, -".jsonl".length));
-      deleteFileCursor(db, `${prefix}${name}`);
-    }
-    for (const file of changed) {
-      const day = file.name.slice(0, -".jsonl".length);
-      let lineNo = 0;
-      if (file.reset) {
+    db.run("delete from episode_lines where day = ?", [day]);
+  };
+  const changed = syncFolder(db, dir, Episode, {
+    done: () => rebuildTouchedEpisodeRefs(db, touched),
+    removed: (name) => dropDay(dayOf(name)),
+    rows: (name, rows, reset) => {
+      const day = dayOf(name);
+      if (reset) {
         dropDay(day);
-      } else {
-        lineNo = ((maxLineOnDay.get(day) as { n: number } | null)?.n ?? -1) + 1;
       }
-      for (const ep of file.rows) {
+      let lineNo =
+        (db
+          .query<{ n: number }, [string]>(
+            "select coalesce(max(line_no), -1) as n from episode_lines where day = ?"
+          )
+          .get(day)?.n ?? -1) + 1;
+      const insLine = db.query(
+        "insert into episode_lines values (?, ?, ?, ?, ?, ?, ?)"
+      );
+      for (const ep of rows) {
         const startDay = (ep.start ?? ep.day).slice(0, 10);
         const endDay = (ep.end ?? ep.start ?? ep.day).slice(0, 10);
         insLine.run(
@@ -492,12 +347,13 @@ export function syncEpisodesInDb(
         lineNo += 1;
         touched.add(ep.id);
       }
-      writeFileCursor(db, `${prefix}${file.name}`, file.cursor);
-    }
-    rebuildTouchedEpisodeRefs(db, touched);
-  }).immediate();
-  return { changed: true, episodeIds: touched };
+    },
+  });
+  return { changed, episodeIds: touched };
 }
+
+/** A day's or month's file name without its `.jsonl`. */
+const dayOf = (name: string) => name.slice(0, -".jsonl".length);
 
 function insertUnitRow(
   u: Unit,
@@ -521,213 +377,52 @@ export function syncUnitsInDb(
   db: Database,
   dir = UNITS
 ): { changed: boolean; dates: Set<string>; unitIds: Set<string> } {
-  const prefix = `${dir}/`;
-  const preScan = readFolderSince(dir, readFolderCursors(db, prefix), Unit);
-  if (preScan.changed.length === 0 && preScan.removed.length === 0) {
-    return { changed: false, dates: new Set(), unitIds: new Set() };
-  }
   const unitIds = new Set<string>();
   const dates = new Set<string>();
-  db.transaction(() => {
-    const { changed, removed } = readFolderSince(
-      dir,
-      readFolderCursors(db, prefix),
-      Unit
-    );
-    if (changed.length === 0 && removed.length === 0) {
-      return;
+  const dropDate = (date: string) => {
+    const oldIds = db
+      .query<{ id: string }, [string]>(
+        "select id from unit_lines where date = ?"
+      )
+      .all(date)
+      .map((r) => r.id);
+    for (const id of oldIds) {
+      unitIds.add(id);
     }
-    const idsOnDate = db.prepare("select id from unit_lines where date = ?");
-    const delUnits = db.prepare("delete from unit_lines where date = ?");
-    const delQuotes = db.prepare("delete from unit_quotes where date = ?");
-    const delPeople = db.prepare(
-      "delete from unit_people_raw where unit in (select value from json_each(?))"
-    );
-    const stmts = {
-      insPerson: db.prepare(
-        "insert or ignore into unit_people_raw values (?, ?)"
-      ),
-      insQuote: db.prepare(
-        "insert or replace into unit_quotes values (?, ?, ?)"
-      ),
-      insUnit: db.prepare(
-        "insert or replace into unit_lines values (?, ?, ?, ?, ?)"
-      ),
-    };
-    const dropDate = (date: string) => {
-      const oldIds = (idsOnDate.all(date) as { id: string }[]).map((r) => r.id);
-      for (const id of oldIds) {
-        unitIds.add(id);
-      }
-      if (oldIds.length > 0) {
-        delPeople.run(JSON.stringify(oldIds));
-      }
-      delUnits.run(date);
-      delQuotes.run(date);
-      dates.add(date);
-    };
-    for (const name of removed) {
-      dropDate(name.slice(0, -".jsonl".length));
-      deleteFileCursor(db, `${prefix}${name}`);
+    if (oldIds.length > 0) {
+      db.run(
+        "delete from unit_people_raw where unit in (select value from json_each(?))",
+        [JSON.stringify(oldIds)]
+      );
     }
-    for (const file of changed) {
-      const date = file.name.slice(0, -".jsonl".length);
-      if (file.reset) {
+    db.run("delete from unit_lines where date = ?", [date]);
+    db.run("delete from unit_quotes where date = ?", [date]);
+    dates.add(date);
+  };
+  const stmts = () => ({
+    insPerson: db.query("insert or ignore into unit_people_raw values (?, ?)"),
+    insQuote: db.query("insert or replace into unit_quotes values (?, ?, ?)"),
+    insUnit: db.query(
+      "insert or replace into unit_lines values (?, ?, ?, ?, ?)"
+    ),
+  });
+  const changed = syncFolder(db, dir, Unit, {
+    removed: (name) => dropDate(dayOf(name)),
+    rows: (name, rows, reset) => {
+      const date = dayOf(name);
+      if (reset) {
         dropDate(date);
       } else {
         dates.add(date);
       }
-      for (const u of file.rows) {
+      const ins = stmts();
+      for (const u of rows) {
         unitIds.add(u.id);
-        insertUnitRow(u, stmts);
+        insertUnitRow(u, ins);
       }
-      writeFileCursor(db, `${prefix}${file.name}`, file.cursor);
-    }
-  }).immediate();
-  return { changed: true, dates, unitIds };
-}
-
-function syncObsFolderInTx(
-  db: Database,
-  observationsDir: string,
-  obsIds: Set<string>,
-  unitIds: Set<string>
-) {
-  const prefix = `${observationsDir}/`;
-  const obsScan = readFolderSince(
-    observationsDir,
-    readFolderCursors(db, prefix),
-    Observation
-  );
-  const idsInMonth = db.prepare(
-    "select id, unit from observation_lines where month = ?"
-  );
-  const delMonth = db.prepare("delete from observation_lines where month = ?");
-  const delSubj = db.prepare(
-    "delete from obs_subjects_raw where obs_id in (select value from json_each(?))"
-  );
-  const insObs = db.prepare(
-    "insert or replace into observation_lines (id, month, unit, date, at, channel, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  );
-  const insSubj = db.prepare(
-    "insert or ignore into obs_subjects_raw values (?, ?)"
-  );
-  const dropMonth = (month: string) => {
-    const old = idsInMonth.all(month) as { id: string; unit: string }[];
-    for (const r of old) {
-      obsIds.add(r.id);
-      unitIds.add(r.unit);
-    }
-    if (old.length > 0) {
-      delSubj.run(JSON.stringify(old.map((r) => r.id)));
-    }
-    delMonth.run(month);
-  };
-  for (const name of obsScan.removed) {
-    dropMonth(name.slice(0, -".jsonl".length));
-    deleteFileCursor(db, `${prefix}${name}`);
-  }
-  for (const file of obsScan.changed) {
-    const month = file.name.slice(0, -".jsonl".length);
-    if (file.reset) {
-      dropMonth(month);
-    }
-    for (const o of file.rows) {
-      obsIds.add(o.id);
-      unitIds.add(o.unit);
-      insObs.run(
-        o.id,
-        month,
-        o.unit,
-        o.date,
-        o.at,
-        o.source.channel,
-        refKeyOf(sourceRefOf(o.source.channel, o.source.ref)),
-        o.importance,
-        o.when ?? null,
-        o.madeBy.run,
-        o.madeBy.unitHash,
-        JSON.stringify(o)
-      );
-      for (const s of o.subjects) {
-        insSubj.run(o.id, s);
-      }
-      if (o.about) {
-        insSubj.run(o.id, o.about);
-      }
-    }
-    writeFileCursor(db, `${prefix}${file.name}`, file.cursor);
-  }
-}
-
-function syncExtractedInTx(
-  db: Database,
-  extractedPath: string,
-  unitIds: Set<string>
-) {
-  const ext = readLogSince(
-    extractedPath,
-    readFileCursor(db, extractedPath),
-    Extracted
-  );
-  if (!ext.reset && ext.rows.length === 0) {
-    return;
-  }
-  if (ext.reset) {
-    for (const r of db
-      .query<{ unit: string }, []>("select distinct unit from extracted_lines")
-      .all()) {
-      unitIds.add(r.unit);
-    }
-    db.run("delete from extracted_lines");
-  }
-  const insExt = db.prepare(
-    "insert into extracted_lines (unit, at, run, unit_hash, continues, raw_json) values (?, ?, ?, ?, ?, ?)"
-  );
-  for (const e of ext.rows) {
-    unitIds.add(e.unit);
-    insExt.run(
-      e.unit,
-      e.at,
-      e.run,
-      e.unitHash,
-      e.continues ? 1 : 0,
-      JSON.stringify(e)
-    );
-  }
-  setFileCursor(db, extractedPath, ext.cursor);
-}
-
-function syncSupersessionsInTx(
-  db: Database,
-  supersessionsPath: string,
-  obsIds: Set<string>
-) {
-  const sup = readLogSince(
-    supersessionsPath,
-    readFileCursor(db, supersessionsPath),
-    Supersession
-  );
-  if (!sup.reset && sup.rows.length === 0) {
-    return;
-  }
-  if (sup.reset) {
-    for (const r of db
-      .query<{ obs_id: string }, []>("select obs_id from supersession_lines")
-      .all()) {
-      obsIds.add(r.obs_id);
-    }
-    db.run("delete from supersession_lines");
-  }
-  const insSup = db.prepare(
-    "insert into supersession_lines (obs_id, by_id, raw_json) values (?, ?, ?)"
-  );
-  for (const s of sup.rows) {
-    obsIds.add(s.observation);
-    obsIds.add(s.by);
-    insSup.run(s.observation, s.by, JSON.stringify(s));
-  }
-  setFileCursor(db, supersessionsPath, sup.cursor);
+    },
+  });
+  return { changed, dates, unitIds };
 }
 
 /** Syncs `memory/observations/*.jsonl`, `extracted.jsonl`, and `supersessions.jsonl`. Returns touched obs & unit IDs. */
@@ -739,39 +434,131 @@ export function syncObservationsInDb(
     supersessions: SUPERSESSIONS,
   }
 ): { changed: boolean; obsIds: Set<string>; unitIds: Set<string> } {
-  const preObs = readFolderSince(
-    paths.observationsDir,
-    readFolderCursors(db, `${paths.observationsDir}/`),
-    Observation
-  );
-  const preExt = readLogSince(
-    paths.extracted,
-    readFileCursor(db, paths.extracted),
-    Extracted
-  );
-  const preSup = readLogSince(
-    paths.supersessions,
-    readFileCursor(db, paths.supersessions),
-    Supersession
-  );
-  if (
-    preObs.changed.length === 0 &&
-    preObs.removed.length === 0 &&
-    !preExt.reset &&
-    preExt.rows.length === 0 &&
-    !preSup.reset &&
-    preSup.rows.length === 0
-  ) {
-    return { changed: false, obsIds: new Set(), unitIds: new Set() };
-  }
   const obsIds = new Set<string>();
   const unitIds = new Set<string>();
-  db.transaction(() => {
-    syncObsFolderInTx(db, paths.observationsDir, obsIds, unitIds);
-    syncExtractedInTx(db, paths.extracted, unitIds);
-    syncSupersessionsInTx(db, paths.supersessions, obsIds);
-  }).immediate();
-  return { changed: true, obsIds, unitIds };
+  const dropMonth = (month: string) => {
+    const old = db
+      .query<{ id: string; unit: string }, [string]>(
+        "select id, unit from observation_lines where month = ?"
+      )
+      .all(month);
+    for (const r of old) {
+      obsIds.add(r.id);
+      unitIds.add(r.unit);
+    }
+    if (old.length > 0) {
+      db.run(
+        "delete from obs_subjects_raw where obs_id in (select value from json_each(?))",
+        [JSON.stringify(old.map((r) => r.id))]
+      );
+    }
+    db.run("delete from observation_lines where month = ?", [month]);
+  };
+  // One transaction for the three: a bad line in one leaves every cursor where it was.
+  return db
+    .transaction(() => {
+      const obsChanged = syncFolder(db, paths.observationsDir, Observation, {
+        removed: (name) => dropMonth(dayOf(name)),
+        rows: (name, rows, reset) => {
+          const month = dayOf(name);
+          if (reset) {
+            dropMonth(month);
+          }
+          const insObs = db.query(
+            "insert or replace into observation_lines (id, month, unit, date, at, channel, source_ref, importance, when_day, made_run, made_hash, raw_json) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          );
+          const insSubj = db.query(
+            "insert or ignore into obs_subjects_raw values (?, ?)"
+          );
+          for (const o of rows) {
+            obsIds.add(o.id);
+            unitIds.add(o.unit);
+            insObs.run(
+              o.id,
+              month,
+              o.unit,
+              o.date,
+              o.at,
+              o.source.channel,
+              refKeyOf(sourceRefOf(o.source.channel, o.source.ref)),
+              o.importance,
+              o.when ?? null,
+              o.madeBy.run,
+              o.madeBy.unitHash,
+              JSON.stringify(o)
+            );
+            for (const subject of o.subjects) {
+              insSubj.run(o.id, subject);
+            }
+            if (o.about) {
+              insSubj.run(o.id, o.about);
+            }
+          }
+        },
+      });
+      const extChanged = syncFile(
+        db,
+        paths.extracted,
+        Extracted,
+        (rows, reset) => {
+          if (reset) {
+            for (const r of db
+              .query<{ unit: string }, []>(
+                "select distinct unit from extracted_lines"
+              )
+              .all()) {
+              unitIds.add(r.unit);
+            }
+            db.run("delete from extracted_lines");
+          }
+          const insExt = db.query(
+            "insert into extracted_lines (unit, at, run, unit_hash, continues, raw_json) values (?, ?, ?, ?, ?, ?)"
+          );
+          for (const e of rows) {
+            unitIds.add(e.unit);
+            insExt.run(
+              e.unit,
+              e.at,
+              e.run,
+              e.unitHash,
+              e.continues ? 1 : 0,
+              JSON.stringify(e)
+            );
+          }
+        }
+      );
+      const supChanged = syncFile(
+        db,
+        paths.supersessions,
+        Supersession,
+        (rows, reset) => {
+          if (reset) {
+            for (const r of db
+              .query<{ obs_id: string }, []>(
+                "select obs_id from supersession_lines"
+              )
+              .all()) {
+              obsIds.add(r.obs_id);
+            }
+            db.run("delete from supersession_lines");
+          }
+          const insSup = db.query(
+            "insert into supersession_lines (obs_id, by_id, raw_json) values (?, ?, ?)"
+          );
+          for (const sup of rows) {
+            obsIds.add(sup.observation);
+            obsIds.add(sup.by);
+            insSup.run(sup.observation, sup.by, JSON.stringify(sup));
+          }
+        }
+      );
+      return {
+        changed: obsChanged || extChanged || supChanged,
+        obsIds,
+        unitIds,
+      };
+    })
+    .immediate();
 }
 
 /** Reads `unit_quotes` days from `index.sqlite` after syncing `memory/units/`. Replaces `unit-quotes.sqlite`. */

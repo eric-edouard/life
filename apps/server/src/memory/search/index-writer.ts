@@ -2,12 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { hasAddOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
-import {
-  newestIn,
-  readChangeStamp,
-  readFileStamp,
-  readLogSince,
-} from "../../core/files";
+import { newestIn, readChangeStamp, readFileStamp } from "../../core/files";
 import type { Episode } from "../../records/episode";
 import type {
   Extracted,
@@ -21,18 +16,13 @@ import { deletionsOf } from "../corrections/deletions";
 import { episodesNow } from "../episodes/read-episodes";
 import { OWNER, TRUTH } from "../identity/read-truth";
 import {
-  deleteFileCursor,
   MEMORY_STORE_SCHEMA,
   MEMORY_STORE_VERSION,
   openMemoryStore,
-  readFileCursor,
-  readStateStamp,
   syncEpisodesInDb,
   syncObservationsInDb,
   syncUnitsInDb,
   withMemoryStore,
-  writeFileCursor,
-  writeStateStamp,
 } from "../index/memory-store";
 import { outdatedBy, retiredBy } from "../index/retirements";
 import {
@@ -60,6 +50,13 @@ import {
   UNRESOLVED,
   VERDICTS,
 } from "../store/memory-paths";
+import {
+  advanceCursor,
+  peekFile,
+  readProjectionStamp,
+  recreateProjection,
+  writeProjectionStamp,
+} from "../store/projection";
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readPassageTexts } from "../units/passages";
@@ -272,17 +269,8 @@ export function buildIndex(
   const { db } = openMemoryStore(path, 30_000);
   try {
     db.transaction(() => {
-      const tables = db
-        .query<[string], []>(
-          "select name from pragma_table_list where schema = 'main' and type in ('table', 'virtual') and name not like 'sqlite_%'"
-        )
-        .values();
-      if (tables.length > 0) {
-        db.run(tables.map(([t]) => `drop table if exists "${t}";`).join(""));
-      }
-      db.run(MEMORY_STORE_SCHEMA);
-      db.run(`pragma user_version = ${MEMORY_STORE_VERSION}`);
-      writeStateStamp(db, "db_id", crypto.randomUUID());
+      recreateProjection(db, MEMORY_STORE_SCHEMA, MEMORY_STORE_VERSION);
+      writeProjectionStamp(db, "db_id", crypto.randomUUID());
       writeProjected(db);
     }).immediate();
     db.run("pragma wal_checkpoint(truncate)");
@@ -372,7 +360,7 @@ export function hasTruthChanged(path = INDEX): boolean {
     return true;
   }
   return withMemoryStore(
-    (db) => readStateStamp(db, "truth_mtime") !== current,
+    (db) => readProjectionStamp(db, "truth_mtime") !== current,
     path
   );
 }
@@ -544,7 +532,7 @@ async function prepareProjectedObservations(
 
 /**
  * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): syncs changed raw JSONL files via
- * `file_cursors` (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
+ * engine cursors (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
  * `supersession_lines`) and refreshes only the projected search rows affected by file deltas or non-log inputs
  * (`peopleStampOf`, `verdicts.jsonl`, `corrections.jsonl`, frozen add-on state, conversation summaries).
  */
@@ -555,24 +543,21 @@ export async function reindex(path = INDEX) {
     const epSync = syncEpisodesInDb(db);
     const obsSync = syncObservationsInDb(db);
 
-    const verdictsScan = readLogSince(
-      VERDICTS,
-      readFileCursor(db, VERDICTS),
-      Verdict
-    );
+    const verdictsScan = peekFile(db, VERDICTS, Verdict);
     const peopleStamp = `${peopleStampOf()}/${JSON.stringify(readFileStamp(UNRESOLVED))}`;
     const frozenStamp = frozenStampOf();
     const summariesStamp = readChangeStamp([READ_REPLIES]);
     const truthMtime = String(newestIn(TRUTH));
 
-    const prevPeople = readStateStamp(db, "people_stamp");
+    const prevPeople = readProjectionStamp(db, "people_stamp");
     const needsFullProject =
       rebuilt || prevPeople === undefined || prevPeople !== peopleStamp;
-    const frozenChanged = readStateStamp(db, "frozen_stamp") !== frozenStamp;
+    const frozenChanged =
+      readProjectionStamp(db, "frozen_stamp") !== frozenStamp;
     const verdictsChanged = verdictsScan.reset || verdictsScan.rows.length > 0;
     const summariesChanged =
       needsFullProject ||
-      readStateStamp(db, "summaries_stamp") !== summariesStamp;
+      readProjectionStamp(db, "summaries_stamp") !== summariesStamp;
     const anyChanged =
       needsFullProject ||
       frozenChanged ||
@@ -715,15 +700,11 @@ export async function reindex(path = INDEX) {
       }
 
       // 5. Advance verdicts cursor & non-log state stamps atomically with projected updates
-      if (verdictsScan.cursor) {
-        writeFileCursor(db, VERDICTS, verdictsScan.cursor);
-      } else {
-        deleteFileCursor(db, VERDICTS);
-      }
-      writeStateStamp(db, "people_stamp", peopleStamp);
-      writeStateStamp(db, "frozen_stamp", frozenStamp);
-      writeStateStamp(db, "summaries_stamp", summariesStamp);
-      writeStateStamp(db, "truth_mtime", truthMtime);
+      advanceCursor(db, VERDICTS, verdictsScan.cursor);
+      writeProjectionStamp(db, "people_stamp", peopleStamp);
+      writeProjectionStamp(db, "frozen_stamp", frozenStamp);
+      writeProjectionStamp(db, "summaries_stamp", summariesStamp);
+      writeProjectionStamp(db, "truth_mtime", truthMtime);
     }).immediate();
 
     console.error(

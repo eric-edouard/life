@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
 import { releasePath, takeOwned } from "../../core/lock";
+import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
 import {
@@ -72,26 +73,25 @@ function setup() {
       db.close();
     }
   };
-  const storedMeta = () =>
+  const storedOffset = () =>
     queryDb(
       (db) =>
         db
-          .query<
-            {
-              deletions: string;
-              end_offset: number;
-              log_birthtime_ms: number;
-              log_ino: number;
-            },
-            []
-          >("select * from meta where singleton = 1")
-          .get() as {
-          deletions: string;
-          end_offset: number;
-          log_birthtime_ms: number;
-          log_ino: number;
-        }
+          .query<{ offset: number }, [string]>(
+            "select offset from projection_cursors where path = ?"
+          )
+          .get(file)?.offset ?? 0
     );
+  /** Log lines parsed while `run` reads: the index parses only what was appended since its last read. */
+  const parsesDuring = <T>(run: () => T) => {
+    const parse = spyOn(MatterEvent, "parse");
+    try {
+      const out = run();
+      return { out, parses: parse.mock.calls.length };
+    } finally {
+      parse.mockRestore();
+    }
+  };
   const storedRow = (id: string) =>
     queryDb((db) =>
       db
@@ -117,9 +117,10 @@ function setup() {
     index,
     open,
     owner,
+    parsesDuring,
     queryDb,
     read,
-    storedMeta,
+    storedOffset,
     storedRow,
   };
 }
@@ -130,20 +131,17 @@ test("matter-index-incremental: a read folds only the lines appended since, and 
   const s = setup();
   s.open(A);
   expect(s.read().map((m) => m.id)).toEqual([A]);
-  const firstEnd = s.storedMeta().end_offset;
+  const firstEnd = s.storedOffset();
   s.open(B);
   s.owner({ action: "take", kind: "control", matterId: A });
-  // A line past the index written by no writer would be folded whole only on a rebuild: the index must not re-read
-  // what it already folded, so a garbled byte before its end goes unseen.
-  const bytes = readFileSync(s.file);
-  bytes[1] = "#".charCodeAt(0);
-  writeFileSync(s.file, bytes);
-  const read = s.read();
+  // The index never re-reads what it already folded: only the two appended lines are parsed.
+  const { out: read, parses } = s.parsesDuring(() => s.read());
+  expect(parses).toBe(2);
   expect(read.map((m) => [m.id, m.control])).toEqual([
     [A, "owner"],
     [B, "life"],
   ]);
-  expect(s.storedMeta().end_offset).toBeGreaterThan(firstEnd);
+  expect(s.storedOffset()).toBeGreaterThan(firstEnd);
 });
 test("matter-index-open-only: closed matters stay indexed by status; a reopen folds incrementally", () => {
   const s = setup();
@@ -172,18 +170,11 @@ test("matter-index-open-only: closed matters stay indexed by status; a reopen fo
   s.owner({ ending: "done", kind: "closed", matterId: C, refs: [] });
   expect(s.read().map((m) => m.id)).toEqual([B]);
   expect(s.storedRow(C)?.status).toBe("closed");
-  // Append a reopen line for A and garble byte 1 before `end_offset` in place: incremental fold must succeed without
-  // re-reading earlier bytes, moving A back to status='open' while keeping C closed.
+  // A reopen line for A folds incrementally (only it is parsed), moving A back to status='open' while keeping C closed.
   s.owner({ kind: "reopened", matterId: A, refs: [] });
-  const bytes = readFileSync(s.file);
-  bytes[1] = "#".charCodeAt(0);
-  writeFileSync(s.file, bytes);
-  expect(
-    s
-      .read()
-      .map((m) => m.id)
-      .sort()
-  ).toEqual([A, B]);
+  const reopened = s.parsesDuring(() => s.read());
+  expect(reopened.parses).toBe(1);
+  expect(reopened.out.map((m) => m.id).sort()).toEqual([A, B]);
   expect(s.storedRow(A)?.status).toBe("open");
   expect(s.storedRow(C)?.status).toBe("closed");
   expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toMatchObject(
@@ -196,17 +187,18 @@ test("matter-by-id-never-folds: readMatterByIdIndexed answers closed and missing
   s.open(B);
   s.owner({ ending: "dropped", kind: "closed", matterId: A, refs: [] });
   s.owner({ ending: "done", kind: "closed", matterId: B, refs: [] });
-  // Build the index, then garble byte 1 of the log in place (same inode/birthtime/size) so any whole-log fold throws.
+  // Build the index; then by-id reads parse no log line at all.
   expect(s.read()).toEqual([]);
-  const bytes = readFileSync(s.file);
-  bytes[1] = "#".charCodeAt(0);
-  writeFileSync(s.file, bytes);
-  expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toMatchObject(
-    { closed: { ending: "dropped" }, lifecycle: "closed" }
-  );
-  expect(
-    readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index)
-  ).toBeUndefined();
+  const byId = s.parsesDuring(() => [
+    readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index),
+    readMatterByIdIndexed(C, NO_DELETIONS, s.file, s.index),
+  ]);
+  expect(byId.parses).toBe(0);
+  expect(byId.out[0]).toMatchObject({
+    closed: { ending: "dropped" },
+    lifecycle: "closed",
+  });
+  expect(byId.out[1]).toBeUndefined();
 });
 test("matter-index-unavailable-log: absent, empty and truncated logs differ from a missing matter", () => {
   const s = setup();
@@ -323,15 +315,12 @@ test("matter-index-deletions: a matter-touching deletion rebuilds; an unrelated 
   s.open(A);
   s.open(B);
   expect(s.read()).toHaveLength(2);
-  // Garble byte 1 in place, then read with an unrelated deletion: must NOT rebuild.
-  const original = readFileSync(s.file);
-  const garbled = Buffer.from(original);
-  garbled[1] = "#".charCodeAt(0);
-  writeFileSync(s.file, garbled);
+  // An unrelated deletion must NOT rebuild: no log line is parsed again.
   const unrelated = { ...NO_DELETIONS, refs: new Set(["obs_unrelated_999"]) };
-  expect(s.read(unrelated)).toHaveLength(2);
-  // Restore valid log bytes in place, then read with a deletion touching A's primary ref: must rebuild without A.
-  writeFileSync(s.file, original);
+  const kept = s.parsesDuring(() => s.read(unrelated));
+  expect(kept.parses).toBe(0);
+  expect(kept.out).toHaveLength(2);
+  // A deletion touching A's primary ref rebuilds without A.
   const d = { ...NO_DELETIONS, refs: new Set([`msg:whatsapp|${A}`]) };
   expect(s.read(d).map((m) => m.id)).toEqual([B]);
   expect(s.read(d)).toEqual(projectMatterLog(d, undefined, s.file).matters);

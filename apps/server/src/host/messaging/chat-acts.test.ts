@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
+import {
+  mayHaveHappened,
+  mayNotBeDeleted,
+} from "@life/server/src/core/refused";
 import { rowsOf } from "../../core/files";
 import { setSettings } from "../../core/settings";
 import type { StoredDraft } from "../../memory/asks/draft";
@@ -150,8 +154,8 @@ test("with receipts on, a read sends his receipt; one the network may not have t
   expect(done).toEqual({ done: true });
   expectWire("act_in_chat_done", done);
   expect(calls).toEqual([["markRead", BEN, id("2")]]);
-  markReadError = new Error(
-    "may have happened: the homeserver didn't answer (500): read the chat"
+  markReadError = mayHaveHappened(
+    "the homeserver didn't answer (500): read the chat"
   );
   const unsure = await act({ act: "read", chat: CHAT, message: msg("2") });
   expect(unsure).toEqual({
@@ -179,8 +183,8 @@ test("unsend-only-his-own: his own message, confirmed, within the chat's window;
   expect(calls).toEqual([]);
   expect(await unsend("3", true)).toEqual({ done: true });
   expect(calls).toEqual([["unsend", BEN, id("3")]]);
-  unsendError = new Error(
-    "may not be deleted: Messages didn't show it unsent in time: read the chat"
+  unsendError = mayNotBeDeleted(
+    "Messages didn't show it unsent in time: read the chat"
   );
   expect(await unsend("3", true)).toEqual({
     done: false,

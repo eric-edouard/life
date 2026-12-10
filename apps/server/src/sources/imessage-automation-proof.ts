@@ -9,13 +9,13 @@ import {
 } from "../core/imessage-automation";
 import { releasePath, takeOwned } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
+import { notDone, refusalKindOf } from "../core/refused";
 import { messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import { CONFIRM_MS, messagesApp, type Options } from "./messages-app";
 import {
   DONE,
   installImessageCli,
   type Refusals,
-  SENT,
 } from "./messages-app-automation";
 
 /** How many confirmation windows the live test waits for its first message after `may have gone`: two minutes. */
@@ -45,7 +45,7 @@ export function proveAutomation(
   mkdirSync(LIFE_STATE_DIR, { recursive: true });
   const owner = takeOwned(AUTOMATION_CHECK_LOCK);
   if (!owner) {
-    throw new Error("Not done: a check of Messages is already running");
+    throw notDone("a check of Messages is already running");
   }
   return testAutomation(handles, o).finally(() =>
     releasePath(AUTOMATION_CHECK_LOCK, owner)
@@ -66,10 +66,10 @@ async function testAutomation(
       .get(JSON.stringify(handles.map((h) => h.toLowerCase())))
   )?.guid;
   if (!chat) {
-    throw new Error("Not done: Messages has no chat with yourself yet");
+    throw notDone("Messages has no chat with yourself yet");
   }
   if (await m.isInFront()) {
-    throw new Error("Not done: Messages is in use");
+    throw notDone("Messages is in use");
   }
   await (o.install ?? installImessageCli)();
   const from = toAppleNs(clock());
@@ -117,16 +117,17 @@ async function testAutomation(
   } catch (e) {
     // `may have gone`: it can still land; waited for a while longer, recorded and unsent, so it never reads as his.
     // ponytail: a row Messages writes past this window is missed; a test row read at import is the upgrade.
-    message = (e as Error).message.startsWith(SENT.unsure)
-      ? await m
-          .confirmed(
-            chat,
-            from,
-            { text: AUTOMATION_TEST_TEXT },
-            performance.now() + LATE_CONFIRMS * (o.confirmMs ?? CONFIRM_MS)
-          )
-          .catch(() => null)
-      : null;
+    message =
+      refusalKindOf(e) === "may_have_gone"
+        ? await m
+            .confirmed(
+              chat,
+              from,
+              { text: AUTOMATION_TEST_TEXT },
+              performance.now() + LATE_CONFIRMS * (o.confirmMs ?? CONFIRM_MS)
+            )
+            .catch(() => null)
+        : null;
     keep();
     if (message) {
       await m.retract(chat, message, all).catch(() => undefined);

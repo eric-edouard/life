@@ -454,7 +454,7 @@
     ],
     "due": "2026-12-24",
     "issue": 2984,
-    "max": 8,
+    "max": 0,
     "until": "#2984 closes: matter-index.ts reads through core/files.ts readLogSince"
   },
   {
@@ -472,7 +472,7 @@
     "args": ["\\bremovedLegacyJson\\b", "apps/server/src/memory/matters"],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 3,
+    "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {

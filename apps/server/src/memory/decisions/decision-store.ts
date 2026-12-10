@@ -1,14 +1,15 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
+import { refusalOfWords } from "../../core/refused";
 import { refKeyOf } from "../corrections/deletions";
 import {
   INDEX_PATH,
-  readStateStamp,
   syncLogInDb,
   withMemoryStore,
 } from "../index/memory-store";
 import { lifeRefsOf } from "../refs/refs";
 import { DECISIONS } from "../store/memory-paths";
+import { readProjectionStamp } from "../store/projection";
 
 // Incremental decisions store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
 // `decision_refs`): raw lines stored as stored; card state, cross-card settlement and deletions run in JS.
@@ -62,7 +63,8 @@ function nextSettledOf(
   hasAct: number
 ): number {
   const isNotSent =
-    typeof row.outcome === "string" && row.outcome.startsWith("not sent:");
+    typeof row.outcome === "string" &&
+    refusalOfWords(row.outcome) === "not_sent";
   if (
     row.kind === "withdrawn" ||
     (row.kind === "done-seen" && row.state === "seen") ||
@@ -397,7 +399,7 @@ export function readDecisionLinesSinceSeq<T>(
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
     syncDecisionsInDb(db, schema, version, file);
-    const epoch = `${readStateStamp(db, "db_id") ?? "0"}:${readStateStamp(db, "decisions_epoch") ?? "0"}`;
+    const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "decisions_epoch") ?? "0"}`;
     const reset = epoch !== expectedEpoch;
     const fromSeq = reset ? 0 : afterSeq;
     const rows = db

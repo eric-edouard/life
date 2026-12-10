@@ -1,4 +1,11 @@
 import { clock } from "../core/clock";
+import {
+  mayHaveGone,
+  mayHaveHappened,
+  notDoneLower,
+  notSent,
+  type Refused,
+} from "../core/refused";
 import { thrownErrorOf } from "../core/thrown-error";
 import {
   laterPartFailed,
@@ -45,10 +52,6 @@ import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 
 /** The bridge's own record of a message it bridged, by its Matrix event. */
 const MESSAGE_OF = "select 1 from message where mxid = ?";
-const MAY_HAVE_HAPPENED = /^may have happened:/;
-const NOT_DELETED = /^not deleted:/;
-const MAY_NOT_BE_DELETED = /^may not be deleted:/;
-const REFUSED_REDACTION = /^not deleted: the homeserver refused it/;
 /** A file's upload gets 60 s. */
 const UPLOAD_MS = 60_000;
 
@@ -77,12 +80,12 @@ async function sendEvent(
   onHanded?: () => void
 ) {
   if (!at.token) {
-    throw new Error("not sent: the homeserver holds no account of his");
+    throw notSent("the homeserver holds no account of his");
   }
   const id = encodeURIComponent(room);
   await joinRoom(room, { homeserver: at.homeserver, token: at.token }).catch(
     (e: Error) => {
-      throw new Error(`not sent: ${bridge} room not joined: ${e.message}`);
+      throw notSent(`${bridge} room not joined: ${e.message}`);
     }
   );
   // Uploads alone send nothing: whatever fails there, nothing went.
@@ -112,6 +115,13 @@ async function sendEvent(
 }
 
 /** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
+/** A send's call failed: refused, nothing went (`not sent:`); else it may have gone. */
+const throwSendFailure = (e: Error): never => {
+  throw REFUSED.test(e.message)
+    ? notSent(`the homeserver refused it: ${e.message}`)
+    : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
+};
+
 async function putEvent(
   bridge: string,
   room: string,
@@ -123,13 +133,7 @@ async function putEvent(
     `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
     at.token as string,
     { body: JSON.stringify(content), method: "PUT" }
-  ).catch((e: Error) => {
-    throw new Error(
-      REFUSED.test(e.message)
-        ? `not sent: the homeserver refused it: ${e.message}`
-        : `may have gone: the homeserver didn't answer (${e.message}): read the chat`
-    );
-  });
+  ).catch(throwSendFailure);
   const event = String(sent.event_id);
   onHanded?.();
   const confirmed = () =>
@@ -146,8 +150,8 @@ async function putEvent(
   if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
     return event;
   }
-  throw new Error(
-    `may have gone: the homeserver took it (${event}) but the ${bridge} bridge didn't confirm it: read the chat`
+  throw mayHaveGone(
+    `the homeserver took it (${event}) but the ${bridge} bridge didn't confirm it: read the chat`
   );
 }
 
@@ -168,11 +172,11 @@ async function upload(
       signal: AbortSignal.timeout(UPLOAD_MS),
     }
   ).catch((e: Error) => {
-    throw new Error(`not sent: the file didn't upload: ${e.message}`);
+    throw notSent(`the file didn't upload: ${e.message}`);
   });
   const body = (await res.json().catch(() => ({}))) as { content_uri?: string };
   if (!(res.ok && body.content_uri)) {
-    throw new Error(`not sent: the homeserver refused the file: ${res.status}`);
+    throw notSent(`the homeserver refused the file: ${res.status}`);
   }
   return body.content_uri;
 }
@@ -271,11 +275,11 @@ const editCountOf = (bridge: string, event: string, bridges: string) =>
 /** A chat act's call as him (`matrixCall`), its failure worded: a refusal did nothing (`not done:`), else it may have happened. */
 const actCall = (url: string, token: string, init: RequestInit) =>
   matrixCall(url, token, init).catch((e: Error) => {
-    throw new Error(
-      REFUSED.test(e.message)
-        ? `not done: the homeserver refused it: ${e.message}`
-        : `may have happened: the homeserver didn't answer (${e.message}): read the chat`
-    );
+    throw REFUSED.test(e.message)
+      ? notDoneLower(`the homeserver refused it: ${e.message}`)
+      : mayHaveHappened(
+          `the homeserver didn't answer (${e.message}): read the chat`
+        );
   });
 
 /** Polls `isDone` every 500 ms for up to `ms`: whether it came true. */
@@ -334,22 +338,18 @@ export function matrixSend(
     return room ? roomFeaturesOf(room, where().synapse) : undefined;
   };
   /** A chat act's room, his token and the event of his message `id` (when given), or `not done:` (`not sent:` for an edit) why not. */
-  const actAt = (chat: string, id?: string, outcome = "not done") => {
+  const actAt = (chat: string, id?: string, refuse = notDoneLower) => {
     const w = where();
     const room = roomOf(chat);
     if (!room) {
-      throw new Error(
-        `${outcome}: ${bridge} has no bridged room for this chat`
-      );
+      throw refuse(`${bridge} has no bridged room for this chat`);
     }
     if (!w.token) {
-      throw new Error(`${outcome}: the homeserver holds no account of his`);
+      throw refuse("the homeserver holds no account of his");
     }
     const event = id && eventOf(chat, id, w.bridges, w.synapse);
     if (id && !event) {
-      throw new Error(
-        `${outcome}: that message isn't one this chat's bridge holds`
-      );
+      throw refuse("that message isn't one this chat's bridge holds");
     }
     return {
       event: event || "",
@@ -366,7 +366,7 @@ export function matrixSend(
         : `the ${bridge} bridge isn't on this Mac`,
     // One m.replace on his event, within the room's edit window, confirmed once the bridge counts the edit.
     edit: async (chat, id, text) => {
-      const { event, path, token, w } = actAt(chat, id, "not sent");
+      const { event, path, token, w } = actAt(chat, id, notSent);
       const edits = editCountOf(bridge, event, w.bridges);
       const sentAt = eventAtOf(event, w.synapse);
       const problem =
@@ -380,7 +380,7 @@ export function matrixSend(
               edits
             );
       if (problem) {
-        throw new Error(`not sent: ${problem}`);
+        throw notSent(`${problem}`);
       }
       const content = { body: text, msgtype: "m.text" };
       // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
@@ -397,18 +397,12 @@ export function matrixSend(
           }),
           method: "PUT",
         }
-      ).catch((e: Error) => {
-        throw new Error(
-          REFUSED.test(e.message)
-            ? `not sent: the homeserver refused it: ${e.message}`
-            : `may have gone: the homeserver didn't answer (${e.message}): read the chat`
-        );
-      });
+      ).catch(throwSendFailure);
       const isCounted = () =>
         (editCountOf(bridge, event, w.bridges) ?? 0) > (edits ?? 0);
       if (!(await confirmedWithin(w.confirmMs, isCounted))) {
-        throw new Error(
-          `may have gone: the ${bridge} bridge didn't confirm the edit: read the chat`
+        throw mayHaveGone(
+          `the ${bridge} bridge didn't confirm the edit: read the chat`
         );
       }
     },
@@ -467,7 +461,7 @@ export function matrixSend(
       const w = where(d);
       const named = namedBy(d, w);
       if (typeof named === "string") {
-        throw new Error(`not sent: ${named}`);
+        throw notSent(`${named}`);
       }
       let room = roomOf(d.chat);
       if (!room && handleOf?.(d.chat)) {
@@ -476,14 +470,12 @@ export function matrixSend(
             body: "{}",
             method: "POST",
           }).catch((e: Error) => {
-            throw new Error(
-              `not sent: ${bridge} chat not opened: ${e.message}`
-            );
+            throw notSent(`${bridge} chat not opened: ${e.message}`);
           })) as Resolved
         ).dm_room_mxid;
       }
       if (!room) {
-        throw new Error(`not sent: ${bridge} holds no room for this chat`);
+        throw notSent(`${bridge} holds no room for this chat`);
       }
       // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
       const ids = (es: string[]) =>
@@ -502,8 +494,8 @@ export function matrixSend(
       await actCall(`${path}/typing/${encodeURIComponent(OWNER)}`, token, {
         body: JSON.stringify({ timeout: 15_000, typing: on }),
         method: "PUT",
-      }).catch((e: Error) => {
-        throw new Error(e.message.replace(MAY_HAVE_HAPPENED, "not done:"));
+      }).catch((e: Refused) => {
+        throw e.kind === "may_have_happened" ? notDoneLower(e.words ?? "") : e;
       });
     },
     // Only his own reaction of that key, not yet removed, sent from his account or, made in the network's own app, by
@@ -518,7 +510,7 @@ export function matrixSend(
       ];
       const mine = ownReactionOf(room, event, key, senders, w.synapse);
       if (!mine) {
-        throw new Error(`not done: you have no ${key} on that message`);
+        throw notDoneLower(`you have no ${key} on that message`);
       }
       const isGone = () =>
         !withBridgeDb(
@@ -527,18 +519,18 @@ export function matrixSend(
             db.query("select 1 from reaction where mxid = ?").get(mine.id),
           w.bridges
         );
-      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Error) => {
+      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Refused) => {
         // Without double puppeting his app's reaction is his login's ghost's, which his account may not redact.
-        if (mine.sender !== OWNER && REFUSED_REDACTION.test(e.message)) {
-          throw new Error(
-            `not done: your ${key} was made in the chat app itself, and Life may not remove it: remove it there`
+        if (mine.sender !== OWNER && e.reason === "homeserver-refused") {
+          throw notDoneLower(
+            `your ${key} was made in the chat app itself, and Life may not remove it: remove it there`
           );
         }
-        throw new Error(
-          e.message
-            .replace(NOT_DELETED, "not done:")
-            .replace(MAY_NOT_BE_DELETED, "may have happened:")
-        );
+        const words = e.words ?? "";
+        if (e.kind === "not_deleted") {
+          throw notDoneLower(words);
+        }
+        throw e.kind === "may_not_be_deleted" ? mayHaveHappened(words) : e;
       });
     },
     // His Undo of a send or his unsend: a redaction, where the room's features allow a delete for everyone now.

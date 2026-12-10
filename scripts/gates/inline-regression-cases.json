@@ -173,7 +173,20 @@
     "setup-waits-for-catalog",
     "setup-far-does-not-skip-backup",
     "setup-language-mode-failure-visible",
-    "mac-quiet-fifo-ordering"
+    "mac-quiet-fifo-ordering",
+    "append-reader-in-place-only",
+    "observations-sync-one-transaction",
+    "projection-apply-asks-rebuild",
+    "projection-concurrent-writers",
+    "projection-crash-mid-apply-resumes-once",
+    "projection-folder-removed-file",
+    "projection-newer-store-kept",
+    "projection-replaced-inode-resets",
+    "projection-store-rebuilds",
+    "projection-torn-tail-waits-for-newline",
+    "refusal-of-words-closed",
+    "refusal-prefix-parse-refused",
+    "refusal-words-byte-identical"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

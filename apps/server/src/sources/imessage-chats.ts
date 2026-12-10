@@ -171,7 +171,7 @@ export function imessageEditCheck(
   db: Database,
   guid: string,
   takes: ChatTakes,
-  no: string
+  no: (words: string) => Error
 ) {
   const row = db
     .query<{ date: number; summary: Uint8Array | null }, [string]>(
@@ -188,7 +188,7 @@ export function imessageEditCheck(
       )
     : "Messages holds no message of yours with that id";
   if (problem) {
-    throw new Error(`${no}: ${problem}`);
+    throw no(problem);
   }
 }
 

@@ -4,6 +4,7 @@ import { appendJsonl, readFileStamp } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
+import { notDone } from "../../core/refused";
 import { type Cursor, isNewMessageDraft } from "../asks/draft";
 import { draftStyleRefusalOf } from "../communication-styles/communication-style-read";
 import { sentDraftsOf } from "../communication-styles/style-samples";
@@ -400,15 +401,13 @@ export function readOpenDecision(
 ) {
   const d = agentQuestionsNow(now, { withTyped }).find((x) => x.id === id);
   if (!d) {
-    throw new Error(`Not done: no decision ${id}.`);
+    throw notDone(`no decision ${id}.`);
   }
   if (d.supersededBy) {
-    throw new Error(`Not done: ${id} was replaced by ${d.supersededBy}.`);
+    throw notDone(`${id} was replaced by ${d.supersededBy}.`);
   }
   if (!(d.state === "open" || (isWaitingToo && d.state === "waiting"))) {
-    throw new Error(
-      `Not done: ${id} is ${d.state}${d.answer ? ` (${d.answer.at})` : ""}.`
-    );
+    throw notDone(`${id} is ${d.state}${d.answer ? ` (${d.answer.at})` : ""}.`);
   }
   return d;
 }
@@ -457,7 +456,7 @@ const logWithdrawn = (by: string, cards: { id: string }[]) => {
 function keepDraft(asker: string, request: object, now: Date) {
   const k = Keep.safeParse(request);
   if (!k.success) {
-    throw new Error(`Not done: ${z.prettifyError(k.error)}`);
+    throw notDone(`${z.prettifyError(k.error)}`);
   }
   const { waiting } = waitingOnOf(agentQuestionsNow(now), k.data.keep, {
     agent: k.data.agent,
@@ -482,13 +481,13 @@ function keepDraft(asker: string, request: object, now: Date) {
 function withdrawDecision(asker: string, request: object, now: Date) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
-    throw new Error(`Not done: ${z.prettifyError(w.error)}`);
+    throw notDone(`${z.prettifyError(w.error)}`);
   }
   const d = readOpenDecision(w.data.withdraw, now, { isWaitingToo: true });
   const isHis = asker === OWNER_ASKER;
   // Every registered agent asks as `desk`: its own `agent` tells them apart.
   if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
-    throw new Error(`Not done: ${d.id} was asked by another agent.`);
+    throw notDone(`${d.id} was asked by another agent.`);
   }
   const byOwner = isHis && d.asker !== OWNER_ASKER;
   appendWithdrawals(
@@ -561,7 +560,7 @@ async function resolveAskDraft(
   const draft = ask.draft && (await readChat(asked, now, undefined, onSeen));
   const outgoingProblem = outgoingProblemOf(ask.options, draft);
   if (outgoingProblem) {
-    throw new Error(`Not done: ${outgoingProblem}.`);
+    throw notDone(`${outgoingProblem}.`);
   }
   // Every draft but his typed card is written in the chat's communication style, named by its digest (D39).
   const styleRefusal =
@@ -605,8 +604,8 @@ async function askCard(
 ) {
   const parsed = Ask.safeParse(request);
   if (!parsed.success) {
-    throw new Error(
-      `Not done: ${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}`
+    throw notDone(
+      `${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}`
     );
   }
   const ask = parsed.data;
@@ -619,14 +618,14 @@ async function askCard(
       "`edit:hand` is his own edit, never an asker's") ||
     decisionProblemOf(ask, now);
   if (problem) {
-    throw new Error(`Not done: ${problem}.`);
+    throw notDone(`${problem}.`);
   }
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
   const contextProblem = await decisionRefsProblemOf(ask, reads);
   if (contextProblem) {
-    throw new Error(`Not done: ${contextProblem}.`);
+    throw notDone(`${contextProblem}.`);
   }
   const matter = isOnMatter(ask.subject)
     ? matterOfSteps(
@@ -636,13 +635,13 @@ async function askCard(
       )
     : undefined;
   if (isOnMatter(ask.subject) && !matter) {
-    throw new Error(
-      `Not done: no open matter is or holds ${ask.subject}; give its id or a step's, \`project:<id>\`, \`area:<id>\` or no subject.`
+    throw notDone(
+      `no open matter is or holds ${ask.subject}; give its id or a step's, \`project:<id>\`, \`area:<id>\` or no subject.`
     );
   }
   const endsProblem = endsProblemOf(ask, matter);
   if (endsProblem) {
-    throw new Error(`Not done: ${endsProblem}.`);
+    throw notDone(`${endsProblem}.`);
   }
   // An `ends` card on a matter's id rides on its newest open step (`endsProblemOf` checked one is there): its newest
   // step may be closed, or a unit other matters share, and closing would then find another matter.

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { mayHaveGone, notSent } from "@life/server/src/core/refused";
 import { DAY } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
@@ -114,22 +115,22 @@ test("Undo of a sent draft: refused where the chat allows no delete, nothing tri
 // Regression case (5 Dec 2026 review): a draft whose later part failed lost the ids of the parts that reached the chat,
 // so his Undo could never delete them. They are kept when the next part surely didn't go, and only then.
 test("a half-sent draft keeps the ids that went when the next part was not sent, none when it may have gone", async () => {
-  const sendWith = async (next: string) => {
+  const sendWith = async (next: Error) => {
     const { id } = await card();
     await answerAgentQuestion(id, ["send"], undefined, {
       deliver: () =>
-        Promise.reject(laterPartFailed(new Error(next), ["whatsapp:155/1"], 2)),
+        Promise.reject(laterPartFailed(next, ["whatsapp:155/1"], 2)),
       via: "connector",
     });
     return id;
   };
-  const known = await sendWith("not sent: no room");
+  const known = await sendWith(notSent("no room"));
   expect(read(known).send).toMatchObject({
     error: expect.stringContaining("the next was not sent"),
     eventId: "whatsapp:155/1",
     kind: "send-failed",
   });
-  const unknown = await sendWith("may have gone: no answer");
+  const unknown = await sendWith(mayHaveGone("no answer"));
   expect(read(unknown).send?.eventId).toBeUndefined();
   // Undo: deleting what went withdraws the half-sent answer; with nothing known to delete, it is refused.
   withdrawAnswer(known, { unsent: "whatsapp:155/1" });

@@ -7,6 +7,7 @@ import { DAY, HOUR } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
 import { OWNER_ASKER } from "../../../core/names";
 import { QUICK_SUGGESTIONS } from "../../../core/paths";
+import { mayHaveGone } from "../../../core/refused";
 import { cursorAt, type MessageDraft } from "../../../memory/asks/draft";
 import {
   bubbleDigestsOf,
@@ -455,8 +456,8 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   );
   sends.mockRejectedValue(
     Object.assign(
-      new Error(
-        "may have gone: 1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)"
+      mayHaveGone(
+        "1 of its 3 parts were sent, the next was not sent (Mai Tran wrote since you started typing)"
       ),
       {
         sentIds: ["$ev1"],

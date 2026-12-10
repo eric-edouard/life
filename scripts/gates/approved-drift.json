@@ -43,6 +43,12 @@
   },
   {
     "after": null,
+    "before": ["\"/SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i\""],
+    "key": "const:CORRUPT_SQLITE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
+  },
+  {
+    "after": null,
     "before": ["86400000"],
     "key": "const:DAY_MS",
     "ruling": "round-1-unaudited: Wave 4 audit"
@@ -58,6 +64,18 @@
     "before": ["[\"told-life\",\"agent\"]"],
     "key": "const:DEFAULT_SOURCES",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["{\"no\":\"not deleted\",\"unsure\":\"may not be deleted\"}"],
+    "key": "const:DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": null,
+    "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
+    "key": "const:DONE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": ["\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\""],
@@ -96,10 +114,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["13", "2"],
+    "after": ["14", "2"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
   },
   {
     "after": null,
@@ -197,6 +215,18 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": null,
+    "before": ["\"/^may have happened:/\""],
+    "key": "const:MAY_HAVE_HAPPENED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": null,
+    "before": ["\"/^may not be deleted:/\""],
+    "key": "const:MAY_NOT_BE_DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
     "after": [
       "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\"]"
     ],
@@ -211,6 +241,12 @@
     ],
     "key": "const:NAME_NOISE",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"/^not deleted: /\"", "\"/^not deleted:/\""],
+    "key": "const:NOT_DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": [
@@ -248,6 +284,15 @@
   },
   {
     "after": null,
+    "before": [
+      "\"/^(not done|not deleted|may have happened|may not be deleted): (.*)$/s\"",
+      "\"/^(not sent|may have gone): /\""
+    ],
+    "key": "const:OUTCOME",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": null,
     "before": ["sha256:1c14a8072dcf0a47"],
     "key": "const:OWNER_RULE",
     "ruling": "round-1-unaudited: Wave 4 audit"
@@ -270,20 +315,39 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": null,
+    "before": ["\"/^not deleted: the homeserver refused it/\""],
+    "key": "const:REFUSED_REDACTION",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
+      "sha256:33738f6e657b0bb2",
       "sha256:4c163d1570fb58a7",
-      "sha256:9239aac97283bc8a",
       "sha256:a1471035450eaf69",
       "sha256:c493a52ca47eb540",
       "sha256:d3347f579133daa8"
     ],
     "before": [
       "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
-      "sha256:863a33d17147413a"
+      "sha256:863a33d17147413a",
+      "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
+  },
+  {
+    "after": null,
+    "before": ["\"/no such (table|column)|has no column named/i\""],
+    "key": "const:SCHEMA_SQLITE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
+  },
+  {
+    "after": ["\"/\\\\b(?:sent|envoyes?)\\\\b/i\""],
+    "before": ["{\"no\":\"not sent\",\"unsure\":\"may have gone\"}"],
+    "key": "const:SENT",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": null,

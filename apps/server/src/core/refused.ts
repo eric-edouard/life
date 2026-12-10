@@ -1,26 +1,96 @@
 // A refusal: Life's own "no" to an ask, its words for the asker and its `kind` for the log (`mcp.call`'s `refused`) and
 // the answer's `_meta` (`life/refusal`), so nothing reads the class back from the words.
 
-/** What kind of no: `not_done` (an act refused), `not_asked` (a card not asked), `invalid_arguments` (input refused). */
-export type RefusalKind = "invalid_arguments" | "not_asked" | "not_done";
+/** Each kind's prefix as the words carry it, both casings where both are written; the only place a prefix is read. */
+const PREFIXES = [
+  ["Invalid arguments", "invalid_arguments"],
+  ["Not asked", "not_asked"],
+  ["Not done", "not_done"],
+  ["not done", "not_done"],
+  ["not sent", "not_sent"],
+  ["may have gone", "may_have_gone"],
+  ["not deleted", "not_deleted"],
+  ["Not deleted", "not_deleted"],
+  ["may have happened", "may_have_happened"],
+  ["may not be deleted", "may_not_be_deleted"],
+] as const;
+
+/**
+ * What kind of no: `not_done` (an act refused), `not_asked` (a card not asked), `invalid_arguments` (input refused),
+ * `not_sent` (nothing went), `may_have_gone` (handed over, unconfirmed), `not_deleted`, `may_have_happened`,
+ * `may_not_be_deleted` (a send path's unsend or chat act, refused or unsure).
+ */
+export type RefusalKind = (typeof PREFIXES)[number][1];
+type Prefix = (typeof PREFIXES)[number][0];
+
+/** A constructor's extras: `cause`, the error it rewraps. */
+interface Extra {
+  canRetry?: false;
+  cause?: unknown;
+  reason?: string;
+}
 
 /** A refusal, thrown: its message is the words the asker reads. */
 export class Refused extends Error {
   readonly kind: RefusalKind;
-  constructor(kind: RefusalKind, message: string) {
-    super(message);
+  /** The words after the prefix, so a rewrap re-classes by kind, never by editing the message. */
+  readonly words?: string;
+  /** Why, when a reader needs more than the kind (a redaction the homeserver refused). */
+  readonly reason?: string;
+  /** False: his next tap would meet the same refusal (the file, the chat or the channel is not there). */
+  readonly canRetry?: false;
+  constructor(
+    kind: RefusalKind,
+    message: string,
+    extra: Extra & { words?: string } = {}
+  ) {
+    super(message, { cause: extra.cause });
     this.kind = kind;
+    this.words = extra.words;
+    this.reason = extra.reason;
+    this.canRetry = extra.canRetry;
   }
 }
 
-/** "Not done: <words>": an act refused. */
-export const notDone = (words: string) =>
-  new Refused("not_done", `Not done: ${words}`);
+const refusedAs =
+  (prefix: Prefix) =>
+  (words: string, extra: Extra = {}) =>
+    new Refused(
+      (PREFIXES.find(([p]) => p === prefix) as (typeof PREFIXES)[number])[1],
+      `${prefix}: ${words}`,
+      { ...extra, words }
+    );
 
+/** "Not done: <words>": an act refused. */
+export const notDone = refusedAs("Not done");
+/** "not done: <words>": a send path's act refused (its lower-case answer). */
+export const notDoneLower = refusedAs("not done");
 /** "Not asked: <words>": a card not asked. */
-export const notAsked = (words: string) =>
-  new Refused("not_asked", `Not asked: ${words}`);
+export const notAsked = refusedAs("Not asked");
+/** "not sent: <words>": nothing went. */
+export const notSent = refusedAs("not sent");
+/** "may have gone: <words>": handed over, never confirmed. */
+export const mayHaveGone = refusedAs("may have gone");
+/** "not deleted: <words>": a send path's unsend refused. */
+export const notDeleted = refusedAs("not deleted");
+/** "Not deleted: <words>": his chat act's answer, refused. */
+export const notDeletedShown = refusedAs("Not deleted");
+/** "may have happened: <words>": a chat act handed over, unconfirmed. */
+export const mayHaveHappened = refusedAs("may have happened");
+/** "may not be deleted: <words>": an unsend handed over, unconfirmed. */
+export const mayNotBeDeleted = refusedAs("may not be deleted");
 
 /** `e`'s refusal kind, when it is one. */
 export const refusalKindOf = (e: unknown) =>
   e instanceof Refused ? e.kind : undefined;
+
+/** `e`'s words without their prefix when it is a refusal of one of `kinds`, else its whole message (a rewrap's words). */
+export const refusalWordsOf = (e: Error, ...kinds: RefusalKind[]) =>
+  e instanceof Refused && kinds.includes(e.kind) ? (e.words ?? "") : e.message;
+
+/**
+ * The kind stored or answered words carry (a ledger's outcome line, a tool answer's text), when they are a refusal:
+ * only where words are all there is; anything thrown is read by `refusalKindOf`.
+ */
+export const refusalOfWords = (text: string): RefusalKind | undefined =>
+  PREFIXES.find(([prefix]) => text.startsWith(`${prefix}: `))?.[1];

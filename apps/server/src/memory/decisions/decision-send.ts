@@ -3,6 +3,7 @@ import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
+import { refusalOfWords } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import {
   bubblesOf,
@@ -73,7 +74,7 @@ export const sinceOf = (
 
 /** Whether nothing went (`not sent:`): his answer is voided and the card open again; once it went, or may have, it stays answered. */
 export const isNothingSentOf = (l: Send): l is SendFailed =>
-  l.kind === "send-failed" && l.error.startsWith("not sent:");
+  l.kind === "send-failed" && refusalOfWords(l.error) === "not_sent";
 
 /** Card `id`'s send line once its send never ended (a crash): it may have gone, so nothing is sent twice. */
 export const sendNeverEndedOf = (id: string, at: string): Send => ({

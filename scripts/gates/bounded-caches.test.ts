@@ -125,22 +125,6 @@ function startParamCountsOf(nodes: ReturnType<typeof parseCode>) {
   return counts;
 }
 
-function hasInPlaceTrue(optNode: ReturnType<typeof nodeOf>) {
-  if (optNode?.type !== "ObjectExpression") {
-    return false;
-  }
-  return (optNode.properties as unknown[]).some((p) => {
-    const prop = nodeOf(p);
-    const val = nodeOf(prop?.value);
-    return (
-      prop?.type === "ObjectProperty" &&
-      codeNameOf(prop.key) === "inPlace" &&
-      val?.type === "BooleanLiteral" &&
-      val.value === true
-    );
-  });
-}
-
 /** Finds `readAppended(...)` calls whose `start` callback takes a `last` parameter (inline or named). */
 function cloningReadAppendedOf(source: string, file = "code.ts"): number {
   const nodes = parseCode(source, file);
@@ -156,24 +140,6 @@ function cloningReadAppendedOf(source: string, file = "code.ts"): number {
         ? (declParams.get(codeNameOf(start)) ?? 0)
         : (fnParamCount(start) ?? 0);
     if (paramLen > 0) {
-      count += 1;
-    }
-  }
-  return count;
-}
-
-/** Finds `readAppended(...)` calls that omit `{ inPlace: true }`. */
-function missingInPlaceReadAppendedOf(
-  source: string,
-  file = "code.ts"
-): number {
-  const nodes = parseCode(source, file);
-  let count = 0;
-  for (const n of nodes) {
-    if (n.type !== "CallExpression" || calledOf(n.callee) !== "readAppended") {
-      continue;
-    }
-    if (!hasInPlaceTrue(nodeOf((n.arguments as unknown[])[4]))) {
       count += 1;
     }
   }
@@ -212,27 +178,15 @@ test("architecture-bounded-caches: every long-lived cache in core/ (module or fa
   expect(unexpected).toEqual({});
 });
 
-test("architecture-bounded-caches: no non-matters readAppended caller clones its previous fold or omits { inPlace: true }", () => {
+test("architecture-bounded-caches: no readAppended caller clones its previous fold (in place is its only mode)", () => {
   const cloning: Record<string, number> = {};
-  const missingInPlace: Record<string, number> = {};
   for (const { file, source } of readGateCode(["apps/server/src"])) {
-    if (isExempt("bounded-caches", file)) {
-      continue;
-    }
     const c = cloningReadAppendedOf(source, file);
     if (c > 0) {
       cloning[file] = c;
     }
-    const m = missingInPlaceReadAppendedOf(source, file);
-    if (m > 0) {
-      missingInPlace[file] = m;
-    }
   }
-  // `host/watcher/inbound.ts` intentionally omits `{ inPlace: true }` and clones via `copyTodoLedger` for snapshot isolation.
-  expect(cloning).toEqual({ "apps/server/src/host/watcher/inbound.ts": 1 });
-  expect(missingInPlace).toEqual({
-    "apps/server/src/host/watcher/inbound.ts": 1,
-  });
+  expect(cloning).toEqual({});
 });
 
 test("architecture-bounded-caches: every memory/*.jsonl basename literal has one canonical definition", () => {
@@ -275,7 +229,7 @@ test("architecture-bounded-caches: every memory/*.jsonl basename literal has one
   expect(duplicates).toEqual({});
 });
 
-test("architecture-bounded-caches: catches module Maps, factory-closure Maps, and cloning/non-inPlace readAppended callbacks", () => {
+test("architecture-bounded-caches: catches module Maps, factory-closure Maps, and cloning readAppended callbacks", () => {
   expect(
     unboundedCachesOf(`
       const globalCache = new Map<string, number>();
@@ -294,13 +248,7 @@ test("architecture-bounded-caches: catches module Maps, factory-closure Maps, an
       const copyFn = (last?: number[]) => [...(last ?? [])];
       readAppended(p, S, (last) => [...(last ?? [])], (a, r) => a.push(r));
       readAppended(p, S, copyFn, (a, r) => a.push(r));
-      readAppended(p, S, () => [], (a, r) => a.push(r), { inPlace: true });
+      readAppended(p, S, () => [], (a, r) => a.push(r));
     `)
   ).toBe(2);
-  expect(
-    missingInPlaceReadAppendedOf(`
-      readAppended(p, S, () => [], (a, r) => a.push(r));
-      readAppended(p, S, () => [], (a, r) => a.push(r), { inPlace: true });
-    `)
-  ).toBe(1);
 });
