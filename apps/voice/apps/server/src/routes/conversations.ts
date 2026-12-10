@@ -29,12 +29,9 @@ const ConversationPart = z
   })
   .openapi("ConversationPart");
 
-const EditedAt = z.iso
-  .datetime()
-  .optional()
-  .describe(
-    "When the owner made the edit, on the device that did; now when omitted. A time in the future counts as now. An edit older than the stored one is ignored."
-  );
+const EditedAt = Instant.optional().describe(
+  "When the owner made the edit, on the device that did; now when omitted. A time in the future counts as now. An edit older than the stored one is ignored."
+);
 
 const IntelligenceRun = z
   .object({

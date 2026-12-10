@@ -1,5 +1,6 @@
 // Page ingest: a thin phone's raw pages (pages.ts) and what the server holds of them.
 import { createRoute, z } from "@hono/zod-openapi";
+import { OffsetInstant } from "../config";
 import type { Services } from "../services";
 import { ingestState, PageBatch, storePages } from "../thin-phone/pages";
 import { safeJson } from "../transcribe/elevenlabs";
@@ -20,12 +21,9 @@ const IngestState = z
       .describe(
         "The highest page index stored, null when none is: a hint, not a resume cursor (holes stay below it)"
       ),
-    labeledUntil: z.iso
-      .datetime({ offset: true })
-      .nullable()
-      .describe(
-        "Capture time up to which the server has labeled the source's speech, null before any"
-      ),
+    labeledUntil: OffsetInstant.nullable().describe(
+      "Capture time up to which the server has labeled the source's speech, null before any"
+    ),
   })
   .openapi("IngestState");
 

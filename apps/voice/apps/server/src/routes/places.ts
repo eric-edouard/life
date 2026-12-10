@@ -44,10 +44,7 @@ const Visit = z
   .object({
     arrivedAt: Instant,
     latitude: Latitude,
-    leftAt: z.iso
-      .datetime()
-      .nullable()
-      .describe("Null while the stay is under way"),
+    leftAt: Instant.nullable().describe("Null while the stay is under way"),
     longitude: Longitude,
     place: z
       .string()

@@ -1,8 +1,10 @@
 // Search's candidate index: an inverted file over passage embeddings, in SQLite. A model's passages are split into
 // about 2√n clusters by k-means over a sample; each passage keeps its nearest centroid (`search_passages.cluster`), and
 // a query reads only the passages of its nearest clusters, which search.ts then scores exactly as before. Derived:
-// trained again from the stored embeddings when the model has none or its passage count doubled since.
-import { similarityOf, vectorOf } from "@life/server/src/core/embedder";
+// trained again from the stored embeddings when the model has none or its passage count doubled since. Training
+// runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP, Scribe's
+// webhooks and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
+import { vectorOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
 import { searchClusters, searchPassages } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
@@ -15,6 +17,21 @@ const PROBED_SHARE = 1 / 7;
 const SAMPLE_PER_CLUSTER = 32;
 const ROUNDS = 8;
 const PAGE = 1000;
+const CHUNK = 64;
+
+const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+// Centroids are unit vectors, so the plain dot product ranks them as cosine similarity does.
+const dotOf = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+  let dot = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    dot += (a[i] ?? 0) * (b[i] ?? 0);
+  }
+  return dot;
+};
+const unitOf = (v: Float32Array) => {
+  const norm = Math.hypot(...v);
+  return norm > 0 ? v.map((x) => x / norm) : v;
+};
 
 /** A model's clusters, by id: each centroid and how many passages it held at training; empty before the first. */
 export function clustersOf(db: Db, model: string) {
@@ -42,7 +59,7 @@ export function nearestCluster(
   let best: number | null = null;
   let bestSimilarity = Number.NEGATIVE_INFINITY;
   for (const [id, centroid] of centroids.entries()) {
-    const similarity = similarityOf(vector, centroid);
+    const similarity = dotOf(vector, centroid);
     if (similarity > bestSimilarity) {
       best = id;
       bestSimilarity = similarity;
@@ -60,7 +77,7 @@ export function probedClusters(
     PROBED_SHARE * clusters.reduce((sum, c) => sum + c.passages, 0);
   let held = 0;
   return clusters
-    .map((c, id) => ({ id, similarity: similarityOf(query, c.centroid) }))
+    .map((c, id) => ({ id, similarity: dotOf(query, c.centroid) }))
     .sort((a, b) => b.similarity - a.similarity)
     .filter(({ id }) => {
       const take = held === 0 || held < budget;
@@ -78,7 +95,7 @@ const passageCount = (db: Db, model: string) =>
     .get()?.n ?? 0;
 
 /** Trains `model`'s clusters when due and puts every passage of it in its nearest; returns whether it trained. */
-export function trainClustersIfDue(db: Db, model: string) {
+export async function trainClustersIfDue(db: Db, model: string) {
   const n = passageCount(db, model);
   const trained = clustersOf(db, model);
   const trainedOn = trained.reduce((sum, c) => sum + c.passages, 0);
@@ -92,8 +109,8 @@ export function trainClustersIfDue(db: Db, model: string) {
     .all<{ embedding: Uint8Array }>(
       sql`select embedding from search_passages where model = ${model} and rowid % ${step} = 0`
     )
-    .map((r) => vectorOf(r.embedding));
-  const centroids = kMeans(sample, k);
+    .map((r) => unitOf(vectorOf(r.embedding)));
+  const centroids = await kMeans(sample, k);
   // A page of embeddings in memory at a time.
   const assigned: { cluster: number; id: string }[] = [];
   for (let after = ""; ; ) {
@@ -101,7 +118,11 @@ export function trainClustersIfDue(db: Db, model: string) {
       sql`select id, embedding from search_passages where model = ${model} and id > ${after}
         order by id limit ${PAGE}`
     );
-    for (const r of page) {
+    for (const [i, r] of page.entries()) {
+      if (i % CHUNK === 0) {
+        // biome-ignore lint/performance/noAwaitInLoops: a turn for the server's other work
+        await turn();
+      }
       assigned.push({
         cluster: nearestCluster(centroids, vectorOf(r.embedding)) ?? 0,
         id: r.id,
@@ -139,9 +160,9 @@ export function trainClustersIfDue(db: Db, model: string) {
   return true;
 }
 
-// Spherical k-means: the first centroids spread evenly over the sample, then each round every centroid the
-// normalized mean of its nearest points; one left empty keeps its place.
-export function kMeans(points: readonly Float32Array[], k: number) {
+// Spherical k-means over unit `points`: the first centroids spread evenly over the sample, then each round every
+// centroid the normalized mean of its nearest points; one left empty keeps its place.
+async function kMeans(points: readonly Float32Array[], k: number) {
   const count = Math.min(k, points.length);
   let centroids = Array.from(
     { length: count },
@@ -150,18 +171,19 @@ export function kMeans(points: readonly Float32Array[], k: number) {
   );
   for (let round = 0; round < ROUNDS; round += 1) {
     const sums = centroids.map((c) => new Float32Array(c.length));
-    for (const p of points) {
+    for (const [i, p] of points.entries()) {
+      if (i % CHUNK === 0) {
+        // biome-ignore lint/performance/noAwaitInLoops: a turn for the server's other work
+        await turn();
+      }
       const nearest = sums[nearestCluster(centroids, p) ?? 0];
       for (let d = 0; nearest && d < p.length; d += 1) {
         nearest[d] = (nearest[d] ?? 0) + (p[d] ?? 0);
       }
     }
-    centroids = sums.map((sum, i) => {
-      const norm = Math.hypot(...sum);
-      return norm > 0
-        ? sum.map((x) => x / norm)
-        : (centroids[i] ?? new Float32Array());
-    });
+    centroids = sums.map((sum, i) =>
+      sum.some((x) => x !== 0) ? unitOf(sum) : (centroids[i] ?? sum)
+    );
   }
   return centroids;
 }

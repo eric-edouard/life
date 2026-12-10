@@ -43,14 +43,10 @@ const MacWatchView = z
       .describe(
         "The Mac was going to sleep: nothing could be dictated to it from then on"
       ),
-    heardAt: z.iso
-      .datetime()
-      .describe("When the server last heard from the Mac"),
-    watchedThrough: z.iso
-      .datetime()
-      .describe(
-        "Every dictation before this is already a quiet range: now while the Mac's socket is open and nothing is pending, else the last time it was heard"
-      ),
+    heardAt: Instant.describe("When the server last heard from the Mac"),
+    watchedThrough: Instant.describe(
+      "Every dictation before this is already a quiet range: now while the Mac's socket is open and nothing is pending, else the last time it was heard"
+    ),
   })
   .openapi("MacWatch");
 const MacLlmView = z

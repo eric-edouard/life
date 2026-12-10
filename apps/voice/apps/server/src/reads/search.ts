@@ -228,7 +228,7 @@ async function indexStale(db: Db, embedder: Embedder, since: number | null) {
       await indexConversation(db, embedder, id, touched.through, centroids);
     }
   }
-  trainClustersIfDue(db, embedder.model);
+  await trainClustersIfDue(db, embedder.model);
   return touched.through;
 }
 

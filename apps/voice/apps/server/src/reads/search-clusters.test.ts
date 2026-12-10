@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { EMBEDDER_DIMENSIONS } from "@life/server/src/core/embedder";
 import { searchPassages } from "@voice/db/schema";
 import { testDb } from "../testing";
 import { searchFor } from "./search";
@@ -17,9 +18,10 @@ afterAll(() => {
 });
 
 const MODEL = "fixture";
-const DIMENSIONS = 32;
-const PASSAGES = 20_000;
-const TOPICS = 200;
+// The embedder's real width; at most TOPICS clusters even once history doubles (k = 2√n).
+const DIMENSIONS = EMBEDDER_DIMENSIONS;
+const PASSAGES = 2000;
+const TOPICS = 128;
 const QUERIES = 200;
 
 // A seeded generator: the same fixture every run.
@@ -82,7 +84,23 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
   seed(PASSAGES, 0);
   const queries = Array.from({ length: QUERIES }, (_, i) => near(i * 7, 0.6));
   const exact = await top10(queries);
-  expect(trainClustersIfDue(env.db, MODEL)).toBe(true);
+  // Training leaves the event loop turns: a callback that queues itself again keeps running while it trains
+  // (run synchronously, it would never run).
+  const run: { training: boolean; turns: number } = {
+    training: true,
+    turns: 0,
+  };
+  const count = () => {
+    if (run.training) {
+      run.turns += 1;
+      setImmediate(count);
+    }
+  };
+  setImmediate(count);
+  const trained = await trainClustersIfDue(env.db, MODEL);
+  run.training = false;
+  expect(trained).toBe(true);
+  expect(run.turns).toBeGreaterThan(1);
   const indexed = await top10(queries);
 
   const overlap =
@@ -105,7 +123,8 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
   for (const grown of [false, true]) {
     if (grown) {
       seed(PASSAGES, PASSAGES * 3 + 1);
-      expect(trainClustersIfDue(env.db, MODEL)).toBe(true);
+      // biome-ignore lint/performance/noAwaitInLoops: the second pass trains on the grown history
+      expect(await trainClustersIfDue(env.db, MODEL)).toBe(true);
     }
     for (const vector of queries.slice(0, 20)) {
       expect(probedCount(vector)).toBeLessThan(passageCount() / 4);
