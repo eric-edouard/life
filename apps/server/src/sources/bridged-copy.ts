@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import {
   commitBridgedPass,
   insertChatRows,
@@ -72,8 +72,29 @@ export function bridgeContextOf(bridge: string) {
 }
 
 /** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
+const SYNAPSE_COPY_SHAPE: StoreShape = {
+  event_json: ["event_id", "json"],
+  events: [
+    "stream_ordering",
+    "event_id",
+    "room_id",
+    "type",
+    "sender",
+    "origin_server_ts",
+    "rejection_reason",
+    "outlier",
+  ],
+  room_memberships: [
+    "room_id",
+    "user_id",
+    "membership",
+    "display_name",
+    "event_stream_ordering",
+  ],
+};
+
 function roomNamer(
-  hs: ReturnType<typeof openReadOnly>,
+  hs: ReturnType<typeof openNativeStore>,
   bot: string,
   mine: Set<string>
 ) {
@@ -180,7 +201,7 @@ export function copyBridged(
   }
   const { bot, mine, prefix, self } = bridgeContextOf(bridge);
   const archive = openBridged(bridge, dir);
-  const hs = openReadOnly(synapse);
+  const hs = openNativeStore(synapse, `synapse:${bridge}`, SYNAPSE_COPY_SHAPE);
   try {
     const after =
       archive

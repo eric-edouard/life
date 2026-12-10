@@ -8,7 +8,7 @@ import {
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
 import {
@@ -18,6 +18,7 @@ import {
 } from "./contract";
 import {
   isSkippedMailbox,
+  MAIL_HOLDING_SHAPE,
   mailboxName,
   mailIdOf,
   mailRoot,
@@ -32,9 +33,19 @@ const ACCOUNTS_DB = join(HOME, "Library", "Accounts", "Accounts4.sqlite");
 // A whole word of the plain name: "Sent Mail", "Messages envoyés", never "Consent forms" or "À envoyer".
 const SENT = /\b(?:sent|envoyes?)\b/i;
 
+const ACCOUNTS_DB_SHAPE: StoreShape = {
+  ZACCOUNT: [
+    "Z_PK",
+    "ZIDENTIFIER",
+    "ZACCOUNTDESCRIPTION",
+    "ZUSERNAME",
+    "ZPARENTACCOUNT",
+  ],
+};
+
 /** What Mail holds: how many messages and the first in its index; no message file or body is opened. */
 export function readMailHolding(root = mailRoot()): Holding {
-  const db = openIndex(root);
+  const db = openIndex(root, MAIL_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number | null; count: number }, []>(
@@ -56,7 +67,7 @@ export function readMailHolding(root = mailRoot()): Holding {
 
 /** When the newest message in Mail's store came. */
 export function newestMail(): Newest {
-  const db = openIndex(mailRoot());
+  const db = openIndex(mailRoot(), MAIL_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number }, []>(
@@ -192,7 +203,7 @@ function accountNames(path: string) {
   if (!existsSync(path)) {
     return names;
   }
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "mail-accounts", ACCOUNTS_DB_SHAPE);
   try {
     const rows = db
       .query<{ id: string; name: string | null; username: string | null }, []>(

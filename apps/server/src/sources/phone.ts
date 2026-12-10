@@ -3,10 +3,19 @@ import { z } from "zod";
 import { clock, HOUR, iso, SECOND } from "../core/clock";
 import { keptOver } from "../core/files";
 import { APP_DATA } from "../core/platform";
-import { openReadOnly, readStoreStamp } from "../core/sqlite";
+import {
+  openNativeStore,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import { appendPhoneCalls, openPhone } from "./archive-store";
-import { ARCHIVE, archiveDb, newestArchived } from "./archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  newestArchived,
+  openArchiveReadOnly,
+} from "./archived";
 import {
   contactStoresStampOf,
   handleKey,
@@ -31,9 +40,28 @@ const Call = z
   })
   .strict();
 
+const PHONE_STORE_SHAPE: StoreShape = {
+  Z_2REMOTEPARTICIPANTHANDLES: [
+    "Z_2REMOTEPARTICIPANTCALLS",
+    "Z_4REMOTEPARTICIPANTHANDLES",
+  ],
+  ZCALLRECORD: [
+    "Z_PK",
+    "ZUNIQUE_ID",
+    "ZDATE",
+    "ZADDRESS",
+    "ZORIGINATED",
+    "ZANSWERED",
+    "ZDURATION",
+    "ZCALLTYPE",
+    "ZSERVICE_PROVIDER",
+  ],
+  ZHANDLE: ["Z_PK", "ZVALUE"],
+};
+
 /** Copies every call still present, including updates and late syncs; Apple's deletions never delete a copy. */
 export function copyPhone(source = PHONE, dir = ARCHIVE, now = clock()) {
-  const db = openReadOnly(source);
+  const db = openNativeStore(source, "phone", PHONE_STORE_SHAPE);
   try {
     const rows = db
       .query<
@@ -104,7 +132,7 @@ function readCalls(
   contacts: Map<string, string>,
   by: "start" | "end"
 ): SourceEvent[] {
-  const db = openReadOnly(archiveDb("phone", dir));
+  const db = openArchiveReadOnly("phone", dir);
   try {
     const window =
       by === "start"

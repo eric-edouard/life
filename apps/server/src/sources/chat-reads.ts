@@ -1,7 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { digest } from "../core/hash";
-import { readOnlyKept } from "../core/sqlite";
+import {
+  assertSqliteShape,
+  readOnlyKept,
+  type StoreShape,
+} from "../core/sqlite";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -45,11 +49,15 @@ export function withReadOnlyDb<T>(
   file: string,
   read: (db: Database) => T,
   none: T,
-  schema?: string
+  schema?: string,
+  native?: { shape: StoreShape; store: string }
 ): T {
   const db = readOnlyKept(file);
   if (!db) {
     return none;
+  }
+  if (native) {
+    assertSqliteShape(db, native.store, native.shape);
   }
   if (schema) {
     const made = madeEmpty.get(db) ?? new Set();

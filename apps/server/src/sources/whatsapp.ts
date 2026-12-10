@@ -3,12 +3,17 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../core/clock";
 import { fieldsOf } from "../core/protobuf";
-import { openReadOnly } from "../core/sqlite";
+import {
+  openNativeStore,
+  type StoreShape,
+  StoreShapeError,
+} from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   ARCHIVE,
   archiveDb,
   newestArchived,
+  openArchiveReadOnly,
   type Row,
   readArchived,
   readArchivedMessageAt,
@@ -34,6 +39,13 @@ import {
 } from "./whatsapp-window";
 
 // WhatsApp archive reader: messages, calls (protobuf + CallHistory timing), reactions, push names, and newest.
+
+const WHATSAPP_PUSH_NAME_SHAPE: StoreShape = {
+  ZWAPROFILEPUSHNAME: ["ZJID", "ZPUSHNAME"],
+};
+const WHATSAPP_CALL_HISTORY_SHAPE: StoreShape = {
+  ZWACDCALLEVENT: ["ZCALLIDSTRING", "ZDATE", "ZDURATION"],
+};
 
 /** What WhatsApp sends a photo, video, voice note and GIF as: their type even when the file was never downloaded. */
 export const SENT_AS: Record<number, string> = {
@@ -97,8 +109,9 @@ export function readWhatsappPushName(
           p === phone ? [lid] : []
         ),
       ];
-  const db = openReadOnly(file);
+  let db: Database | undefined;
   try {
+    db = openNativeStore(file, "whatsapp-push-names", WHATSAPP_PUSH_NAME_SHAPE);
     return (
       db
         .query<{ name: string | null }, [string]>(
@@ -109,7 +122,7 @@ export function readWhatsappPushName(
   } catch {
     // An older store without the push name table: no name.
   } finally {
-    db.close();
+    db?.close();
   }
 }
 
@@ -164,7 +177,7 @@ function uniqueCallChatsOf(archive: string, ids: string[]) {
   if (!existsSync(file)) {
     return unique;
   }
-  const db = openReadOnly(file);
+  const db = openArchiveReadOnly("whatsapp", archive);
   try {
     const query = uniqueCallChatsSql(hasPhoneCallsTable(db), "?1");
     for (const row of db
@@ -266,7 +279,11 @@ export function readCallHistory(
   }
   let db: Database | undefined;
   try {
-    db = openReadOnly(file);
+    db = openNativeStore(
+      file,
+      "whatsapp-call-history",
+      WHATSAPP_CALL_HISTORY_SHAPE
+    );
     // The exact shared end can precede the native end by less than a second (callSpanOf).
     // Each source clock is converted to millisecond precision before the final host check.
     const byId = Array.isArray(selection);
@@ -302,8 +319,11 @@ export function readCallHistory(
         history.set(id, { at: at.toISOString(), seconds });
       }
     }
-  } catch {
-    // An unavailable or changed native database leaves timing unverified.
+  } catch (error) {
+    if (error instanceof StoreShapeError) {
+      throw error;
+    }
+    // An unavailable native database leaves timing unverified.
   } finally {
     db?.close();
   }

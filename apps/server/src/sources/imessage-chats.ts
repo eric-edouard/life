@@ -37,6 +37,7 @@ import {
 import {
   DB,
   fromAppleNs,
+  IMESSAGE_READ_SHAPE,
   imessageTextOf,
   isImessageGroup,
   messageIdOf,
@@ -45,6 +46,10 @@ import {
   textFromAttributedBody,
   toAppleNs,
 } from "./imessage";
+
+const IMESSAGE_NATIVE = { shape: IMESSAGE_READ_SHAPE, store: "imessage" };
+const withImessageDb = <T>(path: string, read: (db: Database) => T, none: T) =>
+  withReadOnlyDb(path, read, none, undefined, IMESSAGE_NATIVE);
 
 // iMessage and SMS chats as Messaging reads them (glossary "messaging reads"), live from the Messages database,
 // read-only. A chat is its `chat_identifier`, as `read` keys it: one handle's iMessage and SMS `chat` rows are one chat,
@@ -374,7 +379,7 @@ function readPage(
   at: Parameters<MessagingReads["page"]>[1],
   limit: number
 ) {
-  return withReadOnlyDb(
+  return withImessageDb(
     path,
     (db) =>
       pageOf(
@@ -402,7 +407,7 @@ function readChatList(
   before: Date | undefined,
   { chats: named = [], only }: { chats?: string[]; only?: true } = {}
 ) {
-  return withReadOnlyDb(
+  return withImessageDb(
     path,
     (db) => {
       const chats = new Set([
@@ -473,7 +478,7 @@ function readThroughOf(path: string, chats: string[]) {
     theirs: null,
     unread: null,
   };
-  return withReadOnlyDb(
+  return withImessageDb(
     path,
     (db) => {
       const through = new Map<string, ReadThrough>();
@@ -545,7 +550,7 @@ function readThroughOf(path: string, chats: string[]) {
 
 /** One fingerprint per chat with messages in the last 7 days: its receipts, unread count, edits and unsends, read live. */
 function readInPlace(path: string, now: number) {
-  return withReadOnlyDb(
+  return withImessageDb(
     path,
     (db) =>
       new Map(
@@ -573,7 +578,7 @@ function readInPlace(path: string, now: number) {
 }
 
 function readChanged(path: string, from: ChangeCursor) {
-  return withReadOnlyDb<ReturnType<MessagingReads["changed"]>>(
+  return withImessageDb<ReturnType<MessagingReads["changed"]>>(
     path,
     (db) => {
       const rows = db
@@ -629,7 +634,7 @@ export function imessageMessaging({
     changeStores: [path],
     chatList: (...args) => readChatList(path, ...args),
     chatOfMessage: (id) =>
-      withReadOnlyDb(
+      withImessageDb(
         path,
         (db) =>
           db
@@ -642,9 +647,9 @@ export function imessageMessaging({
             .get(guidOf(id))?.chat,
         undefined
       ),
-    end: () => withReadOnlyDb(path, (db) => readTablesEnd(db, ["message"]), {}),
+    end: () => withImessageDb(path, (db) => readTablesEnd(db, ["message"]), {}),
     fileOf: (_chat, id, part: FilePart) =>
-      withReadOnlyDb(
+      withImessageDb(
         path,
         (db) => {
           const row = readMessageRow(db, id);
@@ -663,7 +668,7 @@ export function imessageMessaging({
     inPlace: () => readInPlace(path, now()),
     inPlaceFiles: [path, `${path}-wal`],
     messagesById: (wanted) =>
-      withReadOnlyDb(
+      withImessageDb(
         path,
         (db) => {
           const rows = db
@@ -694,7 +699,7 @@ export function imessageMessaging({
     readChatKeyOf: () => (key) => key,
     readThrough: (chats) => readThroughOf(path, chats),
     versions: (_chat, id) =>
-      withReadOnlyDb(
+      withImessageDb(
         path,
         (db) => {
           const row = readMessageRow(db, id);

@@ -5,7 +5,7 @@ import { unzipSync } from "node:zlib";
 import { clock } from "../core/clock";
 import { HOME } from "../core/platform";
 import { eachField, fieldsOf } from "../core/protobuf";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import { appendNoteVersions, openNotes } from "./archive-store";
 import { ARCHIVE } from "./archived";
 import { fromAppleS } from "./contract";
@@ -199,6 +199,19 @@ function goneRows(
   ]);
 }
 
+const NOTES_STORE_SHAPE: StoreShape = {
+  Z_PRIMARYKEY: ["Z_ENT", "Z_NAME"],
+  ZICCLOUDSYNCINGOBJECT: [
+    "Z_PK",
+    "Z_ENT",
+    "ZIDENTIFIER",
+    "ZTITLE1",
+    "ZFOLDER",
+    "ZMODIFICATIONDATE1",
+  ],
+  ZICNOTEDATA: ["ZNOTE", "ZDATA"],
+};
+
 /** Archives a new version of each note whose text, attachments or deleted state changed. Returns how many. */
 export function copyNotes(
   source = NOTES,
@@ -210,7 +223,7 @@ export function copyNotes(
     return 0;
   }
   const archive = openNotes(dir);
-  const store = openReadOnly(path);
+  const store = openNativeStore(path, "notes", NOTES_STORE_SHAPE);
   try {
     const latest = new Map(
       archive

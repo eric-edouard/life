@@ -102,9 +102,20 @@ const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
     messageDetailsOf("id")
   );
 
+const WHATSAPP_STORE_SHAPE = {
+  ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
+  ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZISFROMME", "ZMESSAGEDATE"],
+};
+
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  withReadOnlyDb(join(ctx.whatsapp, "ChatStorage.sqlite"), read, none);
+  withReadOnlyDb(
+    join(ctx.whatsapp, "ChatStorage.sqlite"),
+    read,
+    none,
+    undefined,
+    { shape: WHATSAPP_STORE_SHAPE, store: "whatsapp" }
+  );
 
 /** A row's file as the page serves it, the one `read` makes (`readWhatsapp`), with what the chat page needs beside. */
 function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {

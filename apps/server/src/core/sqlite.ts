@@ -29,6 +29,104 @@ export function openReadOnly(path: string) {
   return db;
 }
 
+/** Required tables and column names for an external SQLite store (validated once per open connection). */
+export type StoreShape = Record<string, readonly string[]>;
+
+/** Raised when an external app or OS SQLite store no longer has the tables or columns Life expects. */
+export class StoreShapeError extends Error {
+  readonly store: string;
+  constructor(store: string, message: string) {
+    super(`${store}: schema drift — ${message}`);
+    this.name = "StoreShapeError";
+    this.store = store;
+  }
+}
+
+const validatedShapes = new WeakMap<Database, Set<string>>();
+
+/**
+ * Verifies once per open connection that `db` has every table and column named in `shape` (case-insensitive, matching
+ * SQLite's identifier rules). Throws `StoreShapeError` on drift.
+ */
+export function assertSqliteShape(
+  db: Database,
+  store: string,
+  shape: StoreShape
+) {
+  const key = `${store}\0${Object.entries(shape)
+    .map(([t, cols]) => `${t}:${cols.join(",")}`)
+    .sort()
+    .join("|")}`;
+  const seen = validatedShapes.get(db);
+  if (seen?.has(key)) {
+    return;
+  }
+  const tables = new Map(
+    db
+      .query<{ name: string }, []>(
+        "select name from sqlite_master where type in ('table', 'view')"
+      )
+      .all()
+      .map((r) => [r.name.toLowerCase(), r.name])
+  );
+  for (const [table, cols] of Object.entries(shape)) {
+    const actual = tables.get(table.toLowerCase());
+    if (!actual) {
+      throw new StoreShapeError(store, `missing table ${table}`);
+    }
+    if (cols.length === 0) {
+      continue;
+    }
+    const existing = new Set(
+      db
+        .query<{ name: string }, []>(
+          `pragma table_info("${actual.replaceAll('"', '""')}")`
+        )
+        .all()
+        .map((c) => c.name.toLowerCase())
+    );
+    const missing = cols.filter((c) => !existing.has(c.toLowerCase()));
+    if (missing.length > 0) {
+      throw new StoreShapeError(
+        store,
+        `table ${table} missing column(s): ${missing.join(", ")}`
+      );
+    }
+  }
+  const next = seen ?? new Set<string>();
+  next.add(key);
+  validatedShapes.set(db, next);
+}
+
+/** Opens an external OS or app SQLite store read-only and asserts its required tables and columns before any query runs. */
+export function openNativeStore(
+  path: string,
+  store: string,
+  shape: StoreShape
+): Database {
+  const db = openReadOnly(path);
+  try {
+    assertSqliteShape(db, store, shape);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+/** Kept read-only connection (`readOnlyKept`) to an external SQLite store, asserting `shape` once per open connection. */
+export function readOnlyNativeKept(
+  path: string,
+  store: string,
+  shape: StoreShape
+): Database | undefined {
+  const db = readOnlyKept(path);
+  if (db) {
+    assertSqliteShape(db, store, shape);
+  }
+  return db;
+}
+
 interface KeptStore {
   birthtimeMs: number;
   db: Database;

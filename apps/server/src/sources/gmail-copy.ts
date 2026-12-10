@@ -1,4 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { z } from "zod";
 import { clock, DAY, iso, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import {
@@ -56,27 +57,44 @@ interface Part {
   partId?: string;
   parts?: Part[];
 }
-interface Header {
-  name: string;
-  value: string;
-}
-interface Message {
-  id: string;
-  internalDate?: string | number;
-  payload?: { headers?: Header[]; mimeType?: string; parts?: Part[] };
-  threadId: string;
-}
+const PartSchema: z.ZodType<Part> = z.lazy(() =>
+  z.object({
+    body: z.object({ attachmentId: z.string().optional() }).optional(),
+    filename: z.string().optional(),
+    mimeType: z.string().optional(),
+    partId: z.string().optional(),
+    parts: z.array(PartSchema).optional(),
+  })
+);
+const HeaderSchema = z.object({ name: z.string(), value: z.string() });
+const MessageSchema = z.object({
+  id: z.string(),
+  internalDate: z.union([z.string(), z.number()]).optional(),
+  payload: z
+    .object({
+      headers: z.array(HeaderSchema).optional(),
+      mimeType: z.string().optional(),
+      parts: z.array(PartSchema).optional(),
+    })
+    .optional(),
+  threadId: z.string(),
+});
 /** `gog gmail get`'s answer: the decoded body, the headers it names, and the message itself. */
-interface GmailMessage {
-  body?: string;
-  headers?: Record<string, string | undefined>;
-  message: Message;
-}
+export const GmailMessageSchema = z.object({
+  body: z.string().optional(),
+  headers: z.record(z.string(), z.string().optional()).optional(),
+  message: MessageSchema,
+});
+type Message = z.infer<typeof MessageSchema>;
+type GmailMessage = z.infer<typeof GmailMessageSchema>;
 /** `gog gmail messages search --ids-only`'s answer. */
-interface Page {
-  messages?: { id: string; threadId?: string }[];
-  nextPageToken?: string;
-}
+export const GmailPageSchema = z.object({
+  messages: z
+    .array(z.object({ id: z.string(), threadId: z.string().optional() }))
+    .optional(),
+  nextPageToken: z.string().optional(),
+});
+type Page = z.infer<typeof GmailPageSchema>;
 
 /** The accounts the copier copies: every one gog holds a working Gmail grant for. */
 const signedInGmailAccounts = async () =>
@@ -314,14 +332,16 @@ export function gmailCopier({
     max: number,
     page: string
   ) => {
-    const r = await read(account, [
-      "messages",
-      "search",
-      query,
-      `--max=${max}`,
-      "--ids-only",
-      ...(page ? [`--page=${page}`] : []),
-    ]);
+    const r = GmailPageSchema.parse(
+      await read(account, [
+        "messages",
+        "search",
+        query,
+        `--max=${max}`,
+        "--ids-only",
+        ...(page ? [`--page=${page}`] : []),
+      ])
+    );
     return {
       ids: (r.messages ?? []).map((m) => m.id),
       next: r.nextPageToken ?? "",
@@ -358,7 +378,8 @@ export function gmailCopier({
   };
   /** One account's newer mail, then its next page of backfill: how many messages were new. */
   const copyAccount = async (db: Database, account: string) => {
-    const get = (id: string) => read<GmailMessage>(account, ["get", id]);
+    const get = async (id: string) =>
+      GmailMessageSchema.parse(await read<unknown>(account, ["get", id]));
     const startedAt = iso(clock().getTime());
     const checkpoint = readAccountCheckpoint(db, account, checkpointPath);
     // An account stays historical (`export:`) until its first catch-up pass completes without error.

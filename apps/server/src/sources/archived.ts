@@ -333,6 +333,10 @@ export function incomingArchived(
   }
 }
 
+/** An archive store in `dir`, opened read-only. */
+export const openArchiveReadOnly = (name: string, dir = ARCHIVE) =>
+  openReadOnly(archiveDb(name, dir));
+
 /** An archive store in `dir`, its tables created and its `deleted` view made again by `schema`. */
 export function openArchive(dir: string, name: string, schema: string) {
   mkdirSync(dir, { recursive: true });

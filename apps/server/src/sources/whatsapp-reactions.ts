@@ -127,7 +127,15 @@ export function readWhatsappReactions(
           reactions: whatsappReactionsOf(m.receipt),
         }));
     },
-    []
+    [],
+    undefined,
+    {
+      shape: {
+        ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
+        ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZMESSAGEDATE"],
+      },
+      store: "whatsapp-reactions",
+    }
   );
 }
 

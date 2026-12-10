@@ -10,7 +10,7 @@ import {
 } from "../core/imessage-automation";
 import { HOME } from "../core/platform";
 import { exec } from "../core/proc";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import { takesProblemOf, windowProblemOf } from "./chat-takes";
 import { laterPartFailed, type Outgoing, type SendPath } from "./contract";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
@@ -67,6 +67,12 @@ interface Sent {
 }
 
 /** Messages.app on this Mac: its chat.db reads, osascript and iMessage automation, shared by the send path, the live test and the typing read. */
+const MESSAGES_SEND_SHAPE: StoreShape = {
+  chat: ["ROWID", "chat_identifier"],
+  chat_message_join: ["chat_id", "message_id"],
+  message: ["ROWID", "guid", "date", "is_from_me", "text"],
+};
+
 export function messagesApp({
   acts = () => provenActsOf(readImessageAutomation(), automationBuildNow()),
   cli = CLI,
@@ -76,8 +82,8 @@ export function messagesApp({
   run = (cmd, stdin) => exec(cmd, { stdin, timeout: HAND_OVER_MS }),
   staging = STAGING,
 }: Options) {
-  const read = <T>(f: (db: ReturnType<typeof openReadOnly>) => T) => {
-    const db = openReadOnly(path);
+  const read = <T>(f: (db: ReturnType<typeof openNativeStore>) => T) => {
+    const db = openNativeStore(path, "imessage", MESSAGES_SEND_SHAPE);
     try {
       return f(db);
     } finally {

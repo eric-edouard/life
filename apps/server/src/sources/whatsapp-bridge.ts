@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import { PHONE_WRITTEN, type Picture } from "./contract";
 import {
   BRIDGES,
@@ -131,12 +131,20 @@ export function readWhatsappPictures(
  * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
  * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
  */
+const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
+  ZWAPROFILEPICTUREITEM: ["Z_PK", "ZJID", "ZPATH"],
+};
+
 export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
   const file = join(whatsapp, "ChatStorage.sqlite");
   if (!existsSync(file)) {
     return [];
   }
-  const db = openReadOnly(file);
+  const db = openNativeStore(
+    file,
+    "whatsapp-pictures",
+    WHATSAPP_CHAT_PICTURE_SHAPE
+  );
   try {
     return db
       .query<{ chat: string; path: string }, []>(

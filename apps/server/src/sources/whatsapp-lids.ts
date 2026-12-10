@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { keptOver } from "../core/files";
 import { HOME } from "../core/platform";
-import { readOnlyKept, readStoreStamp } from "../core/sqlite";
+import {
+  readOnlyNativeKept,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import { digitsOf } from "./contract";
 import { BRIDGES, bridgeDbFile, withBridgeDb } from "./matrix-homeserver";
 
@@ -11,10 +15,21 @@ export const WHATSAPP = join(
   "Library/Group Containers/group.net.whatsapp.WhatsApp.shared"
 );
 
+const WHATSAPP_CONTACTS_SHAPE: StoreShape = {
+  ZWAADDRESSBOOKCONTACT: ["ZLID", "ZPHONENUMBER"],
+};
+const WHATSAPP_LID_MAP_SHAPE: StoreShape = {
+  whatsmeow_lid_map: ["lid", "pn"],
+};
+
 /** The phone behind each `<lid>@lid` WhatsApp's address book knows (`ContactsV2.sqlite`), as `+<digits>`: none without it. */
 const addressBookOf = (dir: string) => join(dir, "ContactsV2.sqlite");
 function readAddressBookLidPhones(dir: string) {
-  const db = readOnlyKept(addressBookOf(dir));
+  const db = readOnlyNativeKept(
+    addressBookOf(dir),
+    "whatsapp-contacts",
+    WHATSAPP_CONTACTS_SHAPE
+  );
   return new Map(
     db
       ?.query<{ lid: string; phone: string }, []>(
@@ -38,7 +53,8 @@ const readBridgeLidPhones = (bridges: string) =>
           .all()
           .map((r) => [`${r.lid}@lid`, `+${r.pn}`] as const)
       ),
-    bridges
+    bridges,
+    WHATSAPP_LID_MAP_SHAPE
   ) ?? new Map<string, string>();
 
 /**

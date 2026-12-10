@@ -415,3 +415,58 @@ test("capture-archive-store-ownership: only archived.ts and archive-store.ts own
     );
   expect(found).toEqual([]);
 });
+
+// Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.
+// Every external OS or app SQLite store must open through openNativeStore, readOnlyNativeKept, or withReadOnlyDb(..., native).
+const OWN_SQLITE_READERS = new Set([
+  `${ROOT}sources/apple-health.ts`,
+  `${ROOT}sources/archived.ts`,
+  `${ROOT}sources/chat-reads.ts`,
+  `${ROOT}sources/instagram-export.ts`,
+  `${ROOT}sources/photo-descriptions.ts`,
+  `${ROOT}sources/whatsapp-export.ts`,
+]);
+const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;
+const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    if (
+      node.type === "NewExpression" &&
+      (node.callee as SyntaxNode | undefined)?.name === "Database"
+    ) {
+      return true;
+    }
+    if (
+      node.type === "CallExpression" &&
+      RAW_SQLITE_OPEN.test(
+        String((node.callee as SyntaxNode | undefined)?.name ?? "")
+      )
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+test("capture-native-store-opener-gate: native external SQLite stores open only through the asserting opener", () => {
+  expect(
+    rawSqliteOpensOf(nodesOf('const db = openReadOnly("/tmp/chat.db");')).length
+  ).toBe(1);
+  expect(
+    rawSqliteOpensOf(nodesOf('const db = new Database("/tmp/chat.db");')).length
+  ).toBe(1);
+  expect(
+    rawSqliteOpensOf(
+      nodesOf('const db = openNativeStore("/tmp/chat.db", "imessage", shape);')
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !OWN_SQLITE_READERS.has(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      rawSqliteOpensOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});

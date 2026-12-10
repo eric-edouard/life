@@ -5,7 +5,12 @@ import { isThere, keptOver } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { APP_DATA } from "../core/platform";
-import { openReadOnly, readOnlyKept, readStoreStamp } from "../core/sqlite";
+import {
+  openNativeStore,
+  readOnlyNativeKept,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
 import { Birthday } from "../records/fields";
 import {
   digitsOf,
@@ -147,9 +152,39 @@ const linesBy = (db: Database, sql: string) =>
     (r) => r.owner
   );
 
+const CONTACTS_RECORDS_SHAPE: StoreShape = {
+  ZABCDEMAILADDRESS: ["ZOWNER", "ZADDRESS", "ZLABEL"],
+  ZABCDPHONENUMBER: ["ZOWNER", "ZFULLNUMBER", "ZLABEL"],
+  ZABCDPOSTALADDRESS: [
+    "ZOWNER",
+    "ZSTREET",
+    "ZZIPCODE",
+    "ZCITY",
+    "ZCOUNTRYNAME",
+    "ZLABEL",
+  ],
+  ZABCDRECORD: [
+    "Z_PK",
+    "ZFIRSTNAME",
+    "ZLASTNAME",
+    "ZORGANIZATION",
+    "ZJOBTITLE",
+    "ZDEPARTMENT",
+    "ZBIRTHDAY",
+    "ZBIRTHDAYYEAR",
+    "ZUNIQUEID",
+  ],
+  ZABCDRELATEDNAME: ["ZOWNER", "ZNAME", "ZLABEL"],
+  ZABCDSOCIALPROFILE: ["ZOWNER", "ZSERVICENAME", "ZUSERNAME", "ZURLSTRING"],
+  ZABCDURLADDRESS: ["ZOWNER", "ZURL"],
+};
+const CONTACTS_PICTURES_SHAPE: StoreShape = {
+  ZABCDRECORD: ["ZUNIQUEID", "ZIMAGEDATA", "ZTHUMBNAILIMAGEDATA"],
+};
+
 /** The records of one database that have a phone or an email. */
 function readFrom(file: string): Contact[] {
-  const db = readOnlyKept(file);
+  const db = readOnlyNativeKept(file, "contacts", CONTACTS_RECORDS_SHAPE);
   if (!db) {
     return [];
   }
@@ -301,7 +336,11 @@ export function readContactPictures(dir = DIR) {
     return [];
   }
   return databases(dir).flatMap((file) => {
-    const db = openReadOnly(file);
+    const db = openNativeStore(
+      file,
+      "contacts-pictures",
+      CONTACTS_PICTURES_SHAPE
+    );
     try {
       return db
         .query<

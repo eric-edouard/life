@@ -5,7 +5,7 @@ import { HOUR, iso } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
 import { within } from "../core/lists";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { Photo, SourceEvent } from "../records/source";
 import { type Contact, readContactRecords } from "./contacts";
 import {
@@ -102,6 +102,75 @@ function addressOf(blob: Uint8Array) {
     .join(", ");
 }
 
+const PHOTOS_ANALYSIS_SHAPE: StoreShape = {
+  items: ["identifier", "lexeme_ids"],
+  lexicon: ["lexeme_id", "category", "content"],
+};
+const PHOTOS_ASSET_SHAPE: StoreShape = {
+  ZASSET: [
+    "Z_PK",
+    "ZUUID",
+    "ZDATECREATED",
+    "ZKIND",
+    "ZTRASHEDSTATE",
+    "ZHIDDEN",
+  ],
+};
+const PHOTOS_OFFSETS_SHAPE: StoreShape = {
+  ZADDITIONALASSETATTRIBUTES: ["ZASSET", "ZTIMEZONEOFFSET", "ZIMPORTEDBY"],
+  ZASSET: ["Z_PK", "ZDATECREATED", "ZLATITUDE", "ZTRASHEDSTATE", "ZHIDDEN"],
+};
+const PHOTOS_READ_SHAPE: StoreShape = {
+  ZADDITIONALASSETATTRIBUTES: [
+    "Z_PK",
+    "ZASSET",
+    "ZTIMEZONENAME",
+    "ZTIMEZONEOFFSET",
+    "ZREVERSELOCATIONDATA",
+    "ZTITLE",
+  ],
+  ZASSET: [
+    "Z_PK",
+    "ZUUID",
+    "ZDATECREATED",
+    "ZKIND",
+    "ZFAVORITE",
+    "ZLATITUDE",
+    "ZLONGITUDE",
+    "ZMOMENT",
+    "ZTRASHEDSTATE",
+    "ZHIDDEN",
+  ],
+  ZASSETDESCRIPTION: ["ZASSETATTRIBUTES", "ZLONGDESCRIPTION"],
+  ZDETECTEDFACE: ["ZASSETFORFACE", "ZPERSONFORFACE"],
+  ZMOMENT: ["Z_PK", "ZTITLE"],
+  ZPERSON: [
+    "Z_PK",
+    "ZMERGETARGETPERSON",
+    "ZFULLNAME",
+    "ZDISPLAYNAME",
+    "ZPERSONURI",
+    "ZISMECONFIDENCE",
+  ],
+};
+const PHOTOS_SLIPS_SHAPE: StoreShape = {
+  ZADDITIONALASSETATTRIBUTES: [
+    "ZASSET",
+    "ZIMPORTEDBYBUNDLEIDENTIFIER",
+    "ZIMPORTEDBYDISPLAYNAME",
+  ],
+  ZASSET: [
+    "Z_PK",
+    "ZUUID",
+    "ZDIRECTORY",
+    "ZFILENAME",
+    "ZDATECREATED",
+    "ZTRASHEDSTATE",
+    "ZHIDDEN",
+    "ZKIND",
+  ],
+};
+
 /**
  * What Apple's search index holds about photos by uuid: each one's scene labels and the words found in it.
  * (The lexicon is read for the ids the photos carry only.)
@@ -112,7 +181,7 @@ function analysisOf(library: string, uuids: string[]) {
   if (!existsSync(index)) {
     return new Map<string, Analysis>();
   }
-  const db = openReadOnly(index);
+  const db = openNativeStore(index, "photos-analysis", PHOTOS_ANALYSIS_SHAPE);
   try {
     const items = db
       .query<{ ids: Uint8Array; uuid: string }, [string]>(
@@ -272,7 +341,7 @@ export function readPhotos(
 ): SourceEvent[] {
   const from = toAppleS(since.getTime());
   const to = before ? toAppleS(before.getTime()) : null;
-  const db = openReadOnly(join(library, STORE));
+  const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
   try {
     const rows = db
       .query<Row, [number, number | null, number | null]>(
@@ -340,7 +409,11 @@ const OWN_CAMERA = "(1, 2)";
  * took or that carry coordinates, from `since` on (before `before`). A shown photo without that is no evidence of a place.
  */
 export function readPhotoOffsets(since: Date, before: Date, library = LIBRARY) {
-  const db = openReadOnly(join(library, STORE));
+  const db = openNativeStore(
+    join(library, STORE),
+    "photos",
+    PHOTOS_OFFSETS_SHAPE
+  );
   try {
     return db
       .query<{ date: number; offset: number }, [number, number, number]>(
@@ -372,7 +445,11 @@ export function readPhotoHolding(library = LIBRARY): Holding {
 
 /** The library's first and last photo or video, and how many photos (not videos) it shows, in one read. */
 function readShown(library: string) {
-  const db = openReadOnly(join(library, STORE));
+  const db = openNativeStore(
+    join(library, STORE),
+    "photos",
+    PHOTOS_ASSET_SHAPE
+  );
   try {
     const r = db
       .query<{ first: number | null; last: number | null; photos: number }, []>(
@@ -408,7 +485,11 @@ export function waitingPhotos(
 ): Waiting[] {
   const handled = readHandled(descriptions);
   const root = dirname(library);
-  const db = openReadOnly(join(library, STORE));
+  const db = openNativeStore(
+    join(library, STORE),
+    "photos",
+    PHOTOS_ASSET_SHAPE
+  );
   try {
     return db
       .query<{ directory: string; file: string; uuid: string }, [number]>(
@@ -475,7 +556,11 @@ export function readSlips(
   library = LIBRARY
 ): Slip[] {
   const root = dirname(library);
-  const db = openReadOnly(join(library, STORE));
+  const db = openNativeStore(
+    join(library, STORE),
+    "photos-slips",
+    PHOTOS_SLIPS_SHAPE
+  );
   const rows = (() => {
     try {
       return db

@@ -9,13 +9,13 @@ import {
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { settings } from "../core/settings";
-import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
   newestArchived,
+  openArchiveReadOnly,
   type Row,
   readArchived,
 } from "./archived";
@@ -100,7 +100,7 @@ export async function readGmailFileBytes(
     return;
   }
   if (lastRaw?.id !== id) {
-    const db = openReadOnly(archiveDb("gmail", archive));
+    const db = openArchiveReadOnly("gmail", archive);
     const account = (() => {
       try {
         return db
@@ -144,7 +144,7 @@ function accountsIn(archive: string) {
   if (!existsSync(archiveDb("gmail", archive))) {
     return [];
   }
-  const db = openReadOnly(archiveDb("gmail", archive));
+  const db = openArchiveReadOnly("gmail", archive);
   try {
     return db
       .query<{ account: string }, []>("select distinct account from messages")
@@ -204,7 +204,7 @@ export function readGmailSentTo(
     return [];
   }
   const mine = [...new Set([...readOwnMailAddresses(), ...accounts])];
-  const db = openReadOnly(archiveDb("gmail", archive));
+  const db = openArchiveReadOnly("gmail", archive);
   try {
     return db
       .query<

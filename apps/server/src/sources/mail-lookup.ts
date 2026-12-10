@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { MessageAt } from "./contract";
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
@@ -25,8 +25,16 @@ export function mailRoot(base = MAIL): string {
   return join(base, latest);
 }
 
-export const openIndex = (root: string) =>
-  openReadOnly(join(root, "MailData", "Envelope Index"));
+export const MAIL_HOLDING_SHAPE: StoreShape = {
+  messages: ["date_received"],
+};
+export const MAIL_INDEX_SHAPE: StoreShape = {
+  mailboxes: ["ROWID", "url"],
+  messages: ["ROWID", "date_received", "mailbox"],
+};
+
+export const openIndex = (root: string, shape: StoreShape = MAIL_INDEX_SHAPE) =>
+  openNativeStore(join(root, "MailData", "Envelope Index"), "mail", shape);
 
 // "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
 export function parseMailboxUrl(url: string) {

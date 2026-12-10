@@ -12,10 +12,15 @@ import { clock, DAY, HOUR, iso } from "../core/clock";
 import { HOME } from "../core/platform";
 import { type Field, fieldsOf } from "../core/protobuf";
 import { settings } from "../core/settings";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import { appendScreenEvents, openScreen } from "./archive-store";
-import { ARCHIVE, archiveDb, newestArchived } from "./archived";
+import {
+  ARCHIVE,
+  archiveDb,
+  newestArchived,
+  openArchiveReadOnly,
+} from "./archived";
 import { type Descriptor, fromAppleS, type Newest } from "./contract";
 
 // Screen Time as a source: his time in each app and Safari website, on the Mac and on each iOS device that syncs to it,
@@ -127,13 +132,17 @@ const FEEDS = [
 }[];
 type Feed = (typeof FEEDS)[number];
 
+const BIOME_SYNC_SHAPE: StoreShape = {
+  DevicePeer: ["device_identifier", "me", "platform"],
+};
+
 /** This Mac's device id and each synced device's platform (2 iOS, 3 macOS), from Biome's sync database. */
 function readPeers(biome = BIOME) {
   const path = join(biome, "sync/sync.db");
   if (!existsSync(path)) {
     return [];
   }
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "screen-sync", BIOME_SYNC_SHAPE);
   try {
     return db
       .query<{ id: string; me: number; platform: number | null }, []>(
@@ -330,7 +339,7 @@ export function readScreen(
   if (!existsSync(path)) {
     return [];
   }
-  const db = openReadOnly(path);
+  const db = openArchiveReadOnly("screen", dir);
   // Reconstruct complete stints before clipping their overlap with the requested range.
   // ponytail: a day of records either side of the bounds; a stint longer than a day is cut there.
   const rows = (() => {

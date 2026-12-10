@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clock, SECOND } from "../core/clock";
 import { cloneFileAtomically, readJson, writeJson } from "../core/files";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import {
   appendWhatsappCalls,
   appendWhatsappMessages,
@@ -74,6 +74,24 @@ function nativeWindowStartMs(
  * Copies new and changed messages (and their media) into the archive, with their details (`sources/whatsapp-details.ts`):
  * those of the rows it read, then, on a routine pass, a slice of the one-time fill of the older ones.
  */
+const WHATSAPP_COPY_SHAPE: StoreShape = {
+  ZWACHATSESSION: ["Z_PK", "ZCONTACTJID", "ZPARTNERNAME"],
+  ZWAGROUPMEMBER: ["Z_PK", "ZMEMBERJID", "ZCONTACTNAME"],
+  ZWAMEDIAITEM: ["Z_PK", "ZMEDIALOCALPATH", "ZMETADATA"],
+  ZWAMESSAGE: [
+    "Z_PK",
+    "ZSTANZAID",
+    "ZMESSAGETYPE",
+    "ZISFROMME",
+    "ZMESSAGEDATE",
+    "ZTEXT",
+    "ZMEDIAITEM",
+    "ZCHATSESSION",
+    "ZGROUPMEMBER",
+    "ZFROMJID",
+  ],
+};
+
 export function copyWhatsapp(
   source = WHATSAPP,
   dir = ARCHIVE,
@@ -83,7 +101,11 @@ export function copyWhatsapp(
   bridges = BRIDGES
 ): Copied {
   const archive = openWhatsapp(dir);
-  const whatsapp = openReadOnly(join(source, "ChatStorage.sqlite"));
+  const whatsapp = openNativeStore(
+    join(source, "ChatStorage.sqlite"),
+    "whatsapp",
+    WHATSAPP_COPY_SHAPE
+  );
   try {
     const windowStartMs = isFull
       ? undefined

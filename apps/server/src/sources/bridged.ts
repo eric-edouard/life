@@ -38,7 +38,8 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
           .map(
             (p) => [String(p.igid), { other: p.other, room: p.room }] as const
           ),
-      bridges
+      bridges,
+      { portal: ["metadata", "mxid", "other_user_id"] }
     ) ?? []
   );
 }

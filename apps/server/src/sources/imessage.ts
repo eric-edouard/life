@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { type Plist, readBplist, readKeyedArchive } from "../core/bplist";
 import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { ChatReaction } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import { handleKey, readContacts } from "./contacts";
@@ -33,9 +33,40 @@ export const toAppleNs = (date: Date) =>
 export const fromAppleNs = (ns: number | bigint) =>
   new Date(Number(BigInt(ns) / 1_000_000n) + APPLE_EPOCH_S * 1000);
 
+export const IMESSAGE_HOLDING_SHAPE: StoreShape = {
+  message: ["date", "item_type"],
+};
+export const IMESSAGE_READ_SHAPE: StoreShape = {
+  chat: ["ROWID", "chat_identifier", "display_name"],
+  chat_message_join: ["chat_id", "message_id"],
+  handle: ["ROWID", "id"],
+  message: [
+    "ROWID",
+    "guid",
+    "date",
+    "is_from_me",
+    "text",
+    "handle_id",
+    "item_type",
+  ],
+};
+const IMESSAGE_INCOMING_SHAPE: StoreShape = {
+  message: ["ROWID", "guid", "date", "item_type", "associated_message_type"],
+};
+const IMESSAGE_AT_SHAPE: StoreShape = {
+  message: ["guid", "date"],
+};
+const IMESSAGE_NICKNAME_SHAPE: StoreShape = {
+  kvtable: ["key", "value"],
+};
+const IMESSAGE_CHAT_PICTURES_SHAPE: StoreShape = {
+  attachment: ["guid", "filename"],
+  chat: ["chat_identifier", "style", "properties"],
+};
+
 /** What Messages holds: how many messages and the first, without loading text or attachments. */
 export function readImessageHolding(path = DB): Holding {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number | bigint | null; count: number }, []>(
@@ -139,7 +170,7 @@ export function readImessage(
     names = readContacts(),
   }: { path?: string; names?: Map<string, string> } = {}
 ): SourceEvent[] {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_READ_SHAPE);
   try {
     const columns = new Set(
       db
@@ -259,7 +290,7 @@ export const messageIdOf = (guid: string) => `imessage:${guid}`;
 
 /** When a message `readImessage` gives as `id` was written; none when Messages has no such message. */
 export function readImessageAt(id: string, path = DB): MessageAt | undefined {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_AT_SHAPE);
   try {
     const row = db
       .query<{ date: number | bigint }, [string]>(
@@ -278,7 +309,7 @@ export function incomingImessage(
   from: number | undefined,
   path = DB
 ): { end: number; rows: NewRow[] } {
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "imessage", IMESSAGE_INCOMING_SHAPE);
   try {
     const end = db
       .query<{ end: number }, []>(
@@ -306,7 +337,7 @@ export function incomingImessage(
 
 /** When the newest message in Messages came. */
 export function newestImessage(): Newest {
-  const db = openReadOnly(DB);
+  const db = openNativeStore(DB, "imessage", { message: ["date"] });
   try {
     const r = db
       .query<{ date: number | bigint }, []>(
@@ -328,7 +359,11 @@ export function readSharedPictures(dir = NICKNAMES): Picture[] {
   if (!isThere(store)) {
     return [];
   }
-  const db = openReadOnly(store);
+  const db = openNativeStore(
+    store,
+    "imessage-nicknames",
+    IMESSAGE_NICKNAME_SHAPE
+  );
   let value: Uint8Array | undefined;
   try {
     value = db
@@ -378,7 +413,11 @@ export function readImessageChatPictures(path = DB): Picture[] {
   if (!isThere(path)) {
     return [];
   }
-  const db = openReadOnly(path);
+  const db = openNativeStore(
+    path,
+    "imessage-pictures",
+    IMESSAGE_CHAT_PICTURES_SHAPE
+  );
   try {
     const file = db.query<{ filename: string | null }, [string]>(
       "select filename from attachment where guid = ?"
