@@ -221,24 +221,6 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["20"],
-    "before": ["25"],
-    "key": "const:MAX_CATCH_CHUNKS",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
-  },
-  {
-    "after": null,
-    "before": ["4"],
-    "key": "const:MAX_CHUNKS_PER_TICK",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
-  },
-  {
-    "after": ["24000"],
-    "before": ["48000"],
-    "key": "const:MAX_CHUNK_CHARS",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
-  },
-  {
     "after": ["150"],
     "before": ["600"],
     "key": "const:MAX_SECONDS",
@@ -429,12 +411,6 @@
     "before": ["\"messaging-quick-suggestions.v1\""],
     "key": "const:SUGGESTIONS_PROMPT",
     "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["\"/^(?:all|area|project|matter):/\""],
-    "before": ["\"/^(project|matter):/\""],
-    "key": "const:UNIT_BLIND",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,

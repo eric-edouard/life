@@ -41,8 +41,8 @@ import type { ObserverReaders } from "./matter-observer-readers";
 // reusing `screenChunk` & `screenChunks` from `matter-arrival.ts` directly on `MatterNow`.
 
 export const CATCH_DAYS = 14;
-export const MAX_CATCH_CHUNKS = 20;
-const UNIT_BLIND = /^(?:all|area|project|matter):/;
+export const MAX_CATCH_CHUNKS = 25;
+const UNIT_BLIND = /^(project|matter):/;
 
 /** Screens units of `evidence` in the scope of `catch` rule `line`, newest first, up to `MAX_CATCH_CHUNKS`. */
 export async function catchUpOnRule(
