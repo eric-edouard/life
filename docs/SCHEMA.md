@@ -817,7 +817,7 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` (`PRAGMA user_version = 3`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). It is a projection (`core/projection.ts`, `openProjection`): any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+`derived/memory/index.sqlite` (`PRAGMA user_version = 3`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). It is a projection (`memory/store/projection.ts`, `openProjection`): any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
 - **The engine's cursor & stamp tables:** `projection_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `projection_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
 - **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
 - **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
@@ -854,7 +854,7 @@ The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cur
 ## The matter index (not in memory/)
 
 One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WAL, never exported, a projection keyed on
-`PRAGMA user_version = 14`; `memory/matters/matter-index.ts` over `core/projection.ts`):
+`PRAGMA user_version = 14`; `memory/matters/matter-index.ts` over `memory/store/projection.ts`):
 
 - The engine's `projection_cursors` (the log's one cursor: where the fold stopped, its inode, birth time and tail digest)
   and `projection_stamps` (`deletions`, a digest of only the deleted and cut refs that touch `log_refs`; a change

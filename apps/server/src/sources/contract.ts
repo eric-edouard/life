@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
-import { mayHaveGone, refusalKindOf, wordsOf } from "../core/refused";
+import { mayHaveGone, refusalKindOf, refusalWordsOf } from "../core/refused";
 import type { ShapeReport } from "../core/shape-report";
 import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type {
@@ -271,10 +271,6 @@ export interface Outgoing {
   to?: string;
 }
 
-/** A send error's words without its outcome, for a later part's error worded for the whole draft. */
-export const sendWordsOf = (e: Error) =>
-  wordsOf(e, "not_sent", "may_have_gone");
-
 /**
  * The one error of a draft whose part after the first failed with `e` (each send path's): the draft as a whole may
  * have gone, saying how far it got (`sent` of `parts`: a draft's bubbles, each maybe several messages). `sentIds`, the parts that went, only when the next was surely not sent: then they
@@ -289,7 +285,7 @@ export const laterPartFailed = (
   const isNextNotSent = refusalKindOf(e) === "not_sent";
   return Object.assign(
     mayHaveGone(
-      `${sent} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${sendWordsOf(e)})`,
+      `${sent} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${refusalWordsOf(e, "not_sent", "may_have_gone")})`,
       { cause: e }
     ),
     isNextNotSent ? { sentIds } : {}

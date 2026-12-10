@@ -3,13 +3,6 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import {
-  openProjection,
-  readProjectionStamp,
-  syncFile,
-  syncFolder,
-  writeProjectionStamp,
-} from "../../core/projection";
 import { Episode } from "../../records/episode";
 import {
   Extracted,
@@ -25,9 +18,16 @@ import {
   SUPERSESSIONS,
   UNITS,
 } from "../store/memory-paths";
+import {
+  openProjection,
+  readProjectionStamp,
+  syncFile,
+  syncFolder,
+  writeProjectionStamp,
+} from "../store/projection";
 
 // Unified rebuildable SQLite store (`derived/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
-// state baked in) maintained incrementally by the projection engine (`core/projection.ts`), alongside the projected
+// state baked in) maintained incrementally by the projection engine (`memory/store/projection.ts`), alongside the projected
 // search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`, `episode_people`, `search_hashes`,
 // `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly.
 

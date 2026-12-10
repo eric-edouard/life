@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 import { isExempt } from "./exemptions";
 
-// One JSONL→SQLite mirror (`core/projection.ts`): no other file keeps a durable cursor of its own, and the matter log's
+// One JSONL→SQLite mirror (`memory/store/projection.ts`): no other file keeps a durable cursor of its own, and the matter log's
 // whole-log folds only shrink (B-MATTERS takes them to 0, #2881).
 
 /** Where cursors may be: the engine, and `core/files.ts`'s line readers it is built on. */
 const ENGINE = new Set([
-  "apps/server/src/core/projection.ts",
+  "apps/server/src/memory/store/projection.ts",
   "apps/server/src/core/files.ts",
 ]);
 const DURABLE_CURSOR = /\b(end_offset|file_cursors|tail_digest|tailDigest)\b/g;
@@ -44,7 +44,7 @@ const overBaselineOf = (counts: Record<string, number>) =>
     )
   );
 
-test("projection-engines: no durable JSONL cursor outside core/projection.ts", () => {
+test("projection-engines: no durable JSONL cursor outside memory/store/projection.ts", () => {
   expect(durableCursorsOf(readGateCode(["apps/server/src"]))).toEqual({});
 });
 

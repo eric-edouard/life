@@ -126,7 +126,7 @@ test("refusal-carriers: no prefix read or hand-thrown refusal grows back", () =>
   expect(breachesOf(readGateCode(["apps/server/src"]))).toEqual(CLEAN);
 });
 
-test("refusal-carriers: rejects a prefix read, a hand throw, a rewrap and a count above baseline", () => {
+test("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap and a count above baseline", () => {
   const swept = "apps/server/src/sources/matrix-send.ts";
   const other = "apps/server/src/host/messaging/chat-marks.ts";
   expect(

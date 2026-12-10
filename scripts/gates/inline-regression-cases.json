@@ -1,5 +1,6 @@
 {
   "active": [
+    "append-reader-in-place-only",
     "appointment-failed-not-stamped",
     "attention-eval-stops-only-on-decided-failure",
     "audio-budget-keeps-sync-window",
@@ -125,6 +126,7 @@
     "quiet-matter-backs-off",
     "quiet-stepless-auto-close",
     "refusal-of-words-closed",
+    "refusal-prefix-parse-refused",
     "refusal-words-byte-identical",
     "relay-acme-flood-cannot-shut-out",
     "relay-acme-in-flight-cap",

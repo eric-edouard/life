@@ -2,9 +2,13 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { z } from "zod";
-import { type FileCursor, readFolderSince, readLogSince } from "./files";
-import { withSyncLock } from "./lock";
-import { openWritable } from "./sqlite";
+import {
+  type FileCursor,
+  readFolderSince,
+  readLogSince,
+} from "../../core/files";
+import { withSyncLock } from "../../core/lock";
+import { openWritable } from "../../core/sqlite";
 
 // The one JSONL→SQLite mirror: a derived store holds its rows beside a cursor per source file (`projection_cursors`),
 // and each sync applies only the complete lines past that cursor, rows and cursor in one `BEGIN IMMEDIATE`. A torn

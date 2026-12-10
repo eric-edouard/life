@@ -5,15 +5,6 @@ import { readFileStamp } from "../../core/files";
 import { digest } from "../../core/hash";
 import { SyncLockTimeout, withSyncLock } from "../../core/lock";
 import {
-  forgetCursor,
-  isRebuildable,
-  openProjection,
-  readProjectionStamp,
-  removeProjection,
-  syncFile,
-  writeProjectionStamp,
-} from "../../core/projection";
-import {
   MatterEvent,
   type MatterNow,
   sourcesOfMatter,
@@ -26,6 +17,15 @@ import {
   refKeyOf,
 } from "../corrections/deletions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
+import {
+  forgetCursor,
+  isRebuildable,
+  openProjection,
+  readProjectionStamp,
+  removeProjection,
+  syncFile,
+  writeProjectionStamp,
+} from "../store/projection";
 import {
   type AcceptedMatterEvent,
   emptyMatterFold,
@@ -40,7 +40,7 @@ import {
   recordInstantsNow,
 } from "./matter-events";
 import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
-// One disposable SQLite projection of the matter log (`core/projection.ts`) for open, due, by-id, merge and
+// One disposable SQLite projection of the matter log (`memory/store/projection.ts`) for open, due, by-id, merge and
 // extraction-window reads: grow and full rebuild each run in the engine's one `BEGIN IMMEDIATE`. `log_refs` scopes
 // deletion rebuilds to refs cited by the log; the deletions stamp they produce is the store's `deletions` stamp.
 export const MATTER_INDEX = join(OUT, "matter-index.sqlite");

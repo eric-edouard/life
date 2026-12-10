@@ -85,7 +85,7 @@ export const refusalKindOf = (e: unknown) =>
   e instanceof Refused ? e.kind : undefined;
 
 /** `e`'s words without their prefix when it is a refusal of one of `kinds`, else its whole message (a rewrap's words). */
-export const wordsOf = (e: Error, ...kinds: RefusalKind[]) =>
+export const refusalWordsOf = (e: Error, ...kinds: RefusalKind[]) =>
   e instanceof Refused && kinds.includes(e.kind) ? (e.words ?? "") : e.message;
 
 /**

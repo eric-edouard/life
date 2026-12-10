@@ -1,6 +1,6 @@
 import { readEndOf } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { notSent } from "../../core/refused";
+import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
 import {
@@ -8,7 +8,6 @@ import {
   laterPartFailed,
   type Outgoing,
   type SendPath,
-  sendWordsOf,
 } from "../../sources/contract";
 import type { StoredDraft } from "../asks/draft";
 import { enabledSources } from "../units/sources";
@@ -150,7 +149,9 @@ const gapBefore = (channel: string, freshen?: Freshen) =>
 /** The error of a bubble run stopped at bubble `sent` of `of` by `e`: `laterPartFailed`'s, with `stopped` and the check's `wrote`. */
 function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
   const e: Error & { wrote?: { by: string } } = thrownErrorOf(thrown);
-  const why = e.wrote ? `${e.wrote.by} wrote since` : sendWordsOf(e);
+  const why = e.wrote
+    ? `${e.wrote.by} wrote since`
+    : refusalWordsOf(e, "not_sent", "may_have_gone");
   return Object.assign(laterPartFailed(e, ids, of, sent), {
     stopped: { of, sent, why } satisfies BubbleStop,
     ...(e.wrote ? { wrote: e.wrote } : {}),

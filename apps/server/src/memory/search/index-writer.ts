@@ -3,13 +3,6 @@ import { existsSync } from "node:fs";
 import { hasAddOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { newestIn, readChangeStamp, readFileStamp } from "../../core/files";
-import {
-  advanceCursor,
-  peekFile,
-  readProjectionStamp,
-  recreateProjection,
-  writeProjectionStamp,
-} from "../../core/projection";
 import type { Episode } from "../../records/episode";
 import type {
   Extracted,
@@ -57,6 +50,13 @@ import {
   UNRESOLVED,
   VERDICTS,
 } from "../store/memory-paths";
+import {
+  advanceCursor,
+  peekFile,
+  readProjectionStamp,
+  recreateProjection,
+  writeProjectionStamp,
+} from "../store/projection";
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readPassageTexts } from "../units/passages";

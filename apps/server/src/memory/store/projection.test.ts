@@ -15,7 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl } from "./files";
+import { appendJsonl } from "../../core/files";
 import {
   forgetCursor,
   openProjection,

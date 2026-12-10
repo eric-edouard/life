@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { daysBefore } from "../../core/clock";
-import { readProjectionStamp } from "../../core/projection";
 import { LedgerEntry } from "../../records/ledger-entry";
 import {
   INDEX_PATH,
@@ -8,6 +7,7 @@ import {
   withMemoryStore,
 } from "../index/memory-store";
 import { LEDGER } from "../store/memory-paths";
+import { readProjectionStamp } from "../store/projection";
 
 // Incremental ledger store inside `derived/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.

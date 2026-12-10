@@ -1,6 +1,6 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
-import { notDeleted, wordsOf } from "../../core/refused";
+import { notDeleted, refusalWordsOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Descriptor } from "../../sources/contract";
 import type { StoredDraft } from "../asks/draft";
@@ -62,7 +62,7 @@ export async function unsendDraft(
   for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
     await path.unsend(chat, eventId).catch((e: Error) => {
-      const why = wordsOf(e, "not_deleted");
+      const why = refusalWordsOf(e, "not_deleted");
       const done = eventIds.length - 1 - i;
       throw notDeleted(
         `${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
