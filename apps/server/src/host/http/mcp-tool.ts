@@ -208,7 +208,7 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
-/** Whether a call is his phone's Life app: the `phone` claim (`auth.ts`, a Mac-link-proved pairing) and no agent, on the connector. Nothing else sets it. */
+/** Whether a call is his phone's Life app: the `phone` claim (`auth.ts`, a native --link pairing or existing Mac-link proof) and no agent, on the connector. Nothing else sets it. */
 export const phoneIn = (server: LifeServer, auth?: AuthInfo) =>
   server.mode === "connector" &&
   auth?.extra?.phone === true &&

@@ -24,8 +24,8 @@ test("setup-explicit-known-step: an explicit done or broken step opens exactly t
   expect(live()).not.toContain("unknown");
 });
 
-test("windows-setup-languages-errors: Other is offered and a refused language save shows its reason", async () => {
-  expect(LANGS.at(-1)).toBe("Other");
+/** Compile the existing setup action once; inject all its side effects. */
+const startVoice = (() => {
   const source = readFileSync(
     new URL("./setup/setup.js", import.meta.url),
     "utf8"
@@ -33,12 +33,11 @@ test("windows-setup-languages-errors: Other is offered and a refused language sa
   const body = source
     .split("async function startVoice() {")[1]
     ?.split("\n}\n")[0];
-  expect(body).toBeDefined();
   const AsyncFunction = Object.getPrototypeOf(async () => undefined)
     .constructor as new (
     ...args: string[]
   ) => (...args: unknown[]) => Promise<void>;
-  const save = new AsyncFunction(
+  return new AsyncFunction(
     "S",
     "command",
     "draw",
@@ -46,10 +45,15 @@ test("windows-setup-languages-errors: Other is offered and a refused language sa
     "go",
     body as string
   );
+})();
+
+test("windows-setup-languages-errors: Other is offered and a refused language save shows its reason", async () => {
+  expect(LANGS.at(-1)).toBe("Other");
+  expect(startVoice).toBeDefined();
   let drawn = 0;
   let advanced = false;
   S.langs = { Other: true };
-  await save(
+  await startVoice(
     S,
     (args: string[]) => {
       expect(args).toEqual(["setup-languages", '["Other"]']);
@@ -66,6 +70,28 @@ test("windows-setup-languages-errors: Other is offered and a refused language sa
     }
   );
   expect(S.saveWhy).toBe("The voice server is not answering.");
+  expect(drawn).toBe(1);
+  expect(advanced).toBe(false);
+});
+
+test("windows-voice-sources-failure: a refused sources save redraws without advancing", async () => {
+  S.settings = { sources: [] };
+  let drawn = 0;
+  let advanced = false;
+  await startVoice(
+    S,
+    () => ({ code: 0 }),
+    () => {
+      drawn += 1;
+    },
+    (key: string, value: string[]) => {
+      expect([key, value]).toEqual(["sources", ["voice"]]);
+      return false;
+    },
+    () => {
+      advanced = true;
+    }
+  );
   expect(drawn).toBe(1);
   expect(advanced).toBe(false);
 });

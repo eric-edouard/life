@@ -63,9 +63,10 @@ export async function rpc(
   bearer: string | null,
   method: string,
   params: object = {},
-  headers: Record<string, string> = {}
+  headers: Record<string, string> = {},
+  app = mcpConnector
 ) {
-  const res = await mcpConnector.request(
+  const res = await app.request(
     new Request(RESOURCE, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
       headers: {

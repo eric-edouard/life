@@ -140,7 +140,7 @@ test("an id Life never paired is closed before a byte is piped", async () => {
 });
 
 test("a proof with the live code binds the phone's ids, and its streams are piped from then on", async () => {
-  const code = pair();
+  const code = pair(undefined, undefined, true);
   const app = phoneId("app-process");
   const notifications = phoneId("notification-process");
   const proof = connectionOf({
@@ -163,7 +163,7 @@ test("a proof with the live code binds the phone's ids, and its streams are pipe
 });
 
 test("a proof with a wrong code, or a line that is not an id, answers refused and binds nothing", async () => {
-  pair();
+  pair(undefined, undefined, true);
   const id = phoneId("refused");
   const wrong = connectionOf({
     alpn: PAIR_ALPN,
@@ -176,7 +176,7 @@ test("a proof with a wrong code, or a line that is not an id, answers refused an
 
   const notAnID = connectionOf({
     alpn: PAIR_ALPN,
-    frames: [`${pair()}\n${id}\nnot-a-key`],
+    frames: [`${pair(undefined, undefined, true)}\n${id}\nnot-a-key`],
     id,
   });
   await handleConnection(notAnID.connection, spy().pipeTo);
@@ -185,7 +185,7 @@ test("a proof with a wrong code, or a line that is not an id, answers refused an
 });
 
 test("a code split across two frames still proves", async () => {
-  const code = pair();
+  const code = pair(undefined, undefined, true);
   const id = phoneId("split-frames");
   const proof = connectionOf({
     alpn: PAIR_ALPN,

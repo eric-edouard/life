@@ -529,3 +529,30 @@ test("settings-final-owner-write-gates: setup and pairing shell bypasses are ref
     ).toBeUndefined();
   }
 });
+
+test("settings-owner-write-remaining-gates: credential and live-proof commands belong to the owner", () => {
+  for (const command of [
+    "voice key elevenLabsKey",
+    "voice sign-in-chatgpt",
+    "sign-in claude",
+    "chat-sync join-proof",
+    "chat-sync double-puppet",
+    "imessage-automation off",
+    "imessage-automation check",
+  ]) {
+    expect(
+      sendRefusalOf(bash(`bun life ${command}`), facts),
+      command
+    ).toBeTruthy();
+  }
+  for (const command of [
+    "voice status",
+    "chat-sync status",
+    "imessage-automation status",
+  ]) {
+    expect(
+      sendRefusalOf(bash(`bun life ${command}`), facts),
+      command
+    ).toBeUndefined();
+  }
+});

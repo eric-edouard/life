@@ -418,8 +418,14 @@ async function startVoice() {
     return;
   }
   const listed = S.settings.sources ?? [];
-  if (!listed.includes("voice")) {
-    await writeSetting("sources", [...listed, "voice"]);
+  if (
+    !(
+      listed.includes("voice") ||
+      (await writeSetting("sources", [...listed, "voice"]))
+    )
+  ) {
+    draw();
+    return;
   }
   go(1);
 }

@@ -44,9 +44,11 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   bridge: ["add", "link", "remove"],
   "change-directory-entry": true,
   "chat-marks": true,
+  "chat-sync": ["join-proof", "double-puppet"],
   connect: true,
   "connect-google": true,
   design: ["set", "reset-all", "undo", "save", "publish"],
+  "imessage-automation": ["off", "check"],
   init: true,
   instructions: ["add", "replace", "end", "delete"],
   // Pairing, including listing grants, belongs to the owner; desk agents use their existing door.
@@ -54,6 +56,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "send-guard": ["repos"],
   settings: ["set", "reset", "mac-step"],
   "setup-languages": true,
+  "sign-in": true,
+  voice: ["key", "sign-in-chatgpt"],
   "web-address": ["pick", "own-domain"],
 };
 

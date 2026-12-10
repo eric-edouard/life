@@ -9,6 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "../core/proc";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../core/settings";
 import { integrity, loadTruth, readOwner } from "../memory/read-truth";
 import { ownerIn } from "../records/truth";
 import { voiceServer } from "../test-data/store-fixtures";
@@ -21,6 +27,7 @@ import {
   isSetUp,
   normalizePhone,
 } from "./init";
+import { changeSetting } from "./settings-gate";
 
 test("init makes a new owner's data that validates, commits it, and never runs twice", async () => {
   const parent = mkdtempSync(join(tmpdir(), "life-init-"));
@@ -137,7 +144,7 @@ test("readOwner reads the owner's persisted name, email and phone synchronously 
   });
 }, 20_000);
 
-test("life ai sets the engine and the desk's runtime by the one mapping, through the gate; the engine setting alone leaves the desk's own runtime alone", () => {
+test("life ai initializes the desk once; later engine choices preserve its runtime", () => {
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   const state = join(install, "state");
   const run = (args: string[]) =>
@@ -165,7 +172,7 @@ test("life ai sets the engine and the desk's runtime by the one mapping, through
   // OpenRouter alone: the desk's runtime is left out, following the engine (pi).
   expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(run(["ai", "both"])).toBe(0);
-  expect(saved()).toEqual({ engine: "openrouter", runtime: "claude" });
+  expect(saved()).toEqual({ engine: "openrouter", runtime: undefined });
   expect(
     run([
       "settings",
@@ -177,7 +184,7 @@ test("life ai sets the engine and the desk's runtime by the one mapping, through
       "--yes",
     ])
   ).toBe(0);
-  expect(saved()).toEqual({ engine: "claude", runtime: "claude" });
+  expect(saved()).toEqual({ engine: "claude", runtime: undefined });
   expect(run(["ai", "openrouter"])).toBe(0);
   expect(
     run([
@@ -200,3 +207,30 @@ test("life ai sets the engine and the desk's runtime by the one mapping, through
   ).toBe(2);
   expect(run(["ai", "codex"])).toBe(2);
 }, 60_000);
+
+test("ai-preserves-configured-desk: choosing an engine again keeps paused agents and their runtime", async () => {
+  const before = readSettings();
+  try {
+    const desk = {
+      defaultRuntime: "codex" as const,
+      off: true,
+      runtimes: { codex: { model: "sample" } },
+    };
+    setSettings({ budget: { monthlyUsd: 40 }, desk });
+    await changeSetting(
+      engineChangesOf("claude", readSettings()),
+      "setup AI",
+      "setup",
+      { by: "tap" }
+    );
+    expect(readSettings().desk).toEqual(desk);
+    expect(readSettings().engine).toBe("claude");
+    expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
+    expect(engineChangesOf("openrouter", { desk })).toEqual([
+      { key: "engine", value: "openrouter" },
+      { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },
+    ]);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});

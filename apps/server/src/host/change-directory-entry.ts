@@ -486,6 +486,9 @@ function entryWrite(a: Change, read: Read) {
 
 /** Who he is: me.md's first paragraph (`text`) or what Life calls him (`called`, his entry in people.yaml), one per change. */
 function meWrite(a: Change, read: Read) {
+  if (a.languages !== undefined) {
+    refuse("languages use kind `person` with id `me`, not kind `me`.");
+  }
   if (
     a.action !== "edit" ||
     (a.text === undefined) === (a.called === undefined)

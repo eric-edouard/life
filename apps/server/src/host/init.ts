@@ -47,19 +47,26 @@ export function normalizePhone(raw: string): string | undefined {
 }
 
 /**
- * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: the desk on; OpenRouter alone
+ * The settings an engine pick changes (`init --engine`, `ai <choice>`), through the gate: initialize a never-configured desk; OpenRouter alone
  * needs no Claude sign-in (the desk's runtime follows the engine); with `both` the desk runs on Claude while memory runs
  * on OpenRouter; OpenRouter and both seed a default monthly spend cap when none is set yet.
  */
 export function engineChangesOf(
   choice: EngineChoice,
-  budget?: Settings["budget"]
+  before: Pick<Settings, "budget" | "desk"> = {}
 ): SettingChange[] {
   return [
-    { key: "desk", value: true },
+    ...(before.desk === undefined ? [{ key: "desk", value: true }] : []),
     { key: "engine", value: choice === "claude" ? "claude" : "openrouter" },
-    { key: "desk.defaultRuntime", value: choice === "both" ? "claude" : null },
-    ...(choice !== "claude" && budget === undefined
+    ...(before.desk === undefined
+      ? [
+          {
+            key: "desk.defaultRuntime",
+            value: choice === "both" ? "claude" : null,
+          },
+        ]
+      : []),
+    ...(choice !== "claude" && before.budget === undefined
       ? [{ key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD }]
       : []),
   ];
@@ -68,7 +75,7 @@ export function engineChangesOf(
 /** What `life init` changes once: the engine's, the zero-setup sources and the memory language. */
 export function initialChangesOf(
   choice: EngineChoice,
-  before: Pick<Settings, "budget" | "sources">,
+  before: Pick<Settings, "budget" | "sources" | "desk">,
   language?: string
 ): SettingChange[] {
   const sources = [
@@ -76,7 +83,7 @@ export function initialChangesOf(
     ...DEFAULT_SOURCES.filter((s) => !before.sources.includes(s)),
   ];
   return [
-    ...engineChangesOf(choice, before.budget),
+    ...engineChangesOf(choice, before),
     ...(language ? [{ key: "memoryLanguage", value: language }] : []),
     { key: "sources", value: sources },
   ];

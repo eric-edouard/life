@@ -56,3 +56,25 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
     }
   }
 });
+
+test("settings-setup-allowlist: setup refuses ordinary keys before changing any pair", async () => {
+  const quiet = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(
+      await settingsCommand(["set", "connector", "false", "--setup"])
+    ).toBe(2);
+    expect(
+      await settingsCommand([
+        "set",
+        "sources",
+        "[]",
+        "connector",
+        "false",
+        "--setup",
+      ])
+    ).toBe(2);
+    expect(readSettings()).toEqual(BEFORE);
+  } finally {
+    quiet.mockRestore();
+  }
+});

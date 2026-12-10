@@ -14,6 +14,13 @@ import {
 // Setup (Life.app's window, Windows' page) runs `set` with `--setup`: his answer there is his words and his tap. With no
 // verb it prints settings.json as it stands, for setup.
 
+/** The only settings written by Mac and Windows setup; no ordinary setting bypasses his words or confirmation. */
+export const SETUP_SETTINGS = new Set([
+  "backfillFrom",
+  "connector.origin",
+  "sources",
+]);
+
 const USAGE = `usage: bun life settings [list [<section>] | get <key> | set <key> <value> [<key> <value>]… (--said '…' [--yes] | --setup) | reset <key> --said '…' [--yes] | mac-step <step>]
   <value> is JSON (5, true, "text", ["a","b"]), or plain text; several pairs are written together`;
 
@@ -74,6 +81,9 @@ async function run(args: string[]) {
   }
   const changes = changesOf(verb, positionals);
   if (values.setup && verb === "set" && changes) {
+    if (changes.some((change) => !SETUP_SETTINGS.has(change.key))) {
+      throw new Error("Not done: --setup may change only setup settings.");
+    }
     return printJson(
       await changeSetting(changes, "setup", "setup", { by: "tap" })
     );

@@ -65,7 +65,7 @@ Models return JSON that zod validates; every quote is checked against its source
 ## His chat acts
 
 `act_in_chat` (`actInChatByHisWord`, `host/chat-acts.ts`), content-free, on his tap only, from his phone's app alone
-(the `phone` claim, `isHisPhone`): never an agent, the main session, nor another client on his token.
+(the `phone` claim, `isHisPhone`, from owner-minted `pair --link` authorization or existing Mac-link proof through `isPhoneClient`): never an agent, the main session, nor another client on his token.
 
 - `unreact`: removes his own reaction of that key, only one not already removed.
 - `unsend`: deletes one of his own messages for everyone, with `confirmed` (the phone's sheet named the window), within
@@ -171,6 +171,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
+- An instruction claiming `via: "tap"` requires the verified phone claim; his required `said` still names the words of the tap.
 - Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys and sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
   they are entered on the Mac, where setup's helper verbs keep them.
