@@ -38,6 +38,17 @@ const code = (file: string) =>
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"));
 
+test("a sheet, alert or overlay is recognised wherever it is written", () => {
+  expect(PRESENTS.test("Text(a).sheet(isPresented: $isOpen) { Page() }")).toBe(
+    true
+  );
+  expect(PRESENTS.test(".confirmationDialog (title, isPresented: $b) {}")).toBe(
+    true
+  );
+  expect(LAYERS.test("Page().overlay { Badge() }")).toBe(true);
+  expect(PRESENTS.test("let sheetHeight = 3")).toBe(false);
+});
+
 test("only OutsideThread presents anything over the thread", () => {
   const presenting = files.filter((file) =>
     code(file).some((line) => PRESENTS.test(line))
