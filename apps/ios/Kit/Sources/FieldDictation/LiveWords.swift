@@ -150,12 +150,12 @@ public final class LiveWords {
     }
 
     /// A glyph's opacity, 0 to 1, at `now`: its word's fade, begun `perGlyph` later for each glyph before it.
-    public nonisolated static func opacity(of word: LiveWord, glyph: Int, at now: Date) -> Double {
+    nonisolated public static func opacity(of word: LiveWord, glyph: Int, at now: Date) -> Double {
         min(max((now.timeIntervalSince(word.at) - Double(glyph) * perGlyph) / fade, 0), 1)
     }
 
     /// When every glyph of `words` is fully in: nothing changes over time after it.
-    public nonisolated static func settledAt(_ words: [LiveWord]) -> Date {
+    nonisolated public static func settledAt(_ words: [LiveWord]) -> Date {
         words.map { $0.at.addingTimeInterval(fade + Double($0.text.count) * perGlyph) }.max() ?? .distantPast
     }
 

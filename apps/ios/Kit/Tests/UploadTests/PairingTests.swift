@@ -25,7 +25,7 @@ private final class Verdict: URLProtocol {
     override func startLoading() {
         guard let url = request.url, let status = Self.status[url.host() ?? ""],
             let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)
-        else { return client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost)) ?? () }
+        else { client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost)) ?? (); return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"error":"unauthorized","message":"Bad token."}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)

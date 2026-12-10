@@ -118,7 +118,7 @@ public struct ChatLook {
 
     /// Black at a strength for dark and one for light: a quote's inset on the bubble.
     /// Nonisolated, as `Palette`'s: SwiftUI resolves the colour on its render thread.
-    private nonisolated static func shade(_ dark: Double, _ light: Double) -> Color {
+    nonisolated private static func shade(_ dark: Double, _ light: Double) -> Color {
         Color(uiColor: UIColor { UIColor(white: 0, alpha: $0.userInterfaceStyle == .light ? light : dark) })
     }
 

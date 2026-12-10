@@ -55,9 +55,9 @@ public struct TimelineSnapshot: Sendable {
 /// stored late, a new gap or clock anchor rebuild the spans from where they change, and move the timeline facts owed
 /// back to there (`factsFrom`).
 public actor TimelineScanner {
-    public nonisolated let deviceID: String
+    nonisolated public let deviceID: String
     /// The kept-audio rule uploads follow (`SpeechPolicy.keptAudio`), the one fragments pad by.
-    public nonisolated let policy: SpeechPolicy
+    nonisolated public let policy: SpeechPolicy
     private let source: SourceStore
     private let derived: DerivedAudioDirectory
     private let library: LibraryStore

@@ -23,7 +23,7 @@ extension Helper {
 
     /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
     func answer(_ output: LLMOutput) {
-        guard let socket, fence.isOpen else { return unsent.append(output) }
+        guard let socket, fence.isOpen else { unsent.append(output); return }
         let generation = fence.generation
         socket.send(.string(output.message)) { [self] error in
             guard let error else { return }
@@ -40,14 +40,17 @@ extension Helper {
     func model(_ request: LLMRequest, then done: @escaping @Sendable (LLMOutput) -> Void) {
         let token = request.engine == .claude ? secrets.claudeToken : nil
         if request.engine == .claude, token == nil {
-            return done(.unrun(id: request.id, signedOut: true, why: "no claudeToken in secrets.json"))
+            done(.unrun(id: request.id, signedOut: true, why: "no claudeToken in secrets.json"))
+            return
         }
         guard let binary = request.engine == .claude ? Summaries.claudeBinary() : Summaries.codexBinary() else {
-            return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) CLI not found"))
+            done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) CLI not found"))
+            return
         }
         if request.engine == .codex, !Summaries.codexSignedIn {
-            return done(
+            done(
                 .unrun(id: request.id, signedOut: true, why: "sign in: Life → Settings → Voice"))
+            return
         }
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
@@ -99,7 +102,8 @@ extension Helper {
             log("llm launch failed: \(error.localizedDescription)")
             do { try files.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
             } catch { log("llm cleanup failed: \(error.localizedDescription)") }
-            return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
+            done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
+            return
         }
         queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
             guard process.isRunning else { return }

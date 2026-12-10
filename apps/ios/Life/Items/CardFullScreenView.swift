@@ -507,7 +507,7 @@ struct CardFullScreenView: View {
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: ThreadCard) {
         guard let decision = ask.decision ?? keptDecision else { return }
-        if id == AnswerPills.later { return later(ask, until: nil) }
+        if id == AnswerPills.later { later(ask, until: nil); return }
         if id == AskActionsSection.guess {
             guard let guess = AskLook(decision: decision).guess,
                 let request = decision.answer(naming: .person(guess.ref))

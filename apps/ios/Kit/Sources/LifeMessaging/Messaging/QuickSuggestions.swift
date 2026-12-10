@@ -1,7 +1,6 @@
 import LifeTransport
 import LifeWire
 import Foundation
-import Wire
 
 extension TypedCard {
     /// The card a suggestion asks: its bubbles (his reading language beside, when translated), into its chat, seen up

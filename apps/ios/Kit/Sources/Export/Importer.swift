@@ -1,5 +1,4 @@
 import Foundation
-import Library
 
 public enum ImportError: Error, Equatable {
     case notAnExport

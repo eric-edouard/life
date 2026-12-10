@@ -122,7 +122,7 @@ nonisolated struct SVGPath: Shape {
         _ path: inout Path, from p: CGPoint, to q: CGPoint, radii: (CGFloat, CGFloat), turn: CGFloat, large: Bool,
         sweep: Bool
     ) {
-        guard p != q, radii.0 != 0, radii.1 != 0 else { return path.addLine(to: q) }
+        guard p != q, radii.0 != 0, radii.1 != 0 else { path.addLine(to: q); return }
         var (rx, ry) = (abs(radii.0), abs(radii.1))
         let phi = turn * .pi / 180
         let (cosP, sinP) = (cos(phi), sin(phi))

@@ -1,5 +1,4 @@
 import Foundation
-import Library
 import SourceStore
 
 /// The full private backup: the app's stores as they are, so a restore loses nothing. Separate from ordinary exports.

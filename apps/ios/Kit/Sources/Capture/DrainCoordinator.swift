@@ -90,9 +90,9 @@ public actor DrainCoordinator {
     var persistTasks: [Task<Void, Never>] = []
     /// Stamped from this actor every `beatInterval` while `run` runs (`stampBeat`); `FreezeWatch` reads it off the
     /// actor (`lastBeat`) to notice when no task runs here at all.
-    private nonisolated let beat = Mutex(Date.distantPast)
+    nonisolated private let beat = Mutex(Date.distantPast)
     static let beatInterval: Duration = .seconds(30)
-    public nonisolated var lastBeat: Date { beat.withLock { $0 } }
+    nonisolated public var lastBeat: Date { beat.withLock { $0 } }
     private func stampBeat() { beat.withLock { $0 = now() } }
     /// The transport event the run loop is handling (`nil` between events) and the writes not yet answered by the
     /// transport: what a stall was parked in.
@@ -100,7 +100,7 @@ public actor DrainCoordinator {
     private var writesInFlight = 0
 
     /// Latest snapshot first, then every change. Single consumer.
-    public nonisolated let statusUpdates: AsyncStream<CaptureStatus>
+    nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
     public internal(set) var status = CaptureStatus() {
         didSet { if status != oldValue { statusContinuation.yield(status) } }
     }
@@ -488,7 +488,8 @@ public actor DrainCoordinator {
             storage.newestPage + 1 <= Int64(newest - base)
         {
             let write = storage.newestPage + 1
-            return await startNewFlashLife("the ring’s write number \(write) is below what the phone holds", generation)
+            await startNewFlashLife("the ring’s write number \(write) is below what the phone holds", generation)
+            return
         }
         if purpose == .drain, let set = session?.clockSet {
             session?.clockSet = nil

@@ -1,6 +1,5 @@
 import AppKit
 import LifeAppCore
-import LifeAppWire
 import SwiftUI
 
 /// Step 2, him: his name, email and optional phone, read from this Mac where it can.

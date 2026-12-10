@@ -19,7 +19,7 @@ import LifeTransport
     /// Nothing here is in a Release build.
     enum E2E {
         /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
-        private nonisolated(unsafe) static let defaults = UserDefaults.standard
+        nonisolated(unsafe) private static let defaults = UserDefaults.standard
         nonisolated static let isOn = defaults.string(forKey: "e2eScenario") != nil
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
 
@@ -194,7 +194,8 @@ import LifeTransport
         override func startLoading() {
             guard let url = request.url, let host = url.host(), let reply = reply(to: url, host: host) else { return }
             if let failure = reply.failure, reply.chunks.isEmpty {
-                return client?.urlProtocol(self, didFailWithError: URLError(failure)) ?? ()
+                client?.urlProtocol(self, didFailWithError: URLError(failure)) ?? ()
+                return
             }
             guard
                 let response = HTTPURLResponse(

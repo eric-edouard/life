@@ -53,7 +53,7 @@ struct StickerView: View {
         .task(id: token) { shown = await load() }
     }
 
-    @concurrent private nonisolated static func decoded(_ data: Data) async -> UIImage? {
+    @concurrent nonisolated private static func decoded(_ data: Data) async -> UIImage? {
         await ImageDecoding.image(data, maxPixels: 1024)
     }
 

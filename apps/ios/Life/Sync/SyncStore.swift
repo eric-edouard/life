@@ -63,7 +63,7 @@ final class SyncStore {
     /// Whether `driver` was built with a capture half (`capture.sourceStore != nil`).
     @ObservationIgnored private var driverHasCapture = false
     /// Fences every client handed out (`client`, each `Driver`'s) to the pairing it was built under.
-    @ObservationIgnored private nonisolated let fence = PairingFence()
+    @ObservationIgnored nonisolated private let fence = PairingFence()
     /// Instant dictation's one stream: one microphone at a time.
     @ObservationIgnored let liveWords = LiveWords()
     /// The driver's derived-audio worker, for playback.
@@ -83,7 +83,7 @@ final class SyncStore {
     @ObservationIgnored private var awake = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var backgroundRunRequested = false
     /// Read by the uploader off the main actor, to rest between renders in the background.
-    private nonisolated static let inBackground = Mutex(false)
+    nonisolated private static let inBackground = Mutex(false)
 
     init(
         capture: CaptureStore, library: LibraryStore?, path: NetworkPath = NetworkPath(),
@@ -362,7 +362,7 @@ final class SyncStore {
 
     private func runOnce() async {
         lastRunStart = .now
-        guard let driver = setUp() else { return await readState() }
+        guard let driver = setUp() else { await readState(); return }
         // A run that failed may have changed something before it stopped.
         var changed = true
         do {
@@ -534,10 +534,10 @@ final class SyncStore {
 
 extension SyncStore {
     /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
-    private nonisolated static let session = makeSession()
+    nonisolated private static let session = makeSession()
 
     /// A client's session. In DEBUG, `-offline` or `-serverFlaky` fail every request (`OfflineProtocol`).
-    private nonisolated static func makeSession() -> URLSession {
+    nonisolated private static func makeSession() -> URLSession {
         #if DEBUG
             if OfflineProtocol.isRequested || OfflineProtocol.isFlaky {
                 let configuration = URLSessionConfiguration.ephemeral

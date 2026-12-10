@@ -17,7 +17,7 @@ public enum Outbox {
         var settled = false
         for entry in try await library.outbox() where entry.refused == nil {
             do {
-                let (method, path, body) = try entry.intent.request(id: entry.id, at: entry.createdAt)
+                let (method, path, body) = try entry.intent.request(id: entry.id)
                 var request = try client.request(path, method: method)
                 if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
                 _ = try await client.send(request, body: body)
@@ -40,9 +40,8 @@ public enum OwnerIntent: Sendable, Equatable, Codable {
     /// (#802), and the server's copy brings it back to a reinstalled phone through the feed. Its id is the edit's.
     case dictationQuiet(from: Date, to: Date)
 
-    /// The request it becomes. `id` is the edit's uuid (a playback range's id); `at`, when the
-    /// owner made it.
-    func request(id: UUID, at: Date) throws -> (method: String, path: String, body: Data?) {
+    /// The request it becomes. `id` is the edit's uuid (a playback range's id).
+    func request(id: UUID) throws -> (method: String, path: String, body: Data?) {
         let source =
             switch self {
             case .playbackQuiet: "playback"

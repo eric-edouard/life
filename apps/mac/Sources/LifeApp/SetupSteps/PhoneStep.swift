@@ -1,6 +1,5 @@
 import AppKit
 import LifeAppCore
-import LifeAppWire
 import SwiftUI
 
 /// Step 9, pairing: on first setup, the invite and QR to pair his phone (closing once it pairs); reopened from

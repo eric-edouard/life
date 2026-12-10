@@ -5,7 +5,6 @@ import Capture
 import Foundation
 import Library
 import ServerAPI
-import Timeline
 
 /// An event for the app's log (`bun run events`): a name and its fields, ids, counts and times only, never content.
 public typealias AppEvent = @Sendable (String, [String: String]) -> Void

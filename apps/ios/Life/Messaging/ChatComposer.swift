@@ -294,7 +294,8 @@ struct ChatComposer: View {
     private func send() {
         typing?.stop()
         if let submission = life.cards.captureDraftEditSubmission(in: target) {
-            return sendDraft(submission)
+            sendDraft(submission)
+            return
         }
         guard let card else { return }
         let id = UUID()

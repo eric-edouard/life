@@ -7,7 +7,6 @@ import SwiftUI
 struct AddressStep: View {
     let setup: Setup
     private var picker: WebAddressPicker { setup.address }
-    @State private var copied = false
 
     var body: some View {
         Group {
@@ -123,7 +122,7 @@ struct AddressStep: View {
                     HStack {
                         StatusLine(.ok, "Secure and reachable.")
                         Spacer()
-                        Chip(words: copied ? "Copied" : "Copy") { copy(address) }
+                        Chip(words: picker.copied ? "Copied" : "Copy") { copy(address) }
                     }
                 }
             }
@@ -181,10 +180,6 @@ struct AddressStep: View {
     private func copy(_ address: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(address, forType: .string)
-        copied = true
-        Task {
-            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-            copied = false
-        }
+        picker.showCopied()
     }
 }

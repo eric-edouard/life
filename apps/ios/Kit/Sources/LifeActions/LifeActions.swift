@@ -51,20 +51,20 @@ public struct LifeActions: Sendable {
                 emit(.passed("connection_retry", at: now(), detail: detail))
                 await pause(.seconds(2))
             }
-            guard await isPaired() else { return emit(.failed(ActionFailure(.notPaired))) }
+            guard await isPaired() else { emit(.failed(ActionFailure(.notPaired))); return }
             do {
                 let text = try await api.answerDecision(
                     request, answerKey: key, for: target.target, onProgress: progress(emit))
                 guard let result = decode(AnswerResult.self, text) else {
-                    return emit(.failed(Self.unreadable))
+                    emit(.failed(Self.unreadable)); return
                 }
-                return emit(Self.ending(of: result))
+                emit(Self.ending(of: result)); return
             } catch {
                 let failure = MCPError.of(error)
                 if failure.isTransient {
                     dropped = ActionFailure(failure)
                 } else {
-                    return emit(.failed(ActionFailure(failure)))
+                    emit(.failed(ActionFailure(failure))); return
                 }
             }
         }

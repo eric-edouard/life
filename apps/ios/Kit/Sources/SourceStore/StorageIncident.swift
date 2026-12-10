@@ -1,5 +1,4 @@
 import Foundation
-import Timeline
 
 /// Every open incident but `unreadablePage` blocks ACK at its index. Only a matching replay (`repaired`) or the owner
 /// closes one.

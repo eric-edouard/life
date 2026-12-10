@@ -127,7 +127,7 @@ public final class ChatListStore {
     /// news, his mark, a card's push), which a read asked before it may miss, or is whole. The read runs in its own task,
     /// so a caller going away (the badge loop on a tab switch) never cancels it.
     public func refresh(isWhole: Bool = false, isAfterChange: Bool = false) async {
-        if !isWhole, !isAfterChange, let reading, reading.shape == shape { return await reading.task.value }
+        if !isWhole, !isAfterChange, let reading, reading.shape == shape { await reading.task.value; return }
         let (shape, pairing) = (shape, reads.generation.current)
         let task = Task {
             guard reads.generation.current == pairing else { return }

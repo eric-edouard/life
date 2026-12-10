@@ -1,5 +1,5 @@
 /// Shared presentation wording. Each literal has one source owner across phone, Watch and extensions.
-public nonisolated enum GlanceCopy {
+nonisolated public enum GlanceCopy {
     public static let history = "History"
     public static let add = "Add"
     public static let allowed = "Allowed"

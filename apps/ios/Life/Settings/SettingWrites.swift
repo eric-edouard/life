@@ -10,7 +10,7 @@ extension OutsideThreadDoor? {
         _ request: InstructionRequest,
         context: InstructionConfirmation = .save, write: @escaping () -> Void
     ) {
-        guard request.closesOpenMatters else { return write() }
+        guard request.closesOpenMatters else { write(); return }
         let title = context == .defaultMode ? "Stop acting on open matters?" : "Close matching open matters?"
         let message: String
         switch context {
@@ -25,7 +25,7 @@ extension OutsideThreadDoor? {
     /// His change of `setting` to `value` (null: its reset), the one confirm-and-write of a row and its value page:
     /// "Are you sure?" first when its rules ask, then `write` with whether he confirmed.
     @MainActor func change(_ setting: Setting, to value: SettingValue, write: @escaping (Bool) -> Void) {
-        guard setting.needsConfirm(to: value) else { return write(false) }
+        guard setting.needsConfirm(to: value) else { write(false); return }
         let shown = value == .null ? setting.default : value
         let title: String
         let message: String

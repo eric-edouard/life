@@ -34,7 +34,6 @@ enum Brand {
 
     /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
     enum Light {
-        static let on = Color(nsColor: colour(0xf3f4f5))
         static let bg = Color(nsColor: colour(0xf3f4f5))
         static let fg = Color(nsColor: colour(0x0d0e11))
         static let muted = Color(nsColor: colour(0x57544f))

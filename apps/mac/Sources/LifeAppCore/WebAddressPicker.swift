@@ -118,6 +118,7 @@ public final class WebAddressPicker {
     public func stop() { checking?.cancel() }
 
     public enum StageState { case done, now, later }
+
     public func stageState(_ stage: WebAddressPickLine.Stage, after before: WebAddressPickLine.Stage?) -> StageState {
         passed.contains(stage) ? .done : before.map(passed.contains) ?? true ? .now : .later
     }
@@ -128,6 +129,17 @@ public final class WebAddressPicker {
 
     /// The name Continue takes, as the plate shows it.
     public var picked: String? { isOwn && !name.isEmpty ? name : shown }
+
+    /// The address copy confirmation and its 1.5-second reset.
+    public private(set) var copied = false
+    /// Shows the address copy confirmation.
+    public func showCopied() {
+        copied = true
+        Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copied = false
+        }
+    }
 
     /// Continue: the gateway takes the name (none: the shown one), each stage ticking as it passes, then its answer: the
     /// address, a wait for the phone's proof, or a refusal, which brings him back to pick another.

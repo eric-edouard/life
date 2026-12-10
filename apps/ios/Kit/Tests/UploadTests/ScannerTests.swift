@@ -227,7 +227,7 @@ private final class AnsweringServer: URLProtocol {
     override func startLoading() {
         guard request.url?.path() == "/ok", let url = request.url,
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
-        else { return client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) ?? () }
+        else { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) ?? (); return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("{}".utf8))
         client?.urlProtocolDidFinishLoading(self)

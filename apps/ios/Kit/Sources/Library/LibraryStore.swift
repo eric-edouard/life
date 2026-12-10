@@ -18,7 +18,7 @@ public actor LibraryStore {
     package let report: @Sendable (any Error) -> Void
     /// Audio files of conversations imported from the old app (`ImportedAudio.file`). Nothing rebuilds them, so they
     /// live beside the library and go into backups.
-    public nonisolated let importedAudio: URL
+    nonisolated public let importedAudio: URL
     // Sorted keys: stored JSON is compared byte for byte (visits, markSent), and key order is otherwise unstable.
     private let encoder = {
         let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e

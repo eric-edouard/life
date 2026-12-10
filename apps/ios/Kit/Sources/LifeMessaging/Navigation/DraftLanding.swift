@@ -50,7 +50,7 @@ public final class DraftLanding<Landing: Sendable> {
     private func start() {
         timer?.cancel()
         attempt += 1
-        if let why = whyOutOfReach() { return state = outOfReach(why) }
+        if let why = whyOutOfReach() { state = outOfReach(why); return }
         let mine = attempt
         reading = Task { [read] in
             do { settle(mine, try await read().map(State.landed) ?? .gone) } catch {

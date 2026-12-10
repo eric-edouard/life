@@ -96,7 +96,7 @@ public struct MarkdownView: View {
         .onChange(of: isAnswer) { renderedRuns = runs(parsedBlocks) }
     }
 
-    @concurrent private nonisolated static func parse(_ text: String) async -> [ContextBlock] {
+    @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
         ContextMarkdown.blocks(text)
     }
 

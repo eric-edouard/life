@@ -2,7 +2,6 @@ import CaptureTypes
 import Foundation
 import PendantProtocol
 import SourceStore
-import Timeline
 
 /// A drain's own state, apart from the coordinator that runs it.
 extension DrainCoordinator {
@@ -114,7 +113,7 @@ extension DrainCoordinator {
     func identityTimedOut(_ generation: UInt64) async {
         guard let current = session, current.generation == generation, current.awaitingInfo else { return }
         // Writes are silently dropped when another host holds the bond.
-        guard current.hasReplied else { return await apply(connection.handle(.unresponsive(current.peripheral))) }
+        guard current.hasReplied else { await apply(connection.handle(.unresponsive(current.peripheral))); return }
         await identified(nil, generation)
     }
 
@@ -156,7 +155,8 @@ extension DrainCoordinator {
         if storage.backlogPages == 0 || (saved && (current.tailing || configuration.ackPolicy == .observe)) {
             if !current.kind.holdsLink {
                 status.sync = .caughtUp(at: now())
-                return await letGo(generation)
+                await letGo(generation)
+                return
             }
             if !current.tailing {
                 // Open the stream for the pages the Pendant seals from now on.
@@ -252,12 +252,13 @@ extension DrainCoordinator {
                 // Stop the stream while nothing can be saved; the next cycle opens it again.
                 session?.tailing = false
                 await send(.setDownloadMode(.recordOnly), generation)
-                return await letGo(generation)
+                await letGo(generation)
+                return
             }
             // Fence: if the connection or drain changed while we awaited, this work may never ACK.
             guard let ackDue = updateDrain(generation, id, { record(settled, in: &$0) }) else { return }
             if case .otherFlashLife(let index) = settled {
-                guard let carriedInto else { return await startNewFlashLife(Self.reused(index), generation) }
+                guard let carriedInto else { await startNewFlashLife(Self.reused(index), generation); return }
                 carry(page, into: carriedInto, generation, id)
                 continue
             }
@@ -326,7 +327,8 @@ extension DrainCoordinator {
         await send(.setDownloadMode(.recordOnly), generation)
         guard let life = try? await sink.startNewFlashLife(deviceID: deviceID, reason: reason) else {
             status.sync = .failed(.storage("could not start a new flash life"))
-            return await letGo(generation)
+            await letGo(generation)
+            return
         }
         guard session?.generation == generation else { return }
         session?.life = life
@@ -497,7 +499,7 @@ extension DrainCoordinator {
             // A page never delivered stalls the ACK; it is never skipped.
             status.sync = .failed(.incomplete(missingFrom: settled.map { $0 + 1 } ?? drain.oldest))
         }
-        if !drain.pushed, session?.kind.holdsLink == false { return await letGo(generation) }
+        if !drain.pushed, session?.kind.holdsLink == false { await letGo(generation); return }
         if session?.catchUpPending == true {
             session?.catchUpPending = false
             await catchUp(generation)

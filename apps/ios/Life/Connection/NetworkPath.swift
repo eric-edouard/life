@@ -10,7 +10,7 @@ final class NetworkPath {
     func follow(back: () -> Void) async {
         #if DEBUG
             // `-offline` fails every request as if there were no network: show what the owner sees then.
-            if OfflineProtocol.isRequested { return network = .none }
+            if OfflineProtocol.isRequested { network = .none; return }
         #endif
         for await path in NWPathMonitor() {
             let next = ConnectionSummary.Network(path)

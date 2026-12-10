@@ -1,5 +1,4 @@
 import AppKit
-import LifeAppWire
 import LifeAppCore
 import SwiftUI
 

@@ -1,5 +1,4 @@
 import Foundation
-import PendantProtocol
 
 /// Why a page could not be kept. A gap is recorded with its evidence before sync may move past it.
 public enum GapReason: Sendable, Equatable, Codable {

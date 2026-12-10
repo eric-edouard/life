@@ -31,7 +31,7 @@ public final class PairingGeneration {
         return began == current ? try decoded.get() : nil
     }
 
-    @concurrent private nonisolated static func decode<V: Sendable>(
+    @concurrent nonisolated private static func decode<V: Sendable>(
         _ text: String, _ parse: @Sendable (String) throws -> V
     ) async throws -> V {
         try parse(text)

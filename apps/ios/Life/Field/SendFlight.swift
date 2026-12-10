@@ -63,7 +63,7 @@ final class SendFlight {
         (flight.words, flight.files, flight.network) = (words, files, network)
         self.flight = flight
         guard isFirst else { return }
-        DispatchQueue.main.async {
+        Task { @MainActor in
             guard self.flight?.entryID == entryID else { return }
             Motion.animate(Motion.sendFlight) {
                 self.flight?.hasLeft = true

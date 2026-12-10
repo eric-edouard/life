@@ -1,5 +1,3 @@
-import Wire
-
 /// Outcome of one serialized read pass in `ReadFlights.runChecked`.
 public enum ReadOutcome: Sendable, Equatable {
     case succeeded

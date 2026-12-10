@@ -67,9 +67,10 @@ class FlowTest: XCTestCase {
         let end = Date.now.addingTimeInterval(seconds)
         while !isTrue() {
             if Date.now > end {
-                return XCTFail(
+                XCTFail(
                     "Waited \(seconds) s for: \(what)\n\(app.debugDescription.split(separator: "\n").filter { $0.contains("identifier") || $0.contains("Button") || $0.contains("StaticText") }.joined(separator: "\n"))"
                 )
+                return
             }
             Thread.sleep(forTimeInterval: 0.1)
         }

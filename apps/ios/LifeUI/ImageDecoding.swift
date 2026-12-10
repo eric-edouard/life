@@ -3,10 +3,10 @@ import ImageIO
 import UIKit
 
 /// Shared rendering resources; work runs off the main actor and at the requested display size.
-public nonisolated enum ImageDecoding {
+nonisolated public enum ImageDecoding {
     private static let context = CIContext()
 
-    @concurrent public nonisolated static func image(_ data: Data, maxPixels: Int) async -> UIImage? {
+    @concurrent nonisolated public static func image(_ data: Data, maxPixels: Int) async -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let image = CGImageSourceCreateThumbnailAtIndex(
                 source, 0,

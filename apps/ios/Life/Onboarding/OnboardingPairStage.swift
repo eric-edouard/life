@@ -84,7 +84,7 @@ struct OnboardingPairStage<LivePreview: View>: View {
     }
 }
 
-private nonisolated struct ReticleCorners: Shape {
+nonisolated private struct ReticleCorners: Shape {
     var armLength: CGFloat = 24
     var cornerRadius: CGFloat = 14
 

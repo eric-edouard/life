@@ -333,11 +333,9 @@ public final class ThreadCards {
 
     // MARK: Answers
 
-    /// Whether his answer `request` to `shown`, ended as `state`, settled it: Life took it and nothing leaves it open
+    /// Whether his answer `request`, ended as `state`, settled its card: Life took it and nothing leaves it open
     /// (his side, the card's, or Life's look).
-    public static func settles(_ shown: ThreadCard, by request: AnswerRequest, as state: ActionState<ActionProof>)
-        -> Bool
-    {
+    public static func settles(by request: AnswerRequest, as state: ActionState<ActionProof>) -> Bool {
         state.isConfirmed(isSend: false) && !request.leavesOpen
     }
 
@@ -394,7 +392,7 @@ public final class ThreadCards {
             let state = await send(entry)
             // Another Life, or none, since this one went: nothing of the old queue touches the new one.
             guard pairing == self.pairing else { return }
-            if let shown, Self.settles(shown, by: entry.request, as: state) {
+            if let shown, Self.settles(by: entry.request, as: state) {
                 keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing)
             }
             switch state {
