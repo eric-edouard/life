@@ -35,7 +35,6 @@ test("no code outside sources/ branches on a source's name", () => {
         (m) => `${f}:${text.slice(0, m.index).split("\n").length}`
       );
     });
-  // The archive CLI still names its source argument; lower this exact count when its command dispatch is unified.
   expect(
     Object.fromEntries(
       [...new Set(found.map((entry) => entry.split(":")[0]))].map((file) => [
@@ -43,7 +42,7 @@ test("no code outside sources/ branches on a source's name", () => {
         found.filter((entry) => entry.startsWith(`${file}:`)).length,
       ])
     )
-  ).toEqual({ "apps/server/src/host/archive.ts": 1 });
+  ).toEqual({});
 });
 
 test("Messaging's host files (host/chat-*.ts) name no source at all", () => {
