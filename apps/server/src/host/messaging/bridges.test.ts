@@ -21,8 +21,12 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
-import { BRIDGES, OWNER, readYaml } from "../../sources/matrix-homeserver";
-import { NETWORKS, type Network } from "../../sources/networks";
+import {
+  BRIDGES,
+  OWNER,
+  readYaml,
+} from "../../sources/matrix/matrix-homeserver";
+import { NETWORKS, type Network } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
 import {

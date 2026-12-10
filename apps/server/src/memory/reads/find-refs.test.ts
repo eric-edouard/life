@@ -16,14 +16,17 @@ import { openWritable } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import type { SourceEvent } from "../../records/source";
-import { matrixArchive } from "../../sources/archive-store";
-import { archiveDb, readArchivedMessageAt } from "../../sources/archived";
-import { bridgedMessaging } from "../../sources/bridged-chats";
-import { copyBridged } from "../../sources/bridged-copy";
-import { readBridged } from "../../sources/bridged-reads";
-import type { Descriptor } from "../../sources/contract";
-import { readGithub } from "../../sources/github";
-import { networkNamed } from "../../sources/networks";
+import { matrixArchive } from "../../sources/archive/archive-store";
+import {
+  archiveDb,
+  readArchivedMessageAt,
+} from "../../sources/archive/archived";
+import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
+import { copyBridged } from "../../sources/bridges/bridged-copy";
+import { readBridged } from "../../sources/bridges/bridged-reads";
+import { readGithub } from "../../sources/github/github";
+import type { Descriptor } from "../../sources/shared/contract";
+import { networkNamed } from "../../sources/shared/networks";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   ANA,

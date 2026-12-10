@@ -4,12 +4,12 @@ import { DAY, MIN } from "../../core/clock";
 import { EMBEDDER_MODEL } from "../../core/embedder";
 import { setSettings, settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
-import { readImessage } from "../../sources/imessage";
-import { readAppleNotes } from "../../sources/notes";
-import { copyNotes } from "../../sources/notes-copy";
+import { readImessage } from "../../sources/imessage/imessage";
+import { readAppleNotes } from "../../sources/notes/notes";
+import { copyNotes } from "../../sources/notes/notes-copy";
 import { storeFiles } from "../../sources/voice-server/voice-store";
-import { readWhatsapp } from "../../sources/whatsapp";
-import { copyWhatsapp } from "../../sources/whatsapp-copy";
+import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
+import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import {
   imessageFixture,
   noteData,

@@ -10,10 +10,10 @@ All of these hold. I found no wrong claim.
 
 1. **"No tab bar" was never superseded.** Confirmed at `docs/design/philosophy.md:25-27`: "Chat-first, one thread. No tab bar, no drawer, no screens… (owner, 23 Nov 2026)". The only part superseded is the always-on edge.
 2. **"Never an endless scroll" and the arrow that opens the native chat.** Confirmed at `philosophy.md:254-259` (28 Nov). The same entry also asks for "every capability of the app's capability grid (reply, mention, reaction, file)".
-3. **`SendPath` has no `edit` member, and `ChatTakes` has 4 fields.** Confirmed at `apps/server/src/sources/contract.ts:79-117`. Unsend exists only as `unsend` + `unsendLine` ("His Undo of a send").
+3. **`SendPath` has no `edit` member, and `ChatTakes` has 4 fields.** Confirmed at `apps/server/src/sources/shared/contract.ts:79-117`. Unsend exists only as `unsend` + `unsendLine` ("His Undo of a send").
 4. **The owner gets no priority in the draft contest.** Confirmed at `apps/server/src/memory/draft-contest.ts:56-57`: `isSameAsker` only compares `asker` and `agent`.
 5. **Hand edit refuses drafts with files or a reaction.** Confirmed at `apps/server/src/memory/hand-edit.ts:51-55`.
-6. **The bridge copy reads only two event types.** Confirmed at `apps/server/src/sources/bridged.ts:293`: `type in ('m.room.message','m.room.redaction')`. Reactions are never archived.
+6. **The bridge copy reads only two event types.** Confirmed at `apps/server/src/sources/bridges/bridged.ts:293`: `type in ('m.room.message','m.room.redaction')`. Reactions are never archived.
 7. **`read_chats` needs a person or a chat and is open to agents.** Confirmed at `apps/server/src/memory/words.ts:714-716` (it returns `null` without one) and `apps/server/src/host/http/mcp.ts` around line 408 (no `hisOnly`).
 8. **The owner-card pattern is allowed.** Confirmed at `SECURITY.md:324-330` ("his word of 19 Nov 2026"). Face ID is enforced only by the phone app (6 Dec).
 
@@ -106,11 +106,11 @@ The answer to the main question: there is no fixed per-platform capability table
 
 ## 1. Where capabilities live
 
-- **The one shape.** `ChatTakes { file, mentions, reaction: boolean | string[], reply }` is at `apps/server/src/sources/contract.ts:79-85`. `SendPath` is at `contract.ts:88-117`. It has `takes(chat)`, `refusal`, `send`, the optional `unsend`/`unsendLine` (Undo only), `opens` (start a new 1:1), `people` (member count), `holds` and `keysOf`.
-- **One rule turns a `ChatTakes` into refusals and agent words:** `takesProblemOf` and `takesWordsOf` in `apps/server/src/sources/chat-takes.ts:8-27`.
+- **The one shape.** `ChatTakes { file, mentions, reaction: boolean | string[], reply }` is at `apps/server/src/sources/shared/contract.ts:79-85`. `SendPath` is at `contract.ts:88-117`. It has `takes(chat)`, `refusal`, `send`, the optional `unsend`/`unsendLine` (Undo only), `opens` (start a new 1:1), `people` (member count), `holds` and `keysOf`.
+- **One rule turns a `ChatTakes` into refusals and agent words:** `takesProblemOf` and `takesWordsOf` in `apps/server/src/sources/shared/chat-takes.ts:8-27`.
 - **Bridges (per room, live).** Capabilities are read from the bridge's `com.beeper.room_features` state event in the homeserver DB.
   - `roomFeaturesOf` is at `apps/server/src/sources/matrix.ts:171-187`.
-  - Life types only part of mautrix's `RoomFeatures`: `allowed_reactions`, `delete`, `delete_max_age`, `file{caption,max_size,mime_types}`, `formatting`, `reaction`, `reply` (`apps/server/src/sources/matrix-content.ts:10-28`).
+  - Life types only part of mautrix's `RoomFeatures`: `allowed_reactions`, `delete`, `delete_max_age`, `file{caption,max_size,mime_types}`, `formatting`, `reaction`, `reply` (`apps/server/src/sources/matrix/matrix-content.ts:10-28`).
   - That is mapped to `ChatTakes` by `chatTakesOf` (`matrix-content.ts:41-52`). Per-file limits are checked at `:55-71`.
   - A room that never sent the event is treated as "text only" (`:83-88`).
   - **Not typed or used:** `edit`, `edit_max_age`, `delete_for_me`, `reaction_count`, `custom_emoji_reactions`, `read_receipts`, `typing_notifications`, `thread`, `poll`, `location_message`, `max_text_length`, `archive`, `mark_as_unread`, `delete_chat`.
@@ -123,14 +123,14 @@ The answer to the main question: there is no fixed per-platform capability table
   - LINE, Instagram, Messenger, LinkedIn and Telegram → `bridgedSource` (`:222`, which sends through `bridged.ts:670-675`)
   - Mail and Gmail → `gmailSend()` (`:280`, `:305`)
   - Phone & FaceTime: no `send` (`:197-221`)
-- **The network list** is `NETWORKS` in `apps/server/src/sources/networks.ts:52-178`. It holds:
+- **The network list** is `NETWORKS` in `apps/server/src/sources/shared/networks.ts:52-178`. It holds:
   - the pinned bridge repo and ref for each network
   - login flows
   - `callOf` (call-notice parsers, for LINE, Instagram and Messenger only)
   - `chatLinkOf` (deep link, Telegram only, `:121-124`)
   - `readByItsApp` (WhatsApp is read from the Mac app; the bridge is only used to send, `:174-175`)
 - **What agents are told about each chat** comes from `takesWordsOf(s.send.takes(chat))` (`apps/server/src/memory/draft-send.ts:515`).
-- **Undo** goes through `unsendDraft` and `unsendLineOf` (`draft-send.ts:696-735`), called from `apps/server/src/host/answer-undo.ts:64`. For Matrix it is a redaction (`apps/server/src/sources/matrix-redact.ts:8-61`), allowed only when `delete >= 1` and the message is younger than `delete_max_age`.
+- **Undo** goes through `unsendDraft` and `unsendLineOf` (`draft-send.ts:696-735`), called from `apps/server/src/host/answer-undo.ts:64`. For Matrix it is a redaction (`apps/server/src/sources/matrix/matrix-redact.ts:8-61`), allowed only when `delete >= 1` and the message is younger than `delete_max_age`.
 
 ## 2. Capability table
 
@@ -207,7 +207,7 @@ Cards already exist with `asker = "owner"` (`OWNER_ASKER`, `apps/server/src/core
 
 ## 2. What Life can send today
 
-The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, and the send contract is `Outgoing` and `SendPath` in `apps/server/src/sources/contract.ts:46-117`.
+The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, and the send contract is `Outgoing` and `SendPath` in `apps/server/src/sources/shared/contract.ts:46-117`.
 
 | Capability | Today |
 |---|---|
@@ -218,7 +218,7 @@ The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, an
 | Reactions | One emoji on `onMessage` and nothing else (draft.ts:13, 145). |
 | Removing a reaction | No. |
 | Translation | `draft.translation` exists (draft.ts:56). It is a translation into his language shown under the draft and never sent. |
-| What each chat accepts | `ChatTakes` gives `file`, `mentions`, `reaction`, `reply` (contract.ts:80-85). It comes from the bridge's room features, and `takesProblemOf` (`apps/server/src/sources/chat-takes.ts`) refuses anything else. |
+| What each chat accepts | `ChatTakes` gives `file`, `mentions`, `reaction`, `reply` (contract.ts:80-85). It comes from the bridge's room features, and `takesProblemOf` (`apps/server/src/sources/shared/chat-takes.ts`) refuses anything else. |
 | iMessage | Text and files only: no reply, reaction or mention (acts-and-sends.md:61). |
 | Mail | Through gog: no reply-all, quote or signature. |
 | Delete for everyone | Only a message his card answer sent, through his Undo (`undoAnswer` → `unsendDraft`, draft-send.ts:716), and only where the room allows it. Never iMessage or mail. |
@@ -311,11 +311,11 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 
 **Storage, read-only archive** (`~/Library/Application Support/Life/archive/*.sqlite`)
 - Bridged networks (LINE, Instagram, Messenger, LinkedIn, Telegram):
-  - `apps/server/src/sources/archived.ts:290-304` (`matrixArchive`): one row per message version. Columns: `id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt`, plus a `files` table and a `deleted` view.
+  - `apps/server/src/sources/archive/archived.ts:290-304` (`matrixArchive`): one row per message version. Columns: `id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt`, plus a `files` table and a `deleted` view.
   - The only index is `(chat, eventId)`. There is no `at` index and no reply-target or reaction column.
-- The bridge copy only reads `m.room.message` and `m.room.redaction` (`apps/server/src/sources/bridged.ts:293`). Edits are kept as new versions (`:378-379`). **`m.reaction` is never copied, and the `m.in_reply_to` target is not stored.**
-- WhatsApp (`apps/server/src/sources/whatsapp.ts:559-570`): `messages(id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)` and `phone_calls(details)`. Calls are type 59 (`:341-346`, `:499-520`). No reaction or quoted-message column.
-- iMessage is read live from chat.db (`apps/server/src/sources/imessage.ts:111-121`): attachments, `item_type = 0`. There is no tapback (`associated_message_*`), reply thread (`thread_originator`) or read state (`is_read`, `date_read`).
+- The bridge copy only reads `m.room.message` and `m.room.redaction` (`apps/server/src/sources/bridges/bridged.ts:293`). Edits are kept as new versions (`:378-379`). **`m.reaction` is never copied, and the `m.in_reply_to` target is not stored.**
+- WhatsApp (`apps/server/src/sources/whatsapp/whatsapp.ts:559-570`): `messages(id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)` and `phone_calls(details)`. Calls are type 59 (`:341-346`, `:499-520`). No reaction or quoted-message column.
+- iMessage is read live from chat.db (`apps/server/src/sources/imessage/imessage.ts:111-121`): attachments, `item_type = 0`. There is no tapback (`associated_message_*`), reply thread (`thread_originator`) or read state (`is_read`, `date_read`).
 - Phone/FaceTime calls: `archive/phone.sqlite` (`docs/SCHEMA.md:56`).
 - In-memory message shape, `SourceEvent` (`apps/server/src/records/source.ts:50-99`): `at, chat, chatName, deleted, files, fromMe, id, phoneCall{seconds, video, until, answeredElsewhere}, sender, text`. **It has no unread, reactions, replyTo, edited flag or participants list.**
 
@@ -334,13 +334,13 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 - `fetch("msg:<source>|<id>")` reads one message (`mcp.ts:273`).
 - `read_person_pictures` (`apps/server/src/host/http/mcp-people.ts:34-44`, `hisOnly`): up to 64 picture ids → 216 px base64 JPEGs.
   - Ids come from `party.picture.id`, carried in `read_matters`, `read_matter`, `read_inbox` and `read_people_and_organizations`.
-  - Storage: `apps/server/src/memory/party.ts:10-15` (`PERSON_PICTURES`, index json). Each source supplies them per handle through `Descriptor.pictures` (`apps/server/src/sources/contract.ts:127-130`, `:189`).
+  - Storage: `apps/server/src/memory/party.ts:10-15` (`PERSON_PICTURES`, index json). Each source supplies them per handle through `Descriptor.pictures` (`apps/server/src/sources/shared/contract.ts:127-130`, `:189`).
   - **Pictures are per person, not per chat. There is no group or room avatar.**
 - Phone side: `apps/ios/Kit/Sources/LifeConnector/LifeAPI.swift:64-106` wraps `read_thread`, `read_inbox`, `fetch`, `read_person_pictures`, `read_people…`, `answer_decision`, `ask_main_session`, `uploadFile` and `readFile`. **It has no `read_chats` wrapper and no chat model.** Images are cached in `PictureCache.swift`.
 
 **Per-chat capabilities and sends**
-- `SendPath` (`apps/server/src/sources/contract.ts:88-117`): `takes(chat)` → `ChatTakes{file, mentions, reaction, reply}` (`:80-85`), plus `people(chat)`, `unsend`, `unsendLine` and `opens`.
-- Capabilities come from the bridge's room features (`apps/server/src/sources/chat-takes.ts`). **There is no edit operation.**
+- `SendPath` (`apps/server/src/sources/shared/contract.ts:88-117`): `takes(chat)` → `ChatTakes{file, mentions, reaction, reply}` (`:80-85`), plus `people(chat)`, `unsend`, `unsendLine` and `opens`.
+- Capabilities come from the bridge's room features (`apps/server/src/sources/shared/chat-takes.ts`). **There is no edit operation.**
 
 **Realtime**
 - `events/poll` with `message.received` can be held up to `MAX_POLL_WAIT_MS = 50_000` (`apps/server/src/host/events.ts:509-518`; test `apps/server/src/host/http/mcp-held-poll.test.ts:9`). Each event is facts only: `{at, chat, chatName, id, person, source}` (`events.ts:229-240`).
@@ -355,7 +355,7 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 1. **No list of threads.** Nothing returns all chats sorted by latest with source, name, last message preview, participants and an avatar. It needs a new `hisOnly` read: per source, latest message per chat, which means a per-chat query or a new `at` index on archive tables. Adding that index or table needs the owner's OK (`.claude/rules/sources.md`: "a new table only with the owner's OK"; reads must bound `m.at`).
 2. **No structured thread read.** `read_chats` returns text lines. The phone needs JSON per message: id, sender party, fromMe, at, text, files, deleted, edited, call.
 3. **Unread or read state is not stored for any source.**
-4. **Reactions are not stored for any source**: Matrix drops `m.reaction`, WhatsApp has no column, iMessage tapbacks are unhandled. Reply targets (quote/reply) are not stored either. Sending reactions and replies already works (`apps/server/src/sources/matrix-content.ts:145-171`). iMessage cannot send them (`acts-and-sends.md`: "no reply, reaction or mention").
+4. **Reactions are not stored for any source**: Matrix drops `m.reaction`, WhatsApp has no column, iMessage tapbacks are unhandled. Reply targets (quote/reply) are not stored either. Sending reactions and replies already works (`apps/server/src/sources/matrix/matrix-content.ts:145-171`). iMessage cannot send them (`acts-and-sends.md`: "no reply, reaction or mention").
 5. **Group chat avatars do not exist**, and pictures are delivered only through party ids.
 6. **Attachment bytes and thumbnails cannot reach the phone.**
 7. **No message push and no streamed list updates.** Only the held poll exists, and it carries ids and facts with no text.
@@ -559,17 +559,17 @@ Notifications and deep links for the Chats tab (read-only scoping)
 
 **4. Opening a chat in its native app**
 
-- **One hook per source:** `chatLinkOf` (`sources/contract.ts:145-146`), for 1:1 chats only. It is used by:
-  - WhatsApp: `https://wa.me/<digits>`, phone handles only, none for `@lid` (`sources/whatsapp.ts:192-196`)
-  - iMessage: `sms:<handle>` (`sources/imessage.ts:93-97`)
-  - Telegram: `https://t.me/<username>` (`sources/networks.ts:121-124`); a numeric id opens nothing
+- **One hook per source:** `chatLinkOf` (`sources/shared/contract.ts:145-146`), for 1:1 chats only. It is used by:
+  - WhatsApp: `https://wa.me/<digits>`, phone handles only, none for `@lid` (`sources/whatsapp/whatsapp.ts:192-196`)
+  - iMessage: `sms:<handle>` (`sources/imessage/imessage.ts:93-97`)
+  - Telegram: `https://t.me/<username>` (`sources/shared/networks.ts:121-124`); a numeric id opens nothing
   - Mail: `mailto:` (`memory/sources.ts:251`, `:286`)
   - Calls: `tel:` (`memory/reach.ts:37-40`)
 - **Where it surfaces:**
   - `reach[].accounts[].open {lands: chat|call, url}` (`memory/reach.ts:14`, `:132-146`), shown by `Life/Profile/ProfileView.swift:112-120`.
   - `networkIdentity.openUrl` on a card's draft (`memory/network-identity.ts:38`), shown by `Life/DesignSystem/DraftBlock.swift:283-313`.
 - **Gaps:**
-  - Instagram, Messenger, LINE and LinkedIn (`sources/networks.ts:67, 87, 107, 155`) have no `chatLinkOf`.
+  - Instagram, Messenger, LINE and LinkedIn (`sources/shared/networks.ts:67, 87, 107, 155`) have no `chatLinkOf`.
   - Groups have no link on any network.
   - Gmail has no `message://` or `googlegmail://` link to a thread.
   - Every link is per handle, never per chat id, so "open this exact thread natively" is missing.

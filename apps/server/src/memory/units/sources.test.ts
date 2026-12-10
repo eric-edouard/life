@@ -4,13 +4,13 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { APP_DATA, HOME, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { expand } from "../../core/settings";
 import { Unit } from "../../records/unit";
-import { ARCHIVE, archiveDb } from "../../sources/archived";
-import type { Descriptor } from "../../sources/contract";
-import { DB } from "../../sources/imessage";
-import { NETWORKS } from "../../sources/networks";
-import { NOTES } from "../../sources/notes-copy";
-import { PHONE } from "../../sources/phone-copy";
-import { WHATSAPP } from "../../sources/whatsapp-lids";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
+import { DB } from "../../sources/imessage/imessage";
+import { NOTES } from "../../sources/notes/notes-copy";
+import { PHONE } from "../../sources/phone/phone-copy";
+import type { Descriptor } from "../../sources/shared/contract";
+import { NETWORKS } from "../../sources/shared/networks";
+import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
 import { chatDays } from "../../test-data/closeness-oracle";
 import {
   enabledSources,

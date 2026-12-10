@@ -10,7 +10,7 @@ import { llamaServer, MACHINE_DIR } from "../core/platform";
 // describes his photos, so no image leaves the Mac. Two jobs: run llama-server while photos wait, and describe one
 // image. The embedder (`core/embedder.ts`) is a different server: voice's `embedder` job.
 
-/** What a row of the store says wrote it (`sources/photos-descriptions.ts`). */
+/** What a row of the store says wrote it (`sources/photos/photos-descriptions.ts`). */
 export const DESCRIBER_MODEL = "qwen3.5-9b-q4_k_m@llama.cpp";
 const REVISION = "3885219b6810b007914f3a7950a8d1b469d598a5";
 /** unsloth's GGUF of the model (Q4_K_M) and its vision projector, at a fixed revision. */

@@ -25,7 +25,7 @@ import * as messageFiles from "../../memory/units/message-files";
 import * as sources from "../../memory/units/sources";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as unitWriter from "../../memory/units/unit-writer";
-import { MESSAGES_ARRIVED } from "../../sources/archived";
+import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   turnFixture as fed,

@@ -20,7 +20,7 @@ import {
 } from "../../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
-import { MESSAGES_ARRIVED } from "../../sources/archived";
+import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import { openChatChanges, recordChatChanges } from "../messaging/chat-sync";
 import { pollEvents, pollEventsHeld, waitForEvents } from "./event-poll";

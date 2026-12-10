@@ -1,0 +1,768 @@
+import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { z } from "zod";
+import type { FilePart } from "../../core/chat-file-token";
+import { type StoreShape, withReadOnlyDb } from "../../core/sqlite";
+import type { SourceEvent } from "../../records/source";
+import {
+  type ChatFile,
+  type ChatMessage,
+  type ChatSummary,
+  stickerFormatOf,
+} from "../../wire/chat-message";
+import {
+  BRIDGED_CHAT_TABLES,
+  messageDetailsOf,
+} from "../archive/archive-store";
+import {
+  ARCHIVE,
+  archiveDb,
+  archivedMessageId,
+  DELETED_OF_SHOWN,
+  SHOWN_VERSIONS,
+  shownChatNameOf,
+} from "../archive/archived";
+import {
+  mediaOf,
+  OWNER,
+  readHomeserverRooms,
+  SYNAPSE,
+  withHomeserver,
+} from "../matrix/matrix-homeserver";
+import { isBridgeAdded } from "../matrix/matrix-login";
+import {
+  changedMessagesOf,
+  chatFileKindOf,
+  chatListOf,
+  kindOfFiles,
+  mergedSide,
+  type PageSide,
+  pageOf,
+  parseChatJson,
+  readChatsActive,
+  readRowsPast,
+  readTablesEnd,
+  StoredChatPreview,
+  textVersionsOf,
+} from "../shared/chat-reads";
+import type { MessagingReads } from "../shared/contract";
+import type { CallNotice, Network } from "../shared/networks";
+import { fileMimeOf, idPartsOf } from "../shared/normalize";
+import { CALL_CONTEXT, withCalls } from "./bridged-calls";
+import { bridgeContextOf } from "./bridged-copy";
+import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
+import { asReadOf } from "./bridged-reads";
+
+// A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
+// `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it
+// (`asReadOf`), its stickers, chat reactions and details beside it. Read through is `bridged-read-through.ts`'s. A chat
+// is its room (an export's chat its own key): nothing folds.
+
+/** One bridged network's archive and homeserver, as its chat reads use them. */
+interface Ctx {
+  archive: string;
+  callOf?: (text: string) => CallNotice | undefined;
+  source: Network["name"];
+  synapse: string;
+}
+
+interface MessageRow {
+  at: string;
+  chat: string;
+  deletedAt: string | null;
+  eventId: string;
+  files: string | null;
+  fromMe: number;
+  id: number;
+  sender: string | null;
+  senderName: string | null;
+  text: string;
+  type: string;
+}
+
+interface StickerRow {
+  alt: string | null;
+  at: string;
+  chat: string;
+  eventId: string;
+  file: string;
+  fromMe: number;
+  id: number;
+  sender: string;
+}
+
+interface DetailsRow {
+  editedAt: string | null;
+  eventId: string;
+  kind: string | null;
+  preview: string | null;
+  replyTo: string | null;
+  stream: number;
+  thumbnail: string | null;
+}
+
+const StoredFile = z.object({
+  fileName: z.string().optional(),
+  id: z.string(),
+  mimeType: z.string().optional(),
+  path: z.string().optional(),
+});
+type StoredFile = z.infer<typeof StoredFile>;
+
+const StickerFile = z.object({
+  mime: z.string().nullish(),
+  name: z.string().nullish(),
+  url: z.string().nullish(),
+});
+
+/** The version of each message `read` shows (`SHOWN_VERSIONS`), with when it was deleted. */
+const VISIBLE = `select m.id, m.eventId, m.chat, m.sender, m.senderName, m.fromMe, m.at, m.type, m.text, f.files,
+    (select min(d.deletedSeenAt) ${DELETED_OF_SHOWN}) as deletedAt
+  ${SHOWN_VERSIONS}`;
+
+const isNotice = (type: string) => type.toLowerCase().includes("notice");
+
+/** A keyset side's SQL over `alias`, ordered by `(at, key)`, its cursor bound as ?2 (at) and ?3 (key, a number). */
+function sideSql(side: PageSide, alias: string, key: string) {
+  const isBefore = side.direction === "before";
+  const order = isBefore
+    ? `${alias}.at desc, ${alias}.${key} desc`
+    : `${alias}.at, ${alias}.${key}`;
+  if (!side.cursor) {
+    return { order, where: "" };
+  }
+  const op = isBefore ? "<" : ">";
+  return {
+    order,
+    where: `and ${alias}.at ${op}= ?2 and (${alias}.at ${op} ?2 or ${alias}.${key} ${op}${side.isInclusive ? "=" : ""} ?3)`,
+  };
+}
+
+const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
+  withReadOnlyDb(
+    archiveDb(ctx.source, ctx.archive),
+    read,
+    none,
+    `${BRIDGED_CHAT_TABLES}; ${messageDetailsOf("eventId")}`
+  );
+
+const streamOf = (ctx: Ctx, id: string) =>
+  Number(idPartsOf(ctx.source, id)?.key);
+
+/** A file the archive names (a message's, a sticker's, a preview image), at the homeserver's copy or an import's. */
+function chatFileOf(
+  ctx: Ctx,
+  f: StoredFile,
+  is: { gif?: boolean; sticker?: boolean; voice?: boolean } = {}
+): ChatFile {
+  const path = f.path ?? mediaOf(f.id, ctx.synapse);
+  const mime = fileMimeOf(f.mimeType, f.fileName, path);
+  return {
+    kind: chatFileKindOf(mime, is),
+    mime,
+    ...(f.fileName ? { name: f.fileName } : {}),
+    ...(path ? { path } : {}),
+    present: true,
+    ref: `${ctx.source}:${f.id}`,
+  };
+}
+
+/** The read id of the event a reply or a reaction names: its message, else its sticker; none when the archive has neither. */
+function readMessageIdOfEvent(
+  ctx: Ctx,
+  db: Database,
+  chat: string,
+  eventId: string | null
+) {
+  if (!eventId) {
+    return null;
+  }
+  const row =
+    db
+      .query<{ id: number }, [string, string]>(
+        "select id from messages where chat = ? and eventId = ? limit 1"
+      )
+      .get(chat, eventId) ??
+    db
+      .query<{ id: number }, [string, string]>(
+        "select stream as id from stickers where chat = ? and eventId = ? limit 1"
+      )
+      .get(chat, eventId);
+  return row ? archivedMessageId(ctx.source, chat, row.id) : null;
+}
+
+/** A message's edit: its visible text versions counted, at its newest edit's own instant (approximate without one). */
+function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
+  const versions = textVersionsOf(
+    db
+      .query<{ seenAt: string; text: string }, [string, string]>(
+        "select text, seenAt from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+      )
+      .all(r.chat, r.eventId)
+  );
+  if (versions.length < 2) {
+    return null;
+  }
+  const editedAt = d.findLast((x) => x.editedAt)?.editedAt;
+  return {
+    approximate: !editedAt,
+    at: editedAt ?? (versions.at(-1)?.seenAt as string),
+    versions: versions.length,
+  };
+}
+
+/**
+ * The call lines of a page's notices, by event: a call (paired as units pair them, `withCalls`, over the chat's notices
+ * `CALL_CONTEXT` past both ends), or null for a notice that only ends a call (dropped, as units drop it).
+ * ponytail: one context each side; a chain of starts longer than 12 h before the page (`earlierCallNotices`) is not followed.
+ */
+function callsOf(
+  ctx: Ctx,
+  db: Database,
+  history: string,
+  chat: string,
+  rows: (MessageRow | StickerRow)[]
+) {
+  const lines = new Map<string, ChatMessage["call"] | null>();
+  const { callOf } = ctx;
+  const notices = rows.filter(
+    (r): r is MessageRow => "type" in r && isNotice(r.type)
+  );
+  if (!(callOf && notices.length)) {
+    return lines;
+  }
+  const times = notices.map((r) => Date.parse(r.at));
+  const read = new Map<string, CallNotice>();
+  const events = db
+    .query<MessageRow, [string, string, string]>(
+      `${VISIBLE} and m.chat = ?1 and m.at >= ?2 and m.at <= ?3 and instr(lower(m.type), 'notice') > 0
+        and ${history} order by m.at, m.id`
+    )
+    .all(
+      chat,
+      new Date(Math.min(...times) - CALL_CONTEXT).toISOString(),
+      new Date(Math.max(...times) + CALL_CONTEXT).toISOString()
+    )
+    .flatMap((r): SourceEvent[] => {
+      const call = callOf(r.text);
+      if (!call) {
+        return [];
+      }
+      read.set(r.eventId, call);
+      const at = { at: r.at, chat, fromMe: r.fromMe === 1, id: r.eventId };
+      return [{ ...at, sender: "", source: ctx.source, text: "" }];
+    });
+  const kept = new Map(withCalls(events, read).map((e) => [e.id, e.phoneCall]));
+  for (const r of notices.filter((n) => read.has(n.eventId))) {
+    const call = kept.get(r.eventId);
+    lines.set(
+      r.eventId,
+      call
+        ? {
+            missed: call.seconds === 0,
+            seconds: call.seconds ?? null,
+            video: call.video,
+          }
+        : null
+    );
+  }
+  return lines;
+}
+
+/** A sticker row as its chat message: no bubble, its format from its own file. */
+function stickerMessageOf(r: StickerRow) {
+  const file = parseChatJson(r.file, StickerFile, {});
+  const format = stickerFormatOf(file.mime, file.name);
+  return {
+    call: null,
+    deleted: null,
+    edited: null,
+    files: [],
+    kind: "sticker" as const,
+    link: null,
+    senderName: null,
+    sticker: {
+      alt: r.alt,
+      animated: format !== "image" || file.mime === "image/gif",
+      format,
+    },
+    text: "",
+  };
+}
+
+/** A message row's own parts: its files, link, kind and deletion, given its details and call line. */
+function messagePartsOf(
+  ctx: Ctx,
+  db: Database,
+  r: MessageRow,
+  d: DetailsRow[],
+  call: ChatMessage["call"] | undefined
+) {
+  const kind = d[0]?.kind;
+  const files = parseChatJson(r.files, StoredFile.array(), []).map((f) =>
+    chatFileOf(ctx, f, { gif: kind === "gif", voice: kind === "voice" })
+  );
+  const preview = parseChatJson(
+    d.findLast((x) => x.preview)?.preview,
+    StoredChatPreview.nullable(),
+    null
+  );
+  let shownKind = kindOfFiles(files, Boolean(preview));
+  if (call) {
+    shownKind = "call";
+  } else if (isNotice(r.type)) {
+    shownKind = "system";
+  }
+  return {
+    call: call ?? null,
+    deleted: r.deletedAt === null ? null : { at: r.deletedAt },
+    edited: editedOf(db, r, d),
+    files,
+    kind: shownKind,
+    link: preview && {
+      description: preview.description,
+      hasImage: Boolean(preview.image),
+      title: preview.title,
+      url: preview.url,
+    },
+    senderName: r.fromMe ? null : r.senderName,
+    sticker: null,
+    text: r.text,
+  };
+}
+
+/** The chat messages of a page's rows: reactions, details and call lines read for them at once. */
+function messagesOf(
+  ctx: Ctx,
+  db: Database,
+  history: string,
+  chat: string,
+  rows: (MessageRow | StickerRow)[]
+): ChatMessage[] {
+  const events = JSON.stringify(rows.map((r) => r.eventId));
+  const reactions = Map.groupBy(
+    db
+      .query<
+        { fromMe: number; key: string; onEventId: string; sender: string },
+        [string, string]
+      >(
+        `select r.onEventId, r.key, r.sender, r.fromMe from reactions r
+          where r.chat = ?1 and r.onEventId in (select value from json_each(?2)) and r.removed = 0
+            and not exists (select 1 from reactions x where x.chat = r.chat and x.eventId = r.eventId and x.removed = 1)
+          order by r.at`
+      )
+      .all(chat, events),
+    (r) => r.onEventId
+  );
+  const details = Map.groupBy(
+    db
+      .query<DetailsRow, [string, string]>(
+        `select eventId, stream, editedAt, replyTo, kind, preview, thumbnail from message_details
+          where chat = ?1 and eventId in (select value from json_each(?2)) order by stream`
+      )
+      .all(chat, events),
+    (d) => d.eventId
+  );
+  const calls = callsOf(ctx, db, history, chat, rows);
+  return rows.flatMap((r): ChatMessage[] => {
+    const call = calls.get(r.eventId);
+    if (call === null) {
+      return [];
+    }
+    const d = details.get(r.eventId) ?? [];
+    return [
+      {
+        at: r.at,
+        chat,
+        delivery: null,
+        fromMe: r.fromMe === 1,
+        id: archivedMessageId(ctx.source, chat, r.id),
+        reactions: (reactions.get(r.eventId) ?? []).map((x) => ({
+          fromMe: x.fromMe === 1,
+          key: x.key,
+          sender: x.fromMe ? "me" : x.sender,
+        })),
+        replyTo: readMessageIdOfEvent(ctx, db, chat, d[0]?.replyTo ?? null),
+        sender: r.fromMe ? "me" : (r.sender ?? ""),
+        ...("file" in r
+          ? stickerMessageOf(r)
+          : messagePartsOf(ctx, db, r, d, call)),
+      },
+    ];
+  });
+}
+
+/** One keyset read of a chat's rows: its messages and stickers merged by `(at, stream)`. */
+function readRows(
+  ctx: Ctx,
+  db: Database,
+  history: string,
+  chat: string,
+  side: PageSide
+) {
+  const m = sideSql(side, "m", "id");
+  const s = sideSql(side, "s", "stream");
+  const bindings: SQLQueryBindings[] = [
+    chat,
+    side.cursor?.at ?? null,
+    side.cursor ? streamOf(ctx, side.cursor.id) : null,
+    side.limit,
+  ];
+  const messages = db
+    .query<MessageRow, SQLQueryBindings[]>(
+      `${VISIBLE} and m.chat = ?1 ${m.where} and ${history} order by ${m.order} limit ?4`
+    )
+    .all(...bindings);
+  const stickers = db
+    .query<StickerRow, SQLQueryBindings[]>(
+      `select s.eventId, s.stream as id, s.chat, s.sender, s.fromMe, s.at, s.alt, s.file from stickers s
+        where s.chat = ?1 ${s.where} and s.removed = 0
+          and not exists (select 1 from stickers r where r.chat = s.chat and r.eventId = s.eventId and r.removed = 1)
+        order by ${s.order} limit ?4`
+    )
+    .all(...bindings);
+  return mergedSide<MessageRow | StickerRow>(
+    [messages, stickers],
+    side.direction,
+    (r) => r.id,
+    side.limit
+  );
+}
+
+/**
+ * One side of a chat's page, everything beside its rows read with them. A notice that only ends a call is dropped
+ * after the read, so the side reads on past its last row until `limit` messages are kept or the chat runs out.
+ */
+function readSide(
+  ctx: Ctx,
+  db: Database,
+  history: string,
+  chat: string,
+  side: PageSide
+) {
+  const kept: ChatMessage[] = [];
+  let next = side;
+  for (;;) {
+    const rows = readRows(ctx, db, history, chat, next);
+    kept.push(...messagesOf(ctx, db, history, chat, rows));
+    const last = rows.at(-1);
+    if (!last || rows.length < next.limit || kept.length >= side.limit) {
+      return kept;
+    }
+    next = {
+      cursor: { at: last.at, id: archivedMessageId(ctx.source, chat, last.id) },
+      direction: side.direction,
+      isInclusive: false,
+      limit: side.limit - kept.length,
+    };
+  }
+}
+
+/** Where a page around a message starts: that message's (or sticker's) `(at, id)`. */
+function cursorOf(ctx: Ctx, db: Database, chat: string, id: string) {
+  const stream = streamOf(ctx, id);
+  const row =
+    db
+      .query<{ at: string }, [string, number]>(
+        "select at from messages where chat = ? and id = ? limit 1"
+      )
+      .get(chat, stream) ??
+    db
+      .query<{ at: string }, [string, number]>(
+        "select at from stickers where chat = ? and stream = ? limit 1"
+      )
+      .get(chat, stream);
+  return row ? { at: row.at, id } : undefined;
+}
+
+/** The tables `changed` reads, each with how a row names its message: its stream id, or the event it is on. */
+const CHANGED_TABLES = [
+  ["messages", "id", "null"],
+  ["stickers", "stream", "null"],
+  ["reactions", "null", "onEventId"],
+  ["message_details", "null", "eventId"],
+] as const;
+
+/** Rows past `from` in every table a page reads: the chats they moved and their messages, each with its chat. */
+function readChanged(ctx: Ctx, from: Record<string, number>) {
+  return withArchive(
+    ctx,
+    (db) => {
+      const chats = new Set<string>();
+      const messages = new Map<string, string>();
+      const to = { ...from };
+
+      for (const [table, id, eventId] of CHANGED_TABLES) {
+        const rows = readRowsPast<{
+          chat: string;
+          eventId: string | null;
+          id: number | null;
+        }>(db, table, `chat, ${id} as id, ${eventId} as eventId`, from, to);
+        for (const r of rows) {
+          chats.add(r.chat);
+          const read =
+            r.id === null
+              ? readMessageIdOfEvent(ctx, db, r.chat, r.eventId)
+              : archivedMessageId(ctx.source, r.chat, r.id);
+          if (read) {
+            messages.set(read, r.chat);
+          }
+        }
+      }
+      return { chats: [...chats], messages: changedMessagesOf(messages), to };
+    },
+    { chats: [], messages: [], to: from }
+  );
+}
+
+/** A message's text versions, oldest first: the original at its own instant, each edit at its `editedAt` (stream order). */
+function readVersions(ctx: Ctx, chat: string, id: string) {
+  return withArchive(
+    ctx,
+    (db) => {
+      const event = db
+        .query<{ eventId: string }, [string, number]>(
+          "select eventId from messages where chat = ? and id = ? limit 1"
+        )
+        .get(chat, streamOf(ctx, id))?.eventId;
+      const texts = event
+        ? textVersionsOf(
+            db
+              .query<
+                { at: string; seenAt: string; text: string },
+                [string, string]
+              >(
+                "select at, seenAt, text from messages where chat = ? and eventId = ? and deleted = 0 order by rowid"
+              )
+              .all(chat, event)
+          )
+        : [];
+      if (texts.length < 2) {
+        return [];
+      }
+      const edits = db
+        .query<{ editedAt: string }, [string, string]>(
+          "select editedAt from message_details where chat = ? and eventId = ? and editedAt is not null order by stream"
+        )
+        .all(chat, event as string);
+      return texts.map((t, i) => ({
+        at: i === 0 ? t.at : (edits[i - 1]?.editedAt ?? t.seenAt),
+        text: t.text,
+      }));
+    },
+    []
+  );
+}
+
+/** The file a token names: a sticker's, a message's nth, or its link preview's image (the newest). */
+function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
+  return withArchive(
+    ctx,
+    (db): ChatFile | undefined => {
+      const stream = streamOf(ctx, id);
+      if (part === "sticker") {
+        const f = parseChatJson(
+          db
+            .query<{ file: string }, [string, number]>(
+              "select file from stickers where chat = ? and stream = ? limit 1"
+            )
+            .get(chat, stream)?.file,
+          StickerFile,
+          {}
+        );
+        return f.url
+          ? chatFileOf(
+              ctx,
+              {
+                fileName: f.name ?? undefined,
+                id: f.url,
+                mimeType: f.mime ?? undefined,
+              },
+              { sticker: true }
+            )
+          : undefined;
+      }
+      const event = db
+        .query<{ eventId: string }, [string, number]>(
+          "select eventId from messages where chat = ? and id = ? limit 1"
+        )
+        .get(chat, stream)?.eventId;
+      if (event && typeof part === "object") {
+        const files = db
+          .query<{ files: string }, [string, string]>(
+            "select files from files where chat = ? and eventId = ? order by rowid desc limit 1"
+          )
+          .get(chat, event)?.files;
+        const f = parseChatJson(files, StoredFile.array(), [])[part.file];
+        return f && chatFileOf(ctx, f);
+      }
+      const preview = event
+        ? db
+            .query<{ preview: string }, [string, string]>(
+              "select preview from message_details where chat = ? and eventId = ? and preview is not null order by stream desc limit 1"
+            )
+            .get(chat, event)?.preview
+        : undefined;
+      const url = parseChatJson(preview, StoredChatPreview.partial(), {}).image;
+      return url ? chatFileOf(ctx, { id: url }) : undefined;
+    },
+    undefined
+  );
+}
+
+/** The homeserver's memberships `isPortalRoom` counts. */
+export const SYNAPSE_PORTAL_ROOM_SHAPE: StoreShape = {
+  room_memberships: ["room_id", "user_id", "membership"],
+};
+
+/**
+ * Whether a room on the shared homeserver is this bridge's chat, as `copyBridged` copies it: its bot joined, and someone
+ * but the bot and him in it (not the bot's own DM). Every bridge shares one homeserver, so its room list alone can't say.
+ */
+function isPortalRoom(ctx: Ctx, room: string) {
+  if (!isBridgeAdded(ctx.source)) {
+    return false;
+  }
+  const { bot } = bridgeContextOf(ctx.source);
+  const row = withHomeserver(
+    ctx.synapse,
+    (hs) =>
+      hs
+        .query<{ bot: number; others: number }, [string, string, string]>(
+          `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
+          (select count(*) from room_memberships where room_id = ?1 and user_id <> ?2 and user_id <> ?3) as others`
+        )
+        .get(room, bot, OWNER),
+    SYNAPSE_PORTAL_ROOM_SHAPE
+  );
+  return Boolean(row?.bot && row.others);
+}
+
+/** One bridged network's messaging reads, over its archive and the homeserver, both read-only. */
+export function bridgedMessaging(
+  network: Network,
+  { archive = ARCHIVE, synapse = SYNAPSE } = {}
+): MessagingReads {
+  const ctx: Ctx = {
+    archive,
+    callOf: network.callOf,
+    source: network.name,
+    synapse,
+  };
+  return {
+    changed: (from) => readChanged(ctx, from),
+    changeStores: [archiveDb(network.name, archive)],
+    chatList: (since, before, { chats: named = [], only } = {}) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const history = asReadOf(readHomeserverRooms(ctx.synapse));
+          const chats = new Set([
+            ...(only
+              ? []
+              : readChatsActive(db, ["messages", "stickers"], since, before)),
+            ...named,
+          ]);
+          const rooms = readRoomMembers(ctx.source, ctx.synapse, [...chats]);
+          const summaryOf = (chat: string): ChatSummary[] => {
+            const [last] = readSide(ctx, db, history, chat, {
+              direction: "before",
+              isInclusive: false,
+              limit: 1,
+            });
+            if (!last) {
+              return [];
+            }
+            const name = db
+              .query<{ chatName: string | null }, [string]>(
+                "select chatName from messages where chat = ? order by at desc limit 1"
+              )
+              .get(chat)?.chatName;
+            const incoming = db
+              .query<{ at: string; id: number }, [string]>(
+                `select m.id, m.at from messages m where m.chat = ? and m.fromMe = 0 and ${history}
+              order by m.at desc, m.id desc limit 1`
+              )
+              .get(chat);
+            const members =
+              rooms.get(chat) ??
+              db
+                .query<{ sender: string }, [string]>(
+                  "select distinct sender from messages where chat = ? and fromMe = 0 and sender is not null"
+                )
+                .all(chat)
+                .map((r) => r.sender);
+            return [
+              {
+                chat,
+                isGroup: members.length > 1,
+                last,
+                lastIncoming: incoming
+                  ? {
+                      at: incoming.at,
+                      id: archivedMessageId(ctx.source, chat, incoming.id),
+                    }
+                  : null,
+                members,
+                name: shownChatNameOf(name),
+              },
+            ];
+          };
+          return chatListOf(chats, summaryOf);
+        },
+        []
+      ),
+    chatOfRoom: (room) => (isPortalRoom(ctx, room) ? room : undefined),
+    end: () =>
+      withArchive(
+        ctx,
+        (db) =>
+          readTablesEnd(
+            db,
+            CHANGED_TABLES.map(([t]) => t)
+          ),
+        {}
+      ),
+    fileOf: (chat, id, part) => readFile(ctx, chat, id, part),
+    messagesById: (wanted) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const history = asReadOf(readHomeserverRooms(synapse));
+          const pairs = JSON.stringify(
+            wanted.map((r) => ({ chat: r.chat, id: streamOf(ctx, r.id) }))
+          );
+          const rows = db
+            .query<MessageRow, [string]>(
+              `${VISIBLE} and (m.chat, m.id) in (select json_extract(value, '$.chat'), json_extract(value, '$.id') from json_each(?1)) and ${history}`
+            )
+            .all(pairs);
+          return [...Map.groupBy(rows, (r) => r.chat)].flatMap(
+            ([chat, group]) => messagesOf(ctx, db, history, chat, group)
+          );
+        },
+        []
+      ),
+    page: (chat, at, limit) =>
+      withArchive(
+        ctx,
+        (db) => {
+          const history = asReadOf(readHomeserverRooms(synapse));
+          return pageOf(
+            at,
+            limit,
+            (side) => readSide(ctx, db, history, chat, side),
+            (id) => cursorOf(ctx, db, chat, id)
+          );
+        },
+        []
+      ),
+    readChatKeyOf: () => (key) => key,
+    readThrough: (chats) =>
+      withArchive(
+        ctx,
+        (db) => readBridgedThrough(ctx.source, db, synapse, chats),
+        new Map()
+      ),
+    versions: (chat, id) => readVersions(ctx, chat, id),
+  };
+}

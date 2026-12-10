@@ -10,9 +10,9 @@ import {
   plistOf,
 } from "@life/server/src/host/processes/launchd";
 import project from "../../apps/ios/project.yml";
-import { archive as archiveDsyms } from "../../scripts/voice/dsyms";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
+import { archive as archiveDsyms } from "../voice/dsyms";
 import type { OtaBuild } from "./ota-server";
 import {
   ensureAdHocSigning,

@@ -5,7 +5,7 @@ import {
   unfoldedOf,
 } from "../../records/inferred-person";
 import { isUnderway } from "../../records/project";
-import { isMailAddress } from "../../sources/normalize";
+import { isMailAddress } from "../../sources/shared/normalize";
 import { directoryPartiesOf, type Truth } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 

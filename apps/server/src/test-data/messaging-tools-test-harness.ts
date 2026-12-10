@@ -25,8 +25,8 @@ import { OWNER_CHANGES } from "../host/settings/owner-changes";
 import { type Deletions, NO_DELETIONS } from "../memory/corrections/deletions";
 import { chatRefOf } from "../memory/refs/refs";
 import { CHAT_SEARCH } from "../memory/search/chat-search-index";
-import type { ChatTakes, SendPath } from "../sources/contract";
-import { whatsappSource } from "../sources/whatsapp-source";
+import type { ChatTakes, SendPath } from "../sources/shared/contract";
+import { whatsappSource } from "../sources/whatsapp/whatsapp-source";
 import { fakeMessaging, fakePeople } from "./messaging-fake";
 
 // The shared setup of the Messaging tools' tests (`messaging-tools.test.ts`, `messaging-words-tools.test.ts`): one

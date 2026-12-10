@@ -47,7 +47,7 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/oversight-connector.test.ts",
+    "path": "apps/server/src/desk/tests/oversight-connector.test.ts",
     "reason": "21.9 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
@@ -68,7 +68,7 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/desk/start-stages.test.ts",
+    "path": "apps/server/src/desk/main-session/start-stages.test.ts",
     "reason": "5.8 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {

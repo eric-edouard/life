@@ -70,7 +70,7 @@ Details: [spec.md](spec.md), section 1.
 ## Facts that shape it
 
 - Screen Time comes from the Mac's Biome store, which carries the iPhone's usage when "Share across devices" is on
-  (`sources/screen.ts`). Apple's Family Controls cannot export usage, so no entitlement request. The Windows pilot
+  (`sources/screen/screen.ts`). Apple's Family Controls cannot export usage, so no entitlement request. The Windows pilot
   gets no Screen Time.
 - TestFlight internal is the only same-day path: each pilot becomes a user of the owner's App Store Connect team
   (no review). External TestFlight waits on a beta review (days).
@@ -95,7 +95,7 @@ Details: [spec.md](spec.md), section 1.
 
 1. The phone reaches the host only through Tailscale today (`host/http/tailscale.ts`); the relay client is not built.
 2. The iPhone app pushes with the owner's APNs key from the Mac (`apps/lifelog/apps/server/src/config.ts:172`): testers get no push.
-3. No Gmail reader: mail is Apple Mail only (`sources/mail.ts:12`).
+3. No Gmail reader: mail is Apple Mail only (`sources/mail/mail.ts:12`).
 4. The engine defaults to `claude` (`core/settings.ts:184`); voice summaries need the Claude or Codex CLI.
 5. git is a stub on a fresh Mac (#1515); bridges are built with `go` on the user's machine (`host/bridges.ts:332`).
 6. Owner strings: `core/names.ts:53`, `desk/complaint-intake.ts:45`, `core/service.ts:28`, `core/settings.ts:141`;

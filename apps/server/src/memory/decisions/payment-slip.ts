@@ -1,5 +1,5 @@
 import { MIN } from "../../core/clock";
-import type { PaymentSlipCandidate } from "../../sources/contract";
+import type { PaymentSlipCandidate } from "../../sources/shared/contract";
 import { amountOf } from "../asks/needs";
 import { enabledSources } from "../units/sources";
 import type { AgentQuestion } from "./agent-question-lines";

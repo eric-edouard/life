@@ -6,17 +6,17 @@ import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { SOURCE_NAMES, type SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
-import { archiveDb, readArchivedHolding } from "../../sources/archived";
+import { archiveDb, readArchivedHolding } from "../../sources/archive/archived";
 import type {
   AppStore,
   Descriptor,
   ExportConversation,
-} from "../../sources/contract";
+} from "../../sources/shared/contract";
 import {
   idPartsOf,
   mergeOwnMailAccounts,
   type OwnMailAccount,
-} from "../../sources/normalize";
+} from "../../sources/shared/normalize";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
 import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
@@ -264,7 +264,7 @@ export const ownMailAddressesNow = (): string[] => [
   ),
 ];
 
-/** The parts of a read id (`idPartsOf`, `sources/normalize.ts`), by its source's rule (`Descriptor.idParts`). */
+/** The parts of a read id (`idPartsOf`, `sources/shared/normalize.ts`), by its source's rule (`Descriptor.idParts`). */
 export const idPartsOfSource = (source: string, id: string) =>
   idPartsOf(
     source,

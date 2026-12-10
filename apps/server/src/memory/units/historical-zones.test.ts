@@ -349,7 +349,7 @@ test("a source that is not ready gives no evidence, and its store is not read", 
 test("gmail-only-historical-zones: gmail ready without Apple mail does not open Apple Mail's Envelope Index", async () => {
   const { setSettings, settings } = await import("../../core/settings");
   const sourcesMod = await import("./sources");
-  const mailMod = await import("../../sources/mail");
+  const mailMod = await import("../../sources/mail/mail");
   const gmail = sourcesMod.SOURCES.find((s) => s.name === "gmail");
   if (!gmail) {
     throw new Error("missing gmail descriptor");

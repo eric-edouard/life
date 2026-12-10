@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BRIDGES, OWNER } from "../sources/matrix-homeserver";
+import { BRIDGES, OWNER } from "../sources/matrix/matrix-homeserver";
 
 // A made-up homeserver database and room features, for the Matrix tests.
 

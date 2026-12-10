@@ -1,7 +1,7 @@
 import { DAY, iso, MIN, minutes } from "../../core/clock";
 import { digest } from "../../core/hash";
 import type { SourceEvent } from "../../records/source";
-import { WEB } from "../../sources/contract";
+import { WEB } from "../../sources/shared/contract";
 import type { Draft } from "../appointments/calendar-events";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { screenDayStintRuns, screenDayStints } from "../units/activity-days";

@@ -28,9 +28,9 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
-import { priceAdmission } from "../transcribe/scribe-pricing";
 import { PARSER_VERSION } from "./elevenlabs";
 import { jobWorker } from "./jobs";
+import { priceAdmission } from "./scribe-pricing";
 import { rebuildTurns } from "./turns";
 
 const {

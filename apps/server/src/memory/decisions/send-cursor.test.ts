@@ -3,8 +3,8 @@ import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
-import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
-import type { Descriptor } from "../../sources/contract";
+import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
+import type { Descriptor } from "../../sources/shared/contract";
 import {
   type Cursor,
   cursorAt,

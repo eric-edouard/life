@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHROME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
-import type { MatrixCookieStep as CookieStep } from "../../sources/matrix-service";
+import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
 
 // A sign-in browser for a bridge's cookie step (`bun life bridge link`): Chrome in a fresh profile of its own, its
 // DevTools port picked by Chrome (`DevToolsActivePort`, so never another browser's), sent to the step's page as the

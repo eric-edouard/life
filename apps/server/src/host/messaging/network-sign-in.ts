@@ -4,8 +4,12 @@ import { WINDOWS } from "../../core/platform";
 import {
   type MatrixLoginStep as LoginStep,
   matrixService,
-} from "../../sources/matrix-service";
-import { NETWORKS, type Network, networkNamed } from "../../sources/networks";
+} from "../../sources/matrix/matrix-service";
+import {
+  NETWORKS,
+  type Network,
+  networkNamed,
+} from "../../sources/shared/networks";
 
 const {
   isBridgeAdded,

@@ -2,8 +2,8 @@ import { expect, spyOn, test } from "bun:test";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
-import type { Descriptor } from "../../sources/contract";
-import { NETWORKS } from "../../sources/networks";
+import type { Descriptor } from "../../sources/shared/contract";
+import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import type { HoldingSource } from "../night/backfill";
@@ -451,7 +451,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
 
 test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
   const { readBridgeCheck } = await import("../messaging/bridge-check");
-  const { matrixService } = await import("../../sources/matrix-service");
+  const { matrixService } = await import("../../sources/matrix/matrix-service");
   const wa = NETWORKS.find((n) => n.name === "whatsapp");
   if (!wa) {
     throw new Error("missing whatsapp network");

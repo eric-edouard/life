@@ -43,7 +43,7 @@ Moved from the root `AGENTS.md`.
   `chat-sync` reads their stat every 500 ms (`core/file-trigger.ts`), as Reminders' store is read.
 
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
-  `stickers`, a version's details to `message_details` (`sources/bridged-details.ts`, `sources/whatsapp-details.ts`).
+  `stickers`, a version's details to `message_details` (`sources/bridges/bridged-details.ts`, `sources/whatsapp/whatsapp-details.ts`).
   Memory readers separately emit active reactions as `SourceEvent {isReaction, reaction: {key, onId?, onText?, onSender?}}`;
   units own their line and target deletions scrub their quote. Quote-check uses the target author and id, or rejects unavailable attribution, never crediting its words to the reactor. Removals, arrivals, incoming events, wrote-since, style samples
   and recent-message previews exclude them (owner, 10 Dec). Stickers stay in Messaging. A reaction in `messages`
@@ -56,6 +56,6 @@ Moved from the root `AGENTS.md`.
 
 - WhatsApp's `REACTION_LOOKBACK` is the bounded exception for receipts without a reaction-time index: targets from 30 days before the requested window; only reactions inside that window and within 30 days of their target enter memory.
 
-- **Copiers hold typed handles, never a database:** each store's DDL and writes live in `sources/archive-store.ts`
+- **Copiers hold typed handles, never a database:** each store's DDL and writes live in `sources/archive/archive-store.ts`
   alone (`with<Store>Archive`), each pass copies one bounded slice, fresh rows first, its checkpoint written after the
   commit (`archive-checkpoints.ts`); `capture-archive-handles` and `copier-tests.test.ts` hold it.

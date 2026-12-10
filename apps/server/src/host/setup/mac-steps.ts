@@ -13,7 +13,7 @@ import {
   type AccessStatuses,
   readAccessStatuses,
 } from "../../memory/asks/access";
-import { NETWORKS } from "../../sources/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
 import {
   FIXED_MAC_STEPS,

@@ -375,7 +375,7 @@ late with harm), or spoken asks above about one a day for a month.
 
 ## Sending through Messages
 
-An iMessage send (`sources/imessage-app.ts`) needs one macOS grant: Automation, Life → Messages (System Settings →
+An iMessage send (`sources/imessage/imessage-app.ts`) needs one macOS grant: Automation, Life → Messages (System Settings →
 Privacy & Security → Automation). macOS asks at the first send; a refusal reads `not sent … (-1743)` with those words.
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.

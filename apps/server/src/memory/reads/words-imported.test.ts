@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { Imported } from "../../records/imported";
-import { exportsDir } from "../../sources/assistants-exports";
+import { exportsDir } from "../../sources/assistants/assistants-exports";
 import { IMPORTED } from "../store/memory-paths";
 import { readFetch } from "./words";
 

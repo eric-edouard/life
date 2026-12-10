@@ -9,7 +9,7 @@ import {
   ArrivalAppointmentReply,
   type ReadReply,
 } from "../../records/read-reply";
-import type { CalendarEvent } from "../../sources/google-calendar-events";
+import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { READS, readRepliesSince } from "../people/read-replies";
 import { READ_REPLIES } from "../store/memory-paths";
 import { dayStart, zoneNow } from "../time/zone-store";

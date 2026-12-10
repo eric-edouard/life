@@ -263,7 +263,7 @@ public struct ChatList: Decodable, Sendable, Equatable {
 
 extension ChatList: ParsedRead, VersionedRead {}
 
-/// What a chat can take (`ChatTakes`, `sources/contract.ts`): a file, mentions, reactions (any, or only these), replies.
+/// What a chat can take (`ChatTakes`, `sources/shared/contract.ts`): a file, mentions, reactions (any, or only these), replies.
 public struct ChatTakes: Decodable, Sendable, Equatable {
     public enum Reactions: Decodable, Sendable, Equatable {
         case any

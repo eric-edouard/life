@@ -21,14 +21,14 @@ import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
-} from "../../sources/archived";
-import type { Descriptor } from "../../sources/contract";
+} from "../../sources/archive/archived";
 import {
   joinMatrixRoom,
   matrixService,
   readMatrixSync,
   type MatrixSyncAnswer as SyncAnswer,
-} from "../../sources/matrix-service";
+} from "../../sources/matrix/matrix-service";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
 import {

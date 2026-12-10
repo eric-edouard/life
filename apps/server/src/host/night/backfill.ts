@@ -15,12 +15,12 @@ import type { Window } from "../../memory/time/zone-time";
 import { DAYS, type Evidence } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/historical-zones";
 import { providerOf } from "../../models/llm";
-import type { Holding } from "../../sources/contract";
+import type { Holding } from "../../sources/shared/contract";
 import { spendGuard } from "../outputs/spending";
 import { processingStepOf, stepContext } from "./processing-steps";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
-// range). Pure: what each source holds comes in as its `holding` (`sources/contract.ts`), the price from `core/prices.ts`.
+// range). Pure: what each source holds comes in as its `holding` (`sources/shared/contract.ts`), the price from `core/prices.ts`.
 
 /**
  * What one message costs to read through every step (its context included): the measured ~$1 per dense month of chats

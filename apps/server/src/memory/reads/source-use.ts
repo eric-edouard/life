@@ -1,7 +1,7 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
 import { type LogEvent, logDays } from "../../core/log";
 import type { SourceName } from "../../core/source-name";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { assembleRuns, modelCallsOf, runEvents } from "../runs/run-log";
 import { readIndex } from "../store/read-index";
 import { lastDays, localDate } from "../time/zone-store";

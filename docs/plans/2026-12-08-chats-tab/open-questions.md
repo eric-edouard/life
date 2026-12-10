@@ -18,7 +18,7 @@ I checked the reports' claims against the code, live config, the homeserver and 
    - No file in `appservice/` handles account data.
    - So these features can only live in Life ("Only in Life").
 4. **Tapbacks are read as ordinary iMessage messages.** True.
-   - `apps/server/src/sources/imessage.ts:121` filters only `m.item_type = 0`, with no `associated_message_type` check.
+   - `apps/server/src/sources/imessage/imessage.ts:121` filters only `m.item_type = 0`, with no `associated_message_type` check.
    - The WhatsApp O(n²) version subquery is also confirmed at `whatsapp.ts:62-64` (`select x.rowid … order by … limit 1` per row).
 
 One more verified fact that matters: on the homeserver his own Matrix account is joined to **18** rooms, invited to **255**, and has left 3. Every send-side Matrix action (read receipts, typing, `/sync` ephemeral events) needs a join per portal first.
@@ -442,7 +442,7 @@ Support levels come from mautrix-go `event/capabilities.go:227-231`: -2 rejected
 1. **Running versions don't match the pins.** LinkedIn runs v26.09 (`78844440`) and WhatsApp runs v26.10, but `networks.ts` pins both at v0.2611.0. The LinkedIn feature id is still `2026_01_18`. The local Meta source is v0.2610.0 (`3c16226`), while its running binary is the pinned `f0109881`.
 2. **No bridge advertises some features its code supports.** None sets `mark_as_unread` or `archive`, but WhatsApp and LinkedIn have `HandleMarkedUnread`, and WhatsApp, Meta and Telegram have `HandleRoomTag` / `HandleMute`. A grid read only from feature events would hide unread and archive even where they work.
 3. **Meta leaves out `read_receipts` but has a handler.** The flag is missing for Messenger and Instagram even though `HandleMatrixReadReceipt` exists. Treat it as unknown, not as no.
-4. **Life's own reader only sees a few fields.** `RoomFeatures` (`apps/server/src/sources/matrix-content.ts:10-30`) reads reply, reaction, allowed_reactions, delete, delete_max_age, file and formatting. `chatTakesOf` then reduces that to file, mentions, reaction and reply. The tab would need that type widened to edit, edit_max_age / edit_max_count, typing_notifications, read_receipts, max_text_length, location, poll, delete_chat and caption.
+4. **Life's own reader only sees a few fields.** `RoomFeatures` (`apps/server/src/sources/matrix/matrix-content.ts:10-30`) reads reply, reaction, allowed_reactions, delete, delete_max_age, file and formatting. `chatTakesOf` then reduces that to file, mentions, reaction and reply. The tab would need that type widened to edit, edit_max_age / edit_max_count, typing_notifications, read_receipts, max_text_length, location, poll, delete_chat and caption.
 5. **Telegram can't be checked live.** It has no logged-in rooms, so its column is from source only.
 6. **Typing can't be seen in the database.** It isn't stored there, so the "shows theirs" row comes only from the presence of `simplevent.Typing` in each connector (WhatsApp, LinkedIn, Meta, Telegram; none in LINE).
 
@@ -458,13 +458,13 @@ Everything below was checked read-only against live data on 8 Dec 2026. Only cou
 ## 1. Group pictures
 
 ### How person pictures work today
-- Each source has an optional `Descriptor.pictures?: () => Picture[]`, where a `Picture` is `{bytes, handles}` (`apps/server/src/sources/contract.ts:127-130`, `:188-189`).
+- Each source has an optional `Descriptor.pictures?: () => Picture[]`, where a `Picture` is `{bytes, handles}` (`apps/server/src/sources/shared/contract.ts:127-130`, `:188-189`).
 - `writePersonPictures` runs every hour (`apps/server/src/memory/person-pictures.ts:137`). It resolves handles to people, turns each picture into a 216 px JPEG (`PICTURE_PX`) named by the digest of its bytes, and writes them to `PERSON_PICTURES` with the index `person-pictures.json` (`apps/server/src/memory/party.ts:10-25`).
 - The phone fetches them by id through `read_person_pictures`.
 - Today's readers:
   - Bridges: `ghostPicturesOf` reads the bridge DB's `ghost.avatar_mxc` and opens the file directly with `mediaOf` (`media_store/local_content/<2>/<2>/<rest>`, `apps/server/src/sources/matrix.ts:68-120`).
-  - WhatsApp: `readWhatsappPictures` reads the bridge's ghosts, not the Mac app (`apps/server/src/sources/whatsapp.ts:285`).
-  - iMessage: `readSharedPictures` reads the Name and Photo Sharing cache (`apps/server/src/sources/imessage.ts:225`).
+  - WhatsApp: `readWhatsappPictures` reads the bridge's ghosts, not the Mac app (`apps/server/src/sources/whatsapp/whatsapp.ts:285`).
+  - iMessage: `readSharedPictures` reads the Name and Photo Sharing cache (`apps/server/src/sources/imessage/imessage.ts:225`).
   - Wiring is in `apps/server/src/memory/sources.ts:154,174`.
 
 ### Where a group image can be read, per source
@@ -508,7 +508,7 @@ Everything below was checked read-only against live data on 8 Dec 2026. Only cou
 ### Receiving: does Life see them? No.
 - Synapse keeps typing in memory only. `homeserver.db` has `receipts_linearized` and `receipts_graph` (244 `m.read` rows, persistent) but no typing table.
 - Typing reaches clients only through `/sync` (`ephemeral` → `m.typing`) or through a push to an appservice (MSC2409).
-- Life only copies the `events` table (`apps/server/src/sources/bridged.ts:253-290`) and has no `/sync` loop, so it never sees typing.
+- Life only copies the `events` table (`apps/server/src/sources/bridges/bridged.ts:253-290`) and has no `/sync` loop, so it never sees typing.
 - The bridges already receive ephemeral events: every `registration.yaml` has `receive_ephemeral: true` and `push_ephemeral: true`, and every `config.yaml` has `ephemeral_events: true`.
 - **Catch:** the owner's Matrix account is joined to only 18 rooms. He is invited to 255. `/sync` delivers ephemeral events only for joined rooms. Life already joins a room the moment it sends there (`apps/server/src/sources/matrix.ts:489-494`), so joining every portal once makes `/sync` work. Whether a bridge does anything outward on such a join needs checking on one room first.
 

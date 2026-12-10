@@ -10,7 +10,7 @@ import {
   type Unit,
 } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
-import { isActivity } from "../../sources/contract";
+import { isActivity } from "../../sources/shared/contract";
 import { OWNER } from "../identity/read-truth";
 import { checkedEntries } from "../runs/run";
 import { subjectOf } from "../units/quote-check";

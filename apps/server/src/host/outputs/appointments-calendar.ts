@@ -45,7 +45,7 @@ import {
 import { zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import { AppointmentEvent } from "../../records/appointment-event";
-import type { CalendarEvent } from "../../sources/google-calendar-events";
+import type { CalendarEvent } from "../../sources/calendar/google-calendar-events";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";
 

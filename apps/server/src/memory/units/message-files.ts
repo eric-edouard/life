@@ -13,7 +13,7 @@ import { isOnline } from "../../models/llm";
 import { isPromptFamily } from "../../models/prompt-parts";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import type { FileBytesReader } from "../../sources/contract";
+import type { FileBytesReader } from "../../sources/shared/contract";
 import {
   readVoiceNoteWords,
   toOggOpus,

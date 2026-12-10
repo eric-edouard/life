@@ -3,7 +3,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
-import { readCalendarEvents } from "../../sources/google-calendar-events";
+import { readCalendarEvents } from "../../sources/calendar/google-calendar-events";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import {
   type NamingQueueItem,

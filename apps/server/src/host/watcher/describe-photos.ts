@@ -7,7 +7,7 @@ import { toJpeg } from "../../memory/units/message-files";
 import { SOURCES } from "../../memory/units/sources";
 import { DESCRIBER_MODEL, startDescriber } from "../../models/describer";
 import { promptText } from "../../models/prompt-parts";
-import type { PhotoDescriptionRow } from "../../sources/contract";
+import type { PhotoDescriptionRow } from "../../sources/shared/contract";
 
 // A pass of the photo descriptions (`watch-jobs.ts` runs one every 10 minutes while the `describePhotos` setting is on): the newest
 // photos with no description taken from its day on, the model started only when one has an image to read and stopped after. The rows of

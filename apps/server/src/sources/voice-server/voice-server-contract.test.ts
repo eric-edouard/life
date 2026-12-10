@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
 import { z } from "zod";
-import { AppleHealthPage } from "../apple-health-sync";
+import { AppleHealthPage } from "../health/apple-health-sync";
 import { VoiceNoteWords } from "./voice-notes";
 import { VOICE_SERVER_READS, VOICE_SERVER_WRITES } from "./voice-server-call";
 import { Page } from "./voice-server-feed";

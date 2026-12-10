@@ -23,21 +23,21 @@ const SWIFT_DEPENDENCY =
 
 // Every public surface under sources/ requires a recorded reason here; capture source internals stay behind Descriptor.
 const PUBLIC_SERVICE_REASONS: Record<string, string> = {
-  archived:
+  "archive/archived":
     "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
-  "chat-takes":
-    "What a chat takes and the one window and mention rules, shared by send paths and asks.",
-  contacts:
-    "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
-  contract:
-    "The Descriptor contract, shared normalization primitives, and pure cross-source format helpers.",
-  "google-calendar-events":
+  "calendar/google-calendar-events":
     "Live Google Calendar appointments/events service; not an archived message Descriptor.",
-  "matrix-service":
+  "contacts/contacts":
+    "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
+  "matrix/matrix-service":
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
-  networks:
+  "shared/chat-takes":
+    "What a chat takes and the one window and mention rules, shared by send paths and asks.",
+  "shared/contract":
+    "The Descriptor contract, shared normalization primitives, and pure cross-source format helpers.",
+  "shared/networks":
     "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
-  normalize:
+  "shared/normalize":
     "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
 };
 const PUBLIC_SOURCE = new RegExp(
@@ -112,7 +112,7 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
     surfaceImportsOf(
       `${ROOT}memory/example.ts`,
       nodesOf(`import type { Read as Alias } from "../sources/private";
-    export { value } from "../sources/contract"; export * from "../sources/another";`)
+    export { value } from "../sources/shared/contract"; export * from "../sources/another";`)
     )
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
   expect(
@@ -273,8 +273,8 @@ const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
     );
   });
 
-// The canonical parsers live in sources/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
-const NORMALIZE = `${ROOT}sources/normalize.ts`;
+// The canonical parsers live in sources/shared/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
+const NORMALIZE = `${ROOT}sources/shared/normalize.ts`;
 const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
   const isCallTo = (node: SyntaxNode, name: string) =>
     node.type === "CallExpression" &&
@@ -302,7 +302,7 @@ const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
   ];
 };
 
-test("capture-normalizers-one-home: only sources/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
+test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
   expect(
     inlineNormalizersOf(nodesOf('const d = handle.replace(/\\D/g, "");')).length
   ).toBe(1);
@@ -367,13 +367,13 @@ test("capture-no-source-copyfilesync: sources never call copyFileSync directly (
   expect(found).toEqual([]);
 });
 
-const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive-store.ts`]);
+const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive/archive-store.ts`]);
 // Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
 // and chat-reads' in-memory temp table compatibility shim.
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
-  `${ROOT}sources/apple-health-sync.ts`,
-  `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/photos-descriptions.ts`,
+  `${ROOT}sources/health/apple-health-sync.ts`,
+  `${ROOT}sources/shared/chat-reads.ts`,
+  `${ROOT}sources/photos/photos-descriptions.ts`,
 ]);
 const ARCHIVE_DDL_OR_DML =
   /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
@@ -429,7 +429,7 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
 
 // Copiers hold typed handles (`with<Store>Archive`), never a database: archive-store.ts' exports name no `Database` or
 // `SQLQueryBindings`, and its SQL never rewrites an archived row; only the one-row cursors move.
-const ARCHIVE_STORE = `${ROOT}sources/archive-store.ts`;
+const ARCHIVE_STORE = `${ROOT}sources/archive/archive-store.ts`;
 const RAW_SQLITE_TYPE = /^(?:Database|SQLQueryBindings)$/;
 const exportedRawTypesOf = (nodes: SyntaxNode[]) =>
   nodes
@@ -474,12 +474,12 @@ test("capture-archive-handles: archive-store.ts exports no raw database and neve
 // Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.
 // Every external OS or app SQLite store must open through openNativeStore, readOnlyNativeKept, or withReadOnlyDb(..., native).
 const OWN_SQLITE_READERS = new Set([
-  `${ROOT}sources/apple-health.ts`,
-  `${ROOT}sources/archived.ts`,
-  `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/instagram-export-copy.ts`,
-  `${ROOT}sources/photos-descriptions.ts`,
-  `${ROOT}sources/whatsapp-export.ts`,
+  `${ROOT}sources/health/apple-health.ts`,
+  `${ROOT}sources/archive/archived.ts`,
+  `${ROOT}sources/shared/chat-reads.ts`,
+  `${ROOT}sources/instagram/instagram-export-copy.ts`,
+  `${ROOT}sources/photos/photos-descriptions.ts`,
+  `${ROOT}sources/whatsapp/whatsapp-export.ts`,
 ]);
 const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;
 const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
@@ -543,7 +543,7 @@ test("capture-descriptor-members-read: every optional Descriptor member and publ
   for (const reason of Object.values(PUBLIC_SERVICE_REASONS)) {
     expect(reason.trim().length).toBeGreaterThan(0);
   }
-  const contractCode = readCode(`${ROOT}sources/contract.ts`);
+  const contractCode = readCode(`${ROOT}sources/shared/contract.ts`);
   const members = optionalDescriptorMembersOf(contractCode);
   expect(members.length).toBeGreaterThan(20);
   const consumerCode = sources
@@ -592,22 +592,28 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   ).toBe(true);
   // Every incoming arrival query carries SQL LIMIT.
   expect(
-    hasSqlLimit(readCode(`${ROOT}sources/archived.ts`), "incomingArchived")
+    hasSqlLimit(
+      readCode(`${ROOT}sources/archive/archived.ts`),
+      "incomingArchived"
+    )
   ).toBe(true);
   expect(
-    hasSqlLimit(readCode(`${ROOT}sources/imessage.ts`), "incomingImessage")
+    hasSqlLimit(
+      readCode(`${ROOT}sources/imessage/imessage.ts`),
+      "incomingImessage"
+    )
   ).toBe(true);
-  expect(hasSqlLimit(readCode(`${ROOT}sources/mail.ts`), "incomingMail")).toBe(
-    true
-  );
+  expect(
+    hasSqlLimit(readCode(`${ROOT}sources/mail/mail.ts`), "incomingMail")
+  ).toBe(true);
   // events.ts passes an explicit upper time bound to deletedReadOf(s.name, s.read)(new Date(since), before).
   expect(readCode(`${ROOT}events/events.ts`)).toMatch(BOUNDED_EVENT_READ);
   // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
   for (const [file, token] of [
-    [`${ROOT}sources/notes-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/phone-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/whatsapp-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/screen-copy.ts`, "readHeadCount"],
+    [`${ROOT}sources/notes/notes-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/phone/phone-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/whatsapp/whatsapp-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/screen/screen-copy.ts`, "readHeadCount"],
   ] as const) {
     expect(readCode(file), file).toContain(token);
   }

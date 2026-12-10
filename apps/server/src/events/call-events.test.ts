@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../core/clock";
 import { readPeople } from "../memory/people/read-people";
-import { openBridged } from "../sources/archive-store";
-import { readEndedBridgedCalls } from "../sources/bridged-reads";
-import { NETWORKS } from "../sources/networks";
+import { openBridged } from "../sources/archive/archive-store";
+import { readEndedBridgedCalls } from "../sources/bridges/bridged-reads";
+import { NETWORKS } from "../sources/shared/networks";
 import { readEndedCalls } from "./ended-calls";
 
 test("Instagram call recovery keeps 24h participant context and walks ambiguity chains past the scan edge", async () => {

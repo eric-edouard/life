@@ -1,0 +1,141 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FULL, synapseWith } from "../../test-data/matrix-homeserver-fixture";
+import {
+  BRIDGES,
+  chatPicturesOf,
+  configOf,
+  ghostOf,
+  readHomeserverRooms,
+  readInvitedRooms,
+  roomFeaturesOf,
+  roomPeopleOf,
+} from "./matrix-homeserver";
+
+test("the homeserver's rooms are the ones it holds: a room version 12 id has no server part, a Beeper chat key is not one", () => {
+  const dir = join(BRIDGES, "..", `hs-${crypto.randomUUID()}`);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "homeserver.db");
+  expect(readHomeserverRooms(file)).toEqual([]);
+  const db = new Database(file);
+  db.run("create table rooms (room_id text not null)");
+  db.run("insert into rooms values ('!AbCdEf123'), ('!OldRoom:life.local')");
+  db.close();
+  const rooms = readHomeserverRooms(file);
+  expect(rooms).toContain("!AbCdEf123");
+});
+
+test("a room's features are its bridge's own state event; a room with none has none", () => {
+  const synapse = synapseWith({ "!a": FULL });
+  expect(roomFeaturesOf("!a", synapse)).toEqual(FULL);
+  expect(roomFeaturesOf("!b", synapse)).toBeUndefined();
+  expect(
+    roomFeaturesOf("!a", join(BRIDGES, "no-homeserver.db"))
+  ).toBeUndefined();
+});
+
+test("a room's people are its joined ghosts, him included; his account, the bot and those who left don't count", () => {
+  const synapse = synapseWith({});
+  const db = new Database(synapse);
+  db.run("alter table current_state_events add column state_key text");
+  db.run("alter table current_state_events add column membership text");
+  for (const [user, membership] of <[string, string][]>[
+    ["@net_ana:life.local", "join"],
+    ["@net_kit:life.local", "join"],
+    ["@net_him:life.local", "join"],
+    ["@net_bo:life.local", "leave"],
+    ["@netbot:life.local", "join"],
+    ["@owner:life.local", "join"],
+  ]) {
+    db.run(
+      "insert into current_state_events (room_id, type, event_id, state_key, membership) values ('!g', 'm.room.member', ?, ?, ?)",
+      [`$${user}`, user, membership]
+    );
+  }
+  db.close();
+  expect(roomPeopleOf("!g", "@net_:life.local", synapse)).toBe(3);
+  expect(roomPeopleOf("!none", "@net_:life.local", synapse)).toBe(0);
+  expect(
+    roomPeopleOf("!g", "@net_:life.local", join(BRIDGES, "no-homeserver.db"))
+  ).toBeUndefined();
+});
+
+test("a bridge's ghost is its username template over a localpart; the default template is the bridge's name", () => {
+  mkdirSync(join(BRIDGES, "ghosted"), { recursive: true });
+  writeFileSync(
+    join(BRIDGES, "ghosted", "config.yaml"),
+    "appservice:\n  username_template: gh_{{.}}\n"
+  );
+  mkdirSync(join(BRIDGES, "plain"), { recursive: true });
+  writeFileSync(
+    join(BRIDGES, "plain", "config.yaml"),
+    "appservice:\n  port: 1\n"
+  );
+  expect(ghostOf("ghosted", "u1")).toBe("@gh_u1:life.local");
+  expect(ghostOf("plain", "u1")).toBe("@plain_u1:life.local");
+  rmSync(join(BRIDGES, "ghosted"), { force: true, recursive: true });
+  rmSync(join(BRIDGES, "plain"), { force: true, recursive: true });
+});
+
+test("a bridge's group portals give their avatars as chat pictures by room; a DM's, a roomless or a missing file gives none", () => {
+  const bridges = join(BRIDGES, "..", `cp-${crypto.randomUUID()}`);
+  expect(chatPicturesOf("line", bridges)).toEqual([]);
+  mkdirSync(join(bridges, "line"), { recursive: true });
+  const synapse = join(bridges, "synapse", "homeserver.db");
+  const media = join(bridges, "synapse", "media_store/local_content/ab/cd");
+  mkdirSync(media, { recursive: true });
+  writeFileSync(join(media, "group"), "group-image");
+  writeFileSync(join(media, "dm"), "dm-image");
+  const db = new Database(join(bridges, "line", "line.db"));
+  db.run(
+    "create table portal (id text, mxid text, room_type text not null default '', avatar_mxc text)"
+  );
+  db.run(`insert into portal values
+    ('g1', '!club:life.local', 'group_dm', 'mxc://life.local/abcdgroup'),
+    ('d1', '!sam:life.local', 'dm', 'mxc://life.local/abcddm'),
+    ('g2', null, '', 'mxc://life.local/abcdgroup'),
+    ('g3', '!gone:life.local', '', 'mxc://life.local/abcdgone'),
+    ('g4', '!plain:life.local', '', '')`);
+  db.close();
+  const pictures = chatPicturesOf("line", bridges, synapse);
+  expect(
+    pictures.map((p) => [p.chat, Buffer.from(p.bytes).toString()])
+  ).toEqual([["!club:life.local", "group-image"]]);
+  rmSync(bridges, { force: true, recursive: true });
+});
+
+test("his invites are his memberships still 'invite' at the homeserver; a joined room, another user's invite and no homeserver are none", () => {
+  const synapse = synapseWith({});
+  const db = new Database(synapse);
+  for (const [room, user, membership] of [
+    ["!old-invite", "@owner:life.local", "invite"],
+    ["!joined", "@owner:life.local", "join"],
+    ["!theirs", "@net_ana:life.local", "invite"],
+  ] as const) {
+    db.run("insert into local_current_membership values (?, ?, ?, ?)", [
+      room,
+      user,
+      `$${room}`,
+      membership,
+    ]);
+  }
+  db.close();
+  expect(readInvitedRooms("@owner:life.local", synapse)).toEqual([
+    "!old-invite",
+  ]);
+  expect(
+    readInvitedRooms("@owner:life.local", join(BRIDGES, "no-homeserver.db"))
+  ).toEqual([]);
+});
+
+test("a bridge's kept config is read again once its file is edited", () => {
+  const dir = join(BRIDGES, "edited");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "config.yaml"), "appservice:\n  port: 1\n");
+  expect(configOf("edited").appservice?.port).toBe(1);
+  writeFileSync(join(dir, "config.yaml"), "appservice:\n  port: 29318\n");
+  expect(configOf("edited").appservice?.port).toBe(29_318);
+  rmSync(dir, { force: true, recursive: true });
+});

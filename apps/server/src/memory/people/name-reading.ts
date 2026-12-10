@@ -4,7 +4,10 @@ import {
   type InferredPerson,
 } from "../../records/inferred-person";
 import type { Person } from "../../records/people-file";
-import { contactKeyOf, writtenContactKeyOf } from "../../sources/contacts";
+import {
+  contactKeyOf,
+  writtenContactKeyOf,
+} from "../../sources/contacts/contacts";
 import { handlesOf, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { sourceOf } from "../units/sources";

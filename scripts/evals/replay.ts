@@ -47,7 +47,7 @@ import {
   PASSAGES,
   VECTORS,
 } from "@life/server/src/memory/store/memory-paths";
-import { ARCHIVE } from "@life/server/src/sources/archived";
+import { ARCHIVE } from "@life/server/src/sources/archive/archived";
 import { z } from "zod";
 import { linesOf } from "../../apps/server/src/core/file-lines";
 import { readJson, writeJson } from "../../apps/server/src/core/files";

@@ -7,10 +7,14 @@ import { notAsked, notDone } from "../../core/refused";
 import { SourceName } from "../../core/source-name";
 import { ME } from "../../records/people-file";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import { shownChatNameOf } from "../../sources/archived";
-import { takesWordsOf, windowProblemOf } from "../../sources/chat-takes";
-import type { Descriptor, SendPath, SentMail } from "../../sources/contract";
-import { isMailAddress, messageIdOfMail } from "../../sources/normalize";
+import { shownChatNameOf } from "../../sources/archive/archived";
+import { takesWordsOf, windowProblemOf } from "../../sources/shared/chat-takes";
+import type {
+  Descriptor,
+  SendPath,
+  SentMail,
+} from "../../sources/shared/contract";
+import { isMailAddress, messageIdOfMail } from "../../sources/shared/normalize";
 import {
   type Cursor,
   cursorAt,

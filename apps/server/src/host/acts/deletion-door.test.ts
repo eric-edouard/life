@@ -43,7 +43,7 @@ import {
 } from "../../records/correction";
 import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";

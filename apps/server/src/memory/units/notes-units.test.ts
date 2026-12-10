@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { DAY, daysBefore, HOUR } from "../../core/clock";
-import { readAppleNotes } from "../../sources/notes";
-import { copyNotes } from "../../sources/notes-copy";
+import { readAppleNotes } from "../../sources/notes/notes";
+import { copyNotes } from "../../sources/notes/notes-copy";
 import {
   noteData,
   notesFixture,

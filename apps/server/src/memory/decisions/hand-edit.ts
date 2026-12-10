@@ -3,7 +3,7 @@ import { newId } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import { mentionsAt } from "../../sources/chat-takes";
+import { mentionsAt } from "../../sources/shared/chat-takes";
 import { bubblesOf, StoredDraft } from "../asks/draft";
 import {
   askedCopyOf,

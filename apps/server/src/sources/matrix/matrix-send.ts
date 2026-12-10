@@ -1,0 +1,561 @@
+import { clock } from "../../core/clock";
+import {
+  mayHaveGone,
+  mayHaveHappened,
+  notDoneLower,
+  notSent,
+  type Refused,
+} from "../../core/refused";
+import type { StoreShape } from "../../core/sqlite";
+import { thrownErrorOf } from "../../core/thrown-error";
+import { laterPartFailed, windowProblemOf } from "../shared/chat-takes";
+import type { Outgoing, SendPath } from "../shared/contract";
+import {
+  chatTakesOf,
+  contentOf,
+  featureProblemOf,
+  partsOf,
+} from "./matrix-content";
+import {
+  BRIDGES,
+  CALL_MS,
+  eventAtOf,
+  ghostOf,
+  HOMESERVER_URL,
+  joinRoom,
+  localpartOf,
+  matrixCall,
+  OWNER,
+  ownReactionOf,
+  REFUSED,
+  readOwnerAccount,
+  roomFeaturesOf,
+  roomPeopleOf,
+  roomTakesOf,
+  SYNAPSE,
+  withBridgeDb,
+  withHomeserver,
+} from "./matrix-homeserver";
+import {
+  isBridgeAdded,
+  loginIdsOf,
+  provision,
+  readBlock,
+} from "./matrix-login";
+import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
+
+// The one Matrix send into a bridged chat (`matrixSend`): a card's draft, an edit of his message, and his chat acts
+// (removing his reaction, a read receipt, typing, an unsend).
+
+/** The bridge's own record of a message it bridged, by its Matrix event. */
+/** What a send's confirmations read of the bridge's and the homeserver's databases (`StoreShape`). */
+export const BRIDGE_MESSAGE_SHAPE: StoreShape = { message: ["mxid"] };
+export const BRIDGE_REACTION_SHAPE: StoreShape = { reaction: ["mxid"] };
+export const BRIDGE_EDIT_COUNT_SHAPE: StoreShape = {
+  message: ["mxid", "edit_count"],
+};
+export const SYNAPSE_EVENT_ORDER_SHAPE: StoreShape = {
+  events: ["event_id", "room_id", "stream_ordering"],
+};
+const MESSAGE_OF = "select 1 from message where mxid = ?";
+/** A file's upload gets 60 s. */
+const UPLOAD_MS = 60_000;
+
+/** Where a send reaches, and how long it waits: only a test changes it (a send with a file waits 60 s, else 20 s). */
+interface SendAt {
+  bridges: string;
+  confirmMs: number;
+  homeserver: string;
+  synapse: string;
+  token?: string;
+}
+
+/**
+ * Sends `d` as him into `room` through `bridge`, once per `txn`: joins, uploads its files, then puts each of its parts
+ * (`partsOf`) in order, each waited for until the bridge's own record of it (`message`, or `reaction` for a reaction);
+ * their events, once the bridge confirmed each. `target` is the event replied or reacted to, `users` the Matrix users
+ * mentioned: both only on the first part.
+ */
+async function sendEvent(
+  bridge: string,
+  room: string,
+  d: Outgoing,
+  ctx: { target?: string; users: string[] },
+  txn: string,
+  at: SendAt,
+  onHanded?: () => void
+) {
+  if (!at.token) {
+    throw notSent("the homeserver holds no account of his");
+  }
+  const id = encodeURIComponent(room);
+  await joinRoom(room, { homeserver: at.homeserver, token: at.token }).catch(
+    (e: Error) => {
+      throw notSent(`${bridge} room not joined: ${e.message}`);
+    }
+  );
+  // Uploads alone send nothing: whatever fails there, nothing went.
+  const mxcs: string[] = [];
+  for (const file of d.files ?? []) {
+    // biome-ignore lint/performance/noAwaitInLoops: one upload at a time, in order
+    mxcs.push(await upload(file, at));
+  }
+  const parts = partsOf(d);
+  const events: string[] = [];
+  for (const [i, part] of parts.entries()) {
+    const content = contentOf(part, {
+      ...(i === 0 ? ctx : { users: [] }),
+      mxc: mxcs[i],
+    });
+    // biome-ignore lint/performance/noAwaitInLoops: a draft's parts go one at a time, in order
+    const event = await putEvent(bridge, id, part, content, {
+      at,
+      onHanded: i === 0 ? onHanded : undefined,
+      txn: i === 0 ? txn : `${txn}.f${i}`,
+    }).catch((e: Error) => {
+      throw i === 0 ? e : laterPartFailed(e, events, parts.length);
+    });
+    events.push(event);
+  }
+  return events;
+}
+
+/** Puts one event of a draft (`part`, as `content`) once per `txn`, tells `onHanded` once the homeserver took it, and waits for the bridge to confirm it: its event id. */
+/** A send's call failed: refused, nothing went (`not sent:`); else it may have gone. */
+const throwSendFailure = (e: Error): never => {
+  throw REFUSED.test(e.message)
+    ? notSent(`the homeserver refused it: ${e.message}`)
+    : mayHaveGone(`the homeserver didn't answer (${e.message}): read the chat`);
+};
+
+async function putEvent(
+  bridge: string,
+  room: string,
+  part: Outgoing,
+  content: ReturnType<typeof contentOf>,
+  { at, onHanded, txn }: { at: SendAt; onHanded?: () => void; txn: string }
+) {
+  const sent = await matrixCall(
+    `${at.homeserver}/_matrix/client/v3/rooms/${room}/send/${part.reaction ? "m.reaction" : "m.room.message"}/${encodeURIComponent(txn)}`,
+    at.token as string,
+    { body: JSON.stringify(content), method: "PUT" }
+  ).catch(throwSendFailure);
+  const event = String(sent.event_id);
+  onHanded?.();
+  const confirmed = () =>
+    withBridgeDb(
+      bridge,
+      (db) =>
+        db
+          .query(
+            `select 1 from ${part.reaction ? "reaction" : "message"} where mxid = ?`
+          )
+          .get(event),
+      part.reaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
+      at.bridges
+    );
+  if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
+    return event;
+  }
+  throw mayHaveGone(
+    `the homeserver took it (${event}) but the ${bridge} bridge didn't confirm it: read the chat`
+  );
+}
+
+/** Puts a file in the homeserver's media store: its `mxc://` address. */
+async function upload(
+  file: NonNullable<Outgoing["files"]>[number],
+  at: SendAt
+) {
+  const res = await fetch(
+    `${at.homeserver}/_matrix/media/v3/upload?filename=${encodeURIComponent(file.name)}`,
+    {
+      body: new Blob([file.bytes as BlobPart]),
+      headers: {
+        Authorization: `Bearer ${at.token}`,
+        "Content-Type": file.mime,
+      },
+      method: "POST",
+      signal: AbortSignal.timeout(UPLOAD_MS),
+    }
+  ).catch((e: Error) => {
+    throw notSent(`the file didn't upload: ${e.message}`);
+  });
+  const body = (await res.json().catch(() => ({}))) as { content_uri?: string };
+  if (!(res.ok && body.content_uri)) {
+    throw notSent(`the homeserver refused the file: ${res.status}`);
+  }
+  return body.content_uri;
+}
+
+/** What the bridge's provisioning says of an identifier (`resolve_identifier`, `create_dm`): the chat's name and room. */
+interface Resolved {
+  dm_room_mxid?: string;
+  name?: string;
+}
+
+/** A network's mappings between Life's ids and the bridge's (the defaults are a bridged network's own, `bridged.ts`), and `at`, which only a test sets. */
+interface SendOptions {
+  at?: Partial<SendAt>;
+  /** The Matrix event a message id of Life's names in `chat`, as the bridge holds it; none when it holds none. */
+  eventOf?: (
+    chat: string,
+    id: string,
+    bridges: string,
+    synapse: string
+  ) => string | undefined;
+  /** The Matrix user a sender, as Life's events name them, is on the bridge; none for one it can't name. */
+  ghostOf?: (sender: string) => string | undefined;
+  /** The chat's id the bridge opens a new 1:1 chat by, for a network that has one: asking the bridge to open a chat asks the network whether the handle has an account. */
+  handleOf?: (chat: string) => string | undefined;
+  /** Life's id for a message the bridge confirmed (`bridges` and `synapse` as `eventOf`), as `read` gives it later; the Matrix event where Life has none. */
+  idOf?: (
+    chat: string,
+    event: string,
+    bridges: string,
+    synapse: string
+  ) => string;
+  /** A chat's indexed room, or none when the bridge holds no room for it. */
+  roomOf: (chat: string) => string | undefined;
+}
+
+const NUMBER = /^\d+$/;
+
+/**
+ * The Matrix event of a bridged message's id of Life's, `<bridge>:<room>/<number>`: the number is the homeserver's own
+ * order of the event (`bridged.ts` copies it as the archive's id), and the bridge's own record must hold the event.
+ */
+function ownEventOf(
+  bridge: string,
+  chat: string,
+  id: string,
+  bridges: string,
+  synapse: string
+) {
+  const prefix = `${bridge}:${chat}/`;
+  const stream = id.startsWith(prefix) ? id.slice(prefix.length) : "";
+  if (!NUMBER.test(stream)) {
+    return;
+  }
+  const event = withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ id: string }, [string, number]>(
+          "select event_id as id from events where room_id = ? and stream_ordering = ?"
+        )
+        .get(chat, Number(stream))?.id,
+    SYNAPSE_EVENT_ORDER_SHAPE
+  );
+  return event &&
+    withBridgeDb(
+      bridge,
+      (db) => db.query(MESSAGE_OF).get(event),
+      BRIDGE_MESSAGE_SHAPE,
+      bridges
+    )
+    ? event
+    : undefined;
+}
+
+/** Life's id for the message the bridge sent as Matrix event `event` (the reverse of `ownEventOf`); the event when the homeserver doesn't hold it. */
+function ownIdOf(bridge: string, chat: string, event: string, synapse: string) {
+  const stream = withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ n: number }, [string]>(
+          "select stream_ordering as n from events where event_id = ?"
+        )
+        .get(event)?.n,
+    SYNAPSE_EVENT_ORDER_SHAPE
+  );
+  return stream === undefined ? event : `${bridge}:${chat}/${stream}`;
+}
+
+/** How many times the bridge has edited the message it sent as `event` (mautrix's `message.edit_count`); none when it holds none. */
+const editCountOf = (bridge: string, event: string, bridges: string) =>
+  withBridgeDb(
+    bridge,
+    (db) =>
+      db
+        .query<{ n: number }, [string]>(
+          "select edit_count as n from message where mxid = ?"
+        )
+        .get(event)?.n,
+    BRIDGE_EDIT_COUNT_SHAPE,
+    bridges
+  );
+
+/** A chat act's call as him (`matrixCall`), its failure worded: a refusal did nothing (`not done:`), else it may have happened. */
+const actCall = (url: string, token: string, init: RequestInit) =>
+  matrixCall(url, token, init).catch((e: Error) => {
+    throw REFUSED.test(e.message)
+      ? notDoneLower(`the homeserver refused it: ${e.message}`)
+      : mayHaveHappened(
+          `the homeserver didn't answer (${e.message}): read the chat`
+        );
+  });
+
+/** Polls `isDone` every 500 ms for up to `ms`: whether it came true. */
+async function confirmedWithin(ms: number, isDone: () => boolean) {
+  for (let waited = 0; waited < ms; waited += 500) {
+    if (isDone()) {
+      return true;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
+    await Bun.sleep(500);
+  }
+  return isDone();
+}
+
+/**
+ * A network's send path through its bridge, the one Matrix send (`scripts/gates/imports.test.ts`): text, a file, a reply, a
+ * reaction, mentions, as each room's own `com.beeper.room_features` allows (`roomFeaturesOf`).
+ * A send ends within about 3 minutes (a chat opened, a join and a put of 10 s, an upload of 60 s, a confirmation of 60 s).
+ */
+export function matrixSend(
+  bridge: string,
+  {
+    at = {},
+    eventOf = (chat, id, bridges, synapse) =>
+      ownEventOf(bridge, chat, id, bridges, synapse),
+    ghostOf: userOf = (sender) => ghostOf(bridge, sender),
+    handleOf,
+    idOf = (chat, event, _bridges, synapse) =>
+      ownIdOf(bridge, chat, event, synapse),
+    roomOf,
+  }: SendOptions
+): SendPath {
+  const handle = (chat: string) => encodeURIComponent(handleOf?.(chat) ?? "");
+  const where = (d?: Outgoing): SendAt => ({
+    bridges: BRIDGES,
+    confirmMs: d?.files ? 60_000 : 20_000,
+    homeserver: HOMESERVER_URL,
+    synapse: SYNAPSE,
+    ...readOwnerAccount(),
+    ...at,
+  });
+  /** What the draft names on the bridge: its target event and its mentioned users, or why it can't. */
+  const namedBy = (d: Outgoing, { bridges, synapse }: SendAt) => {
+    const target =
+      d.onMessage && eventOf(d.chat, d.onMessage, bridges, synapse);
+    const users = (d.mentions ?? []).map((m) => userOf(m.sender));
+    if (d.onMessage && !target) {
+      return "that message isn't one this chat's bridge holds";
+    }
+    return users.every(Boolean)
+      ? { target: target || undefined, users: users as string[] }
+      : "a sender it can't mention is named";
+  };
+  const featuresOf = (chat: string) => {
+    const room = roomOf(chat);
+    return room ? roomFeaturesOf(room, where().synapse) : undefined;
+  };
+  /** A chat act's room, his token and the event of his message `id` (when given), or `not done:` (`not sent:` for an edit) why not. */
+  const actAt = (chat: string, id?: string, refuse = notDoneLower) => {
+    const w = where();
+    const room = roomOf(chat);
+    if (!room) {
+      throw refuse(`${bridge} has no bridged room for this chat`);
+    }
+    if (!w.token) {
+      throw refuse("the homeserver holds no account of his");
+    }
+    const event = id && eventOf(chat, id, w.bridges, w.synapse);
+    if (id && !event) {
+      throw refuse("that message isn't one this chat's bridge holds");
+    }
+    return {
+      event: event || "",
+      path: `${w.homeserver}/_matrix/client/v3/rooms/${encodeURIComponent(room)}`,
+      room,
+      token: w.token,
+      w,
+    };
+  };
+  return {
+    block: async () =>
+      isBridgeAdded(bridge)
+        ? await readBlock(bridge)
+        : `the ${bridge} bridge isn't on this Mac`,
+    // One m.replace on his event, within the room's edit window, confirmed once the bridge counts the edit.
+    edit: async (chat, id, text) => {
+      const { event, path, token, w } = actAt(chat, id, notSent);
+      const edits = editCountOf(bridge, event, w.bridges);
+      const sentAt = eventAtOf(event, w.synapse);
+      const problem =
+        edits === undefined || sentAt === undefined
+          ? "the bridge holds no record of that message"
+          : windowProblemOf(
+              chatTakesOf(featuresOf(chat)),
+              "edit",
+              sentAt,
+              clock(),
+              edits
+            );
+      if (problem) {
+        throw notSent(`${problem}`);
+      }
+      const content = { body: text, msgtype: "m.text" };
+      // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
+      const txn = `edit-${edits}-${event}-${Bun.hash(text).toString(36)}`;
+      await matrixCall(
+        `${path}/send/m.room.message/${encodeURIComponent(txn)}`,
+        token,
+        {
+          body: JSON.stringify({
+            ...content,
+            body: `* ${text}`,
+            "m.new_content": content,
+            "m.relates_to": { event_id: event, rel_type: "m.replace" },
+          }),
+          method: "PUT",
+        }
+      ).catch(throwSendFailure);
+      const isCounted = () =>
+        (editCountOf(bridge, event, w.bridges) ?? 0) > (edits ?? 0);
+      if (!(await confirmedWithin(w.confirmMs, isCounted))) {
+        throw mayHaveGone(
+          `the ${bridge} bridge didn't confirm the edit: read the chat`
+        );
+      }
+    },
+    holds: (chats) => chats.filter((c) => roomOf(c)),
+    // Join, each upload, then each part's put and the bridge's confirmation.
+    limitMs: (d) =>
+      CALL_MS +
+      (d.files?.length ?? 0) * UPLOAD_MS +
+      partsOf(d).length * (CALL_MS + where(d).confirmMs),
+    markRead: async (chat, id) => {
+      const { event, path, token } = actAt(chat, id);
+      await actCall(
+        `${path}/receipt/m.read/${encodeURIComponent(event)}`,
+        token,
+        { body: "{}", method: "POST" }
+      );
+    },
+    messageIdOf: (chat, id) => {
+      const w = where();
+      return id.startsWith("$") ? idOf(chat, id, w.bridges, w.synapse) : id;
+    },
+    opens: handleOf
+      ? async (chat) => {
+          if (!handleOf(chat)) {
+            return;
+          }
+          try {
+            const who = (await provision(
+              bridge,
+              `resolve_identifier/${handle(chat)}`
+            )) as Resolved;
+            return who.name ?? handleOf(chat);
+          } catch (e) {
+            // The bridge's answer for a handle the network has no account for.
+            if (thrownErrorOf(e).message.startsWith("404 ")) {
+              return;
+            }
+            throw e;
+          }
+        }
+      : undefined,
+    people: (chat) => {
+      const room = roomOf(chat);
+      return room
+        ? roomPeopleOf(room, ghostOf(bridge, ""), where().synapse)
+        : undefined;
+    },
+    refusal: (d) => {
+      const named = namedBy(d, where(d));
+      return Promise.resolve(
+        featureProblemOf(d, featuresOf(d.chat)) ??
+          (typeof named === "string" ? named : undefined)
+      );
+    },
+    send: async (d, txn, onHanded) => {
+      const w = where(d);
+      const named = namedBy(d, w);
+      if (typeof named === "string") {
+        throw notSent(`${named}`);
+      }
+      let room = roomOf(d.chat);
+      if (!room && handleOf?.(d.chat)) {
+        room = (
+          (await provision(bridge, `create_dm/${handle(d.chat)}`, {
+            body: "{}",
+            method: "POST",
+          }).catch((e: Error) => {
+            throw notSent(`${bridge} chat not opened: ${e.message}`);
+          })) as Resolved
+        ).dm_room_mxid;
+      }
+      if (!room) {
+        throw notSent(`${bridge} holds no room for this chat`);
+      }
+      // Life's own ids, as `unsend` takes them back, a half-sent draft's too (a reaction's stay the network's).
+      const ids = (es: string[]) =>
+        d.reaction ? es : es.map((e) => idOf(d.chat, e, w.bridges, w.synapse));
+      const sent = sendEvent(bridge, room, d, named, txn, w, onHanded);
+      return sent.then(ids, (e: Error & { sentIds?: string[] }) => {
+        throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
+      });
+    },
+    takes: (chat) => {
+      const room = roomOf(chat);
+      return room ? roomTakesOf(room, at.synapse ?? SYNAPSE) : chatTakesOf();
+    },
+    typing: async (chat, on) => {
+      const { path, token } = actAt(chat);
+      await actCall(`${path}/typing/${encodeURIComponent(OWNER)}`, token, {
+        body: JSON.stringify({ timeout: 15_000, typing: on }),
+        method: "PUT",
+      }).catch((e: Refused) => {
+        throw e.kind === "may_have_happened" ? notDoneLower(e.words ?? "") : e;
+      });
+    },
+    // Only his own reaction of that key, not yet removed, sent from his account or, made in the network's own app, by
+    // his login's ghost: its redaction, confirmed once the bridge's record of it goes.
+    unreact: async (chat, id, key) => {
+      const { event, room, w } = actAt(chat, id);
+      const senders = [
+        OWNER,
+        ...loginIdsOf(bridge, w.bridges).flatMap(
+          (login) => userOf(localpartOf(login)) ?? []
+        ),
+      ];
+      const mine = ownReactionOf(room, event, key, senders, w.synapse);
+      if (!mine) {
+        throw notDoneLower(`you have no ${key} on that message`);
+      }
+      const isGone = () =>
+        !withBridgeDb(
+          bridge,
+          (db) =>
+            db.query("select 1 from reaction where mxid = ?").get(mine.id),
+          BRIDGE_REACTION_SHAPE,
+          w.bridges
+        );
+      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Refused) => {
+        // Without double puppeting his app's reaction is his login's ghost's, which his account may not redact.
+        if (mine.sender !== OWNER && e.reason === "homeserver-refused") {
+          throw notDoneLower(
+            `your ${key} was made in the chat app itself, and Life may not remove it: remove it there`
+          );
+        }
+        const words = e.words ?? "";
+        if (e.kind === "not_deleted") {
+          throw notDoneLower(words);
+        }
+        throw e.kind === "may_not_be_deleted" ? mayHaveHappened(words) : e;
+      });
+    },
+    // His Undo of a send or his unsend: a redaction, where the room's features allow a delete for everyone now.
+    unsend: (chat: string, id: string) => {
+      const w = where();
+      const event = () => eventOf(chat, id, w.bridges, w.synapse);
+      return redactMatrixEvent(roomOf(chat), event(), w, () => !event());
+    },
+    unsendLine: (chat: string, sentAt: string, now: Date) =>
+      deleteLineOf(featuresOf(chat), sentAt, now),
+  };
+}

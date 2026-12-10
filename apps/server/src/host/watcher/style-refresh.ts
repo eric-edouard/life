@@ -36,7 +36,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked, locked } from "../../memory/store/memory-lock";
-import type { MessagingReads } from "../../sources/contract";
+import type { MessagingReads } from "../../sources/shared/contract";
 import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
 
 // The one maker of a wanted communication style (glossary "style want"), and the refresh of a style on events: a

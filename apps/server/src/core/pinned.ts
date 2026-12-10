@@ -52,7 +52,7 @@ export const gogRelease = (arch: "amd64" | "arm64"): Pin => ({
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_darwin_${arch}.tar.gz`,
 });
 
-/** imessage-cli (MIT, beeper/platform-imessage), iMessage automation's tool (`sources/imessage-app.ts`), from its release: downloaded once when he turns the automation on; the archive holds `imessage-cli`. */
+/** imessage-cli (MIT, beeper/platform-imessage), iMessage automation's tool (`sources/imessage/imessage-app.ts`), from its release: downloaded once when he turns the automation on; the archive holds `imessage-cli`. */
 export const IMESSAGE_CLI_VERSION = "0.26.6";
 export const IMESSAGE_CLI: Pin = {
   sha256: "a15771d3af07ebb37f80620e96212d36ade472dc32582bdba50cbc75b8c61a90",

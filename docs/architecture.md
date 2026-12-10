@@ -256,10 +256,13 @@ Voice's server keeps pure policy in `shared/`, table-family reads and transition
 `core/` is shared with the voice server: `CORE_USED_BY_VOICE` in `scripts/gates/layer-homes.test.ts` lists its transitive runtime imports. Development scripts have a separate inventory and cannot widen that runtime surface. The shared runtime core imports no Life paths, settings or startup code.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
-The bridge family stays flat in `sources/` (`matrix-homeserver.ts`, `matrix-login.ts`, `matrix-send.ts`, the
-`bridged*` readers, `bridged-calls.ts`, `networks.ts`): the files were already flat and pinned by `scripts/gates/imports.test.ts`,
-and a folder move in the Messaging tab's PR would have buried its review in import churn (audit item 7, decided
-8 Dec 2026). A `sources/bridges/` folder is a later pure move if the family grows; don't reopen it otherwise.
+Sources are grouped by source family (`imessage/`, `whatsapp/`, `mail/`, `matrix/`, `bridges/`, `calendar/`,
+`contacts/`, `notes/`, `phone/`, `screen/`, `photos/`, `health/`, `assistants/`, `instagram/`, `github/`,
+`voice-server/`). `archive/` owns the shared archive, `shared/` the contract and cross-source helpers, `formats/`
+the binary formats, and `tests/` the cross-source tests. These folders remain one `sources` boundary zone.
+The small capability folders (`apify/`, `payments/`, `web-search/`, `todo-list/`, `personal/`) keep their distinct
+contracts and dependency zones. `desk-store/` stays separate from `desk/store/`: host reads it without importing
+the dispatcher or writable store. `tools/` keeps the Mac shell entry points; `scripts/` keeps the Bun tooling.
 
 The desk's folders, bottom up: each imports only the ones before it (one fallow zone each; its tests and
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
@@ -277,7 +280,8 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 11. `caretaker/`: the caretaker's complaint intake.
 12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).
 13. `door/`: the door and its tools (`desk-door.ts`, `door-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
-14. The top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's desk and a question case's ask (`replay-desk.ts`, `ask-in-copy.ts`).
+14. Tests sit beside their owning modules; cross-cutting tests are in `tests/`, all in the `desk-tests` zone.
+15. The top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's desk and a question case's ask (`replay-desk.ts`, `ask-in-copy.ts`).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
 install turns on the ones it wants in its settings (`sources`, `todoList`). That is what packaging Life for others

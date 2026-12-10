@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { z } from "zod";
 import { clock, HOUR } from "../../core/clock";
 import { readJson } from "../../core/files";
-import type { Descriptor } from "../contract";
+import type { Descriptor } from "../shared/contract";
 import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { parseTurnRef } from "./voice-turns";

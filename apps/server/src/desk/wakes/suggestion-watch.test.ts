@@ -25,7 +25,7 @@ import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";
-import type { MessagingReads } from "../../sources/contract";
+import type { MessagingReads } from "../../sources/shared/contract";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import {
   type MatterSeed,

@@ -26,8 +26,8 @@ import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
-} from "../../sources/archived";
-import type { Copied } from "../../sources/contract";
+} from "../../sources/archive/archived";
+import type { Copied } from "../../sources/shared/contract";
 import { addSub, type ExitSlot } from "../commands/cli-output";
 import { readRunning } from "./running-code";
 

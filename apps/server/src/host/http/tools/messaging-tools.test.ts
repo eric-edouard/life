@@ -3,8 +3,8 @@ import { parseChatFileToken } from "../../../core/chat-file-token";
 import { NO_DELETIONS } from "../../../memory/corrections/deletions";
 import { chatRefOf } from "../../../memory/refs/refs";
 import { indexChatsOnce } from "../../../memory/search/chat-search-index";
-import { NO_MESSAGE_ACTS } from "../../../sources/chat-takes";
-import type { ChatTakes, SendPath } from "../../../sources/contract";
+import { NO_MESSAGE_ACTS } from "../../../sources/shared/chat-takes";
+import type { ChatTakes, SendPath } from "../../../sources/shared/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
 
 const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;

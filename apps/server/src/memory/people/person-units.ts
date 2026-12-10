@@ -1,7 +1,7 @@
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
-import { NETWORKS } from "@life/server/src/sources/networks";
+import { NETWORKS } from "@life/server/src/sources/shared/networks";
 import { bundledNotice, cloneAtRef } from "./bundled-tools";
 
 test("every network's bridge has a pinned ref and a line in the notice", () => {

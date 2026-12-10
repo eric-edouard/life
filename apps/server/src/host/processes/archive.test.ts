@@ -18,9 +18,9 @@ import {
   ARCHIVE,
   CHATS_CHANGED,
   MESSAGES_ARRIVED,
-} from "../../sources/archived";
-import { toAppleS } from "../../sources/normalize";
-import { copyWhatsapp } from "../../sources/whatsapp-copy";
+} from "../../sources/archive/archived";
+import { toAppleS } from "../../sources/shared/normalize";
+import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { runCommander } from "../commands/cli-output";
 import { archiveLine } from "../night/nightly";

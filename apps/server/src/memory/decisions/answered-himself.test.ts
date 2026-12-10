@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
-import type { Descriptor } from "../../sources/contract";
+import type { Descriptor } from "../../sources/shared/contract";
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { cursorAt } from "../asks/draft";

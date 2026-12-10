@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cursorAt } from "../memory/asks/draft";
 import type { SourceEvent } from "../records/source";
-import type { Descriptor, SendPath } from "../sources/contract";
-import { BRIDGES } from "../sources/matrix-homeserver";
+import { BRIDGES } from "../sources/matrix/matrix-homeserver";
+import type { Descriptor, SendPath } from "../sources/shared/contract";
 import { TAKES_ALL } from "./messaging-fake";
 
 // The made-up sources a card's draft is asked and sent through (draft-ask.test.ts, draft-send.test.ts).

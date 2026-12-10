@@ -18,8 +18,8 @@ import { decode, encode } from "../../memory/store/page-cursor";
 import { dayNow } from "../../memory/time/zone-store";
 import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
-import { writtenContactKeyOf } from "../../sources/contacts";
-import type { Descriptor, MessagingReads } from "../../sources/contract";
+import { writtenContactKeyOf } from "../../sources/contacts/contacts";
+import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import {
   ChatCursor,
   type ChatMessage,

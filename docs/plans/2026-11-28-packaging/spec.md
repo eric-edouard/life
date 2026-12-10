@@ -34,12 +34,12 @@ type Requirement =
 ```
 
 Not `Need` (a card's need, `memory/needs.ts`) and not `needs_you` (a matter's state). Where it runs comes from
-`macOnly` (`sources/contract.ts:145`), never a second field. Nothing of it is stored.
+`macOnly` (`sources/shared/contract.ts:145`), never a second field. Nothing of it is stored.
 
 ### One source of truth per fact
 
 - The static part (name, icon, value line, privacy line, requirements) lives on the entry that already exists: a source's
-  `Descriptor` (`sources/contract.ts:117`) gains one optional `integration` field; so do `NETWORKS` entries and
+  `Descriptor` (`sources/shared/contract.ts:117`) gains one optional `integration` field; so do `NETWORKS` entries and
   `PROVIDERS`. No second table of sources.
 - The state is decided once, by a pure `integrationHealthOf(facts)` in the shape of `agentHealthOf`
   (`host/agent-health.ts:73`): facts in, `{state, why}` out. Its facts: `missing()` and `newest()` through `toneOf`
@@ -133,9 +133,9 @@ The first days (bundle I2, wave 2, kept):
 ## 4. Facts that cut scope
 
 - Screen Time: read from the Mac's Biome store, which carries a synced iPhone's apps with "Share across devices" and
-  the same Apple ID, under Full Disk Access (`sources/screen.ts:103-105,161`). No Family Controls entitlement; none on Windows.
+  the same Apple ID, under Full Disk Access (`sources/screen/screen.ts:103-105,161`). No Family Controls entitlement; none on Windows.
 - Gmail read is a restricted Google scope: fine unverified for up to 100 users; a CASA assessment before a public launch.
-- Telegram needs the user's own api keys (`sources/networks.ts:81`): last in the messaging list.
+- Telegram needs the user's own api keys (`sources/shared/networks.ts:81`): last in the messaging list.
 - `scripts/app.ts:31` builds for the build machine's chip only: an Intel Mac gets no local speech.
 
 ## 5. Trust: the audit test
@@ -197,7 +197,7 @@ then A2; `scripts/app.ts`: D; `apps/mac`: the one-Mac-app bundles 3–4, then M.
 ### G. Connect Google (strict, hard: OAuth; ~+1,000; needs A1)
 - Life's own OAuth client (desktop, PKCE, loopback) shipped in the app; `gog` runs with it (`gog auth credentials`,
   `--client`); `gogCall` (`core/gog.ts`) stays the one caller. Consent screen "In production", unverified.
-- New: a Gmail reader source (`sources/gmail-archive.ts`, copied into `archive/gmail.sqlite`), Google Contacts into
+- New: a Gmail reader source (`sources/mail/gmail-archive.ts`, copied into `archive/gmail.sqlite`), Google Contacts into
   `memory/contact-people.ts`'s input. Google Calendar needs nothing new: gog already reads any Google calendar (#1377).
 
 ### H. History imports (~+900; needs A1, A2; Gmail's history with G)
@@ -205,7 +205,7 @@ Code does it all; no agent. An agent would only drive a wizard, and the one thin
 the user's computer, is refused: an export holds other people's words, and letting them steer code that writes the
 append-only memory breaks "Content never runs Life's code". Parsers are mended upstream instead (last bullet).
 - **Counts.** One pure count per source beside its `earliest()` (iMessage `chat.db`, the archives' tables, Mail's
-  Envelope Index, `readShown` in `sources/photos.ts:367`, which already counts, git `rev-list --count`, Gmail's
+  Envelope Index, `readShown` in `sources/photos/photos.ts:367`, which already counts, git `rev-list --count`, Gmail's
   `messagesTotal`), shown in the integration's value line. The export `--dry` readers already count.
 - **The estimate.** Tokens per day of data from the count, times `core/prices.ts`; one function, shown in setup step 6.
 - **Catch-up from a day.** One job runs what is now run by hand, in order, over the chosen range: `hear-voice-notes`,
@@ -260,7 +260,7 @@ append-only memory breaks "Content never runs Life's code". Parsers are mended u
 
 ## Debt plan
 Tier: hard: a trust boundary (Google OAuth, the relay), strict paths (`host/http/`), a new concept (integration).
-Inventory: sources `sources/contract.ts:117,145`, `memory/sources.ts:325,350,370`; health `host/status/snapshot.ts:59,317,481,540,1103`, `host/messaging-status.ts:38,73,154`, `host/health.ts:24`, `host/voice.ts:467,491`, `host/agent-health.ts:73`; networks `sources/networks.ts:45`; engines `models/llm.ts:82,499,544`; access in #1561. rg: `missing\(\)|connectorHealths|polling\(|voiceStatus|isOnline|toneOf`. Imports: `memory/imports.ts:61,249,340`, `memory/historical-collection.ts:34`, `host/command.ts:342,358`, `core/settings.ts:100`, `docs/operations.md:160`.
+Inventory: sources `sources/shared/contract.ts:117,145`, `memory/sources.ts:325,350,370`; health `host/status/snapshot.ts:59,317,481,540,1103`, `host/messaging-status.ts:38,73,154`, `host/health.ts:24`, `host/voice.ts:467,491`, `host/agent-health.ts:73`; networks `sources/shared/networks.ts:45`; engines `models/llm.ts:82,499,544`; access in #1561. rg: `missing\(\)|connectorHealths|polling\(|voiceStatus|isOnline|toneOf`. Imports: `memory/imports.ts:61,249,340`, `memory/historical-collection.ts:34`, `host/command.ts:342,358`, `core/settings.ts:100`, `docs/operations.md:160`.
 Shape: an integration's static facts on the registry entry that already exists; its state from one pure `integrationHealthOf`; one read, `integrationsNow`, served to both apps; acting through the doors that exist.
 State: none new stored; keys through `writeSecret`; the setup window's progress is the integrations' state itself.
 Deletes: duplicate health in the snapshot, messaging-status and the second `polling`; the Mac Settings and Status windows; `go` builds on the user's machine; Tailscale as default; the engine default; the fixed backup path.

@@ -11,8 +11,8 @@ import { writePrivate } from "../../core/secret";
 import {
   type MatrixLogin as Login,
   matrixService,
-} from "../../sources/matrix-service";
-import { NETWORKS } from "../../sources/networks";
+} from "../../sources/matrix/matrix-service";
+import { NETWORKS } from "../../sources/shared/networks";
 
 const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 

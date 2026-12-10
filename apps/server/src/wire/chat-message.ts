@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
-// What a chat source's messaging reads give (`MessagingReads`, sources/contract.ts; glossary "chat message"): one chat's
+// What a chat source's messaging reads give (`MessagingReads`, sources/shared/contract.ts; glossary "chat message"): one chat's
 // messages as its chat page shows them, a chat's summary for the list, and where it was read up to. Ids are the ids
 // `read` gives (one id rule): the host makes them `msg:` refs, people refs and file tokens.
 

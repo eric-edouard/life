@@ -19,7 +19,7 @@ import {
 } from "../../events/events";
 import { hiddenFor, type Reader } from "../../memory/corrections/visibility";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { MESSAGES_ARRIVED } from "../../sources/archived";
+import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 

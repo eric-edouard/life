@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { readDescriptions } from "../../sources/photos-descriptions";
+import { readDescriptions } from "../../sources/photos/photos-descriptions";
 import { describePhotos } from "./describe-photos";
 
 // A made-up library: a database with three photos, the newest with no image, the others with a preview.

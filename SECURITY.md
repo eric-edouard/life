@@ -295,7 +295,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   as shown, on his answer (typed cards, bubbles and forwards: his rulings of 8 Dec 2026; the edit of his own message:
   approved by the plan review he delegated it to, D31, and named in the morning mail). Asking a
   card for a new WhatsApp chat sends the number to WhatsApp, through its bridge, to ask whether it has an account.
-- iMessage automation's live test (`proveAutomation`, `sources/imessage-automation-proof.ts`), on his tap only (the Mac's setup step, or
+- iMessage automation's live test (`proveAutomation`, `sources/imessage/imessage-automation-proof.ts`), on his tap only (the Mac's setup step, or
   the fix ask's "At my Mac" from his phone's Life app, never a model on his token; never on its own, also after a macOS update): one message `Life automation check` to
   his own note-to-self chat, reacted to, replied to, edited and unsent; iMessage carries these through Apple. One test at a
   time on this Mac. Every test message ends unsent, even one that lands within two minutes after its send timed out, and its rows never enter memory (`testRows`; approved by the plan review he delegated it to, D31).
@@ -324,9 +324,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   sign-in (`connectGoogle`, `host/setup/connect-google.ts`), to Google's APIs (`www.googleapis.com`, `gmail.googleapis.com`,
   `people.googleapis.com`); the sign-in is between this computer and Google, and gog's tokens stay in its file keyring
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
-  `archive/gmail.sqlite`, `sources/gmail-archive.ts`), a message's raw copy when Life reads one of its files
+  `archive/gmail.sqlite`, `sources/mail/gmail-archive.ts`), a message's raw copy when Life reads one of its files
   (`readGmailFileBytes`), and for his Google Contacts' names and handles
-  (`sources/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
+  (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
   (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his

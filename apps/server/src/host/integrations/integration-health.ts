@@ -4,7 +4,7 @@
 
 import { daysBefore, HOUR } from "../../core/clock";
 import { dayStart, wall } from "../../memory/time/zone-store";
-import type { Newest } from "../../sources/contract";
+import type { Newest } from "../../sources/shared/contract";
 import type { Requirement } from "../../wire/integration";
 import type { Tone } from "../status/card";
 

@@ -7,7 +7,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { Imported } from "../../records/imported";
 import type { Person } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
-import { readAssistant } from "../../sources/assistants";
+import { readAssistant } from "../../sources/assistants/assistants";
 import {
   chatEvent as msg,
   unitPeople as people,
