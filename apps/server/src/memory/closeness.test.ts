@@ -1,18 +1,22 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import { readSettings, setSettings } from "../core/settings";
 import { type Closeness, Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { apply } from "../sources/voice-server/voice-server-feed";
+import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
   turnFixture,
+  voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
 import {
   bucket,
   chatDays,
+  closeness,
   closenessTally,
   contextPeopleBy,
   directChats,
@@ -519,4 +523,37 @@ test("the people named get their one-to-one messages, in the order given; a name
     [undefined, []],
     ["test-ana", ["a"]],
   ]);
+});
+
+test("voice-refold-closeness-skips-judging: a ready refolding voice source leaves levels untouched", async () => {
+  const before = readSettings().sources;
+  const path = pagePath("person:inf_refold");
+  const server = voiceServer({});
+  const models = await import("../models/llm");
+  const asked = spyOn(models, "askOnce").mockResolvedValue({});
+  await mkdir(dirname(path), { recursive: true });
+  await Bun.write(path, "# Refold test\n");
+  const store = openStore();
+  store.db.run("update feed_state set refolding = 1");
+  store.db.close();
+  const input = { events: [], failed: [], since: new Date(0) };
+  try {
+    setSettings({ sources: ["voice"] });
+    const result = await closeness(input);
+    expect(result.due).toBeGreaterThan(0);
+    expect(result.unread).toEqual(["voice"]);
+    expect(result.judged).toBe(0);
+    expect(asked).not.toHaveBeenCalled();
+    expect(input.failed).toEqual([]);
+    setSettings({ sources: [] });
+    const off = await closeness(input);
+    expect(off.unread).toEqual([]);
+    expect(asked).toHaveBeenCalled();
+  } finally {
+    asked.mockRestore();
+    setSettings({ sources: before });
+    server.close();
+    await rm(path);
+    await rm(WATCH, { force: true, recursive: true });
+  }
 });

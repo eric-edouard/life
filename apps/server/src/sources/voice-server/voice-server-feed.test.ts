@@ -592,6 +592,8 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     create table transcription_jobs (id text primary key, state text);
     insert into transcription_jobs values ('job-1', null);
     create table chapters (id text);
+    create table turns (job_id text, turn_index integer, seen_at text);
+    insert into turns values ('job-1', 0, '2023-10-14T10:01:00.000Z');
     create table marks (job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
     insert into marks values ('job-1', 0, '["old-hearing-mark"]');`);
   old.close();
@@ -612,9 +614,15 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
             state: "done",
           },
         ],
+        turns: [
+          turnFixture(0, "2023-10-14T10:00:00.000Z", ANNE, "Anne-Sophie"),
+          turnFixture(1, "2023-10-14T10:02:00.000Z", ANNE, "Anne-Sophie"),
+        ],
       });
     },
   });
+  // Reopening before the replay proves the retained local timestamps survive a watcher restart.
+  openStore(dir).db.close();
   const upgraded = openStore(dir);
   try {
     expect(existsSync(files.cursor)).toBe(false);
@@ -628,6 +636,30 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
         )
         .get()
     ).toEqual({ refs: '["old-hearing-mark"]' });
+    expect(
+      upgraded.db
+        .query("select turn_index, seen_at from turns order by turn_index")
+        .all()
+    ).toEqual([
+      { seen_at: "2023-10-14T10:01:00.000Z", turn_index: 0 },
+      { seen_at: "2023-10-14T10:02:00.000Z", turn_index: 1 },
+    ]);
+    expect(upgraded.db.query("select * from refold_turn_seen").all()).toEqual(
+      []
+    );
+    // Later, genuinely new feed turns still use their arrival time.
+    apply(
+      upgraded,
+      pageFixture({
+        turns: [
+          turnFixture(2, "2023-10-14T10:03:00.000Z", ANNE, "Anne-Sophie"),
+        ],
+      }),
+      "2026-12-01T00:00:00.000Z"
+    );
+    expect(
+      upgraded.db.query("select seen_at from turns where turn_index = 2").get()
+    ).toEqual({ seen_at: "2026-12-01T00:00:00.000Z" });
     expect(isConversationClosed(upgraded, "c1")).toBe(true);
     expect(upgraded.db.query("select * from transcription_jobs").get()).toEqual(
       {

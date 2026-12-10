@@ -15,7 +15,7 @@ export const storeFiles = (dir = WATCH) => ({
 });
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
-const STORE_VERSION = 2;
+const STORE_VERSION = 3;
 
 /** The store and the cursor beside it. The cursor belongs to its store: a new store starts from the beginning. */
 export function openStore(dir = WATCH) {
@@ -32,6 +32,19 @@ export function openStore(dir = WATCH) {
       .get()?.user_version;
     if (version === STORE_VERSION) {
       return;
+    }
+    // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
+    db.run(`create table if not exists refold_turn_seen (
+      job_id text not null, turn_index integer not null, seen_at text not null, primary key (job_id, turn_index))`);
+    if (
+      db
+        .query<{ name: string }, []>("pragma table_info(turns)")
+        .all()
+        .some((c) => c.name === "seen_at")
+    ) {
+      db.run(
+        "insert or ignore into refold_turn_seen select job_id, turn_index, seen_at from turns where seen_at is not null"
+      );
     }
     // Reset the cursor before committing the empty projection: a crash can replay, never skip rows.
     rmSync(cursor, { force: true });

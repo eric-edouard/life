@@ -133,6 +133,8 @@ const sceneOf = (
   });
   const open = () => openStore(store);
   const s = open();
+  // These are new arrivals to a caught-up feed, not a historical replay.
+  s.db.run("update feed_state set refolding = 0 where id = 1");
   apply(s, pageFixture({ conversations: [conversation("c1")], turns }), SEEN);
   s.db.close();
   return { open, where };

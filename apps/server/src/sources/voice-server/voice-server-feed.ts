@@ -182,6 +182,14 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
     seen_at = coalesce(turns.seen_at, excluded.seen_at)`
   );
   db.transaction(() => {
+    const refolding = db
+      .query<{ refolding: number }, []>(
+        "select refolding from feed_state where id = 1"
+      )
+      .get()?.refolding;
+    const priorSeen = db.query<{ seen_at: string }, [string, number]>(
+      "select seen_at from refold_turn_seen where job_id = ? and turn_index = ?"
+    );
     for (const j of jobRowsOf(page)) {
       db.run(
         "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -211,7 +219,9 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
         t.speaker.personName,
         t.speaker.isOwner ? 1 : 0,
         t.endAt,
-        seen
+        refolding
+          ? (priorSeen.get(t.jobId, t.turnIndex)?.seen_at ?? t.startAt)
+          : seen
       );
     }
     for (const r of page.removed) {
@@ -246,9 +256,12 @@ export async function poll(store: Store, wait: number) {
   const touched = apply(store, page);
   writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
   if (!page.more) {
-    store.db.run(
-      "update feed_state set refolding = 0 where id = 1 and refolding = 1"
-    );
+    store.db.transaction(() => {
+      store.db.run("delete from refold_turn_seen");
+      store.db.run(
+        "update feed_state set refolding = 0 where id = 1 and refolding = 1"
+      );
+    })();
   }
   return {
     cursor: page.cursor,
