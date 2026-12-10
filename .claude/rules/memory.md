@@ -26,23 +26,21 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
   and `keptMatterVersions` remain parseable but have no matter reader.
 - `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
-  controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
-  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
-  sweep), which write a version as the narrow events that bring the log's matter to it
-  (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
-  read) so his controls always win; arrival/inbox delivery uses `appendMatterNotified`, a narrow `notified` event guarded by the indexed revision; single-line synchronous appends of narrow `MatterEvent`s, read by
-  `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
-  closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
-  writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
-  read, no made-up long number). The legacy startup migrations are gone. The gate reads indexed `MatterNow`
-  (`readGateMatters`: arrivals, inbox marks, decisions and hand-out); legacy model/book readers still use `readMattersNow`. The gate
-  adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
-  took whole leaves compact derived index rows (`HiddenClosure`: channels, people and close instant, never words). `hiddenClosuresOf` supplies rebuild and busy fallback; merely merged is not hidden, but merged and deleted whole is, so a new matter on those
-  with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
-  delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
-  `revised` events'; delivery marks are `notified` events, and his feedback, rejected closures and new-matter
-  dismissals are `control` events (`feedback`, `reject_close`, `dismissed`; legacy `pin` lines stay parse-only). A matter
-  is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
+  controls (`recordMatterControl`), and the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
+  writers and `recordHisCorrection`); single-line synchronous appends of narrow `MatterEvent`s, read through the SQLite
+  matter index (`matter-index-reads.ts`, backed by `projectMatterEvents`: his event on a field beats Life's later ones
+  on it; Life never closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than
+  it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
+  outside memory in `derived/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
+  baselines open matters as delivered now). The gate reads
+  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, decisions and hand-out), adding the hidden closure's
+  mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
+  closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
+  evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the
+  `opened` and `revised` events'; his feedback, rejected closures and new-matter dismissals are `control` events
+  (`feedback`, `reject_close`, `dismissed`; retired `notified`, `legacy` and `pin` kinds are removed). A matter is admitted
+  only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an
+  identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including revision, holds, accepted event ids), a `meta` row (log `end_offset`, inode/birthtime, deletions stamp), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the desk closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and `meta` inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
   Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy falls back to the log. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.

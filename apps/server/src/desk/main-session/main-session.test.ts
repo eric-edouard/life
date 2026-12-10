@@ -612,8 +612,8 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
   // life#1103: a matter marked by his word answers `done` with its matter.
   const matter = {
     id: "matter_aaaaaaaaaaaa",
+    lifecycle: "open",
     name: "Mend the test boiler",
-    open: true,
     steps: [
       {
         at: "2026-11-10T10:00:00.000Z",

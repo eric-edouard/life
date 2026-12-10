@@ -6,10 +6,13 @@ import {
 } from "../desk-store/move-read";
 import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { instructionsFor, modeOf } from "../memory/instructions";
-import { subjectOfMatter } from "../memory/matters/matter-filter";
+import { matterSubjectOf } from "../memory/matters/matter-filter";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
-import { matterOfNow } from "../memory/matters/matter-legacy";
-import type { MatterMode, MatterNow } from "../records/matter-event";
+import {
+  type MatterMode,
+  type MatterNow,
+  sourcesOfMatter,
+} from "../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the desk by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
@@ -22,23 +25,22 @@ import type { MatterMode, MatterNow } from "../records/matter-event";
  */
 export function readMatterTalk(id: string) {
   const now = readMatterByIdIndexed(id);
-  const stored = now && matterOfNow(now);
   const read = readDesk(
     (db) => toldOnMatterOf(db, id),
     [] as ReturnType<typeof toldOnMatterOf>
   );
   const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
+  const sources = now ? sourcesOfMatter(now) : [];
   return {
     ...(now &&
-      stored &&
       matterWireOf(
         now,
-        modeOf(instructionsFor(subjectOfMatter(stored))),
+        modeOf(instructionsFor(matterSubjectOf(now))),
         work.state === "ok" ? work.value : IDLE
       )),
-    ...(stored?.deadline ? { deadline: stored.deadline } : {}),
-    ...(stored?.sources.length ? { sources: stored.sources } : {}),
-    ...(stored?.unknowns.length ? { unknowns: stored.unknowns } : {}),
+    ...(now?.deadline ? { deadline: now.deadline } : {}),
+    ...(sources.length ? { sources } : {}),
+    ...(now?.unknowns?.length ? { unknowns: now.unknowns } : {}),
     told: read.state === "ok" ? read.value : [],
   };
 }
@@ -112,6 +114,7 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,
+  ...(m.heldSince && { heldSince: m.heldSince }),
   history: matterHistoryOf(m),
   lifecycle: m.lifecycle,
   mode,

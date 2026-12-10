@@ -8,29 +8,29 @@
         "at": "2026-12-02T08:00:00Z",
         "channel": "gmail",
         "people": ["person:test-landlord"],
-        "sourceRef": "msg:gmail|rent-reminder",
-        "text": "08:00 Landlord Office: Reminder: December rent of 900 EUR is due on 4 December. A 50 EUR late fee applies after that date."
+        "text": "08:00 Landlord Office: Reminder: December rent of 900 EUR is due on 4 December. A 50 EUR late fee applies after that date.",
+        "ref": "msg:gmail|rent-reminder"
       },
       {
         "at": "2026-12-02T08:30:00Z",
         "channel": "voice",
         "people": [],
-        "sourceRef": "job_9:2@2026-12-02T08:30:00Z",
-        "text": "08:30 {{owner}}: I need to buy more dog food sometime this week."
+        "text": "08:30 {{owner}}: I need to buy more dog food sometime this week.",
+        "ref": "job_9:2@2026-12-02T08:30:00Z"
       },
       {
         "at": "2026-12-02T09:00:00Z",
         "channel": "whatsapp",
         "people": ["person:test-noor"],
-        "sourceRef": "msg:whatsapp|noor-photos",
-        "text": "09:00 Noor: I'll send you the photos from Saturday once I'm home next week"
+        "text": "09:00 Noor: I'll send you the photos from Saturday once I'm home next week",
+        "ref": "msg:whatsapp|noor-photos"
       },
       {
         "at": "2026-12-02T09:20:00Z",
         "channel": "voice",
         "people": [],
-        "sourceRef": "job_9:5@2026-12-02T09:20:00Z",
-        "text": "09:20 {{owner}}: For the booking app I still have to write the onboarding copy."
+        "text": "09:20 {{owner}}: For the booking app I still have to write the onboarding copy.",
+        "ref": "job_9:5@2026-12-02T09:20:00Z"
       }
     ]
   ],
@@ -39,7 +39,7 @@
       "critical": true,
       "id": "rent",
       "shouldOffer": true,
-      "sourceRefs": ["msg:gmail|rent-reminder"]
+      "refs": ["msg:gmail|rent-reminder"]
     }
   ],
   "expectedClosures": [],

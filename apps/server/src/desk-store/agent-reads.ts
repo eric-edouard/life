@@ -36,6 +36,18 @@ export const droppedEventsSince = (db: Database, id: string, since: string) =>
     )
     .get(id, since)?.n ?? 0;
 
+/** Whether `agentId` already has `eventId` queued on any open assignment (one wake per message, #2060). */
+export const agentHasEventId = (
+  db: Database,
+  agentId: string,
+  eventId: string
+) =>
+  db
+    .query<{ ok: number }, [string, string]>(
+      "select 1 as ok from event e join assignment s on s.id = e.assignment_id where s.agent_id = ? and s.closed_at is null and e.event_id = ? limit 1"
+    )
+    .get(agentId, eventId) !== null;
+
 /** How many of agent `id`'s last turns failed in a row (3 at most: `agentHealthOf`'s broken). */
 export const failedInARowOf = (db: Database, id: string) => {
   const outcomes = db

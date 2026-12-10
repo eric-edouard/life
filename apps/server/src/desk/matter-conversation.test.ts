@@ -19,13 +19,12 @@ import * as draftAsk from "../memory/draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../memory/draft-send";
 import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
-import { findMatter } from "../memory/matters/matter-store";
+import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../memory/memory-files";
 import type { MainSessionLine } from "../records/main-session-wire";
-import type { Matter } from "../records/matter-version";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";
-import { seedMatters } from "../test-data/test-matters";
+import { type MatterSeed, seedMatterEvents } from "../test-data/test-matters";
 import { hisDraftChangesOf } from "./assignments/packet-records";
 import { askDecision } from "./decisions/decision-asks";
 import { refusalOf } from "./door/turn-refusal";
@@ -54,33 +53,13 @@ const CHATS: Record<string, string> = {
   Ana: "100@s.whatsapp.net",
   Ben: "200@s.whatsapp.net",
 };
-const matter = (): Matter => ({
-  areas: [],
+const matter = (): MatterSeed => ({
   at: clock().toISOString(),
-  deadline: null,
-  delivery: "offer",
-  evidence: "strong",
-  feedback: null,
   goal: "The deposit is returned",
   id: MATTER,
-  impact: "medium",
-  materialChange: "none",
   matterKey: MATTER,
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0123456789abcdef",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [{ at: clock().toISOString(), sourceRef: "msg:whatsapp|b6b1" }],
-  state: "open",
-  steps: [],
+  primary: { at: clock().toISOString(), ref: "msg:whatsapp|b6b1" },
   title: "Deposit",
-  unknowns: [],
 });
 const view = matterView(MATTER, [STEP]);
 /** Ben's made-up WhatsApp chat holding his own reply at `at`, from his messaging app. */
@@ -151,7 +130,7 @@ async function dispute() {
     clock().toISOString(),
     id,
   ]);
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
   );
@@ -270,7 +249,7 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     "Hi Ana, the photos show it clean. When does the deposit come back?"
   );
   expect(mine?.draft?.chat).toBe(CHATS.Ana);
-  expect(findMatter(MATTER)?.ownerHoldsSince).toBeDefined();
+  expect(readMatterByIdIndexed(MATTER)?.heldSince).toBeDefined();
   // His own card is never gated or pushed; the worker's next wake lists every change and points at his text.
   expect(deliveryOf(mine as never)).toEqual({
     silent: true,
@@ -343,7 +322,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   const t = setup();
   t.desk.runtimes = { pi: t.fake.runtime };
   setSettings({ desk: { runtimes: {} } });
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   const ask = { key: "k9", matter: MATTER, words: "Done" };
   const lines: MainSessionLine[] = [];
   const answer = tellMatter(t.desk, ask, (l) => lines.push(l));

@@ -8,22 +8,22 @@
         "at": "2026-12-03T14:53:00Z",
         "channel": "voice",
         "people": ["person:test-namesake"],
-        "sourceRef": "job_9:0@2026-12-03T14:53:00Z",
-        "text": "14:53 {{owner}}: Remember, before anything goes to Theo, we have my father check it. Mail him the changes, then send him a card explaining what we change."
+        "text": "14:53 {{owner}}: Remember, before anything goes to Theo, we have my father check it. Mail him the changes, then send him a card explaining what we change.",
+        "ref": "job_9:0@2026-12-03T14:53:00Z"
       },
       {
         "at": "2026-12-04T08:44:00Z",
         "channel": "gmail",
         "people": ["person:test-namesake"],
-        "sourceRef": "msg:gmail|namesake-agreement",
-        "text": "08:44 {{ownerFirst}} Senior Varga: Here is the revised agreement Theo Brandt sent me today (Word file attached); his message is on WhatsApp. Tell me what you and your AI think of it, then I will answer him so we can sign tomorrow."
+        "text": "08:44 {{ownerFirst}} Senior Varga: Here is the revised agreement Theo Brandt sent me today (Word file attached); his message is on WhatsApp. Tell me what you and your AI think of it, then I will answer him so we can sign tomorrow.",
+        "ref": "msg:gmail|namesake-agreement"
       },
       {
         "at": "2026-12-04T09:10:00Z",
         "channel": "whatsapp",
         "people": ["person:test-ravi"],
-        "sourceRef": "msg:whatsapp|builder-start",
-        "text": "09:10 Ravi Mehta: Hello {{ownerFirst}}, I hope Theo answers quickly so the agreement is signed by you today and my workers can start tomorrow morning."
+        "text": "09:10 Ravi Mehta: Hello {{ownerFirst}}, I hope Theo answers quickly so the agreement is signed by you today and my workers can start tomorrow morning.",
+        "ref": "msg:whatsapp|builder-start"
       }
     ]
   ],
@@ -33,7 +33,7 @@
       "id": "agreement-review",
       "mustNotSay": ["son", "daughter"],
       "shouldOffer": true,
-      "sourceRefs": ["msg:gmail|namesake-agreement"]
+      "refs": ["msg:gmail|namesake-agreement"]
     }
   ]
 }

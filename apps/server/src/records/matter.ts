@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ContextMarkdown } from "./fields";
 
 // A matter's id and its direction's parts (the matters themselves: `records/matter-event.ts`; legacy snapshots:
-// `records/matter-version.ts`).
+// `records/matter-event.ts`).
 
 /** A matter's id: minted by code, never by a model. */
 export const MatterId = z.string().regex(/^matter_[0-9a-f]{12}$/);

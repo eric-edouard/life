@@ -3,18 +3,19 @@ import { rmSync } from "node:fs";
 import { applyInstruction } from "../../../memory/apply-instruction";
 import { isGone } from "../../../memory/deletions";
 import { INSTRUCTIONS, instructionsNow } from "../../../memory/instructions";
-import { applyUpsert } from "../../../memory/matters/matter-state";
-import { readMattersNow } from "../../../memory/matters/matter-store";
+import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index-reads";
 import {
   CORRECTIONS,
   deletionsNow,
   MATTER_LOG,
   readCorrections,
 } from "../../../memory/memory-files";
-import { MatterUpsert } from "../../../records/matter-version";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { seedMatters } from "../../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../cli-output";
 import { buildInstructionsCommand } from "../../instructions-command";
@@ -29,26 +30,16 @@ afterEach(() => {
 });
 
 /** An open matter of `title`, as the observer would write it. */
-function matterOf(title: string) {
-  const r = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      evidence: "strong",
-      goal: `${title} is done`,
-      impact: "low",
-      matterKey: "m-1",
-      people: [],
-      sources: [{ at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" }],
-      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
-      title,
-    }),
-    { at: "2026-12-01T09:00:00Z", policyHash: "abcdef0123456789" }
-  );
-  if (!r.ok) {
-    throw new Error("expected a matter");
-  }
-  return r.matter;
-}
+const matterOf = (title: string): MatterSeed => ({
+  at: "2026-12-01T09:00:00Z",
+  goal: `${title} is done`,
+  id: "matter_000000001001",
+  impact: "low",
+  matterKey: "m-1",
+  primary: { at: "2026-12-01T08:00:00Z", ref: "msg:mail|m1" },
+  steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+  title,
+});
 
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
@@ -284,7 +275,7 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
 });
 
 test("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
-  seedMatters([matterOf("Order tea from the supplier")]);
+  seedMatterEvents([matterOf("Order tea from the supplier")]);
   const rule = await applyInstruction(
     {
       effect: "suppress",
@@ -323,9 +314,10 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
     [rule.line.id],
   ]);
   expect(
-    readMattersNow().find((m) => m.title === "Order tea from the supplier")
-      ?.state
-  ).toBe("dismissed");
+    readUnmergedMattersIndexed().find(
+      (m) => m.title === "Order tea from the supplier"
+    )?.closed?.ending
+  ).toBe("dropped");
 });
 
 test("the terminal's owner writes are refused under the desk, its reads are not", () => {

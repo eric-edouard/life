@@ -21,9 +21,9 @@ import {
   laterOnOf,
   laterTimeOf,
 } from "../later-time";
+import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import { appendMatterEvent } from "../matters/matter-events";
-import { nextLookOfMatter } from "../matters/matter-state";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
 import { recordCorrection } from "../memory-files";

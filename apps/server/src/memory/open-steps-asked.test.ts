@@ -149,7 +149,7 @@ test("his word on an earlier reading ends its re-read: a re-read never reopens a
   expect(v?.steps.map((s) => [s.ref, s.ending?.by])).toEqual([
     [reread.id, "record"],
   ]);
-  expect(v?.open).toBe(false);
+  expect(v?.lifecycle).toBe("closed");
   // His Reopen of the re-read step, after that word, keeps it open.
   const again = new Map([
     [first.id, { at: "2026-10-02T09:00:00Z", why: "done" }],

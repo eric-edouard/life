@@ -479,9 +479,10 @@ test("matter-index-keeps-log-order: touching an older matter keeps open matters 
   expect(s.read().map((m) => m.id)).toEqual([A, B, C]);
   // Touch A via incremental grow: its position stays first, matching the full fold.
   s.owner({
-    kind: "pin",
+    action: "feedback",
+    feedback: "useful",
+    kind: "control",
     matterId: A,
-    pin: { field: "goal", value: "Touched" },
   });
   const indexed = s.read();
   const full = projectMatterLog(NO_DELETIONS, undefined, s.file).matters;
@@ -491,9 +492,10 @@ test("matter-index-keeps-log-order: touching an older matter keeps open matters 
   expect(s.storedRow(B)?.position).toBeLessThan(s.storedRow(C)?.position ?? 0);
   // Busy fallback returns the exact same log order too.
   s.owner({
-    kind: "pin",
+    action: "feedback",
+    feedback: "useful",
+    kind: "control",
     matterId: B,
-    pin: { field: "goal", value: "Touched B" },
   });
   const blocker = new Database(s.index);
   blocker.run("begin immediate");
@@ -753,9 +755,10 @@ test("matter-index-qualified-deletion: qualified refs and rejected closures inva
     projects: [],
   });
   s.owner({
-    kind: "pin",
+    action: "reject_close",
+    kind: "control",
     matterId: A,
-    pin: { field: "rejectedClosures", value: ["msg:whatsapp|w-done"] },
+    rejectedRefs: ["msg:whatsapp|w-done"],
   });
   expect(
     readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)?.rejectedClosures

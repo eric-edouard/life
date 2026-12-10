@@ -48,6 +48,7 @@
       "projects": ["Shop fit-out"],
       "status": "moving",
       "agent": "agt_000000000001",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
       "needsYou": true,
       "nowDecisions": 1
@@ -56,6 +57,7 @@
       "id": "matter_cccccccccccc",
       "name": "Frame Gran's photo",
       "status": "moving",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_cccccccccccc",
       "needsYou": false,
       "nowDecisions": 0
@@ -68,10 +70,11 @@
       "id": "matter_bbbbbbbbbbbb",
       "name": "Renew the lease",
       "status": "waiting_on_someone",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_bbbbbbbbbbbb",
       "needsYou": true,
       "nowDecisions": 0
     }
   ],
-  "version": "7674eb31b8505b5f"
+  "version": "bfbf6b3daafdddf2"
 }

@@ -1,7 +1,7 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import { seenEventIdsOf } from "../../desk-store/agent-reads";
+import { agentHasEventId, seenEventIdsOf } from "../../desk-store/agent-reads";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import {
@@ -14,8 +14,9 @@ import { cursorAt } from "../../memory/draft";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow, matterOverridesNow } from "../../memory/instructions";
 import {
-  appendMatterNotified,
+  type GateMatter,
   readGateMatters,
+  recordMatterDelivered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
 import { matterChatOfNow } from "../../memory/matters/matter-filter";
@@ -37,7 +38,7 @@ import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
 // (`host/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
-// holding that matter's `matter_work` lease. Respects `ownerHoldsSince` / `control === "owner"`, never emits message
+// holding that matter's `matter_work` lease. Respects `control === "owner"`, never emits message
 // words, and never registers an agent (unleased matters stay eligible for cheap re-read / `handOutNext`).
 
 /** How many hours of units each poll reads to place an arrival's chat. */
@@ -93,11 +94,16 @@ export function matterArrivalFactsOf(
 }
 
 /**
- * Routes facts-only `MatterWake`s to the active worker holding each matter's `matter_work` lease (`matter.woke`):
- * skips owner-held matters (`isOwnerHolding`), drops a watch's match on a leased matter (the desk's own polls heard it:
- * `readMatterWakeFilters`, #2060), routes its `until` and news, and leaves unleased matters for cheap observer re-read /
- * `handOutNext`.
+ * Routes facts-only `MatterWake`s from the single watch loop (`host/matter-waits.ts`) to the active worker holding each
+ * matter's `matter_work` lease (`matter.woke`): skips owner-held matters, deduplicates watch matches already heard by
+ * the agent's own wait (`#2060`), and leaves unleased matters for cheap observer re-read / `handOutNext`.
  */
+const rawWatchEventIdOf = (w: MatterWake) => {
+  const ref = w.why === "watch" ? w.source?.sourceRef : undefined;
+  const pipe = ref ? ref.lastIndexOf("|") : -1;
+  return pipe >= 0 && ref ? ref.slice(pipe + 1) : undefined;
+};
+
 export function routeMatterWakes(
   desk: Desk,
   wakes: readonly MatterWake[],
@@ -125,7 +131,8 @@ export function routeMatterWakes(
         unleased.push(w);
         continue;
       }
-      if (w.why === "watch") {
+      const rawId = rawWatchEventIdOf(w);
+      if (rawId && agentHasEventId(desk.db, s.agent_id, rawId)) {
         continue;
       }
       const { eventId, ...payload } = w;
@@ -173,7 +180,7 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
 function loadArrivalNews(
   o: {
     matterFile?: string;
-    storedMatters?: MatterNow[];
+    storedMatters?: GateMatter[];
     units?: Unit[];
   },
   since: string,
@@ -272,7 +279,7 @@ function classifyArrivalNews(
  * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matter-waits.ts`) to each matter's leased
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
- *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
+ *    `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
  * Unleased matters are never auto-assigned to an agent: the matter is marked offered and stays eligible for
  * `handOutNext` (`WORKING_AT_ONCE`).
  */
@@ -286,7 +293,7 @@ export async function pollMatterWakes(
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
-    storedMatters?: MatterNow[];
+    storedMatters?: GateMatter[];
     units?: Unit[];
     waitsCursorFile?: string;
     /** Explicit watch wakes (tests); default reads `host/matter-waits.ts`'s persisted wakes. */
@@ -304,45 +311,48 @@ export async function pollMatterWakes(
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);
-  const matterFile = o.matterFile ?? MATTER_LOG;
-  const markMatterOffered = (m: MatterNow) =>
-    appendMatterNotified(m, now.toISOString(), matterFile);
-
-  for (const m of out) {
-    markMatterOffered(m);
+  const shown = [...out];
+  if (items.length > 0) {
+    shown.push(
+      ...routeArrivalNews(desk, items, o.sources, now, {
+        isOwnerHolding,
+        matterNow,
+      })
+    );
   }
-  if (items.length === 0) {
-    return;
-  }
+  recordMatterDelivered(shown, now.toISOString(), o.matterFile ?? MATTER_LOG);
+}
 
+/** Routes fresh arrival news to leased workers; the matters it showed him, to mark delivered. */
+function routeArrivalNews(
+  desk: Desk,
+  items: readonly { facts: ArrivalFacts; matter: MatterNow }[],
+  sources: Descriptor[] | undefined,
+  now: Date,
+  route: {
+    isOwnerHolding: (id: string | null | undefined) => boolean;
+    matterNow: (id: string) => string;
+  }
+) {
   const alreadySeen = seenEventIdsOf(
     desk.db,
     items.map((x) => x.facts.id)
   );
-  const fresh = items.filter((item) => {
-    if (alreadySeen.has(item.facts.id)) {
-      markMatterOffered(item.matter);
-      return false;
-    }
-    return true;
-  });
+  const seen = items.filter((item) => alreadySeen.has(item.facts.id));
+  const fresh = items.filter((item) => !alreadySeen.has(item.facts.id));
   if (fresh.length === 0) {
-    return;
+    return seen.map((item) => item.matter);
   }
-
   const wrote = answersOf(
     fresh.map((x) => x.facts),
-    o.sources
+    sources
   );
   const { newsWakes, toMarkOffered } = classifyArrivalNews(desk, fresh, wrote, {
-    isOwnerHolding,
-    matterNow,
+    ...route,
     now,
   });
   if (newsWakes.length > 0) {
-    routeMatterWakes(desk, newsWakes, { isOwnerHolding, matterNow });
+    routeMatterWakes(desk, newsWakes, route);
   }
-  for (const m of toMarkOffered) {
-    markMatterOffered(m);
-  }
+  return [...seen.map((item) => item.matter), ...toMarkOffered];
 }

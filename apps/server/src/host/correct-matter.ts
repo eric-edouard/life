@@ -8,6 +8,7 @@ import {
   recordMatterControl,
   restoreMatter,
 } from "../memory/matters/matter-controls";
+import { isOpenMatter } from "../memory/matters/matter-events";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import {
   type MatterStepNow,
@@ -374,7 +375,7 @@ function holdByHisWord(id: string, holder: unknown) {
  * or a matter outside the matter store.
  */
 function laterByHisWord(v: MatterView, until: unknown) {
-  if (!v.open) {
+  if (!isOpenMatter(v)) {
     throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
   }
   if (
@@ -404,7 +405,7 @@ async function reopenByHisWord(
   said: Record<string, unknown>,
   report: ToolCall["report"]
 ) {
-  if (v.open) {
+  if (isOpenMatter(v)) {
     throw new Error(`Not done: ${v.id} is open.`);
   }
   const current = readMatterByIdIndexed(v.id);
@@ -477,7 +478,7 @@ export async function correctMatter(
     throw new Error(`Not done: no matter ${matter}; give a matter's id.`);
   }
   if (said.kind === "matter-holder") {
-    if (!v.open) {
+    if (!isOpenMatter(v)) {
       throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
     }
     return holdByHisWord(v.id, said.holder);

@@ -41,11 +41,11 @@ import { dayNow } from "./zones";
 // found, or a miss with why. Only `openById` renders a hit; a card's `life:` links must all hit (`requestDecision`).
 
 export type Found<T> = ({ found: true } & T) | { found: false; why: string };
-type Matter = Awaited<ReturnType<typeof readMatterBook>>[number];
+type BookMatter = Awaited<ReturnType<typeof readMatterBook>>[number];
 
 /** What a request reads once and shares between its lookups: the people, and the matter book. */
 export interface SharedReads {
-  book: () => Promise<Matter[]>;
+  book: () => Promise<BookMatter[]>;
   people: () => Promise<People>;
   published?: AppointmentReads["published"];
 }
@@ -53,7 +53,7 @@ export function readsOnce(
   published?: AppointmentReads["published"]
 ): SharedReads {
   let people: Promise<People> | undefined;
-  let book: Promise<Matter[]> | undefined;
+  let book: Promise<BookMatter[]> | undefined;
   const readPeopleOnce = () => {
     people ??= readPeople();
     return people;
@@ -85,7 +85,7 @@ export type Hit =
   | { episode: Episode; kind: "episode" }
   | { event: SourceEvent; isSticker?: true; kind: "message" }
   | { file: FileEntry; kind: "file" }
-  | { kind: "matter"; matter: Matter }
+  | { kind: "matter"; matter: BookMatter }
   | {
       kind: "observation";
       observation: { date: string; id: string; text: string };

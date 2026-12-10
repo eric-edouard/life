@@ -175,8 +175,8 @@ test("the order of Life's own guesses, with no ranks by kind: the longest waitin
       matters: [
         {
           id: "matter_aaaaaaaaaaaa",
+          lifecycle: "open" as const,
           name: "Fix the gate",
-          open: true,
           owedTo: [],
           projects: [] as string[],
           status: "moving" as const,
@@ -242,8 +242,8 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   const o = line();
   const matter = (open: boolean) => ({
     id: "matter_bbbbbbbbbbbb",
+    lifecycle: (open ? "open" : "closed") as "open" | "closed",
     name: "Boiler repair",
-    open,
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,
@@ -292,7 +292,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   expect(
     decisionsOf({
       ...base,
-      matters: [{ ...matter(false), status: "probably_done" as never }],
+      matters: [{ ...matter(false), status: "closing" as never }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
   // A step no matter holds any more (a re-group) keeps its decision; the guess, with no open matter, is not asked.
@@ -390,6 +390,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       text: "The boiler is serviced.",
     },
     id: "matter_000000000007",
+    lifecycle: "open" as const,
     name: "Boiler service",
     newestOpenStep: {
       at: "2026-11-17T02:00:00Z",
@@ -405,7 +406,6 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       kind: "do" as const,
       text: "Book the plumber",
     },
-    open: true,
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,
@@ -496,7 +496,11 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     none({ isWaiting: (id) => id === matter.id }),
     none({ matters: [{ ...matter, goal: undefined }] }),
     none({ matters: [{ ...matter, nextStep: wait }] }),
-    none({ matters: [{ ...matter, open: false, status: "done" as const }] }),
+    none({
+      matters: [
+        { ...matter, lifecycle: "closed" as const, status: "done" as const },
+      ],
+    }),
     none({ matters: [{ ...matter, status: "dormant" as const }] }),
     // stale-1-finished-matter-offered: nothing left to do (a repair done), though it runs and has a `do` next step.
     none({ matters: [{ ...matter, newestOpenStep: undefined }] }),
@@ -591,6 +595,7 @@ test("a matter whose direction looks over, or is not checked against what happen
   const matter = {
     goal: { at, by: "life" as const, text: "The deposit is back." },
     id: "matter_000000000008",
+    lifecycle: "open" as const,
     name: "Flat deposit",
     newestOpenStep: {
       at,
@@ -606,7 +611,6 @@ test("a matter whose direction looks over, or is not checked against what happen
       kind: "do" as const,
       text: "Ask the landlord for the deposit",
     },
-    open: true,
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,
@@ -635,8 +639,8 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   const o = line();
   const m = {
     id: "matter_cccccccccccc",
+    lifecycle: "open" as const,
     name: "Boiler repair",
-    open: true,
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,
@@ -692,8 +696,8 @@ test("a guessed person's check riding on an open matter through its saved line i
   const o = about(REF);
   const m = {
     id: "matter_dddddddddddd",
+    lifecycle: "open" as const,
     name: "Boiler repair",
-    open: true,
     owedTo: [],
     projects: [] as string[],
     status: "moving" as const,

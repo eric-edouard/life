@@ -373,13 +373,12 @@ test("now is read only through clock()", () => {
 // other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
 // Each fold's instants argument, by position; `appendMatterEvent` takes them as `opts.instantOf`, for tests alone.
 const INSTANTS_AT: Record<string, number> = {
-  appendCarriedEvents: 2,
   foldMatterEvents: 2,
   projectMatterEvents: 1,
   projectMatterLog: 1,
 };
 const MATTER_FOLD_CALL =
-  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendCarriedEvents|appendMatterEvent)\(/g;
+  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendMatterEvent)\(/g;
 const INSTANT_OF = /\binstantOf\b/;
 // What an instants argument may be: left out, or the one source passed on.
 const RECORD_INSTANTS = new Set([
@@ -764,10 +763,11 @@ const SUMMARY_READERS = [
 ];
 const DAY_WRITERS = [
   "matter-arrival",
+  "matter-candidates",
   "matter-catch",
   "matter-filter",
-  "matter-candidates",
   "matter-observer",
+  "matter-observer-actions",
   "matter-reread",
   "matter-sweep",
 ];

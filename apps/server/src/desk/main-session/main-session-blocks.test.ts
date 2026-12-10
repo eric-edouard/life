@@ -64,8 +64,8 @@ const callDoor = (id: string, name: string, args: unknown) =>
 /** A made-up running matter with one open promise, as the matter book gives it. */
 const lawyer = {
   id: "matter_bbbbbbbbbbbb",
+  lifecycle: "open",
   name: "Pay the test lawyer",
-  open: true,
   steps: [
     {
       at: "2026-11-10T10:00:00.000Z",

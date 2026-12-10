@@ -2,8 +2,7 @@ import Foundation
 import Wire
 
 public enum MatterStatus: String, UnknownTolerant, Sendable {
-    case done, dormant, moving, stuck
-    case probablyDone = "probably_done"
+    case closing, done, dormant, moving, stuck
     case waitingOnSomeone = "waiting_on_someone"
     case unknown
 }
@@ -246,15 +245,15 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
     }
 
-    /// One piece of cited evidence anchored to a source (`MatterSource`, `records/matter-version.ts`).
+    /// One piece of cited evidence anchored to a source (`RawRef`, `records/matter-event.ts`).
     public struct EvidenceSource: Decodable, Sendable, Equatable {
         public let at: Date
         public let channel: String?
         public let quote: String?
-        public let sourceRef: String
+        public let ref: String
 
-        public init(at: Date, channel: String? = nil, quote: String? = nil, sourceRef: String) {
-            (self.at, self.channel, self.quote, self.sourceRef) = (at, channel, quote, sourceRef)
+        public init(at: Date, channel: String? = nil, quote: String? = nil, ref: String) {
+            (self.at, self.channel, self.quote, self.ref) = (at, channel, quote, ref)
         }
     }
 

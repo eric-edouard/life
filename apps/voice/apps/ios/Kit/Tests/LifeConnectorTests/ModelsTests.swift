@@ -574,7 +574,7 @@ private func asks(
           "mode": "prepare",
           "watch": {"expects": "Reply with quote", "who": "the shop", "until": "2026-12-05T09:00:00Z"},
           "work": {"agent": "agt_1", "lease": "parked", "lastResult": "Asked for a quote"},
-          "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "sourceRef": "msg:wa|1"}],
+          "sources": [{"at": "2026-12-03T09:30:00Z", "channel": "whatsapp", "quote": "We will send a quote Friday", "ref": "msg:wa|1"}],
           "unknowns": ["Whether glass needs replacing"],
           "told": [{"at": "2026-12-03T11:00:00Z", "kind": "redraft", "words": "Keep it short"}]
         }

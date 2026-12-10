@@ -9,7 +9,7 @@ import { APP_FOLDERS, MACHINE_DIR } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes";
 import { matterPolicyHash } from "@life/server/src/memory/instructions";
-import { subjectOfMatter } from "@life/server/src/memory/matters/matter-filter";
+import { matterSubjectOf } from "@life/server/src/memory/matters/matter-filter";
 import {
   layoutOf,
   type PageLine,
@@ -19,7 +19,6 @@ import {
 import { ownerHold } from "@life/server/src/memory/pages";
 import { readMe } from "@life/server/src/memory/read-truth";
 import { MatterEvent } from "@life/server/src/records/matter-event";
-import { Matter } from "@life/server/src/records/matter-version";
 import { madeBy, unit } from "@life/server/src/test-data/record-fixtures";
 import { parseScriptArgs } from "./script-cli";
 
@@ -454,38 +453,8 @@ for (const d of [...DEMO, TAP]) {
 }
 // The tap as the matter pipeline leaves it: one open matter, its goal and next step.
 const tapAt = `${tapDay}T23:00:00.000Z`;
-const tapMatter = Matter.parse({
-  areas: [],
-  at: tapAt,
-  delivery: "offer",
-  evidence: "strong",
-  goal: "Get the kitchen tap at the flat fixed",
-  id: `matter_${hex(TAP.ref, 12)}`,
-  impact: "medium",
-  matterKey: "repair:kitchen-tap",
-  nextStep: {
-    kind: "do",
-    text: "Find a time with Hans for him to come and fix the tap",
-  },
-  people: ["person:jean-dupont", "person:hans"],
-  policyHash: "0000000000000000",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  sources: TAP.observations.map((o) => ({
-    at: tapAt,
-    channel: TAP.source,
-    quote: o[2],
-    sourceRef: observationIdOf(TAP, o),
-  })),
-  state: "open",
-  steps: TAP.observations.map((o) => ({
-    kind: o[0] === "to_do" ? "to_do" : "waiting_on_someone",
-    ref: observationIdOf(TAP, o),
-  })),
-  title: "The leaking kitchen tap at the flat",
-});
-// The matter log as the pipeline writes it: Life's opening on the raw messages, its reading, and his step.
+const tapId = `matter_${hex(TAP.ref, 12)}`;
+const tapPeople = ["person:jean-dupont", "person:hans"];
 const tapRefs = TAP.observations.map((o) => ({
   at: tapAt,
   channel: TAP.source,
@@ -496,26 +465,38 @@ const tapEvent = (kind: string, fields: object) =>
   MatterEvent.parse({
     at: tapAt,
     by: "model",
-    id: `mev_${hex(`${tapMatter.id}:${kind}`, 12)}`,
+    id: `mev_${hex(`${tapId}:${kind}`, 12)}`,
     kind,
-    matterId: tapMatter.id,
+    matterId: tapId,
     ...fields,
   });
 write(join(data, "memory/matter-log.jsonl"), [
   tapEvent("opened", {
-    delivery: tapMatter.delivery,
-    evidence: tapMatter.evidence,
-    goal: tapMatter.goal,
-    impact: tapMatter.impact,
+    delivery: "offer",
+    evidence: "strong",
+    goal: "Get the kitchen tap at the flat fixed",
+    impact: "medium",
     origin: "inferred",
-    people: tapMatter.people,
+    people: tapPeople,
     primary: tapRefs[0],
-    title: tapMatter.title,
+    title: "The leaking kitchen tap at the flat",
   }),
   tapEvent("revised", {
-    matterKey: tapMatter.matterKey,
-    nextStep: tapMatter.nextStep,
-    policyHash: matterPolicyHash(subjectOfMatter(tapMatter), []),
+    matterKey: "repair:kitchen-tap",
+    nextStep: {
+      kind: "do",
+      text: "Find a time with Hans for him to come and fix the tap",
+    },
+    policyHash: matterPolicyHash(
+      matterSubjectOf({
+        id: tapId,
+        people: tapPeople,
+        primary: tapRefs[0] as (typeof tapRefs)[number],
+        projects: [],
+        sources: tapRefs,
+      }),
+      []
+    ),
     refs: tapRefs,
   }),
   tapEvent("step", {

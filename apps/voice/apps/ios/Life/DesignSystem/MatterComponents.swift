@@ -370,7 +370,7 @@ struct MatterEvidenceRow: View {
                         .foregroundStyle(Palette.fg)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text(source.sourceRef)
+                    Text(source.ref)
                         .font(.codeInline)
                         .foregroundStyle(Palette.fg)
                 }

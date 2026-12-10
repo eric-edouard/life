@@ -212,8 +212,9 @@ test("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: r
   s.close();
   s.write({ kind: "reopened", refs: [] });
   const pin = s.write({
-    kind: "pin",
-    pin: { field: "rejectedClosures", value: [CLOSE] },
+    action: "reject_close",
+    kind: "control",
+    rejectedRefs: [CLOSE],
   });
   expect(s.read()?.rejectedClosures).toEqual([CLOSE]);
   const d = s.deletion([CLOSE]);
@@ -258,7 +259,7 @@ test("matter-deletion-preserves-later-rejections: deleting an older closure ref 
     scope: "all",
     text: "Ignore roof jobs",
   };
-  s.write({ kind: "pin", pin: { field: "rejectedClosures", value: [CLOSE] } });
+  s.write({ action: "reject_close", kind: "control", rejectedRefs: [CLOSE] });
   const pin = s.write({
     action: "reject_close",
     kind: "control",

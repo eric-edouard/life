@@ -21,11 +21,13 @@ import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { MATTER_LOG } from "../../memory/memory-files";
 import { readPeople } from "../../memory/who";
-import type { Matter } from "../../records/matter-version";
 import type { SourceEvent } from "../../records/source";
 import type { MessagingReads } from "../../sources/contract";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
 import { ahead, on, setup } from "../test-support/test-desk";
@@ -58,40 +60,22 @@ const chatWith = (more: Partial<SuggestionChat> = {}): SuggestionChat => ({
 });
 
 /** A made-up open matter, its watch written by each test. */
-const WATCHED_MATTER: Matter = {
-  areas: [],
+const WATCHED_MATTER: MatterSeed = {
   at: "2026-12-09T10:00:00.000Z",
-  deadline: null,
   delivery: "offer",
   evidence: "strong",
-  feedback: null,
   goal: "Answer Mali",
   id: "matter_333333333333",
   impact: "high",
-  materialChange: "none",
   matterKey: "reply:mali",
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0000000000000000",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [
-    {
-      at: "2026-12-09T09:50:00.000Z",
-      channel: "whatsapp",
-      quote: "Dinner tonight?",
-      sourceRef: `msg:whatsapp|whatsapp:${CHAT}/3EB00`,
-    },
-  ],
-  state: "open",
+  primary: {
+    at: "2026-12-09T09:50:00.000Z",
+    channel: "whatsapp",
+    quote: "Dinner tonight?",
+    ref: `msg:whatsapp|whatsapp:${CHAT}/3EB00`,
+  },
   steps: [{ kind: "to_do", ref: `msg:whatsapp|whatsapp:${CHAT}/3EB00` }],
   title: "Dinner",
-  unknowns: [],
 };
 
 afterEach(() => {
@@ -167,7 +151,7 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
   // A matter watching the 1:1 chat.
   const oneToOne = probeOf(chatWith(), CHAT, people);
   expect(isWatchedByMatter(oneToOne, people)).toBe(false);
-  const [m] = seedMatters([WATCHED_MATTER]);
+  const [m] = seedMatterEvents([WATCHED_MATTER]);
   appendMatterEvent({
     at: ago(HOUR),
     by: "code",

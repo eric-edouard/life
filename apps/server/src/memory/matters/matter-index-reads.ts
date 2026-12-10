@@ -248,6 +248,18 @@ export const readMatterWithEventsIndexed = (
     }
   );
 
+/** Dynamically folds `m.people` through `refOf` at read time (deduplicated). */
+export function resolveMatterPeople(
+  m: MatterNow,
+  refOf: (ref: string) => string
+): MatterNow {
+  const folded = [...new Set(m.people.map((p) => refOf(p)))];
+  return folded.length === m.people.length &&
+    folded.every((p, i) => p === m.people[i])
+    ? m
+    : { ...m, people: folded };
+}
+
 /** Compact hidden closures through the index; busy/newer-schema reads share the rebuild calculation. */
 export const readHiddenClosuresIndexed = (
   d: Deletions = deletionsNow(),

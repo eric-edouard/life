@@ -2,10 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MatterNow } from "../../records/matter-event";
-import { MatterUpsert } from "../../records/matter-version";
+import { MatterEvent, type MatterNow } from "../../records/matter-event";
 import { unit } from "../../test-data/record-fixtures";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { matterConfirmedUnitIds } from "../extract";
@@ -15,6 +17,7 @@ import {
   appendMatterEvent,
   isClosingMatter,
   isOpenMatter,
+  projectMatterEvents,
   projectMatterLog,
 } from "./matter-events";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
@@ -23,9 +26,8 @@ import {
   readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
+  readUnmergedMattersIndexed,
 } from "./matter-index-reads";
-import { applyUpsert } from "./matter-state";
-import { readMattersNow } from "./matter-store";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -45,30 +47,19 @@ const POLICY = "abcdef0123456789";
 const FOLD_AT = "2026-12-04T09:00:00.000Z";
 
 /** A made-up open matter: one source, one step, its own person. */
-const matterOf = (
-  n: number,
-  extra: Partial<typeof MatterUpsert._input> = {}
-) => {
-  const r = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      evidence: "strong",
-      goal: `Service ${n} is paid`,
-      impact: n === 2 ? "high" : "low",
-      matterKey: `service-${n}`,
-      people: [`person:p${n}`],
-      sources: [{ at: `2026-12-0${n}T08:00:00Z`, sourceRef: `msg:mail|m${n}` }],
-      steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
-      title: `Pay service ${n}`,
-      ...extra,
-    }),
-    { at: `2026-12-0${n}T09:00:00Z`, policyHash: POLICY }
-  );
-  if (!r.ok) {
-    throw new Error("expected a matter");
-  }
-  return r.matter;
-};
+const matterOf = (n: number, extra: Partial<MatterSeed> = {}): MatterSeed => ({
+  at: `2026-12-0${n}T09:00:00Z`,
+  goal: `Service ${n} is paid`,
+  id: `matter_${n.toString(16).padStart(12, "0")}`,
+  impact: n === 2 ? "high" : "low",
+  matterKey: `service-${n}`,
+  people: [`person:p${n}`],
+  policyHash: POLICY,
+  primary: { at: `2026-12-0${n}T08:00:00Z`, ref: `msg:mail|m${n}` },
+  steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
+  title: `Pay service ${n}`,
+  ...extra,
+});
 
 const deleted = (refs: string[]) =>
   deletionsOf([
@@ -88,7 +79,7 @@ const deleted = (refs: string[]) =>
 /** Three matters, the second merged into the first, in the log at `file`. */
 function folded(file: string) {
   const [a, b, c] = [matterOf(1), matterOf(2), matterOf(3)];
-  seedMatters([a, b, c], file);
+  seedMatterEvents([a, b, c], file);
   appendMatterEvent(
     {
       at: FOLD_AT,
@@ -105,7 +96,7 @@ function folded(file: string) {
 test("a merged matter reads as gone, and its id as the matter it went into", () => {
   const file = tempFile();
   const { a, b, c } = folded(file);
-  const live = readMattersNow(NO_DELETIONS, undefined, file);
+  const live = readUnmergedMattersIndexed(NO_DELETIONS, file);
   expect(live.map((m) => m.id)).toEqual([a.id, c.id]);
   expect(readMergedInto(NO_DELETIONS, file)(b.id)).toBe(a.id);
   expect(readMergedInto(NO_DELETIONS, file)(c.id)).toBe(c.id);
@@ -114,7 +105,7 @@ test("a merged matter reads as gone, and its id as the matter it went into", () 
 test("deleting the survivor hides what went into it", () => {
   const file = tempFile();
   const { a, b } = folded(file);
-  const gone = readMattersNow(deleted([a.id]), undefined, file);
+  const gone = readUnmergedMattersIndexed(deleted([a.id]), file);
   expect(gone.some((m) => m.id === a.id || m.id === b.id)).toBe(false);
 });
 
@@ -155,7 +146,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
     matterOf(3),
     matterOf(4),
   ];
-  seedMatters([openM, closingM, closedM, mergedM], file);
+  seedMatterEvents([openM, closingM, closedM, mergedM], file);
   appendMatterEvent(
     {
       action: "take",
@@ -466,4 +457,141 @@ test("matter-index-extract-window: closed voice and unit sources confirm the sam
       projectMatterLog(NO_DELETIONS, undefined, file).matters
     )
   );
+});
+
+// Regression case: fold-close-respects-reopen, close-after-reopen-reads-like-log
+test("fold-close-respects-reopen: step_ended fold-closes the last step, respects reopen, raising-line-only and rejected refs", () => {
+  const id = "matter_00000000f01d";
+  const raw = "msg:whatsapp|f1";
+  const rawMid = "msg:whatsapp|f2";
+  const rawLater = "msg:whatsapp|f3";
+  const instants: Record<string, string> = {
+    [raw]: "2026-12-01T08:00:00Z",
+    [rawLater]: "2026-12-05T08:00:00Z",
+    [rawMid]: "2026-12-02T08:00:00Z",
+  };
+  let seq = 0;
+  const ev = (e: Record<string, unknown>) => {
+    seq += 1;
+    return MatterEvent.parse({
+      by: "model",
+      id: `mev_${seq.toString(16).padStart(12, "0")}`,
+      matterId: id,
+      ...e,
+    });
+  };
+  const run = (events: MatterEvent[]) =>
+    projectMatterEvents(events, (r) => instants[r], NO_DELETIONS).matters[0];
+  const step = ev({
+    at: "2026-12-01T09:05:00Z",
+    kind: "step",
+    owes: "owner",
+    refs: [{ at: "2026-12-01T08:00:00Z", ref: raw }],
+    stepKind: "to_do",
+    text: "Chase deposit",
+  });
+  const base = [
+    ev({
+      at: "2026-12-01T09:00:00Z",
+      by: "owner",
+      goal: "Get the deposit back",
+      kind: "opened",
+      origin: "ask",
+      primary: { at: "2026-12-01T08:00:00Z", ref: raw },
+    }),
+    ev({
+      at: "2026-12-01T09:06:00Z",
+      kind: "watch",
+      watch: {
+        ends: false,
+        expects: "Transfer",
+        triggers: [{ person: "person:landlord-one" }],
+      },
+    }),
+    step,
+  ];
+  const closed = run([
+    ...base,
+    ev({
+      at: "2026-12-02T10:00:00Z",
+      by: "code",
+      ending: "done",
+      kind: "step_ended",
+      refs: [{ at: "2026-12-02T08:00:00Z", ref: rawMid }],
+      step: step.id,
+    }),
+  ]);
+  expect(closed?.lifecycle).toBe("closed");
+  expect(closed?.watch).toBeUndefined();
+  expect(
+    run([
+      ...base,
+      ev({
+        at: "2026-12-02T10:00:00Z",
+        by: "code",
+        ending: "done",
+        kind: "step_ended",
+        refs: [{ at: "2026-12-01T08:00:00Z", ref: raw }],
+        step: step.id,
+      }),
+    ])?.lifecycle
+  ).toBe("open");
+  expect(
+    run([
+      ...base,
+      ev({
+        action: "reject_close",
+        at: "2026-12-02T09:30:00Z",
+        by: "owner",
+        kind: "control",
+        rejectedRefs: [rawMid],
+      }),
+      ev({
+        at: "2026-12-02T10:00:00Z",
+        by: "code",
+        ending: "done",
+        kind: "step_ended",
+        refs: [{ at: "2026-12-02T08:00:00Z", ref: rawMid }],
+        step: step.id,
+      }),
+    ])?.lifecycle
+  ).toBe("open");
+  // After owner reopen (close-after-reopen-reads-like-log): proof older than reopen does not fold-close; newer proof does.
+  const reopened = [
+    ...base,
+    ev({
+      at: "2026-12-02T10:00:00Z",
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      refs: [],
+    }),
+    ev({ at: "2026-12-03T10:00:00Z", by: "owner", kind: "reopened" }),
+  ];
+  expect(
+    run([
+      ...reopened,
+      ev({
+        at: "2026-12-03T11:00:00Z",
+        by: "code",
+        ending: "done",
+        kind: "step_ended",
+        refs: [{ at: "2026-12-02T08:00:00Z", ref: rawMid }],
+        step: step.id,
+      }),
+    ])?.lifecycle
+  ).toBe("open");
+  expect(
+    run([
+      ...reopened,
+      ev({
+        at: "2026-12-05T11:00:00Z",
+        by: "code",
+        ending: "done",
+        kind: "step_ended",
+        refs: [{ at: "2026-12-05T08:00:00Z", ref: rawLater }],
+        step: step.id,
+      }),
+    ])?.lifecycle
+  ).toBe("closed");
 });

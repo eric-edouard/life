@@ -5,12 +5,15 @@ import { OWNER_ASKER } from "../../core/names";
 import type { SourceEvent } from "../../records/source";
 import { NO_MESSAGE_ACTS } from "../../sources/chat-takes";
 import type { Descriptor, Outgoing } from "../../sources/contract";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { cursorAt, type MessageDraft, type StoredDraft } from "../draft";
 import { chatKeyOf } from "../draft-contest";
 import { sendDraft } from "../draft-send";
 import { sendLimitMs } from "../draft-send-parts";
-import { findMatter } from "../matters/matter-store";
+import { readMatterByIdIndexed } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../sources";
@@ -444,50 +447,30 @@ test("one send per chat: an `@lid` card and a phone-JID card are one chat: his S
 });
 
 /** A made-up open matter `id`, nothing done on it yet. */
-const matterOf = (id: string) => ({
-  areas: [],
+const matterOf = (id: string): MatterSeed => ({
   at: new Date().toISOString(),
-  deadline: null,
-  delivery: "offer" as const,
-  evidence: "strong" as const,
-  feedback: null,
   goal: "Mai knows when he arrives",
   id,
-  impact: "medium" as const,
-  materialChange: "none" as const,
   matterKey: id,
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0123456789abcdef",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1 as const,
-  snoozedUntil: null,
-  sources: [{ at: new Date().toISOString(), sourceRef: `msg:whatsapp|${id}` }],
-  state: "open" as const,
-  steps: [],
+  primary: { at: new Date().toISOString(), ref: `msg:whatsapp|${id}` },
   title: "Arrival",
-  unknowns: [],
 });
 
 test("typed-preempts-at-answer: his typed Send makes the preempted agent card's matter his (he answered himself); his Send of one agent's card withdraws another's and makes nothing his", async () => {
   const [typedOver, agentOver] = ["matter_00000000b401", "matter_00000000b402"];
-  seedMatters([matterOf(typedOver), matterOf(agentOver)]);
+  seedMatterEvents([matterOf(typedOver), matterOf(agentOver)]);
   const now = new Date();
   const preempted = await agentCard(now, "planner", PHONE_JID, typedOver);
   const typed = await typedCard(new Date());
   await answer(typed.id).done;
   expect(of(preempted.id)?.state).toBe("withdrawn");
-  expect(findMatter(typedOver)?.ownerHoldsSince).toBeTruthy();
+  expect(readMatterByIdIndexed(typedOver)?.heldSince).toBeTruthy();
   const other = "177@s.whatsapp.net";
   const picked = await agentCard(now, "planner", other);
   const passed = await agentCard(now, "helper", other, agentOver);
   await answer(picked.id).done;
   expect(of(passed.id)?.withdrawn).toMatchObject({ replacedBy: picked.id });
-  expect(findMatter(agentOver)?.ownerHoldsSince ?? null).toBeNull();
+  expect(readMatterByIdIndexed(agentOver)?.heldSince ?? null).toBeNull();
 });
 
 test("another asker's second card into a held chat still throws, as before his typed cards", async () => {

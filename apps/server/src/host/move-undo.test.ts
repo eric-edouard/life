@@ -21,7 +21,6 @@ import {
 import * as matterIndex from "../memory/matters/matter-index-reads";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
 import { oneMatter } from "../memory/matters/matter-list";
-import { findMatter } from "../memory/matters/matter-store";
 import { matterBookOf } from "../memory/matters/matters";
 import { moveEndToUndoOf } from "../memory/matters/move-ended";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -35,9 +34,12 @@ import {
 } from "../memory/memory-files";
 import { outdatedBy } from "../memory/retirements";
 import { LedgerEntry } from "../records/ledger-entry";
-import type { Matter } from "../records/matter-version";
 import { action } from "../test-data/record-fixtures";
-import { seedMatters } from "../test-data/test-matters";
+import {
+  type MatterSeed,
+  matterNowFixture,
+  seedMatterEvents,
+} from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as backend from "../todo-list/backend";
 import { undoAnswer } from "./answer-undo";
@@ -54,36 +56,17 @@ const M = "matter_0000000a0d01";
 const ITEM = "entry_000000000a01";
 const OBS = "obs_000000000a01";
 const REF = `move:${M}/${ITEM}`;
-const matter = (): Matter => ({
-  areas: [],
+const matter = (): MatterSeed => ({
   at: clock().toISOString(),
-  deadline: null,
-  delivery: "offer",
-  evidence: "strong",
-  feedback: null,
   goal: "The gate is fixed",
   id: M,
-  impact: "medium",
-  materialChange: "none",
   matterKey: M,
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
-  people: [],
-  policyHash: "0123456789abcdef",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [{ at: clock().toISOString(), sourceRef: "msg:gmail|a0d01" }],
-  state: "open",
+  primary: { at: clock().toISOString(), ref: "msg:gmail|a0d01" },
   steps: [
     { kind: "todo_item", ref: ITEM },
     { kind: "promise", ref: OBS },
   ],
   title: "Garden gate",
-  unknowns: [],
 });
 const now = (ref: string, kind: string) => ({
   at: "2026-12-01T10:00:00.000Z",
@@ -143,7 +126,7 @@ const clear = () => {
 beforeEach(() => {
   clear();
   mkdirSync(dirname(LEDGER), { recursive: true });
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   setSettings({ todoList: { backend: "reminders" } });
   tick = spyOn(todo, "changeMatterTodoItems").mockResolvedValue([]);
 });
@@ -167,7 +150,7 @@ test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the 
     lifecycle: "closed",
   });
   await undoAnswer(REF);
-  expect(findMatter(M)).toMatchObject({ state: "open" });
+  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
   expect(logged()).toMatchObject({ lifecycle: "open" });
   expect(logged()?.closed).toBeUndefined();
 });
@@ -223,8 +206,11 @@ test("step-ending-written-same-minute: his tick ends the item's step in the log 
 test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
   ledger({ completed: true });
   await tap();
-  const tapped = findMatter(M)?.rev;
-  expect(findMatter(M)).toMatchObject({ state: "done" });
+  const tapped = readMatterByIdIndexed(M)?.revision;
+  expect(readMatterByIdIndexed(M)).toMatchObject({
+    closed: { ending: "done" },
+    lifecycle: "closed",
+  });
   const [outdated, ended] = readCorrections();
   expect(outdated).toMatchObject({ kind: "outdated", observations: [OBS] });
   expect(ended).toMatchObject({
@@ -288,11 +274,13 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     "undone"
   );
   // The version before his tap, written again: open, its steps with no ending.
-  expect(findMatter(M)?.rev).toBeGreaterThan(tapped ?? 0);
-  expect(findMatter(M)).toMatchObject({
-    state: "open",
-    steps: matter().steps,
-  });
+  expect(readMatterByIdIndexed(M)?.revision).toBeGreaterThan(tapped ?? 0);
+  const restored = readMatterByIdIndexed(M);
+  expect(restored?.lifecycle).toBe("open");
+  expect(restored?.steps.map((s) => [s.refs[0]?.ref, s.ending])).toEqual([
+    [ITEM, undefined],
+    [OBS, undefined],
+  ]);
   expect(readCorrections().at(-1)).toMatchObject({
     kind: "observations-restored",
     observations: [OBS],
@@ -315,7 +303,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
 // and read_matter, which then refused.
 test("undo-step-done: an item deleted from his list since, or a matter Life changed since, refuses his Undo with nothing written", async () => {
   await tap();
-  const tapped = findMatter(M)?.rev;
+  const tapped = readMatterByIdIndexed(M)?.revision;
   ledger({ completed: true }, { deleted: true });
   const lines = readCorrections().length;
   // undo-item-changed-hidden: neither read offers the Undo that would refuse.
@@ -332,7 +320,7 @@ test("undo-step-done: an item deleted from his list since, or a matter Life chan
   // Only his tap's tick: the Undo changed nothing.
   expect(tick).toHaveBeenCalledTimes(1);
   expect(readCorrections()).toHaveLength(lines);
-  expect(findMatter(M)?.rev).toBe(tapped);
+  expect(readMatterByIdIndexed(M)?.revision).toBe(tapped);
 
   // A version newer than his tap's: putting back the one before would undo it too.
   recordMatterControl(M, { feedback: "useful", kind: "feedback" });
@@ -349,7 +337,7 @@ test("undo-step-done: an item already back on his list is skipped, so an Undo th
   // Only his tap's tick: nothing left to change on his list, so the Undo asks for no item.
   expect(tick).toHaveBeenCalledTimes(2);
   expect(tick.mock.lastCall?.[0]).toEqual([]);
-  expect(findMatter(M)).toMatchObject({ state: "open" });
+  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
 });
 
 // Regression undo-list-app-gone (#2698): his Undo of a tap that closed no to-do item threw once his list was off, after
@@ -369,7 +357,7 @@ test("undo-list-app-gone: no item needs no list app; items of a list app since t
   setSettings({ todoList: { backend: "reminders" } });
   ledger({ completed: true });
   await tap();
-  const tapped = findMatter(M)?.rev;
+  const tapped = readMatterByIdIndexed(M)?.revision;
   const lines = readCorrections().length;
   for (const todoList of [
     null,
@@ -384,7 +372,7 @@ test("undo-list-app-gone: no item needs no list app; items of a list app since t
   }
   expect(tick).toHaveBeenCalledTimes(1);
   expect(readCorrections()).toHaveLength(lines);
-  expect(findMatter(M)?.rev).toBe(tapped);
+  expect(readMatterByIdIndexed(M)?.revision).toBe(tapped);
 });
 
 test("undo-step-done: a later word of his on its steps blocks his Undo, and one that failed after the store finishes on retry", async () => {
@@ -393,10 +381,10 @@ test("undo-step-done: a later word of his on its steps blocks his Undo, and one 
   tick.mockRejectedValueOnce(new Error("list app down"));
   await expect(undoAnswer(REF)).rejects.toThrow("list app down");
   // The store went back first; the retry finds it back and finishes.
-  const back = findMatter(M)?.rev;
-  expect(findMatter(M)).toMatchObject({ state: "open" });
+  const back = readMatterByIdIndexed(M)?.revision;
+  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
   await undoAnswer(REF);
-  expect(findMatter(M)?.rev).toBe(back);
+  expect(readMatterByIdIndexed(M)?.revision).toBe(back);
   expect(readCorrections().at(-1)).toMatchObject({
     kind: "observations-restored",
   });
@@ -435,7 +423,7 @@ test("undo-step-done: his Undo of Drop puts its items back where his list can, a
   rmSync(CORRECTIONS, { force: true });
   can.mockReturnValue(true);
   rmSync(MATTER_LOG, { force: true });
-  seedMatters([matter()]);
+  seedMatterEvents([matter()]);
   await drop();
   ledger({ deleted: true });
   await undoAnswer(REF);
@@ -461,10 +449,10 @@ test("undo-step-done: a dropped item he put back and ticked himself refuses his 
       title: "Fix the gate",
     }
   );
-  const dropped = findMatter(M)?.rev;
+  const dropped = readMatterByIdIndexed(M)?.revision;
   ledger({ deleted: true }, { completed: true, deleted: false });
   await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
-  expect(findMatter(M)?.rev).toBe(dropped);
+  expect(readMatterByIdIndexed(M)?.revision).toBe(dropped);
   expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set([ITEM]))
   ).toBeUndefined();
@@ -651,8 +639,13 @@ test("undo-reads-log-event-ids: a new tap with no accepted end has no settled ro
 });
 
 test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be undone without stored log steps", async () => {
-  const source = { at: clock().toISOString(), sourceRef: "unit_000000000ccc" };
-  const snapshot = { ...matter(), sources: [source], steps: [] };
+  const source = { at: clock().toISOString(), ref: "unit_000000000ccc" };
+  const snapshot = matterNowFixture({
+    ...matter(),
+    primary: source,
+    sources: [source],
+    steps: [],
+  });
   const [view] = matterBookOf(
     [snapshot],
     {
@@ -669,7 +662,7 @@ test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be 
   if (!view) {
     throw new Error("expected resolved book view");
   }
-  expect(view.steps.map((s) => s.ref)).toEqual([source.sourceRef]);
+  expect(view.steps.map((s) => s.ref)).toEqual([source.ref]);
   rmSync(MATTER_LOG, { force: true });
   appendMatterEvent({
     at: source.at,
@@ -679,7 +672,7 @@ test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be 
     matterId: M,
     origin: "ask",
     people: [],
-    primary: { at: source.at, ref: source.sourceRef },
+    primary: source,
     projects: [],
   });
   await endByHisWord(view.steps, "done", undefined, false, M, true, {
@@ -754,6 +747,24 @@ test("a closing matter with a cited step restoration is not already undone until
 
 test("step-owner-ref-only: a sibling's evidence cannot authorize its restoration or affect completion", async () => {
   const raising = "msg:gmail|a0d01";
+  rmSync(MATTER_LOG, { force: true });
+  const at = clock().toISOString();
+  seedMatterEvents([
+    {
+      ...matter(),
+      steps: [
+        {
+          kind: "todo_item",
+          ref: ITEM,
+          refs: [
+            { at, ref: ITEM },
+            { at, ref: raising },
+          ],
+        },
+        { kind: "promise", ref: OBS },
+      ],
+    },
+  ]);
   const sibling = readMatterByIdIndexed(M)?.steps.find(
     (s) => s.refs[0]?.ref === ITEM
   );
