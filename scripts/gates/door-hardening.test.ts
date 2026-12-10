@@ -1,11 +1,5 @@
-import { afterAll, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "../doors/closure-evidence";
@@ -19,10 +13,14 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "../retiring";
-import { recordPassed } from "./check-trees";
+import {
+  fixture,
+  HEAD,
+  isDoorMerge,
+  makeCommandHarness,
+  verdict,
+} from "./door-hardening-fixture";
 
-const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
-const verdict = `## Debt verdict\nReviewed-by: example/model\nPlan: matched\nHead: ${HEAD}\nVerdict: debt reduced\n`;
 const check = (body: string) =>
   checkPrForMerge({
     body,
@@ -108,49 +106,6 @@ test("merge-door-bold-bullet-items: bold title bullets cannot bypass the merge g
     ).toContain("Tracked issues:");
   }
 });
-
-function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "life-door-test-"));
-  const git = (...args: string[]) => {
-    const result = Bun.spawnSync(["git", ...args], {
-      cwd: dir,
-      stderr: "pipe",
-      stdout: "pipe",
-    });
-    if (result.exitCode !== 0) {
-      throw new Error(result.stderr.toString());
-    }
-    return result.stdout.toString().trim();
-  };
-  const write = (path: string, content: string) => {
-    const target = join(dir, path);
-    mkdirSync(join(target, ".."), { recursive: true });
-    writeFileSync(target, content);
-  };
-  const commit = (trackedOnly = false) => {
-    git("add", trackedOnly ? "-u" : ".");
-    git(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-qm",
-      "fixture"
-    );
-    return git("rev-parse", "HEAD");
-  };
-  git("init", "--template=", "-qb", "main");
-  return {
-    cleanup: () => rmSync(dir, { force: true, recursive: true }),
-    commit,
-    dir,
-    git,
-    write,
-  };
-}
 
 // Regression case: merge-door-retirement-tree
 test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and moves, cover tools/root moves and preserve exclusions, fail on conflicts", () => {
@@ -306,224 +261,7 @@ test("close-door-box-evidence: boxes resolve punctuation, subpaths and same-epic
   ).toBeUndefined();
 });
 
-// Bun indexes module ancestors; keep code out of the huge system temp directory, while all test data stays there.
-const commandCacheRoot = join(import.meta.dir, "../..", "derived");
-mkdirSync(commandCacheRoot, { recursive: true });
-const commandCache = mkdtempSync(join(commandCacheRoot, "door-commands-"));
-const commandPreload = join(commandCache, "fake-gh.ts");
-writeFileSync(
-  commandPreload,
-  `
-import { appendFileSync, readFileSync } from "node:fs";
-const spawn = Bun.spawnSync.bind(Bun);
-Bun.spawnSync = (cmd, options) => {
-  const directory = process.env.LIFE_DOOR_TEST_DIR;
-  appendFileSync(directory + "/calls.jsonl", JSON.stringify(cmd) + "\\n");
-  if (cmd[0] !== "gh") return spawn(cmd, { ...options, cwd: options?.cwd ?? directory });
-  const args = cmd.slice(1);
-  const c = JSON.parse(readFileSync(directory + "/config.json", "utf8"));
-  let output = "", exitCode = 0;
-  if (args[0] === "pr" && args[1] === "view") output = JSON.stringify(c.pr);
-  else if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") exitCode = c.mergeExit;
-  else if (args[0] === "repo") output = "example/repo";
-  else if (args[0] === "issue" && args[1] === "view") output = JSON.stringify(c.issue);
-  else if (args[0] === "issue" && args[1] === "close") output = "done";
-  else if (args[0] === "api" && args.some(a => a.includes("/git/ref/heads/"))) output = c.baseOid;
-  else if (args[0] === "api" && args.some(a => a.endsWith("/files"))) output = c.files.join("\\n");
-  else if (args[0] === "api" && c.evidence[args[1]]) output = JSON.stringify(c.evidence[args[1]]);
-  else if (args[0] === "api" && args.some(a => a.includes("/issues/"))) output = JSON.stringify(c.issue);
-  else if (args[0] === "api" && args.some(a => a.includes("/pulls/")) && args.includes(".merged")) output = "false";
-  // An unknown call exits 97, never 1, so it can never pass for a door's expected refusal.
-  else return { exitCode: 97, stdout: Buffer.alloc(0), stderr: Buffer.from("unhandled gh: " + args.join(" ")) };
-  return { exitCode, stdout: Buffer.from(output), stderr: Buffer.alloc(0) };
-};
-`
-);
-/** The door's merge: a REST PUT on the PR's merge endpoint. */
-const isDoorMerge = (args: string[]) =>
-  args[1] === "api" && args[2] === "-X" && args[3] === "PUT";
-let commandRepo: (ReturnType<typeof fixture> & { head: string }) | undefined;
-afterAll(() => {
-  commandRepo?.cleanup();
-  rmSync(commandCache, { force: true, recursive: true });
-});
-
-function commandFixture() {
-  if (!commandRepo) {
-    const repo = fixture();
-    repo.write("scripts/retiring.json", "[]");
-    repo.write("apps/a.ts", "base\n");
-    repo.commit();
-    repo.git("checkout", "-qb", "topic");
-    repo.write("apps/a.ts", "head\n");
-    commandRepo = { ...repo, head: repo.commit() };
-    repo.git("remote", "add", "origin", repo.dir);
-    recordPassed(repo.dir, repo.git("rev-parse", "HEAD^{tree}"), true);
-  }
-  const f = commandRepo;
-  const { head } = f;
-  f.git("checkout", "-f", "main");
-  f.git("branch", "-f", "topic", head);
-  f.git("update-ref", "refs/pull/7/head", head);
-  f.write("calls.jsonl", "");
-  const config = {
-    baseOid: f.git("rev-parse", "main"),
-    evidence: {
-      "repos/example/repo/issues/7001": {
-        html_url: "https://github.com/example/repo/issues/7001",
-        state: "closed",
-        state_reason: "completed",
-      },
-    } as Record<string, unknown>,
-    files: ["apps/a.ts"],
-    issue: {
-      body: "- [x] finished #7001",
-      stateReason: "COMPLETED",
-      url: "https://github.com/example/repo/issues/7000",
-    },
-    mergeExit: 0,
-    pr: {
-      baseRefName: "main",
-      body: verdict.replace(HEAD, head),
-      headRefOid: head,
-      number: 7,
-      title: "Update code",
-      url: "https://github.com/example/repo/pull/7",
-    },
-  };
-  const run = async (script: string, args: string[] = []) => {
-    f.write("config.json", JSON.stringify(config));
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "--preload",
-        commandPreload,
-        join(import.meta.dir, "../doors", script),
-        ...args,
-      ],
-      {
-        cwd: join(import.meta.dir, "../.."),
-        env: {
-          ...process.env,
-          LIFE_CODE_DIR: f.dir,
-          LIFE_DOOR_TEST_DIR: f.dir,
-          LIFE_OWNER_DATA_DIR: join(f.dir, "data"),
-          LIFE_STATE_DIR: join(f.dir, "state"),
-          // The CLI uses these explicit temp paths instead of recopying core/paths.ts test data for every process.
-          NODE_ENV: "development",
-        },
-        stderr: "pipe",
-        stdout: "pipe",
-      }
-    );
-    const [exitCode, stdout, stderr] = await Promise.all([
-      child.exited,
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-    ]);
-    return { exitCode, stderr, stdout };
-  };
-  const calls = () =>
-    readFileSync(join(f.dir, "calls.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l) as string[]);
-  return {
-    ...f,
-    calls,
-    cleanup: () => f.git("checkout", "-f", "main"),
-    config,
-    head,
-    run,
-  };
-}
-
-// Regression case: merge-door-retirement-tree
-test("merge-door-retirement-tree: merge command refuses a moved base and writes no telemetry", async () => {
-  const f = commandFixture();
-  try {
-    let result = await f.run("merge-pr.ts", ["7", "--check-only"]);
-    expect(result.exitCode).toBe(0);
-    expect(f.calls().some(isDoorMerge)).toBe(false);
-    f.config.baseOid = "1111111111111111111111111111111111111111";
-    result = await f.run("merge-pr.ts", ["7"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain("base moved");
-    expect(f.calls().some(isDoorMerge)).toBe(false);
-    f.config.baseOid = f.git("rev-parse", "main");
-    expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-    const call = f.calls().find(isDoorMerge) ?? [];
-    expect(call).toContain(`sha=${f.head}`);
-    // regression case: door-merge-trailer
-    expect(call.find((a) => a.startsWith("commit_message="))).toMatch(
-      new RegExp(
-        `^commit_message=Merged-through-door: ${f.head} ([0-9a-f]{40}|none)$`
-      )
-    );
-    expect(
-      f.calls().some((args) => args.some((arg) => arg.includes("log.ts")))
-    ).toBe(false);
-  } finally {
-    f.cleanup();
-  }
-}, 30_000);
-
-// Regression case: door-base-in-head
-test("door-base-in-head: the door refuses a head without the current base and keeps the verdict across a clean rebase", async () => {
-  const f = commandFixture();
-  const base = f.git("rev-parse", "main");
-  const commitOn = (branch: string, path: string, content: string) => {
-    f.git("checkout", "-q", branch);
-    f.write(path, content);
-    f.git("add", path);
-    f.git(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-qm",
-      "c"
-    );
-    return f.git("rev-parse", "HEAD");
-  };
-  const asHead = (sha: string) => {
-    f.git("update-ref", "refs/pull/7/head", sha);
-    f.config.pr.headRefOid = sha;
-  };
-  const merged = () => f.calls().some(isDoorMerge);
-  try {
-    f.config.baseOid = commitOn("main", "apps/b.ts", "moved\n");
-    // One at a time: both fetch into the same fixture repo.
-    const checkOnly = await f.run("merge-pr.ts", ["7", "--check-only"]);
-    const merge = await f.run("merge-pr.ts", ["7"]);
-    for (const result of [checkOnly, merge]) {
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr).toContain("lacks main");
-    }
-    expect(merged()).toBe(false);
-    f.git("checkout", "-q", "-B", "rebased", f.config.baseOid);
-    f.git("cherry-pick", "--allow-empty", f.head);
-    const rebased = f.git("rev-parse", "HEAD");
-    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
-    asHead(rebased);
-    expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-    expect(merged()).toBe(true);
-    asHead(commitOn("rebased", "apps/c.ts", "unreviewed\n"));
-    const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("Debt verdict Head");
-  } finally {
-    f.git("checkout", "-qf", "main");
-    f.git("update-ref", "refs/heads/main", base);
-    f.git("branch", "-qD", "rebased");
-    f.config.baseOid = base;
-    f.config.pr.headRefOid = f.head;
-    f.cleanup();
-  }
-}, 30_000);
+const commandFixture = makeCommandHarness();
 
 test("close command rejects unknown flags and --no-fetch", async () => {
   const f = commandFixture();
@@ -624,37 +362,3 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     remote.cleanup();
   }
 });
-
-// Regression case: merge-door-whole-check: the door merges only a head whose tree passed the whole check (owner: no CI).
-test("merge-door-whole-check: the door refuses a head whose tree never passed the whole check", async () => {
-  const f = commandFixture();
-  try {
-    f.git("checkout", "-q", "topic");
-    f.write("apps/d.ts", "never checked\n");
-    f.git("add", "apps/d.ts");
-    f.git(
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.invalid",
-      "-c",
-      "commit.gpgsign=false",
-      "commit",
-      "-qm",
-      "d"
-    );
-    const unchecked = f.git("rev-parse", "HEAD");
-    f.git("update-ref", "refs/pull/7/head", unchecked);
-    f.config.pr.headRefOid = unchecked;
-    f.config.pr.body = verdict.replace(HEAD, unchecked);
-    const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("never passed the whole check");
-    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
-    expect((await f.run("merge-pr.ts", ["7", "--check-only"])).exitCode).toBe(
-      0
-    );
-  } finally {
-    f.cleanup();
-  }
-}, 30_000);

@@ -5,6 +5,7 @@
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
@@ -488,7 +489,7 @@ export function datedProblemsOf(
 /** Each issue's state, read once a day per issue (cached in the git common dir); offline → "unread". */
 export function issueStateReader(
   cwd = LIFE_CODE_DIR,
-  today = new Date().toISOString().slice(0, 10)
+  today = clock().toISOString().slice(0, 10)
 ) {
   const cache = join(
     gitOut(cwd, ["rev-parse", "--git-common-dir"]).trim(),
@@ -593,7 +594,7 @@ if (import.meta.main) {
     ...baselineRisesOf(read, existedAtOf(base), filesOf(), countAtOf(base)),
     ...datedProblemsOf(
       read,
-      new Date().toISOString().slice(0, 10),
+      clock().toISOString().slice(0, 10),
       issueStateReader()
     ),
   ];
