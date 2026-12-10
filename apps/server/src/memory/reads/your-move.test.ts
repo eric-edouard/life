@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { daysBefore } from "../../core/clock";
+import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { holdOn, inputs, line } from "../../test-data/decisions-test-inputs";
 import { Need, needsShownOf, parseAmount } from "../asks/needs";
@@ -490,7 +490,9 @@ test("a card due today counts in deadlinesToday on its day", () => {
     const [card] = moves({
       matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
     });
-    expect(inboxOf([card as Decision]).deadlinesToday).toBe(1);
+    expect(inboxOf([card as Decision], clock(), zoneNow()).deadlinesToday).toBe(
+      1
+    );
   } finally {
     setSystemTime();
   }
@@ -509,7 +511,7 @@ test("a card's due day and the inbox count use the new zone before the historica
       today: "2026-11-30",
     });
     expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
-    expect(inboxOf([card as Decision], now).deadlinesToday).toBe(1);
+    expect(inboxOf([card as Decision], now, zoneNow()).deadlinesToday).toBe(1);
   } finally {
     writeWhole(ZONES, saved);
   }
@@ -583,7 +585,7 @@ test("your move takes its place among every ask by deadline, then importance, th
   ];
   // His agent's ask first, even undated (his pick of 4 Dec 2026: 62 missed days of his own buried his agents' fresh
   // asks); then the dated move (its matter's name with it), the next deadline, the important one, the longest waiting.
-  expect(inboxOrderOf(list).map((c) => c.ref)).toEqual([
+  expect(inboxOrderOf(list, clock()).map((c) => c.ref)).toEqual([
     "decision",
     "move-due",
     "name",
@@ -650,10 +652,13 @@ test("among your move cards, his ranking beats a deadline: a low-ranked dated st
     subject: null,
   });
   expect(
-    inboxOrderOf([
-      move("dated-low", 9, "2026-11-02T16:59:59.999Z"),
-      move("undated-high", 1, null),
-    ]).map((c) => c.ref)
+    inboxOrderOf(
+      [
+        move("dated-low", 9, "2026-11-02T16:59:59.999Z"),
+        move("undated-high", 1, null),
+      ],
+      clock()
+    ).map((c) => c.ref)
   ).toEqual(["undated-high", "dated-low"]);
 });
 

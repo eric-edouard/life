@@ -564,13 +564,6 @@
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {
-    "args": ["\\bexportWallStart\\(", "apps/server/src"],
-    "due": "2026-12-24",
-    "issue": 3005,
-    "max": 2,
-    "until": "kept on purpose: the archive's imported WhatsApp rows were stored with it; its definition and its one call in wallClockAt, never another caller"
-  },
-  {
     "args": [
       "readWithPeople\\(new Date\\(0\\)\\)",
       "apps/server/src/host/night/nightly.ts"

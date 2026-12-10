@@ -329,7 +329,7 @@ export const lifeVoice = () => briefText("life-voice.v1");
  * What holds on every request a session makes, read fresh each time so it never fades in a long session or at a
  * compaction: Life's voice, then each `style` and `sensitive` instruction in force, whatever its scope.
  */
-export const inForceOf = (now = clock()) =>
+export const readInForce = (now = clock()) =>
   [
     lifeVoice(),
     ...instructionsNow(now).flatMap((i) =>

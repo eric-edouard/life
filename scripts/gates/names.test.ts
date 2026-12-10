@@ -113,18 +113,9 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/decisions/draft-send-parts.ts": {
     "async:pathRefusalOf": 1,
   },
-  // Kept until its one caller, `desk/assignments/session-agent.ts`, passes the instructions, his name and the instant (#3005).
-  "apps/server/src/memory/ledger/instructions.ts": {
-    "ioOf:inForceOf": 1,
-  },
   // Kept until B-CARDS renames its caller in `memory/decisions/agent-questions.ts` (#3005).
   "apps/server/src/memory/reads/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,
-  },
-  // The B-CARDS inbox: `host/cards/inbox.ts` and `memory/decisions/decisions.ts` pass the instant and zone when it splits them (#3005).
-  "apps/server/src/memory/reads/opening-part.ts": {
-    "ioOf:inboxOf": 1,
-    "ioOf:inboxOrderOf": 1,
   },
   "apps/server/src/todo-list/backend.ts": {
     "async:sectionsOf": 1,

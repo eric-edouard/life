@@ -9,7 +9,7 @@ import {
   modelOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { inForceOf } from "../../memory/ledger/instructions";
+import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
@@ -108,7 +108,7 @@ export function sessionSpeedOf(
 /**
  * Builds the runtime `SessionAgent` for `a`: its door, working folder (`codingFolderOf`, with per-matter coding
  * worktree only when `start.matterWork` is provided by `wakeDue`), title, model/effort, sticky routing speed
- * (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `inForceOf`, read fresh.
+ * (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
  */
 export function sessionAgentFor(
   db: Desk["db"],
@@ -136,7 +136,7 @@ export function sessionAgentFor(
     door: doorOf(a.id),
     folder,
     id: a.id,
-    inForce: inForceOf(),
+    inForce: readInForce(),
     rules: rulesOf(a, isOwnLife()),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
