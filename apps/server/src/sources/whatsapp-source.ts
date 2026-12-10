@@ -33,6 +33,9 @@ import {
 
 const network = networkNamed("whatsapp");
 
+/** The export copies this process tried, kept to those still on disk (`importWhatsappExports`). */
+const drainedExports = new Set<string>();
+
 export const whatsappSource: Descriptor = {
   appOpenUrl: network.appOpenUrl,
   bridge: network,
@@ -45,7 +48,7 @@ export const whatsappSource: Descriptor = {
   },
   exports: {
     ...whatsappExportDoor,
-    drainPending: (tried, ctx) => importWhatsappExports(tried, ctx),
+    drainPending: (ctx) => importWhatsappExports(drainedExports, ctx),
   },
   group: isWhatsappGroup,
   handleAliases: () => readWhatsappLidPhones(),

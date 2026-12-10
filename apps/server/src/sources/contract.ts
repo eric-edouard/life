@@ -495,14 +495,14 @@ export interface JudgedImportPlan {
 
 /** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/intake/imports.ts`) picks the source whose `isExport` says yes. */
 export interface ExportDoor {
-  /** Single implementer (WhatsApp): periodic archive loop drains dropped export files into the archive (`host/processes/archive.ts`). */
-  drainPending?: (
-    tried: Set<string>,
-    ctx: {
-      atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
-      ownerNames: string[];
-    }
-  ) => { added: number; failed: ShapeReport[] };
+  /**
+   * Single implementer (WhatsApp): the archive loop's pass drains a bounded slice of dropped export files into the
+   * archive (`host/processes/archive.ts`); the door keeps which it tried this process, only those still on disk.
+   */
+  drainPending?: (ctx: {
+    atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
+    ownerNames: string[];
+  }) => { added: number; failed: ShapeReport[] };
   /** What importing it would bring, counted, nothing kept; `isUnreadable` when Life can't read its shape. None for an imported source: memory counts what its judging would read (`dryRun`). */
   dry?: (
     path: string,

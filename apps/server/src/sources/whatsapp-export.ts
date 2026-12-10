@@ -55,6 +55,9 @@ export interface WhatsappExport {
 const whatsappCopiesDir = (data = OWNER_DATA_DIR) =>
   join(data, "imports", "whatsapp");
 
+/** Copies read in one archive pass; the rest wait for the next (`importWhatsappExports`). */
+export const EXPORT_SLICE = 8;
+
 /** A copy's file name: the first 12 hex of its sha256 (the same bytes are kept once), then the chat's name if known. */
 const COPY = /^([0-9a-f]{12})(?: (.+))?\.txt$/;
 
@@ -401,7 +404,8 @@ const sayingOf = (m: {
  * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
  * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
  * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
- * Insert only, one transaction. `tried` takes each copy either way, so a failure waits for a new process (an update).
+ * Insert only, one transaction. `tried` takes each copy either way, so a failure waits for a new process (an update);
+ * it keeps only copies still on disk, so it never outgrows the folder. At most `slice` copies a pass: the rest the next.
  */
 export function importWhatsappExports(
   tried: Set<string>,
@@ -410,19 +414,28 @@ export function importWhatsappExports(
     atWallOf: (copiedAt: string) => AtWall;
     copies?: string;
     ownerNames: string[];
-  }
+  },
+  slice = EXPORT_SLICE
 ): WhatsappImport {
   const copies = o.copies ?? whatsappCopiesDir();
   if (!existsSync(copies)) {
+    tried.clear();
     return { added: 0, failed: [] };
   }
-  const fresh = readdirSync(copies)
-    .flatMap((f) => {
-      const copy = whatsappCopyOf(f);
-      return copy ? [{ ...copy, path: join(copies, f) }] : [];
-    })
+  const onDisk = readdirSync(copies).flatMap((f) => {
+    const copy = whatsappCopyOf(f);
+    return copy ? [{ ...copy, path: join(copies, f) }] : [];
+  });
+  const ids = new Set(onDisk.map((c) => c.id));
+  for (const id of tried) {
+    if (!ids.has(id)) {
+      tried.delete(id);
+    }
+  }
+  const fresh = onDisk
     .filter((c) => !tried.has(c.id))
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .slice(0, slice);
   if (fresh.length === 0) {
     return { added: 0, failed: [] };
   }

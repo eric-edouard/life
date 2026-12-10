@@ -446,9 +446,6 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
   return cmd;
 }
 
-/** The WhatsApp export copies read since this process started: one that failed is retried only by a new one (an update). */
-const triedExports = new Set<string>();
-
 /**
  * One pass over the copies of WhatsApp exports he dropped (`importWhatsappExports`): their messages land in the
  * archive as export rows. A copy Life does not know is logged as its shape alone and skipped: no night fails on it.
@@ -460,7 +457,7 @@ function readWhatsappExports(ownerNames: string[]) {
       continue;
     }
     try {
-      const { added, failed } = drain(triedExports, {
+      const { added, failed } = drain({
         atWallOf: wallClockAt,
         ownerNames,
       });
