@@ -336,6 +336,9 @@ function approvalPage(
  * The issuer at `<origin>/auth` for `resource` (the connector's /mcp): its routes (`app`)
  * and the check of its own tokens' signature (`jwks`). `fetchDoc` reads client metadata documents (a test's stand-in).
  */
+/** The most unspent sign-in codes kept at once: past it, the oldest go (each lives `CODE_MS`). */
+const MAX_CODES = 100;
+
 export function createIssuer(
   origin: string,
   resource: string,
@@ -354,6 +357,15 @@ export function createIssuer(
       redirect: string;
     }
   >();
+
+  /** Expired codes are already refused; swept before each new one so the map holds only live ones, at most `MAX_CODES`. */
+  function sweepCodes() {
+    for (const [old, c] of codes) {
+      if (c.expires < now() || codes.size >= MAX_CODES) {
+        codes.delete(old);
+      }
+    }
+  }
 
   async function tokens(client: string, agent: string | undefined) {
     const { key, pub } = await signingKey();
@@ -441,6 +453,7 @@ export function createIssuer(
       pending.delete(a.data.client_id);
     }
     const code = randomBytes(24).toString("base64url");
+    sweepCodes();
     codes.set(code, {
       agent: pairing.agent,
       challenge: a.data.code_challenge,

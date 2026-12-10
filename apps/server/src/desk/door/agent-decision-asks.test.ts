@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
 import { assignmentOf, type EventRow } from "../../desk-store/desk-read";
+import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
 import {
   agentQuestionsNow,
@@ -475,9 +476,9 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
     throw new Error("no assignment");
   }
   const before = agentQuestionsNow().length;
-  for (const name of ["finish", "set_wait"]) {
+  for (const rules of [ENDS_WORK, PARKS_TURN]) {
     expect(
-      refusalOf(desk, name, {}, { cause: "event" } as never, null, s)
+      refusalOf(desk, rules, {}, { cause: "event" } as never, null, s)
     ).toBeNull();
   }
   await finish(desk, s, "a thanks: nothing to do");
@@ -495,7 +496,8 @@ test("the main session's question wakes its agent at once; its turn ends only on
     throw new Error(asked.error);
   }
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
+      ?.message
   ).toContain("read it (`read_question`)");
   expect(() => readQuestion(desk, { id: "asg_other" }, asked.id)).toThrow(
     "is no question to asg_other"
@@ -504,7 +506,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     words: "Where are we with the plumber?",
   });
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
   ).toBeNull();
   answerQuestion(desk, s, asked.id, "Waiting on his quote, due Thursday.");
   expect(await asked.reply).toBe("Waiting on his quote, due Thursday.");
@@ -515,14 +517,15 @@ test("the main session's question wakes its agent at once; its turn ends only on
   }
   setSystemTime(new Date(Date.now() + QUESTION_WAIT + 1000));
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
+      ?.message
   ).toContain("read it");
   desk.db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?1, ?2, 'main_question', ?3, ?3, ?3, 'waited')",
     [agent, s.id, new Date().toISOString()]
   );
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
   ).toBeNull();
   expect(() => readQuestion(desk, s, late.id)).toThrow("is no question");
   // A reply after the main session stopped waiting lands as an entry of its own that follows his ask.
@@ -604,12 +607,12 @@ test("the main session's question outlives a restart of the desk; its reply then
   expect(
     refusalOf(
       restarted,
-      "finish",
+      ENDS_WORK,
       {},
       { cause: "main_question" } as never,
       null,
       s
-    )
+    )?.message
   ).toContain("read it");
   expect(readQuestion(restarted, s, asked.id)).toEqual({
     words: "And the roof?",

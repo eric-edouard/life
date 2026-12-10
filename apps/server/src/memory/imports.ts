@@ -5,6 +5,7 @@ import { clock } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { digest } from "../core/hash";
 import { hold, release } from "../core/lock";
+import type { Engine } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { readBackfillEngine } from "../core/settings";
 import { isPromptVersion } from "../models/prompt-parts";
@@ -33,6 +34,10 @@ import { meContext } from "./model-context";
 import { loadTruth } from "./read-truth";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { spareQuota } from "./schedule";
+
+/** What a run that spends waits on: the host passes its `spendGuard`; the reserve alone by default. */
+type SpendGuard = (engine?: Engine) => Promise<void>;
+
 import { SOURCES, sourceOf } from "./sources";
 import { clip } from "./units";
 import { localDate, wall, wallClockAt } from "./zones";
@@ -213,11 +218,15 @@ const utcDaysOf = (c: Conversation | undefined) =>
  * Keeps the export as a copy of its own (unless these very bytes are kept already) and judges each conversation due.
  * Collection covers the days of the conversations it changed or judged again.
  */
-async function importJudged(folder: string, exportContext: ExportContext) {
+async function importJudged(
+  folder: string,
+  exportContext: ExportContext,
+  guard: SpendGuard
+) {
   const { conversations, copy, source } = readAssistantExport(folder);
   const plan = planOf(source, conversations, copy);
   const engine = readBackfillEngine();
-  await spareQuota(engine);
+  await guard(engine);
   if (!plan.have) {
     sourceOf(source).exports?.keep(folder, exportContext);
   }
@@ -359,17 +368,18 @@ export async function keepExport(
  */
 export async function importFolder(
   path: string,
-  source: Exportable | undefined = exportSourceOf(path)
+  source: Exportable | undefined = exportSourceOf(path),
+  guard: SpendGuard = spareQuota
 ) {
   if (!source) {
     throw new Error(NOT_AN_EXPORT);
   }
   const ctx = await exportContextNow();
   if (source.imported) {
-    return importJudged(path, ctx);
+    return importJudged(path, ctx, guard);
   }
   const engine = readBackfillEngine();
-  await spareQuota(engine);
+  await guard(engine);
   const done = await keepExport(path, source, ctx);
   const { filesOf } = source.exports;
   if (!(filesOf && done.first && done.last)) {

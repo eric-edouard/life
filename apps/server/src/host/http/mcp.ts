@@ -4,22 +4,22 @@ import { Hono } from "hono";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { connector, connectorOrigin, text } from "../connector-http";
-import { type Refused, SCOPE, type Verify } from "./auth";
+import { admitted, type Refused, SCOPE, type Verify } from "./auth";
 import { type LifeServer, lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DECISION_TOOLS } from "./tools/decision-tools";
 import { DESIGN_TOOLS } from "./tools/design-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
-import { HIS_WORD_TOOLS } from "./tools/his-word-tools";
 import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
-import { MAC_AND_APP_TOOLS } from "./tools/mac-and-app-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
 import { MEMORY_READ_TOOLS } from "./tools/memory-read-tools";
 import { MESSAGING_TOOLS } from "./tools/messaging-tools";
 import { MONEY_TOOLS } from "./tools/money-tools";
 import { SETTING_TOOLS } from "./tools/setting-tools";
+import { connectorWriteOf } from "./tools/shared-write";
+import { SHARED_WRITES } from "./tools/shared-writes";
 import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 
 // Life's connector: one MCP server, served by the gateway on loopback (`serve`, server.ts; a tunnel forwards
@@ -35,23 +35,22 @@ const ICONS: Record<string, string> = {
   "/icon.svg": "image/svg+xml",
 };
 
-/** Every tool of the connector, by family (`tools/`), in the order `tools/list` gives them. */
+/** Every tool of the connector, by family (`tools/`), then the writes it shares with the door, in the order `tools/list` gives them. */
 export const CONNECTOR_TOOLS = [
   ...MEMORY_READ_TOOLS,
   ...LIFE_STATUS_TOOLS,
   ...MATTER_TOOLS,
   ...DECISION_TOOLS,
   ...AGENT_TOOLS,
-  ...HIS_WORD_TOOLS,
   ...INSTRUCTION_TOOLS,
   ...SETTING_TOOLS,
-  ...MAC_AND_APP_TOOLS,
   ...DESIGN_TOOLS,
   ...TODO_LIST_TOOLS,
   ...APPOINTMENT_TOOLS,
   ...MONEY_TOOLS,
   ...MESSAGING_TOOLS,
   ...EVENT_TOOLS,
+  ...SHARED_WRITES.map(connectorWriteOf),
 ];
 
 // At most 512 characters (OpenAI's guidance; a test checks it): the rules every tool shares, said once.
@@ -112,14 +111,11 @@ export function createMcp(verify: Verify, issuer: string) {
   const handler = createMcpHandler(() => buildServer().mcp, {
     onerror: () => log("mcp.call", { error: true, refused: "rejected" }),
   });
-  /** The owner's token (its OAuth client, for the log), or why the request is refused; with the token either way. */
-  async function authorize(req: Request) {
-    const header = req.headers.get("authorization") ?? "";
-    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
-    return { ...(await verify(token)), token };
-  }
-  /** The 401 or 403 that answers a refused token. */
+  /** The 401 or 403 that answers a refused token, logged when one was given (never its body; none at all is OAuth discovery or a probe). */
   function denied({ refusal, token }: Refused & { token: string }) {
+    if (token) {
+      log("mcp.call", { error: true, refused: refusal });
+    }
     if (refusal === "forbidden") {
       return text("forbidden", 403);
     }
@@ -138,19 +134,11 @@ export function createMcp(verify: Verify, issuer: string) {
       scopes_supported: SCOPES,
     });
   const app = new Hono()
-    .all("/mcp", async (c) => {
+    .all("/mcp", admitted(verify, { deny: denied }), (c) => {
       const req = c.req.raw;
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout?.(req, 255);
-      const auth = await authorize(req);
-      if (!("refusal" in auth)) {
-        return handler.fetch(req, { authInfo: auth });
-      }
-      // A refused token is logged, never its body; none at all is OAuth discovery or a probe.
-      if (auth.token) {
-        log("mcp.call", { error: true, refused: auth.refusal });
-      }
-      return denied(auth);
+      return handler.fetch(req, { authInfo: c.get("auth") });
     })
     .all("/.well-known/oauth-protected-resource", resourceMetadata)
     .all("/.well-known/oauth-protected-resource/mcp", resourceMetadata);

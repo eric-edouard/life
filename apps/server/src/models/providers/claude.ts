@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { cliEnv } from "../../core/platform";
-import { exec } from "../../core/proc";
+import { exec, readProgram } from "../../core/proc";
 import {
   AI_VALUE,
   imageBlock,
@@ -120,6 +120,14 @@ export async function readClaudeAuthStatus(
 export const claude: Provider = {
   ask: askClaude,
   callsAtOnce: CLI_CALLS_AT_ONCE,
+  // readProgram gives a bare name back when `Bun.which` finds nothing.
+  check: async () => {
+    const program = readProgram("claude");
+    return {
+      claudeFound: program !== "claude",
+      claudeSignedIn: (await readClaudeAuthStatus(program)).loggedIn,
+    };
+  },
   contextTokens: 200_000,
   host: "api.anthropic.com",
   integration: {

@@ -1,6 +1,5 @@
 import { SUBSCRIPTION_ID_META_KEY } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { log } from "../../../core/log";
 import {
   DECISION_ANSWERED,
   DECISION_LAPSED,
@@ -10,14 +9,7 @@ import {
 import { MAX_PAGE } from "../../../memory/changes";
 import { listEvents, pollEvents, pollEventsHeld } from "../../event-poll";
 import { StreamParams, streamEvents } from "../../event-stream";
-import {
-  agentIn,
-  argNamesOf,
-  callerOf,
-  connectorTool,
-  type LifeServer,
-  readerOf,
-} from "../mcp-tool";
+import { connectorTool, type LifeServer, requestHandler } from "../mcp-tool";
 
 // What an agent can wait for, and what happened past its cursor: MCP's Events extension (`events.ts`), by poll or push
 // (`events/stream`), and the same poll as a tool for a client that can't send `events/poll` (a Claude app's mod, ChatGPT).
@@ -62,63 +54,46 @@ export const EVENT_TOOLS = [
   }),
 ];
 
-/** Registers the Events extension's `events/list`, `events/poll` and `events/stream` (push) on `server`, each poll or stream logged as a call. */
-export function registerEvents({ mcp }: LifeServer) {
-  mcp.server.registerCapabilities({ extensions: { [EVENTS]: {} } });
-  mcp.server.setRequestHandler(
-    "events/list",
-    { params: z.object({}).loose() },
-    listEvents
+/** Registers the Events extension's `events/list`, `events/poll` and `events/stream` (push) on `server`, each logged as a call (`requestHandler`). */
+export function registerEvents(server: LifeServer) {
+  server.mcp.server.registerCapabilities({ extensions: { [EVENTS]: {} } });
+  requestHandler(server, "events/list", z.object({}).loose(), () =>
+    Promise.resolve({ result: listEvents() })
   );
-  mcp.server.setRequestHandler(
+  requestHandler(
+    server,
     "events/poll",
-    { params: PollParams.loose() },
-    async (params, ctx) => {
-      const started = performance.now();
-      const auth = ctx.http?.authInfo;
-      const reader = readerOf(auth);
+    PollParams.loose(),
+    async (params, { agent, ctx, reader }) => {
       const result = await pollEventsHeld(
         params,
-        agentIn(auth),
+        agent,
         reader,
         ctx.mcpReq.signal
       );
-      log("mcp.call", {
-        ...callerOf(auth, reader),
-        args: argNamesOf(params),
-        ids: result.events.map((e) => e.eventId),
-        ms: Math.round(performance.now() - started),
-        tool: "events/poll",
-      });
-      return result;
+      return { logged: { ids: result.events.map((e) => e.eventId) }, result };
     }
   );
-  mcp.server.setRequestHandler(
+  requestHandler(
+    server,
     "events/stream",
-    { params: StreamParams.loose() },
-    async (params, ctx) => {
-      const started = performance.now();
-      const auth = ctx.http?.authInfo;
-      const reader = readerOf(auth);
+    StreamParams.loose(),
+    async (params, { agent, auth, ctx, reader }) => {
       const meta = { [SUBSCRIPTION_ID_META_KEY]: ctx.mcpReq.id };
       const count = await streamEvents(
         params,
-        agentIn(auth),
+        agent,
         reader,
         ctx.mcpReq.signal,
         auth?.expiresAt === undefined ? undefined : auth.expiresAt * 1000,
         (method, p) =>
           ctx.mcpReq.notify({ method, params: { ...p, _meta: meta } })
       );
-      log("mcp.call", {
-        ...callerOf(auth, reader),
-        args: argNamesOf(params),
-        events: count,
-        ms: Math.round(performance.now() - started),
-        tool: "events/stream",
-      });
       // The final frame when Life ends the stream (its token's end); a client that went hears nothing.
-      return { _meta: meta, resultType: "complete" };
+      return {
+        logged: { events: count },
+        result: { _meta: meta, resultType: "complete" as const },
+      };
     }
   );
 }

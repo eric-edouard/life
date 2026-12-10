@@ -35,7 +35,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { hisDecisionsOf } from "../inbox";
 import { buildServer } from "./mcp";
-import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
+import { isHisRead, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
@@ -508,8 +508,6 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   });
   const yes = { options: ["yes"], ref: id };
   expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
-  // Its old name, kept one release for his phone and paired agents, is the same tool, refused the same way.
-  expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
   // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
   const refuse = (over: object) =>
     call("answer_decision", { ...yes, ...over }, his);
@@ -628,7 +626,7 @@ test("ask_main_session refuses an agent's token before anything reaches the desk
     name: "ask_main_session",
   });
   expect(json.result).toMatchObject({
-    content: [{ text: NOT_HIS }],
+    content: [{ text: notHis().message }],
     isError: true,
   });
 });

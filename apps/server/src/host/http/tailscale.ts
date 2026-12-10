@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isOn } from "../../core/outputs";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { execOk } from "../../core/proc";
+import { notDone } from "../../core/refused";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "../connector-http";
 import { originToWriteOf } from "./web-address";
@@ -52,14 +53,12 @@ export async function connect(publicToo: boolean, run = tailscale) {
     );
   }
   if (!isOn("connector")) {
-    throw new Error(
-      "Not done: connector is off; turn it on before connecting."
-    );
+    throw notDone("connector is off; turn it on before connecting.");
   }
   const name = await tailnetName(run);
   if (!originToWriteOf(settings().connector, `https://${name}`)) {
-    throw new Error(
-      "Not done: connector already has an origin; keep its existing address."
+    throw notDone(
+      "connector already has an origin; keep its existing address."
     );
   }
   await run([publicToo ? "funnel" : "serve", "--bg", "--https=443", SERVER]);
@@ -68,7 +67,7 @@ export async function connect(publicToo: boolean, run = tailscale) {
   let effectiveOrigin = origin;
   setSettings((current) => {
     if (!isConnectorOn(current)) {
-      throw new Error("Not done: connector is off.");
+      throw notDone("connector is off.");
     }
     if (originToWriteOf(current.connector, origin)) {
       wrote = true;

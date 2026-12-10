@@ -22,8 +22,12 @@ import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
 } from "../../../host/open-session-records";
-import { piRouteOf, type RouteSpeed } from "../../../models/llm";
-import { MAX_TOKENS, routingOf } from "../../../models/routers";
+import {
+  MAX_TOKENS,
+  piRouteOf,
+  type RouteSpeed,
+  routingOf,
+} from "../../../models/runtime-auth";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
 import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
 import {

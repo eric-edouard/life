@@ -12,8 +12,8 @@ const PAGES_PROMPT = /memory-pages\.v\d+\.md$/;
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
 const RELEASE = {
-  digest: "0b2bba1fbb8aadb17cc066086533866543d742ead4ee0556961706e4509cf540",
-  version: "1.3.1",
+  digest: "f6234c02873886ccb4d8110d3505ec6eb16abc47ccb556e0fb2d9f2d2d3266f6",
+  version: "1.4.0",
 };
 const payloadDigestOf = (files: [string, string][]) => {
   const hash = createHash("sha256");

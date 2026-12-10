@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CODEX_HOME } from "../../../models/providers/codex";
+import { CODEX_HOME } from "../../../models/runtime-auth";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
 import {

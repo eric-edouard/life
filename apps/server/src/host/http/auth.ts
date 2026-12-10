@@ -1,3 +1,5 @@
+import type { AuthInfo } from "@modelcontextprotocol/server";
+import { createMiddleware } from "hono/factory";
 import { type JWTPayload, type JWTVerifyGetKey, jwtVerify } from "jose";
 import { text } from "../connector-http";
 
@@ -75,15 +77,42 @@ function extraOf(payload: JWTPayload) {
   };
 }
 
-/** Whether a request's `Authorization` header is his own app's token (no agent claim): none when it is, else its 401 or 403. */
-export async function isHis(verify: Verify, header: string | undefined) {
-  const auth = await verify(
-    header?.startsWith("Bearer ") ? header.slice(7) : ""
-  );
-  if ("refusal" in auth) {
-    return auth.refusal === "forbidden"
-      ? text("forbidden", 403)
-      : text("unauthorized", 401);
-  }
-  return auth.extra?.agent ? text("his app's token only", 403) : undefined;
+/** What a route behind `admitted` reads: the token's `AuthInfo` (`c.get("auth")`), its own policy decided from it. */
+export interface Admitted {
+  Variables: { auth: AuthInfo };
+}
+
+/** A refused token's answer on his app's routes: 403 for someone else's, else 401. */
+const deniedOf = ({ refusal }: Refused & { token: string }) =>
+  refusal === "forbidden" ? text("forbidden", 403) : text("unauthorized", 401);
+
+/**
+ * The public port's one admission: every protected route (`/mcp`, `/files`, `/chat-files`, `/web-address/proof`) runs
+ * behind it. The Bearer token verified before the route, its `AuthInfo` (with the token) put on the context; a refused
+ * one answered by `deny` (401 or 403); `isHisAppOnly`, an agent's token refused too (his own app's routes).
+ * `apps/server/src/desk/door/route-admission.test.ts` proves no route of the port answers without it.
+ */
+export function admitted(
+  verify: Verify,
+  {
+    deny = deniedOf,
+    isHisAppOnly = false,
+  }: {
+    deny?: (refused: Refused & { token: string }) => Response;
+    isHisAppOnly?: boolean;
+  } = {}
+) {
+  return createMiddleware<Admitted>(async (c, next) => {
+    const header = c.req.header("authorization") ?? "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    const auth = await verify(token);
+    if ("refusal" in auth) {
+      return deny({ ...auth, token });
+    }
+    if (isHisAppOnly && auth.extra?.agent) {
+      return text("his app's token only", 403);
+    }
+    c.set("auth", { ...auth, token });
+    await next();
+  });
 }

@@ -29,7 +29,7 @@ import {
 } from "../../../test-data/messaging-tools-test-harness";
 import { suggestionPushIdOf, suggestionsFor } from "../../quick-suggestions";
 import { recordSuggestionPush } from "../../suggestion-sync";
-import { NOT_HIS } from "../mcp-tool";
+import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();
 
@@ -79,7 +79,7 @@ test("voice-note-words-timed: read_voice_note_words gives the voice server's wor
   try {
     const args = { message: `msg:whatsapp|${id("5")}` };
     const agent = await callTool("read_voice_note_words", args, AGENT);
-    expect(agent.content[0].text).toBe(NOT_HIS);
+    expect(agent.content[0].text).toBe(notHis().message);
     const words = await toolAnswerOf("read_voice_note_words", args);
     expect(words).toEqual(heard);
     expect(asked).toEqual([digest("sha256", "OggS made-up", 64)]);

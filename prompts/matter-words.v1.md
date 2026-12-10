@@ -1,0 +1,1 @@
+Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not his: the same with `outcome` `dropped`, off his list. He will do it himself: `matter-holder` `owner`. Not now: `matter-later`, with `until` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed ("Off your list: Sam is on it.").

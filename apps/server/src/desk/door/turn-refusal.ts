@@ -1,4 +1,5 @@
 import { clock } from "../../core/clock";
+import { notDone, type Refused } from "../../core/refused";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
@@ -9,6 +10,7 @@ import {
   openTurn,
   type TurnRow,
 } from "../../desk-store/desk-read";
+import type { TurnRules } from "../../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { hasUnreadQuestion } from "../main-session/main-questions";
@@ -21,11 +23,19 @@ import { isHoldingHisWords } from "../wakes/wake-rule";
 // (`doorRoles`). A refusal for his steered words applies them (`applyRefusal`), at the door alone.
 
 /** The refusal that makes a worker read his words steered into its turn: applied by the door (`applyRefusal`). */
-export const STEERED_REFUSAL =
-  "Not done: he spoke while you worked. Read what came in and take it up before you finish or ask.";
+const steeredRefusal = () =>
+  Object.assign(
+    notDone(
+      "he spoke while you worked. Read what came in and take it up before you finish or ask."
+    ),
+    { isSteered: true as const }
+  );
+
+/** A turn's refusal; `isSteered`, the one for his steered words (`steeredRefusal`). */
+type TurnRefusal = Refused & { isSteered?: true };
 
 /**
- * Why the door refuses tool `name` (`args`) on assignment `s` of `a`, with `turn` its agent's open turn (none outside
+ * Why the door refuses a tool of rules `rules` (`args`) on assignment `s` of `a`, with `turn` its agent's open turn (none outside
  * one), in this order: the main session acts only on a turn of his words; a turn waits or finishes only once it read
  * his question to it (`hasUnreadQuestion`); and it finishes or asks a card (not a withdrawal or a keep) only once it read his words: none
  * unread since the turn began (`isHoldingHisWords`), no hand edit of one of its cards since, and none steered in that no
@@ -34,24 +44,23 @@ export const STEERED_REFUSAL =
  */
 export function refusalOf(
   desk: Desk,
-  name: string,
+  rules: TurnRules,
   args: { keep?: unknown; withdraw?: unknown },
   turn: TurnRow | null | undefined,
   a: AgentRow | null,
   s: AssignmentRow
-) {
+): TurnRefusal | null {
   const { db } = desk;
   const offTurn = mainOffTurnRefusalOf(turn, a);
   if (offTurn) {
     return offTurn;
   }
-  if ((name === "set_wait" || name === "finish") && hasUnreadQuestion(db, s)) {
-    return "Not done: he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first.";
+  if (rules.waitsForQuestion && hasUnreadQuestion(db, s)) {
+    return notDone(
+      "he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first."
+    );
   }
-  const isAct =
-    name === "finish" ||
-    (name === "request_decision" && !(args.withdraw || args.keep));
-  return isAct && turn?.assignment_id === s.id
+  return rules.isActOf?.(args) && turn?.assignment_id === s.id
     ? hisWordsRefusalOf(desk, turn, s)
     : null;
 }
@@ -62,11 +71,15 @@ const mainOffTurnRefusalOf = (
   a: AgentRow | null
 ) =>
   a?.role === "main" && turn?.cause !== MAIN_ASK
-    ? "Not done: the main session acts only on a turn of his words."
+    ? notDone("the main session acts only on a turn of his words.")
     : null;
 
 /** An act of turn `turn` waits on his words: unread or hand-edited since it began, or steered in and not yet applied. */
-function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
+function hisWordsRefusalOf(
+  desk: Desk,
+  turn: TurnRow,
+  s: AssignmentRow
+): TurnRefusal | null {
   const { db } = desk;
   const edited = agentQuestionsNow().filter(
     (d) =>
@@ -78,7 +91,9 @@ function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
     isHoldingHisWords(db, s, turn) ||
     edited.some((d) => owners.get(d.id) === s.id)
   ) {
-    return "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.";
+    return notDone(
+      "he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once."
+    );
   }
   const isSteered =
     refusedStepAt(drivenTurnOf(db, turn.id), clock().getTime()) !== null ||
@@ -87,11 +102,11 @@ function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
         "select 1 from turn_input where turn_id = ? and source = 'event' and applied_at is null"
       )
       .get(turn.id) !== null;
-  return isSteered ? STEERED_REFUSAL : null;
+  return isSteered ? steeredRefusal() : null;
 }
 
 /**
- * Applies his words steered into turn `turn` that the door just refused an act for (`STEERED_REFUSAL`): marked taken
+ * Applies his words steered into turn `turn` that the door just refused an act for (`steeredRefusal`): marked taken
  * in (`turn_input.applied_at`), and, on a run this process drives, its step kept, so every act of that same model step
  * is refused too; the next step's pass. A turn no run of this process drives (parked, or begun before a restart) keeps
  * no step: its next act passes.
@@ -105,21 +120,21 @@ export function applyRefusal({ db }: Desk, turn: number) {
   }
 }
 
-/** Throws the door's refusal of tool `name` (`args`) on `s`, if any (`refusalOf`), applying his steered words first. */
+/** Throws the door's refusal of a tool of rules `rules` (`args`) on `s`, if any (`refusalOf`), applying his steered words first. */
 export function refuseAtDoor(
   desk: Desk,
-  name: string,
+  rules: TurnRules,
   args: { keep?: unknown; withdraw?: unknown },
   turn: TurnRow | null | undefined,
   a: AgentRow | null,
   s: AssignmentRow
 ) {
-  const why = refusalOf(desk, name, args, turn, a, s);
-  if (why === STEERED_REFUSAL && turn) {
+  const why = refusalOf(desk, rules, args, turn, a, s);
+  if (why?.isSteered && turn) {
     applyRefusal(desk, turn.id);
   }
   if (why) {
-    throw new Error(why);
+    throw why;
   }
 }
 
@@ -127,21 +142,21 @@ export function refuseAtDoor(
 export function admitAssignmentCall(
   desk: Desk,
   agentId: string,
-  name: string,
+  rules: TurnRules,
   assignmentId: string
 ): AssignmentRow {
   const a = agentOf(desk.db, agentId);
   if (a?.status !== "active") {
-    throw new Error(`Not done: ${agentId} is not active.`);
+    throw notDone(`${agentId} is not active.`);
   }
   const cur = assignmentOf(desk.db, assignmentId);
   if (cur?.agent_id !== agentId || cur.closed_at !== null) {
-    throw new Error("Not done: assignment is no longer yours.");
+    throw notDone("assignment is no longer yours.");
   }
   const turn = openTurn(desk.db, agentId);
   if (turn && turn.assignment_id !== cur.id) {
-    throw new Error("Not done: this turn belongs to another assignment.");
+    throw notDone("this turn belongs to another assignment.");
   }
-  refuseAtDoor(desk, name, {}, turn, a, cur);
+  refuseAtDoor(desk, rules, {}, turn, a, cur);
   return cur;
 }

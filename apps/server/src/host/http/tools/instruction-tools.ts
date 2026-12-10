@@ -3,11 +3,7 @@ import { applyInstruction } from "../../../memory/apply-instruction";
 import { InstructionRequest } from "../../../memory/instructions";
 import { readInstructionsView } from "../../../memory/instructions-view";
 import { connectorTool } from "../mcp-tool";
-import {
-  connectorWriteOf,
-  sharedWrite,
-  writeAuthorizationOf,
-} from "./shared-write";
+import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His instructions (`memory/instructions.ts`): how he wants Life to behave, read grouped by scope
 // (`read_instructions`, the connector's and the main session's), and written by his word through `applyInstruction`
@@ -28,6 +24,7 @@ export const READ_INSTRUCTIONS = connectorTool({
       .describe("Only lines whose scope's name or words hold this"),
   }),
   name: "read_instructions",
+  paged: "history",
   run: (q) => readInstructionsView(q),
   says: [
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
@@ -66,7 +63,4 @@ export const RECORD_INSTRUCTION = sharedWrite({
   ],
 });
 
-export const INSTRUCTION_TOOLS = [
-  READ_INSTRUCTIONS,
-  connectorWriteOf(RECORD_INSTRUCTION),
-];
+export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];

@@ -4,18 +4,19 @@ import { readJson, writeJson } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { Engine } from "../core/names";
-import { listUsdOf, OPENROUTER_DEEPSEEK } from "../core/prices";
+import { listUsdOf } from "../core/prices";
 import { readBackfillEngine, settings } from "../core/settings";
 import { NIGHT_CALLS } from "../memory/conversation-summaries";
 import { DAYS, type Evidence } from "../memory/gather";
 import { prepareHistoricalZones } from "../memory/historical-zones";
 import { OUT } from "../memory/memory-files";
 import { locked } from "../memory/memory-lock";
-import { spareQuota, weeksFrom } from "../memory/schedule";
+import { weeksFrom } from "../memory/schedule";
 import { localDate, type Window } from "../memory/zones";
+import { providerOf } from "../models/llm";
 import type { Holding } from "../sources/contract";
 import { processingStepOf, stepContext } from "./processing-steps";
-import { monthBudgetOf } from "./spending";
+import { spendGuard } from "./spending";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
 // range). Pure: what each source holds comes in as its `holding` (`sources/contract.ts`), the price from `core/prices.ts`.
@@ -95,14 +96,14 @@ export function backfillEstimateOf(
   }
   tokens = Math.round(tokens);
   // ponytail: a backfill's tokens are mostly what its steps read (input): the output share is not priced separately.
-  const usd =
-    engine === "openrouter"
-      ? listUsdOf(OPENROUTER_DEEPSEEK, today, {
-          cached: 0,
-          input: tokens,
-          output: 0,
-        })
-      : undefined;
+  const { pricedAs } = providerOf(engine);
+  const usd = pricedAs
+    ? listUsdOf(pricedAs, today, {
+        cached: 0,
+        input: tokens,
+        output: 0,
+      })
+    : undefined;
   return {
     hours: tokens / TOKENS_PER_HOUR,
     tokens,
@@ -142,7 +143,7 @@ type ZoneReport = Awaited<ReturnType<typeof prepareHistoricalZones>>;
  * `prepareZones`). Each is one step of the memory, never a second way to run it.
  */
 export interface BackfillSteps {
-  /** Whether a week may start now: under the quota's reserve and the month's amount (`spareQuota`, `monthBudgetOf`). */
+  /** Whether a week may start now: under the quota's reserve and the month's amount (`spendGuard`). */
   canStart: (now: Date) => Promise<boolean>;
   /** The week's units, no model (`collectHistorical`), on the zones prepared once for the whole range; its deferred days have none. */
   collect: (
@@ -163,11 +164,8 @@ export interface BackfillSteps {
 
 const STEPS: BackfillSteps = {
   canStart: async (now) => {
-    if (monthBudgetOf(localDate(now.toISOString()))?.isPassed) {
-      return false;
-    }
     try {
-      await spareQuota(readBackfillEngine());
+      await spendGuard(readBackfillEngine(), localDate(now.toISOString()));
       return true;
     } catch {
       return false;

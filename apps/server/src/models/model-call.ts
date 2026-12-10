@@ -122,10 +122,19 @@ export interface AskOnceOptions {
  * Every model provider, one entry each (`PROVIDERS`, `models/llm.ts`): its models by tier, its effort, its call, its
  * key's name when it takes one, and how full its quota is when it has one.
  */
+/** A provider's requirements as read now: credits is null when its balance is unknown or not one of them. */
+export interface ProviderCheck {
+  claudeFound: boolean;
+  claudeSignedIn: boolean;
+  credits: number | null;
+}
+
 export interface Provider {
   ask: (call: ModelCall) => Promise<Answer>;
   /** How many of its calls a step runs at once (`inBatches`). */
   callsAtOnce: number;
+  /** What it reads of its own terms' requirements (its program, its sign-in, its credits); none: all met. */
+  check?: () => Promise<Partial<ProviderCheck>>;
   /** Tokens one call can hold, the smallest of its models and routes (fallback included). */
   contextTokens: number;
   effort?: Record<Tier, string>;
@@ -138,6 +147,8 @@ export interface Provider {
   /** What he calls it. */
   label: string;
   models: Record<Tier, string>;
+  /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
+  pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
 }
 

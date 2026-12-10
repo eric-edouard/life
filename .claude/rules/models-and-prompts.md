@@ -12,6 +12,12 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   rewrites `docs/prompts.md`); `scripts/prompts-doc.test.ts` fails on a prompt with no entry, a name the code writes with
   no file, a latest version no code names, or a stale page.
 
+- **An edit is a new version file**, never a change to a recorded one: `prompts/versions.json` freezes each file by its
+  sha256 with `rechecked` (the cases re-run and their result, or `none: <why>`). A stage with cases has its script in
+  `SUITES` (`scripts/prompt-versions.ts`, by stage name, so a new version keeps it) and never records `none`. The old
+  file goes once nothing names it. `scripts/prompt-versions.test.ts` checks; `memory-matter-*` is its one counted
+  exception until the matters rebuild lands.
+
 - **Prompts and what they write name the owner, never a pronoun** (his words): a prompt says `{{owner}}`, which
   `promptText` fills with `readOwnerName` (`models/prompt-parts.ts`, from `truth/`), and states the rule first; never he, him, his,
   she, her or "the owner" for him (`prompt-parts.test.ts` checks). A reading written for his own screen (the situations: a person's, a

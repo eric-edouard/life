@@ -16,7 +16,7 @@ import { readVerifiedFile } from "../../memory/draft-send-parts";
 import { deletionsNow } from "../../memory/memory-files";
 import { text } from "../connector-http";
 import { isGoneOf } from "../life-thread";
-import { isHis, type Verify } from "./auth";
+import { admitted, type Verify } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
@@ -30,18 +30,16 @@ const ID = /^file_[0-9a-f]{64}$/;
 
 /** `/files` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
 export function askFileRoutes(verify: Verify) {
+  const his = admitted(verify, { isHisAppOnly: true });
   return new Hono()
     .post(
       "/files",
+      his,
       bodyLimit({
         maxSize: MAX_ASK_FILE_BYTES,
         onError: () => text("over 25 MiB", 413),
       }),
       async (c) => {
-        const refused = await isHis(verify, c.req.header("authorization"));
-        if (refused) {
-          return refused;
-        }
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         if (bytes.byteLength === 0) {
           return text("empty", 400);
@@ -49,11 +47,7 @@ export function askFileRoutes(verify: Verify) {
         return c.json(await storeAskFile(bytes));
       }
     )
-    .get("/files/:id", async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
+    .get("/files/:id", his, (c) => {
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
       const read = ID.test(id)
@@ -68,11 +62,7 @@ export function askFileRoutes(verify: Verify) {
       }
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
-    .get("/files/:card/:n", async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
+    .get("/files/:card/:n", his, async (c) => {
       const card = c.req.param("card");
       const n = Number(c.req.param("n"));
       const stored =

@@ -62,6 +62,7 @@ import {
 } from "../personal/histories";
 import { personaReadingsOf, personas } from "../personal/personas";
 import type { SourceEvent } from "../records/source";
+import { spendGuard } from "./spending";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/nightly.ts`), the memory CLI (`host/memory-command.ts`), and the backfill
@@ -167,6 +168,8 @@ export interface ProcessingStep<
     ctx: ProcessingStepContext,
     opts?: ProcessingStepOptions
   ) => Promise<ProcessingStepResults[K]>;
+  /** When true, a CLI run waits on `spendGuard` first (the night checks its own). */
+  spendsOnCli?: boolean;
 }
 
 const peopleIn = async (ctx: ProcessingStepContext) => {
@@ -416,6 +419,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     inNight: true,
     name: "personas",
     run: async (ctx) => personas(await everyYearIn(ctx)),
+    spendsOnCli: true,
   }),
   defineStep({
     cli: true,
@@ -441,7 +445,12 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
       if (!pending) {
         return { failed: 1 };
       }
-      return opts.force ? histories(pending) : { ...pending.counts, failed: 0 };
+      if (!opts.force) {
+        return { ...pending.counts, failed: 0 };
+      }
+      // Only a run by hand reaches here (the night brings its `historyWork`): it waits on the month and the quota.
+      await spendGuard();
+      return histories(pending);
     },
   }),
   defineStep({

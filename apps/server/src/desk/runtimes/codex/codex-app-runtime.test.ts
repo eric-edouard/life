@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RULES_HEADING } from "../../../core/names";
 import { untilAnswers } from "../../../core/proc";
-import { CODEX_HOME } from "../../../models/providers/codex";
+import { CODEX_HOME } from "../../../models/runtime-auth";
 import {
   runtimeFakeCommand,
   runtimeFakeProgram,

@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
+import { notDone } from "../../core/refused";
 import { type AssignmentRow, agentOf } from "../../desk-store/desk-read";
 import { EVENT_CHANNELS } from "../../events/event-channels";
+import {
+  ANY_TURN,
+  ENDS_WORK,
+  PARKS_TURN,
+  READS_PACKET,
+} from "../../host/http/tools/shared-write";
 import { PersonRef, slug } from "../../records/fields";
 import { AgentWaitAsk, QuietLine } from "../../records/registered-agent";
 import { readPacket } from "../assignments/agent-packet";
@@ -34,13 +41,11 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
   // Validate at submission, before writing the wait or notes.
   const quietLineAt = (line: QuietLine) => {
     if (line.eta && !line.doing) {
-      throw new Error(
-        "Not done: give `doing` with `eta`, a new line replaces both."
-      );
+      throw notDone("give `doing` with `eta`, a new line replaces both.");
     }
     const at = clock();
     if (line.eta && Date.parse(line.eta) < at.getTime()) {
-      throw new Error("Not done: `eta` cannot be in the past.");
+      throw notDone("`eta` cannot be in the past.");
     }
     return at;
   };
@@ -62,7 +67,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
             s,
             w,
             at,
-            () => admitAssignmentCall(desk, id, "set_wait", s.id),
+            () => admitAssignmentCall(desk, id, PARKS_TURN, s.id),
             (cur) => writeQuietLineOf(cur, { doing, eta }, at)
           )
         );
@@ -74,6 +79,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
         `channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. New events wake you once quiet for his default (\`wakeSettleSeconds\`); give a filter \`settle_seconds\` to wait longer for a chatty person`,
         `or matter. When he asks you to watch a whole chat or person until he says stop, mark that filter \`standing: true\`: every later wait keeps it without naming it again; on his word to stop, set \`end_standing: true\`. ${QUIET_LINE}`,
       ].join(" "),
+      turnRules: PARKS_TURN,
     }),
     doorTool({
       access: "write",
@@ -82,6 +88,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       name: "finish",
       run: ({ outcome }, s) => finish(desk, s, outcome),
       says: "End your work for good, with its `outcome` in one line; your open decision is withdrawn.",
+      turnRules: ENDS_WORK,
     }),
     doorTool({
       access: "write",
@@ -91,7 +98,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       run: async ({ doing, eta, text: notes }, s) => {
         const at = quietLineAt({ doing, eta });
         await inQuietLineOrder(desk.db, s.id, () => {
-          const cur = admitAssignmentCall(desk, id, "write_notes", s.id);
+          const cur = admitAssignmentCall(desk, id, ANY_TURN, s.id);
           writeNotes(desk, cur, notes);
           writeQuietLineOf(cur, { doing, eta }, at);
         });
@@ -154,6 +161,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       name: "read_packet",
       run: (_, s) => readPacket(desk, s, isOwnLife()),
       says: "Your subject (this turn's matter), its projects' context (each one's line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, the events waiting for you and your open decisions.",
+      turnRules: READS_PACKET,
     }),
     doorTool({
       access: "read",

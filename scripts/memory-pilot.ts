@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
 import { CHARS_PER_TOKEN, Engine } from "@life/server/src/core/names";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { spendGuard } from "@life/server/src/host/spending";
 import { callOf, type With } from "@life/server/src/memory/exchange-reads";
 import { checkedOf } from "@life/server/src/memory/moves";
 import {
@@ -21,7 +22,6 @@ import {
   replyOf,
 } from "@life/server/src/memory/read-replies";
 import { begin } from "@life/server/src/memory/run";
-import { spareQuota } from "@life/server/src/memory/schedule";
 import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import { MENTIONS_READ } from "@life/server/src/records/read-reply";
@@ -107,7 +107,7 @@ if (import.meta.main) {
     },
   ]);
   if (values.run) {
-    await spareQuota(llm.engine);
+    await spendGuard(llm.engine);
     const begun = await begin(
       "pilot",
       "main",

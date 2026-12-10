@@ -24,7 +24,7 @@ import type { ChatFile } from "../../records/chat-message";
 import { ffmpegInto } from "../../sources/chat-voice-notes";
 import { chatReadDepsNow } from "../chat-fold";
 import { text } from "../connector-http";
-import { isHis, type Verify } from "./auth";
+import { admitted, type Verify } from "./auth";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and
@@ -316,36 +316,36 @@ export function chatFileRoutes(
   verify: Verify,
   deps: ChatFilesDeps = chatFilesDepsNow
 ) {
-  return new Hono().get("/chat-files/:token", async (c) => {
-    const refused = await isHis(verify, c.req.header("authorization"));
-    if (refused) {
-      return refused;
+  return new Hono().get(
+    "/chat-files/:token",
+    admitted(verify, { isHisAppOnly: true }),
+    async (c) => {
+      const named = parseChatFileToken(c.req.param("token"), deps.key);
+      const file = named && fileNow(named, deps);
+      if (!(named && file)) {
+        return notFound();
+      }
+      if (!file.present) {
+        return Response.json({ reason: ICLOUD }, { status: 410 });
+      }
+      if (!(file.path && existsSync(file.path))) {
+        return notFound();
+      }
+      const served = await formOf(
+        deps,
+        named,
+        file,
+        file.path,
+        c.req.query("form") ?? "full"
+      );
+      return served
+        ? new Response(Bun.file(served.path), {
+            headers: {
+              "cache-control": "private, max-age=604800, immutable",
+              "content-type": served.type,
+            },
+          })
+        : notFound();
     }
-    const named = parseChatFileToken(c.req.param("token"), deps.key);
-    const file = named && fileNow(named, deps);
-    if (!(named && file)) {
-      return notFound();
-    }
-    if (!file.present) {
-      return Response.json({ reason: ICLOUD }, { status: 410 });
-    }
-    if (!(file.path && existsSync(file.path))) {
-      return notFound();
-    }
-    const served = await formOf(
-      deps,
-      named,
-      file,
-      file.path,
-      c.req.query("form") ?? "full"
-    );
-    return served
-      ? new Response(Bun.file(served.path), {
-          headers: {
-            "cache-control": "private, max-age=604800, immutable",
-            "content-type": served.type,
-          },
-        })
-      : notFound();
-  });
+  );
 }

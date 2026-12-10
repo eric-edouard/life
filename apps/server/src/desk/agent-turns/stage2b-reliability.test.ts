@@ -18,6 +18,7 @@ import {
   decisionCursorOf,
   pollDecisions,
 } from "../../events/events";
+import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import {
@@ -322,7 +323,8 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     [agent, s.id, at, at]
   );
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
+      ?.message
   ).toContain("read it");
   expect(readQuestion(desk, s, asked.id)).toEqual({
     words: "Did the bakery confirm?",
@@ -340,7 +342,8 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     [agent, s.id, at2, at2, at2]
   );
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
+      ?.message
   ).toContain("read it");
   // Once its event is dropped (retries exhausted), dropExpired removes it.
   desk.db.run("update event set dropped_at = ? where event_id = ?", [
@@ -348,7 +351,7 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     q2.id,
   ]);
   expect(
-    refusalOf(desk, "finish", {}, { cause: "main_question" } as never, null, s)
+    refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
   ).toBeNull();
   expect(() => readQuestion(desk, s, q2.id)).toThrow("is no question");
 });

@@ -3,11 +3,9 @@ import { changeFeed, MAX_PAGE } from "../../../memory/changes";
 import { readResourceSamples, runs } from "../../../memory/run-log";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../action-log";
-import { designCatalogAt } from "../../design-catalog-store";
-import { unchangedOf } from "../../inbox";
 import { integrationsNow } from "../../integrations";
 import { lifeStatus } from "../../status/life";
-import { connectorTool, IfNot } from "../mcp-tool";
+import { connectorTool } from "../mcp-tool";
 
 // The connector's reads of Life itself: its status, its runs and memory changes, what it did on his word
 // (`read_action_log`, `host/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
@@ -110,19 +108,5 @@ export const LIFE_STATUS_TOOLS = [
       "What loads his Mac, for his app, not for questions about his life (JSON): `hour`, the last hour's samples at one a minute, oldest first, and `latest`. A sample: `time`; `procs`, per group of Life's processes (`life.<command>`, `voice.<helper>`, `embedder`, `describer`, `homeserver`, `bridge.<network>`, `agent.<id>`) `[cpu %, rss MB]`; `load` (1, 5, 15 min), `memFree` (%), `swapMb`, `diskFreeGb`, `battery` (%), `power` (`ac`, `battery`), `thermal` (`nominal` or a warning level); any of them null when its tool failed.",
     ],
     surfaces: ["connector"],
-  }),
-  connectorTool({
-    access: "read",
-    input: z.object({ ifNot: IfNot }),
-    name: "read_design_catalog",
-    run: ({ ifNot }) => {
-      const catalog = designCatalogAt().read();
-      return Promise.resolve(
-        // A spread, because the tool answers one object of JSON's own type.
-        catalog.version === ifNot ? unchangedOf(ifNot) : { ...catalog }
-      );
-    },
-    says: "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble), the live `components` the phone draws and the `draft` ones (`blocks` is the building blocks they need).",
-    surfaces: ["connector", "reads"],
   }),
 ];

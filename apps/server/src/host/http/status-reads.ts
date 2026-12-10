@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { notDone, Refused } from "../../core/refused";
 import { HEADERS, LOCAL_PORT, text } from "../connector-http";
 import { integrationsNow } from "../integrations";
+import { localAdmission } from "../local-key";
 import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 
@@ -9,29 +11,16 @@ import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
-// Every route checks the loopback `Host` (blocks DNS rebinding), rejects any browser `Origin` (blocks CSRF), and
-// requires the local key (`keyRefusal`). Sign-in answers are never echoed in errors or logged.
-
-const isOwnHost = (host: string | null, port: number) =>
-  host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+// Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
 
 /** The Mac app's local routes behind `refusal` (`keyRefusal`: the local key the app holds). */
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
   port = LOCAL_PORT
 ) {
+  const admit = localAdmission(port, refusal);
   return new Hono()
-    .use("*", async (c, next) => {
-      const host = c.req.header("host") ?? new URL(c.req.url).host;
-      if (!isOwnHost(host, port) || c.req.header("origin")) {
-        return text("local only", 403);
-      }
-      const refused = await refusal(c.req.raw);
-      if (refused) {
-        return refused;
-      }
-      await next();
-    })
+    .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
       Response.json(await integrationsNow(), { headers: HEADERS })
     )
@@ -51,14 +40,14 @@ export function createStatusReads(
         body = await c.req.json();
       } catch {
         return Response.json(
-          { error: "Not done: invalid sign-in request." },
+          { error: notDone("invalid sign-in request.").message },
           { headers: HEADERS, status: 400 }
         );
       }
       const parsed = NetworkSignIn.safeParse(body);
       if (!parsed.success) {
         return Response.json(
-          { error: "Not done: invalid sign-in request." },
+          { error: notDone("invalid sign-in request.").message },
           { headers: HEADERS, status: 400 }
         );
       }
@@ -68,9 +57,10 @@ export function createStatusReads(
         });
       } catch (e) {
         const message =
-          e instanceof Error && e.message.startsWith("Not done:")
+          e instanceof Refused ||
+          (e instanceof Error && e.message.startsWith("Not done:"))
             ? e.message
-            : "Not done: Life couldn't sign in right now.";
+            : notDone("Life couldn't sign in right now.").message;
         return Response.json(
           { error: message },
           { headers: HEADERS, status: 400 }

@@ -81,6 +81,7 @@ import { buildSettingsCommand } from "./settings-command";
 import { changeSetting } from "./settings-gate";
 import { setupLanguages } from "./setup-languages";
 import { buildSignInCommand } from "./sign-in";
+import { spendGuard } from "./spending";
 import { lifeStatus } from "./status/life";
 import { buildVoiceCommand, pairLinkOf, pairTokenOf } from "./voice";
 import { watch, watcherStatus } from "./watch";
@@ -492,7 +493,7 @@ export function buildProgram(
         return (await keepExport(dir, source)).isRefused ? 2 : 0;
       }
       return runLockedStep(async () => {
-        const result = await importFolder(dir, source);
+        const result = await importFolder(dir, source, spendGuard);
         if (
           result.failed > 0 ||
           ("unjudged" in result && result.unjudged > 0)

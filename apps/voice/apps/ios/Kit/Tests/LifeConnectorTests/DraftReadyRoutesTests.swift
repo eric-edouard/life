@@ -11,7 +11,7 @@ private func suggestions(_ name: String) throws -> QuickSuggestions {
 }
 /// What the service keeps for the ready fixture's first suggestion.
 private let shown = DraftReadyNotification.Kept(
-    suggestion: "sug_5e45601a72f3a0dbaabff5dad7065295_0",
+    suggestion: "sug_c27e8d7c817597e2a06d92ace7754775_0",
     digest: DraftReadyNotification.digest(of: ["Parfait", "à 8h alors"]))
 
 /// An agent's card to Mai, Send, Don't send and Later, into her WhatsApp chat.
