@@ -12,11 +12,13 @@ extension Integration {
                 .resizable()
                 .frame(width: size, height: size)
         } else {
-            RoundedRectangle(cornerRadius: size * 0.22)
+            RoundedRectangle(cornerRadius: size * Brand.iconRadiusRatio)
                 .fill(Brand.tint)
                 .frame(width: size, height: size)
                 .overlay {
-                    Text(name.prefix(1).uppercased()).font(Brand.sans(size * 0.5, 650)).foregroundStyle(Brand.fg)
+                    Text(name.prefix(1).uppercased()).font(Brand.sans(size * Brand.iconLetterRatio, Brand.Weight.s650))
+                        .foregroundStyle(
+                            Brand.fg)
                 }
         }
     }

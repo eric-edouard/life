@@ -485,5 +485,3 @@ public final class MessagingStore {
         if readsList { await list.refresh(isWhole: isWhole, isAfterChange: true) }
     }
 }
-
-extension ChatChangedPoll: ParsedRead {}

@@ -181,7 +181,7 @@ test("the phone's tint, glass, wash, face hues, type scale and block radius are 
   expect(gap).toBeDefined();
   const basics = JSON.parse(
     await asset(
-      "apps/voice/apps/ios/Kit/Sources/LifeWire/Resources/design-basics.json"
+      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"
     )
   );
   expect(basics["thread.speakerGap"].default).toBe(gap);

@@ -14,9 +14,10 @@ struct MessagesAutomationTile: View {
 
     var body: some View {
         Tile {
-            HStack(alignment: .top, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Let Life react, reply and edit in Messages").font(Brand.sans(Brand.TextSize.title, 650))
+            HStack(alignment: .top, spacing: Brand.Spacing.s14) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
+                    Text("Let Life react, reply and edit in Messages").font(
+                        Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
                     Text(
                         "Life uses Messages on this Mac to react, reply, edit and mark read when you tap. Nothing leaves your Mac except what you send."
                     )
@@ -24,18 +25,18 @@ struct MessagesAutomationTile: View {
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 10)
-                control.padding(.top, 2)
+                Spacer(minLength: Brand.Size.s10)
+                control.padding(.top, Brand.Spacing.s2)
             }
             outcome
             PrivacyLine("The check sends one message to yourself in Messages, then unsends it.")
         }
-        .animation(still ? .easeOut(duration: 0.2) : .smooth(duration: 0.35), value: automation)
+        .animation(still ? Brand.Motion.rowHover : Brand.Motion.automation, value: automation)
     }
 
     /// A check, its spinner while it runs, a tick once every act passed; and his off while any act is on.
     @ViewBuilder private var control: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Brand.Spacing.s8) {
             checkControl
             if isOn {
                 Chip(words: "Turn off", small: true, act: turnOff)
@@ -57,9 +58,9 @@ struct MessagesAutomationTile: View {
         case .unread, .checking:
             Spinner()
         case .proven(let acts, _) where acts.count == self.acts.count:
-            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
         case .checked(let proof) where proof.allSatisfy({ $0.why == nil }):
-            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
         case .proven(let acts, let isStale):
             Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
         case .askedAccessibility, .askedAutomation, .permissions, .checked, .failed:
@@ -107,16 +108,16 @@ struct MessagesAutomationTile: View {
 
     /// A check per act: a tick, or why not in plain words.
     private func actRows(_ rows: [(words: String, why: String?)]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s6) {
             ForEach(rows, id: \.words) { row in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s8) {
                     Text(row.why == nil ? "✓" : "·")
-                        .font(Brand.sans(Brand.TextSize.line, 650))
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650))
                         .foregroundStyle(row.why == nil ? Brand.ok : Brand.muted)
-                        .frame(width: 12)
-                    Text(row.words).font(Brand.sans(Brand.TextSize.line, 600))
+                        .frame(width: Brand.Size.s12)
+                    Text(row.words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.s600))
                     if let why = row.why {
-                        Text(why).font(Brand.sans(12.5)).foregroundStyle(Brand.muted).lineLimit(2)
+                        Text(why).font(Brand.sans(Brand.FontSize.s12_5)).foregroundStyle(Brand.muted).lineLimit(2)
                     }
                 }
             }
@@ -128,31 +129,3 @@ struct MessagesAutomationTile: View {
 
 // Made-up states of the tile, each as he sees it, light and dark: the check running, every act proven, one that did not
 // pass, Accessibility asked, and a macOS update since the last check.
-#Preview("Messages automation") {
-    let states: [AutomationCheck] = [
-        .proven([], isStale: false), .checking,
-        .proven(["reaction", "reply", "edit", "unsend", "read", "typing"], isStale: false),
-        .checked([
-            .init(act: "reaction", why: nil), .init(act: "reply", why: nil), .init(act: "edit", why: nil),
-            .init(act: "unsend", why: nil), .init(act: "read", why: nil),
-            .init(act: "typing", why: "Messages showed no typing"),
-        ]),
-        .askedAccessibility, .proven(["reaction"], isStale: true),
-    ]
-    return HStack(alignment: .top, spacing: 0) {
-        ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
-            ScrollView {
-                VStack(spacing: 16) {
-                    ForEach(states.indices, id: \.self) { i in
-                        MessagesAutomationTile(
-                            automation: states[i], acts: SetupCatalog.builtIn.automationActs, check: {}, turnOff: {})
-                    }
-                }
-                .padding(24)
-            }
-            .frame(width: 560, height: 900)
-            .background(Brand.bg)
-            .environment(\.colorScheme, scheme)
-        }
-    }
-}

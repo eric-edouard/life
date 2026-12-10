@@ -23,8 +23,6 @@ let package = Package(
         .library(name: "ServerAPI", targets: ["ServerAPI"]),
         // A field's dictation: the press, the runs, instant dictation's live words.
         .library(name: "FieldDictation", targets: ["FieldDictation"]),
-        // How the server's and Life's JSON reads: its dates, timed words, and enums that tolerate a new value.
-        .library(name: "Wire", targets: ["Wire"]),
         // The Mac link (iroh), dynamic: the app and its extensions share one copy of IrohLib. Never on the Watch.
         .library(name: "MacLinkFramework", type: .dynamic, targets: ["MacLink"]),
         .library(name: "Upload", targets: ["Upload"]),
@@ -37,24 +35,30 @@ let package = Package(
         .library(name: "LifeThreadState", targets: ["LifeThreadState"]),
         .library(name: "LifeTransport", targets: ["LifeTransport"]),
         .library(name: "LifeOnboarding", targets: ["LifeOnboarding"]),
-        .library(name: "LifeWire", targets: ["LifeWire"]),
         // A card's context as blocks to draw: the one reader of Markdown, apart so the Watch and extensions skip it.
         .library(name: "ContextMarkdown", targets: ["ContextMarkdown"]),
     ],
     // Apple's own Markdown parser (the context sheet's spec, decision 81) and iroh (the Mac link): the only packages from
     // outside the repo.
     dependencies: [
+        .package(path: "../LifeWire"),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", exact: "0.9.0"),
         .package(url: "https://github.com/n0-computer/iroh-ffi.git", exact: "1.2.0"),
     ],
     targets: [
         .testTarget(
-            name: "LifeOnboardingTests", dependencies: ["LifeOnboarding", "LifeWire"], swiftSettings: settings),
-        .testTarget(name: "LifeReadStateTests", dependencies: ["LifeReadState", "LifeWire"], swiftSettings: settings),
-        .testTarget(name: "LifeWireTests", dependencies: ["LifeWire", "Wire"], swiftSettings: settings),
-        .target(name: "LifeOnboarding", dependencies: ["LifeWire"], swiftSettings: settings),
+            name: "LifeOnboardingTests",
+            dependencies: ["LifeOnboarding", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: settings),
+        .testTarget(
+            name: "LifeReadStateTests",
+            dependencies: ["LifeReadState", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: settings),
         .target(
-            name: "LifeActions", dependencies: ["LifeWire", "LifeTransport", "LifeReadState"], swiftSettings: settings),
+            name: "LifeOnboarding", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: settings),
+        .target(
+            name: "LifeActions",
+            dependencies: [.product(name: "LifeWire", package: "LifeWire"), "LifeTransport", "LifeReadState"],
+            swiftSettings: settings),
         .target(name: "CaptureTypes", dependencies: ["PendantProtocol"], swiftSettings: settings),
         .target(name: "BackgroundWork", swiftSettings: settings),
         .testTarget(name: "BackgroundWorkTests", dependencies: ["BackgroundWork"], swiftSettings: settings),
@@ -86,9 +90,9 @@ let package = Package(
             name: "IncidentsTests",
             dependencies: ["Incidents", "CaptureTypes", "Capture", "Glance", "PendantProtocol"],
             swiftSettings: settings),
-        .target(name: "Wire", swiftSettings: settings),
-        .testTarget(name: "WireTests", dependencies: ["Wire"], swiftSettings: settings),
-        .target(name: "Library", dependencies: ["SourceStore", "Timeline", "Wire"], swiftSettings: settings),
+        .target(
+            name: "Library", dependencies: ["SourceStore", "Timeline", .product(name: "Wire", package: "LifeWire")],
+            swiftSettings: settings),
         .target(
             name: "Export", dependencies: ["AudioPipeline", "Library", "SourceStore", "Timeline"],
             swiftSettings: settings),
@@ -106,7 +110,8 @@ let package = Package(
             resources: [.copy("Fixtures")], swiftSettings: settings),
         // The server's API, for every store that talks to it: one file per domain, as in `apps/server/src/routes`.
         .target(
-            name: "ServerAPI", dependencies: ["Glance", "Library", "MacLink", "Timeline", "Wire"],
+            name: "ServerAPI",
+            dependencies: ["Glance", "Library", "MacLink", "Timeline", .product(name: "Wire", package: "LifeWire")],
             swiftSettings: settings),
         .target(name: "FieldDictation", dependencies: ["ServerAPI"], swiftSettings: settings),
         .testTarget(
@@ -128,7 +133,7 @@ let package = Package(
             dependencies: [
                 "AudioPipeline", "CaptureTypes", "Capture", "Library", "MacLink", "PendantProtocol", "ServerAPI",
                 "SourceStore",
-                "Timeline", "Upload", "Wire",
+                "Timeline", "Upload", .product(name: "Wire", package: "LifeWire"),
             ],
             swiftSettings: settings),
         .target(
@@ -141,26 +146,33 @@ let package = Package(
         .target(
             name: "LifeMessaging",
             dependencies: [
-                "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport", "LifeWire",
+                "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport",
+                .product(name: "LifeWire", package: "LifeWire"),
             ], swiftSettings: settings),
-        .target(name: "LifeNavigation", dependencies: ["LifeWire"], swiftSettings: settings),
-        .target(name: "LifeReadState", dependencies: ["LifeTransport", "LifeWire"], swiftSettings: settings),
+        .target(
+            name: "LifeNavigation", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: settings),
+        .target(
+            name: "LifeReadState", dependencies: ["LifeTransport", .product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: settings),
         .target(
             name: "LifeThreadState",
-            dependencies: ["LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport", "LifeWire"],
+            dependencies: [
+                "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport",
+                .product(name: "LifeWire", package: "LifeWire"),
+            ],
             swiftSettings: settings),
-        .target(name: "LifeTransport", dependencies: ["LifeWire", "MacLink", "Wire"], swiftSettings: settings),
         .target(
-            name: "LifeWire", dependencies: ["Wire"],
-            resources: [
-                .copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json"),
-                .copy("Resources/life-catalog.json"),
+            name: "LifeTransport",
+            dependencies: [
+                .product(name: "LifeWire", package: "LifeWire"), "MacLink", .product(name: "Wire", package: "LifeWire"),
             ], swiftSettings: settings),
         .testTarget(
             name: "LifeConnectorTests",
             dependencies: [
                 "LifeOnboarding", "LifeActions", "LifeMessaging", "LifeNavigation", "LifeReadState", "LifeThreadState",
-                "LifeTransport", "LifeWire", "MacLink", "ServerAPI", "Wire",
+                "LifeTransport", .product(name: "LifeWire", package: "LifeWire"), "MacLink", "ServerAPI",
+                .product(name: "Wire", package: "LifeWire"),
             ],
             resources: [.copy("Fixtures")], swiftSettings: settings),
         .target(

@@ -65,54 +65,6 @@ const RULES: Record<string, RegExp> = {
 };
 
 const CAPS: Record<string, Record<string, number>> = {
-  "apps/mac/Sources/LifeApp/MenuBar.swift": {
-    height: 2,
-    padding: 4,
-    radius: 1,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/MessagesAutomationTile.swift": {
-    height: 1,
-    padding: 2,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/NetworkSignInView.swift": {
-    padding: 5,
-  },
-  "apps/mac/Sources/LifeApp/QR.swift": {
-    height: 1,
-    padding: 1,
-    width: 1,
-  },
-  "apps/mac/Sources/LifeApp/SetupAddress.swift": {
-    capsule: 1,
-    font: 1,
-    height: 4,
-    padding: 7,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/SetupParts.swift": {
-    animation: 1,
-    capsule: 5,
-    font: 2,
-    height: 17,
-    opacity: 1,
-    padding: 25,
-    radius: 3,
-    width: 13,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/MessagingStep.swift": {
-    padding: 2,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift": {
-    padding: 3,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
-    height: 1,
-  },
-  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
-    sleep: 1,
-  },
   "Dictation/DictationStream.swift": {
     height: 1,
   },
@@ -288,7 +240,7 @@ const swiftPathOf = (path: string) => {
 const countsOf = (
   text: string,
   rules: Record<string, RegExp> = RULES,
-  path = ""
+  _path = ""
 ) => {
   const code = swiftCodeOf(text);
   return Object.fromEntries(
@@ -296,10 +248,7 @@ const countsOf = (
       .map(
         ([rule, pattern]) => [rule, code.match(pattern)?.length ?? 0] as const
       )
-      .filter(
-        ([rule, n]) =>
-          n !== 0 && (rule !== "spacing" || !path.startsWith("apps/mac/"))
-      )
+      .filter(([, n]) => n !== 0)
   );
 };
 
@@ -438,7 +387,11 @@ const viewShapeErrors = (files: Record<string, string>) =>
     return errors;
   });
 test("Apple feature files own one view and the design system owns only recorded primitives", () => {
-  const files = repoFiles(LIFE_CODE_DIR, [APP, `${IOS}/LifeUI`], [".swift"]);
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    [APP, `${IOS}/LifeUI`, "apps/mac/Sources/LifeApp"],
+    [".swift"]
+  );
   expect(
     viewShapeErrors(
       Object.fromEntries(
@@ -509,4 +462,71 @@ test("remaining Apple style exceptions have dated reasons and an open retirement
       expect(APPLE_STYLE_EXCEPTION.reasons[rule]?.length).toBeGreaterThan(15);
     }
   }
+});
+
+const MAC_NUMBER = /(?<![\w.$])-?\d+(?:\.\d+)?(?![\w.])/;
+
+/** Mac views take all visual values from Brand, including fonts and stack spacing. */
+export function macRawValuesOf(file: string, source: string) {
+  if (
+    !file.startsWith("apps/mac/Sources/LifeApp/") ||
+    file.endsWith("/Brand.swift")
+  ) {
+    return [];
+  }
+  const code = swiftCodeOf(source);
+
+  const visualCalls =
+    /(?:Brand\.(?:sans|mono|system)|\.(?:opacity|lineSpacing|tracking|minimumScaleFactor|padding|frame)|cornerRadius:)\s*\(?([^)]*)\)/g;
+  return [
+    ...code.matchAll(/spacing:\s*-?\d|\.(?:white|black)\b/g),
+    ...[...code.matchAll(visualCalls)].filter((m) =>
+      MAC_NUMBER.test(m[1] ?? "")
+    ),
+    ...[...code.matchAll(/(?<!\?)\?(?![?.])[^?:\n]*:[^\n)}]*/g)].filter((m) =>
+      MAC_NUMBER.test(m[0])
+    ),
+  ].map((m) => m[0]);
+}
+
+test("Mac stack spacing, font sizes and colours come from Brand", () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/mac/Sources/LifeApp"],
+    [".swift"]
+  );
+  expect(
+    files.flatMap((file) =>
+      macRawValuesOf(file, readFileSync(join(LIFE_CODE_DIR, file), "utf8"))
+    )
+  ).toEqual([]);
+  expect(
+    macRawValuesOf(
+      "apps/mac/Sources/LifeApp/View.swift",
+      'VStack(spacing: 8) { Text("x").font(Brand.sans(12)).foregroundStyle(.white) }'
+    )
+  ).toHaveLength(3);
+});
+
+test("Mac style literals cannot hide in expressions or unmatched visual modifiers", () => {
+  for (const source of [
+    "Brand.sans(small ? 12.5 : 13.5)",
+    ".opacity(enabled ? Brand.Opacity.s1 : 0.45)",
+    ".lineSpacing(3)",
+    ".tracking(19 * 0.06)",
+    ".minimumScaleFactor(0.6)",
+    "Brand.sans(Brand.TextSize.line, 600)",
+    "Brand.sans(Brand.TextSize.line, ok ? Brand.Weight.s600 : 450)",
+    "RoundedRectangle(cornerRadius: size * 0.22)",
+  ]) {
+    expect(
+      macRawValuesOf("apps/mac/Sources/LifeApp/Bad.swift", source).length
+    ).toBeGreaterThan(0);
+  }
+  expect(
+    macRawValuesOf(
+      "apps/mac/Sources/LifeApp/Good.swift",
+      ".opacity(enabled ? Brand.Opacity.s1 : Brand.Opacity.disabled)"
+    )
+  ).toEqual([]);
 });

@@ -7,6 +7,8 @@ options:
 packages:
   LifeKit:
     path: Kit
+  LifeWire:
+    path: LifeWire
   # lottie-ios (Airbnb, Apache 2.0): draws Messaging's Lottie stickers on the phone and reaches no network. The app's
   # first third-party package, pinned exact (spec 2026-12-08-chats-tab §10.4).
   Lottie:
@@ -70,7 +72,7 @@ targetTemplates:
         product: ServerAPI
       - package: LifeKit
         product: FieldDictation
-      - package: LifeKit
+      - package: LifeWire
         product: Wire
       - package: LifeKit
         product: AudioPipeline
@@ -84,7 +86,7 @@ targetTemplates:
         product: Glance
       - package: LifeKit
         product: Health
-      - package: LifeKit
+      - package: LifeWire
         product: LifeWire
       - package: LifeKit
         product: LifeTransport
@@ -255,7 +257,7 @@ targets:
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
     dependencies:
-      - package: LifeKit
+      - package: LifeWire
         product: LifeWire
       - package: LifeKit
         product: LifeTransport
@@ -300,7 +302,7 @@ targets:
     dependencies:
       - package: LifeKit
         product: ContextMarkdown
-      - package: LifeKit
+      - package: LifeWire
         product: LifeWire
     settings:
       base:
@@ -323,7 +325,7 @@ targets:
         embed: false
       - package: LifeKit
         product: ContextMarkdown
-      - package: LifeKit
+      - package: LifeWire
         product: LifeWire
         embed: false
     settings:

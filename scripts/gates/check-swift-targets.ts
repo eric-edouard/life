@@ -12,7 +12,9 @@ export const SWIFT_SERIAL = [
 
 export function readSwiftTestReads() {
   return Array.from(
-    new Bun.Glob("apps/voice/apps/ios/Kit/Tests/**/*.swift").scanSync()
+    new Bun.Glob(
+      "apps/voice/apps/ios/{Kit,LifeWire}/Tests/**/*.swift"
+    ).scanSync()
   )
     .flatMap((f) => [
       ...readFileSync(f, "utf8").matchAll(

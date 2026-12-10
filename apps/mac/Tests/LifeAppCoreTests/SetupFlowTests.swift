@@ -30,6 +30,11 @@ private struct Gateway: WebAddressGateway {
     var ran: [[String]] = []
     var closed = 0
     var replies: [String: SetupHost.Ran] = [:]
+    var computerResult: Result<Computer, HelperReadFailure> = .failure(.unreachable)
+    var languageResult: Result<LanguageMode, HelperReadFailure> = .success(.local)
+    var integrations: [Integration] = []
+    var afterWrite: (() -> Void)?
+    var languageReader: (@MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>)?
     let defaults: UserDefaults
     let supervisor: Supervisor
 
@@ -39,14 +44,16 @@ private struct Gateway: WebAddressGateway {
         defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         var read: (@MainActor () -> Info)?
+        var readIntegrations: (@MainActor () -> [Integration])?
         supervisor = Supervisor(
-            readInfo: { read?() },
+            readInfo: { infoResult(read?()) },
             process: { _ in
                 let p = Process()
                 p.executableURL = URL(filePath: "/usr/bin/true")
                 return p
-            }, refreshVoice: {}, readIntegrations: { _ in [] })
+            }, refreshVoice: {}, readIntegrations: { _ in .success(readIntegrations?() ?? []) })
         read = { self.info }
+        readIntegrations = { self.integrations }
     }
 
     func setup(step: SetupStep? = nil, gateway: Gateway = Gateway()) -> Setup {
@@ -55,9 +62,15 @@ private struct Gateway: WebAddressGateway {
             host: SetupHost(
                 run: { args, _ in
                     self.ran.append(args)
+                    if args.first == "settings", args.count > 1 { self.afterWrite?() }
                     return self.replies[args.joined(separator: " ")] ?? (0, "", "")
                 },
-                stream: { _, _ in 0 }, computer: { nil }, languageMode: { _, _ in .local }, icloudAccounts: { "" },
+                stream: { _, _ in 0 }, computer: { self.computerResult },
+                languageMode: { names, capable in
+                    if let read = self.languageReader { return await read(names, capable) }
+                    return self.languageResult
+                },
+                icloudAccounts: { "" },
                 open: { _ in }, activate: {}, closeWindow: { self.closed += 1 }, signIn: { _, _, _ in },
                 qrImage: { _ in
                     CGContext(
@@ -154,6 +167,8 @@ private struct Gateway: WebAddressGateway {
             ([.refused(why: "Taken.")], .picking),
             ([.error("Life’s gateway didn’t answer.")], .later),
         ]
+        await replay.supervisor.refresh()
+        defer { replay.supervisor.stop() }
         for (lines, phase) in cases {
             let picker = WebAddressPicker(supervisor: replay.supervisor) { Gateway(lines: lines) }
             await picker.read()
@@ -170,4 +185,201 @@ private struct Gateway: WebAddressGateway {
         await alone.pick()
         #expect(alone.phase == .later)
     }
+}
+
+@MainActor @Test("setup-waits-for-catalog: retain a requested page and seed English only from the real catalog")
+func waitsForCatalog() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup()
+    defer { replay.supervisor.stop() }
+    setup.openPage("langs")
+    #expect(setup.catalog == nil && setup.langs.isEmpty && setup.live.isEmpty)
+    await setup.refresh()
+    #expect(setup.step == .langs && setup.catalog != nil && setup.langs.count == 1)
+    let catalog = try setupCatalog()
+    #expect(catalog.initialLanguage(for: "xx") == catalog.languages.first { $0.code == "en" }?.name)
+    #expect(catalog.initialLanguage(for: "fr") == catalog.languages.first { $0.code == "fr" }?.name)
+    setup.langs = ["French"]
+    await setup.refresh()
+    #expect(setup.langs == ["French"])
+    setup.advance()
+    #expect(setup.step == .sources)
+}
+
+@MainActor @Test("setup-far-does-not-skip-backup: refresh may mark Far known before ordinary or explicit departure")
+func farKeepsCapturedNextStep() async throws {
+    for explicit in [false, true] {
+        let replay = try Replay()
+        defer { replay.supervisor.stop() }
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../apps/voice/fixtures/wire/life/status_integrations.json").standardized
+        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+        let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] ?? []
+        var ai = try #require(rows.first { $0["id"] as? String == "ai" })
+        var far = ai["howFarBack"] as? [String: Any] ?? [:]
+        far["picked"] = NSNull()
+        ai["howFarBack"] = far
+        replay.integrations = try JSONDecoder.life().decode(
+            [Integration].self, from: JSONSerialization.data(withJSONObject: [ai]))
+        await replay.supervisor.refresh()
+        let setup = replay.setup(step: explicit ? .far : nil)
+        if !explicit {
+            replay.defaults.set("far", forKey: Setup.keptStep)
+            // Model initialization reads the persisted place, as Quit & Reopen does.
+        }
+        let flow = explicit ? setup : replay.setup()
+        #expect(flow.step == .far)
+        replay.replies["settings"] = (0, "{\"sources\":[]}", "")
+        replay.replies["backup check"] = (0, "{\"ready\":false}", "")
+        replay.afterWrite = {
+            var picked = far
+            picked["picked"] = "2026-01-01"
+            var changed = ai
+            changed["howFarBack"] = picked
+            do {
+                replay.integrations = try JSONDecoder.life().decode(
+                    [Integration].self,
+                    from: JSONSerialization.data(withJSONObject: [changed]))
+            } catch { Issue.record("invalid made-up integration fixture") }
+        }
+        await flow.read(from: "2026-01-01")
+        #expect(flow.step == .backup)
+        #expect(replay.defaults.string(forKey: Setup.keptStep) == "backup")
+        flow.advance()
+        #expect(flow.step == .phone)
+        flow.jump(to: .far)
+        replay.afterWrite = nil
+        let refused = ["settings", "set", "backfillFrom", try HelperRead.json("2026-02-01"), "--setup"].joined(
+            separator: " ")
+        replay.replies[refused] = (1, "", "Could not save")
+        await flow.read(from: "2026-02-01")
+        #expect(flow.step == .far && flow.saveWhy != nil)
+        replay.replies["backup check"] = (0, "{\"ready\":true}", "")
+        await flow.readSettings()
+        await flow.read(from: "2026-03-01")
+        #expect(flow.step == .phone)
+    }
+}
+
+@MainActor
+@Test("setup-language-mode-failure-visible: retry reads actual capability and Continue leaves voice unchanged")
+func languageFailureHasBothExits() async throws {
+    let replay = try Replay()
+    let setup = replay.setup(step: .langs)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    replay.languageResult = .failure(.decode)
+    await setup.readLanguageMode()
+    #expect(setup.languageMode == nil && setup.languageWhy != nil && setup.langsAnswer == "Continue")
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+    replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
+    await setup.retryLanguages()
+    #expect(setup.languageMode == nil && setup.languageWhy != nil)
+    let before = replay.ran
+    await setup.submitLangs()
+    #expect(setup.step == .sources && replay.ran == before)
+    setup.jump(to: .langs)
+    replay.languageResult = .success(.local)
+    await setup.retryLanguages()
+    #expect(setup.languageMode == .local && setup.languageWhy == nil && setup.langsAnswer == "Continue")
+    let command = ["setup-languages", try HelperRead.json(setup.langs.sorted())].joined(separator: " ")
+    replay.replies[command] = (1, "", "Could not save")
+    await setup.submitLangs()
+    #expect(setup.step == .langs && setup.languageReadFailure == nil && setup.languageWhy != nil)
+    let attempts = replay.ran.count
+    await setup.submitLangs()
+    #expect(setup.step == .langs && replay.ran.count > attempts)
+}
+
+@MainActor @Test("setup-language-mode-failure-visible: a late language answer never replaces the current selection")
+func lateLanguageReadIsDiscarded() async throws {
+    let replay = try Replay()
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+    replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
+    let setup = replay.setup(step: .langs)
+    defer { replay.supervisor.stop() }
+    await setup.refresh()
+    await setup.retryLanguages()
+    let (stream, gate) = AsyncStream<LanguageMode>.makeStream()
+    defer { gate.finish() }
+    var reads = 0
+    replay.languageReader = { _, _ in
+        reads += 1
+        if reads > 1 { return .success(.local) }
+        for await mode in stream { return .success(mode) }
+        return .failure(.decode)
+    }
+    let old = Task { await setup.readLanguageMode() }
+    try await eventually { reads == 1 }
+    setup.langs = ["French"]
+    await setup.readLanguageMode()
+    gate.yield(.scribe)
+    await old.value
+    #expect(setup.languageMode == .local && setup.modeLanguages == ["French"])
+}
+
+@MainActor @Test("setup-flow-order: the whole catalog can be replayed through model actions without app effects")
+func replayEverySetupPage() async throws {
+    let replay = try Replay(started: false)
+    replay.replies["settings"] = (0, "{\"sources\":[]}", "")
+    replay.replies["backup check"] = (0, "{\"ready\":false}", "")
+    replay.replies["pair --link"] = (0, "life://pair?code=fixture-code", "")
+    let computer = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+    replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: computer)))
+    let setup = replay.setup(gateway: Gateway(lines: [.waiting]))
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    #expect(setup.step == .computer)
+    setup.begin()
+    #expect(setup.step == .you)
+    setup.name = "Sample Owner"
+    #expect(setup.youAnswer != nil)
+    setup.advance()
+    #expect(setup.step == .ai)
+    await setup.pick(.claude)
+    #expect(setup.aiAnswer == "Continue")
+    setup.advance()
+    #expect(setup.step == .langs)
+    await setup.retryLanguages()
+    await setup.submitLangs()
+    #expect(setup.step == .sources)
+    await setup.connectOrAdvance()
+    #expect(setup.step == .messaging)
+    setup.advance()
+    #expect(setup.step == .far)
+    await setup.submitFar()
+    #expect(setup.step == .backup)
+    await setup.submitBackup()
+    #expect(setup.step == .phone)
+    setup.enterPhone()
+    try await eventually { setup.pairingCode == "fixture-code" }
+    replay.info = try answer(paired: true, wanted: [])
+    await setup.refresh()
+    try await eventually { setup.step == .address }
+    await setup.address.pick()
+    #expect(setup.address.phase == .waiting)
+    setup.finish()
+    #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == nil)
+}
+
+@MainActor @Test("secondary backup read failures clear readiness and folders while settings still apply")
+func secondaryBackupReadsReset() async throws {
+    let replay = try Replay()
+    let setup = replay.setup()
+    defer { replay.supervisor.stop() }
+    replay.replies["settings"] = (0, #"{"sources":["notes"]}"#, "")
+    replay.replies["backup check"] = (0, #"{"ready":true}"#, "")
+    replay.replies["backup folders"] = (0, #"[{"name":"Cloud","path":"/made-up/cloud"}]"#, "")
+    await setup.readSettings(refreshVoice: false)
+    await setup.readFolders()
+    #expect(setup.hasBackup && setup.folders.count == 1)
+    replay.replies["settings"] = (0, #"{"sources":["mail"]}"#, "")
+    replay.replies["backup check"] = (1, "", "unavailable")
+    replay.replies["backup folders"] = (1, "", "unavailable")
+    await setup.readSettings(refreshVoice: false)
+    await setup.readFolders()
+    #expect(!setup.hasBackup && setup.sources == ["mail"] && setup.folders.isEmpty)
 }

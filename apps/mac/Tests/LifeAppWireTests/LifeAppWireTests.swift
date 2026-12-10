@@ -16,14 +16,16 @@ func statusIntegrationsDecode() throws {
     let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("status_integrations"))
     #expect(
         rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health"])
-    // Every group of the server's union: one the app doesn't know would empty the whole list.
+    // Every group of the server's union uses the shared wire model.
     #expect(rows.map(\.group) == [.ai, .sources, .sources, .messaging, .voice, .sources])
     let ai = try #require(rows.first)
     #expect(ai.state == .working)
+    #expect(ai.value?.ask.isEmpty == false)
+    #expect(ai.howFarBack?.choices.allSatisfy { $0.hours >= 0 } == true)
     #expect(ai.howFarBack?.picked == "2025-11-28")
     #expect(ai.howFarBack?.choices.map(\.label) == ["The last 3 months", "The last year", "Everything"])
     #expect(ai.howFarBack?.choices.map { $0.pick == true } == [false, true, false])
-    #expect(ai.requirements.contains { $0.kind == "credits" && $0.done })
+    #expect(ai.requirements.contains { $0.kind == "credits" && $0.done == true })
     // The range shown chosen: the one he tapped, else Life's pick.
     #expect(ai.howFarBack?.choice(for: "2014-05-02")?.label == "Everything")
     #expect(ai.howFarBack?.choice(for: nil)?.label == "The last year")
@@ -53,7 +55,7 @@ func appAnswerDecodes() throws {
     #expect(info.updateChecks)
     #expect(info.openAtLogin)
     // What setup draws before the helper's first answer is the server's catalog, word for word.
-    #expect(info.setup == .builtIn)
+    #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "address")
 }
 
 @Test("the helper's `life computer` answer decodes")
@@ -173,4 +175,29 @@ func setupAnswersDecode() throws {
         checked.proof == [
             AutomationAct(act: "reaction", why: nil), AutomationAct(act: "reply", why: "made-up refusal"),
         ])
+}
+
+@Test("mac-failure-visible-decode: command errors and malformed answers never become success")
+func helperReadFailures() throws {
+    for (code, out, expected) in [
+        (Int32(-1), "{}", HelperReadFailure.start), (1, "{}", .exited), (0, "not json", .decode),
+    ] {
+        switch HelperRead.parse(Info.self, code: code, out: out) {
+        case .failure(let failure): #expect(failure == expected)
+        case .success: Issue.record("a failed read became successful")
+        }
+    }
+    let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
+    #expect(info.setup.pages.count == 10)
+}
+
+@Test("shared integrations retain the phone's sparse requirements and future enum values")
+func sharedIntegrationCompatibility() throws {
+    let data = Data(
+        #"{"id":"future","group":"future","state":"future","name":"Future","icon":"voice","privacy":"Local","requirements":[{"kind":"device"}]}"#
+            .utf8)
+    let row = try JSONDecoder.life().decode(Integration.self, from: data)
+    #expect(row.group == .unknown && row.state == .unknown)
+    #expect(row.value == nil && row.howFarBack == nil)
+    #expect(row.requirements.first?.done == nil)
 }

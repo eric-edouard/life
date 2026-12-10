@@ -25,12 +25,15 @@ flowchart TB
       Upload["Upload<br/>TimelineScanner · Uploader · Driver"]
       ServerAPI
       FieldDictation
-      Wire
       MacLink["MacLink<br/>pairing link · iroh"]
       Library["Library<br/>cache · outbox"]
       Export
       Timeline
       Facts["Incidents · Glance<br/>OwnerSettings · Health"]
+    end
+    subgraph sharedWire["LifeWire (LifeWire/) · shared with Life.app"]
+      Wire
+      LifeWire
     end
     Glances["Widgets · Watch"]
   end
@@ -70,7 +73,11 @@ flowchart TB
   Life -- "REST, read or corrections token (docs/voice-source.md)" --> Server
 ```
 
-**Kit** holds everything that doesn't need UIKit, so it builds and tests on the Mac in seconds:
+**Kit** holds the phone's logic that does not need UIKit. The sibling **LifeWire** package holds the pure `Wire` and
+`LifeWire` modules shared with Life.app: no external dependencies, iOS 18 and macOS 14 minimums. Kit keeps its own
+platform requirements for the capture and transport products; both clients depend on the shared package.
+
+Kit builds and tests on the Mac:
 
 - `PendantProtocol`: the BLE wire format. No I/O.
 - `Capture`: the Bluetooth transport (real and fake) and the drain, with its state machines: one drain for the
@@ -90,7 +97,7 @@ flowchart TB
 - `ServerAPI`: `ServerClient`, one file per server domain, and `Outbox.swift`: the owner's edits (`OwnerIntent`) kept
   in `library.sqlite`, made into requests when replayed, and shown as waiting (`PendingEdits`); `DeviceToken`, the pairing
   with the voice server.
-- `Wire`: how the server's and Life's JSON reads, for `ServerAPI`, `Library`, `LifeWire` and `LifeTransport` alike: its dates
+- `Wire` (in the sibling `LifeWire/` package): how the server's and Life's JSON reads, for `ServerAPI`, `Library`, `LifeWire` and `LifeTransport` alike: its dates
   (`JSONDecoder.wire`, `.wire`), timed words, and `UnknownTolerant` enums.
 - `FieldDictation`: a field's dictation, on top of `ServerAPI`: the press (`DictationPress`), its runs (`Dictation`),
   instant dictation's live words (`LiveWords`) and where words land (`DictatedText`).

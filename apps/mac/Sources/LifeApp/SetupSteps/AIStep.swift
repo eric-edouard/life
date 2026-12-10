@@ -8,7 +8,7 @@ struct AIStep: View {
     let setup: Setup
 
     var body: some View {
-        SetupPage(setup: setup, answer: setup.flows["ai"]?.done == true ? "Continue" : nil, act: { setup.advance() }) {
+        SetupPage(setup: setup, answer: setup.aiAnswer, act: { setup.advance() }) {
             Part(at: 0) { Question("Which AI should Life think with?") }
             Part(at: 1) {
                 Lead(
@@ -33,9 +33,9 @@ struct AIStep: View {
 
     /// The three answers, dimmed and taking no tap while the flow starts the one already picked.
     private var cards: some View {
-        let running = setup.flows["ai"]?.running == true
-        return VStack(spacing: 8) {
-            ForEach(setup.catalog.aiPicks, id: \.id) { card in
+        let running = setup.isAIRunning
+        return VStack(spacing: Brand.Spacing.s8) {
+            ForEach(setup.catalog?.aiPicks ?? [], id: \.id) { card in
                 OptionCard(
                     title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
                     figSmall: card.figSmall, chosen: setup.ai?.rawValue == card.id
@@ -46,6 +46,6 @@ struct AIStep: View {
             }
         }
         .disabled(running)
-        .opacity(running ? 0.5 : 1)
+        .opacity(running ? Brand.Opacity.running : Brand.Opacity.s1)
     }
 }

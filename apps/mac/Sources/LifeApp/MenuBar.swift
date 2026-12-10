@@ -9,9 +9,15 @@ struct MenuBar: View {
     let supervisor: Supervisor
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if isLoadingIntegrations {
-                HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s0) {
+            ForEach(supervisor.failures) { failure in
+                VStack(alignment: .leading, spacing: Brand.Spacing.s6) {
+                    Text(failure.reason).foregroundStyle(Brand.flag)
+                    Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } }
+                }.menuRow()
+            }
+            if isLoadingIntegrations && supervisor.failures.isEmpty {
+                HStack(spacing: Brand.Spacing.s10) {
                     Spinner()
                     Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
                         .font(Brand.sans(Brand.TextSize.heading))
@@ -40,11 +46,11 @@ struct MenuBar: View {
                     )
                 }
             }
-            Color.clear.frame(height: 6)
+            Color.clear.frame(height: Brand.Size.s6)
             actions
         }
-        .padding(6)
-        .frame(width: 300)
+        .padding(Brand.Spacing.s6)
+        .frame(width: Brand.Size.s300)
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
@@ -68,8 +74,8 @@ struct MenuBar: View {
     }
 
     private var actions: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s0) {
+            HStack(spacing: Brand.Spacing.s0) {
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
                     Button("Import an export…") { Task { await archive("import") } }
@@ -77,16 +83,17 @@ struct MenuBar: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                Spacer(minLength: 0)
+                Spacer(minLength: Brand.Size.s0)
             }
             .menuRow()
             Button("Set up Life…") {
-                SetupWindow.show(supervisor: supervisor, step: supervisor.info?.started == true ? "sources" : nil)
+                SetupWindow.show(
+                    supervisor: supervisor, step: supervisor.info?.started == true ? SetupStep.sources.rawValue : nil)
             }
             .buttonStyle(.plain)
             .menuRow()
             Button("Pair an app…") {
-                SetupWindow.show(supervisor: supervisor, step: "phone")
+                SetupWindow.show(supervisor: supervisor, step: SetupStep.phone.rawValue)
             }
             .buttonStyle(.plain)
             .menuRow()
@@ -97,7 +104,7 @@ struct MenuBar: View {
             .buttonStyle(.plain)
             .menuRow()
         }
-        .font(Brand.sans(Brand.TextSize.line, 600))
+        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.s600))
     }
 
     /// Recordings out, or a Life export in, as the helper makes them (`life voice export|import`): a folder, chosen in
@@ -120,92 +127,4 @@ struct MenuBar: View {
         _ = await Helper.run(["voice", verb, url.path])
         await supervisor.refreshIntegrations()
     }
-}
-
-/// One integration's row: its state as a dot, its name, under it why it waits or what it is reading, and any direct Mac fix.
-private struct IntegrationRow: View {
-    let integration: Integration
-    var onSignIn: (() -> Void)?
-    var onOpenFDA: (() -> Void)?
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            // A dot, not a word: what needs him is the flag's colour (the design's `.d`).
-            Circle().fill(dot).frame(width: 8, height: 8).padding(.top, 6)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(integration.name)
-                if let line {
-                    Text(line)
-                        .font(Brand.sans(12))
-                        .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
-                }
-                if let onSignIn {
-                    Chip(words: "Sign back in", small: true, act: onSignIn)
-                } else if let onOpenFDA {
-                    Chip(words: "Open System Settings", small: true, act: onOpenFDA)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .menuRow()
-    }
-
-    private var dot: Color {
-        switch integration.state {
-        case .connecting: Brand.ai
-        case .broken, .waitingOnUser: Brand.flag
-        default: Brand.faint
-        }
-    }
-
-    /// Under the name: what keeps it from working, else what it is reading; nothing while it simply works.
-    private var line: String? {
-        if let why = integration.why { return why }
-        return integration.state == .connecting ? integration.backfill : nil
-    }
-}
-
-extension View {
-    /// A menu row's hit area and highlight: full width, the design's 6 by 10 padding, cream at a tenth under the pointer.
-    func menuRow() -> some View { modifier(MenuRow()) }
-}
-
-private struct MenuRow: ViewModifier {
-    @State private var over = false
-
-    func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 10)
-            .background(over ? Brand.tint : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(Rectangle())
-            .onHover { over = $0 }
-    }
-}
-
-/// Life's L in the menu bar, with the flag's dot while any integration is broken (the design's `.badge`).
-struct MenuBarIcon: View {
-    let broken: Bool
-
-    var body: some View {
-        Image(nsImage: broken ? Self.marked : Brand.lifeL)
-            .accessibilityLabel(broken ? "Life: something needs you" : "Life")
-    }
-
-    /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
-    /// painted in the bar's text colour here, black or white by its appearance.
-    private static let marked: NSImage = {
-        let height: CGFloat = 18
-        let size = NSSize(width: height * Brand.lifeL.size.width / max(Brand.lifeL.size.height, 1), height: height)
-        return NSImage(size: size, flipped: false) { _ in
-            let appearance = NSAppearance.currentDrawing()
-            Brand.lifeL.draw(in: NSRect(origin: .zero, size: size))
-            (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor.white : .black).setFill()
-            NSRect(origin: .zero, size: size).fill(using: .sourceAtop)
-            NSColor(Brand.flag).setFill()
-            NSBezierPath(ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: 7, height: 7)).fill()
-            return true
-        }
-    }()
 }

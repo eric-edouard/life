@@ -461,7 +461,7 @@
     "args": [
       "\\blegacy\\b",
       "apps/server/src/host/http/tools/matter-tools.ts",
-      "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Matter.swift"
+      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Matter.swift"
     ],
     "due": "2026-12-31",
     "issue": 2881,

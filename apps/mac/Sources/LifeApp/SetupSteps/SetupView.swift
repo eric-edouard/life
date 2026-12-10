@@ -6,9 +6,9 @@ struct SetupView: View {
     let setup: Setup
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Brand.Spacing.s0) {
             // The title bar is transparent: the traffic lights keep their band, and the page starts under it.
-            Color.clear.frame(height: 32)
+            Color.clear.frame(height: Brand.Size.s32)
             step
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -18,17 +18,29 @@ struct SetupView: View {
     }
 
     @ViewBuilder private var step: some View {
-        switch setup.step {
-        case .computer: ComputerStep(setup: setup)
-        case .you: YouStep(setup: setup)
-        case .ai: AIStep(setup: setup)
-        case .langs: LangsStep(setup: setup)
-        case .sources: SourcesStep(setup: setup)
-        case .messaging: MessagingStep(setup: setup)
-        case .far: FarStep(setup: setup)
-        case .backup: BackupStep(setup: setup)
-        case .phone: PhoneStep(setup: setup)
-        case .address: AddressStep(setup: setup)
+        if setup.catalog == nil {
+            VStack(spacing: Brand.Spacing.s12) {
+                if let failure = setup.supervisor.helperFailure {
+                    Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
+                    Chip(words: "Try again") { Task { await setup.start() } }
+                } else {
+                    Spinner()
+                    Text("Starting Life…").font(Brand.sans(Brand.TextSize.line))
+                }
+            }
+        } else {
+            switch setup.step {
+            case .computer: ComputerStep(setup: setup)
+            case .you: YouStep(setup: setup)
+            case .ai: AIStep(setup: setup)
+            case .langs: LangsStep(setup: setup)
+            case .sources: SourcesStep(setup: setup)
+            case .messaging: MessagingStep(setup: setup)
+            case .far: FarStep(setup: setup)
+            case .backup: BackupStep(setup: setup)
+            case .phone: PhoneStep(setup: setup)
+            case .address: AddressStep(setup: setup)
+            }
         }
     }
 }

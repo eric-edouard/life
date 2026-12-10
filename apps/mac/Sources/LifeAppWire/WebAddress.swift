@@ -92,13 +92,19 @@ public enum WebAddressName {
 
 extension Status {
     /// This Mac's web address, or the name it will ask for: nil while the gateway doesn't answer.
-    public func webAddress() async -> WebAddressStatus? { await read("web-address") }
+    public func webAddress() async -> WebAddressStatus? {
+        let result: Result<WebAddressStatus, HelperReadFailure> = await readResult("web-address")
+        switch result {
+        case .success(let value): return value;
+        case .failure: return nil
+        }
+    }
 
     /// What the relay says of `name`: nil while the gateway or the relay doesn't answer.
     public func checkWebAddress(_ name: String) async -> WebAddressCheck? {
         var answer: WebAddressCheck?
         await askWebAddress(["op": "check", "name": name], timeout: 15) {
-            answer = try? JSONDecoder().decode(WebAddressCheck.self, from: $0)
+            do { answer = try HelperRead.decode(WebAddressCheck.self, from: $0) } catch { answer = nil }
         }
         return answer
     }
@@ -109,7 +115,8 @@ extension Status {
         var ask = ["op": "pick"]
         ask["name"] = name
         let answered = await askWebAddress(ask, timeout: 180) { data in
-            guard let parsed = try? JSONDecoder().decode(WebAddressPickLine.self, from: data) else { return }
+            let parsed: WebAddressPickLine
+            do { parsed = try HelperRead.decode(WebAddressPickLine.self, from: data) } catch { return }
             await line(parsed)
         }
         if !answered { await line(.error("Life’s gateway didn’t answer.")) }
@@ -121,23 +128,24 @@ extension Status {
     private func askWebAddress(
         _ ask: [String: String], timeout: TimeInterval, _ each: (Data) async -> Void
     ) async -> Bool {
-        guard let endpoint = URL(string: url + "web-address") else { return false }
+        guard let endpoint = URL(string: url + "web-address") else { HelperRead.log(URLError(.badURL)); return false }
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
         req.timeoutInterval = timeout
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try? JSONEncoder().encode(ask)
-        guard let (bytes, res) = try? await URLSession.shared.bytes(for: req),
-            (res as? HTTPURLResponse)?.statusCode == 200
-        else { return false }
         var any = false
         do {
+            req.httpBody = try JSONEncoder().encode(ask)
+            let (bytes, res) = try await URLSession.shared.bytes(for: req)
+            guard (res as? HTTPURLResponse)?.statusCode == 200 else {
+                HelperRead.log(HelperReadFailure.http((res as? HTTPURLResponse)?.statusCode ?? 0)); return false
+            }
             for try await text in bytes.lines where !text.isEmpty {
                 any = true
                 await each(Data(text.utf8))
             }
-        } catch {}
+        } catch { HelperRead.log(error); return any }
         return any
     }
 }

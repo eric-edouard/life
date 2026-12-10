@@ -11,7 +11,11 @@ const PARSE_ARGS = /\bparseArgs\b/;
 const PROCESS_ARGV = /\bprocess\.argv\b/g;
 const QUOTED_TOKEN = /^\s*["']([^"']+)["']\s*$/;
 const NATIVE_CALLERS: [string, string, RegExp][] = [
-  ["apps/mac/Sources", ".swift", /Helper\.run\(\s*\[([^\]]+)\]/g],
+  [
+    "apps/mac/Sources",
+    ".swift",
+    /(?:(?:Helper|host)\.(?:run|stream)|readAnswer)\(\s*\[([^\]]+)\]/g,
+  ],
   ["apps/server/src/host/windows/setup", ".js", /\bcommand\(\s*\[([^\]]+)\]/g],
 ];
 
@@ -179,4 +183,22 @@ test("cli-native-callers-resolve: every literal Helper.run([...]) in apps/mac an
   expect(unresolvedCallOf(program, ["voice", "not-a-verb"])).toContain(
     "unknown subcommand"
   );
+});
+
+test("Mac host stream and run verbs are checked alongside Helper calls", () => {
+  const source =
+    'host.run(["made-up-command"])\nhost.stream(["ai", selected])\nreadAnswer(["settings"], as: SetupSettings.self)';
+  const pattern = NATIVE_CALLERS[0]?.[2];
+  expect(pattern).toBeDefined();
+  if (!pattern) {
+    throw new Error("Mac caller pattern missing");
+  }
+  expect([...source.matchAll(pattern)].map((m) => m[1])).toEqual([
+    '"made-up-command"',
+    '"ai", selected',
+    '"settings"',
+  ]);
+  expect(
+    unresolvedCallOf(buildProgram(), ["made-up-command"], false)
+  ).not.toBeNull();
 });

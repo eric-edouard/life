@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
 /// that opens them.
@@ -7,25 +6,27 @@ public struct Status: Decodable, Sendable {
     public let url: String
     public let key: String
 
-    /// One read, decoded: nil while the gateway doesn't answer.
-    public func read<T: Decodable>(_ path: String) async -> T? {
-        guard let url = URL(string: url + path) else { return nil }
+    public func readResult<T: Decodable>(_ path: String) async -> Result<T, HelperReadFailure> {
+        guard let url = URL(string: url + path) else {
+            HelperRead.log(URLError(.badURL)); return .failure(.unreachable)
+        }
         var req = URLRequest(url: url)
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        guard let (data, res) = try? await URLSession.shared.data(for: req),
-            (res as? HTTPURLResponse)?.statusCode == 200
-        else { return nil }
-        do {
-            return try JSONDecoder.life().decode(T.self, from: data)
-        } catch {
-            // The gateway answered in a shape the app doesn't know: an update of one without the other.
-            Logger(subsystem: "app.life.mac", category: "status").error("\(path): \(error)")
-            return nil
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: req) } catch {
+            HelperRead.log(error); return .failure(.unreachable)
         }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            HelperRead.log(URLError(.badServerResponse)); return .failure(.unreachable)
+        }
+        guard status == 200 else { HelperRead.log(HelperReadFailure.http(status)); return .failure(.http(status)) }
+        do { return .success(try HelperRead.decode(T.self, from: data)) } catch { return .failure(.decode) }
     }
 
-    /// Every integration, in the order a user meets them: what the setup window and the menu show.
-    public func integrations() async -> [Integration]? { await read("status/integrations") }
+    public func integrations() async -> Result<[Integration], HelperReadFailure> {
+        await readResult("status/integrations")
+    }
 
     /// One local messaging sign-in step (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`).
     /// Uses a 900 s timeout so first-time Synapse setup (`uv venv` + `uv pip install`) and held waits never time out early.
@@ -44,6 +45,7 @@ public struct Status: Decodable, Sendable {
         do {
             (data, res) = try await URLSession.shared.data(for: req)
         } catch {
+            HelperRead.log(error)
             throw NetworkSignInError.unreachable
         }
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
@@ -51,7 +53,10 @@ public struct Status: Decodable, Sendable {
             return try SignInReply.parsed(data)
         }
         struct ErrorBody: Decodable { let error: String? }
-        if let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error, !message.isEmpty {
+        let body: ErrorBody
+        do { body = try HelperRead.decode(ErrorBody.self, from: data) } catch { throw NetworkSignInError.unreachable }
+        HelperRead.log(HelperReadFailure.http(status))
+        if let message = body.error, !message.isEmpty {
             throw NetworkSignInError.refused(message)
         }
         throw NetworkSignInError.unreachable
@@ -64,8 +69,9 @@ extension JSONDecoder {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { decoder in
             let s = try decoder.singleValueContainer().decode(String.self)
-            if let at = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) { return at }
-            return try Date.ISO8601FormatStyle().parse(s)
+            do { return try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(s) } catch {
+                return try Date.ISO8601FormatStyle().parse(s)
+            }
         }
         return d
     }

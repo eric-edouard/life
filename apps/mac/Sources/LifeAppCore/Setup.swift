@@ -16,7 +16,7 @@ public final class Setup {
     public let address: WebAddressPicker
 
     // Step 1: this Mac.
-    public private(set) var mac: Computer?
+    public internal(set) var mac: Computer?
     // Step 2: him.
     public var name = NSFullUserName()
     public var email = ""
@@ -30,11 +30,13 @@ public final class Setup {
     public var langs: Set<String> = []
     public var languageMode: LanguageMode?
     public var modeLanguages: Set<String> = []
-    public private(set) var voiceKeySet = false
+    public internal(set) var voiceKeySet = false
     public var isStartingVoice = false
     public var elevenKey = ""
     public var elevenWhy: String?
     public var languageWhy: String?
+    public internal(set) var languageReadFailure: HelperReadFailure?
+    var languageReadID = 0
     // Step 5: what Life reads.
     public var ticked: Set<String> = []
     public var say: [String] = []
@@ -43,32 +45,32 @@ public final class Setup {
     public var extraGoogle = ""
     public var askedFullDiskAccess = false
     // Step 7: how far back.
-    public private(set) var far: String?
+    public internal(set) var far: String?
     /// What the helper said when it refused a settings write: the step that asked shows it.
-    public private(set) var saveWhy: String?
+    public internal(set) var saveWhy: String?
     // Step 8: the copy.
-    public private(set) var folders: [CloudFolder] = []
-    public private(set) var folder: CloudFolder?
-    public private(set) var backupKey: String?
-    public private(set) var backupWhy: String?
-    public private(set) var hasBackup = false
+    public internal(set) var folders: [CloudFolder] = []
+    public internal(set) var folder: CloudFolder?
+    public internal(set) var backupKey: String?
+    public internal(set) var backupWhy: String?
+    public internal(set) var hasBackup = false
     // Step 9: his phone.
-    public private(set) var qr: CGImage?
-    public private(set) var pairingCode = ""
-    public private(set) var loadingCode = false
-    public private(set) var codeExpired = false
-    public private(set) var pairingWhy: String?
-    private var codeShown: Task<Void, Never>?
-    public private(set) var paired = false
-    public private(set) var pairedAtEntry = false
-    private var phoneEntered = false
+    public internal(set) var qr: CGImage?
+    public internal(set) var pairingCode = ""
+    public internal(set) var loadingCode = false
+    public internal(set) var codeExpired = false
+    public internal(set) var pairingWhy: String?
+    var codeShown: Task<Void, Never>?
+    public internal(set) var paired = false
+    public internal(set) var pairedAtEntry = false
+    var phoneEntered = false
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
     // Step 6: iMessage automation (`imessage-automation`), what is proven and his check.
     public var automation: AutomationCheck = .unread
     // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
-    public private(set) var sources: [String] = []
-    private var explicit: SetupStep?
+    public internal(set) var sources: [String] = []
+    var explicit: SetupStep?
     private var current: SetupStep
     private var polling: Task<Void, Never>?
 
@@ -77,29 +79,51 @@ public final class Setup {
 
     public init(
         supervisor: Supervisor, step: SetupStep? = nil, host: SetupHost,
-        gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil
+        gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil,
+        pageID: String? = nil
     ) {
         self.supervisor = supervisor
         self.host = host
         explicit = step
+        pendingPageID = pageID
         address = WebAddressPicker(supervisor: supervisor, gateway: gateway)
         current =
             step ?? host.defaults.string(forKey: Self.keptStep).flatMap(SetupStep.init(rawValue:)) ?? .computer
-        // The Mac's own language is ticked first; English stands in when this Mac speaks another.
-        let code = Locale.current.language.languageCode?.identifier ?? "en"
-        langs = [catalog.languages.first { $0.code == code }?.name ?? "English"]
+        seedLanguages()
     }
 
-    /// The setup catalog: its pages' order, the languages, the far answers, the AI's picks. The built-in one, equal to
-    /// the server's, until the helper's first answer.
-    public var catalog: SetupCatalog { supervisor.info?.setup ?? .builtIn }
+    public var catalog: SetupCatalog? { supervisor.info?.setup }
+    private var pendingPageID: String?
+    private var hasSeededLanguages = false
+
+    private func seedLanguages() {
+        guard !hasSeededLanguages, let catalog else { return }
+        let code = Locale.current.language.languageCode?.identifier
+        if let language = catalog.initialLanguage(for: code) {
+            if langs.isEmpty { langs = [language] }
+            hasSeededLanguages = true
+        }
+    }
+
+    public func openPage(_ id: String?) {
+        pendingPageID = id
+        if id == nil { jump(to: nil) } else { resolvePage() }
+    }
+
+    private func resolvePage() {
+        guard let catalog else { return }
+        if let id = pendingPageID { jump(to: SetupStep.opened(id, catalog)); pendingPageID = nil }
+    }
 
     // MARK: - Reading
 
     /// The window opened: what this Mac is, the helper's answers, the settings, and a read every 3 seconds after.
     public func start() async {
         if mac == nil {
-            mac = await host.computer()
+            switch await host.computer() {
+            case .success(let computer): mac = computer
+            case .failure: break
+            }
         }
         await refresh()
         if email.isEmpty { email = await icloudAddress() }
@@ -111,6 +135,7 @@ public final class Setup {
 
     /// The window closed: nothing is read for it any more.
     public func pause() {
+        pendingPageID = nil
         explicit = nil
         polling?.cancel()
         polling = nil
@@ -120,6 +145,8 @@ public final class Setup {
     /// The helper's own answer and its integrations, then what the steps do with a fresh read.
     public func refresh() async {
         await supervisor.refresh()
+        seedLanguages()
+        resolvePage()
         if let owner = supervisor.info?.owner {
             if name.trimmed.isEmpty { name = owner.name }
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
@@ -133,7 +160,7 @@ public final class Setup {
         polling?.cancel()
         polling = Task { [weak self, host] in
             while !Task.isCancelled {
-                try? await host.sleep(.seconds(3))
+                do { try await host.sleep(.seconds(3)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 await self.refresh()
             }
@@ -144,10 +171,9 @@ public final class Setup {
     /// ready only by `life backup check` (its key readable and its repository opening with it), never on the setting alone,
     /// which survives a restore without its key.
     public func readSettings(refreshVoice: Bool = true) async {
-        let out = await host.run(["settings"]).out
-        guard let read = try? JSONDecoder().decode(SetupSettings.self, from: Data(out.utf8)) else { return }
-        let check = await host.run(["backup", "check"]).out
-        let ready = (try? JSONDecoder().decode(BackupCheck.self, from: Data(check.utf8)))?.ready == true
+        guard let read = await readAnswer(["settings"], as: SetupSettings.self) else { return }
+        let check = await readAnswer(["backup", "check"], as: BackupCheck.self)
+        let ready = check?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
         sources = read.sources ?? []
@@ -160,8 +186,8 @@ public final class Setup {
     /// what it said when it refused is kept for the step that asked.
     @discardableResult
     public func writeSetting(_ key: String, _ value: some Encodable) async -> Bool {
-        guard let data = try? JSONEncoder().encode(value) else { return false }
-        let json = String(decoding: data, as: UTF8.self)
+        let json: String
+        do { json = try HelperRead.json(value) } catch { return false }
         let wrote = await host.run(["settings", "set", key, json, "--setup"])
         await readSettings()
         guard wrote.code == 0 else {
@@ -186,8 +212,16 @@ public final class Setup {
 
     /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
     public func readVoiceKey() async {
-        let out = await host.run(["voice", "status"]).out
-        voiceKeySet = (try? JSONDecoder().decode(VoiceStatus.self, from: Data(out.utf8)))?.elevenLabsKey == true
+        guard let status: VoiceStatus = await readAnswer(["voice", "status"], as: VoiceStatus.self) else { return }
+        voiceKeySet = status.elevenLabsKey == true
+    }
+
+    func readAnswer<T: Decodable>(_ args: [String], as type: T.Type) async -> T? {
+        let answer = await host.run(args)
+        switch HelperRead.parse(type, code: answer.code, out: answer.out) {
+        case .success(let value): return value
+        case .failure: return nil
+        }
     }
 
     /// The iCloud account's first address (`defaults read MobileMeAccounts Accounts`): what step 2 starts the email with,
@@ -202,11 +236,13 @@ public final class Setup {
 
     /// The steps whose answer he still has to give, in order: one whose answer is known is skipped.
     public var live: [SetupStep] {
-        SetupStep.live(order: SetupStep.ordered(catalog), explicit: explicit, isKnown: isKnown)
+        SetupStep.live(order: catalog.map(SetupStep.ordered) ?? [], explicit: explicit, isKnown: isKnown)
     }
 
     /// The step shown: the one he reached, or, once its answer is known, the next one still unanswered.
-    public var step: SetupStep { SetupStep.shown(reached: current, order: SetupStep.ordered(catalog), live: live) }
+    public var step: SetupStep {
+        SetupStep.shown(reached: current, order: catalog.map(SetupStep.ordered) ?? [], live: live)
+    }
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
@@ -233,7 +269,7 @@ public final class Setup {
         }
     }
 
-    private func keep(_ step: SetupStep) {
+    func keep(_ step: SetupStep) {
         if step == .messaging { askedFullDiskAccess = false }
         current = step
         host.defaults.set(step.rawValue, forKey: Self.keptStep)
@@ -253,147 +289,6 @@ public final class Setup {
 
     /// The AI's integration: what "How far back" prices, and where DeepSeek's first word shows.
     public var aiIntegration: Integration? { supervisor.integrations.first { $0.id == "ai" } }
-
-    // MARK: - Step 1: this Mac
-
-    /// Step 1's answer. Life opens at login by his `openAtLogin` setting, on by default, applied at every launch.
-    public func begin() {
-        advance()
-    }
-
-    // MARK: - Step 7: how far back
-
-    /// The range "How far back" would read from: Life's pick from the server until he picks another.
-    public var farPicked: Integration.HowFarBack.Choice? {
-        aiIntegration?.howFarBack?.choice(for: far)
-    }
-
-    /// The sources and messaging apps that already hold something, and what: the tile above the ranges.
-    public var holdingSources: [Integration] {
-        supervisor.integrations.filter {
-            ($0.group == .sources || $0.group == .messaging) && $0.isSwitchedOn && $0.holds != nil
-        }
-    }
-
-    /// A range tapped: it shows chosen at once, and the answer names it.
-    public func select(far day: String) { far = day }
-
-    /// "How far back" answered: the day he picked goes into the settings, which the night reads from there on. A write the
-    /// helper refused keeps the step, with its words.
-    public func read(from day: String) async {
-        far = day
-        guard await writeSetting("backfillFrom", day) else { return }
-        await supervisor.refresh()
-        advance()
-    }
-
-    // MARK: - Step 8: the copy
-
-    /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
-    public func readFolders() async {
-        let out = await host.run(["backup", "folders"]).out
-        folders = (try? JSONDecoder().decode([CloudFolder].self, from: Data(out.utf8))) ?? []
-        if folder == nil { folder = folders.first }
-    }
-
-    /// "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it.
-    public func startBackup() async {
-        guard let folder else { return }
-        let made = await host.run(["backup", "start", folder.path])
-        guard made.code == 0 else {
-            backupWhy = made.err.trimmed.isEmpty ? "Life couldn't make its copy there." : made.err.trimmed
-            return
-        }
-        backupWhy = nil
-        backupKey = made.out.trimmed
-        await readSettings(refreshVoice: false)
-        _ = await host.run(["voice", "start", "--refresh"])
-    }
-
-    /// "I saved it": the key leaves the page, and the last step comes.
-    public func savedKey() {
-        backupKey = nil
-        advance()
-    }
-
-    /// A folder tapped: where the copy would go.
-    public func select(folder picked: CloudFolder) { folder = picked }
-
-    /// The cloud a copy would go to, by the folder's first name: what may never read his key.
-    public var provider: String {
-        guard let folder else { return "Life" }
-        return folder.name.components(separatedBy: " ").first ?? "Life"
-    }
-
-    // MARK: - Step 9: his phone
-
-    /// The phone step shown: whether Life was already paired when he came (then nothing closes this window),
-    /// and automatically generates a fresh 5-minute QR code so he never hits a redundant second button.
-    public func enterPhone() {
-        pairedAtEntry = supervisor.info?.phonePaired == true
-        phoneEntered = true
-        paired = false
-        if qr == nil && !loadingCode {
-            showCode()
-        }
-    }
-
-    /// A fresh pairing link (`life pair --link`), its QR and the code inside it that an assistant asks him for,
-    /// gone after its 5 minutes: the QR carries voice's device token, so it never sits on an unattended screen.
-    public func showCode() {
-        codeShown?.cancel()
-        loadingCode = true
-        codeExpired = false
-        pairingWhy = nil
-        codeShown = Task {
-            let result = await host.run(["pair", "--link"])
-            guard !Task.isCancelled else { return }
-            loadingCode = false
-            let out = result.out.trimmed
-            guard result.code == 0, let link = URL(string: out), let image = host.qrImage(out) else {
-                let detail = result.err.trimmed
-                pairingWhy = detail.isEmpty ? "Could not create a pairing code." : detail
-                return
-            }
-            pairingCode =
-                URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
-                ?? ""
-            qr = image
-            try? await host.sleep(.seconds(300))
-            guard !Task.isCancelled else { return }
-            hideCode(expired: true)
-        }
-    }
-
-    /// The code off the screen: its 5 minutes are up, or he left the step.
-    public func hideCode(expired: Bool = false) {
-        codeShown?.cancel()
-        loadingCode = false
-        qr = nil
-        pairingCode = ""
-        codeExpired = expired
-    }
-
-    /// The phone paired while this step shows (never when he opened it with a phone already paired): three seconds after,
-    /// so he reads that it happened, the web address step, or the end when this Mac already has its address.
-    private func watchPhone() {
-        guard phoneEntered, step == .phone, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
-            return
-        }
-        paired = true
-        Task {
-            try? await host.sleep(.seconds(3))
-            await address.read()
-            if live.contains(.address) { keep(.address) } else { finish() }
-        }
-    }
-
-    /// Setup's end: its kept place cleared, the window closed.
-    public func finish() {
-        explicit = nil
-        host.defaults.removeObject(forKey: Self.keptStep)
-        host.closeWindow()
-    }
 
     // MARK: - Flows
 

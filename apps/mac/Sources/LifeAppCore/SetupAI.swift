@@ -4,10 +4,14 @@ import LifeAppWire
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).
 extension Setup {
+    public var aiAnswer: String? { flows["ai"]?.done == true ? "Continue" : nil }
+    public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// The Mac's own language, named in English: Life writes his memory in it.
-    private static let memoryLanguage =
-        Locale(identifier: "en").localizedString(
-            forLanguageCode: Locale.current.language.languageCode?.identifier ?? "en") ?? "English"
+    private var memoryLanguage: String? {
+        let code = Locale.current.language.languageCode?.identifier
+        return code.flatMap { Locale(identifier: "en").localizedString(forLanguageCode: $0) }
+            ?? catalog?.languages.first { $0.code == "en" }?.name
+    }
 
     /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
     /// nothing, since two commands would race for the same settings.
@@ -26,9 +30,10 @@ extension Setup {
     public var aiCommand: [String]? {
         guard let ai else { return nil }
         if supervisor.info?.started == true { return ["ai", ai.rawValue] }
+        guard let memoryLanguage else { return nil }
         let normalized = PhoneNumber.cleaned(phone)
         let phoneArgs = !normalized.isEmpty && !hasInvalidPhone ? ["--phone", normalized] : []
-        return ["init", "--name", name, "--engine", ai.rawValue, "--language", Self.memoryLanguage]
+        return ["init", "--name", name, "--engine", ai.rawValue, "--language", memoryLanguage]
             + (email.trimmed.isEmpty ? [] : ["--email", email.trimmed])
             + phoneArgs
     }
@@ -99,7 +104,7 @@ extension Setup {
                         self.host.activate()
                         return .done
                     }
-                    try? await self.host.sleep(.seconds(3))
+                    do { try await self.host.sleep(.seconds(3)) } catch { return .failed(nil) }
                 }
                 return .failed(nil)
             },
@@ -111,7 +116,7 @@ extension Setup {
                 for _ in 0..<40 {
                     await self.supervisor.refreshIntegrations()
                     if self.aiIntegration?.state == .working { return .done }
-                    try? await self.host.sleep(.seconds(3))
+                    do { try await self.host.sleep(.seconds(3)) } catch { return .failed(nil) }
                 }
                 return .failed(nil)
             },
@@ -126,7 +131,7 @@ extension Setup {
 
     /// Whether OpenRouter's credits reached Life: the AI integration's own `credits` requirement is done.
     private var creditsDone: Bool {
-        aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done } == true
+        aiIntegration?.requirements.contains { $0.kind == "credits" && $0.done == true } == true
     }
 
     /// A line whose words depend on what it found (Claude Code, there or not) says so before it goes on.

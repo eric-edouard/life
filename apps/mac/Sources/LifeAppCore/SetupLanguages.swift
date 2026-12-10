@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppWire
 
 /// Step 4, his languages: what this Mac hears, voice's language mode and ElevenLabs' key. Its state lives on `Setup`
 /// (`Setup.swift`).
@@ -19,17 +20,48 @@ extension Setup {
 
     /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
     public var hearsElsewhere: [String] {
-        catalog.languages.map(\.name).filter { langs.contains($0) && !localLanguages.contains($0) }
+        (catalog?.languages ?? []).map(\.name).filter { langs.contains($0) && !localLanguages.contains($0) }
     }
 
     /// Recomputes only the server's language rule; hardware is read once in `start()`.
     public func readLanguageMode() async {
         let selected = langs
+        languageReadID += 1
+        let readID = languageReadID
+        languageReadFailure = nil
         languageMode = nil
-        let mode = await host.languageMode(languages: selected.sorted(), capable: mac?.capable ?? false) ?? .scribe
-        guard !Task.isCancelled, langs == selected else { return }
-        languageMode = mode
-        modeLanguages = selected
+        languageWhy = nil
+        guard let mac else {
+            languageReadFailure = .unreachable
+            languageWhy = "Life couldn't check this Mac."
+            return
+        }
+        let result = await host.languageMode(languages: selected.sorted(), capable: mac.capable)
+        guard !Task.isCancelled, langs == selected, languageReadID == readID else { return }
+        switch result {
+        case .success(let mode): languageMode = mode; modeLanguages = selected
+        case .failure(let failure): languageReadFailure = failure; languageWhy = "Life couldn't check these languages."
+        }
+    }
+
+    public var langsAnswer: String? {
+        if languageReadFailure != nil { return "Continue" }
+        return isStartingVoice || modeLanguages != langs || languageMode == nil
+            ? nil : (languageMode == .local || voiceKeySet ? "Continue" : nil)
+    }
+
+    public func submitLangs() async {
+        if languageReadFailure != nil { advance() } else { await startVoice() }
+    }
+
+    public func retryLanguages() async {
+        if mac == nil {
+            switch await host.computer() {
+            case .success(let computer): mac = computer
+            case .failure: break
+            }
+        }
+        await readLanguageMode()
     }
 
     /// A language's pill: ticking one is the whole answer, so it is taken at once (keeping at least one ticked).
@@ -72,9 +104,8 @@ extension Setup {
         languageWhy = nil
         isStartingVoice = true
         defer { isStartingVoice = false }
-        guard let data = try? JSONEncoder().encode(langs.sorted()),
-            let names = String(data: data, encoding: .utf8)
-        else { return }
+        let names: String
+        do { names = try HelperRead.json(langs.sorted()) } catch { return }
         let saved = await host.run(["setup-languages", names])
         guard saved.code == 0 else {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed

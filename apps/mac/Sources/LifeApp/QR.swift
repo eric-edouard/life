@@ -13,8 +13,8 @@ struct QRCode: View {
             .interpolation(.none)
             .resizable()
             .scaledToFit()
-            .frame(width: 148, height: 148)
-            .padding(10)
+            .frame(width: Brand.Size.s148, height: Brand.Size.s148)
+            .padding(Brand.Spacing.s10)
             .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }
@@ -31,7 +31,7 @@ enum QR {
             let drawn = CIContext().createCGImage(
                 code.applyingFilter(
                     "CIFalseColor",
-                    parameters: ["inputColor0": CIColor.black, "inputColor1": CIColor.clear]),
+                    parameters: ["inputColor0": Brand.qrInk, "inputColor1": CIColor.clear]),
                 from: code.extent)
         else { return nil }
         return drawn

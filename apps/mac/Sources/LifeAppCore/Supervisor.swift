@@ -2,68 +2,129 @@ import Foundation
 import LifeAppWire
 import Observation
 
-/// What launchd did for the owner's checkout, for the app: the helper commands the helper says a host keeps running
-/// (started again after the delay it gives), and the nightly tick at the interval it gives (its own schedule decides what
-/// is due).
+/// One restart rule, shared by launch failures and exits; refresh never bypasses a pending retry.
+struct CommandBackoff {
+    static let maximum = 300
+    static let healthySeconds: TimeInterval = 30
+    static let crashLoopThreshold = 5
+    private(set) var failures = 0
+
+    mutating func failed(base: Int, ranFor seconds: TimeInterval) -> Int {
+        if seconds >= Self.healthySeconds { failures = 0 }
+        failures += 1
+        var delay = min(max(base, 1), Self.maximum)
+        for _ in 1..<failures {
+            delay = min(delay * 2, Self.maximum)
+            if delay == Self.maximum { break }
+        }
+        return delay
+    }
+}
+
 @MainActor @Observable
 public final class Supervisor {
-    /// The helper's last `app` answer: whether Life is set up, whether a phone is paired, and its status reads.
-    public private(set) var info: Info?
-    /// The integrations as the gateway last read them: the menu's rows and, next, the setup window's steps.
-    public private(set) var integrations: [Integration] = []
-    /// True once `refreshIntegrations()` has completed at least one read (even if empty or the gateway failed).
-    public private(set) var integrationsLoaded = false
-    private var services: [String: Process] = [:]
-    private var nightly: Process?
-    private var timer: Timer?
+    public struct Failure: Identifiable, Equatable {
+        public let id: String
+        public let reason: String
+    }
 
-    private let readInfo: @MainActor () async -> Info?
+    private struct Command {
+        var process: Process?
+        var retry: Task<Void, Never>?
+        var backoff = CommandBackoff()
+        var started: Date?
+        var eligible: Date?
+        var failure: HelperReadFailure?
+    }
+
+    public private(set) var info: Info?
+    /// A failed gateway read leaves setup's known steps and the last successful list intact.
+    public private(set) var integrations: [Integration] = []
+    public private(set) var integrationsLoaded = false
+    public private(set) var helperFailure: HelperReadFailure?
+    public private(set) var integrationsFailure: HelperReadFailure?
+    private var commands: [String: Command] = [:]
+    private var nightly: Process?
+    private var nightlyFailure: HelperReadFailure?
+    private var timer: Timer?
+    private var isAsleep = false
+    private var lastTick: Date?
+
+    private let readInfo: @MainActor () async -> Result<Info, HelperReadFailure>
     private let process: @MainActor ([String]) -> Process
+    private let runProcess: @MainActor (Process) throws -> Void
     private let refreshVoice: @MainActor () async -> Void
     private let delay: @MainActor (Int) async throws -> Void
-    private let readIntegrations: @MainActor (Info) async -> [Integration]?
+    private let now: @MainActor () -> Date
+    private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
+    private let readIntegrations: @MainActor (Info) async -> Result<[Integration], HelperReadFailure>
     private var recovery: Task<Void, Never>?
-    private var retrySeconds = 1
+    private var readRetrySeconds = 1
     private var isReading = false
     private var hasPendingRefresh = false
     private var isStopped = false
     private var generation = 0
+    private var integrationRead = 0
     private var voiceRefresh: Task<Void, Never>?
     public var onOpenAtLogin: ((Bool) -> Void)?
-    /// Launch settings and setup are decided once, only after a real answer.
     public var onFirstInfo: ((Info) -> Void)?
 
+    public var failures: [Failure] {
+        var rows: [Failure] = []
+        if let helperFailure { rows.append(Failure(id: "app", reason: helperFailure.reason)) }
+        if let integrationsFailure { rows.append(Failure(id: "integrations", reason: integrationsFailure.reason)) }
+        for name in commands.keys.sorted() {
+            guard let command = commands[name], let failure = command.failure else { continue }
+            rows.append(
+                Failure(
+                    id: name,
+                    reason: command.backoff.failures >= CommandBackoff.crashLoopThreshold
+                        ? "Life keeps stopping. It will try again shortly." : failure.reason))
+        }
+        if nightlyFailure != nil {
+            rows.append(Failure(id: "nightly", reason: "Life couldn't finish updating your memory."))
+        }
+        return rows
+    }
+
+    public var isBroken: Bool { !failures.isEmpty || integrations.contains { $0.state == .broken } }
+
     public init(
-        readInfo: @escaping @MainActor () async -> Info?,
+        readInfo: @escaping @MainActor () async -> Result<Info, HelperReadFailure>,
         process: @escaping @MainActor ([String]) -> Process,
         refreshVoice: @escaping @MainActor () async -> Void,
         delay: @escaping @MainActor (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
-        readIntegrations: @escaping @MainActor (Info) async -> [Integration]? = { await $0.status.integrations() }
+        readIntegrations: @escaping @MainActor (Info) async -> Result<[Integration], HelperReadFailure> = {
+            await $0.status.integrations()
+        },
+        now: @escaping @MainActor () -> Date = { Date() },
+        runProcess: @escaping @MainActor (Process) throws -> Void = { try $0.run() },
+        makeTimer: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer = { interval, fire in
+            Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in Task { @MainActor in fire() } }
+        }
     ) {
-        self.readInfo = readInfo
-        self.process = process
-        self.refreshVoice = refreshVoice
-        self.delay = delay
-        self.readIntegrations = readIntegrations
+        self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
+        self.delay = delay; self.readIntegrations = readIntegrations; self.now = now; self.runProcess = runProcess;
+        self.makeTimer = makeTimer
     }
 
     public func refresh() async {
-        guard !isStopped else { return }
-        if isReading {
-            hasPendingRefresh = true
-            return
-        }
+        guard !isStopped, !isAsleep else { return }
+        if isReading { hasPendingRefresh = true; return }
         isReading = true
         let current = generation
-        let loaded = await readInfo()
+        let result = await readInfo()
         isReading = false
-        guard !isStopped, generation == current else { return }
+        guard !isStopped, !isAsleep else { return }
         if hasPendingRefresh {
             hasPendingRefresh = false
             await refresh()
             return
         }
-        if let loaded {
+        guard generation == current else { return }
+        switch result {
+        case .success(let loaded):
+            helperFailure = nil
             let previous = info
             let first = previous == nil
             info = loaded
@@ -73,22 +134,19 @@ public final class Supervisor {
                 let previousRefresh = voiceRefresh
                 voiceRefresh = Task { [weak self] in
                     await previousRefresh?.value
-                    guard !Task.isCancelled, let self, !self.isStopped else { return }
+                    guard !Task.isCancelled, let self, !self.isStopped, !self.isAsleep else { return }
                     await self.refreshVoice()
                 }
             }
-            if first {
-                let hook = onFirstInfo
-                onFirstInfo = nil
-                hook?(loaded)
-            }
+            if first { let hook = onFirstInfo; onFirstInfo = nil; hook?(loaded) }
+            readRetrySeconds = 1
+            scheduleRecovery(after: 60)
+        case .failure(let failure):
+            helperFailure = failure
+            scheduleRecovery(after: readRetrySeconds)
+            readRetrySeconds = min(readRetrySeconds * 2, 60)
         }
-        let needsRetry =
-            loaded == nil || (info?.started == true && info?.supervised.isEmpty == false && services.isEmpty)
-        if !needsRetry { retrySeconds = 1 }
-        scheduleRecovery(after: needsRetry ? retrySeconds : 60)
-        if needsRetry { retrySeconds = min(retrySeconds * 2, 60) }
-        Task { await refreshIntegrations() }
+        await refreshIntegrations()
     }
 
     private func scheduleRecovery(after seconds: Int) {
@@ -101,106 +159,166 @@ public final class Supervisor {
         }
     }
 
-    /// The integrations again, from the gateway: the menu when it opens, and every minute while the app runs.
     public func refreshIntegrations() async {
-        if let info, let loaded = await readIntegrations(info) {
-            integrations = loaded
+        guard !isStopped, !isAsleep, let info else { return }
+        integrationRead += 1
+        let read = integrationRead
+        let current = generation
+        let result = await readIntegrations(info)
+        guard !isStopped, !isAsleep, generation == current, integrationRead == read else { return }
+        switch result {
+        case .success(let loaded): integrations = loaded; integrationsFailure = nil
+        case .failure(let failure): integrationsFailure = failure
         }
-        if info?.started == true {
-            integrationsLoaded = true
-        }
+        if info.started { integrationsLoaded = true }
     }
 
-    public func start() async {
-        isStopped = false
-        await refresh()
-    }
+    public func start() async { isStopped = false; await refresh() }
 
     @discardableResult private func startHelpers(previous: Info?) -> Bool {
         guard let info else { return false }
         let wanted = info.started ? info.supervised : []
         let names = Set(wanted.map { $0.joined(separator: " ") })
-        var changed = false
         let gatewayChanged = previous != nil && previous?.gatewayFingerprint != info.gatewayFingerprint
-        for (name, process) in services where !names.contains(name) || (name == "gateway" && gatewayChanged) {
-            services[name] = nil
-            process.terminationHandler = nil
-            if process.isRunning { process.terminate() }
-            changed = true
+        var changed = false
+        for name in Array(commands.keys) where !names.contains(name) || (name == "gateway" && gatewayChanged) {
+            endCommand(name); changed = true
         }
-        for args in wanted where services[args.joined(separator: " ")] == nil {
-            keep(args, restartAfter: info.restartAfterSeconds)
-            changed = true
-        }
-        guard info.started else {
-            timer?.invalidate(); timer = nil
-            return changed
-        }
-        if timer == nil {
-            tick()
-            timer = Timer.scheduledTimer(withTimeInterval: Double(info.nightlyEveryMinutes) * 60, repeats: true) { _ in
-                Task { @MainActor in self.tick() }
+        for args in wanted {
+            let name = args.joined(separator: " ")
+            if commands[name] == nil { commands[name] = Command(); changed = true }
+            if let command = commands[name], command.process != nil,
+                let started = command.started, now().timeIntervalSince(started) >= CommandBackoff.healthySeconds
+            {
+                commands[name]?.backoff = CommandBackoff(); commands[name]?.failure = nil
             }
+            if commands[name]?.process == nil && commands[name]?.retry == nil { keep(args) }
+        }
+        if !info.started {
+            timer?.invalidate(); timer = nil
+        } else if timer == nil {
+            tickIfDue()
+            timer = makeTimer(Double(info.nightlyEveryMinutes) * 60) { self.tick() }
         }
         return changed
     }
 
-    /// The app ends: every process of Life's with it.
     public func stop() {
-        isStopped = true
-        hasPendingRefresh = false
-        generation += 1
-        recovery?.cancel()
-        recovery = nil
-        voiceRefresh?.cancel()
-        voiceRefresh = nil
-        retrySeconds = 1
-        timer?.invalidate()
-        timer = nil
+        isStopped = true; hasPendingRefresh = false; generation += 1; integrationRead += 1
+        recovery?.cancel(); recovery = nil
+        voiceRefresh?.cancel(); voiceRefresh = nil
+        readRetrySeconds = 1
+        timer?.invalidate(); timer = nil
         endServices()
+        nightly?.terminationHandler = nil
         if nightly?.isRunning == true { nightly?.terminate() }
         nightly = nil
     }
 
-    /// Settings changed: the helper reads them once per process, so each service starts again (a nightly running
-    /// finishes on the settings it started with).
     public func restart() async {
+        generation += 1
         endServices()
         await start()
     }
 
-    private func endServices() {
-        for p in services.values where p.isRunning { p.terminate() }
-        services = [:]
+    public func willSleep() {
+        isAsleep = true; generation += 1; integrationRead += 1
+        recovery?.cancel(); recovery = nil
+        timer?.invalidate(); timer = nil
+        for name in Array(commands.keys) { commands[name]?.retry?.cancel(); commands[name]?.retry = nil }
     }
 
-    private func keep(_ args: [String], restartAfter: Int) {
+    public func didWake() async { isAsleep = false; await refresh() }
+
+    /// An explicit tap retries only that failure; automatic refresh keeps the command's backoff.
+    public func retry(_ id: String) async {
+        if id == "nightly" { tickIfDue(isRetry: true) }
+        if commands[id] != nil {
+            commands[id]?.retry?.cancel(); commands[id]?.retry = nil
+            commands[id]?.eligible = nil
+            commands[id]?.backoff = CommandBackoff()
+        }
+        await refresh()
+    }
+
+    private func endCommand(_ name: String) {
+        guard let command = commands.removeValue(forKey: name) else { return }
+        command.retry?.cancel()
+        command.process?.terminationHandler = nil
+        if command.process?.isRunning == true { command.process?.terminate() }
+    }
+
+    private func endServices() { for name in Array(commands.keys) { endCommand(name) } }
+
+    private func keep(_ args: [String]) {
         let name = args.joined(separator: " ")
+        guard !isStopped, !isAsleep, commands[name] != nil else { return }
+        if let eligible = commands[name]?.eligible, eligible > now() {
+            scheduleCommand(args, after: max(1, Int(ceil(eligible.timeIntervalSince(now())))))
+            return
+        }
         let p = process(args)
-        p.terminationHandler = { [weak self] _ in
+        commands[name]?.process = p
+        commands[name]?.started = now()
+        p.terminationHandler = { [weak self] p in
             Task { @MainActor in
-                guard let self, self.services[name] === p else { return }
-                do { try await self.delay(restartAfter) } catch { return }
-                if self.services[name] === p { self.keep(args, restartAfter: restartAfter) }
+                guard let self, self.commands[name]?.process === p else { return }
+                self.failed(args, failure: .exited)
             }
         }
         do {
-            try p.run()
-            services[name] = p
-        } catch {
-            // A relaunch that fails leaves no dead process registered: the next refresh starts it again.
-            services[name] = nil
+            try runProcess(p)
+            if (commands[name]?.backoff.failures ?? 0) < CommandBackoff.crashLoopThreshold {
+                commands[name]?.failure = nil
+            }
+            commands[name]?.eligible = nil
+        } catch { HelperRead.log(error); failed(args, failure: .start) }
+    }
+
+    private func failed(_ args: [String], failure: HelperReadFailure) {
+        let name = args.joined(separator: " ")
+        guard var command = commands[name], let info else { return }
+        let ranFor = failure == .start ? 0 : command.started.map { now().timeIntervalSince($0) } ?? 0
+        let seconds = command.backoff.failed(base: info.restartAfterSeconds, ranFor: ranFor)
+        command.process?.terminationHandler = nil
+        command.process = nil; command.failure = failure
+        command.eligible = now().addingTimeInterval(Double(seconds))
+        commands[name] = command
+        scheduleCommand(args, after: seconds)
+    }
+
+    private func scheduleCommand(_ args: [String], after seconds: Int) {
+        let name = args.joined(separator: " ")
+        guard !isStopped, !isAsleep else { return }
+        commands[name]?.retry?.cancel()
+        commands[name]?.retry = Task { [weak self, delay] in
+            do { try await delay(seconds) } catch { return }
+            guard !Task.isCancelled, let self, self.commands[name] != nil else { return }
+            self.commands[name]?.retry = nil
+            self.keep(args)
         }
     }
 
-    /// A nightly still running is left to finish (its own lock would refuse a second).
-    private func tick() {
-        if nightly?.isRunning == true { return }
-        let p = process(["memory", "nightly"])
-        do {
-            try p.run()
-            nightly = p
-        } catch {}
+    /// The existing due cadence; a running nightly is never overlapped or retried as a service.
+    private func tickIfDue(isRetry: Bool = false) {
+        guard let info, !isAsleep, !isStopped, nightly?.isRunning != true else { return }
+        if !isRetry, let lastTick, now().timeIntervalSince(lastTick) < Double(info.nightlyEveryMinutes) * 60 { return }
+        tick(isRetry: isRetry)
     }
 
+    private func tick(isRetry: Bool = false) {
+        guard !isAsleep, !isStopped, nightly?.isRunning != true else { return }
+        if !isRetry { lastTick = now() }
+        let p = process(["memory", "nightly"])
+        p.terminationHandler = { [weak self] p in
+            Task { @MainActor in
+                guard let self, self.nightly === p else { return }
+                self.nightlyFailure = p.terminationStatus == 0 ? nil : .exited
+                self.nightly = nil
+            }
+        }
+        do { try runProcess(p); nightly = p; nightlyFailure = nil } catch {
+            HelperRead.log(error); nightlyFailure = .start
+        }
+    }
 }

@@ -77,7 +77,13 @@ test("the phone's words never name the Mac", () => {
   const ios = "apps/voice/apps/ios";
   const naming = repoFiles(
     LIFE_CODE_DIR,
-    [app, lifeUI, `${ios}/Kit/Sources`, `${ios}/project.yml`],
+    [
+      app,
+      lifeUI,
+      `${ios}/Kit/Sources`,
+      `${ios}/LifeWire/Sources`,
+      `${ios}/project.yml`,
+    ],
     [".swift", ".yml"]
   ).flatMap((file) => {
     const text = source(file).replace(blockComments, "").replace(comments, "");
@@ -106,6 +112,7 @@ test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () =>
       ...phoneDirs,
       "apps/voice/apps/ios/NotificationService",
       "apps/voice/apps/ios/Kit/Sources",
+      "apps/voice/apps/ios/LifeWire/Sources",
     ],
     [".swift"]
   )

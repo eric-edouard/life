@@ -15,88 +15,20 @@ protocol HelperSocket: AnyObject, Sendable {
 }
 extension URLSessionWebSocketTask: HelperSocket {}
 
-// MARK: Core Audio
-
-public enum Audio {
-    static func property(
-        _ selector: AudioObjectPropertySelector,
-        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
-    ) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(
-            mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    }
-
-    /// One object per process using audio.
-    public static func processes() -> [AudioObjectID] {
-        var address = property(kAudioHardwarePropertyProcessObjectList)
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
-        return ids
-    }
-
-    /// Audio devices that carry at least one input stream.
-    static func inputDevices() -> [AudioObjectID] {
-        var address = property(kAudioHardwarePropertyDevices)
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
-        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
-        var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput)
-        return ids.filter { device in
-            var streamSize: UInt32 = 0
-            return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamSize) == noErr && streamSize > 0
-        }
-    }
-
-    static func bundleID(_ process: AudioObjectID) -> String? {
-        var address = property(kAudioProcessPropertyBundleID)
-        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
-        var value: Unmanaged<CFString>?
-        let status = withUnsafeMutablePointer(to: &value) {
-            AudioObjectGetPropertyData(process, &address, 0, nil, &size, $0)
-        }
-        guard status == noErr, let value else { return nil }
-        return value.takeRetainedValue() as String
-    }
-
-    /// Its bundle id, or for a process without one, its executable's name.
-    public static func name(_ process: AudioObjectID) -> String? {
-        if let id = bundleID(process), !id.isEmpty { return id }
-        var address = property(kAudioProcessPropertyPID)
-        var size = UInt32(MemoryLayout<pid_t>.size)
-        var pid: pid_t = 0
-        guard AudioObjectGetPropertyData(process, &address, 0, nil, &size, &pid) == noErr, pid > 0 else { return nil }
-        var name = [UInt8](repeating: 0, count: 256)
-        let length = proc_name(pid, &name, UInt32(name.count))
-        return length > 0 ? String(decoding: name.prefix(Int(length)), as: UTF8.self) : nil
-    }
-
-    public static func isCapturing(_ process: AudioObjectID) -> Bool {
-        var address = property(kAudioProcessPropertyIsRunningInput)
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        var value: UInt32 = 0
-        return AudioObjectGetPropertyData(process, &address, 0, nil, &size, &value) == noErr && value != 0
-    }
-}
-
 /// Everything runs on `queue`: Core Audio's listeners, timers, sleep, the socket and network answers all land there,
 /// so its state needs no lock.
 public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "voice-quiet")
     /// Every process using audio, with its name and listener (needed to remove it).
-    private var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
+    var watched: [AudioObjectID: (name: String, listener: AudioObjectPropertyListenerBlock)] = [:]
     /// Every input device, with its running-somewhere listener (needed to remove it).
-    private var inputDevices: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    var inputDevices: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
     /// Events the server hasn't acked yet, oldest first, mirrored in `outboxFile`.
     var outbox = Outbox()
     /// Highest event seq confirmed by the server's `welcome` or `ack` on this connection.
     var ackedSeq = 0
     /// The processes capturing as last reported; nil until the first report, which always goes.
-    private var reported: [String]?
+    var reported: [String]?
     var fence = SocketFence()
     /// The socket to the server; `nil` while asleep or waiting to reconnect. It counts once it is open.
     var socket: (any HelperSocket)?
@@ -113,7 +45,7 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     /// Outputs finished while no socket was open, sent once one is.
     var unsent: [LLMOutput] = []
     /// Calls killed for running too long.
-    private var timedOut: Set<String> = []
+    var timedOut: Set<String> = []
     private lazy var session: URLSession = {
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
@@ -124,8 +56,8 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
 
     private let server: String
     private let outboxFile: URL
-    private let secrets: Secrets
-    private let log: @Sendable (String) -> Void
+    let secrets: Secrets
+    let log: @Sendable (String) -> Void
     var makeSocket: ((URLRequest) -> any HelperSocket)?
 
     public init(server: String, outboxFile: URL, secrets: Secrets, log: @escaping @Sendable (String) -> Void) {
@@ -147,7 +79,6 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     public func start() {
         queue.async { [self] in
             do {
-                // Protocol 1's ranges become events here (Outbox.read): the cutover loses none.
                 outbox = try Outbox.read(Data(contentsOf: outboxFile), using: decoder)
                 save()
             } catch CocoaError.fileReadNoSuchFile {
@@ -224,54 +155,6 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
             refresh()
             connect()
         }
-    }
-
-    /// Follows the processes using audio as they come and go (launched, quit, updated).
-    private func rewatch() {
-        rewatchDevices()
-        var current: [AudioObjectID: String] = [:]
-        for process in Audio.processes() {
-            if let name = watched[process]?.name ?? Audio.name(process) { current[process] = name }
-        }
-        var address = Audio.property(kAudioProcessPropertyIsRunningInput)
-        for (process, entry) in watched where current[process] == nil {
-            AudioObjectRemovePropertyListenerBlock(process, &address, queue, entry.listener)
-            watched[process] = nil
-        }
-        for (process, name) in current where watched[process] == nil {
-            let listener: AudioObjectPropertyListenerBlock = { [self] _, _ in refresh() }
-            AudioObjectAddPropertyListenerBlock(process, &address, queue, listener)
-            watched[process] = (name, listener)
-        }
-        refresh()
-    }
-
-    /// Watches each input device's running flag so DirectCoreAudio starts and stops wake `refresh()` immediately.
-    private func rewatchDevices() {
-        let current = Set(Audio.inputDevices())
-        var address = Audio.property(kAudioDevicePropertyDeviceIsRunningSomewhere)
-        for (device, listener) in inputDevices where !current.contains(device) {
-            AudioObjectRemovePropertyListenerBlock(device, &address, queue, listener)
-            inputDevices[device] = nil
-        }
-        for device in current where inputDevices[device] == nil {
-            let listener: AudioObjectPropertyListenerBlock = { [self] _, _ in refresh() }
-            AudioObjectAddPropertyListenerBlock(device, &address, queue, listener)
-            inputDevices[device] = listener
-        }
-    }
-
-    /// The processes capturing now, by name, sorted and once each.
-    private func capturing() -> [String] {
-        Set(watched.filter { Audio.isCapturing($0.key) }.map(\.value.name)).sorted()
-    }
-
-    private func refresh() {
-        let now = capturing()
-        guard now != reported else { return }
-        log("capturing: \(now.isEmpty ? "nothing" : now.joined(separator: ", "))")
-        reported = now
-        enqueue(capturing: now)
     }
 
     /// A new event, now: the processes capturing, or nil for sleep. Kept until the server acks it; the outbox goes
@@ -504,69 +387,4 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         }
     }
 
-    /// The selected CLI in a fresh temp folder, with no tools, personal settings, MCP servers or session, signed in with the
-    /// owner's subscription token; killed at the call's timeout. Prompt, output and errors go through files, so no
-    /// pipe can fill up. `done` runs on `queue`.
-    private func model(_ request: LLMRequest, then done: @escaping @Sendable (LLMOutput) -> Void) {
-        let token = request.engine == .claude ? secrets.claudeToken : nil
-        if request.engine == .claude, token == nil {
-            return done(.unrun(id: request.id, signedOut: true, why: "no claudeToken in secrets.json"))
-        }
-        guard let binary = request.engine == .claude ? Summaries.claudeBinary() : Summaries.codexBinary() else {
-            return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) CLI not found"))
-        }
-        if request.engine == .codex, !Summaries.codexSignedIn {
-            return done(
-                .unrun(id: request.id, signedOut: true, why: "sign in: Life → Settings → Voice"))
-        }
-        let files = FileManager.default
-        let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
-        let input = folder.appending(path: "prompt.txt")
-        let output = folder.appending(path: "out.json")
-        let errors = folder.appending(path: "err.txt")
-        let schema = folder.appending(path: "schema.json")
-        let final = folder.appending(path: "final.json")
-        let process = Process()
-        process.executableURL = URL(filePath: binary)
-        process.currentDirectoryURL = folder
-        process.arguments =
-            request.engine == .codex
-            ? request.codexArguments(schema: schema.path, output: final.path, directory: folder.path)
-            : request.claudeArguments
-        process.environment = CLI.environment(
-            adding: request.engine == .claude
-                ? ["CLAUDE_CODE_OAUTH_TOKEN": token ?? "", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": String(request.maxTokens)]
-                : ["CODEX_HOME": Summaries.codexHome.path])
-        process.terminationHandler = { [self] _ in
-            queue.async { [self] in
-                let read = { (file: URL) in String(decoding: (try? Data(contentsOf: file)) ?? Data(), as: UTF8.self) }
-                let reply = LLMOutput.ran(
-                    id: request.id, stdout: read(output), stderr: read(errors),
-                    final: request.engine == .codex ? read(final) : nil, status: process.terminationStatus,
-                    timedOut: timedOut.remove(request.id) != nil)
-                try? FileManager.default.removeItem(at: folder)
-                done(reply)
-            }
-        }
-        do {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-            try Data(request.prompt.utf8).write(to: input)
-            try Data(request.schema.utf8).write(to: schema)
-            for file in [output, errors] { try Data().write(to: file) }
-            process.standardInput = try FileHandle(forReadingFrom: input)
-            process.standardOutput = try FileHandle(forWritingTo: output)
-            process.standardError = try FileHandle(forWritingTo: errors)
-            try process.run()
-        } catch {
-            try? files.removeItem(at: folder)
-            return done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
-        }
-        queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
-            guard process.isRunning else { return }
-            timedOut.insert(request.id)
-            // One that ignores SIGTERM would run on for good.
-            CLI.stop(process)
-        }
-    }
 }

@@ -157,7 +157,18 @@
     "wait-holds-deleted-words-hidden",
     "wait-match-holds-deleted-words-hidden",
     "what-leaves-every-push",
-    "what-leaves-json-and-template-hosts"
+    "what-leaves-json-and-template-hosts",
+    "mac-supervisor-backoff",
+    "mac-supervisor-crash-loop",
+    "mac-supervisor-sleep-wake",
+    "mac-failure-visible-start",
+    "mac-failure-visible-crash-loop",
+    "mac-failure-visible-decode",
+    "mac-failure-visible-unreachable",
+    "setup-waits-for-catalog",
+    "setup-far-does-not-skip-backup",
+    "setup-language-mode-failure-visible",
+    "mac-quiet-fifo-ordering"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

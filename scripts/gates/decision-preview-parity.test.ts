@@ -16,22 +16,22 @@ const askLook = readFileSync(
   "utf8"
 );
 const decisionSwift = readFileSync(
-  "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Decision.swift",
+  "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Decision.swift",
   "utf8"
 );
 const ios = "apps/voice/apps/ios";
 const cardBody = readFileSync(`${ios}/LifeUI/CardBody.swift`, "utf8");
 const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
 const cardWords = readFileSync(
-  `${ios}/Kit/Sources/LifeWire/Models/CardWords.swift`,
+  `${ios}/LifeWire/Sources/LifeWire/Models/CardWords.swift`,
   "utf8"
 );
 const notification = readFileSync(
-  `${ios}/Kit/Sources/LifeWire/Models/DecisionNotification.swift`,
+  `${ios}/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift`,
   "utf8"
 );
 const paymentSwift = readFileSync(
-  "apps/voice/apps/ios/Kit/Sources/LifeWire/Models/Payment.swift",
+  "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Payment.swift",
   "utf8"
 );
 

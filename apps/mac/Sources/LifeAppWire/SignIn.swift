@@ -1,7 +1,7 @@
 import Foundation
 
 // One local messaging network sign-in, as `POST /network/sign-in` on `LOCAL_PORT` takes and answers it
-// (`apps/server/src/host/network-sign-in.ts`): the request, the step it answers with, and the reply.
+// (`apps/server/src/host/messaging/network-sign-in.ts`): the request, the step it answers with, and the reply.
 
 public enum NetworkSignInError: Error {
     case refused(String)

@@ -26,11 +26,6 @@ follows at once; the server keeps the span from the block to it as a quiet range
 again, stop the helper, delete that event from `outbox.json`, and start it: the hold clears once the next good event
 applies.
 
-Moving from the helper that sent ranges (protocol 1): let a dictation finish and wait for the log to show its range
-acked, stop the old helper, update the server, then install this one. Life.app ships both, so updating it does that
-in order. Any ranges still in the old `outbox.json` go as the events that make them, and the server holds
-the phone back from where the old helper left it until this one speaks.
-
 It keeps one WebSocket open to the server, with the Mac's token, for events and model calls, at protocol 3; a server
 of another protocol refuses it (the log says `426`), so update both together. Each socket starts with the outbox,
 then a hello. The hello and a heartbeat every 10 s each carry the helper's time and the last event it sent; the server
@@ -103,3 +98,15 @@ To add another dictation app, add its bundle id (as `--list` prints it, or as th
 The helper lifecycle, audio listeners, durable outbox and socket run in `QuietCore/Helper.swift`. The executable
 loads its configuration and attaches sleep and power notifications. QuietCore tests drive a socket double through
 welcome, event delivery, acknowledgement and sleep/wake without connecting to the server.
+
+## Concurrency
+
+QuietCore keeps its original FIFO `Helper.queue`; Core Audio, socket delegates, network events, timers and model completions all enter that queue. Splitting Audio and ModelRunner does not change their executor or event order. The exact unchecked list is:
+
+| File | Escape | Ownership |
+|---|---|---|
+| `Sources/QuietCore/Helper.swift` | one `@unchecked Sendable` | NSObject delegate; all mutable state belongs to Helper.queue |
+| `Sources/voice-quiet/StayAwake.swift` | one `nonisolated(unsafe)` | power assertion belongs to the main run loop |
+| `Tests/QuietCoreTests/HelperTests.swift` | one `@unchecked Sendable` | TestSocket is driven by the test and the helper queue one at a time |
+
+The swift-toolchain gate rejects additional escapes or missing local reasons. The FIFO regression covers capture edges and the persisted/sent event sequence; existing transport tests cover late sleep completions after wake.

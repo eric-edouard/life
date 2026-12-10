@@ -53,7 +53,7 @@ public final class WebAddressPicker {
     private var status: (any WebAddressGateway)? { gateway() }
 
     /// The domain every web address ends in (the setup catalog's).
-    public var suffix: String { (supervisor.info?.setup ?? .builtIn).addressSuffix }
+    public var suffix: String { supervisor.info?.setup.addressSuffix ?? "" }
 
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
     public func read() async {
@@ -78,6 +78,8 @@ public final class WebAddressPicker {
         refused = nil
     }
 
+    static let checkDebounce: Duration = .milliseconds(450)
+
     /// A keystroke: the name as a name can be typed, then checked once he stops for 450 ms (the relay takes 60 checks a
     /// minute from a Mac). An answer for a name he has since changed is dropped with its task.
     public func type(_ raw: String) {
@@ -92,7 +94,7 @@ public final class WebAddressPicker {
         }
         check = .checking
         checking = Task {
-            try? await Task.sleep(for: .milliseconds(450))
+            do { try await Task.sleep(for: Self.checkDebounce) } catch { return }
             guard !Task.isCancelled else { return }
             let answer = await status?.checkWebAddress(typed)
             guard !Task.isCancelled else { return }
@@ -108,6 +110,12 @@ public final class WebAddressPicker {
 
     /// The window closed or the step left: no check runs for it.
     public func stop() { checking?.cancel() }
+
+    public enum StageState { case done, now, later }
+    public func stageState(_ stage: WebAddressPickLine.Stage, after before: WebAddressPickLine.Stage?) -> StageState {
+        passed.contains(stage) ? .done : before.map(passed.contains) ?? true ? .now : .later
+    }
+    public var answer: String { isOwn && check == .answered(.free) ? "Use this name" : "Continue" }
 
     /// Continue goes: the shown name, an empty field, or a name the relay said is free.
     public var canContinue: Bool { !isOwn || name.isEmpty || check == .answered(.free) }

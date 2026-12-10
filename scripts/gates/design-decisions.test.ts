@@ -120,9 +120,9 @@ const checks: Record<string, () => void> = {
       state: "settled",
     });
     expect(html).toContain(">Sent</small>");
-    expect(phone("Kit/Sources/LifeWire/Cards/AnswerOutcome.swift")).toContain(
-      "case .succeeded(.answered(let result), _) = action"
-    );
+    expect(
+      phone("LifeWire/Sources/LifeWire/Cards/AnswerOutcome.swift")
+    ).toContain("case .succeeded(.answered(let result), _) = action");
     expect(askScreen()).toContain("AnswerOutcome.of(");
   },
   "destination-words": () => {
@@ -136,9 +136,9 @@ const checks: Record<string, () => void> = {
     expect(html).toContain(">Maps<");
     // The phone names each maps app it has (his pick, 8 Dec 2026): "Apple Maps", "Google Maps", each a chip.
     expect(app("Blocks/PlaceBlock")).toContain("QuietChip(open.name");
-    expect(phone("Kit/Sources/LifeWire/Thread/AnswerBlocks.swift")).toContain(
-      'case .google: "Google Maps"'
-    );
+    expect(
+      phone("LifeWire/Sources/LifeWire/Thread/AnswerBlocks.swift")
+    ).toContain('case .google: "Google Maps"');
     const place = app("Thread/PlaceAnswer");
     expect(place).toContain("MapsApp.offered");
     expect(place).toContain("openURL(url)");
@@ -146,7 +146,7 @@ const checks: Record<string, () => void> = {
   "draft-ready-notification": () => {
     // "Draft for X is ready" with every bubble whole; the tap reads first under the skeleton, then its chat page.
     const words = phone(
-      "Kit/Sources/LifeWire/Models/DraftReadyNotification.swift"
+      "LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift"
     );
     expect(words).toContain('"Draft for \\(name) is ready"');
     expect(words).toContain('bubbles.joined(separator: "\\n")');
@@ -270,9 +270,9 @@ const checks: Record<string, () => void> = {
     expect(pills).toContain("Button(UICopy.pickTime) { pickLater(nil) }");
     const ask = askScreen();
     expect(ask).toContain("LaterChoice.choices(");
-    expect(phone("Kit/Sources/LifeWire/Cards/CardStanding.swift")).toContain(
-      '"Back \\('
-    );
+    expect(
+      phone("LifeWire/Sources/LifeWire/Cards/CardStanding.swift")
+    ).toContain('"Back \\(');
   },
   "latest-suggestions": () => {
     expect(read(".claude/skills/life-design/SKILL.md")).toContain(
@@ -565,9 +565,9 @@ const checks: Record<string, () => void> = {
   },
   "thread-speaker-gap": () => {
     expect(
-      JSON.parse(phone("Kit/Sources/LifeWire/Resources/design-basics.json"))[
-        "thread.speakerGap"
-      ].default
+      JSON.parse(
+        phone("LifeWire/Sources/LifeWire/Resources/design-basics.json")
+      )["thread.speakerGap"].default
     ).toBe("40");
     expect(app("Thread/ThreadView")).toContain(
       'catalog.number("thread.speakerGap")'

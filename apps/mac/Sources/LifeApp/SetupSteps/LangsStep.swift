@@ -10,15 +10,14 @@ struct LangsStep: View {
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.isStartingVoice || setup.modeLanguages != setup.langs || setup.languageMode == nil
-                ? nil : (setup.languageMode == .local || setup.voiceKeySet ? "Continue" : nil),
-            act: { Task { await setup.startVoice() } }
+            answer: setup.langsAnswer,
+            act: { Task { await setup.submitLangs() } }
         ) {
             Part(at: 0) { Question("Which languages are spoken around you?") }
             Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }
             Part(at: 2) {
-                WrapLayout(spacing: 8) {
-                    ForEach(setup.catalog.languages.map(\.name), id: \.self) { language in
+                WrapLayout(spacing: Brand.Spacing.s8) {
+                    ForEach((setup.catalog?.languages ?? []).map(\.name), id: \.self) { language in
                         LanguagePill(language: language, on: setup.langs.contains(language)) { setup.toggle(language) }
                     }
                 }
@@ -40,14 +39,16 @@ struct LangsStep: View {
         let local = setup.languageMode == .local
         let scribeAll = setup.languageMode == .scribe
         Tile {
-            if setup.languageMode == nil || setup.modeLanguages != setup.langs {
+            if setup.languageReadFailure != nil {
+                Chip(words: "Try again") { Task { await setup.retryLanguages() } }
+            } else if setup.languageMode == nil || setup.modeLanguages != setup.langs {
                 Sentence("Checking…")
             } else {
                 if local {
                     Sentence("All heard on this Mac.")
                 } else if !scribeAll {
                     Sentence(
-                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, 650))
+                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, Brand.Weight.s650))
                             + Text(" is heard by ElevenLabs; the rest on this Mac."))
                 } else if setup.mac?.capable == true {
                     Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
@@ -56,7 +57,7 @@ struct LangsStep: View {
                 }
                 if local {
                     if setup.isStartingVoice {
-                        HStack(spacing: 8) {
+                        HStack(spacing: Brand.Spacing.s8) {
                             Spinner()
                             Text("Starting voice…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                         }
@@ -87,7 +88,7 @@ struct LangsStep: View {
                 keyField
             }
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: Brand.Spacing.s10) {
                 Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
                 Chip(words: "Skip for now") { setup.advance() }
             }
@@ -96,9 +97,9 @@ struct LangsStep: View {
 
     /// The field the key goes in, and the chip that keeps it: their page makes it, he pastes it here.
     private var keyField: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Brand.Spacing.s8) {
             Field(label: "Paste your key here", text: $setup.elevenKey, secure: true)
-            HStack(spacing: 10) {
+            HStack(spacing: Brand.Spacing.s10) {
                 Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
                 Chip(words: "Skip for now") { setup.advance() }
                 if let why = setup.elevenWhy {

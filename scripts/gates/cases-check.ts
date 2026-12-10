@@ -56,6 +56,7 @@ const Case = z
   .strict();
 
 const KIT_TESTS = "apps/voice/apps/ios/Kit/Tests/";
+const LIFE_WIRE_TESTS = "apps/voice/apps/ios/LifeWire/Tests/";
 const MAC_TESTS = "apps/mac/Tests/";
 const MAC_QUIET_TESTS = "apps/voice/apps/mac-quiet/Tests/";
 
@@ -97,7 +98,7 @@ const problems = readdirSync(CASES)
     const isHeld =
       (c.check?.startsWith("apps/server/src/") === true &&
         (named || SERVER_TESTS().some((t) => t.includes(id)))) ||
-      ([KIT_TESTS, MAC_TESTS, MAC_QUIET_TESTS].some((dir) =>
+      ([KIT_TESTS, LIFE_WIRE_TESTS, MAC_TESTS, MAC_QUIET_TESTS].some((dir) =>
         c.check?.startsWith(dir)
       ) &&
         named);
@@ -109,7 +110,7 @@ const problems = readdirSync(CASES)
         ? ""
         : "check is null only while pending",
       c.status === "test" && !isHeld
-        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS} or ${MAC_TESTS}, or no test there names it`
+        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${MAC_QUIET_TESTS}, or no test there names it`
         : "",
       c.status === "facts" &&
       textOf(join(OWNER_DATA_DIR, c.check ?? "")) === null
