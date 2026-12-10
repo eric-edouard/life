@@ -1,3 +1,4 @@
+import { mayNotBeDeleted, notDeleted } from "../core/refused";
 import { windowProblemOf } from "./contract";
 import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
@@ -27,7 +28,7 @@ export async function redactMatrixEvent(
   isGone: () => boolean
 ) {
   if (!(at.token && room && event)) {
-    throw new Error("not deleted: the bridge holds no such message");
+    throw notDeleted("the bridge holds no such message");
   }
   const res = await fetch(
     `${at.homeserver}/_matrix/client/v3/rooms/${encodeURIComponent(room)}/redact/${encodeURIComponent(event)}/${encodeURIComponent(`undo-${event}`)}`,
@@ -41,10 +42,12 @@ export async function redactMatrixEvent(
       signal: AbortSignal.timeout(10_000),
     }
   ).catch((e: Error) => {
-    throw new Error(`not deleted: the homeserver didn't answer: ${e.message}`);
+    throw notDeleted(`the homeserver didn't answer: ${e.message}`);
   });
   if (!res.ok) {
-    throw new Error(`not deleted: the homeserver refused it: ${res.status}`);
+    throw notDeleted(`the homeserver refused it: ${res.status}`, {
+      reason: "homeserver-refused",
+    });
   }
   for (let waited = 0; waited < at.confirmMs; waited += 500) {
     if (isGone()) {
@@ -53,7 +56,5 @@ export async function redactMatrixEvent(
     // biome-ignore lint/performance/noAwaitInLoops: polling the bridge's own record
     await Bun.sleep(500);
   }
-  throw new Error(
-    "may not be deleted: the bridge didn't confirm it: read the chat"
-  );
+  throw mayNotBeDeleted("the bridge didn't confirm it: read the chat");
 }

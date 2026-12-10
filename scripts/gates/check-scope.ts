@@ -230,6 +230,7 @@ export const STATIC_TESTS = [
   "./scripts/gates/inline-regression-cases.test.ts",
   "./scripts/release/swap-wait.test.ts",
   "./scripts/gates/projection-engines.test.ts",
+  "./scripts/gates/refusal-carriers.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [

@@ -10,6 +10,7 @@ import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/names";
+import { mayHaveGone, notDone, notSent } from "../../core/refused";
 import { cursorAt, isSendable, type StoredDraft } from "../asks/draft";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS } from "./agent-question-lines";
@@ -172,7 +173,7 @@ test("a request is one card: one-line title and question, a draft only with its 
         options: [send, { id: "wait", label: "Wait" }],
       }),
       NOW,
-      () => Promise.reject(new Error("Not done: Kit has 2 chats on whatsapp"))
+      () => Promise.reject(notDone("Kit has 2 chats on whatsapp"))
     )
   ).rejects.toThrow("2 chats");
 });
@@ -336,7 +337,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   ]);
   const failed = await draftCard();
   await answerAgentQuestion(failed.id, ["send"], undefined, {
-    deliver: () => Promise.reject(new Error("may have gone: no answer")),
+    deliver: () => Promise.reject(mayHaveGone("no answer")),
     now: answered,
     via: "connector",
   });
@@ -348,17 +349,17 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
   });
 });
 
-const notSent =
+const rejectNotSent =
   (why = "room not joined") =>
   () =>
-    Promise.reject(new Error(`not sent: ${why}`));
+    Promise.reject(notSent(`${why}`));
 
 test("a not-sent outcome voids its answer: the card is open again, only his next answer sends, once; may have gone stays answered", async () => {
   const { id } = await draftCard();
   const at = later(HOUR);
   const first = await answerAgentQuestion(id, ["send"], undefined, {
     answerKey: "tap-1",
-    deliver: notSent(),
+    deliver: rejectNotSent(),
     now: at,
     via: "connector",
   });
@@ -407,7 +408,7 @@ test("a not-sent outcome voids its answer: the card is open again, only his next
   ]);
   const gone = await draftCard();
   await answerAgentQuestion(gone.id, ["send"], undefined, {
-    deliver: () => Promise.reject(new Error("may have gone: x")),
+    deliver: () => Promise.reject(mayHaveGone("x")),
     now: at,
     via: "connector",
   });
@@ -436,9 +437,7 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
   const wrote = { at: later(1).toISOString(), by: "Ana", text: "wait" };
   await answerAgentQuestion(id, ["send"], undefined, {
     deliver: () =>
-      Promise.reject(
-        Object.assign(new Error("not sent: someone wrote in Ana"), { wrote })
-      ),
+      Promise.reject(Object.assign(notSent("someone wrote in Ana"), { wrote })),
     now: later(2),
     via: "connector",
   });
@@ -466,9 +465,7 @@ test("a lapse whose answer a late not-sent voided settles when it was voided, so
     NOW,
     readChat
   );
-  const gone = Object.assign(new Error("not sent: the file is gone"), {
-    canRetry: false,
-  });
+  const gone = notSent("the file is gone", { canRetry: false });
   setSystemTime(later(HOUR + 60_000));
   await answerAgentQuestion(id, ["send"], undefined, {
     deliver: () => Promise.reject(gone),
@@ -766,7 +763,7 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
     requestDecision("planner", endsAsk(), NOW)
   );
   await answerAgentQuestion(id, ["done"], undefined, {
-    end: () => Promise.reject(new Error("Not done: the list app is off.")),
+    end: () => Promise.reject(notDone("the list app is off.")),
     now: later(HOUR),
     via: "connector",
   });

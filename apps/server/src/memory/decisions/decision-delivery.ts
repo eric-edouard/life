@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
+import { notDone } from "../../core/refused";
 import {
   type AgentQuestion,
   DECISIONS,
@@ -98,7 +99,7 @@ export function recordDelivered(
   now = clock()
 ) {
   if (verdict.verdict === "hold" && !verdict.until) {
-    throw new Error("Not done: a hold names until when.");
+    throw notDone("a hold names until when.");
   }
   const line: Delivered = {
     ...verdict,

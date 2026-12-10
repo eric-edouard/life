@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import { oneAtATime } from "../../core/lock";
 import type { DecisionGroup } from "../../core/names";
+import { notDone } from "../../core/refused";
 import { readMonthlyUsd } from "../../core/settings";
 import { PersonRef } from "../../records/fields";
 import {
@@ -139,8 +140,8 @@ type Writer = (
 function personIn(a: DecisionAnswer) {
   const ref = PersonRef.safeParse(a.person);
   if (!ref.success) {
-    throw new Error(
-      "Not done: give who it is as `person` (person:<id>, or a name Life knows)."
+    throw notDone(
+      "give who it is as `person` (person:<id>, or a name Life knows)."
     );
   }
   return ref.data;
@@ -158,8 +159,8 @@ async function typedPersonOf(a: DecisionAnswer, read?: People) {
   const people = read ?? (await readPeople());
   const r = people.readingNow(a.person);
   if (!r || r.by === "guess" || (r.isShared && r.by !== "his word")) {
-    throw new Error(
-      `Not done: Life doesn't know who "${a.person}" is for sure; pick from the card or use their full name.`
+    throw notDone(
+      `Life doesn't know who "${a.person}" is for sure; pick from the card or use their full name.`
     );
   }
   return { a: { ...a, person: r.ref }, recordedAs: people.nameOf(r.ref) };
@@ -184,15 +185,15 @@ async function partyNamed(
   const r = people.readingNow(name);
   if (r && r.by !== "guess" && !r.isShared) {
     if (people.isOrganization(r.ref) !== (kind === "organization")) {
-      throw new Error(
-        `Not done: "${name}" is already ${kind === "organization" ? "a person" : "an organization"} he knows.`
+      throw notDone(
+        `"${name}" is already ${kind === "organization" ? "a person" : "an organization"} he knows.`
       );
     }
     return r.ref;
   }
   if (!x.addDirectoryEntry) {
-    throw new Error(
-      `Not done: Life knows no one called "${name}"; add them to his directory first.`
+    throw notDone(
+      `Life knows no one called "${name}"; add them to his directory first.`
     );
   }
   return x.addDirectoryEntry(kind, name, relation ? { relation } : {});
@@ -232,8 +233,8 @@ async function readVoice(c: Pick<Decision, "ref">): Promise<Voice> {
     undefined,
     people
   ).catch((e: Error) => {
-    throw new Error(
-      `Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
+    throw notDone(
+      `the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
     );
   });
   const item = queue.find(
@@ -285,14 +286,14 @@ async function thisIs({ item, people }: Voice, c: Decision, a: DecisionAnswer) {
     return { kind: "confirm", name: a.name } as const;
   }
   if (!a.person) {
-    throw new Error(`Not done: give person or name for ${c.ref}.`);
+    throw notDone(`give person or name for ${c.ref}.`);
   }
   const ref = personIn(a);
   // Him: the voice server knows him by its owner's id only, never by his directory name (which would make a second him).
   if (ref === OWNER) {
     const own = await readOwnerVoiceId();
     if (!own) {
-      throw new Error("Not done: Voice has not heard you yet.");
+      throw notDone("Voice has not heard you yet.");
     }
     return { kind: "assign", personId: own } as const;
   }
@@ -317,7 +318,7 @@ async function newMatterOf(c: Pick<Decision, "ref">) {
     c.ref,
   ]);
   if (!v?.goal) {
-    throw new Error(`Not done: no matter ${c.ref} with a goal.`);
+    throw notDone(`no matter ${c.ref} with a goal.`);
   }
   return { goal: v.goal, id: v.id, steps: v.steps.map((s) => s.ref) };
 }
@@ -362,10 +363,10 @@ const checkUntilOf = ({ options, until }: DecisionAnswer) => {
     options.length !== 1 ||
     !["later", "not-now"].includes(options[0] ?? "")
   ) {
-    throw new Error("Not done: `until` goes with `later` or `not-now` alone.");
+    throw notDone("`until` goes with `later` or `not-now` alone.");
   }
   if (Date.parse(until) <= clock().getTime()) {
-    throw new Error("Not done: `until` is not in the future.");
+    throw notDone("`until` is not in the future.");
   }
 };
 
@@ -450,7 +451,7 @@ export async function liftLaterOf(ref: string) {
 function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
   const done = ref.startsWith("matter_") ? write(ref) : null;
   if (!done) {
-    throw new Error(`Not done: no open ending question ${ref}.`);
+    throw notDone(`no open ending question ${ref}.`);
   }
   return done;
 }
@@ -458,8 +459,8 @@ function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
 /** Mark as done or Drop on a your move card: only through his own answer_decision, which gives `endYourMove`. */
 function endYourMoveOf(x: WriterExtras) {
   if (!x.endYourMove) {
-    throw new Error(
-      "Not done: Mark as done and Drop come only through his own answer_decision."
+    throw notDone(
+      "Mark as done and Drop come only through his own answer_decision."
     );
   }
   return x.endYourMove();
@@ -486,9 +487,7 @@ const WRITERS: {
     },
     yes: async (c, _a, x) => {
       if (!x.addOrganizationPerson) {
-        throw new Error(
-          "Not done: Yes comes only through his own answer_decision."
-        );
+        throw notDone("Yes comes only through his own answer_decision.");
       }
       const { organization, person, role } = await atOrganizationNow(c);
       return [await x.addOrganizationPerson(organization, person, role)];
@@ -519,17 +518,17 @@ const WRITERS: {
     later: deferOf,
     mac: async (_c, _a, x) => {
       if (!x.checkMessagesAutomation) {
-        throw new Error("Not done: only his own app checks his Mac.");
+        throw notDone("only his own app checks his Mac.");
       }
       return [await x.checkMessagesAutomation()];
     },
     raise: async (c, _a, x) => {
       const monthly = readMonthlyUsd();
       if (monthly === undefined) {
-        throw new Error("Not done: no monthly amount is set.");
+        throw notDone("no monthly amount is set.");
       }
       if (!x.changeSetting) {
-        throw new Error("Not done: his settings change only from his app.");
+        throw notDone("his settings change only from his app.");
       }
       return [
         await x.changeSetting(
@@ -600,9 +599,7 @@ const WRITERS: {
     // His words (from `note`, else the goal as it reads now) reach the agent verbatim as `said`, never saved as the matter's goal.
     start: async (c, a, x) => {
       if (!x.startAgent) {
-        throw new Error(
-          "Not done: Start comes only through his own answer_decision."
-        );
+        throw notDone("Start comes only through his own answer_decision.");
       }
       return [
         await x.startAgent(c, a.note ?? (await newMatterOf(c)).goal.text),
@@ -630,8 +627,8 @@ const WRITERS: {
     // "Yes" to the guess in use: the person the voice server suggests (the check's `subject`).
     "is-them": (c, a, { voice }) => {
       if (a.name || (a.person && a.person !== c.subject)) {
-        throw new Error(
-          `Not done: "Yes" names the person on ${c.ref}; another person or a name goes with "Someone else…".`
+        throw notDone(
+          `"Yes" names the person on ${c.ref}; another person or a name goes with "Someone else…".`
         );
       }
       return answerVoice(voice, (i) =>
@@ -653,8 +650,8 @@ const WRITERS: {
     "not-now": deferOf,
     start: async (c, a, x) => {
       if (!(x.startAgent && c.options.some((o) => o.id === "start"))) {
-        throw new Error(
-          "Not done: Hand over comes only through his own answer_decision, while the decision offers it."
+        throw notDone(
+          "Hand over comes only through his own answer_decision, while the decision offers it."
         );
       }
       return [await x.startAgent(c, a.note ?? c.goal ?? c.title)];
@@ -741,9 +738,7 @@ export async function answerDecision(
   const [option = "", ...more] = a.options;
   const write = Object.hasOwn(writers, option) ? writers[option] : undefined;
   if (!write || more.length > 0) {
-    throw new Error(
-      `Not done: pick one of ${Object.keys(writers).join(", ")} for ${ref}.`
-    );
+    throw notDone(`pick one of ${Object.keys(writers).join(", ")} for ${ref}.`);
   }
   const answer = async (read?: Voice) => {
     const typed = await typedPersonOf(a, read?.people);
@@ -764,7 +759,7 @@ export async function answerDecision(
     ? voiceTurn(async () => answer(await readVoice(check)))
     : answer());
   if (done.length === 0) {
-    throw new Error(`Not done: ${ref} names no one to correct.`);
+    throw notDone(`${ref} names no one to correct.`);
   }
   onStep?.("recorded");
   return {

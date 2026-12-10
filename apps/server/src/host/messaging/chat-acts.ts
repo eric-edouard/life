@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import {
+  notDeletedShown,
+  notDone,
+  Refused,
+  refusalKindOf,
+} from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readMessagingSignals } from "../../core/settings";
 import { thrownErrorOf } from "../../core/thrown-error";
@@ -41,20 +47,20 @@ export type ChatActAnswer =
 export const CHAT_ACT_REFUSAL =
   "Not done: a chat act comes only from his phone's Life app.";
 
-const OUTCOME =
-  /^(not done|not deleted|may have happened|may not be deleted): (.*)$/s;
-
-/** A send path's thrown outcome as his answer: `not done:`/`not deleted:` refused, `may have happened:` unsure. */
+/** A send path's thrown refusal as his answer: `not done:`/`not deleted:` refused, `may have happened:` unsure. */
 function answerOf(e: Error): ChatActAnswer {
-  const [, outcome, why] = OUTCOME.exec(e.message) ?? [];
-  if (!(outcome && why)) {
-    throw e;
+  const why = e instanceof Refused ? e.words : undefined;
+  const kind = why && refusalKindOf(e);
+  if (kind === "not_done" || kind === "not_deleted") {
+    return {
+      refused: (kind === "not_done" ? notDone : notDeletedShown)(why as string)
+        .message,
+    };
   }
-  return outcome.startsWith("not ")
-    ? {
-        refused: `${outcome === "not done" ? "Not done" : "Not deleted"}: ${why}`,
-      }
-    : { done: false, unsure: why };
+  if (kind === "may_have_happened" || kind === "may_not_be_deleted") {
+    return { done: false, unsure: why as string };
+  }
+  throw e;
 }
 
 /** Each chat's typing as he last set it: a renewal (the same again) is logged, never put in his action log. */

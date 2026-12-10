@@ -1,8 +1,8 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { redact } from "../../core/redact";
+import { notSent, refusalKindOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, SendPath } from "../../sources/contract";
 import {
@@ -126,17 +126,17 @@ async function refuseIfWroteSince(
   const [read] = wroteSince([{ draft, ownIds, since }], [s]);
   const to = shownRecipientOf(draft);
   if (!read) {
-    throw new Error(
-      `not sent: ${s.label} can't be read now to check no one wrote in ${to} since ${isTyped ? "you started typing" : "this card was asked"}`
+    throw notSent(
+      `${s.label} can't be read now to check no one wrote in ${to} since ${isTyped ? "you started typing" : "this card was asked"}`
     );
   }
   const wrote = read.at(-1);
   if (wrote) {
     throw Object.assign(
-      new Error(
+      notSent(
         isTyped
-          ? `not sent: ${wrote.fromMe ? "you" : to} wrote since you started typing`
-          : `not sent: someone wrote in ${to} since this card was asked`
+          ? `${wrote.fromMe ? "you" : to} wrote since you started typing`
+          : `someone wrote in ${to} since this card was asked`
       ),
       {
         wrote: {
@@ -174,7 +174,7 @@ async function readySend(
   }
   const block = await s.send.block();
   if (block) {
-    throw new Error(`not sent: ${block}`);
+    throw notSent(`${block}`);
   }
   const bytes: Uint8Array[] = [];
   for (const f of draft.files ?? []) {
@@ -236,9 +236,7 @@ export async function sendDraft(
     refuseOutwardInCopy("a send");
     const { bytes, s } = await readySend(draft, steps, sources).catch(
       (e: Error) => {
-        throw e.message.startsWith("not sent:")
-          ? e
-          : new Error(`not sent: ${e.message}`);
+        throw refusalKindOf(e) === "not_sent" ? e : notSent(e.message);
       }
     );
     const ids = await sendBubbles(draft, txn, {
@@ -252,11 +250,7 @@ export async function sendDraft(
     return ids;
   } catch (e) {
     // Its class only (the error's words name the chat): anything but `not sent:` may have gone, as the app shows it.
-    sent(
-      thrownErrorOf(e).message.startsWith("not sent:")
-        ? "not sent"
-        : "may have gone"
-    );
+    sent(refusalKindOf(e) === "not_sent" ? "not sent" : "may have gone");
     throw e;
   }
 }

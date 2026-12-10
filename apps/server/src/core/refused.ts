@@ -23,6 +23,13 @@ const PREFIXES = [
 export type RefusalKind = (typeof PREFIXES)[number][1];
 type Prefix = (typeof PREFIXES)[number][0];
 
+/** A constructor's extras: `cause`, the error it rewraps. */
+interface Extra {
+  canRetry?: false;
+  cause?: unknown;
+  reason?: string;
+}
+
 /** A refusal, thrown: its message is the words the asker reads. */
 export class Refused extends Error {
   readonly kind: RefusalKind;
@@ -35,9 +42,9 @@ export class Refused extends Error {
   constructor(
     kind: RefusalKind,
     message: string,
-    extra: { canRetry?: false; reason?: string; words?: string } = {}
+    extra: Extra & { words?: string } = {}
   ) {
-    super(message);
+    super(message, { cause: extra.cause });
     this.kind = kind;
     this.words = extra.words;
     this.reason = extra.reason;
@@ -47,7 +54,7 @@ export class Refused extends Error {
 
 const refusedAs =
   (prefix: Prefix) =>
-  (words: string, extra: { canRetry?: false; reason?: string } = {}) =>
+  (words: string, extra: Extra = {}) =>
     new Refused(
       (PREFIXES.find(([p]) => p === prefix) as (typeof PREFIXES)[number])[1],
       `${prefix}: ${words}`,
@@ -76,6 +83,10 @@ export const mayNotBeDeleted = refusedAs("may not be deleted");
 /** `e`'s refusal kind, when it is one. */
 export const refusalKindOf = (e: unknown) =>
   e instanceof Refused ? e.kind : undefined;
+
+/** `e`'s words without their prefix when it is a refusal of one of `kinds`, else its whole message (a rewrap's words). */
+export const wordsOf = (e: Error, ...kinds: RefusalKind[]) =>
+  e instanceof Refused && kinds.includes(e.kind) ? (e.words ?? "") : e.message;
 
 /**
  * The kind stored or answered words carry (a ledger's outcome line, a tool answer's text), when they are a refusal:

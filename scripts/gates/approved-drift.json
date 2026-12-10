@@ -66,6 +66,18 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": null,
+    "before": ["{\"no\":\"not deleted\",\"unsure\":\"may not be deleted\"}"],
+    "key": "const:DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": null,
+    "before": ["{\"no\":\"not done\",\"unsure\":\"may have happened\"}"],
+    "key": "const:DONE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
     "after": ["\"/[\\\\w.+-]+@[\\\\w-]+(\\\\.[\\\\w-]+)+/g\""],
     "before": ["\"/^[^@\\\\s]+@[^@\\\\s]+\\\\.[^@\\\\s]+$/\""],
     "key": "const:EMAIL",
@@ -93,7 +105,7 @@
     ],
     "before": ["[\"agents\",\"notifications\",\"aura\"]"],
     "key": "const:GONE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": ["\"/^[@+_\\\\d]|@/\""],
@@ -182,25 +194,37 @@
     "after": ["20"],
     "before": ["25"],
     "key": "const:MAX_CATCH_CHUNKS",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
+    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": ["4"],
     "key": "const:MAX_CHUNKS_PER_TICK",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
+    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["24000"],
     "before": ["48000"],
     "key": "const:MAX_CHUNK_CHARS",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
+    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["150"],
     "before": ["600"],
     "key": "const:MAX_SECONDS",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["\"/^may have happened:/\""],
+    "key": "const:MAY_HAVE_HAPPENED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": null,
+    "before": ["\"/^may not be deleted:/\""],
+    "key": "const:MAY_NOT_BE_DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": [
@@ -219,6 +243,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": null,
+    "before": ["\"/^not deleted: /\"", "\"/^not deleted:/\""],
+    "key": "const:NOT_DELETED",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
     "after": [
       "\"Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).\""
     ],
@@ -232,25 +262,34 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["sha256:e779e3069e428db4", "sha256:fede884663d50edf"],
     "key": "const:OPTIONS",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/^(not done|not deleted|may have happened|may not be deleted): (.*)$/s\"",
+      "\"/^(not sent|may have gone): /\""
+    ],
+    "key": "const:OUTCOME",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": null,
@@ -276,6 +315,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": null,
+    "before": ["\"/^not deleted: the homeserver refused it/\""],
+    "key": "const:REFUSED_REDACTION",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
       "sha256:33738f6e657b0bb2",
@@ -297,6 +342,12 @@
     "before": ["\"/no such (table|column)|has no column named/i\""],
     "key": "const:SCHEMA_SQLITE",
     "ruling": "W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into core/projection.ts"
+  },
+  {
+    "after": ["\"/\\\\b(?:sent|envoyes?)\\\\b/i\""],
+    "before": ["{\"no\":\"not sent\",\"unsure\":\"may have gone\"}"],
+    "key": "const:SENT",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
     "after": null,
@@ -352,12 +403,12 @@
     "after": ["\"/^(?:all|area|project|matter):/\""],
     "before": ["\"/^(project|matter):/\""],
     "key": "const:UNIT_BLIND",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
+    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"

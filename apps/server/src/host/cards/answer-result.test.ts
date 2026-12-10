@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DAY } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
+import { mayHaveGone, notSent } from "../../core/refused";
 import { setSettings } from "../../core/settings";
 import { SCHEMA } from "../../desk-store/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -222,7 +223,7 @@ test("an asker whose desk never queues is not waited for: the result comes at th
 
 test("a not-sent outcome reopens the card: the result says so and whether to try again; the same tap again returns it, a new tap sends once", async () => {
   sends.mockRejectedValueOnce(
-    new Error("not sent: someone wrote in Kit Moreau since this card was asked")
+    notSent("someone wrote in Kit Moreau since this card was asked")
   );
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
@@ -256,8 +257,8 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
 });
 
 test("an older not-sent tap replayed returns its own stored result and sends nothing; a different key and answer on an open call is refused", async () => {
-  sends.mockRejectedValueOnce(new Error("not sent: someone wrote"));
-  sends.mockRejectedValueOnce(new Error("not sent: someone wrote again"));
+  sends.mockRejectedValueOnce(notSent("someone wrote"));
+  sends.mockRejectedValueOnce(notSent("someone wrote again"));
   const { id } = await card();
   await call(id, ["send"], "tap-a").result;
   await call(id, ["send"], "tap-b").result;
@@ -291,15 +292,13 @@ test("a late not-sent, after the card's deadline, cannot be retried", async () =
 });
 
 test("a never-retryable not-sent says canRetry false; may have gone stays answered", async () => {
-  sends.mockRejectedValueOnce(
-    Object.assign(new Error("not sent: the file is gone"), { canRetry: false })
-  );
+  sends.mockRejectedValueOnce(notSent("the file is gone", { canRetry: false }));
   const { id } = await card();
   expect((await call(id, ["send"], "a").result).send).toMatchObject({
     canRetry: false,
     state: "not_sent",
   });
-  sends.mockRejectedValueOnce(new Error("may have gone: no answer"));
+  sends.mockRejectedValueOnce(mayHaveGone("no answer"));
   expect((await call(id, ["send"], "b").result).send).toMatchObject({
     canRetry: false,
     state: "may_have_gone",

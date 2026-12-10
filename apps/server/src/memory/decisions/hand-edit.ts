@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { notDone } from "../../core/refused";
 import { mentionsAt } from "../../sources/contract";
 import { bubblesOf, StoredDraft } from "../asks/draft";
 import {
@@ -29,7 +30,7 @@ export const EDITED_BY_HAND =
 export function openAgentQuestionOf(id: string, now: Date) {
   const d = readAgentQuestionById(id, now, { withTyped: true });
   if (d?.state !== "open") {
-    throw new Error(`Not done: ${id} is ${d ? d.state : "no card"}.`);
+    throw notDone(`${id} is ${d ? d.state : "no card"}.`);
   }
   return d;
 }
@@ -54,8 +55,8 @@ function editedDraftOf(draft: StoredDraft, edits: readonly BubbleEdit[]) {
       (e) => !(Number.isInteger(e.i) && e.i >= 0 && e.i < n && e.text.trim())
     )
   ) {
-    throw new Error(
-      "Not done: only a draft's words can be edited by hand, each changed bubble once, into words."
+    throw notDone(
+      "only a draft's words can be edited by hand, each changed bubble once, into words."
     );
   }
   const changed = new Map(edits.map((e) => [e.i, e]));
@@ -102,14 +103,14 @@ export function editDraftByHand(
   const d = openAgentQuestionOf(id, now);
   const { draft } = d;
   if (!draft) {
-    throw new Error(
-      "Not done: only a draft's words can be edited by hand, each changed bubble once, into words."
+    throw notDone(
+      "only a draft's words can be edited by hand, each changed bubble once, into words."
     );
   }
   const edited = editedDraftOf(draft, edit.bubbles);
   const stored = readAll().get(id);
   if (!stored) {
-    throw new Error(`Not done: no decision ${id}.`);
+    throw notDone(`no decision ${id}.`);
   }
   const next = newId("dec");
   const copy = Line.parse({

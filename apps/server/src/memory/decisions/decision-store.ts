@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 import { readProjectionStamp } from "../../core/projection";
+import { refusalOfWords } from "../../core/refused";
 import { refKeyOf } from "../corrections/deletions";
 import {
   INDEX_PATH,
@@ -62,7 +63,8 @@ function nextSettledOf(
   hasAct: number
 ): number {
   const isNotSent =
-    typeof row.outcome === "string" && row.outcome.startsWith("not sent:");
+    typeof row.outcome === "string" &&
+    refusalOfWords(row.outcome) === "not_sent";
   if (
     row.kind === "withdrawn" ||
     (row.kind === "done-seen" && row.state === "seen") ||

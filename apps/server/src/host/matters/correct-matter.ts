@@ -1,5 +1,6 @@
 import { clock } from "../../core/clock";
 import type { DecisionGroup } from "../../core/names";
+import { notDone } from "../../core/refused";
 import {
   deletionsNow,
   readCorrections,
@@ -73,10 +74,10 @@ export async function checkLaterByHisWord(
 ) {
   const { ref, until } = correction;
   if (typeof ref !== "string") {
-    throw new Error("Not done: give the decision's `ref`.");
+    throw notDone("give the decision's `ref`.");
   }
   if (until !== undefined && !isoDateTime.safeParse(until).success) {
-    throw new Error("Not done: `until` is a time to come (ISO), or left out.");
+    throw notDone("`until` is a time to come (ISO), or left out.");
   }
   const { done } = await answerDecision(
     await openDecisionOf(ref),
@@ -110,12 +111,12 @@ export async function dismissDecisionByHisWord(
 ) {
   const { ref } = correction;
   if (typeof ref !== "string") {
-    throw new Error("Not done: give the question's `ref`.");
+    throw notDone("give the question's `ref`.");
   }
   const check = await openDecisionOf(ref);
   if (!DISMISSABLE_DECISIONS.has(check.group)) {
-    throw new Error(
-      `Not done: a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`
+    throw notDone(
+      `a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`
     );
   }
   return [await recordCorrection({ kind: "decision-dismissed", note, ref })];
@@ -159,8 +160,8 @@ export async function recordHisCorrection(said: unknown) {
       ? String((said as { kind?: unknown }).kind)
       : "";
   if (RETIRED_MATTER_CORRECTION_KINDS.has(kind)) {
-    throw new Error(
-      `Not done: \`${kind}\` is retired (Life picks a matter's goal, importance, icon and projects itself).`
+    throw notDone(
+      `\`${kind}\` is retired (Life picks a matter's goal, importance, icon and projects itself).`
     );
   }
   // Its kind, fields and caps first; `recordCorrection` stamps it again.
@@ -321,8 +322,8 @@ export async function undoMoveEnd(ref: string) {
     backendPrefix()
   );
   if ("changed" in toChange) {
-    throw new Error(
-      `Not done: "${toChange.changed}" changed on your list since; nothing was undone.`
+    throw notDone(
+      `"${toChange.changed}" changed on your list since; nothing was undone.`
     );
   }
   // The log first: his reopens, refused (nothing written) when the matter moved since; a retry finds them written.
@@ -330,9 +331,7 @@ export async function undoMoveEnd(ref: string) {
     ? restoreMatter(end.matter, end.matterEventId, end.steps)
     : undefined;
   if (!restored) {
-    throw new Error(
-      "Not done: Life changed this matter since; nothing was undone."
-    );
+    throw notDone("Life changed this matter since; nothing was undone.");
   }
   const note = `Undo of ${end.dropped ? "Drop" : "Mark as done"} (${ref}).`;
   const changed = await changeMatterTodoItems(
@@ -359,14 +358,14 @@ export async function undoMoveEnd(ref: string) {
  */
 function holdByHisWord(id: string, holder: unknown) {
   if (holder !== "owner" && holder !== "life") {
-    throw new Error("Not done: `holder` is `owner` or `life`.");
+    throw notDone("`holder` is `owner` or `life`.");
   }
   const held = controlByHisWord(id, {
     action: holder === "owner" ? "take" : "hand_back",
     kind: "control",
   });
   if (!held) {
-    throw new Error(`Not done: ${id} is not a matter Life works on.`);
+    throw notDone(`${id} is not a matter Life works on.`);
   }
   return held.isWritten && held.matter ? [held.matter] : [];
 }
@@ -379,7 +378,7 @@ function holdByHisWord(id: string, holder: unknown) {
  */
 function laterByHisWord(v: MatterView, until: unknown) {
   if (!isOpenMatter(v)) {
-    throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
+    throw notDone(`${v.id} is closed; reopen it first.`);
   }
   if (
     until !== undefined &&
@@ -388,7 +387,7 @@ function laterByHisWord(v: MatterView, until: unknown) {
       Date.parse(String(until)) > clock().getTime()
     )
   ) {
-    throw new Error("Not done: `until` is a time to come (ISO), or left out.");
+    throw notDone("`until` is a time to come (ISO), or left out.");
   }
   const later = controlByHisWord(
     v.id,
@@ -397,7 +396,7 @@ function laterByHisWord(v: MatterView, until: unknown) {
       : { action: "snooze", kind: "control", until: String(until) }
   );
   if (!later) {
-    throw new Error(`Not done: ${v.id} is not a matter Life works on.`);
+    throw notDone(`${v.id} is not a matter Life works on.`);
   }
   return later.matter ? [later.matter] : [];
 }
@@ -409,11 +408,11 @@ async function reopenByHisWord(
   report: ToolCall["report"]
 ) {
   if (isOpenMatter(v)) {
-    throw new Error(`Not done: ${v.id} is open.`);
+    throw notDone(`${v.id} is open.`);
   }
   const current = readMatterByIdIndexed(v.id);
   if (!current || current.mergedInto) {
-    throw new Error(`Not done: no matter ${v.id}.`);
+    throw notDone(`no matter ${v.id}.`);
   }
   const ticked = v.steps
     .filter(
@@ -441,7 +440,7 @@ async function reopenByHisWord(
     hisNote
   );
   if (!(undone.length || reopened?.isWritten)) {
-    throw new Error("Not done: the matter still reads closed.");
+    throw notDone("the matter still reads closed.");
   }
   const observations = v.steps
     .map((s) => s.ref)
@@ -478,11 +477,11 @@ export async function correctMatter(
   const v = matterOfSteps(book, [String(matter)]);
   // Only the matter's own id: a step's would mark the whole matter holding it.
   if (!v || v.id !== matter) {
-    throw new Error(`Not done: no matter ${matter}; give a matter's id.`);
+    throw notDone(`no matter ${matter}; give a matter's id.`);
   }
   if (said.kind === "matter-holder") {
     if (!isOpenMatter(v)) {
-      throw new Error(`Not done: ${v.id} is closed; reopen it first.`);
+      throw notDone(`${v.id} is closed; reopen it first.`);
     }
     return holdByHisWord(v.id, said.holder);
   }
@@ -493,16 +492,16 @@ export async function correctMatter(
     return await reopenByHisWord(v, said, report);
   }
   if (said.kind !== "outdated") {
-    throw new Error(
-      "Not done: `matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder` or `matter-later`."
+    throw notDone(
+      "`matter` goes with kind `outdated` (it is done), `matter-reopened`, `matter-holder` or `matter-later`."
     );
   }
   const open = openStepsOf(v);
   if (open.length === 0) {
-    throw new Error(`Not done: nothing of ${v.id} is open.`);
+    throw notDone(`nothing of ${v.id} is open.`);
   }
   if (said.outcome !== undefined && said.outcome !== "dropped") {
-    throw new Error("Not done: `outcome` is `dropped` or left out.");
+    throw notDone("`outcome` is `dropped` or left out.");
   }
   const isDropped = said.outcome === "dropped";
   report({

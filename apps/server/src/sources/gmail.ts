@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { MIN } from "../core/clock";
 import { gogCall } from "../core/gog";
 import { exec } from "../core/proc";
+import { mayHaveGone, notSent } from "../core/refused";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "./chat-takes";
 import {
   type ChatTakes,
@@ -65,17 +66,15 @@ const reauthorize = (account: string) =>
 /** gog's answer to the send: the sent id, or `not sent` (gog didn't start, or can't act for the account) or `may have gone`. */
 function answerOf(r: Run, from: string) {
   if (r.killed) {
-    throw new Error("may have gone: gog didn't answer: read Sent");
+    throw mayHaveGone("gog didn't answer: read Sent");
   }
   if (r.code === -1 || (r.code !== 0 && AUTH.test(r.stderr))) {
-    throw new Error(
-      `not sent: ${r.code === -1 ? `gog didn't start: ${r.stderr.trim()}` : reauthorize(from)}`
+    throw notSent(
+      `${r.code === -1 ? `gog didn't start: ${r.stderr.trim()}` : reauthorize(from)}`
     );
   }
   if (r.code !== 0) {
-    throw new Error(
-      `may have gone: gog failed (${r.stderr.trim().slice(-200)}): read Sent`
-    );
+    throw mayHaveGone(`gog failed (${r.stderr.trim().slice(-200)}): read Sent`);
   }
   // It went (exit 0): an answer that isn't JSON, or holds no id, still counts as sent.
   let out: { id?: string; messageId?: string } = {};
@@ -165,7 +164,7 @@ export function gmailSend({
     send: async (d, _txn, onHanded) => {
       const found = await lookup(d);
       if (found.problem) {
-        throw new Error(`not sent: ${found.problem}`);
+        throw notSent(`${found.problem}`);
       }
       const from = d.from as string;
       const folder = d.files

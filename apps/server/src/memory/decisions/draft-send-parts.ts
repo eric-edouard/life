@@ -1,13 +1,14 @@
 import { readEndOf } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { notSent } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
 import {
   type Descriptor,
   laterPartFailed,
-  OUTCOME,
   type Outgoing,
   type SendPath,
+  sendWordsOf,
 } from "../../sources/contract";
 import type { StoredDraft } from "../asks/draft";
 import { enabledSources } from "../units/sources";
@@ -17,8 +18,7 @@ import { sentIdsOf } from "./agent-question-lines";
 // bytes as he saw them, the bubble loop, the steps a send reports, and how long it may take.
 
 /** A `not sent:` that his next tap would meet again (the file, the chat or the channel is not there): the outcome stores `canRetry: false`. */
-export const never = (why: string) =>
-  Object.assign(new Error(`not sent: ${why}`), { canRetry: false as const });
+export const never = (why: string) => notSent(why, { canRetry: false });
 
 /** The bytes of a stamped file, read now: only the ones he saw (the stamp's digest), else `not sent`. */
 export async function readVerifiedFile(
@@ -150,9 +150,7 @@ const gapBefore = (channel: string, freshen?: Freshen) =>
 /** The error of a bubble run stopped at bubble `sent` of `of` by `e`: `laterPartFailed`'s, with `stopped` and the check's `wrote`. */
 function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
   const e: Error & { wrote?: { by: string } } = thrownErrorOf(thrown);
-  const why = e.wrote
-    ? `${e.wrote.by} wrote since`
-    : e.message.replace(OUTCOME, "");
+  const why = e.wrote ? `${e.wrote.by} wrote since` : sendWordsOf(e);
   return Object.assign(laterPartFailed(e, ids, of, sent), {
     stopped: { of, sent, why } satisfies BubbleStop,
     ...(e.wrote ? { wrote: e.wrote } : {}),
@@ -197,7 +195,7 @@ export async function sendBubbles(
         await gapBefore(draft.channel ?? "", freshen);
         const block = await path.block();
         if (block) {
-          throw new Error(`not sent: ${block}`);
+          throw notSent(`${block}`);
         }
         await check(ids);
       }

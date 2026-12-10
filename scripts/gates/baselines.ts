@@ -58,6 +58,8 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/imports.test.ts", "TOTAL_LINE_CAPS"],
   ["scripts/gates/imports.test.ts", "UNGUARDED"],
   ["scripts/gates/projection-engines.test.ts", "WHOLE_MATTER_LOG_BASELINE"],
+  ["scripts/gates/refusal-carriers.test.ts", "PREFIX_PARSE_BASELINE"],
+  ["scripts/gates/refusal-carriers.test.ts", "HAND_THROW_BASELINE"],
 ];
 
 /** Ratchet-named constants that are not ratchets, each with why. */

@@ -5,6 +5,15 @@ import type { AutomationAct } from "../core/imessage-automation";
 import { IMESSAGE_CLI_DIR } from "../core/paths";
 import { cachedDownload, IMESSAGE_CLI } from "../core/pinned";
 import { execOk } from "../core/proc";
+import {
+  mayHaveGone,
+  mayHaveHappened,
+  mayNotBeDeleted,
+  notDeleted,
+  notDoneLower,
+  notSent,
+  type Refused,
+} from "../core/refused";
 import type { openReadOnly } from "../core/sqlite";
 import { toAppleNs } from "./imessage";
 
@@ -37,17 +46,14 @@ export interface CliRun {
 export interface Refusals {
   /** Acts to run with, in place of the proven ones: the live test's own. */
   acts?: readonly AutomationAct[];
-  no: string;
+  no: (words: string) => Refused;
   /** Whether it carries his words: Messages is given them through the clipboard, which is put back after. */
   text?: boolean;
-  unsure: string;
+  unsure: (words: string) => Refused;
 }
-export const SENT: Refusals = { no: "not sent", unsure: "may have gone" };
-export const DONE: Refusals = { no: "not done", unsure: "may have happened" };
-export const DELETED: Refusals = {
-  no: "not deleted",
-  unsure: "may not be deleted",
-};
+export const SENT: Refusals = { no: notSent, unsure: mayHaveGone };
+export const DONE: Refusals = { no: notDoneLower, unsure: mayHaveHappened };
+export const DELETED: Refusals = { no: notDeleted, unsure: mayNotBeDeleted };
 
 /** Unpacks the pinned `imessage-cli` once, downloaded from its release and checked against its sha256. */
 export async function installImessageCli() {
@@ -81,8 +87,8 @@ export function messagesAutomation({
   read: <T>(f: (db: ReturnType<typeof openReadOnly>) => T) => T;
   run: (cmd: string[], stdin?: string) => Promise<CliRun>;
 }) {
-  /** Polls `look` until it gives a value, or throws `gone` past the confirmation's wait. */
-  const until = async <T>(look: () => T | undefined, gone: string) => {
+  /** Polls `look` until it gives a value, or throws `gone()` past the confirmation's wait. */
+  const until = async <T>(look: () => T | undefined, gone: () => Refused) => {
     const end = performance.now() + confirmMs;
     for (;;) {
       const found = look();
@@ -90,7 +96,7 @@ export function messagesAutomation({
         return found;
       }
       if (performance.now() > end) {
-        throw new Error(gone);
+        throw gone();
       }
       // biome-ignore lint/performance/noAwaitInLoops: a poll waits between its reads
       await Bun.sleep(pollMs);
@@ -113,12 +119,10 @@ export function messagesAutomation({
    */
   const automate = async (act: AutomationAct, args: string[], r: Refusals) => {
     if (!(r.acts ?? acts()).includes(act)) {
-      throw new Error(
-        `${r.no}: Messages automation can't do this on this Mac yet`
-      );
+      throw r.no(`Messages automation can't do this on this Mac yet`);
     }
     if (await isInFront()) {
-      throw new Error(`${r.no}: Messages is in use on your Mac`);
+      throw r.no("Messages is in use on your Mac");
     }
     const clipboard = r.text
       ? ((await run(["pbpaste"])).stdout ?? "")
@@ -133,10 +137,10 @@ export function messagesAutomation({
         ...args,
       ]);
       if (done.killed) {
-        throw new Error(`${r.unsure}: Messages didn't answer: read the chat`);
+        throw r.unsure(`Messages didn't answer: read the chat`);
       }
       if (done.code !== 0) {
-        throw new Error(`${r.no}: ${done.stderr.trim().slice(-300)}`);
+        throw r.no(`${done.stderr.trim().slice(-300)}`);
       }
       return done.stdout ?? "";
     } finally {
@@ -187,7 +191,8 @@ export function messagesAutomation({
     onHanded?.();
     return until(
       () => mineSince(chat, from, TAPBACK(verb === "react" ? 2 : 3), target),
-      `${r.unsure}: Messages didn't show it in the chat in time: read the chat`
+      () =>
+        r.unsure("Messages didn't show it in the chat in time: read the chat")
     );
   };
   /** Replies `text` to message `target`: the reply's guid once chat.db holds it. */
@@ -206,7 +211,8 @@ export function messagesAutomation({
     onHanded?.();
     return until(
       () => mineSince(chat, from, "m.thread_originator_guid = ?3", target),
-      `${r.unsure}: Messages didn't show it in the chat in time: read the chat`
+      () =>
+        r.unsure("Messages didn't show it in the chat in time: read the chat")
     );
   };
   /** Edits his message `target` to `text`, confirmed by its `date_edited` moving. */
@@ -220,7 +226,7 @@ export function messagesAutomation({
     await automate("edit", ["edit", chat, target, text], { ...r, text: true });
     await until(
       () => (columnOf(target, "date_edited") > was ? true : undefined),
-      `${r.unsure}: Messages didn't show the edit in time: read the chat`
+      () => r.unsure("Messages didn't show the edit in time: read the chat")
     );
   };
   /** Unsends his message `target`, confirmed by its `date_retracted`. */
@@ -228,7 +234,7 @@ export function messagesAutomation({
     await automate("unsend", ["undo-send", chat, target], r);
     await until(
       () => (columnOf(target, "date_retracted") > 0 ? true : undefined),
-      `${r.unsure}: Messages didn't show it unsent in time: read the chat`
+      () => r.unsure("Messages didn't show it unsent in time: read the chat")
     );
   };
   /** Marks chat `chat` read, confirmed once none of its incoming rows is unread. */
@@ -247,7 +253,7 @@ export function messagesAutomation({
         ) === 0
           ? true
           : undefined,
-      `${r.unsure}: Messages didn't show the chat read in time`
+      () => r.unsure("Messages didn't show the chat read in time")
     );
   };
   /** Whether someone is typing in chat `chat` now, as Messages shows it (`activity-status`). */

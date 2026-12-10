@@ -1,6 +1,7 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
+import { notSent } from "../../core/refused";
 import {
   DECISION_ANSWERED,
   DECISION_EVENTS,
@@ -325,7 +326,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
     expect(lapsed.events).toMatchObject([{ data: { id } }]);
     setSystemTime(new Date(start.getTime() + 3 * HOUR));
     await answerAgentQuestion(id, ["send"], undefined, {
-      deliver: () => Promise.reject(new Error("not sent: the bridge is off")),
+      deliver: () => Promise.reject(notSent("the bridge is off")),
       via: "connector",
     }).catch(() => undefined);
     setSystemTime(new Date(start.getTime() + 4 * HOUR));

@@ -1,5 +1,6 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { notDeleted, wordsOf } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Descriptor } from "../../sources/contract";
 import type { StoredDraft } from "../asks/draft";
@@ -41,8 +42,6 @@ export function unsendLineOf(
     : undefined;
 }
 
-const NOT_DELETED = /^not deleted: /;
-
 /** Deletes the messages `eventIds` his answer sent with `draft` (its parts, in order), for everyone, once its chat allows it now (`unsendLineOf`); the last part first, so a failure leaves the first one, the card's message; resolves once its network confirmed each. Throws `not deleted: …`. */
 export async function unsendDraft(
   draft: StoredDraft,
@@ -58,15 +57,15 @@ export async function unsendDraft(
   const path = unsendingOf(draft, sources);
   const { chat } = draft;
   if (!(chat && path?.unsendLine(chat, sentAt, clock()))) {
-    throw new Error("not deleted: this chat allows no delete now");
+    throw notDeleted("this chat allows no delete now");
   }
   for (const [i, eventId] of eventIds.entries().toArray().reverse()) {
     // biome-ignore lint/performance/noAwaitInLoops: one at a time, the last part first
     await path.unsend(chat, eventId).catch((e: Error) => {
-      const why = e.message.replace(NOT_DELETED, "");
+      const why = wordsOf(e, "not_deleted");
       const done = eventIds.length - 1 - i;
-      throw new Error(
-        `not deleted: ${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
+      throw notDeleted(
+        `${why}${done > 0 ? ` (${done} of its ${eventIds.length} parts were deleted)` : ""}`
       );
     });
     log("draft.send", {
