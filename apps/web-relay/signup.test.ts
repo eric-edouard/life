@@ -75,7 +75,7 @@ function deskWith(txt?: Record<string, string[]>) {
   return { caa, current, desk, later, signUp, store };
 }
 
-test("a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
+test("relay-signup-random-name-caa: a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
   const { caa, signUp, store } = deskWith();
   const answer = (await signUp(mac)) as { address: string; name: string };
   expect(answer.name).toMatch(RANDOM_NAME);
@@ -86,7 +86,7 @@ test("a signed-up Mac gets a random name, its CAA record naming its account, HTT
   expect(store.macOfHost(answer.name, answer.address)).toBe(mac);
 });
 
-test("a picked name is checked live, then kept; a returning Mac keeps its name without a new proof", async () => {
+test("relay-signup-name-not-free: a picked name is checked live, then kept; a returning Mac keeps its name without a new proof", async () => {
   const { desk, signUp } = deskWith();
   expect(await desk.answer({ name: "sam-notes", op: "check" }, mac)).toEqual({
     status: "free",
@@ -119,7 +119,7 @@ test("a picked name is checked live, then kept; a returning Mac keeps its name w
   expect(back).toMatchObject({ name: "sam-notes" });
 });
 
-test("a returning Mac with a new account proves itself again and its CAA record moves", async () => {
+test("relay-signup-new-account-moves-caa: a returning Mac with a new account proves itself again and its CAA record moves", async () => {
   const { caa, signUp } = deskWith();
   await signUp(mac, { name: "sam-notes" });
   const other = "https://acme-v02.api.letsencrypt.org/acme/acct/999";
@@ -129,7 +129,7 @@ test("a returning Mac with a new account proves itself again and its CAA record 
   expect(caa.get("sam-notes")).toContain("acct/999");
 });
 
-test("check answers blocked with its reason, malformed, and retired", async () => {
+test("relay-check-name-status: check answers blocked with its reason, malformed, and retired", async () => {
   const { desk, signUp, store } = deskWith();
   expect(await desk.answer({ name: "my-login", op: "check" }, mac)).toEqual({
     reason: "sign-in",
@@ -149,7 +149,7 @@ test("check answers blocked with its reason, malformed, and retired", async () =
   });
 });
 
-test("a challenge is one Mac's, holds a day, and outlives nothing it isn't; a bad attestation or account is refused", async () => {
+test("relay-signup-proof: a challenge is one Mac's, holds a day, and outlives nothing it isn't; a bad attestation or account is refused", async () => {
   const { desk, later } = deskWith();
   const { challenge } = (await desk.answer({ op: "challenge" }, mac)) as {
     challenge: string;
@@ -189,7 +189,7 @@ test("a challenge is one Mac's, holds a day, and outlives nothing it isn't; a ba
   });
 });
 
-test("a limit counts within its window only", () => {
+test("relay-asks-60-per-minute: a limit counts within its window only", () => {
   const limit = limitOf(2, 1000);
   expect([limit.take("k", 0), limit.take("k", 1), limit.take("k", 2)]).toEqual([
     true,
@@ -199,7 +199,7 @@ test("a limit counts within its window only", () => {
   expect(limit.take("k", 1001)).toBe(true);
 });
 
-test("a limit drops keys with nothing left in their window once it holds too many", () => {
+test("relay-asks-total-keys: a limit drops keys with nothing left in their window once it holds too many", () => {
   const limit = limitOf(1, 1000, 2);
   limit.take("a", 0);
   limit.take("b", 0);
@@ -215,7 +215,7 @@ test("a limit drops keys with nothing left in their window once it holds too man
   expect(full.take("x", 2)).toBe(true);
 });
 
-test("an own domain is routed once its TXT record names the Mac; a newer proof moves it", async () => {
+test("relay-own-domain: an own domain is routed once its TXT record names the Mac; a newer proof moves it", async () => {
   const other = "b".repeat(64);
   const { desk, signUp, store } = deskWith({
     "_hostedbyme.life.example.com": [other],
@@ -308,4 +308,51 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
     address: expect.stringContaining(".hostedbyme.app"),
   });
   expect(desk).toBeDefined();
+});
+
+test("relay-asks-lru-refresh: a flood of new keys forgets the least recently used, never a busy Mac's count", () => {
+  const limit = limitOf(2, 60_000, 3);
+  limit.take("busy", 0);
+  limit.take("flood-1", 1);
+  limit.take("flood-2", 2);
+  // The busy Mac asks again: it is now the most recently used, so the next flood key drops flood-1 instead.
+  limit.take("busy", 3);
+  limit.take("flood-3", 4);
+  expect(limit.take("busy", 5)).toBe(false);
+});
+
+test("relay-writes-bounded: a Mac with a sign-up waiting, or one past the writes waiting in all, is answered too many requests", async () => {
+  const { dns } = fakeDns();
+  let open: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const store = openStore(":memory:");
+  store.add("sam", mac, account);
+  const desk = signupDesk({
+    appId,
+    dns: {
+      ...dns,
+      txt: async () => {
+        await held;
+        return [];
+      },
+    },
+    secret: Buffer.alloc(32, 1),
+    store,
+  });
+  const ownDomain = (macId: string) =>
+    desk.answer({ domain: "example.com", op: "own-domain" }, macId);
+  const first = ownDomain(mac);
+  expect(await ownDomain(mac)).toEqual({ error: "too many requests" });
+  const many = Array.from({ length: 31 }, (_, i) =>
+    ownDomain(i.toString(16).padStart(64, "c"))
+  );
+  expect(await ownDomain("d".repeat(64))).toEqual({
+    error: "too many requests",
+  });
+  open();
+  await Promise.all([first, ...many]);
+  // Done waiting, the Mac is heard again.
+  expect(await ownDomain("e".repeat(64))).toEqual({ error: "no address yet" });
 });

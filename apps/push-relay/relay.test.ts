@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import {
   apnsPusher,
+  PUSH_TOKEN,
   type PushRequest,
   type PushResponse,
 } from "./apns-request";
-import type { Push } from "./push";
+import { Push } from "./push";
 import { hourlyCounter, pushRelayOf } from "./relay";
 
 const APP_TOPIC = "com.example.app";
@@ -42,7 +43,9 @@ const pushTo =
       })
     );
 
-test("health is a 200, and nothing else is served", async () => {
+const JSON_BLOCK = /```json\n([^`]+)```/;
+
+test("push-relay-not-found: health is a 200, and nothing else is served", async () => {
   const { fetch } = relayOf();
   const url = new URL("https://life-push.fly.dev/health");
   expect((await fetch(new Request(url))).status).toBe(200);
@@ -60,7 +63,7 @@ test("health is a 200, and nothing else is served", async () => {
   }
 });
 
-test("ids only: any word, a badge, an unknown kind or a bad body is refused", async () => {
+test("push-relay-ids-only: any word, a badge, an unknown kind or a bad body is refused", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const card = { kind: "decision.new", pushId: PUSH_ID, token: TOKEN };
@@ -99,7 +102,7 @@ test("ids only: any word, a badge, an unknown kind or a bad body is refused", as
   expect((await push("x".repeat(5000))).status).toBe(413);
 });
 
-test("a request Fly did not stamp with a caller's address is refused, nothing sent", async () => {
+test("push-relay-unstamped-caller: a request Fly did not stamp with a caller's address is refused, nothing sent", async () => {
   const { fetch, sent } = relayOf();
   const answers = await Promise.all(
     ([{}, { "fly-client-ip": "" }] as Record<string, string>[]).map((headers) =>
@@ -209,7 +212,7 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   expect(() => pushRelayOf(env)).not.toThrow();
 });
 
-test("a phone is held to 300 pushes an hour, and a caller to 3000", async () => {
+test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a caller to 3000", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
   const tokenOf = (n: number) => n.toString(16).padStart(64, "0");
@@ -258,4 +261,14 @@ test("push-relay-token-flood-keeps-ip-limit: a counter stays bounded, and a floo
   later.isOver("live", 5, 3_000_000);
   later.isOver("new", 5, 3_700_000);
   expect(later.isOver("live", 0, 3_700_001)).toBe(true);
+});
+
+test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token, push}, of their shapes", async () => {
+  const text = await Bun.file(`${import.meta.dir}/WIRE.md`).text();
+  const [, json = ""] = JSON_BLOCK.exec(text) ?? [];
+  const { push, token, ...rest } = JSON.parse(json);
+  expect(rest).toEqual({});
+  expect(Push.safeParse(push).success).toBe(true);
+  expect(PUSH_TOKEN.test(token)).toBe(true);
+  expect(Push.safeParse({ ...push, words: "hi" }).success).toBe(false);
 });

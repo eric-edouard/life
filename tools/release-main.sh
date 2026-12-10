@@ -131,13 +131,13 @@ $news
 Install it from your iPhone: $link"
     else fail phone "the phone build failed" "$(print -r -- $out | tail -8)"; fi ;;
   relay)
-    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml . 2>&1); then
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a life-push --remote-only --image-label $HEAD --config apps/push-relay/fly.toml . 2>&1); then
       print $HEAD >$ST/relay.released; say "relay released ${HEAD:0:9}"
-    else fail relay "the push relay deploy failed" "$(print -r -- $out | tail -8)"; fi ;;
+    else fail relay "the push relay deploy failed (roll back: tools/relay-rollback.sh apps/push-relay)" "$(print -r -- $out | tail -8)"; fi ;;
   web)
     # fly waits for the TCP check on 443 (apps/web-relay/fly.toml) and fails the deploy when it never passes.
-    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml . 2>&1); then
+    if out=$(/usr/bin/timeout -k 30 1200 fly deploy -a hostedbyme --remote-only --image-label $HEAD --config apps/web-relay/fly.toml . 2>&1); then
       print $HEAD >$ST/web.released; say "web relay released ${HEAD:0:9}"
-    else fail web "the web relay deploy failed (roll back: fly releases -a hostedbyme --image, then fly deploy -a hostedbyme --image <the previous one>)" "$(print -r -- $out | tail -8)"; fi ;;
+    else fail web "the web relay deploy failed (roll back: tools/relay-rollback.sh apps/web-relay)" "$(print -r -- $out | tail -8)"; fi ;;
   esac
 done

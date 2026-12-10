@@ -8,14 +8,18 @@ connection's remote id, `macId`): nothing a Mac says can stand for another. Visi
 
 A Mac connects to the relay's iroh endpoint on this ALPN. Each request is one bidirectional stream: one JSON object, at
 most 16 KB; the relay answers with one JSON object and finishes the stream. A request that is not JSON, or that fails,
-is answered `{"error":"refused"}`. The relay holds at most 500 Macs at once and 4 connections per Mac (a fifth is closed
-with code 429), and answers at most 60 requests a minute per Mac (`{"error":"too many requests"}`). Anything not matching
-a request below is answered `{"error":"malformed request"}`.
+is answered `{"error":"refused"}`. The shapes are `wire.ts`'s `MacRequest` and `RelayAnswer`, which the Mac parses too.
+
+A Mac's key is free to make, so the relay counts connections: at most 4 per Mac (a fifth is closed with code 429) and
+500 in all, where a new one closes the connection idle longest with no request in flight. A connection lives 30 seconds
+(a Mac asks once and closes) and answers 4 requests at a time; a fifth waits. The relay answers at most 60 requests a
+minute per Mac, and holds one sign-up or domain change per Mac and 32 in all waiting their turn
+(`{"error":"too many requests"}`). Anything not matching a request below is answered `{"error":"malformed request"}`.
 
 | Request | Answer |
 | --- | --- |
 | `{"op":"challenge"}` | `{"challenge":"<base64>"}`: 8 bytes of the time in ms, then an HMAC over the time and the Mac's id under the relay's own secret. Nothing is stored; it holds 24 hours and only for the Mac it was made for. |
-| `{"op":"check","name":"…"}` (name at most 64 characters) | `{"status":"free"}`, `{"status":"taken","suggestions":[up to 3 free near names]}`, `{"status":"retired"}`, `{"status":"blocked","reason":"…"}` or `{"status":"malformed"}` |
+| `{"op":"check","name":"…"}` (name at most 64 characters) | `{"status":"free"}`, `{"status":"taken","suggestions":[up to 3 free near names]}`, `{"status":"retired"}`, `{"status":"blocked","reason":"sign-in"}` (or `company`, `reserved`) or `{"status":"malformed"}` |
 | `{"op":"signup","accountUri":"…","attestation":"<base64>","challenge":"…","keyId":"<base64>","name":"…"?}` | `{"address":"<name>.<domain>","name":"<name>"}`, or `{"error":"…"}` |
 | `{"op":"own-domain","domain":"…"}` | `{"domain":"<domain>"}`, or `{"error":"…"}` |
 
@@ -38,10 +42,64 @@ For a plain request on port 80 to `/.well-known/acme-challenge/<token>` (16 to 1
 host the relay knows, the relay opens a stream to that Mac on this ALPN and writes `<host>\n<token>`, then finishes it.
 The Mac answers with the challenge's key authorization, at most 1024 bytes, which the relay returns as
 `application/octet-stream`. An empty answer is `404 unknown`; an unknown host is `404 unknown`; a Mac the relay cannot
-reach is `502 Mac offline`. Any other request on port 80 is redirected (301) to HTTPS.
+reach is `502 Mac offline`; one that hasn't answered within 5 seconds is `504 Mac slow`. At most 8 asks per host and 64
+in all are in flight (`503 busy`). Any other request on port 80 is redirected (301) to HTTPS.
 
 ## `life/web/1`: a visitor's connection to a Mac
 
-On 443 the relay reads a visitor's TLS ClientHello whole (10 seconds at most), picks the Mac from its server name, opens a
-stream to it on this ALPN and writes the ClientHello, then pipes both ways with TLS unopened. A name no Mac holds is
-closed. A connection with nothing moving either way for an hour is closed.
+On 443 Fly's proxy first writes a PROXY v1 line with the visitor's address; a connection without one is closed. The
+relay then reads the visitor's TLS ClientHello whole (10 seconds at most, one TLS record at most), picks the Mac from its
+server name, opens a stream to it on this ALPN and writes the ClientHello, then pipes both ways with TLS unopened. A
+name no Mac holds is closed. A connection with nothing moving either way for an hour is closed.
+
+At most 2,000 visitors' connections are open; a new one closes the idlest connection of the address holding the most, so an address only ever pushes out itself. Before it is routed a connection
+counts against its address (an IPv6 address by its /64), 64 at most; once routed, against its address and name, 256 at
+most, so many installs behind one address never crowd each other out. The relay holds at most 4,096 connections to
+Macs.
+
+## Rules
+
+Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/gates/relay-wire.test.ts` fails on an id no test
+names).
+
+| Rule | Id |
+| --- | --- |
+| A request that isn't JSON, or fails, is `refused` | `relay-signup-not-json` |
+| A request over 16 KB is refused | `relay-signup-request-16kb` |
+| A request matching no shape is `malformed request` | `relay-signup-proof` |
+| A fifth connection per Mac is closed with 429 | `relay-signup-per-mac-4` |
+| At 500 connections the idlest goes for a new one | `relay-signup-total-evicts-idlest` |
+| A connection lives 30 seconds | `relay-signup-lifetime` |
+| 4 requests at a time per connection | `relay-signup-streams-capped` |
+| 60 requests a minute per Mac | `relay-asks-60-per-minute` |
+| The per-Mac counts hold 10,000 Macs, least recently used dropped | `relay-asks-total-keys` |
+| A busy Mac's count is never the one dropped | `relay-asks-lru-refresh` |
+| One write per Mac and 32 in all waiting | `relay-writes-bounded` |
+| A challenge holds a day, for its Mac only; the attestation and account must verify | `relay-signup-proof` |
+| Attestation rules | `relay-attestation-rules` |
+| A malformed attestation never throws past its check | `relay-attestation-garbage` |
+| A taken, retired, blocked or malformed name is not free | `relay-signup-name-not-free` |
+| Name shape | `relay-name-shape` |
+| Blocked names | `relay-name-blocked` |
+| A host is a name one label under the domain | `relay-host-one-label` |
+| 40 new names a week; an empty name or the apex is never written to DNS (A5) | `relay-empty-name-apex` |
+| An own domain needs an address, a domain shape and its TXT record | `relay-own-domain` |
+| Port 80: only a challenge path is asked of a Mac, anything else redirects | `relay-acme-token-shape` |
+| Port 80: an unknown host is 404 | `relay-acme-unknown-host` |
+| Port 80: the Mac's answer is read up to 1024 bytes | `relay-acme-answer-1024` |
+| Port 80: an unreachable Mac is 502 | `relay-acme-offline` |
+| Port 80: a Mac silent for 5 seconds is 504 | `relay-acme-timeout` |
+| Port 80: 8 asks per host in flight | `relay-acme-per-host` |
+| Port 80: 64 asks in flight in all | `relay-acme-in-flight-cap` |
+| 443: a PROXY line first | `relay-proxy-line-required` |
+| 443: a hello within 10 seconds | `relay-hello-wait` |
+| 443: a hello of one record at most | `relay-hello-length-before-concat` |
+| 443: an unknown name is closed | `relay-tls-unknown-name` |
+| 443: an hour with nothing moving closes | `relay-tls-idle` |
+| 443: 64 unrouted connections per address | `relay-tls-hello-per-source` |
+| 443: 256 routed connections per address and name | `relay-tls-shared-egress-many-names` |
+| 443: at 2,000 the idlest goes for a new one | `relay-tls-total-evicts-idlest` |
+| 443: at 2,000 the address holding the most loses its own idlest, never another's | `relay-tls-one-source-cannot-evict-others` |
+| 4,096 connections to Macs | `relay-dialer-total-cap` |
+| `fly.toml` matches what the code reads | `relay-fly-config-matches-code` |
+| Every example here parses under `wire.ts` | `relay-wire-examples-parse` |

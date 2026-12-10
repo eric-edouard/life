@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     "./apns-request": "./apns-request.ts",
-    "./push": "./push.ts",
-    "./relay": "./relay.ts"
+    "./push": "./push.ts"
   },
   "dependencies": {
     "zod": "catalog:"

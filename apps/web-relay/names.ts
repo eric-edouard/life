@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { BlockedReason } from "./wire";
 
 // A web address's name: the label before `.hostedbyme.app`. Random by default; a user may ask for one of their own at
 // setup (the owner's ruling of 9 Dec 2026), and the relay re-checks every rule here, whatever the Mac checked first.
@@ -62,8 +63,6 @@ const COMPANY_WORDS = [
   "openai",
   "whatsapp",
 ];
-
-export type BlockedReason = "sign-in" | "company" | "reserved";
 
 /** Why a well-shaped name can't be anyone's, or null when it can. */
 export function blockedReasonOf(name: string): BlockedReason | null {

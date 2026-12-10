@@ -9,10 +9,10 @@ kind and the token's first 8 characters, never the token whole and never an id.
 The body is JSON, at most 4096 bytes, with exactly two keys:
 
 ```json
-{ "token": "<the phone's push token, hex, 16 to 512 characters>", "push": { "kind": "decision.new", "pushId": "<16 hex>" } }
+{ "token": "0123456789abcdef0123456789abcdef", "push": { "kind": "decision.new", "pushId": "0123456789abcdef" } }
 ```
 
-`push` is the `Push` schema in `push.ts`: a `kind` from its fixed list, a `level` where the kind has one, and push ids of
+`token` is the phone's push token, hex, 16 to 512 characters. `push` is the `Push` schema in `push.ts`: a `kind` from its fixed list, a `level` where the kind has one, and push ids of
 16 hex characters; never a word, a ref, a name or a count. `apns-request.ts` writes each kind's alert; the phone reads
 the card itself from its connector.
 
@@ -37,3 +37,17 @@ key and topic (`APNS_TOPIC`), and answers what Apple answered.
 The process refuses to start unless `APNS_KEY_ID`, `APNS_PRIVATE_KEY`, `APNS_TEAM_ID` and `APNS_TOPIC` are set. The
 topic is the app's bundle id (`fly.toml`); `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
 It listens on `PORT` (8080).
+
+## Rules
+
+Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/gates/relay-wire.test.ts` fails on an id no test
+names).
+
+| Rule | Id |
+| --- | --- |
+| Anything but `GET /health` and `POST /push` is 404 | `push-relay-not-found` |
+| Not exactly `{token, push}` of the right shapes is 400; over 4096 bytes is 413 | `push-relay-ids-only` |
+| A request Fly did not stamp is 400 | `push-relay-unstamped-caller` |
+| 3000 an hour per caller, 300 per token | `push-relay-hourly-limits` |
+| Each counter holds 10,000 keys, and a flood of one never resets the other | `push-relay-token-flood-keeps-ip-limit` |
+| Every example here parses under `push.ts` | `push-relay-wire-examples-parse` |
