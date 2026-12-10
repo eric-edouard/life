@@ -276,7 +276,7 @@ export function readerOf(auth?: AuthInfo): Reader {
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
 /** The schema clients see, but every call reaches `tool()`, which validates it: invalid arguments are logged like any call. */
-const unchecked = (s: z.ZodObject): StandardSchemaWithJSON => ({
+const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => ({
   "~standard": { ...s["~standard"], validate: (value: unknown) => ({ value }) },
 });
 
@@ -375,7 +375,7 @@ export function tool<S extends z.ZodObject>(
     {
       annotations,
       description: descriptionOf(name, line, page !== undefined, isHisOnly),
-      inputSchema: unchecked(inputSchema),
+      inputSchema: standardSchemaOf(inputSchema),
     },
     async (args, ctx) => {
       const started = performance.now();

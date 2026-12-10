@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { LIFE_DECISIONS, optionRoleOf } from "./life-decisions";
+import { optionRoleOf } from "../../wire/answer-icon";
+import { LIFE_DECISIONS } from "./life-decisions";
 
 // option-role-matches-kit: the roles reproduce the rules his app applied before it read `role` (Decision.swift at
 // 0f70ec673~1: isPutOff, isLater, isHandOver, organizationOption, a plan's start and decline).

@@ -18,7 +18,7 @@ import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange } from "../../records/registered-agent";
 import { requested } from "../acts/change-todo-item";
 import { ask } from "../cards/asks";
-import type { ToolCall } from "../connector/tool-call";
+import type { ProgressStep, ToolCall } from "../connector/tool-call";
 
 // His word about a registered agent, from a chat (`change_registered_agent`): one ask of the desk (`DESK_AGENT`) in
 // the ledger, with the change it names (`after.agentChange`). The connector starts nothing: the desk applies it within a
@@ -104,7 +104,7 @@ export const START_STAGES = [
   "desk_accepted",
   "session_open",
   "turn_begun",
-] as const;
+] as const satisfies readonly ProgressStep[];
 
 /** The start's stages as the desk's store has written them so far (`readStartFacts`): each with its time and detail. */
 function stagesOf(s: ReturnType<typeof readStartFacts>) {

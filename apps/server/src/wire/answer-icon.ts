@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { DecisionGroup } from "../core/names";
 
 // An answer icon (docs/glossary.md): the icon on one answer of a card, one key of this fixed set; the phone maps a key
 // to its symbol and draws nothing for a key it doesn't know. An agent picks one for an option (`Option.icon`), never
@@ -58,3 +59,45 @@ export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
   o.icon ||
   (o.ends && "done") ||
   undefined;
+
+/** What an option is to his app, so it reads no id or label (`option role`, docs/glossary.md). */
+export type OptionRole =
+  | "decline"
+  | "later"
+  | "organization"
+  | "put-off"
+  | "send"
+  | "start";
+
+const PUT_OFF_IDS = new Set(["not-now", "wait"]);
+const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
+
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+export const optionRoleOf = (
+  card: { group?: DecisionGroup | null; plan?: unknown },
+  o: { icon?: AnswerIcon; id: string; label: string; outgoing?: true }
+): OptionRole | undefined => {
+  if (card.plan && (o.id === "start" || o.id === "decline")) {
+    return o.id;
+  }
+  if (
+    o.id === "start" &&
+    (card.group === "new matter" || card.group === "your move")
+  ) {
+    return "start";
+  }
+  if (card.group === "name" && o.id === "organization") {
+    return "organization";
+  }
+  if (o.id === "later" || (card.group === "your move" && o.id === "not-now")) {
+    return "later";
+  }
+  if (
+    o.icon === "later" ||
+    PUT_OFF_IDS.has(o.id) ||
+    PUT_OFF_LABELS.has(o.label)
+  ) {
+    return "put-off";
+  }
+  return o.outgoing ? "send" : undefined;
+};

@@ -1,7 +1,6 @@
 import type { Reader } from "../../memory/corrections/visibility";
 import type { CardStep } from "../../memory/decisions/draft-send-parts";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import type { START_STAGES } from "../agents/change-registered-agent";
 
 // Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.
 
@@ -15,7 +14,9 @@ export interface ToolCall {
 /** Every step an action reports as it passes (the wire's `step`; his app's `ActionStepKind`): a card's answer's, an agent start's, a main-session line's kind, a to-do item's or a sign-in's. */
 export type ProgressStep =
   | CardStep
-  | (typeof START_STAGES)[number]
+  | "desk_accepted"
+  | "session_open"
+  | "turn_begun"
   | MainSessionLine["kind"]
   | "appointments"
   | "todo_items_removed"
