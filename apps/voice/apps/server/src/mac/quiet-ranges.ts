@@ -23,7 +23,7 @@ import {
   step,
   unblocked,
 } from "./dictation";
-import type { MacView } from "./mac-socket";
+import type { MacView } from "./mac-types";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 

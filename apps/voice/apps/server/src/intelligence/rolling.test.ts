@@ -12,7 +12,8 @@ import {
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
 import { groupSource, markDirty } from "../cut/grouping";
-import { MacGone, type ModelCall } from "../mac/providers";
+import { MacGone } from "../mac/mac-types";
+import type { ModelCall } from "../mac/providers";
 import { setSwitches } from "../switches";
 import { fakeAnswer, fakeModel, rangeOf, testDb } from "../testing";
 import { PARSER_VERSION } from "../transcribe/elevenlabs";

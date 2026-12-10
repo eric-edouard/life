@@ -106,7 +106,7 @@ export function rollingVoices(
     once(id).catch((error: unknown) => reportError(db, "rolling", error))
   );
 
-  const able = () => mac !== null && mac.ready();
+  const able = () => mac?.ready() === true;
 
   // The change log read through (null: nothing read yet, so every conversation is looked at), and
   // the conversations left due (the Mac away, a failed roll's backoff), looked at again each time.

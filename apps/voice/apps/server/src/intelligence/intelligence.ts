@@ -22,12 +22,8 @@ import { and, eq } from "drizzle-orm";
 import { logChange, turnRef } from "../change-log";
 import { sha256Hex } from "../config";
 import { record } from "../events";
-import {
-  MacGone,
-  type ModelCall,
-  type ModelReply,
-  type Provider,
-} from "../mac/providers";
+import { MacGone, type ModelReply } from "../mac/mac-types";
+import type { ModelCall, Provider } from "../mac/providers";
 import { logged } from "../phone/diagnostics";
 import { isCalled } from "../speakers/named-people";
 import { latestRun, latestValid, type Run } from "./runs";

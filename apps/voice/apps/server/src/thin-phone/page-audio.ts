@@ -57,96 +57,100 @@ export interface LabelRequest {
   stream: string;
 }
 
-// The worker, started on first use; it holds no process open. `lives` counts the workers that
-// ended: a piece left open in one is gone, and is labeled again from its first page.
-let worker: Worker | undefined;
-let lives = 0;
-export const workerLife = () => lives;
-let chain: Promise<unknown> = Promise.resolve();
-let nextId = 0;
 // A final piece's labels: Silero's probability for each 32 ms frame, and each second's mean power.
 export interface Labels {
   power: Float64Array;
   probabilities: Float32Array;
 }
-const waiting = new Map<
-  number,
-  { reject: (e: Error) => void; resolve: (l: Labels | null) => void }
->();
-
-function started() {
-  if (worker) {
-    return worker;
-  }
-  const w = new Worker(VAD_WORKER_URL);
-  // Bun's Worker has `unref`; the DOM types it is declared with don't.
-  (w as unknown as { unref: () => void }).unref();
-  w.onmessage = ({ data }) => {
-    const call = waiting.get(data.id);
-    waiting.delete(data.id);
-    if (data.error) {
-      call?.reject(new Error(data.error));
-    } else {
-      call?.resolve(data.labels);
-    }
-  };
-  w.onerror = (event) => ended(w, event.message);
-  w.addEventListener("close", () => ended(w, "it exited"));
-  worker = w;
-  return w;
-}
-
-// A crash or an exit settles every call waiting on it, so none hangs and the chain goes on.
-function ended(w: Worker, why: string) {
-  if (worker !== w) {
-    return;
-  }
-  for (const call of waiting.values()) {
-    call.reject(new Error(`VAD worker: ${why}`));
-  }
-  waiting.clear();
-  worker = undefined;
-  lives += 1;
-  // A crash may leave it running: it is ended for good.
-  w.terminate();
-}
-
-// Ends the worker (tests, and nothing else), as its exit would, but before stopWorker returns.
-export function stopWorker() {
-  if (worker) {
-    ended(worker, "it was stopped");
-  }
-}
 
 // A request whose packets may no longer go to Silero when its turn comes (`label`).
 export class PastLimit extends Error {}
 
-// Labels one piece, after every request before it: Silero runs one call at a time. Its packets are
-// read when its turn comes (`packetsNow`), so what changed while it waited counts: null refuses it
-// with PastLimit, and nothing goes.
-export function label(
-  req: Omit<LabelRequest, "packets">,
-  packetsNow: () => Packet[] | null
-): Promise<Labels | null> {
-  const run = chain.then(
-    () =>
-      new Promise<Labels | null>((resolve, reject) => {
-        const packets = packetsNow();
-        if (!packets) {
-          reject(
-            new PastLimit("its audio reaches past what the Mac vouches for")
-          );
-          return;
-        }
-        const id = nextId;
-        nextId += 1;
-        waiting.set(id, { reject, resolve });
-        started().postMessage({ ...req, id, packets });
-      })
-  );
-  chain = run.catch(() => undefined);
-  return run;
+// The VAD worker (services.ts holds the one), started on first use; it holds no process open. `life` counts the
+// workers that ended: a piece left open in one is gone, and is labeled again from its first page.
+export function vadWorker() {
+  let worker: Worker | undefined;
+  let lives = 0;
+  let chain: Promise<unknown> = Promise.resolve();
+  let nextId = 0;
+  const waiting = new Map<
+    number,
+    { reject: (e: Error) => void; resolve: (l: Labels | null) => void }
+  >();
+
+  const started = () => {
+    if (worker) {
+      return worker;
+    }
+    const w = new Worker(VAD_WORKER_URL);
+    // Bun's Worker has `unref`; the DOM types it is declared with don't.
+    (w as unknown as { unref: () => void }).unref();
+    w.onmessage = ({ data }) => {
+      const call = waiting.get(data.id);
+      waiting.delete(data.id);
+      if (data.error) {
+        call?.reject(new Error(data.error));
+      } else {
+        call?.resolve(data.labels);
+      }
+    };
+    w.onerror = (event) => ended(w, event.message);
+    w.addEventListener("close", () => ended(w, "it exited"));
+    worker = w;
+    return w;
+  };
+  // A crash or an exit settles every call waiting on it, so none hangs and the chain goes on.
+  const ended = (w: Worker, why: string) => {
+    if (worker !== w) {
+      return;
+    }
+    for (const call of waiting.values()) {
+      call.reject(new Error(`VAD worker: ${why}`));
+    }
+    waiting.clear();
+    worker = undefined;
+    lives += 1;
+    // A crash may leave it running: it is ended for good.
+    w.terminate();
+  };
+
+  return {
+    // Labels one piece, after every request before it: Silero runs one call at a time. Its packets are
+    // read when its turn comes (`packetsNow`), so what changed while it waited counts: null refuses it
+    // with PastLimit, and nothing goes.
+    label(
+      req: Omit<LabelRequest, "packets">,
+      packetsNow: () => Packet[] | null
+    ): Promise<Labels | null> {
+      const run = chain.then(
+        () =>
+          new Promise<Labels | null>((resolve, reject) => {
+            const packets = packetsNow();
+            if (!packets) {
+              reject(
+                new PastLimit("its audio reaches past what the Mac vouches for")
+              );
+              return;
+            }
+            const id = nextId;
+            nextId += 1;
+            waiting.set(id, { reject, resolve });
+            started().postMessage({ ...req, id, packets });
+          })
+      );
+      chain = run.catch(() => undefined);
+      return run;
+    },
+    life: () => lives,
+    // Ends the worker (tests, and nothing else), as its exit would, but before stop returns.
+    stop() {
+      if (worker) {
+        ended(worker, "it was stopped");
+      }
+    },
+  };
 }
+export type VadWorker = ReturnType<typeof vadWorker>;
 
 // CELT's silence frame (16 kHz, 20 ms): the 0.4 s between kept stretches.
 const SILENCE = new Uint8Array([0xb8, 0xff, 0xfe]);

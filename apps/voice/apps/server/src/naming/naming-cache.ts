@@ -7,7 +7,8 @@ import { sql } from "drizzle-orm";
 import { latestSeqOf, VOICE_CHANGE_KINDS } from "../change-log";
 import { reportError } from "../phone/diagnostics";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
-import type { Card, readVoiceMap } from "./naming-queue";
+import type { Card } from "./naming-card";
+import type { readVoiceMap } from "./naming-queue";
 
 export const MAP_RETRY_DELAY = MIN / 2;
 

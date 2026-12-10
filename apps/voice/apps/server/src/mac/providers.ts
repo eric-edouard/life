@@ -4,7 +4,12 @@
 
 import type { MacEngine } from "@voice/db/schema";
 import { switches } from "../switches";
-import type { Late, MacSocket } from "./mac-socket";
+import {
+  type Late,
+  MacGone,
+  type MacRunner,
+  type ModelReply,
+} from "./mac-types";
 
 const MAX_OUTPUT_TOKENS = 16_000;
 // What the Mac helper runs (apps/mac-quiet): Sonnet for every call (owner, October 11: one
@@ -20,22 +25,10 @@ const macProvenance = (engine: MacEngine) => ({
   reasoningEffort: engine === "codex" ? CODEX_EFFORT : null,
 });
 
-// The Mac went away (asleep, offline, signed out, at its limit) before answering: the run
-// waits for it rather than failing.
-export class MacGone extends Error {
-  override name = "MacGone";
-}
-
 export interface ModelCall {
   schema: Record<string, unknown>;
   system: string;
   user: string;
-}
-
-export interface ModelReply {
-  inputTokens: number;
-  outputTokens: number;
-  text: string;
 }
 
 export interface Provider {
@@ -44,11 +37,11 @@ export interface Provider {
   model: string;
   // Only the Mac's engines: runs on a paid API are history (intelligence_provider keeps them).
   name: ReturnType<typeof macProvenance>["name"];
-  // False while calls can't run now (the Mac away): runs wait instead. Absent: always ready.
-  ready?: () => boolean;
-  reasoningEffort?: string | null;
+  // False while calls can't run now (the Mac away): runs wait instead.
+  ready: () => boolean;
+  reasoningEffort: string | null;
   // Freeze the selected engine before a run starts, including its retries.
-  snapshot?: () => Provider;
+  snapshot: () => Provider;
 }
 
 // The Mac helper runs the call with Codex or Claude Code on the owner's subscription (mac-socket.ts), so
@@ -56,29 +49,34 @@ export interface Provider {
 // provider the server summarizes with: summaries never spend API credits. Never ready while
 // the AI switch is off (switches.ts): runs wait as if the Mac were away.
 export function macProvider(
-  mac: Pick<MacSocket, "able" | "llm">,
+  mac: MacRunner,
   paused: () => boolean = () => false,
   engine: () => MacEngine = () => switches().engine
 ): Provider {
-  const selected = (choice: MacEngine): Provider => ({
-    ...macProvenance(choice),
-    call: ({ schema, system, user }, late) =>
-      paused()
-        ? Promise.reject(new MacGone("AI is paused"))
-        : mac.llm(
-            {
-              effort: choice === "codex" ? CODEX_EFFORT : undefined,
-              engine: choice,
-              maxTokens: MAX_OUTPUT_TOKENS,
-              model: MAC_MODELS[choice],
-              prompt: user,
-              schema,
-              system,
-            },
-            late
-          ),
-    ready: () => !paused() && mac.able(choice),
-  });
+  // One engine, frozen: its snapshot is itself.
+  const selected = (choice: MacEngine): Provider => {
+    const frozen: Provider = {
+      ...macProvenance(choice),
+      call: ({ schema, system, user }, late) =>
+        paused()
+          ? Promise.reject(new MacGone("AI is paused"))
+          : mac.llm(
+              {
+                effort: choice === "codex" ? CODEX_EFFORT : undefined,
+                engine: choice,
+                maxTokens: MAX_OUTPUT_TOKENS,
+                model: MAC_MODELS[choice],
+                prompt: user,
+                schema,
+                system,
+              },
+              late
+            ),
+      ready: () => !paused() && mac.able(choice),
+      snapshot: () => frozen,
+    };
+    return frozen;
+  };
   return {
     call: (call, late) => selected(engine()).call(call, late),
     get model() {

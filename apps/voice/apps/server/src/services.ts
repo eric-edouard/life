@@ -27,6 +27,7 @@ import type { Pusher } from "./push/apns-request";
 import type { Search } from "./reads/search";
 import { type VoiceUpkeep, voiceUpkeep } from "./speakers/upkeep";
 import { switches } from "./switches";
+import { type VadWorker, vadWorker } from "./thin-phone/page-audio";
 import {
   type PageProcessor,
   pageProcessor,
@@ -65,8 +66,11 @@ export function services(
     health = healthWatch(db, config),
     // The daily restic snapshot, when RESTIC_* is set.
     restic = resticFor(db, config),
+    // Silero's worker, one per process: a thin phone's pages are labeled there one call at a time.
+    vad = vadWorker(),
     // A thin phone's raw pages, labeled and cut into speech fragments here.
     pages = pageProcessor(db, audio, worker, {
+      vad,
       vouched: () => mac.vouchedThrough().getTime(),
     }),
   }: {
@@ -76,6 +80,7 @@ export function services(
     health?: HealthWatch;
     intelligence?: Provider | null;
     mac?: MacSocket;
+    vad?: VadWorker;
     notice?: Notice;
     nudge?: Nudge;
     pages?: PageProcessor;

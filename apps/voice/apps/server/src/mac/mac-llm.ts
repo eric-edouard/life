@@ -2,7 +2,7 @@
 // `llm.output`), and this reads it into an answer or a failure. Pure; tested in mac-llm.test.ts.
 
 import type { MacEngine } from "@voice/db/schema";
-import type { ModelReply } from "./providers";
+import type { ModelReply } from "./mac-types";
 
 // The Mac kills a call after this; the server waits a little longer for its word (mac-socket.ts).
 export const MAC_KILL_MS = 170_000;
