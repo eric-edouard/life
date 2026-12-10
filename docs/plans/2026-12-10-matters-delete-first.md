@@ -4,12 +4,14 @@ Dated 10 Dec 2026 against `origin/main` (`c983167d1`, after rows 1–7). Replace
 `2026-12-09-matters-full-migration/plan.md`, where 9 PRs added +8,490/−7,630 (+860 net) and grew
 `apps/server/src/memory/matters/` prod code from 9,970 to **10,508 lines** by keeping snapshots beside `MatterNow`.
 
-**Owner rulings (10 Dec 2026, rebuild mode):** Life is fully **stopped** (Life.app, agents, launchd, auto-releases
-off). Zero backward compatibility, no live migrations, no deploy/OTA ordering, no data carries or pins/overrides; every
-stored-shape change appends one row to `docs/plans/2026-12-10-rebuild-data-changes.md` for the one final archive
-migration at the end. Pure deletions are exempt from the 1,500-line cap. Binding invariants (`memory/` & archive
-untouched on disk, nothing personal committed, `SECURITY.md`, green `bun run check`, `tools/merge-pr.sh`, regression
-cases re-homed) stay in force.
+**Owner rulings (10 Dec 2026, rebuild mode + behaviour invariant):** Life is fully **stopped** (Life.app, agents,
+launchd, auto-releases off). Zero backward compatibility, no live migrations, no deploy/OTA ordering; every stored-shape
+change appends to `docs/plans/2026-12-10-rebuild-data-changes.md` for one final archive migration. Pure deletions are
+exempt from the 1,500-line cap. **Plumbing cleanup only:** every product behaviour in `docs/plans/2026-12-03-matters-rebuilt.md`
+and `docs/product.md` stays — observer, sweep, arrival, closes, and what the phone shows all come back the same (shape
+changes, never meaning); any potential change is listed in §6 for the owner, never decided unilaterally. Invariants
+(`memory/` & archive untouched on disk, nothing personal committed, `SECURITY.md`, green `bun run check`,
+`tools/merge-pr.sh`, regression cases re-homed) stay in force.
 
 ## 1. Measured inventory & target end state
 
@@ -100,3 +102,28 @@ derived delivery-marks core (missing file = "delivered now") into PR 1.
 "scripts/matter-eval.ts": 350}`. `imports.test.ts` checks `lines <= cap` during PRs 1–4 and **exact equality** (like
 `CAPS` at `:460-469`) once PR 5 locks final counts; `merge-pr.ts` refuses any PR that raises a cap or removes an entry.
 (`scripts/retiring.json` stays for symbol counts and `placeholder-case-2881` ratcheting to `0`.)
+
+## 6. Behaviour questions (for the owner before PRs 1–5 change anything)
+
+PRs 1–4 are plumbing-only: observer (`closing.ask`, `observer-sees-step-words`, admission/raw-support guards), sweep
+(recheck back-off, `askLookOf`, `SWEEP_NIGHTS` cap), arrival (quiet window, `runAppointmentReads`), fold-closes
+(immediate equivalent of `closeRetiredMatters`), delivery gating (`shouldInterrupt`, `snoozedUntil`, `deferredAt`),
+`#2254` incoming-only watches, and fallback primary step when `steps` is empty all keep their exact behaviour. Five
+places where plumbing cleanup touches a visible or stored behaviour need the owner's call:
+
+1. **`read_matters` `ownerHoldsSince` (PR 2b, `matter-list.ts:340`, `matter-tools.ts:50`):** iOS does not read it, but
+   MCP/agent callers of `read_matters` currently see `ownerHoldsSince` (while `read_matter` exposes `control` +
+   `heldSince`). Should `read_matters` drop it outright, or replace it with `control` (matching `read_matter`)?
+2. **`QUIET_DAYS` (7-day quiet close for step-less matters, PR 2a, `matter-steps.ts:41,396-421`):** Deleting
+   `MatterReading.open` / `isGoingOn` means a matter with zero actionable steps stays `lifecycle: "open"` until the
+   observer or a watch closes it. Keep the 7-day quiet auto-close in the fold/sweep, or let the observer/watch close it?
+3. **Observer `benefit` and `delayCost` fields (PR 3, `matter-observer.ts:375,379`):** v11 accepts and echoes them back
+   across rounds, though `MatterNow` never stored them and no UI shows them. Drop them in v12, or add them to
+   `revised` / `MatterNow`?
+4. **Historical `move-ended` thread rows in the final migration (§4, `docs/product.md:114`):** `docs/product.md:114`
+   keeps settled Done/Dropped pages in his thread via `move-ended`. Should the final archive migration keep historical
+   `move-ended` lines (dropping only pre-rebuild `deferred` Laters & `matter-*` overrides), or drop `move-ended` too?
+5. **10 owner-opened & 43 code-opened matters in the final migration (§4):** Confirm whether the final archive
+   migration should carry open owner-opened (`origin: "ask"`) and still-valid open code-opened (`origin: "agent"`)
+   matters from `matter-log.pre-rebuild.jsonl`, or recompute strictly from 60-day raw sources alone (and whether the 5
+   obsolete inline cases in §3 are approved to retire).
