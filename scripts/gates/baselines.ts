@@ -271,6 +271,44 @@ export function biomeOffsOf(raw: string) {
   );
 }
 
+/**
+ * A zone allowed where the base allowed one the head no longer has, the new zone being one the base lacked: the old
+ * zone was split or renamed (a move), not a new reach. Pure.
+ */
+export const isZoneSplit = (
+  base: Record<string, string[]>,
+  head: Record<string, string[]>,
+  from: string,
+  to: string
+) =>
+  !(to in base) &&
+  (base[from] ?? []).some((was) => was in base && !(was in head));
+
+/**
+ * A rule switched off for paths the base did not have, where the base switched the same rule off for paths the head
+ * no longer has: the files moved, not a new allowance. Pure.
+ */
+export function isMovedOff(
+  off: string,
+  base: string[],
+  head: string[],
+  existedAtBase: (path: string) => boolean,
+  headFiles: Set<string>
+) {
+  const [includes = "", rule] = off.split(" ");
+  const pathsOf = (o: string) => (o.split(" ")[0] ?? "").split(",");
+  return (
+    pathsOf(off).every((p) => !existedAtBase(p)) &&
+    base.some(
+      (was) =>
+        was.split(" ")[1] === rule &&
+        !head.includes(was) &&
+        was !== `${includes} ${rule}` &&
+        pathsOf(was).every((p) => !headFiles.has(p))
+    )
+  );
+}
+
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue, entry.args]);
 const exemptionKey = (row: Exemption) =>
@@ -414,6 +452,9 @@ export function baselineRisesOf(
         .flatMap(([from, allow]) =>
           allow
             .filter((to) => !base.boundaries[from]?.includes(to))
+            .filter(
+              (to) => !isZoneSplit(base.boundaries, head.boundaries, from, to)
+            )
             .map((to) => `${from}->${to}`)
         ),
     ];
@@ -427,7 +468,11 @@ export function baselineRisesOf(
   const biome = both(read, "biome.json");
   if (biome) {
     const base = biomeOffsOf(biome.base);
-    const added = biomeOffsOf(biome.head).filter((off) => !base.includes(off));
+    const head = biomeOffsOf(biome.head);
+    const atHead = new Set(headFiles());
+    const added = head
+      .filter((off) => !base.includes(off))
+      .filter((off) => !isMovedOff(off, base, head, existedAtBase, atHead));
     problems.push(
       ...unlistedOf(added, "biome", "biome.json", headRows).map(
         (off) =>

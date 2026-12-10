@@ -119,13 +119,16 @@ export function checkRetiring(
 }
 
 export function readRetiringAt(ref: string, cwd = LIFE_CODE_DIR): string {
-  const shown = git(cwd, ["show", `${ref}:scripts/retiring.json`]);
-  if (shown.exitCode !== 0) {
-    throw new Error(
-      `cannot read scripts/retiring.json at ${ref}: ${shown.stderr.toString().trim()}`
-    );
+  for (const path of ["scripts/retiring.json", "scripts/gates/retiring.json"]) {
+    const shown = git(cwd, ["show", `${ref}:${path}`]);
+    if (shown.exitCode === 0) {
+      return shown.stdout.toString();
+    }
   }
-  return shown.stdout.toString();
+  const shown = git(cwd, ["show", `${ref}:scripts/retiring.json`]);
+  throw new Error(
+    `cannot read scripts/retiring.json at ${ref}: ${shown.stderr.toString().trim()}`
+  );
 }
 
 export function mergedTreeOf(
