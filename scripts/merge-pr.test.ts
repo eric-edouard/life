@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import {
   checkLineCapsMerge,
   checkPrForMerge,
@@ -66,6 +67,16 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
     isOpenIssueJson('{"state":"OPEN","url":"https://github.com/o/r/issues/1"}')
   ).toBe(true);
   expect(
+    isOpenIssueJson(
+      '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1"}'
+    )
+  ).toBe(true);
+  expect(
+    isOpenIssueJson(
+      '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1","pull_request":{"url":"https://api.github.com/repos/o/r/pulls/1"}}'
+    )
+  ).toBe(false);
+  expect(
     isOpenIssueJson('{"state":"OPEN","url":"https://github.com/o/r/pull/1"}')
   ).toBe(false);
   expect(
@@ -73,6 +84,64 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
       '{"state":"CLOSED","url":"https://github.com/o/r/issues/1"}'
     )
   ).toBe(false);
+  expect(
+    isOpenIssueJson(
+      '{"state":"closed","url":"https://api.github.com/repos/o/r/issues/1"}'
+    )
+  ).toBe(false);
+});
+
+test("gh retry handles rate limits with backoff and skips plain 403/404", () => {
+  expect(isRateLimitError("gh: You have exceeded a secondary rate limit")).toBe(
+    true
+  );
+  expect(isRateLimitError("HTTP 429 Too Many Requests")).toBe(true);
+  expect(isRateLimitError("HTTP 404 Not Found")).toBe(false);
+  expect(isRateLimitError("HTTP 403 Resource not accessible")).toBe(false);
+
+  const delays: number[] = [];
+  let calls = 0;
+  const ok = execGhWithRetry(["pr", "merge", "1"], {
+    baseDelayMs: 100,
+    exec: () => {
+      calls += 1;
+      return calls < 3
+        ? {
+            code: 1,
+            stderr: "You have exceeded a secondary rate limit",
+            stdout: "",
+          }
+        : { code: 0, stderr: "", stdout: "merged" };
+    },
+    maxAttempts: 4,
+    sleep: (ms) => delays.push(ms),
+  });
+  expect(ok.code).toBe(0);
+  expect(calls).toBe(3);
+  expect(delays.length).toBe(2);
+
+  let nonRetryCalls = 0;
+  const fail = execGhWithRetry(["api", "repos/o/r/issues/9"], {
+    exec: () => {
+      nonRetryCalls += 1;
+      return { code: 1, stderr: "HTTP 404 Not Found", stdout: "" };
+    },
+    sleep: () => undefined,
+  });
+  expect(fail.code).toBe(1);
+  expect(nonRetryCalls).toBe(1);
+});
+
+test("--ignore-base is refused without --check-only", () => {
+  const res = Bun.spawnSync(
+    ["bun", "scripts/merge-pr.ts", "7", "--ignore-base"],
+    {
+      stderr: "pipe",
+      stdout: "pipe",
+    }
+  );
+  expect(res.exitCode).toBe(2);
+  expect(res.stderr.toString()).toContain("--check-only");
 });
 
 test("verdict refuses missing fields, stale head, or untracked debt added / Track items", () => {

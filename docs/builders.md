@@ -48,6 +48,8 @@ until a file or state appears). Never end your turn just to wait: each wake re-r
 ## Review and merge
 
 - For strict production PRs, put the independent `## Debt verdict` in the PR body, naming `Reviewed-by`, `Plan`, `Head`, `Verdict` and a substantive `Fixes after review:` for nonempty Fix now; merge only through `tools/merge-pr.sh`, which checks the merged tree. Non-production changes need no PR or verdict and push straight to `main`.
+- **Landing order (no O(N²) rebase storms):** when landing multiple PRs, rebase only the single head-of-queue PR and make that push the `HEAVY_LANE=land` push — never rebase or push PRs #2–#N in parallel while #1 is landing, and never run a separate `default`-lane rebase push before `land`.
+- **Pre-land check:** run `tools/merge-pr.sh <pr> --check-only --ignore-base` before queueing `HEAVY_LANE=land` so verdict, `retiring.json`, `line-caps.json`, and deferral errors fail in seconds instead of wasting a 4-minute `land` slot. When a `scripts/check.ts` fix lands on `main`, rebase queued branches promptly so they stop running stale gate code.
 - Close through `tools/close-epic.sh` with every box ticked and proved by a PR, closed issue or same-epic comment URL; no `--no-fetch` or unknown arguments.
 
 ## Report

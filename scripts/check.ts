@@ -203,13 +203,14 @@ if (!fullFlag) {
 
 // Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
 // of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
-// already-passed tree, which takes the light lane.
-if (!process.env.HEAVY_HELD) {
-  const lane = checkLaneOf(".", {
-    full: fullFlag,
-    landing,
-    unlessPassed,
-  });
+// already-passed tree, which takes the light lane. Guarded by LIFE_CHECK_PREFLIGHT_DONE (not HEAVY_HELD) so callers
+// that wrap check.ts in heavy.sh still run preflight once.
+const lane = checkLaneOf(".", {
+  full: fullFlag,
+  landing,
+  unlessPassed,
+});
+if (!process.env.LIFE_CHECK_PREFLIGHT_DONE) {
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
     if (changed) {
@@ -245,6 +246,9 @@ if (!process.env.HEAVY_HELD) {
       }
     }
   }
+  process.env.LIFE_CHECK_PREFLIGHT_DONE = "1";
+}
+if (!process.env.HEAVY_HELD) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
   process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);

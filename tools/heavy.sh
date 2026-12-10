@@ -27,6 +27,15 @@ if [ -z "${HEAVY_DELEGATED:-}" ] && [ -z "${LIFE_TOOLS_STATE:-}" ]; then
     exec bash "$main_heavy" "$@"
   fi
 fi
+# `bun run check` / `bun scripts/check.ts` runs its own fast lint/types preflight before taking a lane via
+# scripts/heavy-lane.ts: pass it through unqueued when preflight has not run yet so trivial errors never sit in default.
+if [ -z "${LIFE_CHECK_PREFLIGHT_DONE:-}" ]; then
+  case "$*" in
+    "bun run check"|"bun run check "*|"bun scripts/check.ts"|"bun scripts/check.ts "*|*"/bun scripts/check.ts"|*"/bun scripts/check.ts "*)
+      unset HEAVY_DELEGATED
+      exec "$@" ;;
+  esac
+fi
 source "$(dirname "$0")/memory-guard.sh"
 D=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
 Q="$D/queue"; mkdir -p "$Q"
