@@ -11,10 +11,7 @@ import { type Need, needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
 import { isPaidDecisionOf, readAll } from "../decisions/agent-question-state";
-import {
-  readAskPage as askPageOf,
-  noAskPageOf,
-} from "../decisions/decision-request";
+import { noAskPageOf, readAskPage } from "../decisions/decision-request";
 import { readEpisode } from "../episodes/person-episodes";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
@@ -190,7 +187,7 @@ const isNotFetched = (
 function refusalOf(ref: Ref) {
   switch (ref.kind) {
     case "ask":
-      return askPageOf(ref.id) ? undefined : noAskPageOf(ref.id);
+      return readAskPage(ref.id) ? undefined : noAskPageOf(ref.id);
     case "person":
       return personPartProblemOf(ref.read);
     case "message":
@@ -243,7 +240,7 @@ export async function findRef(
       return findChat(ref);
     case "ask":
       // refusalOf found its page.
-      return hit({ kind: "ask", page: askPageOf(ref.id) as string });
+      return hit({ kind: "ask", page: readAskPage(ref.id) as string });
     case "person":
       return findPerson(ref.read.subject, reads);
     case "matter":

@@ -12,7 +12,7 @@ public enum ProjectStatus: String, UnknownTolerant, Sendable, Encodable {
     case active, waiting, parked, done, dropped
     case unknown
 
-    /// Whether its matters are worked on: active or waiting (`isUnderway`, `records/truth.ts`).
+    /// Whether its matters are worked on: active or waiting (`isUnderway`, `records/project.ts`).
     public var isUnderway: Bool { self == .active || self == .waiting }
 }
 
