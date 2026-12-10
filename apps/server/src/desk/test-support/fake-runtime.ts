@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 import type { Exchange } from "../../core/session-exchanges";
 import {
   PrePromptCancelled,

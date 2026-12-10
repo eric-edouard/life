@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import type { PaymentsBackend } from "../payments/contract";
 
 // Tests only: a payments backend's parts beside `between` (a test spreads it and gives its own): inert terms, no sync

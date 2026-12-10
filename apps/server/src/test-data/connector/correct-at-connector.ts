@@ -1,3 +1,4 @@
+import "../only-in-tests";
 import { McpServer } from "@modelcontextprotocol/server";
 import { lifeServerOf, type ToolCall } from "../../host/http/mcp-tool";
 import { CORRECT_MEMORY } from "../../host/http/tools/his-word-tools";

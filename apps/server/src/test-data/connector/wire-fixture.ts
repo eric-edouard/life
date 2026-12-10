@@ -1,3 +1,4 @@
+import "../only-in-tests";
 import { expect } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

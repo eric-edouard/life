@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 import type { ClaudeSdkDeps } from "../runtimes/claude/claude-sdk-runtime";
 
 // The SDK's own types, through the runtime's: only the runtimes name the SDK (`scripts/imports.test.ts`).

@@ -1,3 +1,4 @@
+import "../../test-data/only-in-tests";
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

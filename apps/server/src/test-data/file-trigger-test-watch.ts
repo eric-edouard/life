@@ -1,3 +1,4 @@
+import "./only-in-tests";
 import { spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on watch

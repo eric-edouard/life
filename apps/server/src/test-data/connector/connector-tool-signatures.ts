@@ -1,3 +1,4 @@
+import "../only-in-tests";
 /** Every connector tool as `name(its arguments, sorted)`, sorted: what `tools/list` offers his token (`mcp.test.ts`). */
 export const CONNECTOR_TOOL_SIGNATURES = [
   "act_in_chat(act,chat,confirmed,key,message,typing)",

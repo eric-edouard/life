@@ -602,6 +602,28 @@ test("test fixtures, fakes and harnesses live in test-data/ or desk/test-support
   ).toEqual([]);
 });
 
+// A fixture loaded outside `bun test` points at his live folders (10 Dec 2026: a fixture run through `bun -e` overwrote a
+// bridge's config): each one's first statement imports the guard that refuses to load unless NODE_ENV=test.
+// record-fixtures.ts holds pure records the demo script reads.
+const GUARD_FIRST = /^import "(?:\.\.?\/)+(?:test-data\/)?only-in-tests";/;
+const UNGUARDED = new Set([
+  "apps/server/src/test-data/only-in-tests.ts",
+  "apps/server/src/test-data/record-fixtures.ts",
+]);
+test("fixture-outside-tests-refused: every fixture and fake imports only-in-tests first", () => {
+  expect(
+    [...texts()]
+      .filter(
+        ([f, text]) =>
+          TEST_CODE_DIR.test(f) &&
+          !f.endsWith(".test.ts") &&
+          !UNGUARDED.has(f) &&
+          !GUARD_FIRST.test(text)
+      )
+      .map(([f]) => f)
+  ).toEqual([]);
+});
+
 test("no two of the server's files share a name, a capability's contract.ts and backend.ts aside", () => {
   const names = [...texts().keys()]
     .map((f) => basename(f))

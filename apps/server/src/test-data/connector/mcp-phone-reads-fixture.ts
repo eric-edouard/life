@@ -1,3 +1,4 @@
+import "../only-in-tests";
 import type { DecisionInputs } from "../../memory/decisions/decision-context";
 import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
 import { networkIdentityOf } from "../../memory/network-identity";
