@@ -33,9 +33,9 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 | 2 | `matters` | 23,451 | 16,695 | -6,756 | 10,508 | 8,923 | -1,585 | 🔄 Gemini done | ❌ REGRESSION (2) | pending | pending Opus |
 | 3 | `memory` | 75,064 | 77,990 | +2,926 | 38,183 | 40,344 | +2,161 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
 | 4 | `addons` | 2,531 | 3,406 | +875 | 1,359 | 1,898 | +539 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
-| 5 | `capture` | 28,908 | 31,068 | +2,160 | 17,741 | 19,002 | +1,261 | 🔄 in progress | pending | pending | — |
-| 6 | `voice` | 132,301 | 135,130 | +2,829 | 109,124 | 112,197 | +3,073 | ⏳ pending | pending | pending | — |
-| 7 | `desk` | 53,627 | 55,272 | +1,645 | 23,346 | 24,514 | +1,168 | ⏳ pending | pending | pending | — |
+| 5 | `capture` | 28,908 | 31,068 | +2,160 | 17,741 | 19,002 | +1,261 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 6 | `voice` | 132,301 | 135,130 | +2,829 | 109,124 | 112,197 | +3,073 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 7 | `desk` | 53,627 | 55,272 | +1,645 | 23,346 | 24,514 | +1,168 | 🔄 in progress | pending | pending | — |
 | 8 | `connector` | 16,955 | 17,233 | +278 | 7,749 | 7,684 | -65 | ⏳ pending | pending | pending | — |
 | 9 | `host` | 63,248 | 65,261 | +2,013 | 32,793 | 34,172 | +1,379 | ⏳ pending | pending | pending | — |
 | 10 | `models` | 4,698 | 5,069 | +371 | 3,578 | 3,942 | +364 | ⏳ pending | pending | pending | — |
@@ -75,6 +75,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 #### Discrepancies (Gemini vs Opus)
 *(To be merged once Opus finishes.)*
 
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
 ### 3. `memory` (`+2,926` total / `+2,161` prod, 122 non-decision/non-matter files)
 
 #### Gemini (`google/gemini-4-neon`) — **CLEAN**
@@ -92,6 +123,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 #### Discrepancies (Gemini vs Opus)
 *(To be merged once Opus finishes.)*
 
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
 ### 4. `addons` (`+875` total / `+539` prod, 8 files)
 
 #### Gemini (`google/gemini-4-neon`) — **CLEAN**
@@ -100,6 +162,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
   - `addon-cursors.ts`: durable cursors + opaque per-`(person, month)` digests skip redundant `monthCallsOf` without storing raw writing (`h2-addons-unchanged-cursor`).
   - `personas.ts`: skips `OWN_WRITING` and voice-unit reads when no paged person is past `REBUILD_AFTER`, while still pruning unpaged files safely (only after `withPeople.failed.length === 0`); replaces `new Date(0)` with `earliestOf(s)` / `YEARS * 366` day floor.
 - **No unintended behaviour changes or regressions found.**
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
 
 #### Opus (`anthropic/claude-opus-5-5`)
 *(Pending Opus independent audit.)*
@@ -130,6 +223,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 #### Discrepancies (Gemini vs Opus)
 *(To be merged once Opus finishes.)*
 
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
 ### 3. `memory` (`+2,926` total / `+2,161` prod, 122 non-decision/non-matter files)
 
 #### Gemini (`google/gemini-4-neon`) — **CLEAN**
@@ -147,6 +271,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 #### Discrepancies (Gemini vs Opus)
 *(To be merged once Opus finishes.)*
 
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
 ### 4. `addons` (`+875` total / `+539` prod, 8 files)
 
 #### Gemini (`google/gemini-4-neon`) — **CLEAN**
@@ -155,6 +310,37 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
   - `addon-cursors.ts`: durable cursors + opaque per-`(person, month)` digests skip redundant `monthCallsOf` without storing raw writing (`h2-addons-unchanged-cursor`).
   - `personas.ts`: skips `OWN_WRITING` and voice-unit reads when no paged person is past `REBUILD_AFTER`, while still pruning unpaged files safely (only after `withPeople.failed.length === 0`); replaces `new Date(0)` with `earliestOf(s)` / `YEARS * 366` day floor.
 - **No unintended behaviour changes or regressions found.**
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 5. `capture` (`+2,160` total / `+1,261` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Archive copy helpers extracted (`archive-store.ts`, `whatsapp-copy.ts`, `gmail-copy.ts`, `notes-copy.ts`, `bridged-copy.ts`, `mail-mime.ts`, `formats/bplist.ts`, `formats/protobuf.ts`), Matrix facade (`matrix-service.ts`), iMessage split (`imessage-source.ts`, `messages-app-automation.ts`). `matrix-send.ts`, `matrix-redact.ts`, and `imessage-automation-proof.ts` have import-only changes.
+  - `openNativeStore` validates expected schema on macOS native DBs (`imessage`, `whatsapp`) with `native-shape-drift.test.ts` pinning drift detection; `LATEST_VERSIONS` CTE materialized for query plan scale without changing returned rows.
+  - `todo-list/remctl.ts` narrows child env to `["HOME", "LANG", "LC_ALL", "PATH", "TMPDIR", "USER"]` (security hardening, no behaviour change).
+  - `apify/backend.ts` reads `APIFY_TOKEN` via `envSecret` (identical value).
+  - No live tests deleted (zero deleted capture test files).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 6. `voice` (`+2,829` total / `+3,073` prod, 198 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - Stage folder reorganization (`backup/`, `cut/`, `intelligence/`, `mac/`, `naming/`, `phone/`, `reads/`, `speakers/`, `transcribe/`), push-relay extracted to `apps/push-relay`, thin routes delegating to domain modules.
+  - **OpenAPI contract parity:** `0` routes added, `0` routes removed between `0d69a96ff` and `27b2fa5d4`.
+  - Scoped `lifeToken` (`LIFE` route list in `app.ts` + `voice-server-call.ts`) replaces `deviceToken` for Life's voice reads/writes (explicitly approved in H1; `voice-server-contract.test.ts` pins every route's scope).
+  - Near-exact search cluster index (`reads/search-clusters.ts`, DB migration `20261210033714_queue_and_search_indexes.sql`) explicitly approved by owner; `change-log.ts` retains unlimited history; all background loops in `index.ts` (`rolling.drain`, `voices.nightly`, `excerpts.pending`, `askForUploads`, `snapshotArchive`) remain wired identically.
 
 #### Opus (`anthropic/claude-opus-5-5`)
 *(Pending Opus independent audit.)*
