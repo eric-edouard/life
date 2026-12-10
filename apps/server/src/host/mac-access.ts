@@ -26,8 +26,8 @@ import { SOURCES } from "../memory/sources";
 import type { AccessCheck } from "../records/integration";
 import type { AutomationProver } from "../sources/contract";
 import { proveAutomation } from "../sources/imessage-automation-proof";
-import { addSub, type ExitSlot } from "./cli-output";
 import type { AccessCheck } from "../wire/integration";
+import { addSub, type ExitSlot } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never

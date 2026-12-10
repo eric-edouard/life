@@ -11,8 +11,9 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { exec, gitOut } from "@life/server/src/core/proc";
 import { iso, realTime } from "@life/server/src/core/clock";
+import { gitOut } from "@life/server/src/core/git";
+import { exec } from "@life/server/src/core/proc";
 import {
   DESIGN_TESTS,
   isDesignFile,

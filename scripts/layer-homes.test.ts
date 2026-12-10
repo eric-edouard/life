@@ -88,6 +88,7 @@ const CORE_USED_BY_VOICE = [
   "distance",
   "embedder",
   "fusion",
+  "git",
   "hash",
   "log-line",
   "paths",

@@ -15,14 +15,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { exec, git, gitOut } from "@life/server/src/core/proc";
-import { launchdDomain, plistOf } from "@life/server/src/core/service";
-import { gitOut } from "@life/server/src/core/proc";
+import { git, gitOut } from "@life/server/src/core/git";
+import { exec } from "@life/server/src/core/proc";
 import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
 import { sendReport } from "@life/server/src/host/report";
 import { isPhoneFile } from "./check-scope";
 import { parseScriptArgs } from "./script-cli";
-import { gitOut } from "@life/server/src/core/git";
 import { maskCredentials } from "./scrub-check";
 
 const STATE_DIR = join(homedir(), ".local/state/life-nightly-qa");

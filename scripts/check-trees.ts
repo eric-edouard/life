@@ -2,9 +2,8 @@
 // tree already passed runs only the steps that read data outside the tree (the pre-push hook).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitOut } from "@life/server/src/core/git";
+import { git, gitOut } from "@life/server/src/core/git";
 import { withSyncLock } from "@life/server/src/core/lock";
-import { git, gitOut } from "@life/server/src/core/proc";
 import { readSwiftTestReads, swiftTargetsOf } from "./check-swift-targets";
 
 /** HEAD's tree when the working tree is clean (untracked files count as changes); null otherwise. */

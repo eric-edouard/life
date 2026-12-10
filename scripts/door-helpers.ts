@@ -1,5 +1,5 @@
 import process from "node:process";
-import { git } from "@life/server/src/core/proc";
+import { git } from "@life/server/src/core/git";
 import { execSyncResult } from "./script-cli";
 
 const FENCE = /^\s*(`{3,})([^`]*)$/;

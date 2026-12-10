@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { join } from "node:path";
-import { OWNER_WRITES } from "../core/names";
 import { LIFE_CODE_DIR } from "../core/paths";
+import { OWNER_WRITES } from "../core/write-allowlists";
 import { buildProgram, isPreParseOwnerWrite, runCli } from "./cli";
 
 /** Runs `runCli(args)` in-process with `agent` as `LIFE_DESK_AGENT` and captures stderr. */

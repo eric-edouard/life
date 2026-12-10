@@ -5,7 +5,6 @@ import { OwnerChange } from "../records/owner-change";
 import { CHAT_MARKS, CHAT_READ_THROUGH, readChatMarks } from "./chat-marks";
 import { buildChatMarksCommand } from "./chat-marks-command";
 import { runCommander } from "./cli-output";
-import { chatMarksCommand } from "./chat-marks-command";
 import { OWNER_CHANGES } from "./owner-changes";
 
 // chat-marks-his-words: `bun life chat-marks` writes through `changeChatMarks` on his words. Made-up people.

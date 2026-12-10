@@ -1,13 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { withScratchDir } from "./script-cli";
-import { clock, DAY } from "@life/server/src/core/clock";
-import { $ } from "bun";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
 // keychain, shared by both variants, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.

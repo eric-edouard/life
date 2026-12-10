@@ -33,9 +33,10 @@ import {
   rowsOf,
   writeJson,
 } from "@life/server/src/core/files";
+import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { MACHINE_DIR } from "@life/server/src/core/platform";
-import { exec, execOk, gitOut } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 import {
   Intent,
   REPLAY_INTENTS,

@@ -14,12 +14,11 @@ import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../cli-output";
+import { designBasics } from "../../design/design-basics";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
 } from "../../grants-command";
-import { designBasics } from "../../design/design-basics";
-import { agentsCommand, pairedAppsCommand } from "../../grants-command";
 import { readPairedApps } from "../../oauth-store";
 import { OWNER_CHANGES } from "../../owner-changes";
 

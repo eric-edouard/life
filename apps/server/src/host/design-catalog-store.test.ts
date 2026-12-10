@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { rowsOf } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { OwnerChange } from "../records/owner-change";
+import { runCommander } from "./cli-output";
 import { defaultBasics } from "./design/design-basics";
 import {
   BLOCKS_VERSION,
@@ -18,10 +19,7 @@ import {
   type CatalogEntry,
   type Components,
 } from "./design/design-catalog";
-import { runCommander } from "./cli-output";
 import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
-import { OwnerChange } from "../records/owner-change";
-import { designCatalogAt, designCommand } from "./design-catalog-store";
 import { OWNER_CHANGES } from "./owner-changes";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;

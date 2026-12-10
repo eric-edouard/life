@@ -6,6 +6,12 @@ import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import type { OwnerChangeFrom } from "../records/owner-change";
 import {
+  addSub,
+  type ExitSlot,
+  printJson,
+  refusingCommand,
+} from "./cli-output";
+import {
   checkDesignBasic,
   type DesignChange,
   DesignRevision,
@@ -18,13 +24,6 @@ import {
   type Components,
   DesignCatalog,
 } from "./design/design-catalog";
-import {
-  addSub,
-  type ExitSlot,
-  printJson,
-  refusingCommand,
-} from "./cli-output";
-import type { OwnerChangeFrom } from "../records/owner-change";
 import { recordOwnerChange } from "./owner-changes";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):

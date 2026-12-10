@@ -4,8 +4,8 @@
 // (other machines). `--mask` copies stdin to stdout with credentials masked: logs and failure mails go through it.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { git } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { git } from "@life/server/src/core/proc";
 import { handlesOf, loadTruth } from "@life/server/src/memory/read-truth";
 import { parseArgsOrThrow } from "./script-cli";
 

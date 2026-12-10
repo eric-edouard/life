@@ -13,7 +13,8 @@
 import { rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { buildNumber } from "@life/server/src/core/clock";
-import { execOk, git, gitOut } from "@life/server/src/core/proc";
+import { git, gitOut } from "@life/server/src/core/git";
+import { execOk } from "@life/server/src/core/proc";
 import { inHeavyLane } from "../../../scripts/heavy-lane";
 import { timedStep } from "../../../scripts/script-cli";
 import { archive, checkouts } from "./dsyms";

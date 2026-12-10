@@ -6,8 +6,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { withScratchDir } from "./script-cli";
 import { DAY } from "@life/server/src/core/clock";
+import { withScratchDir } from "./script-cli";
 
 const { values } = parseArgs({
   options: {
@@ -19,8 +19,7 @@ const exitCode = await withScratchDir("life-bench-decisions-", async (dir) => {
   process.env.LIFE_OWNER_DATA_DIR = dir;
   mkdirSync(join(dir, "memory"), { recursive: true });
 
-  const START =
-    Date.parse("2026-12-09T00:00:00Z") - Number(values.days) * DAY;
+  const START = Date.parse("2026-12-09T00:00:00Z") - Number(values.days) * DAY;
   const lines: string[] = [];
   const v = { schemaVersion: 3 };
   let made = 0;
