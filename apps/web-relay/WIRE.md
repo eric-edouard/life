@@ -52,14 +52,14 @@ relay then reads the visitor's TLS ClientHello whole (10 seconds at most, one TL
 server name, opens a stream to it on this ALPN and writes the ClientHello, then pipes both ways with TLS unopened. A
 name no Mac holds is closed. A connection with nothing moving either way for an hour is closed.
 
-At most 2,000 visitors' connections are open; a new one closes the one idle longest. Before it is routed a connection
+At most 2,000 visitors' connections are open; a new one closes the idlest connection of the address holding the most, so an address only ever pushes out itself. Before it is routed a connection
 counts against its address (an IPv6 address by its /64), 64 at most; once routed, against its address and name, 256 at
 most, so many installs behind one address never crowd each other out. The relay holds at most 4,096 connections to
 Macs.
 
 ## Rules
 
-Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/imports.test.ts` fails on an id no test
+Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/gates/relay-wire.test.ts` fails on an id no test
 names).
 
 | Rule | Id |
@@ -99,6 +99,7 @@ names).
 | 443: 64 unrouted connections per address | `relay-tls-hello-per-source` |
 | 443: 256 routed connections per address and name | `relay-tls-shared-egress-many-names` |
 | 443: at 2,000 the idlest goes for a new one | `relay-tls-total-evicts-idlest` |
+| 443: at 2,000 the address holding the most loses its own idlest, never another's | `relay-tls-one-source-cannot-evict-others` |
 | 4,096 connections to Macs | `relay-dialer-total-cap` |
 | `fly.toml` matches what the code reads | `relay-fly-config-matches-code` |
 | Every example here parses under `wire.ts` | `relay-wire-examples-parse` |

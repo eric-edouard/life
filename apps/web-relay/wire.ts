@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // The `life/signup/1` wire's checkable half (`WIRE.md` holds its words): what a Mac asks and what the relay answers,
-// read by both sides from here. Shapes only: it imports nothing but zod (`scripts/imports.test.ts`).
+// read by both sides from here. Shapes only: it imports nothing but zod (`scripts/gates/relay-wire.test.ts`).
 
 export const BlockedReason = z.enum(["sign-in", "company", "reserved"]);
 export type BlockedReason = z.infer<typeof BlockedReason>;

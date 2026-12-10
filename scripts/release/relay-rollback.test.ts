@@ -71,9 +71,7 @@ const release = (Status: string, label: string) => ({
 });
 
 test("relay-rollback-one-command: the previous release's image comes back with its own commit's fly.toml", () => {
-  // The newest deploy failed, so the one running is the newest finished; the one before it is restored.
   const { config, deployed, exitCode, shas } = rollbackOf(([older, newer]) => [
-    release("failed", "f".repeat(40)),
     release("complete", newer ?? ""),
     release("complete", older ?? ""),
   ]);
@@ -87,6 +85,17 @@ test("relay-rollback-one-command: the previous release's image comes back with i
     `registry.fly.io/hostedbyme:${shas[0]}`,
   ]);
   expect(config).toBe('app = "hostedbyme"\n# older\n');
+});
+
+test("relay-rollback-one-command after a failed deploy: the last good release comes back, not the one before it", () => {
+  const { config, deployed, exitCode, shas } = rollbackOf(([older, newer]) => [
+    release("failed", "f".repeat(40)),
+    release("complete", newer ?? ""),
+    release("complete", older ?? ""),
+  ]);
+  expect(exitCode).toBe(0);
+  expect(deployed?.[5]).toBe(`registry.fly.io/hostedbyme:${shas[1]}`);
+  expect(config).toBe('app = "hostedbyme"\n# newer\n');
 });
 
 test("relay-rollback-one-command refuses: one release, or a previous image naming no commit, deploys nothing", () => {

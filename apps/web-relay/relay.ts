@@ -120,11 +120,7 @@ export function serveTls(
   store: Store,
   dialer: Dialer,
   { helloMs = HELLO_WAIT_MS, idleMs = IDLE_MS }: Timings = {},
-  slots = slotsOf(
-    (key) =>
-      key.startsWith("routed ") ? ROUTED_PER_SOURCE_NAME : HELLO_PER_SOURCE,
-    MAX_TLS
-  )
+  slots = visitorSlotsOf()
 ) {
   return createServer((socket) => {
     const opening: Opening = { bytes: Buffer.alloc(0) };
@@ -167,6 +163,22 @@ export function serveTls(
     socket.on("error", () => socket.destroy());
   });
 }
+
+/**
+ * Visitors' slots on 443: keys are `hello <address>` before routing and `routed <address> <host>` after, grouped by
+ * address, so at the total an address only ever closes its own idlest connection, never another's.
+ */
+export const visitorSlotsOf = (
+  perAddress = HELLO_PER_SOURCE,
+  perAddressAndName = ROUTED_PER_SOURCE_NAME,
+  total = MAX_TLS
+) =>
+  slotsOf(
+    (key) => (key.startsWith("routed ") ? perAddressAndName : perAddress),
+    total,
+    Date.now,
+    (key) => key.split(" ")[1] ?? key
+  );
 
 /** What a visitor has sent before it is routed: Fly's PROXY line, then the ClientHello. */
 interface Opening {

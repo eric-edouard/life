@@ -8,6 +8,7 @@ import {
   macDialer,
   serveSignups,
   serveTls,
+  visitorSlotsOf,
   WEB_ALPN,
 } from "./relay";
 import { slotsOf } from "./slots";
@@ -229,12 +230,14 @@ test("relay-tls-idle: a routed connection with nothing moving is closed", async 
   server.close();
 });
 
-const tlsSlots = (hello: number, routedPer: number, total: number) =>
-  slotsOf((key) => (key.startsWith("routed ") ? routedPer : hello), total);
-
 test("relay-tls-hello-per-source: one source past its count of unrouted connections is closed; another is not", async () => {
   const { dialed, dialer } = piped();
-  const server = serveTls(storeWith("sam"), dialer, {}, tlsSlots(1, 5, 10));
+  const server = serveTls(
+    storeWith("sam"),
+    dialer,
+    {},
+    visitorSlotsOf(1, 5, 10)
+  );
   const visit = await listening(server);
   const waiting = visit(proxyLine("203.0.113.7"));
   await closed(visit(proxyLine("203.0.113.7")));
@@ -255,7 +258,7 @@ test("relay-tls-shared-egress-many-names: routed connections from one address co
     storeWith("sam", "kim"),
     dialer,
     {},
-    tlsSlots(1, 2, 10)
+    visitorSlotsOf(1, 2, 10)
   );
   const visit = await listening(server);
   const open = [
@@ -275,7 +278,12 @@ test("relay-tls-shared-egress-many-names: routed connections from one address co
 
 test("relay-tls-total-evicts-idlest: at the total, the connection idle longest is closed and the new one routed", async () => {
   const { dialed, dialer } = piped();
-  const server = serveTls(storeWith("sam"), dialer, {}, tlsSlots(5, 5, 2));
+  const server = serveTls(
+    storeWith("sam"),
+    dialer,
+    {},
+    visitorSlotsOf(5, 5, 2)
+  );
   const visit = await listening(server);
   const first = await routed(visit, "sam", "203.0.113.1");
   await until(() => dialed.length === 1);
@@ -664,4 +672,31 @@ test("relay-wire-examples-parse: every JSON example in WIRE.md parses under wire
   );
   expect(misfits).toEqual([]);
   expect(RelayAnswer.safeParse({ error: "x", extra: 1 }).success).toBe(false);
+});
+
+test("relay-tls-one-source-cannot-evict-others: at the total, the address holding the most loses its own idlest, never an honest visitor", async () => {
+  const { dialed, dialer } = piped();
+  const server = serveTls(
+    storeWith("sam", "kim"),
+    dialer,
+    {},
+    visitorSlotsOf(5, 5, 3)
+  );
+  const visit = await listening(server);
+  // The honest visitor came first, so it is the idlest of all.
+  const honest = await routed(visit, "sam", "198.51.100.20");
+  await until(() => dialed.length === 1);
+  const abuser = [
+    await routed(visit, "sam", "203.0.113.66"),
+    await routed(visit, "kim", "203.0.113.66"),
+  ];
+  await until(() => dialed.length === 3);
+  const next = await routed(visit, "kim", "203.0.113.66");
+  await closed(abuser[0] as Socket);
+  await until(() => dialed.length === 4);
+  expect(honest.destroyed).toBe(false);
+  for (const s of [honest, abuser[1], next]) {
+    s?.destroy();
+  }
+  server.close();
 });

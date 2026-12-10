@@ -40,7 +40,7 @@ It listens on `PORT` (8080).
 
 ## Rules
 
-Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/imports.test.ts` fails on an id no test
+Each rule's id names its rejection test (`*.test.ts` in this folder; `scripts/gates/relay-wire.test.ts` fails on an id no test
 names).
 
 | Rule | Id |
