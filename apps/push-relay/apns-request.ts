@@ -5,9 +5,6 @@
 
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { type ClientHttp2Session, connect } from "node:http2";
-import { clock } from "@life/server/src/core/clock";
-import type { Push } from "@life/server/src/core/push";
-import project from "../../../ios/project.yml";
 import type { Push } from "./push";
 
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */

@@ -13,7 +13,6 @@ import {
   storeAppEvent,
   tokenPrefix,
 } from "../events";
-import { storePushToken } from "../apns";
 import {
   Diagnostic,
   DiagnosticUpload,
@@ -26,7 +25,6 @@ import {
   storeHeartbeat,
 } from "../phone/diagnostics";
 import { storePushToken } from "../push/apns";
-import { PUSH_TOKEN } from "../push/apns-request";
 import {
   BackupStatus,
   IdentityStatus,

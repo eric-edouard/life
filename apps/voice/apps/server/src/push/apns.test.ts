@@ -12,7 +12,6 @@ import {
 import type { Push } from "@life/push-relay/push";
 import { pushRelayOf } from "@life/push-relay/relay";
 import { sha256Hex } from "@life/server/src/core/hash";
-import type { Push } from "@life/server/src/core/push";
 import { createApp } from "../app";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";
@@ -23,17 +22,6 @@ import {
   pusherFor,
   storePushToken,
 } from "./apns";
-import {
-  apnsPusher,
-  apnsRequestOf,
-  http2Post,
-  type Pusher,
-  type PushRequest,
-} from "./apns-request";
-import { pushRelayOf } from "./push-relay";
-import { createApp } from "./app";
-import { services } from "./services";
-import { OWNER_TOKEN, testConfig, testDb } from "./testing";
 
 const MAC_TOKEN = "mac-test-token";
 const PUSH_TOKEN = "ab".repeat(80);

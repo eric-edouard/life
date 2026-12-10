@@ -1,5 +1,4 @@
 import { type QueueCache, queueCache } from "./naming/naming-cache";
-import { type QueueCache, queueCache } from "./naming-cache";
 // Everything the routes and the background loops share, built once: index.ts serves it, the
 // tests override parts of it, scripts/openapi.ts only reads the routes it gives.
 

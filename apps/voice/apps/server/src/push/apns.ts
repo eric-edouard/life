@@ -14,9 +14,6 @@ import { alertPushToken } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import type { Config } from "../config";
 import { type Fields, record, tokenPrefix } from "../events";
-import { apnsPusherFrom, type Pusher, type Transport } from "./apns-request";
-import type { Config } from "./config";
-import { type Fields, record, tokenPrefix } from "./events";
 
 // Above the relay's own 10 s to Apple plus a cold start, so its answer comes back rather than a timeout.
 const RELAY_TIMEOUT_MS = 20_000;
