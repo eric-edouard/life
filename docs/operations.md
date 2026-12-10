@@ -586,13 +586,6 @@ case (`OWNER_DATA_DIR/docs/evals/cases/`), and ends with a proposal.
   10. **Adversarial pass:** what it found and how each point was settled.
   11. **Proposal:** a bounded fix, its regression case, success criteria.
 
-### The code's architecture audit
-
-A separate audit of the code itself, not of his memory: the saved Claude Code workflow `.claude/workflows/life-architecture-audit.js`
-(an auditor and a skeptic per area, then one synthesis; read-only, on a detached worktree of origin/main). Its args name
-the worktree and the previous report, so a re-run says what got better. Each report is
-`docs/plans/<date>-architecture-audit/report.md`, with the owner's decisions on its fix plan.
-
 ## Regression cases
 
 A bug fix merges with its regression case; a proven failure in an audit always leaves one. Cases live in the data repo (`OWNER_DATA_DIR/docs/evals/cases/*.json`, each citing
