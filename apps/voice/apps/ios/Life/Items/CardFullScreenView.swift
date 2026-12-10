@@ -202,22 +202,27 @@ struct CardFullScreenView: View {
         return "\(ask.ref):\(tapped)"
     }
 
+    /// The ask is no longer his: already handled, with the way back.
+    private var settledNotice: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            NoticeBlock(
+                title: "Already handled",
+                message: "This ask is no longer waiting on you.",
+                isSettled: true,
+                mark: .tick
+            )
+            Button(PhoneCopy.backToChat) { dismiss() }
+                .buttonStyle(.pill(.quiet))
+        }
+        .padding(.top, Metrics.Spacing.xl)
+    }
+
     private var askShell: some View {
         PageShell(
             trailingLabel: topRightMeta
         ) {
             if !isOriginAllowed {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Already handled",
-                        message: "This ask is no longer waiting on you.",
-                        isSettled: true,
-                        mark: .tick
-                    )
-                    Button(PhoneCopy.backToChat) { dismiss() }
-                        .buttonStyle(.pill(.quiet))
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                settledNotice
             } else if let ask {
                 askBody(ask)
             } else if let fetched = fetchedLink.value {
@@ -230,17 +235,7 @@ struct CardFullScreenView: View {
             } else if case .failed(let message) = resolution.phase {
                 PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
             } else if isSettled {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                    NoticeBlock(
-                        title: "Already handled",
-                        message: "This ask is no longer waiting on you.",
-                        isSettled: true,
-                        mark: .tick
-                    )
-                    Button(PhoneCopy.backToChat) { dismiss() }
-                        .buttonStyle(.pill(.quiet))
-                }
-                .padding(.top, Metrics.Spacing.xl)
+                settledNotice
             } else {
                 PageLoadingSkeleton(kind: isEvidencePresentation ? .evidence : .ask)
             }
