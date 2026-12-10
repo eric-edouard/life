@@ -1,5 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/names";
+import { cardMoved } from "../../core/refused";
 import {
   assignmentOf,
   assignmentOfDecision,
@@ -53,7 +54,7 @@ import {
 } from "../../memory/decisions/hand-edit";
 import {
   type Decision,
-  STALE_DECISION,
+  STALE_WORDS,
 } from "../../memory/decisions/life-decisions";
 import {
   isAwaitingHisWord,
@@ -785,7 +786,7 @@ export const editDraftWithVersion = (
     const known = questionOf(ref);
     const open = await openCardOf(ref, known);
     if (!cardVersion || cardVersion !== open.cardVersion) {
-      throw new Error(STALE_DECISION);
+      throw cardMoved(STALE_WORDS);
     }
     const next = editDraftByHand(ref, edit);
     const created = readAll().get(next);
