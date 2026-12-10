@@ -395,19 +395,8 @@ export const isLaterOptions = (
     ((group === undefined || group === "your move") &&
       options[0] === "not-now"));
 
-/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers). */
-export const AnswerDecisionInput = z
-  .object(AnswerDecisionFields)
-  .strict()
-  .superRefine((a, ctx) => {
-    if (!(isLaterOptions(a.options) || a.cardVersion)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "cardVersion is required for acting answers",
-        path: ["cardVersion"],
-      });
-    }
-  });
+/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers); `answerDecision` enforces `cardVersion` at runtime. */
+export const AnswerDecisionInput = z.object(AnswerDecisionFields).strict();
 
 /** Act-only inputs outside `Decision`'s own fields that an acting answer reads (`cardVersionOf`). */
 export interface CardVersionAct {
@@ -421,36 +410,32 @@ export interface CardVersionAct {
   endingBasis?: string;
 }
 
-/** Only the send-relevant payload of a draft, never read-time/display fields (`recent`, `people`, `quoted`, `translation`, `translations`, `styleDigest`). */
-const draftVersionPayloadOf = (d: StoredDraft) => ({
-  ...(d.bubbles === undefined ? {} : { bubbles: d.bubbles }),
-  ...(d.cc === undefined ? {} : { cc: d.cc }),
-  ...(d.channel === undefined ? {} : { channel: d.channel }),
-  ...(d.chat === undefined ? {} : { chat: d.chat }),
-  ...(d.files === undefined
-    ? {}
-    : {
-        files: d.files.map(({ mime, name, path, sha256, size }) => ({
-          mime,
-          name,
-          path,
-          sha256,
-          size,
-        })),
-      }),
-  ...(d.forwards === undefined ? {} : { forwards: d.forwards }),
-  ...(d.from === undefined ? {} : { from: d.from }),
-  ...(d.mentions === undefined ? {} : { mentions: d.mentions }),
-  ...(d.onMessage === undefined ? {} : { onMessage: d.onMessage }),
-  ...(d.reaction === undefined ? {} : { reaction: d.reaction }),
-  ...(d.replacesMessage === undefined
-    ? {}
-    : { replacesMessage: d.replacesMessage }),
-  ...(d.sendBlocked === undefined ? {} : { sendBlocked: d.sendBlocked }),
-  ...(d.subject === undefined ? {} : { subject: d.subject }),
-  ...(d.text === undefined ? {} : { text: d.text }),
-  to: d.to,
-});
+/** Canonical key-sorted value for stable hashing independent of property order. */
+const canonicalOf = (value: unknown): unknown => {
+  if (Array.isArray(value)) {
+    return value.map(canonicalOf);
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => (a < b ? -1 : Number(a > b)))
+        .map(([k, v]) => [k, canonicalOf(v)])
+    );
+  }
+  return value;
+};
+
+/** Send-relevant payload of a draft: every field on `StoredDraft` minus display-only fields (`people`, `quoted`, `recent`, `styleDigest`, `translation`, `translations`). */
+const draftVersionPayloadOf = ({
+  people: _people,
+  quoted: _quoted,
+  recent: _recent,
+  styleDigest: _styleDigest,
+  translation: _translation,
+  translations: _translations,
+  ...sent
+}: StoredDraft) => canonicalOf(sent);
 
 /**
  * Deterministic version token of a card's act-read fields alone (never read-time fields like `title`, `context`,

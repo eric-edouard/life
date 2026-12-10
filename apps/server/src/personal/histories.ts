@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
-import { hasAddOn } from "../core/add-ons";
+import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
@@ -253,16 +253,40 @@ export type HistoryWork = Awaited<ReturnType<typeof readHistoryWork>>;
 /**
  * What the histories have to read, from a read of every year (`readWithPeople(new Date(0))`): for whoever has a page,
  * the closed months from `from` on whose stored `inputs` differ from what would be shown now, the newest months first
- * across everyone, up to `NIGHT_CALLS` calls. Null when a source failed (a month must never be summarised without
- * one). `counts` is the whole of what is pending, before the cap: what a run would cost.
+ * across everyone, up to `NIGHT_CALLS` calls. Null when the add-on is off (unless `estimate` is true with an explicit
+ * `from`, so `histories --from YYYY-MM` can estimate before turning it on) or when a source failed.
  */
 export async function readHistoryWork(
-  { events, failed }: Pick<WithPeople, "events" | "failed">,
-  people: People,
-  o: { from: string; today: string },
+  source:
+    | { people: People; withPeople: Pick<WithPeople, "events" | "failed"> }
+    | (() => Promise<{
+        people: People;
+        withPeople: Pick<WithPeople, "events" | "failed">;
+      }>),
+  o: {
+    estimate?: boolean;
+    from?: string;
+    refuseWhenOff?: boolean;
+    today: string;
+  },
   readSummaries: () => Promise<HeldSummary[]> = currentSummaries
 ) {
-  if (!hasAddOn("histories") || failed.length > 0) {
+  const history = addOnOf("histories");
+  const from = o.from ?? history?.from;
+  if (!(history || (o.estimate && from))) {
+    if (o.refuseWhenOff) {
+      throw new Error("the `histories` add-on is off");
+    }
+    return null;
+  }
+  if (!from) {
+    return null;
+  }
+  const {
+    people,
+    withPeople: { events, failed },
+  } = typeof source === "function" ? await source() : source;
+  if (failed.length > 0) {
     return null;
   }
   const direct = directChats(events, people.resolve);
@@ -293,7 +317,12 @@ export async function readHistoryWork(
   const pending = paged.flatMap((ref) => {
     const name = people.nameOf(ref);
     const built = new Map(readHistory(ref).months.map((m) => [m.month, m]));
-    return monthCallsOf(direct.get(ref) ?? [], name, o, inPerson.get(ref))
+    return monthCallsOf(
+      direct.get(ref) ?? [],
+      name,
+      { from, today: o.today },
+      inPerson.get(ref)
+    )
       .filter((m) => built.get(m.month)?.inputs !== m.inputs)
       .map((m) => ({ m, name, ref }));
   });

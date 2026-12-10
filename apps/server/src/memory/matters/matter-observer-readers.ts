@@ -4,6 +4,7 @@ import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import { type ProjectShown, projectsShownOf } from "../../records/truth";
 import { readAppointments } from "../appointments";
+import { deletionsNow } from "../memory-files";
 import { search } from "../search";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
@@ -137,10 +138,16 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
     },
     search: async (req) => {
       try {
-        const text = await search(req.query, {
-          ...(req.from ? { from: req.from } : {}),
-          ...(req.to ? { to: req.to } : {}),
-        });
+        const text = await search(
+          req.query,
+          {
+            ...(req.from ? { from: req.from } : {}),
+            ...(req.to ? { to: req.to } : {}),
+          },
+          deletionsNow,
+          // memory/ cannot import personal/; observer callers inside memory/matters/ inject no personal add-on refs.
+          () => []
+        );
         return {
           fresh: {},
           payload: text.slice(0, 12_000),

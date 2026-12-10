@@ -1,9 +1,7 @@
-import { type AddOn, addOnOf, hasAddOn } from "../core/add-ons";
-import type { WithPeople } from "../memory/closeness";
+import { type AddOn, hasAddOn } from "../core/add-ons";
 import { collectShownDerived } from "../memory/delete-from-memory";
 import { shownKeyOf } from "../memory/deletions";
 import type { SituationReadings } from "../memory/situations";
-import type { People } from "../memory/who";
 import type { Unit } from "../records/unit";
 import {
   HISTORIES,
@@ -13,12 +11,11 @@ import {
   readHistoryWork,
   storyTextOf,
 } from "./histories";
-
 import { PERSONAS, personaReadingsOf, personas } from "./personas";
 
 export type PersonalHistoryWork = HistoryWork;
 
-// The single add-on inventory (`personal/personal-add-ons.ts`): owns every personal add-on's kind, read parts, activation,
+// The single add-on inventory (`personal/personal-add-ons.ts`): owns every personal add-on's kind, read parts,
 // situation inputs, step dispatch, and deletion targets. `core/add-ons.ts` stays the switch alone; `memory/` imports
 // none of this. H4's shared processing-step registry consumes the step runners here rather than duplicating them.
 
@@ -35,50 +32,19 @@ export const PERSONAL_ADD_ONS = {
   relationships: { kind: "page", parts: [] },
 } as const satisfies Record<AddOn, PersonalAddOnSpec>;
 
-const offError = (addOn: AddOn) => new Error(`the \`${addOn}\` add-on is off`);
+/** Runs the `personas` step (`personas` owns the add-on gate, before calling its input reader). */
+export const runPersonasStep = personas;
 
-/** Runs the `personas` step only while the add-on is on, before any source read; throws when `refuseWhenOff` (CLI). */
-export async function runPersonasStep(
-  getWithPeople: () => Promise<WithPeople>,
-  o: { refuseWhenOff?: boolean } = {}
-) {
-  if (!hasAddOn("personas")) {
-    if (o.refuseWhenOff) {
-      throw offError("personas");
-    }
-    return null;
-  }
-  return await personas(await getWithPeople());
-}
+/** Reads pending `histories` work (`readHistoryWork` owns the add-on gate, before calling its input reader). */
+export const readHistoriesStepWork = readHistoryWork;
 
-/** Reads pending `histories` work only while the add-on is on, before any source read; throws when `refuseWhenOff` (CLI). */
-export async function readHistoriesStepWork(
-  getInputs: () => Promise<{ people: People; withPeople: WithPeople }>,
-  o: { from?: string; refuseWhenOff?: boolean; today: string }
-): Promise<HistoryWork> {
-  const history = addOnOf("histories");
-  if (!history) {
-    if (o.refuseWhenOff) {
-      throw offError("histories");
-    }
-    return null;
-  }
-  const { people, withPeople } = await getInputs();
-  return await readHistoryWork(withPeople, people, {
-    from: o.from ?? history.from,
-    today: o.today,
-  });
-}
-
-/** Runs the `histories` step on pending work (`histories` itself self-gates on `hasAddOn("histories")`). */
-export const runHistoriesStep = (pending: NonNullable<HistoryWork>) =>
-  histories(pending);
+/** Runs the `histories` step on pending work (`histories` owns the add-on gate). */
+export const runHistoriesStep = histories;
 
 /** The add-on inputs injected into `situations`, `readSituationNow`, `readPerson`, and `search`. */
 export const situationReadingsNow = (): SituationReadings => ({
   extraLiveOf: (ref) => (hasStoryNow(ref) ? [`${ref}/story`] : []),
-  personaOf: (ref, today) =>
-    hasAddOn("personas") ? personaReadingsOf(ref, today) : undefined,
+  personaOf: personaReadingsOf,
   storyOf: storyTextOf,
 });
 

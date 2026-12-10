@@ -343,10 +343,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
   expect(readAll().get(asked.id)?.withdrawn).toBeUndefined();
 });
 
-test("answer-stale-revision: CLI answer-decision validates --version through AnswerDecisionInput", async () => {
-  expect(AnswerDecisionInput.safeParse({ options: ["yes"] }).success).toBe(
-    false
-  );
+test("answer-stale-revision: CLI answer-decision validates --version format via AnswerDecisionInput and enforces presence at runtime", async () => {
   expect(
     AnswerDecisionInput.safeParse({
       cardVersion: "not-hex",
@@ -363,7 +360,7 @@ test("answer-stale-revision: CLI answer-decision validates --version through Ans
     }).success
   ).toBe(true);
 
-  // CLI rejects missing --version and malformed --version on an acting option.
+  // CLI rejects missing --version (runtime STALE_DECISION / missing card) and malformed --version (Zod format).
   expect(
     await runCommander(buildMemoryCommand, [
       "answer-decision",

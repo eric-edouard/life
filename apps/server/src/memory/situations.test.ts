@@ -94,9 +94,12 @@ test("his own situation may cite any standing episode: his episodes leave him ou
     subject: OWNER,
   });
   expect(
-    readSituationNow(OWNER, [{ id: A, people: [] }], (r) => r).map(
-      (p) => p.markdown
-    )
+    readSituationNow(
+      OWNER,
+      [{ id: A, people: [] }],
+      (r) => r,
+      () => []
+    ).map((p) => p.markdown)
   ).toEqual(["He moves flats in March."]);
 });
 
@@ -204,29 +207,37 @@ test("a situation is shown only while it was made by the variant the add-ons cho
       subject: REF,
     });
   try {
-    setSettings({
-      personal: {
-        aboutMe: {},
-        histories: { from: "2024-01" },
-        personas: {},
-        relationships: {},
-      },
-    });
+    setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
     stored("memory-situation.v5");
     expect(
-      readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
+      readSituationNow(
+        REF,
+        [{ id: A, people: [{ ref: REF }] }],
+        (r) => r,
+        () => []
+      )
     ).toHaveLength(1);
     setSettings({ personal: null });
     // Switched off: the stored one hides at once; one made under that variant shows.
     expect(
-      readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
+      readSituationNow(
+        REF,
+        [{ id: A, people: [{ ref: REF }] }],
+        (r) => r,
+        () => []
+      )
     ).toEqual([]);
     stored(promptNameOf("memory-situation.v5"));
     expect(promptNameOf("memory-situation.v5")).toBe(
-      "memory-situation.v5-without-aboutMe-histories-personas-relationships"
+      "memory-situation.v5-without-aboutMe-personas-relationships"
     );
     expect(
-      readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
+      readSituationNow(
+        REF,
+        [{ id: A, people: [{ ref: REF }] }],
+        (r) => r,
+        () => []
+      )
     ).toHaveLength(1);
   } finally {
     setSettings({ personal: was ?? null });
@@ -240,14 +251,7 @@ test("with every part on the situation prompt is its file bar the markers; with 
     "utf8"
   );
   try {
-    setSettings({
-      personal: {
-        aboutMe: {},
-        histories: { from: "2024-01" },
-        personas: {},
-        relationships: {},
-      },
-    });
+    setSettings({ personal: { aboutMe: {}, personas: {}, relationships: {} } });
     const all = promptText("memory-situation.v5");
     expect(all).toEndWith(
       file
@@ -256,9 +260,7 @@ test("with every part on the situation prompt is its file bar the markers; with 
         .replaceAll("{{owner}}", "Test")
         .replaceAll("{{language}}", "English")
     );
-    setSettings({
-      personal: { aboutMe: {}, histories: { from: "2024-01" }, personas: {} },
-    });
+    setSettings({ personal: { aboutMe: {}, personas: {} } });
     const without = promptText("memory-situation.v5");
     expect(without).not.toMatch(RELATIONSHIP_WORDS);
     expect(without).toContain("Where things stand now");
@@ -288,8 +290,12 @@ test("a reader shows the situation made under the variant now: with his words on
       shown: [],
       subject: REF,
     });
-    return readSituationNow(REF, [{ id: A, people: [{ ref: REF }] }], (r) => r)
-      .length;
+    return readSituationNow(
+      REF,
+      [{ id: A, people: [{ ref: REF }] }],
+      (r) => r,
+      () => []
+    ).length;
   };
   try {
     expect([madeUnder(false), madeUnder(true)]).toEqual([1, 0]);

@@ -68,14 +68,14 @@ export const readSituationNow = (
   ref: string,
   episodes: StandingEpisodes | ((cited: string[]) => StandingEpisodes),
   refOf: (ref: string) => string,
-  extraLiveOf?: (ref: string) => readonly string[]
+  extraLiveOf: (ref: string) => readonly string[]
 ) => {
   const cited = [
     ...new Set(readSituation(ref)?.parts.flatMap((p) => p.cites) ?? []),
   ];
   const live = new Set([
     ref,
-    ...(extraLiveOf ? extraLiveOf(ref) : []),
+    ...extraLiveOf(ref),
     ...(typeof episodes === "function" ? episodes(cited) : episodes)
       .filter(
         (m) => ref === OWNER || m.people.some((p) => refOf(p.ref) === ref)
@@ -145,7 +145,7 @@ export interface PersonaReading {
 
 /** What the host hands the step from `personal/`, which memory cannot read: the persona's readings, the story's text, and any live add-on cite refs. */
 export interface SituationReadings {
-  extraLiveOf?: (ref: string) => readonly string[];
+  extraLiveOf: (ref: string) => readonly string[];
   personaOf: (ref: string, today: string) => PersonaReading[] | undefined;
   storyOf: (ref: string) => string | undefined;
 }

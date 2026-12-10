@@ -10,10 +10,7 @@ import {
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
-import {
-  AnswerDecisionFields,
-  isLaterOptions,
-} from "../../../memory/decisions/life-decisions";
+import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
 import { isoDateTime } from "../../../records/fields";
 import { answerWithResult, editDraftWithVersion } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
@@ -162,24 +159,7 @@ export const DECISION_TOOLS = [
         revise: z.string().trim().min(1).max(2000).optional(),
       })
       // An argument it doesn't know is refused, never dropped.
-      .strict()
-      .superRefine((a, ctx) => {
-        const needsVersion =
-          Boolean(a.edit) ||
-          !(
-            a.revise ||
-            a.undo ||
-            a.rate !== undefined ||
-            isLaterOptions(a.options)
-          );
-        if (needsVersion && !a.cardVersion) {
-          ctx.addIssue({
-            code: "custom",
-            message: "cardVersion is required for acting answers and edit",
-            path: ["cardVersion"],
-          });
-        }
-      }),
+      .strict(),
     isHisOnly: true,
     name: "answer_decision",
     run: ({ edit, rate, ref, revise, undo, ...a }, call) => {

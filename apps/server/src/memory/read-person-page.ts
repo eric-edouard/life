@@ -222,7 +222,7 @@ export async function person(
   personal: PersonalParts = {},
   open: () => Promise<OpenNow> = () =>
     Promise.resolve({ decisions: [], matters: [] }),
-  extraSituationRefs?: (ref: string) => readonly string[]
+  extraSituationRefs: (ref: string) => readonly string[] = () => []
 ): Promise<string | Record<string, unknown>> {
   if (!name) {
     return peopleList(await readPeople(), await open(), o.query);
@@ -386,7 +386,7 @@ function nowGathered(
   people: People,
   { decisions: checks, matters }: OpenNow,
   standing: Parameters<typeof readSituationNow>[1],
-  extraSituationRefs?: (ref: string) => readonly string[]
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const { truth } = people;
   const asks =

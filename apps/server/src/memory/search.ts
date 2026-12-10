@@ -312,9 +312,9 @@ function textCandidates(
  */
 export async function search(
   words: string,
-  asked: DayRange = {},
-  hiddenOf: () => Deletions = deletionsNow,
-  extraSituationRefs?: (ref: string) => readonly string[]
+  asked: DayRange,
+  hiddenOf: () => Deletions,
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
@@ -444,7 +444,7 @@ export async function readSituationsOf(
   episodes: Parameters<typeof readSituationNow>[1],
   shown: ReadonlySet<string>,
   isNow: boolean,
-  extraSituationRefs?: (ref: string) => readonly string[]
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const { names, nameOf, refOf, truth } = await readPeople();
   const aliases = (ref: string) =>

@@ -112,15 +112,12 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
   const began = spyOn(run, "begin");
   const readTables = spyOn(sources, "tables");
   try {
-    // CLI personas & histories (both estimate and --force) refuse without reading sources or invoking a model.
+    // CLI personas & histories --force (or bare histories) refuse without reading sources or invoking a model.
     await expect(
       runCommander(buildMemoryCommand, ["personas"])
     ).rejects.toThrow("the `personas` add-on is off");
     await expect(
       runCommander(buildMemoryCommand, ["histories"])
-    ).rejects.toThrow("the `histories` add-on is off");
-    await expect(
-      runCommander(buildMemoryCommand, ["histories", "--from", "2026-01"])
     ).rejects.toThrow("the `histories` add-on is off");
     await expect(
       runCommander(buildMemoryCommand, [
@@ -139,10 +136,13 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
       written: 0,
     });
     expect(
-      await readHistoryWork({ events: [], failed: [] }, await readPeople(), {
-        from: "2026-01",
-        today: "2026-11-10",
-      })
+      await readHistoryWork(
+        { people: await readPeople(), withPeople: { events: [], failed: [] } },
+        {
+          from: "2026-01",
+          today: "2026-11-10",
+        }
+      )
     ).toBeNull();
     expect(
       await histories({
@@ -154,8 +154,14 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     expect(began).not.toHaveBeenCalled();
     expect(readTables).not.toHaveBeenCalled();
 
-    // Reads hide personas, story, person parts, and the situation made with histories on.
-    expect(personaReadingsOf(REF, "2026-11-10")).toEqual([]);
+    // Dry-run estimate (`histories --from YYYY-MM` without `--force`) stays allowed while off without starting a model.
+    expect(
+      await runCommander(buildMemoryCommand, ["histories", "--from", "2026-01"])
+    ).toBe(0);
+    expect(began).not.toHaveBeenCalled();
+
+    // Reads hide personas, story, person parts, and story-citing situation parts (keeping non-story situation parts).
+    expect(personaReadingsOf(REF, "2026-11-10")).toBeUndefined();
     expect(storyTextOf(REF)).toBeUndefined();
     expect(personalParts()).toEqual({});
     expect(
@@ -164,8 +170,8 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
         [{ id: EP, people: [{ ref: REF }] }],
         (r) => r,
         situationReadingsNow().extraLiveOf
-      )
-    ).toEqual([]);
+      ).map((p) => p.markdown)
+    ).toEqual(["Caught up last week."]);
 
     // Turning add-ons back ON surfaces stored data cleanly without anything having been deleted.
     setSettings({

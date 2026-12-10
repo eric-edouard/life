@@ -412,10 +412,10 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     cli: true,
     inNight: true,
     name: "personas",
-    run: async (ctx, opts = {}) =>
-      (await runPersonasStep(() => everyYearIn(ctx), {
+    run: (ctx, opts = {}) =>
+      runPersonasStep(() => everyYearIn(ctx), {
         refuseWhenOff: opts.refuseWhenOff,
-      })) ?? { failed: 0, written: 0 },
+      }),
     spendsOnCli: true,
   }),
   defineStep({
@@ -436,6 +436,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
           withPeople: await everyYearIn(ctx),
         }),
         {
+          estimate: !opts.force,
           from: opts.from,
           refuseWhenOff: opts.refuseWhenOff,
           today: dayNow(),

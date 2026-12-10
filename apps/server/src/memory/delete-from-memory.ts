@@ -213,7 +213,13 @@ const DELETABLE = new Set([
 export async function refsAbout(
   about: string,
   searchAbout: (words: string) => Promise<string> = (words) =>
-    search(words, {}, () => hiddenFor({ kind: "owner" }))
+    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/deletion-door.ts` passes `searchInWorker`.
+    search(
+      words,
+      {},
+      () => hiddenFor({ kind: "owner" }),
+      () => []
+    )
 ) {
   const found = await searchAbout(about);
   return found.split("\n").flatMap((line) => {

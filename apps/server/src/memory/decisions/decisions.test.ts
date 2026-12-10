@@ -119,6 +119,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
+  expect(printed).toContain(`version: ${check?.cardVersion}`);
   expect(printed).toContain("about: +33600000001");
 });
 

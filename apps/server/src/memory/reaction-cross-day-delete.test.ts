@@ -9,7 +9,7 @@ import {
 import { deleteFromMemory } from "./delete-from-memory";
 import { gather } from "./gather";
 import { reindex } from "./index-writer";
-import { readUnitsOf } from "./memory-files";
+import { deletionsNow, readUnitsOf } from "./memory-files";
 import { loadTruth } from "./read-truth";
 import { search } from "./search";
 import { hasReader, sourceOf } from "./sources";
@@ -84,7 +84,9 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       expect(builtFor(before, () => null)?.text).toContain(
         "Secret beacon rendezvous"
       );
-      expect(await search("beacon")).toContain("Secret beacon rendezvous");
+      expect(await search("beacon", {}, deletionsNow, () => [])).toContain(
+        "Secret beacon rendezvous"
+      );
       const request = {
         refs: [`msg:${name}|${fixture.target.id}`],
         said: "Delete this message",
@@ -99,7 +101,9 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       const originalGather = gathering.gather;
       const reread = spyOn(gathering, "gather").mockImplementation(
         async (...args) => {
-          expect(await search("beacon")).not.toContain("beacon");
+          expect(
+            await search("beacon", {}, deletionsNow, () => [])
+          ).not.toContain("beacon");
           return await originalGather(...args);
         }
       );
@@ -134,7 +138,9 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
       expect(builtFor(after, () => null)?.text).not.toContain(
         "Secret beacon rendezvous"
       );
-      expect(await search("beacon")).not.toContain("Secret beacon rendezvous");
+      expect(await search("beacon", {}, deletionsNow, () => [])).not.toContain(
+        "Secret beacon rendezvous"
+      );
     } finally {
       embed.mockRestore();
       Object.assign(source, old);

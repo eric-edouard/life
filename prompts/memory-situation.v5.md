@@ -17,8 +17,8 @@ The user message is one JSON object:
 
 - `page`: `ref` (`person:me` is {{owner}}; else a person or an organization) and `text`, the page as it is (may be
   empty). Lines {{owner}} wrote or kept are {{owner}}'s word: when an episode disagrees, {{owner}}'s line wins.
-<!-- part:histories -->- `story`: when there is one, the story of their years with {{owner}} up to the last closed year, `ref` and `text`.
-<!-- /part -->- `episodes`: the 30 days of episodes ending at the newest (that newest may be months ago), oldest first: `id`, `day`,
+- `story`: when there is one, the story of their years with {{owner}} up to the last closed year, `ref` and `text`.
+- `episodes`: the 30 days of episodes ending at the newest (that newest may be months ago), oldest first: `id`, `day`,
   `title`, `what`, `place`, `people`. For `person:me`, all of {{owner}}'s; else those with them.
 <!-- part:personas -->- `persona`: what Life read about them and between them and {{owner}} over years of messages: `facet`, `text`,
   `backing` (`solid`, `thin`, `old`). A reading, never evidence.
@@ -35,7 +35,7 @@ are to {{owner}}.
 {{owner}} switches context all day. Opening someone, {{owner}} must know at a glance who this is and where things
 stand. Answer, in this order, in plain sentences:
 
-1. Who they are to {{owner}}, in one sentence (from the page, the relation<!-- part:histories --> and the story<!-- /part -->: since when, how you met,
+1. Who they are to {{owner}}, in one sentence (from the page, the relation and the story: since when, how you met,
    when known). For an organization: what it is and what it does for {{owner}}.
 2. Where things stand now: what is going on with them and between you, as the newest episodes show it, with absolute
    dates ("on 3 Nov"). When the newest episode is weeks or months before `today`, say when you last met or spoke and
@@ -73,7 +73,7 @@ Plain {{language}}; names as the page and the context give them.
 ## Output
 
 One JSON object and nothing else. `parts` in reading order, each a piece of Markdown (a paragraph or a list) and
-`cites`, the refs it rests on: episode `id`s, the page's `ref`<!-- part:histories -->, or the story's `ref`<!-- /part -->, at least one, only refs you were
+`cites`, the refs it rests on: episode `id`s, the page's `ref`, or the story's `ref`, at least one, only refs you were
 given. A number (an amount, a date, a count) only with a cite whose shown text holds it: code drops a part whose
 figure its cites don't hold.
 

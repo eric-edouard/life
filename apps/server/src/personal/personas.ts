@@ -105,7 +105,7 @@ const quoted = (quotes: FoundQuote[]) =>
 export const readingsOf = (lines: PersonaLine[]) =>
   lines.flatMap((l) => (l.facet === "writes" ? [] : [l]));
 
-/** What the situation's call is shown of a person's persona: its readings, each with its backing; empty while the add-on is off. */
+/** What the situation's call is shown of a person's persona: its readings, each with its backing; undefined while the add-on is off. */
 export const personaReadingsOf = (ref: string, today: string) =>
   hasAddOn("personas")
     ? readingsOf(readPersona(ref)?.lines ?? []).map((l) => ({
@@ -113,7 +113,7 @@ export const personaReadingsOf = (ref: string, today: string) =>
         facet: l.facet,
         text: l.text,
       }))
-    : [];
+    : undefined;
 
 /**
  * A persona as a reader shows it: its gist, then the readings under Persona, each with its backing; its writing lines are
@@ -479,10 +479,18 @@ const readPage = async (ref: string) =>
     PAGE_MAX
   );
 
-export async function personas({ events, failed }: WithPeople) {
+export async function personas(
+  withPeople: WithPeople | (() => Promise<WithPeople>),
+  o: { refuseWhenOff?: boolean } = {}
+) {
   if (!hasAddOn("personas")) {
+    if (o.refuseWhenOff) {
+      throw new Error("the `personas` add-on is off");
+    }
     return { failed: 0, personas: 0, removed: 0, unchanged: 0, written: 0 };
   }
+  const { events, failed } =
+    typeof withPeople === "function" ? await withPeople() : withPeople;
   const step = await begin("persona", "main", { prompt: PERSONA_PROMPT });
   // His own writing, over the same years, for his own persona.
   const unread = [...failed];

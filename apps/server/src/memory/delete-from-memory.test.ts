@@ -32,6 +32,7 @@ import {
 } from "./matters/matter-index-reads";
 import {
   CORRECTIONS,
+  deletionsNow,
   INDEX,
   MATTER_LOG,
   OBSERVATIONS,
@@ -413,7 +414,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
     );
 
     // Without ANY rebuild yet, search immediately hides WhatsApp's observation & passage and keeps iMessage's!
-    const found = await search("beacon");
+    const found = await search("beacon", {}, deletionsNow, () => []);
     expect(found).not.toContain("WhatsApp secret beacon code");
     expect(found).not.toContain("secret beacon code");
     expect(found).toContain("iMessage harbor beacon delivery");
@@ -442,7 +443,9 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
       expect(
         readCorrections().filter((c) => c.kind === "deleted")
       ).toHaveLength(2);
-      expect(await search("beacon")).not.toContain("harbor beacon delivery");
+      expect(await search("beacon", {}, deletionsNow, () => [])).not.toContain(
+        "harbor beacon delivery"
+      );
     } finally {
       boom.mockRestore();
     }
