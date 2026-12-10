@@ -277,7 +277,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
-    "apps/server/src/host/command.ts",
+    "apps/server/src/host/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
     "apps/server/src/host/http/tools/his-word-tools.ts",
@@ -316,9 +316,9 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   expect(importers(["changeSetting"], "settings-gate").toSorted()).toEqual([
     "apps/server/src/host/answer-result.ts",
     "apps/server/src/host/cli.ts",
-    "apps/server/src/host/command.ts",
     "apps/server/src/host/connect-google.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
+    "apps/server/src/host/memory-command.ts",
     "apps/server/src/host/settings-command.ts",
     "apps/server/src/host/setup-languages.ts",
   ]);

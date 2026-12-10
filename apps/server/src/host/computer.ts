@@ -109,7 +109,7 @@ async function machineOf() {
 }
 
 /** The facts `life computer` prints, read from this computer. */
-export async function computerOf() {
+export async function readComputer() {
   const { bavail, bsize } = statfsSync(WINDOWS ? parse(APP_DATA).root : HOME);
   const free = freeSpaceOf(bavail * bsize);
   if (WINDOWS) {
@@ -174,7 +174,7 @@ export function buildComputerCommand(slot: ExitSlot): Command {
           cmd: Command
         ) => {
           if (opts.languages === undefined && opts.capable === undefined) {
-            console.log(JSON.stringify(await computerOf()));
+            console.log(JSON.stringify(await readComputer()));
             return 0;
           }
           if (

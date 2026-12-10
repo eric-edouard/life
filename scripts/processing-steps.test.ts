@@ -101,7 +101,7 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
 
   for (const file of [
     "apps/server/src/host/nightly.ts",
-    "apps/server/src/host/command.ts",
+    "apps/server/src/host/memory-command.ts",
     "apps/server/src/host/backfill.ts",
   ]) {
     const direct = stepImportsOf(readCode(file)).filter((imp) =>

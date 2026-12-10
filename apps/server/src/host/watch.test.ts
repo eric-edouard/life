@@ -34,7 +34,6 @@ import {
   voiceServer,
   voiceStore,
 } from "../test-data/store-fixtures";
-import type { Health } from "./health";
 import { hear } from "./hear";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as report from "./report";
@@ -50,6 +49,7 @@ import {
   watchMessagesArrived,
 } from "./watch";
 import { mailStuckLock, syncMeasurements } from "./watch-jobs";
+import type { WatcherHealth } from "./watcher-health";
 
 const LOCK_KEY = /^lock\//;
 const at = (m: number) => new Date(Date.UTC(2026, 9, 15, 10, m, 0));
@@ -57,7 +57,7 @@ const ok = (cursor: string) => ({ cursor });
 const fail = { error: "voice server GET /changes: 502" };
 
 test("a successful poll resets the errors and the lag; a failed one keeps the last cursor", () => {
-  let h: Health | null = null;
+  let h: WatcherHealth | null = null;
   const run = (minute: number, r: typeof fail | { cursor: string }) => {
     h = afterPoll(h, at(minute), r, at(0));
     return h;

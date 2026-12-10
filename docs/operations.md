@@ -271,7 +271,7 @@ enabled source is available and the passages' collected windows are complete.
 
 - Triggers (`onFileChange`, `core/file-trigger.ts`): a job a file's change runs keeps a slower fallback run; `trigger.missed` (the job's name, whether its watch was up, the files it missed) counts each change only the fallback found. Its count over a day is in the log (`grep -c trigger.missed`): 0 is the goal, any other number a watch to explain.
 - New cards: `pushNewDecisionsIfChanged` (`host/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
-- Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life status`), one per
+- Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life watch status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
   the watcher calls `poll`: a page folded in anywhere else would never be heard. Its `marks` table (his spans'
@@ -651,7 +651,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
   deletion would lose, one line per ref, with the digest of that exact set, and nothing written; with `--dry` it never
   writes, else the same JSON with the preview's `confirm` writes it and reads its days again (`docs/glossary.md`,
   "deletion").
-- `status`, `runs`, `changes`, `observation`: the status reads (`docs/status-reads.md`).
+- `runs`, `changes`, `observation` (and top-level `bun life status`): the status reads (`docs/status-reads.md`).
 
 Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`whatsapp.sqlite`, `line.sqlite`, `instagram.sqlite`, `messenger.sqlite`,
 `linkedin.sqlite`, `telegram.sqlite`, `github.sqlite`, `notes.sqlite`, each with a `deleted` view, and `screen.sqlite`, Screen Time's records) and `~/Library/Messages/chat.db`, read-only.

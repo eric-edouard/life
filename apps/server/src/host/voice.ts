@@ -100,7 +100,7 @@ export interface VoiceInputs {
   /** Life's backup target (`backup`), read only when `backups` (Life's `backup` is set): voice snapshots into the same repository. */
   backup?: { password: string; repository: string };
   backups: boolean;
-  /** Which Life.app build this is (`buildOf`), naming the server's error reports. */
+  /** Which Life.app build this is (`readVoiceBuild`), naming the server's error reports. */
   build: string;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
   extra: Record<string, string>;
@@ -281,7 +281,7 @@ export async function readVoiceInputs(
   at: VoicePaths,
   secrets = readVoiceSecrets(),
   /** The build, worked out from the helper's binary: the status poll skips it. */
-  build = buildOf,
+  build = readVoiceBuild,
   /** Life's backup target: the status poll passes none, so a poll never runs its password command. */
   readBackup = readBackupTarget
 ): Promise<VoiceInputs> {
@@ -342,7 +342,7 @@ export function setVoiceKey(name: string, value: string) {
  * Which Life.app build this is: the start of the helper's own digest, the one thing every new build changes (its
  * Info.plist's version does not), so a new build rewrites every job and voice runs the new app's programs.
  */
-export const buildOf = async () =>
+export const readVoiceBuild = async () =>
   (await sha256Of(process.execPath)).slice(0, 12);
 
 /**

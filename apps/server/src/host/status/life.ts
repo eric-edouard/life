@@ -11,9 +11,9 @@ import {
 } from "../../memory/schedule";
 import { keptStores, listening } from "../../memory/sources";
 import { lastCopied } from "../archive";
-import { polling, readHealth } from "../health";
+import { isWatcherPolling, readWatcherHealth } from "../watcher-health";
 
-// Life's status, for the status snapshot, the connector and `bun life memory status`: whether it works, how fresh its memory is
+// Life's status, for the status snapshot, the connector and `bun life status`: whether it works, how fresh its memory is
 // and what runs next, from the runs (memory/run-log.ts), the archive's copies and the watcher's health.
 
 /** Each archive store's last copy (`lastCopied`), by store name. */
@@ -46,7 +46,7 @@ function lastOf(list: Run[], step: string) {
  * A missing record is "unknown", never healthy.
  */
 export async function lifeStatus(now = clock()) {
-  const health = readHealth();
+  const health = readWatcherHealth();
   const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.
   const tick = scheduleAt(now);
@@ -59,7 +59,7 @@ export async function lifeStatus(now = clock()) {
   } else if (health) {
     watcher = {
       ...health,
-      state: polling(health, now.getTime()) ? "ok" : "not-polling",
+      state: isWatcherPolling(health, now.getTime()) ? "ok" : "not-polling",
     };
   }
   return {

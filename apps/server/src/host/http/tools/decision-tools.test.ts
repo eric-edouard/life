@@ -32,7 +32,7 @@ import * as messageById from "../../../memory/message-by-id";
 import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { memoryCommand } from "../../command";
+import { memoryCommand } from "../../memory-command";
 
 // His typed card (chats-tab spec §5.1): asked and answered from his phone's Life app alone, silently, preempting an
 // agent's draft only at his Send. Made-up people and chats.

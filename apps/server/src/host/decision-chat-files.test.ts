@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chatFileTokenOf, parseChatFileToken } from "../core/chat-file-token";
 import type { Decision } from "../memory/decisions/life-decisions";
-import { withCardChatFiles } from "./card-chat-files";
+import { withDecisionChatFiles } from "./decision-chat-files";
 
 test("other-message-files-open: card reads mint sealed tokens for recent and quoted files without changing the stamped draft", () => {
   const key = "ab".repeat(32);
@@ -26,7 +26,7 @@ test("other-message-files-open: card reads mint sealed tokens for recent and quo
   } satisfies Partial<Decision>;
   const checked: Partial<Decision> = card;
   const tokens: string[] = [];
-  withCardChatFiles(checked, (named) => {
+  withDecisionChatFiles(checked, (named) => {
     const token = chatFileTokenOf(named, key);
     tokens.push(token);
     return token;
@@ -38,7 +38,7 @@ test("other-message-files-open: card reads mint sealed tokens for recent and quo
   expect(JSON.stringify(card)).not.toContain("cf_");
   expect(JSON.stringify(card)).not.toContain("path");
   tokens.length = 0;
-  withCardChatFiles(
+  withDecisionChatFiles(
     {
       draft: {
         ...card.draft,

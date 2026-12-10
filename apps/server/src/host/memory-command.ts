@@ -39,7 +39,6 @@ import {
   stepContext,
 } from "./processing-steps";
 import { changeSetting } from "./settings-gate";
-import { lifeStatus } from "./status/life";
 
 // The memory command line (`bun life memory …`): Commander subcommands auto-registered from `PROCESSING_STEPS`,
 // beside the memory read and correction subcommands.
@@ -168,9 +167,9 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
               }
               return openDecisionOf(ref);
             })
-              .then((check) =>
+              .then((decision) =>
                 answerDecision(
-                  check,
+                  decision,
                   {
                     note: words(note) || undefined,
                     options: [option],
@@ -568,11 +567,6 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
             );
       })
     );
-
-  memory
-    .command("status")
-    .description("Show Life status JSON")
-    .action(setExit(slot, () => json(lifeStatus())));
 
   memory
     .command("sweep-matters")

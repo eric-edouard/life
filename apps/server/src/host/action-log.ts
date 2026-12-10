@@ -312,7 +312,7 @@ function* instructionActsGen(
 const cardActsCache = new WeakMap<AgentQuestion[], Act[]>();
 
 /** What his answers to cards did outside Life (state fold via `agentQuestionsNow`, memoized per snapshot). */
-function cardActsSorted(): Act[] {
+function decisionActsSorted(): Act[] {
   const questions = agentQuestionsNow(clock(), { withTyped: true });
   const cached = cardActsCache.get(questions);
   if (cached) {
@@ -361,7 +361,7 @@ function* cardActsGen(
   before: string | undefined,
   deleted: Deletions
 ): Generator<Act> {
-  for (const a of cardActsSorted()) {
+  for (const a of decisionActsSorted()) {
     if ((!before || a.at < before) && !isGone(a.ref, deleted)) {
       yield a;
     }

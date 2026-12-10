@@ -6,7 +6,6 @@ import { notifyArgs, WINDOWS } from "../core/platform";
 import type { Decision } from "../memory/decisions/life-decisions";
 import { entryLine, LedgerEntry } from "../records/ledger-entry";
 import { action, madeBy } from "../test-data/record-fixtures";
-import { HEALTH } from "./health";
 import {
   actFailedReport,
   failureReport,
@@ -15,6 +14,7 @@ import {
   sendReport,
   successReport,
 } from "./report";
+import { WATCHER_HEALTH } from "./watcher-health";
 
 const MORE = /\+\d+ more/;
 
@@ -95,7 +95,7 @@ const night = (facts: number) =>
     archive: "Archive: no failure",
     backup: "Last backup: 2026-10-15 05:00, 5.5 GB",
     birthdays: [],
-    checks: [],
+    decisions: [],
     done: [],
     episodes: {
       agreement: { agreement: 0.75, labeled: 40 },
@@ -264,7 +264,7 @@ test("the Checks section lists every row in the order given, after Birthdays, wi
   expect(none.text).not.toContain("Checks (");
   expect(none.text).not.toContain("tell Life in a chat");
   n.birthdays = [{ name: "Ana", relation: "17 Oct" }];
-  n.checks = Array.from({ length: 40 }, (_, i) =>
+  n.decisions = Array.from({ length: 40 }, (_, i) =>
     check(`Life thinks this is Zed ${i}, a plumber (80% sure)`, {
       matterIds: [],
       matters: i === 0 ? 2 : 0,
@@ -323,7 +323,7 @@ test("Waiting on you comes first with every open decision; the Checks section ho
     title: `Fix the boiler ${i}`,
   });
   n.birthdays = [{ name: "Ana", relation: "17 Oct" }];
-  n.checks = [
+  n.decisions = [
     ...Array.from({ length: 9 }, (_, i) => decision(i)),
     check("Life thinks this is Zed, a plumber (80% sure)", {
       matterIds: [],
@@ -432,7 +432,7 @@ test("the success email says the window it read and counts the new observations"
     // The night reads the voice server from the watcher's store as it stands: a stopped watcher is said here, judged as the
     // report is written, however long the night took (29 Oct: a 20-minute night said a polling watcher was not).
     const health = (lastOkAt: string | null) =>
-      writeJson(HEALTH, {
+      writeJson(WATCHER_HEALTH, {
         ...{ consecutiveErrors: 0, cursor: "1", lagSec: 0, lastError: null },
         lastOkAt,
         lastPollAt: clock().toISOString(),

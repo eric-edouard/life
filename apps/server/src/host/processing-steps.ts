@@ -63,7 +63,7 @@ import { personaReadingsOf, personas } from "../personal/personas";
 import type { SourceEvent } from "../records/source";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
-// order and read by the nightly (`host/nightly.ts`), the memory CLI (`host/command.ts`), and the backfill
+// order and read by the nightly (`host/nightly.ts`), the memory CLI (`host/memory-command.ts`), and the backfill
 // (`host/backfill.ts`). Matters steps stay out of this table while the matters rebuild is in flight.
 
 type People = Awaited<ReturnType<typeof readPeople>>;

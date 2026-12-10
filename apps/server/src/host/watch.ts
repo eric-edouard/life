@@ -28,11 +28,16 @@ import { MESSAGES_ARRIVED } from "../sources/archived";
 import { lastSeen, poll } from "../sources/voice-server/voice-server-feed";
 import { openStore, type Store } from "../sources/voice-server/voice-store";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
-import { HEALTH, type Health, polling, readHealth } from "./health";
 import { hear, speechIn } from "./hear";
 import { openDecisionsNow } from "./inbox";
 import { startTodoListRead } from "./todo-list-read";
 import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
+import {
+  isWatcherPolling,
+  readWatcherHealth,
+  WATCHER_HEALTH,
+  type WatcherHealth,
+} from "./watcher-health";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went
@@ -67,11 +72,11 @@ const REPLAY_S = 600;
 
 /** The health after one poll. */
 export function afterPoll(
-  prev: Health | null,
+  prev: WatcherHealth | null,
   at: Date,
   result: { cursor: string } | { error: string },
   started = at
-): Health {
+): WatcherHealth {
   const ok = "cursor" in result;
   const lastOkAt = ok ? at.toISOString() : (prev?.lastOkAt ?? null);
   const quietMs = at.getTime() - new Date(lastOkAt ?? started).getTime();
@@ -420,7 +425,7 @@ function startIconPicks(people: Awaited<ReturnType<typeof readPeople>>) {
   }
   pickingIcons = true;
   openDecisionsNow()
-    .then((checks) => pickIconsOnArrival(people, askItemsOf(checks)))
+    .then((decisions) => pickIconsOnArrival(people, askItemsOf(decisions)))
     .catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "watch.icons" })
     )
@@ -470,7 +475,7 @@ async function listen(running: string, started: Date): Promise<number> {
   const pending = resumed(store, clock().getTime());
   const speech: Speech = (conversation, from) =>
     speechIn(store, conversation, from);
-  let health = readHealth();
+  let health = readWatcherHealth();
   // At start, every unit follows the store (and the index is owed whole: `isIndexOwed`).
   let owed: Date | null = new Date(0);
   // The first poll answers at once, so health and units are fresh at start; later ones hold for news.
@@ -535,7 +540,7 @@ async function listen(running: string, started: Date): Promise<number> {
     if ("error" in result && health.consecutiveErrors === 1) {
       log("run.error", { ...failure, step: "watch" });
     }
-    await Bun.write(HEALTH, `${JSON.stringify(health, null, 2)}\n`);
+    await Bun.write(WATCHER_HEALTH, `${JSON.stringify(health, null, 2)}\n`);
     if ("error" in result) {
       await Bun.sleep(RETRY_MS);
     }
@@ -553,13 +558,13 @@ async function quiet(running: string) {
   return 0;
 }
 
-/** `status`: what the watcher says about itself. Non-zero when it is not polling. */
-export function status(): number {
+/** `watch status`: what the watcher says about itself. Non-zero when it is not polling. */
+export function watcherStatus(): number {
   if (!listening()) {
     console.log("watcher: no voice source, not listening");
     return 0;
   }
-  const h = readHealth();
+  const h = readWatcherHealth();
   if (!h) {
     console.log("watcher: never ran (no derived/watch/health.json)");
     return 1;
@@ -568,7 +573,7 @@ export function status(): number {
     iso
       ? `${Math.round((clock().getTime() - new Date(iso).getTime()) / 1000)}s ago`
       : "never";
-  const healthy = polling(h);
+  const healthy = isWatcherPolling(h);
   console.log(
     [
       `watcher: ${healthy ? "ok" : "NOT POLLING"}`,

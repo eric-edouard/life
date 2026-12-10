@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { memoryCommand } from "./command";
+import { memoryCommand } from "./memory-command";
 
 test("the memory verbs renamed in the names pass are gone under their old names", async () => {
   const quiet = console.error;

@@ -677,7 +677,7 @@ export async function runNight(
       birthdays: (await readBirthdaysNear(await readPeople(), dayNow())).map(
         (b) => ({ name: b.name, relation: b.text })
       ),
-      checks: await readDecisionsFor(rec),
+      decisions: await readDecisionsFor(rec),
       done: await readDoneFor(rec, day),
       episodes: found,
       extracted,

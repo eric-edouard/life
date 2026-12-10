@@ -47,7 +47,6 @@ import {
   refusingCommand,
   setExit,
 } from "./cli-output";
-import { buildMemoryCommand, runLockedStep } from "./command";
 import { buildComputerCommand } from "./computer";
 import { applyGoogleConnectDefaults, connectGoogle } from "./connect-google";
 import { connectorOrigin, phonePairProblemOf } from "./connector-http";
@@ -75,6 +74,7 @@ import {
 } from "./init";
 import { buildInstructionsCommand } from "./instructions-command";
 import { buildImessageAutomationCommand } from "./mac-access";
+import { buildMemoryCommand, runLockedStep } from "./memory-command";
 import { migrateSettingsFile, runReleaseMigrations } from "./migrate";
 import { duration } from "./report";
 import { restore } from "./restore";
@@ -82,8 +82,9 @@ import { buildSettingsCommand } from "./settings-command";
 import { changeSetting } from "./settings-gate";
 import { setupLanguages } from "./setup-languages";
 import { buildSignInCommand } from "./sign-in";
+import { lifeStatus } from "./status/life";
 import { buildVoiceCommand, pairLinkOf, pairTokenOf } from "./voice";
-import { status, watch } from "./watch";
+import { watch, watcherStatus } from "./watch";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {
@@ -645,8 +646,20 @@ export function buildProgram(
 
   program
     .command("status")
-    .description("Print watcher health status")
-    .action(setExit(slot, () => status()));
+    .description(
+      "Show Life status JSON (capture, watcher, nightly, processing)"
+    )
+    .action(
+      setExit(slot, async () => {
+        try {
+          console.log(JSON.stringify(await lifeStatus(), null, 1));
+          return 0;
+        } catch (e) {
+          console.error((e as Error).message);
+          return 1;
+        }
+      })
+    );
 
   program
     .command("supervise")
@@ -671,10 +684,17 @@ export function buildProgram(
 
   program.addCommand(buildVoiceCommand(slot));
 
-  program
+  const watchCmd = program
     .command("watch")
-    .description("Follow the voice change feed and keep today's units current")
+    .description("Follow the voice change feed and keep today's units current");
+  watchCmd
+    .command("run", { hidden: true, isDefault: true })
+    .description("Run the watcher loop")
     .action(setExit(slot, () => watch()));
+  watchCmd
+    .command("status")
+    .description("Print watcher health summary")
+    .action(setExit(slot, () => watcherStatus()));
 
   program.addCommand(buildWebAddressCommand(slot));
 
