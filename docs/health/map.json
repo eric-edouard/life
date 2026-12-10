@@ -2876,7 +2876,7 @@
       "angle": "modularity",
       "question": "Are the hosted relays self-contained, importing nothing of the server?",
       "anchors": {
-        "A": "Each relay imports nothing outside its folder, shares only a written wire with the Mac and the phone, and can be deployed from its folder alone",
+        "A": "Each relay imports nothing outside its folder, shares only a written wire with the Mac and the phone, and can be deployed from its folder alone; the one shared APNs request builder (used by the push relay and by the owner's own install's direct path to Apple, kept for Xcode sandbox pushes) is the only allowed shared code",
         "B": "No relay imports server code; the wire is a written contract",
         "C": "Self-contained in code, but the wire is implied by both sides' implementations",
         "D": "A relay imports a few server helpers",
