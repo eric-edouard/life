@@ -11,7 +11,7 @@ let package = Package(
         .executable(name: "LifeApp", targets: ["LifeApp"]),
         .executable(name: "life-eventkit", targets: ["LifeEventKit"]),
     ],
-    dependencies: [.package(path: "../voice/apps/ios/LifeWire")],
+    dependencies: [.package(path: "../ios/LifeWire")],
     targets: [
         // Sparkle's release build, fetched and checked by `scripts/packaging/app.ts` (SwiftPM's own download stalls here).
         .binaryTarget(name: "Sparkle", path: "Frameworks/Sparkle.xcframework"),

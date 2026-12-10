@@ -98,7 +98,7 @@ export const VOICE_SERVER_WRITES = [
   "PUT /switches",
   "PUT /vocabulary",
 ];
-// Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
+// Twin of the voice server's `opening` (apps/voice-server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
 export const voiceRoutePattern = (route: string) =>
   new RegExp(`^${route.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`);

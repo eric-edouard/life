@@ -6,7 +6,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 
-const WIRE = join(LIFE_CODE_DIR, "apps/voice/fixtures/wire/life");
+const WIRE = join(LIFE_CODE_DIR, "fixtures/wire/life");
 const CALL = /\bexpectWire\s*\(/;
 const PRODUCER = /\bexpectWire\s*\(\s*["']([^"']+)["']/g;
 const SKIPPED = /\.\s*(?:skip|todo)\b|\bskipIf\b/;
@@ -117,10 +117,7 @@ const unknownAppleTools = (text: string, registered: Set<string>) =>
   appleToolsOf(text).filter((tool) => !registered.has(tool));
 test("Swift client calls are exhaustively inventoried and every call names a registered connector tool", () => {
   const api = readFileSync(
-    join(
-      LIFE_CODE_DIR,
-      "apps/voice/apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"
-    ),
+    join(LIFE_CODE_DIR, "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"),
     "utf8"
   );
   const registered = new Set(CONNECTOR_TOOLS.map((tool) => tool.name));

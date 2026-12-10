@@ -227,13 +227,13 @@ test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touche
   ).toEqual(["swift build life", "swift test life"]);
   expect(
     macPushTargetsOf(
-      ["apps/voice/apps/mac-quiet/Sources/voice-quiet/main.swift"],
+      ["apps/mac-quiet/Sources/voice-quiet/main.swift"],
       targets,
       "darwin"
     )
   ).toEqual(["swift test mac"]);
   expect(
-    macPushTargetsOf(["apps/voice/apps/ios/Life/App.swift"], targets, "darwin")
+    macPushTargetsOf(["apps/ios/Life/App.swift"], targets, "darwin")
   ).toEqual([]);
   expect(
     macPushTargetsOf(["apps/mac/Package.swift"], targets, "linux")

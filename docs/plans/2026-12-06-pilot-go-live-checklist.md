@@ -61,9 +61,9 @@ Full golden-rule reviewed plan: [2026-12-06-plugin-isolation-and-onboarding.md](
 
 ### 1.2 iOS TestFlight / App Store Compliance — O4a (`#1952`, P1 — After P1–P3)
 Confirmed 2 Dec 2026 as required before pilot Internal TestFlight; verified still missing on `main` (6 Dec):
-- [ ] Add `PrivacyInfo.xcprivacy` to all 6 iOS/watchOS targets in `apps/voice/apps/ios/project.yml` (`Life`, `LifeWidgets`, `LifeNotificationService`, `LifeNotificationContent`, `LifeWatch`, `LifeWatchWidgets`) declaring `UserDefaults` (`CA92.1`, `1C8F.1`), `SystemBootTime` (`35F9.1`), `DiskSpace` (`E174.1`), `FileTimestamp` (`C617.1`), and audit `IrohLib`.
-- [ ] Remove `sysctlbyname("kern.boottime", ...)` and `"bootedAt"` telemetry from `apps/voice/apps/ios/Life/LifeApp.swift`.
-- [ ] Set `ITSAppUsesNonExemptEncryption` in `apps/voice/apps/ios/Life/Info.plist` / `project.yml`.
+- [ ] Add `PrivacyInfo.xcprivacy` to all 6 iOS/watchOS targets in `apps/ios/project.yml` (`Life`, `LifeWidgets`, `LifeNotificationService`, `LifeNotificationContent`, `LifeWatch`, `LifeWatchWidgets`) declaring `UserDefaults` (`CA92.1`, `1C8F.1`), `SystemBootTime` (`35F9.1`), `DiskSpace` (`E174.1`), `FileTimestamp` (`C617.1`), and audit `IrohLib`.
+- [ ] Remove `sysctlbyname("kern.boottime", ...)` and `"bootedAt"` telemetry from `apps/ios/Life/LifeApp.swift`.
+- [ ] Set `ITSAppUsesNonExemptEncryption` in `apps/ios/Life/Info.plist` / `project.yml`.
 - [ ] Remove `audio` from `UIBackgroundModes` in `project.yml` (keep `bluetooth-central`, `processing`, `remote-notification`).
 - [ ] Remove unused `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` keys from `project.yml` / `Info.plist`.
 - [ ] Update `INFOPLIST_KEY_NSHealthShareUsageDescription` and `PhoneAccess.health.why` to explicitly disclose that sleep/workout summaries go to the user's computer and chosen AI provider.

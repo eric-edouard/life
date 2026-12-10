@@ -40,14 +40,13 @@
     "assets/**",
     ".claude/skills/**",
     "licenses/**",
-    "apps/voice/fixtures/**",
-    "apps/voice/docs/**",
-    "apps/voice/.argent/**",
+    "fixtures/**",
+    "docs/voice/**",
     "*CLAUDE.md",
     "*README.md",
     "*LICENSE",
     "*NOTICE",
-    "apps/voice/SECURITY.md",
+    "docs/voice/SECURITY.md",
     "*.lock",
     "*.gitignore",
     "*.gitattributes",
@@ -91,9 +90,9 @@
       "kinds": ["server", "pipeline"],
       "grows": true,
       "scope": [
-        "apps/voice/apps/server/**",
-        "apps/voice/packages/db/**",
-        "apps/voice/apps/identity/**",
+        "apps/voice-server/**",
+        "packages/voice-db/**",
+        "apps/voice-identity/**",
         "apps/server/src/sources/voice-server/**"
       ],
       "owns": [
@@ -208,38 +207,35 @@
       "key": "kit",
       "kinds": ["frontend", "native"],
       "grows": true,
-      "scope": [
-        "apps/voice/apps/ios/Kit/**",
-        "apps/voice/apps/ios/LifeWire/**"
-      ],
+      "scope": ["apps/ios/Kit/**", "apps/ios/LifeWire/**"],
       "owns": ["the phone's read cache", "the phone's capture and upload queue"]
     },
     {
       "key": "phone",
       "kinds": ["frontend"],
       "scope": [
-        "apps/voice/apps/ios/Life/**",
-        "apps/voice/apps/ios/LifeUI/**",
-        "apps/voice/apps/ios/Shared/**",
-        "apps/voice/apps/ios/Watch/**",
-        "apps/voice/apps/ios/Widgets/**",
-        "apps/voice/apps/ios/NotificationContent/**",
-        "apps/voice/apps/ios/NotificationService/**",
-        "apps/voice/apps/ios/LifeE2E/**",
-        "apps/voice/apps/ios/LifeDev/**",
-        "apps/voice/apps/ios/project.yml",
-        "apps/voice/apps/ios/Life.xcodeproj/**"
+        "apps/ios/Life/**",
+        "apps/ios/LifeUI/**",
+        "apps/ios/Shared/**",
+        "apps/ios/Watch/**",
+        "apps/ios/Widgets/**",
+        "apps/ios/NotificationContent/**",
+        "apps/ios/NotificationService/**",
+        "apps/ios/LifeE2E/**",
+        "apps/ios/LifeDev/**",
+        "apps/ios/project.yml",
+        "apps/ios/Life.xcodeproj/**"
       ]
     },
     {
       "key": "mac",
       "kinds": ["frontend", "native"],
-      "scope": ["apps/mac/**", "apps/voice/apps/mac-quiet/**"]
+      "scope": ["apps/mac/**", "apps/mac-quiet/**"]
     },
     {
       "key": "android",
       "kinds": ["native"],
-      "scope": ["apps/voice/apps/android/**"]
+      "scope": ["apps/android/**"]
     },
     {
       "key": "relay",
@@ -256,8 +252,8 @@
         ".githooks/**",
         ".github/**",
         ".claude/agents/**",
-        "apps/voice/apps/stt-bench/**",
-        "apps/voice/scripts/**",
+        "scripts/bench/stt-bench/**",
+        "scripts/voice/**",
         "patches/**",
         "package.json",
         "apps/server/package.json",
@@ -265,7 +261,6 @@
         ".fallowrc.json",
         "tsconfig.json",
         "bunfig.toml",
-        "bts.jsonc",
         ".work-on-code.json",
         "*.swift-format"
       ]

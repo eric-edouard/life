@@ -27,10 +27,10 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 
 | Bundle | Scope | Tier | Needs | Shared files owned |
 |---|---|---|---|---|
-| **O1. Host setup fixes and smart defaults** | Unblock Mac/Windows steps, optional ElevenLabs on local Macs, `init` + Google/Photos/Health/budget defaults, drop retired Git/GitHub, reopen setup, persist email/phone | Strict (`host/`, `sources/`) | – | `apps/server/src/host/cli.ts`, `integrations.ts`, `voice.ts`, `apps/voice/apps/server/src/config.ts`, `apps/mac/` |
-| **O2. Move messaging sign-in to host** | Add Messaging step + menu bar **Sign back in** on Mac; delete `SignInWebView`, `NetworkSignIn`, phone `appsBox`, and MCP `sign_in_to_network` | Strict (`host/http/`, `sources/`, iOS) | O1 | `apps/mac/Sources/LifeApp/Setup*.swift`, `apps/server/src/host/network-sign-in.ts`, `apps/server/src/host/http/mcp-network-sign-in.ts`, `apps/voice/apps/ios/Life/` |
+| **O1. Host setup fixes and smart defaults** | Unblock Mac/Windows steps, optional ElevenLabs on local Macs, `init` + Google/Photos/Health/budget defaults, drop retired Git/GitHub, reopen setup, persist email/phone | Strict (`host/`, `sources/`) | – | `apps/server/src/host/cli.ts`, `integrations.ts`, `voice.ts`, `apps/voice-server/src/config.ts`, `apps/mac/` |
+| **O2. Move messaging sign-in to host** | Add Messaging step + menu bar **Sign back in** on Mac; delete `SignInWebView`, `NetworkSignIn`, phone `appsBox`, and MCP `sign_in_to_network` | Strict (`host/http/`, `sources/`, iOS) | O1 | `apps/mac/Sources/LifeApp/Setup*.swift`, `apps/server/src/host/network-sign-in.ts`, `apps/server/src/host/http/mcp-network-sign-in.ts`, `apps/ios/Life/` |
 | **O3. History imports in host setup** | Drop dead `claude`/`chatgpt` checkboxes; add export drop zone / picker (WhatsApp `.txt`, Instagram, ChatGPT, Claude) on Mac and Windows setup | Fast | O1 | `apps/mac/Sources/LifeApp/SetupSteps.swift`, `apps/server/src/host/windows/setup/setup.js` |
-| **O4. iOS App Store compliance** | `PrivacyInfo.xcprivacy` across all targets, drop `bootedAt` upload, export compliance, remove `audio` background mode and unused Photos keys, HealthKit/AI consent copy, Focus check, App Review demo host + video | Fast (iOS) | O2 | `apps/voice/apps/ios/project.yml`, `Info.plist`, `LifeApp.swift`, `Onboarding.swift` |
+| **O4. iOS App Store compliance** | `PrivacyInfo.xcprivacy` across all targets, drop `bootedAt` upload, export compliance, remove `audio` background mode and unused Photos keys, HealthKit/AI consent copy, Focus check, App Review demo host + video | Fast (iOS) | O2 | `apps/ios/project.yml`, `Info.plist`, `LifeApp.swift`, `Onboarding.swift` |
 | **O5. Post-onboarding doors and pendant check** | Expose personal add-ons, `pastCalendar`, `todoList` switcher, `voiceNaming`, `desk.handOut`, `webSearch`, export/restore, backup-key re-show (`#1679`, `#1684`), Mac Automation/Contacts/Calendar prompts, pendant first-sentence transcription (`#1676`) | Strict (`host/http/`, `core/settings.ts`) | O1 | `apps/server/src/core/settings.ts`, `apps/mac/Sources/LifeApp/MenuBar.swift` |
 | **O6. Windows reachability and full rehearsal** | Wire Windows phone pairing through `#1747` web relay (no raw tunnel URL), Windows voice backfill cap (`#1715`), fresh Mac + real Windows 11 (`#1695`) + TestFlight + App Store rehearsal (`#1582`) | Release / rehearsal | O1–O5, `#1747` | `apps/server/src/host/windows/setup-server.ts` |
 
@@ -42,7 +42,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
    - Mac (`apps/mac/Sources/LifeApp/SetupSteps.swift`, `SetupWindow.swift`): when `sourcesAnswer` is **Skip for now**, **Continue**, or **Continue, fix N later**, tapping the button advances to `far`; only **Connect N** runs `connect()`.
    - Windows (`apps/server/src/host/windows/setup/setup.js`): add `case "ai": go(1); return;` in `answered()`, and make `case "sources"` advance when no un-connected sources are ticked.
 2. **Make ElevenLabs optional on local-speech Macs and pendant-free installs.**
-   - Voice server (`apps/voice/apps/server/src/config.ts`, `elevenlabs.ts`, `live-words.ts`): make `ELEVENLABS_API_KEY` optional; refuse only Scribe batch/realtime requests with a clear error when unset.
+   - Voice server (`apps/voice-server/src/config.ts`, `elevenlabs.ts`, `live-words.ts`): make `ELEVENLABS_API_KEY` optional; refuse only Scribe batch/realtime requests with a clear error when unset.
    - Host (`apps/server/src/host/voice.ts`): allow starting voice with no ElevenLabs key when `languageMode === "local"`.
    - Mac `LangsStep` (`SetupSteps.swift`): when `languageMode === "local"`, enable **Continue** with no ElevenLabs prompt; also allow skipping voice setup if the user has no pendant, and replace the fixed 7-pill `HStack` with a wrapping list sourced from the server (`#1684`) plus an **Other** option that routes to ElevenLabs.
 3. **Persist identity across restarts and collect phone number.**
@@ -81,7 +81,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
    - Delete from iOS and `LifeKit`: `Life/Life/NetworkSignInCard.swift`, `Life/DesignSystem/CredentialField.swift`, `Kit/Sources/LifeConnector/Models/NetworkSignIn.swift`, `OutsideThread.Case.networkSignIn` / `.networkPage`, `OnboardingStep.messaging`, and `OnboardingView`'s `appsBox`.
    - Keep `Marks.xcassets` channel icons for inbox/draft display only (or review in O4 if App Review flags brand marks).
 
-**Proof:** Live Mac rehearsal signing in WhatsApp (reader + QR), LINE, and one cookie-based bridge from `SetupWindow` and from `MenuBar`; iOS E2E flows (`bun run e2e:phone`) passing with messaging removed; `bun run check` and `scripts/what-leaves.test.ts` green; grep confirms zero `WKWebView`, `httpCookieStore`, `extractJs`, or `sign_in_to_network` references remain in `apps/voice/apps/ios/`.
+**Proof:** Live Mac rehearsal signing in WhatsApp (reader + QR), LINE, and one cookie-based bridge from `SetupWindow` and from `MenuBar`; iOS E2E flows (`bun run e2e:phone`) passing with messaging removed; `bun run check` and `scripts/what-leaves.test.ts` green; grep confirms zero `WKWebView`, `httpCookieStore`, `extractJs`, or `sign_in_to_network` references remain in `apps/ios/`.
 
 ---
 
@@ -99,13 +99,13 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 
 ### Bundle O4. iOS App Store compliance and submission prep
 
-1. **Add `PrivacyInfo.xcprivacy` to every iOS/watchOS target** (`Life`, `LifeWidgets`, `LifeNotificationService`, `LifeNotificationContent`, `LifeWatch`, `LifeWatchWidgets`) in `apps/voice/apps/ios/project.yml`:
+1. **Add `PrivacyInfo.xcprivacy` to every iOS/watchOS target** (`Life`, `LifeWidgets`, `LifeNotificationService`, `LifeNotificationContent`, `LifeWatch`, `LifeWatchWidgets`) in `apps/ios/project.yml`:
    - `NSPrivacyAccessedAPICategoryUserDefaults`: `CA92.1` and `1C8F.1` (App Group).
    - `NSPrivacyAccessedAPICategorySystemBootTime`: `35F9.1`.
    - `NSPrivacyAccessedAPICategoryDiskSpace`: `E174.1`.
    - `NSPrivacyAccessedAPICategoryFileTimestamp`: `C617.1`.
    - Verify whether `IrohLib` (`iroh-ffi`) embeds its own privacy manifest; if not, audit its API usage.
-2. **Stop auto-uploading `kern.boottime`.** Remove `sysctlbyname("kern.boottime", ...)` and `"bootedAt"` from `appEvent("app.launch", ...)` in `apps/voice/apps/ios/Life/LifeApp.swift:169-181`.
+2. **Stop auto-uploading `kern.boottime`.** Remove `sysctlbyname("kern.boottime", ...)` and `"bootedAt"` from `appEvent("app.launch", ...)` in `apps/ios/Life/LifeApp.swift:169-181`.
 3. **Declare export compliance.** Set `ITSAppUsesNonExemptEncryption` in `Life/Info.plist` (verify `IrohLib`'s QUIC/TLS usage qualifies for standard encryption exemption, or file the Apple export compliance declaration once).
 4. **Tighten background modes and unused privacy strings.**
    - Remove `audio` from `UIBackgroundModes` in `project.yml:133` and `Life/Info.plist:53` (keep `bluetooth-central`, `processing`, `remote-notification`).
@@ -151,7 +151,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 ## Debt plan
 
 - **Tier:** Hard (touches strict paths `host/http/`, `sources/`, `core/settings.ts`, `SECURITY.md`, and deletes a connector tool).
-- **Inventory:** `apps/mac/Sources/LifeApp/SetupWindow.swift`, `SetupSteps.swift`, `MenuBar.swift`; `apps/server/src/host/windows/setup/setup.js`, `setup-server.ts`; `apps/server/src/host/cli.ts`, `integrations.ts`, `voice.ts`, `connect-google.ts`, `network-sign-in.ts`, `http/mcp-network-sign-in.ts`; `apps/server/src/memory/sources.ts`, `fix-checks.ts`; `apps/voice/apps/server/src/config.ts`; `apps/voice/apps/ios/project.yml`, `Life/LifeApp.swift`, `Life/Life/NetworkSignInCard.swift`, `Life/Onboarding/OnboardingView.swift`, `Kit/Sources/LifeConnector/Onboarding.swift`.
+- **Inventory:** `apps/mac/Sources/LifeApp/SetupWindow.swift`, `SetupSteps.swift`, `MenuBar.swift`; `apps/server/src/host/windows/setup/setup.js`, `setup-server.ts`; `apps/server/src/host/cli.ts`, `integrations.ts`, `voice.ts`, `connect-google.ts`, `network-sign-in.ts`, `http/mcp-network-sign-in.ts`; `apps/server/src/memory/sources.ts`, `fix-checks.ts`; `apps/voice-server/src/config.ts`; `apps/ios/project.yml`, `Life/LifeApp.swift`, `Life/Life/NetworkSignInCard.swift`, `Life/Onboarding/OnboardingView.swift`, `Kit/Sources/LifeConnector/Onboarding.swift`.
 - **Deletes:** `sign_in_to_network` MCP tool and tests; `NetworkSignInCard.swift`, `CredentialField.swift`, `NetworkSignIn.swift`, phone `appsBox` and `OnboardingStep.messaging`; `git`/`github` integration terms; `apple-health` from host Step 5; unused Photos `Info.plist` keys; `audio` background mode; `bootedAt` launch telemetry.
 - **Net shape:** Deletes more mobile and connector complexity than it adds on the Mac host; enforces one place to connect sources (the host) and one set of smart defaults in `init`.
 

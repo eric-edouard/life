@@ -247,11 +247,9 @@ test("tool names in shipped skills, descriptions, MCP instructions, prompts and 
 
 test("phone option ids have server-written fixtures and action steps have server definitions", () => {
   const options = new Set(
-    repoFiles(
-      LIFE_CODE_DIR,
-      ["apps/voice/fixtures/wire/life"],
-      [".json"]
-    ).flatMap((file) => optionIdsOf(JSON.parse(readCode(file))))
+    repoFiles(LIFE_CODE_DIR, ["fixtures/wire/life"], [".json"]).flatMap(
+      (file) => optionIdsOf(JSON.parse(readCode(file)))
+    )
   );
   const steps = new Set([
     ...stringsInDefinition("memory/decisions/draft-send-parts.ts", ["STEP"]),
@@ -266,11 +264,9 @@ test("phone option ids have server-written fixtures and action steps have server
   expect(steps.has("send")).toBe(false);
   expect(steps.has("todo_item")).toBe(false);
   const found: Record<string, string[]> = {};
-  for (const file of repoFiles(
-    LIFE_CODE_DIR,
-    ["apps/voice/apps/ios"],
-    [".swift"]
-  ).filter((path) => !SWIFT_TEST_FILE.test(path))) {
+  for (const file of repoFiles(LIFE_CODE_DIR, ["apps/ios"], [".swift"]).filter(
+    (path) => !SWIFT_TEST_FILE.test(path)
+  )) {
     const ids = phoneIdsOf(readCode(file));
     const missing = [
       ...ids.options

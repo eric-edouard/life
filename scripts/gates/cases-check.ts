@@ -15,7 +15,7 @@ const voiceCases = z
       readFileSync(
         join(
           import.meta.dir,
-          "../../apps/voice/apps/server/fixtures/regression-cases.json"
+          "../../apps/voice-server/fixtures/regression-cases.json"
         ),
         "utf8"
       )
@@ -55,10 +55,10 @@ const Case = z
   })
   .strict();
 
-const KIT_TESTS = "apps/voice/apps/ios/Kit/Tests/";
-const LIFE_WIRE_TESTS = "apps/voice/apps/ios/LifeWire/Tests/";
+const KIT_TESTS = "apps/ios/Kit/Tests/";
+const LIFE_WIRE_TESTS = "apps/ios/LifeWire/Tests/";
 const MAC_TESTS = "apps/mac/Tests/";
-const MAC_QUIET_TESTS = "apps/voice/apps/mac-quiet/Tests/";
+const MAC_QUIET_TESTS = "apps/mac-quiet/Tests/";
 
 /** A file's text, or null when the path is no file. */
 const textOf = (path: string) =>
@@ -92,14 +92,18 @@ const problems = readdirSync(CASES)
     // The check runs the server's, the phone Kit's and the Mac app's tests, so a test that holds a case lives there and names it; a
     // moved server test still holds it.
     const id = file.slice(0, -5);
+    // Stored case records keep their original test paths; resolve the structural move without rewriting his data.
+    const check = c.check
+      ?.replace("apps/voice/apps/ios/", "apps/ios/")
+      .replace("apps/voice/apps/mac-quiet/", "apps/mac-quiet/");
     const named =
-      textOf(join(import.meta.dir, "../..", c.check ?? ""))?.includes(id) ===
+      textOf(join(import.meta.dir, "../..", check ?? ""))?.includes(id) ===
       true;
     const isHeld =
-      (c.check?.startsWith("apps/server/src/") === true &&
+      (check?.startsWith("apps/server/src/") === true &&
         (named || SERVER_TESTS().some((t) => t.includes(id)))) ||
       ([KIT_TESTS, LIFE_WIRE_TESTS, MAC_TESTS, MAC_QUIET_TESTS].some((dir) =>
-        c.check?.startsWith(dir)
+        check?.startsWith(dir)
       ) &&
         named);
     return [

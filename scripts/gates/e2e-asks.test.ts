@@ -3,14 +3,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 
-// The phone E2E's hand-made reads (`apps/voice/fixtures/e2e/`): every ask carries `isOpen`, agreeing with its `state`
+// The phone E2E's hand-made reads (`fixtures/e2e/`): every ask carries `isOpen`, agreeing with its `state`
 // as the server works it out (`itemStateOf`, `apps/server/src/host/cards/life-thread.ts`: open is `needs_you` or `later`).
-const FIXTURES = join(import.meta.dir, "../../apps/voice/fixtures");
+const FIXTURES = join(import.meta.dir, "../../fixtures");
 const E2E = join(FIXTURES, "e2e");
-const SCENARIOS = join(
-  import.meta.dir,
-  "../../apps/voice/apps/ios/LifeE2E/scenarios"
-);
+const SCENARIOS = join(import.meta.dir, "../../apps/ios/LifeE2E/scenarios");
 
 interface Ask {
   isOpen?: unknown;

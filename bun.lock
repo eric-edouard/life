@@ -65,7 +65,7 @@
         "zod": "catalog:",
       },
     },
-    "apps/voice/apps/server": {
+    "apps/voice-server": {
       "name": "@voice/server",
       "dependencies": {
         "@hono/zod-openapi": "1.6.3",
@@ -82,7 +82,7 @@
         "@types/bun": "catalog:",
       },
     },
-    "apps/voice/apps/stt-bench": {
+    "scripts/bench/stt-bench": {
       "name": "@voice/stt-bench",
       "dependencies": {
         "@voice/db": "workspace:*",
@@ -93,7 +93,7 @@
         "@types/bun": "catalog:",
       },
     },
-    "apps/voice/packages/db": {
+    "packages/voice-db": {
       "name": "@voice/db",
       "dependencies": {
         "@life/server": "workspace:*",
@@ -630,11 +630,11 @@
 
     "@vitejs/plugin-react": ["@vitejs/plugin-react@5.1.0", "", { "dependencies": { "@babel/core": "^7.28.4", "@babel/plugin-transform-react-jsx-self": "^7.27.1", "@babel/plugin-transform-react-jsx-source": "^7.27.1", "@rolldown/pluginutils": "1.0.0-beta.43", "@types/babel__core": "^7.20.5", "react-refresh": "^0.18.0" }, "peerDependencies": { "vite": "^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0" } }, "sha512-4LuWrg7EKWgQaMJfnN+wcmbAW+VSsCmqGohftWjuct47bv8uE4n/nPpq4XjJPsxgq00GGG5J8dvBczp8uxScew=="],
 
-    "@voice/db": ["@voice/db@workspace:apps/voice/packages/db"],
+    "@voice/db": ["@voice/db@workspace:packages/voice-db"],
 
-    "@voice/server": ["@voice/server@workspace:apps/voice/apps/server"],
+    "@voice/server": ["@voice/server@workspace:apps/voice-server"],
 
-    "@voice/stt-bench": ["@voice/stt-bench@workspace:apps/voice/apps/stt-bench"],
+    "@voice/stt-bench": ["@voice/stt-bench@workspace:scripts/bench/stt-bench"],
 
     "@wasm-audio-decoders/common": ["@wasm-audio-decoders/common@9.0.7", "", { "dependencies": { "@eshaz/web-worker": "1.2.2", "simple-yenc": "^1.0.4" } }, "sha512-WRaUuWSKV7pkttBygml/a6dIEpatq2nnZGFIoPTc5yPLkxL6Wk4YaslPM98OPQvWacvNZ+Py9xROGDtrFBDzag=="],
 

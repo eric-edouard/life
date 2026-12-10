@@ -15,7 +15,7 @@ that can't read CSS variables copy its values, and `scripts/gates/brand.test.ts`
 | What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
 | Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/units/email.ts`, copied (mail takes no variables), light only |
 | The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
+| The iPhone app, widgets and Watch | `Palette` in `apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 

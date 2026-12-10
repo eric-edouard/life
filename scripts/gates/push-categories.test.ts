@@ -20,24 +20,22 @@ const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 // covering every `life.decision*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
   const apns = read("apps/push-relay/apns-request.ts");
-  const notifier = read(
-    "apps/voice/apps/ios/Life/Pendant/IncidentNotifier.swift"
-  );
-  const project = read("apps/voice/apps/ios/project.yml");
-  const plist = read("apps/voice/apps/ios/NotificationContent/Info.plist");
+  const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
+  const project = read("apps/ios/project.yml");
+  const plist = read("apps/ios/NotificationContent/Info.plist");
 
   const kitFiles: [string, string][] = [
     [
       "DecisionNotification",
-      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/DecisionNotification.swift",
     ],
     [
       "DraftReadyNotification",
-      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/DraftReadyNotification.swift",
     ],
     [
       "CalendarNotification",
-      "apps/voice/apps/ios/LifeWire/Sources/LifeWire/Models/Appointment.swift",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/Appointment.swift",
     ],
   ];
 

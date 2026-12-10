@@ -6,7 +6,7 @@ Voice is Life's voice layer: your phone records your conversations through the p
 transcribes them, tells the speakers apart and keeps where you were, and Life turns them into voice units. Life keeps
 short quotes, not transcripts, with one exception: what you ask your agent out loud is kept word for word (up to
 50,000 characters), so the agent gets your exact request.
-The phone app and the voice server are in this repository: [their README](../../apps/voice/README.md) sets them up.
+The phone app and the voice server are in this repository: [their README](../../docs/voice/README.md) sets them up.
 This page assumes they run.
 
 With voice on, Life also gets:

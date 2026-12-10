@@ -217,7 +217,7 @@ func farKeepsCapturedNextStep() async throws {
         let replay = try Replay()
         defer { replay.supervisor.stop() }
         let file = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../apps/voice/fixtures/wire/life/read_integrations.json").standardized
+            .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
         let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
         let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] ?? []
         var ai = try #require(rows.first { $0["id"] as? String == "ai" })
@@ -277,7 +277,7 @@ func languageFailureHasBothExits() async throws {
     await setup.readLanguageMode()
     #expect(setup.languageMode == nil && setup.languageWhy != nil && setup.langsAnswer == "Continue")
     let file = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+        .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
     await setup.retryLanguages()
     #expect(setup.languageMode == nil && setup.languageWhy != nil)
@@ -301,7 +301,7 @@ func languageFailureHasBothExits() async throws {
 func lateLanguageReadIsDiscarded() async throws {
     let replay = try Replay()
     let file = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+        .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
     let setup = replay.setup(step: .langs)
     defer { replay.supervisor.stop() }
@@ -332,7 +332,7 @@ func replayEverySetupPage() async throws {
     replay.replies["backup check"] = (0, "{\"ready\":false}", "")
     replay.replies["pair --link"] = (0, "life://pair?code=fixture-code", "")
     let computer = URL(filePath: #filePath).deletingLastPathComponent()
-        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_computer.json").standardized
+        .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: computer)))
     let setup = replay.setup(gateway: Gateway(lines: [.waiting]))
     defer { replay.supervisor.stop(); setup.pause() }

@@ -1,9 +1,9 @@
 # The README's phone screens
 
 How-to: shoot the iPhone app's screens for the README again, after the app changes. Every screen is the Debug app over
-made-up data: the end-to-end tests' fake Life (`apps/voice/apps/ios/Life/E2E/E2ELife.swift`), never a real memory.
+made-up data: the end-to-end tests' fake Life (`apps/ios/Life/E2E/E2ELife.swift`), never a real memory.
 
-1. Build the Debug app for a simulator (`apps/voice/apps/ios/AGENTS.md`, "Run in the simulator") and install it.
+1. Build the Debug app for a simulator (`apps/ios/AGENTS.md`, "Run in the simulator") and install it.
 2. Set the status bar: `xcrun simctl status_bar <udid> override --time 9:41 --batteryState charged --batteryLevel 100`.
 3. Open the app with a scenario here (`home.json`, `captured.json`, `answer.json`), from the repository's root:
    `-e2eScenario assets/readme/shots/<scenario>.json -e2eFixtures . -e2eDir <empty folder> -e2eClock 2026-11-26T10:00:00Z -e2ePaired a -e2eReset YES`.

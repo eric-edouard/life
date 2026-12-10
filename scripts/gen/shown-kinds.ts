@@ -47,7 +47,7 @@ export const ASK_KINDS: Record<string, readonly string[]> = {
   "rating mark": MARKS,
 };
 
-const IOS = join(import.meta.dir, "../../apps/voice/apps/ios");
+const IOS = join(import.meta.dir, "../../apps/ios");
 const swift = (path: string) => readFileSync(join(IOS, path), "utf8");
 const SEPARATORS = /[\s,]+/;
 const ASSOCIATED = /\([^)]*\)/g;
@@ -145,7 +145,7 @@ export const drawnAs: Record<string, RegExp> = {
   "rating mark: okay": /\bRatingMark\.of\b/,
 };
 
-const VOICE = join(import.meta.dir, "../../apps/voice");
+const ROOT = join(import.meta.dir, "../..");
 const filesUnder = (root: string, ext: string) =>
   (readdirSync(root, { recursive: true }) as string[])
     .filter((f) => f.endsWith(ext))
@@ -154,7 +154,7 @@ const filesUnder = (root: string, ext: string) =>
 /** The app's views (with the card UI it shares, `LifeUI/`) as one text, read for `drawnAs`: the Debug catalog's labels never count. */
 export const readAppViews = () =>
   ["apps/ios/Life", "apps/ios/LifeUI"]
-    .flatMap((folder) => filesUnder(join(VOICE, folder), ".swift"))
+    .flatMap((folder) => filesUnder(join(ROOT, folder), ".swift"))
     .filter((f) => !f.includes("/DesignSystem/Catalog/"))
     .map((f) => readFileSync(f, "utf8"))
     .join("\n");
@@ -275,10 +275,9 @@ export interface ShownKindPage {
 
 /** Every shown kind with its group, schema, example, whether the app draws it and its entry: read at the designs app's start. */
 export const readShownKindPages = (): ShownKindPage[] => {
-  const objects = filesUnder(
-    join(VOICE, "fixtures/wire/life"),
-    ".json"
-  ).flatMap((f) => objectsIn(JSON.parse(readFileSync(f, "utf8"))));
+  const objects = filesUnder(join(ROOT, "fixtures/wire/life"), ".json").flatMap(
+    (f) => objectsIn(JSON.parse(readFileSync(f, "utf8")))
+  );
   const views = readAppViews();
   const { entries } = shownKindsFile as ShownKinds;
   const order = Object.values(GROUP_OF);

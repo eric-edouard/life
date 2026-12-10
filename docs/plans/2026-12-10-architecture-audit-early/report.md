@@ -11,7 +11,7 @@ This audit covers 41 commits since the 9 Dec night audit (9c68594e7). It drops t
 | Memory pipeline (memory/ minus matters/) | 4 | 5 | **5** | 4 | 5 | 4 | 5 | The invariants hold: one deletion door, append-only ledgers, gated model calls. But it is 139 flat files in one zone with cyclic sub-folders. The decision fold re-runs over all history every 5 s while the lock is held, and any write rebuilds the whole search index. |
 | Desk (desk/, desk-store/) | 6 | 6 | **6** | 4 | 6 | 6 | 6 | One runtime core, one pure send guard and an ordered tick, all zone-gated. But the event, session and thread tables are never pruned and are scanned on the tick. Card reads are O(all cards) several times per tick with an N+1. SQL sits in 33 files. |
 | Host and foundations (host/, core/, records/, models/, personal/) | 5.5 | 5.5 | **5.5** | 4 | 6 | 5 | 6 | The layers between folders are gated. But host/ is a flat 95-file sink (it was 81), the action log builds all of history to return 50 rows, readAppended copies whole folds, and three release-migration mechanisms coexist. |
-| iPhone and clients (apps/voice/apps/ios, apps/mac) | 6.5 | 6.5 | **6.5** | 8 | 6.5 | 6 | 6.5 | Screens are held at zero literals by the gate, and the wire is fixture-tested. But LifeConnector has grown to 16.5k lines, DesignSystem/ escapes the literal rules, and the phone hard-codes server option ids. |
+| iPhone and clients (apps/ios, apps/mac) | 6.5 | 6.5 | **6.5** | 8 | 6.5 | 6 | 6.5 | Screens are held at zero literals by the gate, and the wire is fixture-tested. But LifeConnector has grown to 16.5k lines, DesignSystem/ escapes the literal rules, and the phone hard-codes server option ids. |
 | Extension points (connector, door, plugin, add-ons, scripts) | 7 | 7 | **7** | 5 | 7 | 6 | 6 | One `tool()` registrar, one definition per shared write, budgets gated. But door policy is keyed on tool-name strings, tool names in prose are unchecked, and add-ons rely on the whole-history night read. |
 
 The cap rule holds everywhere: each final rating is at most 2 above the lowest of its four angles. Every area's scale rating except iPhone's is at or below 5, so scale is now the binding constraint.
@@ -245,7 +245,7 @@ Angles: S = scale, R = reuse, M = modularity, G = gating. Risk: D = data correct
 | 39 | ios-2 + ios-6 | R, M (iOS) | O | M | Life/DesignSystem/*, Shared/Metrics.swift |
 | 40 | ios-9 + ios-10 | S (iOS) | O | S | ReadCache.swift, PictureCache.swift, Upload/* |
 | 41 | voice-6 | M (voice, host) | O | M | host/voice.ts, voice.test.ts, cli.ts, host/http/mac-link.ts |
-| 42 | voice-9 + voice-4 | M, R (voice) | O | M | apps/voice/apps/server/src/** |
+| 42 | voice-9 + voice-4 | M, R (voice) | O | M | apps/voice-server/src/** |
 | 43 | ext-5 + ext-6 | M (ext) | O | M | personal/*, host/nightly.ts, core/add-ons.ts, architecture.md |
 | 44 | desk-3 + ext-9 | M (desk, ext) | O | L | desk/moves/*, agent-turns/settle-agent-turn.ts, main-session/*, runtimes/runtime-fallback.ts, desk/store/*, desk-store/* |
 | 45 | memory-8 + memory-7 | M (memory) | O | M | memory/email.ts, draft-send*.ts, draft-unsend.ts, draft-contest.ts, answered-himself.ts, hand-edit.ts, decisions/decision-send.ts, words.ts, search.ts, host/report.ts |
@@ -305,7 +305,7 @@ Strict = touches desk/, host/http/, send paths, memory writers, migrations or pr
 | B25 | Design-system tiers and block surface | ios-2, ios-6 | Life/DesignSystem/*, Shared/Metrics.swift | default | no | G7 | B24, B26 |
 | B26 | Phone caches and old upload | ios-9, ios-10 | ReadCache.swift, PictureCache.swift, Upload/* | default | **yes** (confirm jobs = 0 on his phone) | none | B24, B25 |
 | B27 | host/voice split | voice-6 | host/voice.ts, voice.test.ts, cli.ts, host/http/mac-link.ts | strict (host/http) | no | B22 | B28 |
-| B28 | Voice layout and cycles | voice-9, voice-4 | apps/voice/apps/server/src/** | default | no | B14, B15, G3 | B27 |
+| B28 | Voice layout and cycles | voice-9, voice-4 | apps/voice-server/src/** | default | no | B14, B15, G3 | B27 |
 | B29 | Add-on steps | ext-5, ext-6 | personal/*, nightly.ts, core/add-ons.ts, architecture.md | default | no | B9b | B28 |
 | B30 | Desk SQL owners (2 PRs) | desk-3, ext-9 | desk/moves, agent-turns, main-session, runtimes, store, desk-store | strict | no | B19, B20, G6 | B31 |
 | B31 | Sends seam and words split | memory-8, memory-7 | memory/email.ts, draft-*.ts, decisions/decision-send.ts, words.ts, search.ts, host/report.ts | strict | no | B17b (search.ts) | B30 |

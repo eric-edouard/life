@@ -12,9 +12,7 @@ export const SWIFT_SERIAL = [
 
 export function readSwiftTestReads() {
   return Array.from(
-    new Bun.Glob(
-      "apps/voice/apps/ios/{Kit,LifeWire}/Tests/**/*.swift"
-    ).scanSync()
+    new Bun.Glob("apps/ios/{Kit,LifeWire}/Tests/**/*.swift").scanSync()
   )
     .flatMap((f) => [
       ...readFileSync(f, "utf8").matchAll(
@@ -28,8 +26,7 @@ export function swiftTargetsOf(testReads: string[]) {
   const contract = (f: string) => testReads.some((r) => f.endsWith(`/${r}`));
   const allSwift = (f: string) => isSwiftWire(f) || contract(f);
   const ios = (f: string) => allSwift(f) || isPhoneFile(f);
-  const mac = (f: string) =>
-    allSwift(f) || f.startsWith("apps/voice/apps/mac-quiet/");
+  const mac = (f: string) => allSwift(f) || f.startsWith("apps/mac-quiet/");
   const life = (f: string) => allSwift(f) || f.startsWith("apps/mac/");
   const targets: Record<
     (typeof SWIFT_SERIAL)[number],

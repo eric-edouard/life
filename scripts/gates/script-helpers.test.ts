@@ -54,9 +54,9 @@ function scriptHelperViolationsOf(files: [string, string][]) {
 test("script-helpers-gates: scripts use parseArgs/parseScriptArgs, execOk/exec/git, and scripts/e2e/simulator.ts alone calls simctl", () => {
   const dirs = [
     "scripts",
-    "apps/voice/scripts",
-    "apps/voice/apps/server/scripts",
-    "apps/voice/apps/stt-bench/src",
+    "scripts/voice",
+    "apps/voice-server/scripts",
+    "scripts/bench/stt-bench/src",
   ];
   const files = repoFiles(LIFE_CODE_DIR, dirs, [".ts"])
     .filter((f) => !f.endsWith(".test.ts"))
@@ -87,7 +87,7 @@ test("script-helpers-gates: scripts use parseArgs/parseScriptArgs, execOk/exec/g
 
 test("phone-release-one-way: every phone release script archives dSYMs and every install:phone* script is documented in docs/releasing.md", () => {
   for (const rel of [
-    "apps/voice/scripts/install-phone.ts",
+    "scripts/voice/install-phone.ts",
     "scripts/release/install-phone-ota.ts",
     "scripts/release/testflight.ts",
   ]) {
@@ -96,10 +96,7 @@ test("phone-release-one-way: every phone release script archives dSYMs and every
     expect(text, `${rel} calls archive(...)`).toMatch(DSYMS_CALL);
   }
   expect(
-    readFileSync(
-      join(LIFE_CODE_DIR, "apps/voice/scripts/install-phone.ts"),
-      "utf8"
-    )
+    readFileSync(join(LIFE_CODE_DIR, "scripts/voice/install-phone.ts"), "utf8")
   ).not.toContain(".claude/worktrees/install-build");
   const pkg = JSON.parse(
     readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf8")

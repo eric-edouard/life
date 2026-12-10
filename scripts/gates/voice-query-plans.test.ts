@@ -4,35 +4,35 @@ import {
   explainedOf,
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
-import { excerptSampler } from "../../apps/voice/apps/server/src/naming/excerpts";
-import { conversationsOf } from "../../apps/voice/apps/server/src/naming/naming-queue";
-import { searchFor } from "../../apps/voice/apps/server/src/search/search";
-import { readSplitAssignments } from "../../apps/voice/apps/server/src/store/assignments";
-import { memoryAudioStore } from "../../apps/voice/apps/server/src/store/audio-store";
-import { recordedOn } from "../../apps/voice/apps/server/src/store/events";
-import { jobPipeline } from "../../apps/voice/apps/server/src/store/job-status";
+import { excerptSampler } from "../../apps/voice-server/src/naming/excerpts";
+import { conversationsOf } from "../../apps/voice-server/src/naming/naming-queue";
+import { searchFor } from "../../apps/voice-server/src/search/search";
+import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";
+import { memoryAudioStore } from "../../apps/voice-server/src/store/audio-store";
+import { recordedOn } from "../../apps/voice-server/src/store/events";
+import { jobPipeline } from "../../apps/voice-server/src/store/job-status";
 import {
   claimDueJobs,
   completedJobTimes,
   earliestBusyCapture,
   readPendingJobExcerpts,
   submittedJobs,
-} from "../../apps/voice/apps/server/src/store/jobs";
-import { meaningCandidates } from "../../apps/voice/apps/server/src/store/passages";
+} from "../../apps/voice-server/src/store/jobs";
+import { meaningCandidates } from "../../apps/voice-server/src/store/passages";
 import {
   dueConversations,
   liveConversationBatch,
-} from "../../apps/voice/apps/server/src/store/runs";
-import { holdingConversations } from "../../apps/voice/apps/server/src/store/samples";
-import { setSwitches } from "../../apps/voice/apps/server/src/store/switches";
-import { testConfig } from "../../apps/voice/apps/server/src/test-support/testing";
-import { jobWorker } from "../../apps/voice/apps/server/src/transcribe/jobs";
-import { connect, migrateDb } from "../../apps/voice/packages/db/src";
+} from "../../apps/voice-server/src/store/runs";
+import { holdingConversations } from "../../apps/voice-server/src/store/samples";
+import { setSwitches } from "../../apps/voice-server/src/store/switches";
+import { testConfig } from "../../apps/voice-server/src/test-support/testing";
+import { jobWorker } from "../../apps/voice-server/src/transcribe/jobs";
+import { connect, migrateDb } from "../../packages/voice-db/src";
 import {
   conversations,
   searchClusters,
   transcriptionJobs,
-} from "../../apps/voice/packages/db/src/schema";
+} from "../../packages/voice-db/src/schema";
 
 const MEMBERSHIP_SEEK = /SEARCH search_passage_people USING/;
 
@@ -280,7 +280,7 @@ test("voice-a-polish-status-index: each production index guard rejects its missi
     const schema =
       readFileSync(
         new URL(
-          "../../apps/voice/packages/db/src/migrations/20261210112155_a_round_schema.sql",
+          "../../packages/voice-db/src/migrations/20261210112155_a_round_schema.sql",
           import.meta.url
         ),
         "utf8"

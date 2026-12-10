@@ -5,7 +5,7 @@ Reference: the existing helper for each need in the server. Before adding a help
 | Need | Use |
 |---|---|
 | Opening a chat in its original app | `Descriptor.chatOpenOf` (`sources/contract.ts`), each source's exact-thread link, using the facts in `ChatOpenFacts` (`sources/networks.ts`) |
-| Whether a chat's language needs translation for the owner | `isTranslated` (`memory/identity/languages.ts`); `ChatLanguage.isTranslated` (`apps/voice/apps/ios/Kit/Sources/LifeConnector/Messaging/ChatLanguage.swift`) follows the same language-rule fixture |
+| Whether a chat's language needs translation for the owner | `isTranslated` (`memory/identity/languages.ts`); `ChatLanguage.isTranslated` (`apps/ios/Kit/Sources/LifeConnector/Messaging/ChatLanguage.swift`) follows the same language-rule fixture |
 | A language name's ISO code | `languageCodeOf` (`memory/identity/languages.ts`) |
 | The owner's stored communication style for one chat | `styleForChat` (`memory/communication-styles/communication-style-read.ts`), a read-only digest |
 | A draft's messages in send order | `bubblesOf` (`memory/asks/draft.ts`), including a single-text draft |

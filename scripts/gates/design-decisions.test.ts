@@ -12,7 +12,7 @@ const SUPERSEDED = /^superseded by `([\w-]+)`$/;
 
 const root = join(import.meta.dir, "../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-const ios = "apps/voice/apps/ios/";
+const ios = "apps/ios/";
 const SHARED_WORD = /GlanceCopy\.(\w+)/g;
 const COPY_DECLARATION = /static let (\w+) = ("(?:[^"\\]|\\.)*")/g;
 const sharedWords = new Map(

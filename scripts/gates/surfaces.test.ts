@@ -65,10 +65,7 @@ const layerOf = (file: string) => {
   }
   return file.startsWith(ROOT)
     ? file.slice(ROOT.length).split("/")[0]
-    : file
-        .split("/")
-        .slice(0, file.startsWith("apps/voice/") ? 4 : 2)
-        .join("/");
+    : file.split("/").slice(0, 2).join("/");
 };
 function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
   return importsOf(nodes)
@@ -175,7 +172,7 @@ test("source internals, runtime details and Swift stores stay behind their publi
   }
   for (const file of repoFiles(
     LIFE_CODE_DIR,
-    ["apps/voice/apps/ios/Life/DesignSystem", "apps/voice/apps/ios/LifeUI"],
+    ["apps/ios/Life/DesignSystem", "apps/ios/LifeUI"],
     [".swift"]
   )) {
     for (const name of swiftNamesOf(readCode(file))) {
@@ -621,11 +618,7 @@ const viewFetchErrors = (files: Record<string, string>) =>
     VIEW_DECLARATION.test(text) && VIEW_OWNED_READ.test(text) ? [file] : []
   );
 test("phone views project read stores instead of owning network lifecycles", () => {
-  const files = repoFiles(
-    LIFE_CODE_DIR,
-    ["apps/voice/apps/ios/Life"],
-    [".swift"]
-  );
+  const files = repoFiles(LIFE_CODE_DIR, ["apps/ios/Life"], [".swift"]);
   expect(
     viewFetchErrors(
       Object.fromEntries(files.map((file) => [file, readCode(file)]))

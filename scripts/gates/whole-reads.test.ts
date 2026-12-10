@@ -113,7 +113,7 @@ function wholeReadsOf(source: string, file = "code.ts") {
     if (isWholeCall(name, args)) {
       found.push(name);
     }
-    if (file.startsWith("apps/voice/") && name === "all") {
+    if (file.startsWith("apps/voice-server/") && name === "all") {
       const chain = chainCallsOf(n.callee, bindings);
       if (chain.includes("from") && !chain.includes("where")) {
         found.push("voice-unfiltered-all");
@@ -205,12 +205,12 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/memory/observations:readObservations": {
     "apps/server/src/memory/observations/observations-now.ts": 1,
   },
-  "apps/voice/apps/server/src/store:voice-unfiltered-all": {
-    "apps/voice/apps/server/src/store/assignments.ts": 1,
-    "apps/voice/apps/server/src/store/feed-rows.ts": 1,
-    "apps/voice/apps/server/src/store/people.ts": 2,
-    "apps/voice/apps/server/src/store/profiles.ts": 2,
-    "apps/voice/apps/server/src/store/vocabulary.ts": 2,
+  "apps/voice-server/src/store:voice-unfiltered-all": {
+    "apps/voice-server/src/store/assignments.ts": 1,
+    "apps/voice-server/src/store/feed-rows.ts": 1,
+    "apps/voice-server/src/store/people.ts": 2,
+    "apps/voice-server/src/store/profiles.ts": 2,
+    "apps/voice-server/src/store/vocabulary.ts": 2,
   },
 };
 const EPOCH_BASELINE: Record<string, number> = {
@@ -221,7 +221,7 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/watcher/watch.ts": 2,
   "apps/server/src/memory/people/read-people.ts": 1,
   "apps/server/src/memory/units/historical-zones.ts": 1,
-  "apps/voice/apps/server/src/mac/mac-connection.ts": 1,
+  "apps/voice-server/src/mac/mac-connection.ts": 1,
 };
 
 test("architecture-whole-read-ratchet: no new caller or whole-history call per folder", () => {
@@ -229,7 +229,7 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
   const epochs: typeof EPOCH_BASELINE = {};
   for (const { file, source } of readGateCode([
     "apps/server/src",
-    "apps/voice/apps/server/src",
+    "apps/voice-server/src",
   ])) {
     if (isExempt("whole-reads", file)) {
       continue;
@@ -265,7 +265,7 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
   expect(
     wholeReadsOf(
       "const q = db.select().from(table); q.all(); db.select().from(table).where(p).all();",
-      "apps/voice/code.ts"
+      "apps/voice-server/code.ts"
     )
   ).toEqual({ calls: ["voice-unfiltered-all"], epoch: 0 });
   // Required-bound indexed readers called without their required bound count as whole reads.

@@ -9,9 +9,9 @@ node_modules
 dist/
 apps/mac/.build/
 apps/mac/Frameworks/
-# The gate's Swift and Xcode scratch builds, at the root (scripts/gates/check.ts); voice's own scripts keep theirs in apps/voice/.build
+# Swift and Xcode scratch builds (scripts/gates/check.ts and scripts/voice/).
 .build/
-# Python bytecode, wherever a script runs (apps/voice/apps/identity, apps/voice/apps/stt-bench/local)
+# Python bytecode, wherever a script runs (apps/voice-identity, scripts/bench/stt-bench/local)
 __pycache__/
 docs/research/2026-11-26-ios-e2e/*.mp4
 .metadata_never_index
@@ -19,3 +19,13 @@ docs/research/2026-11-26-ios-e2e/*.mp4
 # The parity board's pairs and board (bun run parity): output, published as an artifact, never committed
 docs/design/2026-11-23-chat-first/parity/
 *.bun-build
+
+# Voice apps and tooling, folded into the root workspace.
+.env.*
+!.env.example
+.turbo/
+*.xcodeproj/
+.swiftpm/
+DerivedData/
+xcuserdata/
+research-fixtures/

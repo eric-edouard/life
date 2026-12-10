@@ -4,9 +4,9 @@
   "files": {
     "includes": [
       "!!.claude",
-      "!!apps/voice/apps/server/src/voices/plotly-4.0.0.min.js",
-      "!!apps/voice/apps/ios",
-      "!!apps/voice/docs/research/*.html",
+      "!!apps/voice-server/src/voices/plotly-4.0.0.min.js",
+      "!!apps/ios",
+      "!!docs/voice/research/*.html",
       "!!docs/design",
       "!!docs/handoff/*.html"
     ]

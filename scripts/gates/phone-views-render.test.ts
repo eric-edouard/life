@@ -5,12 +5,12 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 
-// The phone's views render; its stores fetch (apps/voice/apps/ios/AGENTS.md, docs/architecture.md). A chat file or
+// The phone's views render; its stores fetch (apps/ios/AGENTS.md, docs/architecture.md). A chat file or
 // quick suggestions read from a view under `Life/` fails here: the chat page's store (`ChatPageStore`) or
 // `MessagingStore` reads them. `Life/Connector/` is `LifeStore`, a store. An image decoded in a view's `body` fails
 // too: it is decoded once, off the main actor (`PictureCache.images`, a sticker's `load`).
 
-const APP = "apps/voice/apps/ios/Life";
+const APP = "apps/ios/Life";
 const STORES = `${APP}/Connector/`;
 const STORE_READS = /\b(readChatFile|readQuickSuggestions)\s*\(/;
 const DECODES = /\bUIImage\(data:/;

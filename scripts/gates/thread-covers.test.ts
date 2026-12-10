@@ -10,7 +10,7 @@ import { Glob } from "bun";
 // notices) and the opening screen, nothing beside them, and the opening's waiting list only while no conversation is on
 // it. A row added outside the turn list (like that list once kept under the setup conversation) fails here.
 
-const APP = join(import.meta.dir, "../../apps/voice/apps/ios/Life");
+const APP = join(import.meta.dir, "../../apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|popoverTip|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;

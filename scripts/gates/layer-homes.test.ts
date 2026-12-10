@@ -60,7 +60,12 @@ const CORE_USED_BY_VOICE_SCRIPTS = [
   "platform",
   "proc",
 ];
-const VOICE = "apps/voice/";
+const VOICE = [
+  "apps/voice-server/",
+  "packages/voice-db/",
+  "scripts/bench/stt-bench/",
+  "scripts/voice/",
+];
 const SHARED = "apps/server/src/core/";
 const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   const dependencies = (file: string, text: string) => {
@@ -79,7 +84,8 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   };
   const used = new Set(
     [...files].flatMap(([file, text]) =>
-      file.startsWith(VOICE) && file.includes("/scripts/") === dev
+      VOICE.some((root) => file.startsWith(root)) &&
+      (file.startsWith("scripts/") || file.includes("/scripts/")) === dev
         ? dependencies(file, text)
         : []
     )
@@ -93,7 +99,14 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
 };
 
 test("voice runtime and dev scripts each use only their declared shared core closure", () => {
-  const files = new Map(filesWithText(["apps"]));
+  const files = new Map(
+    filesWithText([
+      "apps",
+      "packages",
+      "scripts/voice",
+      "scripts/bench/stt-bench",
+    ])
+  );
   expect(voiceSharedOf(files, false)).toEqual(
     CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`)
   );
@@ -102,17 +115,14 @@ test("voice runtime and dev scripts each use only their declared shared core clo
   );
   const made = new Map([
     [
-      "apps/voice/apps/server/src/made-up.ts",
+      "apps/voice-server/src/made-up.ts",
       'export {x} from "@life/server/src/core/made-up"',
     ],
     [
       `${SHARED}made-up.ts`,
       'const worker = new URL("../models/made-up.ts", import.meta.url)',
     ],
-    [
-      "apps/voice/scripts/made-up.ts",
-      'import "@life/server/src/core/platform"',
-    ],
+    ["scripts/voice/made-up.ts", 'import "@life/server/src/core/platform"'],
   ]);
   expect(voiceSharedOf(made, false)).toEqual([
     `${SHARED}made-up.ts`,

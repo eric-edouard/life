@@ -26,9 +26,9 @@ import {
 test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
   expect(
     [
-      "apps/voice/apps/ios/Life/Sync/SyncStore.swift",
-      "apps/voice/apps/ios/Kit/Sources/A.swift",
-      "apps/voice/apps/mac-quiet/A.swift",
+      "apps/ios/Life/Sync/SyncStore.swift",
+      "apps/ios/Kit/Sources/A.swift",
+      "apps/mac-quiet/A.swift",
       "apps/server/src/core/clock.ts",
     ].map(isPhoneFile)
   ).toEqual([true, true, false, false]);
@@ -38,7 +38,7 @@ test("only strict production code counts as production; workflows, merging, gati
   const production = [
     "apps/server/src/host/http/server.ts",
     "apps/mac/Sources/LifeApp/LifeApp.swift",
-    "apps/voice/apps/ios/Kit/A.swift",
+    "apps/ios/Kit/A.swift",
     "apps/web-relay/server.ts",
     "apps/claude-plugin/index.ts",
     "prompts/memory-episodes.v11.md",
@@ -120,7 +120,7 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     extra: STATIC_TESTS,
     voice: true,
   });
-  expect(scopeOf(["apps/voice/apps/server/src/a.ts"])).toEqual({
+  expect(scopeOf(["apps/voice-server/src/a.ts"])).toEqual({
     changed: true,
     extra: STATIC_TESTS,
     voice: true,
@@ -156,14 +156,14 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     });
   }
   // Swift sources still run ./scripts/ so every file-reading script test stays covered.
-  expect(scopeOf(["apps/voice/apps/ios/Kit/A.swift"])).toEqual({
+  expect(scopeOf(["apps/ios/Kit/A.swift"])).toEqual({
     changed: false,
     extra: ["./scripts/"],
     voice: false,
   });
 
   // Wire fixtures also run the retiring ratchet so fixture-only pushes cannot slip past it.
-  expect(scopeOf(["apps/voice/fixtures/foo.json"])?.extra).toContain(
+  expect(scopeOf(["fixtures/foo.json"])?.extra).toContain(
     "./scripts/gates/retiring.test.ts"
   );
 
@@ -249,7 +249,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   expect(
     run(["apps/server/src/desk/a.ts", "apps/design/src/a.tsx"])["design types"]
   ).toEqual(["design types"]);
-  const voice = run(["apps/voice/apps/server/src/a.ts"]);
+  const voice = run(["apps/voice-server/src/a.ts"]);
   expect(voice["voice test"]).toEqual(["voice", "--changed=abc123"]);
   expect(voice.openapi).toEqual(["openapi"]);
 });
@@ -259,14 +259,12 @@ test("Swift target names stay complete and contract reads reach every serial tar
   expect(Object.keys(targets).sort()).toEqual([...SWIFT_SERIAL].sort());
   for (const matches of Object.values(targets)) {
     expect(matches("apps/server/src/records/wire.ts")).toBe(true);
-    expect(matches("apps/voice/fixtures/wire.json")).toBe(true);
+    expect(matches("fixtures/wire.json")).toBe(true);
     expect(matches("docs/unrelated.md")).toBe(false);
   }
   expect(isSwiftRead("apps/server/src/records/wire.ts")).toBe(true);
-  expect(targets["swift test"]("apps/voice/apps/ios/Main.swift")).toBe(true);
-  expect(targets["swift test mac"]("apps/voice/apps/ios/Main.swift")).toBe(
-    false
-  );
+  expect(targets["swift test"]("apps/ios/Main.swift")).toBe(true);
+  expect(targets["swift test mac"]("apps/ios/Main.swift")).toBe(false);
 });
 
 const HAS_TESTS = /^test\(/m;
@@ -324,7 +322,7 @@ test("every-app-tested: each app folder with tests is in the test roots and type
       .stdout.toString()
       .split("\n")
       .map((f) => f.split("/").slice(0, 2).join("/"))
-      .filter((app) => app.startsWith("apps/") && app !== "apps/voice")
+      .filter((app) => app.startsWith("apps/") && app !== "apps/voice-server")
   );
   const untested = [...apps].filter(
     (app) =>
@@ -448,7 +446,7 @@ test("a landing runs a renamed test once when it only moved: similarity 90+ or o
 
 test("stt-bench-py-compile: a speech-bench-only diff compiles its Python", () => {
   // regression case: stt-bench-py-compile
-  const files = ["apps/voice/apps/stt-bench/run.py"];
+  const files = ["scripts/bench/stt-bench/run.py"];
   const scope = scopeOf(files);
   expect(scope).not.toBeNull();
   const kept = scopedSteps(

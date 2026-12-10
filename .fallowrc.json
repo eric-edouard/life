@@ -7,8 +7,8 @@
     "apps/web-relay/relay.ts",
     "apps/web-relay/cli.ts",
     "apps/push-relay/relay.ts",
-    "apps/voice/apps/server/fixtures/fake-restic.ts",
-    "apps/voice/scripts/*.ts",
+    "apps/voice-server/fixtures/fake-restic.ts",
+    "scripts/voice/*.ts",
     "apps/server/src/desk/runtimes/send-guard-hook.ts",
     "apps/server/src/desk/ask-in-copy.ts",
     "apps/server/src/desk/replay-desk.ts",
@@ -346,93 +346,95 @@
       {
         "name": "voice-tests",
         "patterns": [
-          "apps/voice/**/*.test.ts",
-          "apps/voice/**/fixtures/**",
-          "apps/voice/apps/server/src/test-support/**"
+          "apps/voice-server/**/*.test.ts",
+          "packages/voice-db/**/*.test.ts",
+          "scripts/bench/stt-bench/**/*.test.ts",
+          "apps/voice-server/**/fixtures/**",
+          "apps/voice-server/src/test-support/**"
         ]
       },
       {
         "name": "voice-db",
-        "patterns": ["apps/voice/packages/db/**"]
+        "patterns": ["packages/voice-db/**"]
       },
       {
         "name": "voice-shared",
-        "patterns": ["apps/voice/apps/server/src/shared/**"]
+        "patterns": ["apps/voice-server/src/shared/**"]
       },
       {
         "name": "voice-store",
-        "patterns": ["apps/voice/apps/server/src/store/**"]
+        "patterns": ["apps/voice-server/src/store/**"]
       },
       {
         "name": "voice-workers",
-        "patterns": ["apps/voice/apps/server/src/worker-urls.ts"]
+        "patterns": ["apps/voice-server/src/worker-urls.ts"]
       },
       {
         "name": "voice-wiring",
-        "patterns": ["apps/voice/apps/server/src/services.ts"]
+        "patterns": ["apps/voice-server/src/services.ts"]
       },
       {
         "name": "voice-entry",
         "patterns": [
-          "apps/voice/apps/server/src/app.ts",
-          "apps/voice/apps/server/src/index.ts"
+          "apps/voice-server/src/app.ts",
+          "apps/voice-server/src/index.ts"
         ]
       },
       {
         "name": "voice-phone",
-        "patterns": ["apps/voice/apps/server/src/phone/**"]
+        "patterns": ["apps/voice-server/src/phone/**"]
       },
       {
         "name": "voice-push",
-        "patterns": ["apps/voice/apps/server/src/push/**"]
+        "patterns": ["apps/voice-server/src/push/**"]
       },
       {
         "name": "voice-mac",
-        "patterns": ["apps/voice/apps/server/src/mac/**"]
+        "patterns": ["apps/voice-server/src/mac/**"]
       },
       {
         "name": "voice-cut",
-        "patterns": ["apps/voice/apps/server/src/cut/**"]
+        "patterns": ["apps/voice-server/src/cut/**"]
       },
       {
         "name": "voice-thin-phone",
-        "patterns": ["apps/voice/apps/server/src/thin-phone/**"]
+        "patterns": ["apps/voice-server/src/thin-phone/**"]
       },
       {
         "name": "voice-speakers",
-        "patterns": ["apps/voice/apps/server/src/speakers/**"]
+        "patterns": ["apps/voice-server/src/speakers/**"]
       },
       {
         "name": "voice-transcribe",
-        "patterns": ["apps/voice/apps/server/src/transcribe/**"]
+        "patterns": ["apps/voice-server/src/transcribe/**"]
       },
       {
         "name": "voice-intelligence",
-        "patterns": ["apps/voice/apps/server/src/intelligence/**"]
+        "patterns": ["apps/voice-server/src/intelligence/**"]
       },
       {
         "name": "voice-naming",
-        "patterns": ["apps/voice/apps/server/src/naming/**"]
+        "patterns": ["apps/voice-server/src/naming/**"]
       },
       {
         "name": "voice-search",
-        "patterns": ["apps/voice/apps/server/src/search/**"]
+        "patterns": ["apps/voice-server/src/search/**"]
       },
       {
         "name": "voice-backup",
-        "patterns": ["apps/voice/apps/server/src/backup/**"]
+        "patterns": ["apps/voice-server/src/backup/**"]
       },
       {
         "name": "voice-reads",
-        "patterns": ["apps/voice/apps/server/src/reads/**"]
+        "patterns": ["apps/voice-server/src/reads/**"]
       },
       {
         "name": "voice-routes",
-        "patterns": ["apps/voice/apps/server/src/routes/**"]
+        "patterns": ["apps/voice-server/src/routes/**"]
       },
       {
         "name": "voice-voices",
-        "patterns": ["apps/voice/apps/server/src/voices/**"]
+        "patterns": ["apps/voice-server/src/voices/**"]
       }
     ],
     "rules": [

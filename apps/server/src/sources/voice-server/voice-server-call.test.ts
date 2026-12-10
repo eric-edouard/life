@@ -32,7 +32,7 @@ test("a file others can read is refused on the Mac and read on Windows, whose mo
 test("every write to the voice server is one of its contract's routes, and a write outside the list or passed as a read is refused before it is sent (case voice-writes-one-door)", async () => {
   const contract = JSON.parse(
     readFileSync(
-      join(import.meta.dir, "../../../../voice/apps/server/openapi.json"),
+      join(import.meta.dir, "../../../../voice-server/openapi.json"),
       "utf8"
     )
   ) as { paths: Record<string, Record<string, unknown>> };

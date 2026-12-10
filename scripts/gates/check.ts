@@ -62,9 +62,8 @@ const unlessPassed = Boolean(cli["unless-passed"]);
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
 
-const voice = "apps/voice";
-const ios = `${voice}/apps/ios`;
-const mac = `${voice}/apps/mac-quiet`;
+const ios = "apps/ios";
+const mac = "apps/mac-quiet";
 const lifeMac = "apps/mac";
 const MATTER_EVAL_READS =
   /^(apps\/server\/src\/memory\/matters\/matter-(observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/;
@@ -118,9 +117,9 @@ const voiceTestStep = (extraArgs: string[] = []) => [
   "60000",
   ...extraArgs,
   ...noteTestFile,
-  `./${voice}/apps/server/`,
-  `./${voice}/apps/stt-bench/`,
-  `./${voice}/packages/`,
+  "./apps/voice-server/",
+  "./scripts/bench/stt-bench/",
+  "./packages/voice-db/",
 ];
 
 mkdirSync(".build", { recursive: true });
@@ -150,17 +149,18 @@ let steps: Record<string, string[]> = {
     "unittest",
     "discover",
     "-s",
-    `${voice}/apps/identity`,
+    "apps/voice-identity",
     "-p",
     "test_contract.py",
   ],
-  openapi: ["bun", `${voice}/apps/server/scripts/openapi.ts`, "--check"],
+  openapi: ["bun", "apps/voice-server/scripts/openapi.ts", "--check"],
   // Every Python file compiles: the identity service and the benches' local runners (their models are not in the gate).
   "py compile": [
     "python3",
     "-m",
     "py_compile",
-    ...new Bun.Glob(`${voice}/apps/{identity,stt-bench}/**/*.py`).scanSync(),
+    ...new Bun.Glob("apps/voice-identity/**/*.py").scanSync(),
+    ...new Bun.Glob("scripts/bench/stt-bench/**/*.py").scanSync(),
   ],
   // Vendored skills are upstream text; Life's own skills are scrubbed.
   scrub: [
@@ -182,11 +182,7 @@ let steps: Record<string, string[]> = {
     ".build/tsc.tsbuildinfo",
   ],
   // Replays his answered voices (on his Mac only) against the committed counts.
-  "voice eval": [
-    "bun",
-    `${voice}/apps/server/scripts/eval-voices.ts`,
-    "--check",
-  ],
+  "voice eval": ["bun", "apps/voice-server/scripts/eval-voices.ts", "--check"],
   "voice test": voiceTestStep(),
   // Every push, whatever it touches: no host leaves unnamed (SECURITY.md "What leaves the Mac").
   "what leaves": testStep(["./scripts/gates/what-leaves.test.ts"]),

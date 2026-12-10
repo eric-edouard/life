@@ -10,7 +10,7 @@ Goal: lay down the full foundation across all three tracks so a contributor with
   - Sets `OmiFirmware.custodyFixedIn = [3, 0, 24]` so older firmware (3.0.21) prompts to update in the Omi app.
   - Decodes both 31-byte legacy `INFO` and 41-byte custody `INFO` (`caps`, `version`, `ring_id`) on iOS and Android.
   - Sends `CMD_RING_ADVANCE_ID` (`0x15`) bound to the active read's `ring_id`, awaits the protocol ACK before disconnecting (handling status 11 as ring change), stores & ACKs uptime-stamped records without blocking custody, and separates Android 409 rebanding (`Bands`) from the active ring's flash life.
-  - Updates `fixtures/wire/omi-ring.json` and `apps/voice/docs/research/omi.md`.
+  - Updates `fixtures/wire/omi-ring.json` and `docs/voice/research/omi.md`.
 - Follow-up debt tracked in `#2471`.
 
 ### Small live-iteration PRs (real Omi hardware)
@@ -50,7 +50,7 @@ bun scripts/windows.ts
 ## 3. Android Life app
 
 ### Landed foundation (#2457 + `answer_decision` migration)
-- **PR #2457** (merged): transformed `apps/voice/apps/android/` from a single-screen Omi drainer into a chat-first Life phone app:
+- **PR #2457** (merged): transformed `apps/android/` from a single-screen Omi drainer into a chat-first Life phone app:
   - Full `PairLink` parsing (Life + voice server halves, dual-destination confirmation, `LifeTransport` seam for HTTPS / loopback `adb reverse` and clear iroh message).
   - Life Connector (`LifeOAuth`, pairing-generation-isolated `MCPClient`, `LifeAPI` with `read_thread`, `ask_main_session`, `answer_decision`), tested against real `fixtures/wire/life/` JSON fixtures.
   - Chat-first Compose `ThreadScreen` (asks, replies, exact-draft decision cards blocking outgoing send on unrendered fields, persisted per-tap `answerKey` across Activity recreation, bottom Ask bar), Recorder + Pair sheets, Life brand tokens, and `BootReceiver`.
@@ -66,7 +66,7 @@ bun scripts/windows.ts
 
 ### Android dev commands
 ```sh
-cd apps/voice/apps/android
+cd apps/android
 ./gradlew testDebugUnitTest assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

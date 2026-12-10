@@ -104,7 +104,7 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
   },
 ];
 
-/** Voice's metered transcription (apps/voice's docs/research/elevenlabs.md; keyterms at the higher of two figures). */
+/** Voice's metered transcription (docs/voice/research/elevenlabs.md; keyterms at the higher of two figures). */
 export const HOUR_PRICES: Row<HourPrice>[] = [
   // Scribe v2 at $0.22 read on 7 Oct 2026; v3 (and v2) at $0.20 on 11 Nov 2026.
   {

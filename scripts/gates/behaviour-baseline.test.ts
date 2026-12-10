@@ -38,9 +38,9 @@ const SWIFT_STATIC =
 const SETTING_FILES = /^apps\/server\/src\/core\/(?:settings|preferences)\.ts$/;
 const CLI_FILE = "apps/server/src/host/cli.ts";
 const HOST = "apps/server/src/host/";
-const OPENAPI = "apps/voice/apps/server/openapi.json";
+const OPENAPI = "apps/voice-server/openapi.json";
 const LONG = 160;
-const NOT_SCANNED = /^apps\/(?:design|voice\/apps\/android)\/|\/fixtures\//;
+const NOT_SCANNED = /^apps\/(?:design|android)\/|\/fixtures\//;
 
 export type Baseline = Record<string, string[]>;
 export interface ApprovedDrift {
@@ -326,7 +326,7 @@ export function baselineOf(files: string[], read: (file: string) => string) {
       TS.test(file) &&
       !TEST_FILE.test(file) &&
       !NOT_SCANNED.test(file) &&
-      isProductionFile(file)
+      (isProductionFile(file) || file.startsWith("scripts/voice/"))
     ) {
       scanTs(file, read(file), add);
     }

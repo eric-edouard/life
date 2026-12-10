@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { buildNumber } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
-import project from "../../apps/voice/apps/ios/project.yml";
-import { archive } from "../../apps/voice/scripts/dsyms";
+import project from "../../apps/ios/project.yml";
+import { archive } from "../../scripts/voice/dsyms";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
@@ -26,7 +26,7 @@ const {
 await inHeavyLane("release");
 
 const ROOT = join(import.meta.dir, "../..");
-const IOS = join(ROOT, "apps", "voice", "apps", "ios");
+const IOS = join(ROOT, "apps", "ios");
 const bundleId: string = project.settings.base.PHONE_BUNDLE_ID;
 
 const asc = async (...args: string[]) =>

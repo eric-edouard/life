@@ -20,10 +20,7 @@ import { VoiceServerStatus } from "./voice-server-status";
 import { Transcript } from "./voice-server-transcript";
 
 // The voice server's published contract, in this repo, kept current by the gate's openapi step.
-const CONTRACT = join(
-  import.meta.dir,
-  "../../../../voice/apps/server/openapi.json"
-);
+const CONTRACT = join(import.meta.dir, "../../../../voice-server/openapi.json");
 
 interface Json {
   $ref?: string;

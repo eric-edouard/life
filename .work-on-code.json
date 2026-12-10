@@ -30,7 +30,11 @@
   "production": [
     "apps/server/**",
     "apps/mac/**",
-    "apps/voice/**",
+    "apps/ios/**",
+    "apps/voice-server/**",
+    "apps/voice-identity/**",
+    "apps/mac-quiet/**",
+    "apps/android/**",
     "apps/web-relay/**",
     "apps/claude-plugin/**",
     "prompts/**",
@@ -46,6 +50,8 @@
     "scripts/packaging/app.ts",
     "scripts/packaging/bundled-tools.ts",
     "scripts/packaging/helper.ts",
-    "scripts/packaging/windows.ts"
+    "scripts/packaging/windows.ts",
+    "fixtures/**",
+    "scripts/bench/stt-bench/**"
   ]
 }
