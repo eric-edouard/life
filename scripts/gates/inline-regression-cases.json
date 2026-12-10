@@ -278,7 +278,9 @@
     "what-leaves-json-and-template-hosts",
     "whatisnew-same-as-before",
     "tool-files-one-domain",
-    "one-refusal-flow"
+    "one-refusal-flow",
+    "reads-cannot-write",
+    "write-list-doc"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

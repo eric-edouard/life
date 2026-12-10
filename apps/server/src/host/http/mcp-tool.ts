@@ -64,6 +64,8 @@ export type Tool<S extends z.ZodObject> = (
  */
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
+  /** A read's Life-side state it may change (paths under the state dir), never his data: anything else a read changes fails `reads-cannot-write.test.ts`. */
+  effects?: readonly string[];
   input: S;
   isData?: boolean;
   isHisOnly?: true;

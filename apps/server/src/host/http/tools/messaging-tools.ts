@@ -3,7 +3,11 @@ import { z } from "zod";
 import type { FilePart } from "../../../core/chat-file-token";
 import { chatFileTokenOf } from "../../../core/chat-file-token";
 import { readJson } from "../../../core/files";
-import { SUGGESTION_PUSHES } from "../../../core/paths";
+import {
+  CHAT_LEASES,
+  QUICK_SUGGESTIONS,
+  SUGGESTION_PUSHES,
+} from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
 import {
@@ -210,6 +214,8 @@ export function messagingToolsOf(
         person: z.string().startsWith("person:").nullish(),
         watch: z.boolean().optional(),
       }),
+      // His open chat's lease (`takeChatLease`): Life-side state, not a write.
+      effects: [CHAT_LEASES],
       isHisOnly: true,
       isOffered,
       name: "read_chat_page",
@@ -267,6 +273,8 @@ export function messagingToolsOf(
           pushId: z.string().min(1).max(64).optional(),
         })
         .strict(),
+      // Its suggestions kept for a while (`suggestionsFor`): Life-side state, not a write.
+      effects: [QUICK_SUGGESTIONS],
       isHisOnly: true,
       isOffered,
       name: "read_quick_suggestions",
