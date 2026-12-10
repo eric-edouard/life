@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import { swiftCodeOf } from "./gate-source.test";
@@ -21,15 +22,15 @@ test("one .swift-format, at the root", () => {
 const LAX_CONCURRENCY =
   /swiftLanguageMode\(\s*\.v5|swiftLanguageModes:\s*\[[^\]]*\.v5|SWIFT_VERSION:\s*"?5|SWIFT_STRICT_CONCURRENCY:\s*(?:minimal|targeted)|StrictConcurrency=(?:minimal|targeted)/;
 
-test("every Swift target builds in Swift 6 with complete concurrency checks", async () => {
+test("every Swift target builds in Swift 6 with complete concurrency checks", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
     ["apps"],
     ["Package.swift", "project.yml"]
   );
-  const lax = [];
+  const lax: string[] = [];
   for (const f of files) {
-    if (LAX_CONCURRENCY.test(await Bun.file(`${LIFE_CODE_DIR}/${f}`).text())) {
+    if (LAX_CONCURRENCY.test(readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8"))) {
       lax.push(f);
     }
   }
@@ -88,11 +89,11 @@ export function escapesWithoutReason(text: string) {
   return bare;
 }
 
-test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its reason", async () => {
+test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its reason", () => {
   const counts: Record<string, number> = {};
   const bare: string[] = [];
   for (const f of repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"])) {
-    const text = await Bun.file(`${LIFE_CODE_DIR}/${f}`).text();
+    const text = readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8");
     const count = text.split("\n").filter((line) => ESCAPE.test(line)).length;
     if (count > 0) {
       counts[f] = count;
@@ -141,13 +142,10 @@ export function macRulesBrokenIn(file: string, text: string) {
   );
 }
 
-test("the Mac decodes Life's answers only in LifeAppWire and runs processes only through its helper", async () => {
-  const broken: string[] = [];
-  for (const f of repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"])) {
-    broken.push(
-      ...macRulesBrokenIn(f, await Bun.file(`${LIFE_CODE_DIR}/${f}`).text())
-    );
-  }
+test("the Mac decodes Life's answers only in LifeAppWire and runs processes only through its helper", () => {
+  const broken = repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"]).flatMap(
+    (f) => macRulesBrokenIn(f, readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8"))
+  );
   expect(broken).toEqual([]);
   expect(
     macRulesBrokenIn(
