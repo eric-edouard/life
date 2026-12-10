@@ -345,7 +345,6 @@ export function tool<S extends z.ZodObject>(
     isOffered,
     name,
     paged,
-    run,
     says: description,
     surfaces,
     versioned,
@@ -450,14 +449,7 @@ export function tool<S extends z.ZodObject>(
           if (isHisOnly && agent) {
             throw notHis();
           }
-          // The page and the version are the definition's, never its run's: they are taken off its arguments.
-          const { cursor, limit, ...unpaged } = parsed.data as z.infer<S> &
-            z.infer<typeof PAGE>;
-          const base = paged ? unpaged : parsed.data;
-          const { ifNot, ...own } = base as { ifNot?: string };
-          return run((versioned ? own : base) as z.infer<S>, caller)
-            .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
-            .then((a) => (versioned ? versionedOf(a, ifNot) : a));
+          return runOwn(def, parsed.data as Record<string, unknown>, caller);
         },
         isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined
@@ -526,17 +518,31 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
   });
 }
 
+/** Runs a tool on its own arguments: its page (`paged`) and version (`versioned`) are the definition's, taken off them and applied to its answer. */
+function runOwn<S extends z.ZodObject>(
+  { paged, run, versioned }: ToolDefinition<S>,
+  data: Record<string, unknown>,
+  caller: Caller<LifeServer>
+) {
+  const { cursor, limit, ...unpaged } = data as z.infer<typeof PAGE>;
+  const base = paged ? unpaged : data;
+  const { ifNot, ...own } = base as { ifNot?: string };
+  return run((versioned ? own : base) as z.infer<S>, caller)
+    .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
+    .then((a) => (versioned ? versionedOf(a, ifNot) : a));
+}
+
 /** A versioned read's answer (`ToolDefinition.versioned`): its own version, the digest of what it answers, never of the files it read (what it reads may change with the clock under the same files); only `unchangedOf` it when the caller holds that version. */
 const versionedOf = (
-  answer: ToolAnswer,
+  read: ToolAnswer,
   ifNot: string | undefined
 ): ToolAnswer => {
   // Words (a person read's "no one") or a list carry no version: they answer whole.
-  if (typeof answer === "string" || answer === null || Array.isArray(answer)) {
-    return answer;
+  if (typeof read === "string" || read === null || Array.isArray(read)) {
+    return read;
   }
-  const version = answerVersionOf(JSON.stringify(answer));
-  return version === ifNot ? unchangedOf(version) : { ...answer, version };
+  const version = answerVersionOf(JSON.stringify(read));
+  return version === ifNot ? unchangedOf(version) : { ...read, version };
 };
 
 /** A versioned read's `ifNot`: the `version` of the caller's last answer. */
