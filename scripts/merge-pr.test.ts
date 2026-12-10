@@ -214,11 +214,12 @@ test("fix commits after the reviewed head pass once listed; anything else needs 
   expect(
     check(stale("lint"), { commitsAfter: () => [fix, reviewFix] })
   ).toEqual([]);
+  // [] = the reviewed head after a clean rebase, nothing since.
+  expect(check(stale("none"), { commitsAfter: () => [] })).toEqual([]);
   for (const [fixes, commitsAfter] of [
     ["lint", () => [fix, "new feature\n\nAgent-Step: build"]],
     ["none", () => [fix]],
     ["lint", () => null],
-    ["lint", () => []],
   ] as const) {
     expect(check(stale(fixes), { commitsAfter })[0]).toContain(
       "Head (111111111111) != PR head"

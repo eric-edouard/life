@@ -15,6 +15,13 @@ export const baseFetchOf = (base: string, ...extra: string[]) => [
   ...extra,
 ];
 
+/** Whether `head` already holds `base`: a head that lacks it never ran its landing check on what main becomes. */
+export const isBaseInHead = (base: string, head: string, cwd?: string) =>
+  Bun.spawnSync(["git", "merge-base", "--is-ancestor", base, head], {
+    ...PIPE,
+    cwd,
+  }).exitCode === 0;
+
 export function runOrExit(cmd: string[]): string {
   const proc = Bun.spawnSync(cmd, PIPE);
   if (proc.exitCode !== 0) {

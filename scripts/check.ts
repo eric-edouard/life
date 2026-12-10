@@ -343,6 +343,10 @@ if (passed) {
   if (process.platform === "darwin" && files.some(isPhoneFile)) {
     steps.xcodebuild = xcodebuild;
   }
+  // A landing lints every Swift file whatever its diff touches (seconds): main never holds a file the next Swift push fails on.
+  if (process.platform === "darwin" && landing) {
+    steps["swift format"] = macSteps["swift format"];
+  }
   for (const name of Object.keys(macSteps)) {
     if (!steps[name]) {
       console.log(`- ${name}: skipped, ${why}`);
