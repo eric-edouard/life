@@ -569,6 +569,7 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
 @Test @MainActor func unpairedPhoneKeepsReadPoint() async throws {
     let life = FakeLife()
     life.actAnswer = { _ in throw MCPError.refused("Pair again to send from Messaging") }
+    life.listed = { _ in try wireText("life/read_chat_list.json") }  // written without the phone's claim
     let store = messaging(life)
     await store.list.refresh()
     #expect(store.isUnpairedToSend)
