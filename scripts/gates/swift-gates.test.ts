@@ -3,15 +3,10 @@ import { isPreviewDebugOnly } from "./swift-ast";
 import { isSwiftTest, swiftBaselineProblems } from "./swift-baseline";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
-test("swift-gate-ratchet: rejects growth, stale allowances and increases from base", () => {
-  expect(swiftBaselineProblems({ rule: 2 }, { rule: 2 }, { rule: 2 })).toEqual(
-    []
-  );
+test("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", () => {
+  expect(swiftBaselineProblems({ rule: 2 }, { rule: 2 })).toEqual([]);
   expect(swiftBaselineProblems({ rule: 2 }, { rule: 3 })).toHaveLength(1);
   expect(swiftBaselineProblems({ rule: 2 }, { rule: 1 })).toHaveLength(1);
-  expect(
-    swiftBaselineProblems({ rule: 3 }, { rule: 3 }, { rule: 2 })
-  ).toHaveLength(1);
   expect(swiftBaselineProblems({ rule: 0 }, {})).toHaveLength(1);
   expect(swiftBaselineProblems({}, { rule: 1 })).toHaveLength(1);
   expect(swiftBaselineProblems({ rule: -1 }, {})).not.toEqual([]);

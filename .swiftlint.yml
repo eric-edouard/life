@@ -27,7 +27,6 @@ disabled_rules:
   - line_length # swift format owns this layout rule.
   - literal_expression_end_indentation # swift format owns this layout rule.
   - mark # swift format owns this layout rule.
-  - modifier_order # swift format owns this layout rule.
   - multiline_arguments # swift format owns this layout rule.
   - multiline_arguments_brackets # swift format owns this layout rule.
   - multiline_call_arguments # swift format owns this layout rule.
@@ -41,7 +40,6 @@ disabled_rules:
   - period_spacing # swift format owns this layout rule.
   - protocol_property_accessors_order # swift format owns this layout rule.
   - return_arrow_whitespace # swift format owns this layout rule.
-  - return_value_from_void_function # swift format owns this layout rule.
   - statement_position # swift format owns this layout rule.
   - switch_case_alignment # swift format owns this layout rule.
   - switch_case_on_newline # swift format owns this layout rule.

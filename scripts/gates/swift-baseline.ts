@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { execSyncResult } from "../shared/script-cli";
+import { existedAtOf, risesOf } from "./baselines";
 
 export interface SwiftFinding {
   key: string;
@@ -39,8 +40,7 @@ export function swiftCounts(findings: SwiftFinding[], zeros: string[] = []) {
 
 export function swiftBaselineProblems(
   baseline: Record<string, number>,
-  actual: Record<string, number>,
-  previous?: Record<string, number>
+  actual: Record<string, number>
 ) {
   const problems: string[] = [];
   for (const key of new Set([
@@ -54,11 +54,6 @@ export function swiftBaselineProblems(
     } else if (count !== allowed) {
       problems.push(
         `${key}: ${count} findings, baseline ${allowed}; ${count > allowed ? "remove new findings" : "shrink the stale baseline"}`
-      );
-    }
-    if (previous && allowed > (previous[key] ?? 0)) {
-      problems.push(
-        `${key}: baseline rose from ${previous[key] ?? 0} to ${allowed}`
       );
     }
     if (count === 0 && key in baseline && !(key in actual)) {
@@ -80,11 +75,18 @@ export function checkSwiftBaseline(
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   const old = git(".", ["show", `${base}:${file}`]);
   const actual = swiftCounts(findings, zeros);
-  const problems = swiftBaselineProblems(
-    baseline,
-    actual,
-    old.exitCode === 0 ? JSON.parse(old.stdout.toString()) : undefined
-  );
+  const problems = swiftBaselineProblems(baseline, actual);
+  // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
+  if (old.exitCode === 0) {
+    problems.push(
+      ...risesOf(
+        JSON.parse(old.stdout.toString()),
+        baseline,
+        "baseline",
+        existedAtOf(base, ".")
+      )
+    );
+  }
   for (const key of zeros) {
     if (baseline[key] !== 0) {
       problems.push(`${key}: safety baseline must stay zero`);
