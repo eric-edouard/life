@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfDecision,
   MAIN_ASK,
   openTurn,
   type TurnRow,
@@ -68,14 +68,15 @@ const mainOffTurnRefusalOf = (
 /** An act of turn `turn` waits on his words: unread or hand-edited since it began, or steered in and not yet applied. */
 function hisWordsRefusalOf(desk: Desk, turn: TurnRow, s: AssignmentRow) {
   const { db } = desk;
+  const edited = agentQuestionsNow().filter(
+    (d) =>
+      d.changed?.includes("edit:hand") &&
+      (d.delivered?.at ?? d.at) > turn.started_at
+  );
+  const owners = decisionAssignmentsOf(db, edited);
   if (
     isHoldingHisWords(db, s, turn) ||
-    agentQuestionsNow().some(
-      (d) =>
-        d.changed?.includes("edit:hand") &&
-        (d.delivered?.at ?? d.at) > turn.started_at &&
-        assignmentOfDecision(db, d) === s.id
-    )
+    edited.some((d) => owners.get(d.id) === s.id)
   ) {
     return "Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.";
   }

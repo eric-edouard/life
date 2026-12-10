@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfDecision,
   HIS_ASK_CAUSES,
   openTurn,
   SPENDING_STOP,
@@ -97,11 +97,16 @@ function spentOf(db: Desk["db"], id: string, since = "") {
   }
   const now = clock();
   const byId = new Map(agentQuestionsNow(now).map((d) => [d.id, d]));
+  const boundCards = bound.flatMap((row) => {
+    const d = byId.get(row.decision_id);
+    return d ? [d] : [];
+  });
+  const owners = decisionAssignmentsOf(db, boundCards);
   let isWaitingApproval = false;
   let approvedTurn = -1;
   for (const row of bound) {
     const d = byId.get(row.decision_id);
-    if (!d || assignmentOfDecision(db, d) !== id) {
+    if (!d || owners.get(d.id) !== id) {
       continue;
     }
     const delivery = deliveryOf(d, now).state;

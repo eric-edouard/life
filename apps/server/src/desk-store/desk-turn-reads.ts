@@ -5,12 +5,37 @@ import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 // The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (`matter_id`).
 
-/**
- * The turns with their session's runtime for a turn before `turn.model` (a model names its own, read by `spendsOfTurn`),
- * found in one pass over the sessions (`session.ref` has no index).
- */
-const SPENT =
-  "turn.id, agent_id, assignment_id, cost_usd, ended_at, model, search_usd, tokens_cached, tokens_in, tokens_out, legacy.runtime as runtime from turn left join (select ref, min(runtime) as runtime from session group by ref) legacy on turn.model is null and legacy.ref = turn.session";
+/** The turn columns needed for spend accounting, plus `session` for optional legacy (`model is null`) runtime lookup. */
+const SPENT_COLS =
+  "turn.id, agent_id, assignment_id, cost_usd, ended_at, model, search_usd, session, tokens_cached, tokens_in, tokens_out";
+
+type RawTurnSpent = Omit<TurnSpent, "runtime"> & { session: string | null };
+
+/** Attaches `session.runtime` only for legacy turns whose `model` is null, using `session_by_ref` in one batched lookup. */
+function attachLegacyRuntimes(db: Database, rows: RawTurnSpent[]): TurnSpent[] {
+  const legacyRefs = [
+    ...new Set(
+      rows.flatMap((r) => (r.model === null && r.session ? [r.session] : []))
+    ),
+  ];
+  const runtimeByRef = new Map<string, string>();
+  if (legacyRefs.length > 0) {
+    for (const r of db
+      .query<{ ref: string; runtime: string }, [string]>(
+        "select ref, min(runtime) as runtime from session where ref in (select value from json_each(?)) group by ref"
+      )
+      .all(JSON.stringify(legacyRefs))) {
+      runtimeByRef.set(r.ref, r.runtime);
+    }
+  }
+  return rows.map(({ session, ...rest }) => ({
+    ...rest,
+    runtime:
+      rest.model === null && session
+        ? (runtimeByRef.get(session) ?? null)
+        : null,
+  }));
+}
 
 /** A move's notes turn that never began ran no model (no session to resume, or a send that failed): never counted as spent. */
 const RAN = "not (turn.cause = 'move_notes' and turn.begun_at is null)";
@@ -35,11 +60,14 @@ export const tokensSince = (db: Database, since: string) =>
 
 /** The turns that ended from `from` to `to` (instants, `to` excluded), by `turn_by_ended`, as spends read them. */
 export const turnsEndedIn = (db: Database, from: string, to: string) =>
-  db
-    .query<TurnSpent, [string, string]>(
-      `select ${SPENT} where ended_at >= ? and ended_at < ? and ${RAN} order by ended_at`
-    )
-    .all(from, to);
+  attachLegacyRuntimes(
+    db,
+    db
+      .query<RawTurnSpent, [string, string]>(
+        `select ${SPENT_COLS} from turn where ended_at >= ? and ended_at < ? and ${RAN} order by ended_at`
+      )
+      .all(from, to)
+  );
 
 /** The ended turns of each agent's current session, with the session's start: what its read shows it has spent. */
 export function sessionTurnsOf(db: Database, agentIds: string[]) {
@@ -47,34 +75,49 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
     return { sessions: [], turns: [] };
   }
   const marks = agentIds.map(() => "?").join(",");
-  const sessions = db
-    .query<{ agent_id: string; started_at: string }, string[]>(
-      `select a.id as agent_id, s.started_at from agent a join session s on s.ref = a.session where a.id in (${marks})`
+  const active = db
+    .query<{ agent_id: string; session: string; started_at: string }, string[]>(
+      `select a.id as agent_id, a.session, s.started_at from agent a join session s on s.ref = a.session where a.id in (${marks}) and a.session is not null`
     )
     .all(...agentIds);
-  const turns = db
-    .query<TurnSpent, string[]>(
-      `select ${SPENT} where ended_at is not null and ${RAN} and agent_id in (${marks}) and session = (select session from agent where id = turn.agent_id)`
-    )
-    .all(...agentIds);
-  return { sessions, turns };
+  const sessions = active.map(({ agent_id, started_at }) => ({
+    agent_id,
+    started_at,
+  }));
+  const sessionByAgent = new Map(active.map((r) => [r.agent_id, r.session]));
+  const raw =
+    sessionByAgent.size === 0
+      ? []
+      : db
+          .query<RawTurnSpent, string[]>(
+            `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and agent_id in (${marks})`
+          )
+          .all(...agentIds)
+          .filter((t) => sessionByAgent.get(t.agent_id) === t.session);
+  return { sessions, turns: attachLegacyRuntimes(db, raw) };
 }
 
 /** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`); his own asks (`HIS_ASK_CAUSES`) never count toward it. */
 export const assignmentTurnsOf = (db: Database, id: string) =>
-  db
-    .query<TurnSpent, [string]>(
-      `select ${SPENT} where ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")}) and assignment_id = ?`
-    )
-    .all(id);
+  attachLegacyRuntimes(
+    db,
+    db
+      .query<RawTurnSpent, [string]>(
+        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")}) and assignment_id = ?`
+      )
+      .all(id)
+  );
 
 /** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
 export const matterDirectTurnsOf = (db: Database, matterId: string) =>
-  db
-    .query<TurnSpent, [string]>(
-      `select ${SPENT} where ended_at is not null and ${RAN} and assignment_id in (select id from assignment where matter_id = ?)`
-    )
-    .all(matterId);
+  attachLegacyRuntimes(
+    db,
+    db
+      .query<RawTurnSpent, [string]>(
+        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and assignment_id in (select id from assignment where matter_id = ?)`
+      )
+      .all(matterId)
+  );
 
 /** The kinds of work the main session hands to an agent (`tell_agent`). */
 export const HANDED_KINDS = [

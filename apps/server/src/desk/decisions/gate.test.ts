@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as decisionOwners from "../../desk-store/decision-owner-reads";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../../desk-store/desk-read";
 import {
   DECISIONS,
@@ -385,10 +387,9 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
   const [a, b] = [await ask(1), await ask(2)];
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
   // The first card's assignment can't be read: its gating throws.
-  const card = spyOn(deskRead, "assignmentOfDecision").mockImplementation(((
-    _db: unknown,
-    d: { id: string }
-  ) => (d.id === a.id ? "asg_broken" : undefined)) as never);
+  const card = spyOn(decisionOwners, "decisionAssignmentsOf").mockReturnValue(
+    new Map([[a.id, "asg_broken"]])
+  );
   const turns = spyOn(deskRead, "lastTurns").mockImplementation(() => {
     throw new Error("a broken store");
   });
@@ -639,9 +640,10 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
       recommended: "tue",
       title: "Book the plumber",
     });
-    const assignment = spyOn(deskRead, "assignmentOfDecision").mockReturnValue(
-      "asg_x" as never
-    );
+    const assignment = spyOn(
+      decisionOwners,
+      "decisionAssignmentsOf"
+    ).mockReturnValue(new Map([[card.id, "asg_x"]]));
     const turns = spyOn(deskRead, "lastTurns").mockReturnValue([
       {
         cause: "answer",

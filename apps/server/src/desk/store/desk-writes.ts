@@ -7,10 +7,10 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { DESK_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AgentRow,
   assignmentOf,
-  assignmentOfDecision,
   filtersOf,
   handedCountOf,
   readCursor,
@@ -451,9 +451,12 @@ export function moveAssignment(
   if (!from || from === to) {
     return null;
   }
-  for (const d of decisions) {
-    const owner =
-      (d.agent === from || d.agent === to) && assignmentOfDecision(db, d);
+  const candidates = decisions.filter(
+    (d) => d.agent === from || d.agent === to
+  );
+  const owners = decisionAssignmentsOf(db, candidates);
+  for (const d of candidates) {
+    const owner = owners.get(d.id);
     if (owner) {
       recordDecisionOwner(db, d.id, owner, true);
     }

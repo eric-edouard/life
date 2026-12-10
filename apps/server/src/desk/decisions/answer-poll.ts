@@ -1,9 +1,9 @@
 import { DESK_AGENT } from "../../core/names";
 import {
-  assignmentOf,
-  assignmentOfDecision,
-  readCursor,
-} from "../../desk-store/desk-read";
+  decisionAssignmentsOf,
+  openAssignmentAgentsOf,
+} from "../../desk-store/decision-owner-reads";
+import { readCursor } from "../../desk-store/desk-read";
 import {
   DECISION_ANSWERED,
   DECISION_EVENTS,
@@ -41,15 +41,54 @@ export function pollAnswers({ db }: Desk) {
   // Read after the polls, so every decision they return is known.
   const all = agentQuestionsNow();
   const cards = new Map(all.map((d) => [d.id, d]));
+  const waiting = [...cards.values()].filter((d) => d.state === "waiting");
+  // A keep is heard even when its card settled before this poll.
+  const kept = [...cards.values()].filter((d) => d.kept);
+  const mergedByCard = new Map<string, ReturnType<typeof decisionsHearingOf>>();
+  const hearingOf = (card: (typeof all)[number]) => {
+    let list = mergedByCard.get(card.id);
+    if (!list) {
+      list = decisionsHearingOf(card, all);
+      mergedByCard.set(card.id, list);
+    }
+    return list;
+  };
+  const needed = new Map<string, (typeof all)[number]>();
+  const need = (id: string | undefined) => {
+    const card = id ? cards.get(id) : undefined;
+    if (card) {
+      needed.set(card.id, card);
+    }
+  };
+  for (const { name, read } of reads) {
+    for (const e of read.events) {
+      need(e.data.id);
+      const card = cards.get(e.data.id);
+      if (card && name !== DECISION_REVISION_ASKED) {
+        for (const m of hearingOf(card)) {
+          needed.set(m.id, m);
+        }
+      }
+    }
+  }
+  for (const d of waiting) {
+    if (!d.kept) {
+      need(d.contests);
+    }
+  }
+  for (const d of kept) {
+    needed.set(d.id, d);
+  }
+  const owners = decisionAssignmentsOf(db, [...needed.values()]);
+  const open = openAssignmentAgentsOf(db, owners.values());
   const wakesOf = (
     ids: (string | undefined)[],
     eventId: string,
     payload: unknown
   ) =>
     ids.flatMap((id) => {
-      const card = id ? cards.get(id) : undefined;
-      const assignment = card && assignmentOfDecision(db, card);
-      return assignment && assignmentOf(db, assignment)?.closed_at === null
+      const assignment = id ? owners.get(id) : undefined;
+      return assignment && open.has(assignment)
         ? [{ assignment, eventId, payload }]
         : [];
     });
@@ -79,9 +118,7 @@ export function pollAnswers({ db }: Desk) {
               : e.eventId;
           // His change of a card is for its own agent alone (`pollDecisions`).
           const [, ...merged] =
-            card && name !== DECISION_REVISION_ASKED
-              ? decisionsHearingOf(card, all)
-              : [];
+            card && name !== DECISION_REVISION_ASKED ? hearingOf(card) : [];
           return [
             ...wakesOf([e.data.id], deliveryId, e.data),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.
@@ -96,9 +133,6 @@ export function pollAnswers({ db }: Desk) {
       saveCursor(db, name, read.cursor);
     })();
   }
-  const waiting = [...cards.values()].filter((d) => d.state === "waiting");
-  // A keep is heard even when its card settled before this poll.
-  const kept = [...cards.values()].filter((d) => d.kept);
   db.transaction(() => {
     queue(
       db,

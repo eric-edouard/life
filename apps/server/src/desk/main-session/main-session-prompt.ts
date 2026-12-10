@@ -1,6 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { askFilesLineOf } from "../../desk-store/ask-files";
 import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
+import { reactedThreadEntriesOf } from "../../desk-store/thread-reads";
 import { isGoneOf } from "../../host/life-thread";
 import {
   isHiddenByDeletion,
@@ -135,14 +136,7 @@ const reactionsSinceOf = (db: Desk["db"], entry: number) => {
   const [last] = asksBeforeOf(db, entry);
   const since = last ? Date.parse(last.asked_at) : 0;
   const gone = deletionsNow().refs;
-  return db
-    .query<
-      { answer: string | null; id: number; reactions: string; refs: string },
-      []
-    >(
-      "select id, answer, reactions, refs from thread_entry where reactions != '[]' and deleted_at is null"
-    )
-    .all()
+  return reactedThreadEntriesOf(db)
     .filter((e) => !isGoneOf(gone, e))
     .flatMap((e) =>
       (JSON.parse(e.reactions) as { at: string; by: string; with: string }[])

@@ -1,11 +1,11 @@
 import type { z } from "zod";
 import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/names";
+import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import {
   type AssignmentRow,
   agentOf,
   assignmentOf,
-  assignmentOfDecision,
   siblingOn,
 } from "../../desk-store/desk-read";
 import { countsAsAskedOf } from "../../desk-store/move-read";
@@ -31,12 +31,15 @@ import { recordSpendingStopDecision } from "./spending-stop";
 // An assignment's cards: which are its, asking one (`request_decision`), reading one in a contest with its own
 // (`read_decision`), and withdrawing them when it closes.
 
-/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`assignmentOfDecision`): a card folded with its assignment is its new agent's. */
+/** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`decisionAssignmentsOf`): a card folded with its assignment is its new agent's. */
 export function assignmentDecisionsOf(
   db: Desk["db"],
   s: { agent_id: string; id?: string },
   list: ReturnType<typeof agentQuestionsNow>
 ) {
+  if (list.length === 0) {
+    return [];
+  }
   const mine = new Set(
     s.id
       ? [s.id]
@@ -47,7 +50,11 @@ export function assignmentDecisionsOf(
           .all(s.agent_id)
           .map((r) => r.id)
   );
-  return list.filter((d) => mine.has(assignmentOfDecision(db, d) ?? ""));
+  if (mine.size === 0) {
+    return [];
+  }
+  const owners = decisionAssignmentsOf(db, list);
+  return list.filter((d) => mine.has(owners.get(d.id) ?? ""));
 }
 
 /** Assignment `s`'s cards open or waiting on another (`isPending`): one at a time per matter, any number besides. */
@@ -55,7 +62,7 @@ export const pendingDecisionsOf = (
   db: Desk["db"],
   s: Pick<AssignmentRow, "agent_id" | "id">,
   list = agentQuestionsNow()
-) => assignmentDecisionsOf(db, s, list).filter(isPending);
+) => assignmentDecisionsOf(db, s, list.filter(isPending));
 
 /** Whether assignment `s` has a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in time closes (`isDecisionOverdue`). */
 export const hasAsked = (
@@ -70,16 +77,15 @@ export async function withdrawOpenDecisions(
   s: { agent_id: string; id?: string },
   why: string
 ) {
-  for (const d of assignmentDecisionsOf(db, s, agentQuestionsNow())) {
-    if (isPending(d)) {
-      // As the agent that asked it, a folded card's included: the desk checked it is this assignment's.
-      // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-      await requestDecision(DESK_AGENT, {
-        agent: d.agent,
-        why,
-        withdraw: d.id,
-      });
-    }
+  const pending = agentQuestionsNow().filter(isPending);
+  for (const d of assignmentDecisionsOf(db, s, pending)) {
+    // As the agent that asked it, a folded card's included: the desk checked it is this assignment's.
+    // biome-ignore lint/performance/noAwaitInLoops: one append at a time
+    await requestDecision(DESK_AGENT, {
+      agent: d.agent,
+      why,
+      withdraw: d.id,
+    });
   }
 }
 
@@ -102,14 +108,16 @@ export async function askDecision(
   const { db } = desk;
   const id = s.agent_id;
   markTurnHeard(db, s);
-  const isMine = (card?: string, of = s) =>
-    assignmentDecisionsOf(db, of, agentQuestionsNow()).some(
-      (d) => d.id === card
-    );
+  const isMine = (card?: string, of = s, list = agentQuestionsNow()) => {
+    const found = card ? list.find((d) => d.id === card) : undefined;
+    return found ? assignmentDecisionsOf(db, of, [found]).length > 0 : false;
+  };
   if (withdraw) {
-    const card = assignmentDecisionsOf(db, s, agentQuestionsNow()).find(
-      (d) => d.id === withdraw
-    );
+    const found = agentQuestionsNow().find((d) => d.id === withdraw);
+    const card =
+      found && assignmentDecisionsOf(db, s, [found]).length > 0
+        ? found
+        : undefined;
     if (!card) {
       throw new Error(
         `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
@@ -118,8 +126,9 @@ export async function askDecision(
     return requestDecision(DESK_AGENT, { agent: card.agent, why, withdraw });
   }
   if (keep) {
-    const held = agentQuestionsNow().find((d) => d.id === keep)?.contests;
-    if (!isMine(held)) {
+    const all = agentQuestionsNow();
+    const held = all.find((d) => d.id === keep)?.contests;
+    if (!isMine(held, s, all)) {
       throw new Error(`Not done: ${keep} waits on no decision of ${s.id}.`);
     }
     return requestDecision(DESK_AGENT, { agent: id, keep, why });
@@ -209,8 +218,12 @@ export function readContestedDecision(
   id: string
 ) {
   const all = agentQuestionsNow();
-  const mine = new Set(assignmentDecisionsOf(db, s, all).map((x) => x.id));
   const d = all.find((x) => x.id === id);
+  const held = d?.contests ? all.find((x) => x.id === d.contests) : undefined;
+  const checked = [d, held].filter((x): x is NonNullable<typeof x> =>
+    Boolean(x)
+  );
+  const mine = new Set(assignmentDecisionsOf(db, s, checked).map((x) => x.id));
   if (!(d && (mine.has(d.id) || mine.has(d.contests ?? "")))) {
     throw new Error(
       `Not done: ${id} is in no contest with a decision of ${s.id}.`

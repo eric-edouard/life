@@ -20,6 +20,10 @@ import {
   type OpenedBy,
   type WaitFilter,
 } from "../records/registered-agent";
+import {
+  decisionAssignmentsOf,
+  openAssignmentAgentsOf,
+} from "./decision-owner-reads";
 import { hasTable, isOldShape, NOT_MIGRATED } from "./desk-shape";
 
 // Every read of the desk's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
@@ -383,23 +387,27 @@ export const assignmentOfDecision = (
 
 /**
  * Where each of `cards` (his open ones) stands with the desk, by its id: the open assignment that owns it
- * (`assignmentOfDecision`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
+ * (`decisionAssignmentsOf`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
  * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
- * by its assignment. One lookup per card, by its key.
+ * by its assignment. Batched across `cards`.
  */
 export const decisionOwnersOf = (
   db: Database,
-  cards: readonly { agent?: string; id: string }[]
-): Record<string, { assignment: string; holder: string }> =>
-  Object.fromEntries(
+  cards: readonly { agent?: string; assignment?: string; id: string }[]
+): Record<string, { assignment: string; holder: string }> => {
+  const owners = decisionAssignmentsOf(db, cards);
+  if (owners.size === 0) {
+    return {};
+  }
+  const open = openAssignmentAgentsOf(db, owners.values());
+  return Object.fromEntries(
     cards.flatMap((d) => {
-      const id = assignmentOfDecision(db, d);
-      const s = id ? assignmentOf(db, id) : null;
-      return s && s.closed_at === null
-        ? [[d.id, { assignment: s.id, holder: s.agent_id }]]
-        : [];
+      const id = owners.get(d.id);
+      const holder = id ? open.get(id) : undefined;
+      return id && holder ? [[d.id, { assignment: id, holder }]] : [];
     })
   );
+};
 
 /** Another open assignment of `s`'s agent on matter `matterId`, if one is: a card on it is that one's to ask (`askDecision`). */
 export const siblingOn = (

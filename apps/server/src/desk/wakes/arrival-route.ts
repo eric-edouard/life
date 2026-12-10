@@ -1,6 +1,7 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
+import { seenEventIdsOf } from "../../desk-store/agent-reads";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import {
@@ -314,13 +315,9 @@ export async function pollMatterWakes(
     return;
   }
 
-  const alreadySeen = new Set(
-    desk.db
-      .query<{ event_id: string }, string[]>(
-        "select event_id from event where event_id in (select value from json_each(?1))"
-      )
-      .all(JSON.stringify(items.map((x) => x.facts.id)))
-      .map((r) => r.event_id)
+  const alreadySeen = seenEventIdsOf(
+    desk.db,
+    items.map((x) => x.facts.id)
   );
   const fresh = items.filter((item) => {
     if (alreadySeen.has(item.facts.id)) {
