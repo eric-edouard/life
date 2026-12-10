@@ -8,7 +8,7 @@ struct ComputerStep: View {
     let setup: Setup
 
     var body: some View {
-        SetupPage(setup: setup, answer: "Start", act: { setup.begin() }) {
+        SetupPage(setup: setup, answer: setup.computerAnswer, act: { setup.begin() }) {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question("Welcome to Life") }
             Part(at: 2) {

@@ -60,10 +60,10 @@ extension Setup {
             return
         }
         guard integration.state == .connecting || integration.state == .waitingOnUser,
-            integration.id.hasPrefix("source:")
+            integration.sourceName != nil
         else { return }
         ticked.remove(integration.id)
-        let name = String(integration.id.dropFirst("source:".count))
+        guard let name = integration.sourceName else { return }
         Task { await disableSource(name) }
     }
 
@@ -127,8 +127,8 @@ extension Setup {
                 rowWhy["google"] = nil
                 // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
                 googleConnected = true
-            } else if integration.id.hasPrefix("source:") {
-                added.append(String(integration.id.dropFirst("source:".count)))
+            } else if let name = integration.sourceName {
+                added.append(name)
             }
         }
         // Photos' first day to describe is the gate's default, written with it.
@@ -191,8 +191,7 @@ extension Setup {
     /// What the live test proved on this macOS, read from the helper.
     public func readAutomation() async {
         let out = await host.run(["imessage-automation"]).out
-        guard let read = try? AutomationCheck.read(Data(out.utf8)) else { return }
-        automation = read
+        do { automation = try AutomationCheck.read(Data(out.utf8)) } catch { readFailure = .decode }
     }
 
     /// His tap: Accessibility shown first while it is off, else the live test in his chat with himself, each act's
@@ -200,14 +199,14 @@ extension Setup {
     public func checkAutomation() async {
         automation = .checking
         let done = await host.run(["imessage-automation", "check"])
-        guard done.code == 0,
-            let outcome = try? AutomationCheck.outcome(Data(done.out.utf8))
-        else {
+        guard done.code == 0 else {
             let why = done.err.trimmed
             automation = .failed(why.isEmpty ? "Messages didn't answer. Try again in a moment." : why)
             return
         }
-        automation = outcome
+        do { automation = try AutomationCheck.outcome(Data(done.out.utf8)) } catch {
+            automation = .failed("Messages didn't answer. Try again in a moment.")
+        }
     }
 
     /// His off: no act runs until he checks again; the test's rows still stay out of memory.

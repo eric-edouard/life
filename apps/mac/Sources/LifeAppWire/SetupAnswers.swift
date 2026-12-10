@@ -93,35 +93,7 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     public let addressSuffix: String
     public let automationActs: [Act]
 
-    /// What setup draws before the helper's first answer (a window opened from a link at launch, or a helper that
-    /// doesn't answer): the server's catalog, kept equal to it by `LifeAppWireTests`.
-    public static let builtIn = SetupCatalog(
-        pages: ["computer", "you", "ai", "langs", "sources", "messaging", "far", "backup", "phone", "address"],
-        outsidePages: ["address", "ai", "backup", "langs", "messaging", "phone", "sources"],
-        languages: [
-            .init(name: "English", code: "en"), .init(name: "French", code: "fr"), .init(name: "German", code: "de"),
-            .init(name: "Spanish", code: "es"), .init(name: "Thai", code: "th"), .init(name: "Italian", code: "it"),
-            .init(name: "Portuguese", code: "pt"), .init(name: "Other", code: nil),
-        ],
-        farAnswers: ["Read 3 months", "Read the last year", "Read everything"],
-        aiPicks: [
-            .init(
-                id: "claude", name: "Claude",
-                line: "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
-                fig: "in your plan", figSmall: nil),
-            .init(
-                id: "openrouter", name: "DeepSeek",
-                line: "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
-                fig: "$5–20", figSmall: "a month, by use"),
-            .init(
-                id: "both", name: "Both",
-                line: "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.", fig: "",
-                figSmall: nil),
-        ],
-        addressSuffix: ".hostedbyme.app",
-        automationActs: [
-            .init(id: "reaction", words: "React"), .init(id: "reply", words: "Reply"), .init(id: "edit", words: "Edit"),
-            .init(id: "unsend", words: "Unsend"), .init(id: "read", words: "Mark read"),
-            .init(id: "typing", words: "See typing"),
-        ])
+    public func initialLanguage(for code: String?) -> String? {
+        (languages.first { $0.code != nil && $0.code == code } ?? languages.first { $0.code == "en" })?.name
+    }
 }

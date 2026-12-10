@@ -8,7 +8,7 @@ struct FarStep: View {
     let setup: Setup
 
     var body: some View {
-        SetupPage(setup: setup, answer: answer, act: { read() }) {
+        SetupPage(setup: setup, answer: setup.farAnswer, act: { Task { await setup.submitFar() } }) {
             Part(at: 0) { Question("How far back should Life read?") }
             if !setup.hasEnabledSources {
                 Part(at: 1) {
@@ -22,8 +22,8 @@ struct FarStep: View {
                             Tile {
                                 ForEach(setup.holdingSources) { integration in
                                     LabeledValue(value: integration.holds ?? "") {
-                                        HStack(spacing: 8) {
-                                            Integration.icon(integration.icon, size: 20)
+                                        HStack(spacing: Brand.Spacing.s8) {
+                                            Integration.icon(integration.icon, size: Brand.Size.s20)
                                             Text(integration.name)
                                         }
                                     }
@@ -42,7 +42,7 @@ struct FarStep: View {
                     }
                 } else {
                     Part(at: 2) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: Brand.Spacing.s10) {
                             Spinner()
                             Text("Reading what your sources hold…").font(Brand.sans(Brand.TextSize.line))
                                 .foregroundStyle(Brand.muted)
@@ -55,7 +55,7 @@ struct FarStep: View {
 
     /// The three ranges, priced by the helper: Life's pick comes from the server (`choice.pick`).
     private func ranges(_ far: Integration.HowFarBack) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Brand.Spacing.s8) {
             ForEach(far.choices) { choice in
                 OptionCard(
                     title: choice.label,
@@ -68,22 +68,4 @@ struct FarStep: View {
         }
     }
 
-    /// The answer names the range he picked, or Continue when no sources are turned on yet.
-    private var answer: String? {
-        if !setup.hasEnabledSources { return "Continue" }
-        guard let choices = setup.aiIntegration?.howFarBack?.choices, let chosen = setup.farPicked,
-            let at = choices.firstIndex(where: { $0.from == chosen.from }),
-            setup.catalog.farAnswers.indices.contains(at)
-        else { return nil }
-        return setup.catalog.farAnswers[at]
-    }
-
-    private func read() {
-        if !setup.hasEnabledSources {
-            setup.advance()
-            return
-        }
-        guard let from = setup.farPicked?.from else { return }
-        Task { await setup.read(from: from) }
-    }
 }

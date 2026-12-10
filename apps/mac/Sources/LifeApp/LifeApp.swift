@@ -4,6 +4,7 @@ import LifeAppWire
 import ServiceManagement
 import Sparkle
 import SwiftUI
+import os
 
 /// Sparkle, when the bundle carries the release key (`scripts/app.ts`, `LIFE_SPARKLE_KEY`): a build without one never
 /// looks for updates. Started once the helper answered, so his `updateChecks` setting decides, never Sparkle's own ask.
@@ -17,6 +18,7 @@ import SwiftUI
 /// opens setup by itself while Life isn't set up or no phone is paired.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var workspaceObservers: [NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
     let supervisor: Supervisor
 
@@ -34,6 +36,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.applyLaunchSettings(info)
         }
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [
+            center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.supervisor.willSleep() }
+            },
+            center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in await self?.supervisor.didWake() }
+            },
+        ]
         Task { await supervisor.start() }
     }
 
@@ -53,11 +64,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginChange = Task {
             await previous?.value
             guard supervisor.info?.openAtLogin == on else { return }
-            if on { try? SMAppService.mainApp.register() } else { try? await SMAppService.mainApp.unregister() }
+            do {
+                if on { try SMAppService.mainApp.register() } else { try await SMAppService.mainApp.unregister() }
+            } catch {
+                Logger(subsystem: "app.life.mac", category: "login").error("Could not change the login item")
+            }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        workspaceObservers = []
         supervisor.stop()
     }
 
@@ -79,7 +96,7 @@ struct LifeApp: App {
         MenuBarExtra {
             MenuBar(supervisor: supervisor)
         } label: {
-            MenuBarIcon(broken: supervisor.integrations.contains { $0.state == .broken })
+            MenuBarIcon(broken: supervisor.isBroken)
         }
         .menuBarExtraStyle(.window)
     }

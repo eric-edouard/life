@@ -27,12 +27,22 @@ import Testing
     #expect(condition())
 }
 
+func setupCatalog() throws -> SetupCatalog {
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../apps/voice/fixtures/wire/life/life_app.json").standardized
+    return try JSONDecoder().decode(Info.self, from: Data(contentsOf: file)).setup
+}
+
+func infoResult(_ info: Info?) -> Result<Info, HelperReadFailure> {
+    info.map { .success($0) } ?? .failure(.unreachable)
+}
+
 func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial"
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
-    let setup = String(decoding: try JSONEncoder().encode(SetupCatalog.builtIn), as: UTF8.self)
+    let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
     return
         try JSONDecoder().decode(
             Info.self,
@@ -45,283 +55,228 @@ func answer(
                 """.utf8))
 }
 
+@MainActor private final class TestValue<Value> {
+    var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
 @MainActor @Suite struct SupervisorTests {
-    // Regression case: mac-helper-startup-recovers (#2916).
-    @Test func macHelperStartupRecoversWithBackoffAndOneLaunchHook() async throws {
+    @Test("mac-supervisor-backoff: one capped restart policy resets only after a healthy run")
+    func backoffPolicy() {
+        var backoff = CommandBackoff()
+        #expect((0..<8).map { _ in backoff.failed(base: 5, ranFor: 0) } == [5, 10, 20, 40, 80, 160, 300, 300])
+        #expect(backoff.failed(base: 5, ranFor: 30) == 5)
+        #expect(backoff.failed(base: Int.max, ranFor: 0) == 300)
+        #expect(backoff.failed(base: 0, ranFor: 30) == 1)
+    }
+
+    // Regression cases: mac-helper-startup-recovers, helper-launch-failure-backs-off, supervisor-relaunch-failure.
+    @Test(
+        "mac-supervisor-crash-loop, mac-failure-visible-crash-loop, mac-helper-startup-recovers, helper-launch-failure-backs-off, supervisor-relaunch-failure: refresh cannot bypass a launch failure's pending command retry"
+    )
+    func commandFailuresBackOff() async throws {
         let delays = Delays()
         let ready = try answer()
-        var replies: [Info?] = [nil, nil, ready, nil, ready]
-        var reads = 0
+        var time = Date(timeIntervalSince1970: 100)
+        var runs: [[String]] = []
         var children: [Process] = []
-        var launch: [Info] = []
+        let canRun = TestValue(false)
         let supervisor = Supervisor(
-            readInfo: {
-                reads += 1; return replies.removeFirst()
-            },
+            readInfo: { .success(ready) },
             process: { args in
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/bin/sleep")
-                p.arguments = ["60"]
-                children.append(p)
-                return p
-            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
+                runs.append(args); let p = Process(); children.append(p); return p
+            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
+            runProcess: { _ in
+                if !canRun.value { throw HelperReadFailure.start }
+            })
         defer { supervisor.stop() }
-        supervisor.onFirstInfo = { launch.append($0) }
         await supervisor.start()
-        #expect(reads == 1 && launch.isEmpty && children.isEmpty)
-        try await eventually { delays.seconds == [1] }
-        delays.advance()
-        try await eventually { delays.seconds == [1, 2] }
-        #expect(reads == 2 && launch.isEmpty)
-        delays.advance()
-        try await eventually { delays.seconds == [1, 2, 60] }
-        #expect(reads == 3 && children.count == 2 && launch.count == 1)
-        #expect(launch.first?.started == true && launch.first?.phonePaired == true)
-        await supervisor.refresh()
-        try await eventually { delays.seconds.last == 1 }
-        #expect(supervisor.info?.started == true && launch.count == 1 && children.count == 2)
-        await supervisor.refresh()
-        #expect(children.count == 2 && launch.count == 1)
-        supervisor.stop()
-        let before = reads
-        await supervisor.refresh()
-        #expect(reads == before)
+        for expected in [5, 10, 20, 40, 80] {
+            try await eventually { delays.seconds.contains(expected) }
+            let count = runs.count
+            await supervisor.refresh()
+            #expect(runs.count == count)
+            time += Double(expected)
+            let at = try #require(delays.seconds.lastIndex(of: expected))
+            delays.pending[at].finish()
+            try await eventually { runs.count > count }
+        }
+        #expect(supervisor.failures.contains { $0.id == "archive" && $0.reason.contains("keeps stopping") })
+        canRun.value = true
+        await supervisor.retry("archive")
+        #expect(!supervisor.failures.contains { $0.id == "archive" })
+        let child = try #require(children.last)
+        // A rapid exit and failed relaunch still use the same rule.
+        child.terminationHandler?(child)
+        try await eventually { supervisor.failures.contains { $0.id == "archive" } }
     }
 
-    @Test func macHelperStartupRecoversAfterProcessLaunchFailureAndRestartReturns() async throws {
+    @Test("mac-supervisor-sleep-wake: sleep suspends retries and wake retains command eligibility")
+    func sleepWake() async throws {
         let delays = Delays()
         let ready = try answer()
-        var children: [Process] = []
-        var reads = 0
+        var time = Date(timeIntervalSince1970: 100)
+        var runs: [[String]] = []
         let supervisor = Supervisor(
-            readInfo: {
-                reads += 1; return ready
+            readInfo: { .success(ready) },
+            process: { args in
+                runs.append(args); return Process()
             },
-            process: { _ in
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: children.count < 2 ? "/made-up/missing-helper" : "/bin/sleep")
-                p.arguments = ["60"]
-                children.append(p)
-                return p
-            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
+            refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in .success([]) }, now: { time },
+            runProcess: { _ in throw HelperReadFailure.start })
         defer { supervisor.stop() }
         await supervisor.start()
-        #expect(children.count == 2)
+        try await eventually { delays.seconds.contains(5) }
+        let before = runs.count
+        supervisor.willSleep()
+        delays.pending.forEach { $0.finish() }
         await supervisor.refresh()
-        #expect(children.count == 3 && children.last?.isRunning == true)
-        await supervisor.refresh()
-        #expect(children.count == 3)
-        // Restart makes one failed read attempt and schedules recovery instead of waiting for it.
-        let failing = Supervisor(readInfo: { nil }, process: { _ in Process() }, refreshVoice: {}, delay: delays.wait)
-        defer { failing.stop() }
-        await failing.restart()
-        #expect(failing.info == nil)
-    }
-
-    @Test func macHelperStartupRecoversWithCappedRetriesAndStopsPendingReads() async throws {
-        let delays = Delays()
-        var reads = 0
-        let supervisor = Supervisor(
-            readInfo: {
-                reads += 1; return nil
-            }, process: { _ in Process() },
-            refreshVoice: {}, delay: delays.wait)
-        defer { supervisor.stop() }
-        await supervisor.start()
-        for expected in [1, 2, 4, 8, 16, 32, 60, 60] {
-            try await eventually { delays.seconds.count == reads }
-            #expect(delays.seconds.last == expected)
-            delays.advance()
-            let before = reads
-            try await eventually { reads > before }
-        }
+        #expect(runs.count == before)
+        await supervisor.didWake()
+        try await eventually { delays.seconds.filter { $0 == 5 }.count == 2 }
+        #expect(runs.count == before)
+        time += 5
+        await supervisor.didWake()
+        // The first wake scheduled the remaining wait; another refresh cannot bypass it.
+        #expect(runs.count == before)
+        let at = try #require(delays.seconds.lastIndex(of: 5))
+        delays.pending[at].finish()
+        try await eventually { runs.count == before + 1 }
         supervisor.stop()
-        let stoppedAt = reads
-        for _ in 0..<20 { await Task.yield() }
-        #expect(reads == stoppedAt)
+        delays.pending.forEach { $0.finish() }
+        await supervisor.refresh()
+        #expect(runs.count == before + 1)
     }
 
-    // Regression case: restart-during-refresh-rereads.
-    @Test("restart-during-refresh-rereads") func restartDuringRefreshRereads() async throws {
-        let stale = try answer()
-        let fresh = try answer(started: false)
+    @Test("mac-failure-visible-start, mac-failure-visible-decode: each failure reaches status after one read")
+    func infoFailuresVisible() async throws {
+        let ready = try answer(started: false)
+        let result = TestValue<Result<Info, HelperReadFailure>>(.failure(.start))
+        let supervisor = Supervisor(
+            readInfo: { result.value }, process: { _ in Process() }, refreshVoice: {},
+            readIntegrations: { _ in .success([]) })
+        defer { supervisor.stop() }
+        for failure in [HelperReadFailure.start, .exited, .decode, .unreachable] {
+            result.value = .failure(failure)
+            await supervisor.refresh()
+            #expect(supervisor.isBroken && supervisor.failures.first?.reason == failure.reason)
+        }
+        result.value = .success(ready)
+        await supervisor.refresh()
+        #expect(!supervisor.isBroken && supervisor.failures.isEmpty)
+    }
+
+    @Test(
+        "mac-failure-visible-unreachable: keep last integrations and flag a broken integration without supervisor failures"
+    )
+    func retainIntegrations() async throws {
+        let ready = try answer(started: false)
+        let file = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../apps/voice/fixtures/wire/life/status_integrations.json").standardized
+        let rows = try JSONDecoder.life().decode([Integration].self, from: Data(contentsOf: file))
+        let result = TestValue<Result<[Integration], HelperReadFailure>>(.success(rows))
+        let supervisor = Supervisor(
+            readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: {},
+            readIntegrations: { _ in result.value })
+        defer { supervisor.stop() }
+        await supervisor.refresh()
+        let ids = supervisor.integrations.map(\.id)
+        for failure in [HelperReadFailure.unreachable, .decode, .http(503)] {
+            result.value = .failure(failure)
+            await supervisor.refreshIntegrations()
+            #expect(supervisor.integrations.map(\.id) == ids)
+            #expect(supervisor.isBroken && supervisor.integrationsFailure == failure)
+        }
+        result.value = .success(rows)
+        await supervisor.refreshIntegrations()
+        #expect(supervisor.integrationsFailure == nil)
+        #expect(supervisor.isBroken == rows.contains { $0.state == .broken })
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
+        json[0]["state"] = "broken"
+        let broken = try JSONDecoder.life().decode(
+            [Integration].self, from: JSONSerialization.data(withJSONObject: json))
+        result.value = .success(broken)
+        await supervisor.refreshIntegrations()
+        #expect(supervisor.failures.isEmpty && supervisor.isBroken)
+    }
+
+    @Test("restart-during-refresh-rereads: a stale answer never launches commands")
+    func restartDuringRead() async throws {
+        let ready = try answer(started: false)
         let (stream, gate) = AsyncStream<Info>.makeStream()
         var reads = 0
-        var launch: [Info] = []
         let supervisor = Supervisor(
             readInfo: {
                 reads += 1
-                if reads > 1 { return fresh }
-                for await info in stream { return info }
-                return nil
+                if reads > 1 { return .success(ready) }
+                for await info in stream { return .success(info) }
+                return .failure(.unreachable)
             },
             process: { _ in
-                Issue.record("stale info must not start helpers"); return Process()
-            },
-            refreshVoice: {}, delay: { _ in try await Task.sleep(for: .seconds(60)) }, readIntegrations: { _ in [] })
+                Issue.record("no stale process start"); return Process()
+            }, refreshVoice: {},
+            readIntegrations: { _ in .success([]) })
         defer { supervisor.stop(); gate.finish() }
-        supervisor.onFirstInfo = { launch.append($0) }
-        let poll = Task { await supervisor.refresh() }
+        let first = Task { await supervisor.refresh() }
         try await eventually { reads == 1 }
         await supervisor.restart()
-        #expect(reads == 1)
-        gate.yield(stale)
-        await poll.value
-        #expect(reads == 2 && supervisor.info?.started == false)
-        #expect(launch.count == 1 && launch.first?.started == false)
-    }
-
-    // Regression case: helper-launch-failure-backs-off.
-    @Test("helper-launch-failure-backs-off") func helperLaunchFailureBacksOff() async throws {
-        let delays = Delays()
-        let ready = try answer()
-        var reads = 0
-        let supervisor = Supervisor(
-            readInfo: {
-                reads += 1; return ready
-            },
-            process: { _ in
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/made-up/missing-helper")
-                return p
-            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
-        defer { supervisor.stop() }
-        await supervisor.start()
-        for expected in [1, 2, 4, 8, 16, 32, 60, 60] {
-            try await eventually { delays.seconds.count == reads }
-            #expect(delays.seconds.last == expected)
-            delays.advance()
-            let before = reads
-            try await eventually { reads > before }
-        }
-    }
-
-    // Regression case: supervisor-relaunch-failure.
-    @Test("supervisor-relaunch-failure") func aCrashedHelperIsRestartedAndAFailedRelaunchIsRetried() async throws {
-        let delays = Delays()
-        let ready = try answer()
-        var launches: [[String]] = []
-        var archives = 0
-        let supervisor = Supervisor(
-            readInfo: { ready },
-            process: { args in
-                launches.append(args)
-                let p = Process()
-                guard args == ["archive"] else {
-                    p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["60"]; return p
-                }
-                archives += 1
-                // The first one ends at once (a crash), its relaunch can't start, the next one stays up.
-                p.executableURL = URL(fileURLWithPath: archives == 2 ? "/made-up/missing-helper" : "/bin/sh")
-                p.arguments = archives == 1 ? ["-c", "exit 1"] : ["-c", "sleep 60"]
-                return p
-            }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
-        defer { supervisor.stop() }
-        await supervisor.start()
-        // The nightly ticks at once, beside the helper commands.
-        #expect(launches.contains(["memory", "nightly"]))
-        // The crash waits `restartAfterSeconds`, then relaunches, which fails.
-        try await eventually { delays.seconds.contains(5) }
-        delays.pending.remove(at: try #require(delays.seconds.firstIndex(of: 5))).finish()
-        try await eventually { archives == 2 }
-        await supervisor.refresh()
-        #expect(archives == 3)
-    }
-
-    @Test func macHelperStartupRecoversReportsAnUnpairedLifeToTheLaunchHook() async throws {
-        let unpaired = try answer(paired: false)
-        var first: Info?
-        let supervisor = Supervisor(
-            readInfo: { unpaired },
-            process: { _ in
-                let p = Process()
-                p.executableURL = URL(fileURLWithPath: "/made-up/missing-helper")
-                return p
-            }, refreshVoice: {},
-            delay: { _ in try await Task.sleep(for: .seconds(60)) }, readIntegrations: { _ in [] })
-        defer { supervisor.stop() }
-        supervisor.onFirstInfo = { first = $0 }
-        await supervisor.start()
-        #expect(first?.started == true && first?.phonePaired == false)
-    }
-
-    @Test func macHelperStartupRecoversWithoutDuplicateConcurrentReads() async throws {
-        let ready = try answer(started: false, paired: false)
-        let (stream, gate) = AsyncStream<Info>.makeStream()
-        var reads = 0
-        var hooks = 0
-        let supervisor = Supervisor(
-            readInfo: {
-                reads += 1; if reads > 1 { return ready }; for await info in stream { return info }; return nil
-            },
-            process: { _ in
-                Issue.record("unconfigured Life cannot start helpers"); return Process()
-            },
-            refreshVoice: {}, delay: { _ in try await Task.sleep(for: .seconds(60)) }, readIntegrations: { _ in [] })
-        defer { supervisor.stop(); gate.finish() }
-        supervisor.onFirstInfo = { info in
-            hooks += 1; #expect(!info.started && !info.phonePaired)
-        }
-        let first = Task { await supervisor.start() }
-        try await eventually { reads == 1 }
-        await supervisor.refresh()
-        #expect(reads == 1)
-        gate.yield(ready)
+        gate.yield(try answer())
         await first.value
-        #expect(hooks == 1 && reads == 2)
+        #expect(reads == 2 && supervisor.info?.started == false)
+    }
+
+    @Test(
+        "settings-open-at-login-live, settings-switches-preserve-config: hooks and desired commands follow fresh answers"
+    )
+    func settingsHooksAndCommands() async throws {
+        let info = TestValue(try answer(login: true, wanted: [["gateway"], ["desk"]]))
+        var applied: [Bool] = []
+        var launched: [[String]] = []
+        var voice = 0
+        let supervisor = Supervisor(
+            readInfo: { .success(info.value) },
+            process: { args in
+                launched.append(args); return Process()
+            },
+            refreshVoice: { voice += 1 }, readIntegrations: { _ in .success([]) }, runProcess: { _ in })
+        supervisor.onOpenAtLogin = { applied.append($0) }
+        var first = 0
+        supervisor.onFirstInfo = { _ in first += 1 }
+        defer { supervisor.stop() }
+        await supervisor.start()
+        info.value = try answer(login: false, wanted: [["gateway"]], fingerprint: "changed", gateway: "changed")
+        await supervisor.refresh()
+        info.value = try answer(login: false, wanted: [["gateway"], ["desk"]], fingerprint: "again", gateway: "again")
+        await supervisor.refresh()
+        try await eventually { voice == 3 }
+        #expect(applied == [true, false] && first == 1)
+        #expect(launched.filter { $0 == ["gateway"] }.count == 3)
+        #expect(launched.filter { $0 == ["desk"] }.count == 2)
+        #expect(launched.filter { $0 == ["memory", "nightly"] }.count == 1)
     }
 }
 
-@MainActor @Test("settings-open-at-login-live") func loginSettingFollowsInfoChanges() async throws {
-    let delays = Delays()
-    let replies = try [answer(login: true), answer(login: true), answer(login: false), answer(login: true)]
-    var index = 0
-    var applied: [Bool] = []
+@MainActor
+@Test("mac-failure-visible-start: a nightly retry tap retries the failed run without changing automatic cadence")
+func retryNightlyFailure() async throws {
+    let ready = try answer(wanted: [])
+    let canRun = TestValue(false)
+    var attempts = 0
     let supervisor = Supervisor(
-        readInfo: {
-            defer { index += 1 }; return replies[index]
-        },
+        readInfo: { .success(ready) },
         process: { _ in
-            let p = Process(); p.executableURL = URL(filePath: "/does/not/exist"); return p
-        }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
-    supervisor.onOpenAtLogin = { applied.append($0) }
-    defer { supervisor.stop() }
-    await supervisor.start()
-    await supervisor.refresh()
-    await supervisor.refresh()
-    await supervisor.refresh()
-    #expect(applied == [true, false, true])
-}
-
-@MainActor @Test("settings-switches-preserve-config") func helperSetAndVoiceConfigurationFollowLiveSettings()
-    async throws
-{
-    let delays = Delays()
-    let replies = try [
-        answer(wanted: [["archive"], ["desk"], ["gateway"]]),
-        answer(wanted: [["archive"], ["gateway"]], fingerprint: "paused", gateway: "paused"),
-        answer(wanted: [["archive"], ["desk"], ["gateway"]], fingerprint: "resumed", gateway: "resumed"),
-    ]
-    var index = 0
-    var children: [([String], Process)] = []
-    var refreshed = 0
-    let supervisor = Supervisor(
-        readInfo: {
-            defer { index += 1 }; return replies[index]
+            attempts += 1; return Process()
         },
-        process: { args in
-            let p = Process(); p.executableURL = URL(filePath: "/bin/sleep"); p.arguments = ["60"]
-            children.append((args, p)); return p
-        }, refreshVoice: { refreshed += 1 }, delay: delays.wait, readIntegrations: { _ in [] })
+        refreshVoice: {}, readIntegrations: { _ in .success([]) },
+        runProcess: { _ in
+            if !canRun.value { throw HelperReadFailure.start }
+        })
     defer { supervisor.stop() }
     await supervisor.start()
-    let archive = try #require(children.first { $0.0 == ["archive"] }?.1)
-    let desk = try #require(children.first { $0.0 == ["desk"] }?.1)
+    #expect(supervisor.failures.contains { $0.id == "nightly" })
+    canRun.value = true
+    await supervisor.retry("nightly")
+    #expect(attempts == 2 && !supervisor.failures.contains { $0.id == "nightly" })
     await supervisor.refresh()
-    try await eventually { !desk.isRunning }
-    #expect(archive.isRunning)
-    await supervisor.refresh()
-    #expect(children.filter { $0.0 == ["desk"] }.count == 2)
-    #expect(children.filter { $0.0 == ["gateway"] }.count == 3)
-    try await eventually { refreshed == 3 }
+    #expect(attempts == 2)
 }

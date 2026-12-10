@@ -230,16 +230,16 @@ private actor Gateway {
 
 // MARK: - Setup's rules
 
-@Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() {
-    let all = SetupStep.ordered(.builtIn)
+@Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() throws {
+    let all = SetupStep.ordered(try setupCatalog())
     #expect(SetupStep.shown(reached: .ai, order: all, live: all) == .ai)
     #expect(SetupStep.shown(reached: .ai, order: all, live: all.filter { $0 != .ai }) == .langs)
     #expect(SetupStep.shown(reached: .phone, order: all, live: [.computer, .sources]) == .computer)
     #expect(SetupStep.shown(reached: .you, order: all, live: []) == .phone)
     // The catalog decides which steps a link opens: setup's first two never do.
-    #expect(SetupStep.opened("phone", .builtIn) == .phone)
-    #expect(SetupStep.opened("computer", .builtIn) == nil)
-    #expect(SetupStep.opened(nil, .builtIn) == nil)
+    #expect(SetupStep.opened("phone", try setupCatalog()) == .phone)
+    #expect(SetupStep.opened("computer", try setupCatalog()) == nil)
+    #expect(SetupStep.opened(nil, try setupCatalog()) == nil)
 }
 
 @Test func movingStaysWithinTheLiveSteps() {
@@ -285,9 +285,10 @@ private actor Gateway {
     #expect(laid([60, 50, 70], .infinity).0.map(\.x) == [0, 68, 126])
 }
 
-@Test("setup-explicit-known-step: configured steps reopen exactly where requested") func setupExplicitKnownStep() {
+@Test("setup-explicit-known-step: configured steps reopen exactly where requested") func setupExplicitKnownStep() throws
+{
     // setup-explicit-known-step: done and broken previously configured steps can be reopened.
-    let all = SetupStep.ordered(.builtIn)
+    let all = SetupStep.ordered(try setupCatalog())
     for target in [SetupStep.ai, .backup, .address] {
         let live = SetupStep.live(order: all, explicit: target, isKnown: { _ in true })
         #expect(live == [target])

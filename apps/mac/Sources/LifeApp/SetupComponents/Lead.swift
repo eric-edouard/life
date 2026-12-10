@@ -1,0 +1,15 @@
+import SwiftUI
+
+/// A step's line under its question (the design's `.lead`), never wider than a sentence reads well.
+struct Lead: View {
+    let words: String
+    init(_ words: String) { self.words = words }
+    var body: some View {
+        Text(words)
+            .font(Brand.sans(Brand.TextSize.body))
+            .foregroundStyle(Brand.muted)
+            .lineSpacing(3)
+            .frame(maxWidth: Brand.Size.s560, alignment: .leading)
+            .padding(.top, Brand.Spacing.sminus6)
+    }
+}

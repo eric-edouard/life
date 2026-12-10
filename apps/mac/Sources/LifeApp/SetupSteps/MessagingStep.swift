@@ -11,7 +11,7 @@ struct MessagingStep: View {
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.hasEnabledMessaging ? "Continue" : "Skip for now",
+            answer: setup.messagingAnswer,
             act: { setup.advance() }
         ) {
             Part(at: 0) { Question("Any messaging apps?") }
@@ -21,7 +21,7 @@ struct MessagingStep: View {
                 )
             }
             Part(at: 2) {
-                VStack(spacing: 18) {
+                VStack(spacing: Brand.Spacing.s18) {
                     ForEach(setup.messagingIntegrations) { integration in
                         messagingRow(integration)
                     }
@@ -30,7 +30,7 @@ struct MessagingStep: View {
             if setup.readsImessage {
                 Part(at: 3) {
                     MessagesAutomationTile(
-                        automation: setup.automation, acts: setup.catalog.automationActs,
+                        automation: setup.automation, acts: setup.catalog?.automationActs ?? [],
                         check: { Task { await setup.checkAutomation() } },
                         turnOff: { Task { await setup.turnAutomationOff() } }
                     )
@@ -42,7 +42,7 @@ struct MessagingStep: View {
             }
             if !setup.say.isEmpty {
                 Part(at: 5) {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.s10) {
                         ForEach(Array(setup.say.enumerated()), id: \.offset) { _, words in Sentence(words) }
                     }
                 }
@@ -53,14 +53,14 @@ struct MessagingStep: View {
     @ViewBuilder private func messagingRow(_ integration: Integration) -> some View {
         if integration.needsFullDiskAccess {
             // WhatsApp: reading comes from the Mac app under Full Disk Access; bridge QR pairing is optional for sending.
-            HStack(alignment: .top, spacing: 14) {
-                Integration.icon(integration.icon, size: 32)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+            HStack(alignment: .top, spacing: Brand.Spacing.s14) {
+                Integration.icon(integration.icon, size: Brand.Size.s32)
+                VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
+                    HStack(spacing: Brand.Spacing.s8) {
+                        Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
                         if integration.isSwitchedOn, !integration.isMissingFullDiskAccess {
                             Text(integration.bridgeLinked == true ? "✓ Reading & sending" : "✓ Reading")
-                                .font(Brand.sans(12.5, 600))
+                                .font(Brand.sans(Brand.FontSize.s12_5, Brand.Weight.s600))
                                 .foregroundStyle(Brand.ok)
                         }
                     }
@@ -75,14 +75,14 @@ struct MessagingStep: View {
                         PrivacyLine(integration.privacy)
                     }
                 }
-                Spacer(minLength: 10)
-                whatsAppControl(integration).padding(.top, 4)
+                Spacer(minLength: Brand.Size.s10)
+                whatsAppControl(integration).padding(.top, Brand.Spacing.s4)
             }
         } else {
-            HStack(alignment: .top, spacing: 14) {
-                Integration.icon(integration.icon, size: 32)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+            HStack(alignment: .top, spacing: Brand.Spacing.s14) {
+                Integration.icon(integration.icon, size: Brand.Size.s32)
+                VStack(alignment: .leading, spacing: Brand.Spacing.s4) {
+                    Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.s650))
                     Text(Self.methodNote(for: integration))
                         .font(Brand.sans(Brand.TextSize.line))
                         .foregroundStyle(Brand.muted)
@@ -92,8 +92,8 @@ struct MessagingStep: View {
                         PrivacyLine(integration.privacy)
                     }
                 }
-                Spacer(minLength: 10)
-                bridgeControl(integration).padding(.top, 4)
+                Spacer(minLength: Brand.Size.s10)
+                bridgeControl(integration).padding(.top, Brand.Spacing.s4)
             }
         }
     }
@@ -106,7 +106,7 @@ struct MessagingStep: View {
         } else if !integration.isSwitchedOn {
             Chip(words: "Enable", small: true) { Task { await setup.enableWhatsAppReader() } }
         } else if integration.bridgeLinked == true {
-            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
         } else {
             Chip(
                 words: integration.needsSignIn == true ? "Sign back in" : "Link QR to send",
@@ -133,10 +133,10 @@ struct MessagingStep: View {
     @ViewBuilder private func bridgeControl(_ integration: Integration) -> some View {
         switch integration.state {
         case .working:
-            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
         case .connecting:
             if integration.bridgeLinked == true {
-                Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
+                Text("✓").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.ok)
             } else {
                 Spinner()
             }
@@ -144,7 +144,7 @@ struct MessagingStep: View {
             if integration.needsSignIn == true {
                 Chip(words: "Sign back in", small: true) { setup.openNetworkSignIn(integration) }
             } else {
-                Text("!").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.flag)
+                Text("!").font(Brand.sans(Brand.TextSize.line, Brand.Weight.s650)).foregroundStyle(Brand.flag)
             }
         case .off:
             Chip(words: "Connect", small: true) { setup.openNetworkSignIn(integration) }

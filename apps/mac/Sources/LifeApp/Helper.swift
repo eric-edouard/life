@@ -91,7 +91,9 @@ enum Helper {
         executable: URL, _ args: [String], environment: [String: String], input: String? = nil
     ) async -> (code: Int32, out: String, err: String) {
         // Life's folder is the working directory, and a tool the setup runs needs it to exist.
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        do { try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true) } catch {
+            return (-1, "", error.localizedDescription)
+        }
         let p = Process()
         p.executableURL = executable
         p.arguments = args
@@ -106,7 +108,9 @@ enum Helper {
         do { try p.run() } catch { return (-1, "", error.localizedDescription) }
         if let input {
             stdin.fileHandleForWriting.write(Data(input.utf8))
-            try? stdin.fileHandleForWriting.close()
+            do { try stdin.fileHandleForWriting.close() } catch {
+                if p.isRunning { p.terminate() }; return (-1, "", error.localizedDescription)
+            }
         }
         async let o = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
         async let e = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
@@ -145,70 +149,22 @@ enum Helper {
         }
     }
 
-    /// What the app shows (`life app`): nil while the helper can't answer.
-    static func info() async -> Info? {
-        try? JSONDecoder().decode(Info.self, from: Data(await run(["app"]).out.utf8))
+    /// The helper's typed answers; a failed command is never decoded as a successful empty answer.
+    static func info() async -> Result<Info, HelperReadFailure> {
+        let answer = await run(["app"])
+        return HelperRead.parse(Info.self, code: answer.code, out: answer.out)
     }
 
-    /// What this computer is (`life computer`): nil while the helper can't answer.
-    static func computer() async -> Computer? {
-        try? JSONDecoder().decode(Computer.self, from: Data(await run(["computer"]).out.utf8))
-    }
-    /// Only computes the language mode: hardware was already read by `computer()`.
-    static func languageMode(languages: [String], capable: Bool) async -> LanguageMode? {
-        guard let names = try? JSONEncoder().encode(languages), let json = String(data: names, encoding: .utf8) else {
-            return nil
-        }
-        let answer = await run(["computer", "--languages", json, "--capable", String(capable)])
-        guard answer.code == 0 else { return nil }
-        return try? JSONDecoder().decode(LanguageMode.self, from: Data(answer.out.utf8))
+    static func computer() async -> Result<Computer, HelperReadFailure> {
+        let answer = await run(["computer"])
+        return HelperRead.parse(Computer.self, code: answer.code, out: answer.out)
     }
 
-}
-
-/// The app's few secrets, as generic passwords under `service`.
-enum Keychain {
-    /// "Life" only for a build signed by a team (a release): an ad-hoc or unsigned dev build gets its own service, so
-    /// running one never reads the owner's items (macOS would ask him once per item, per build).
-    static let service = isTeamSigned() ? "Life" : "Life (development build)"
-
-    static func isTeamSigned() -> Bool {
-        var code: SecCode?
-        var staticCode: SecStaticCode?
-        var info: CFDictionary?
-        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
-            SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
-            SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
-                == errSecSuccess
-        else { return false }
-        return (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] is String
+    static func languageMode(languages: [String], capable: Bool) async -> Result<LanguageMode, HelperReadFailure> {
+        do {
+            let json = try HelperRead.json(languages)
+            let answer = await run(["computer", "--languages", json, "--capable", String(capable)])
+            return HelperRead.parse(LanguageMode.self, code: answer.code, out: answer.out)
+        } catch { return .failure(.decode) }
     }
-
-    static func read(_ name: String) -> String? {
-        let q: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-            kSecAttrAccount as String: name, kSecReturnData as String: true,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let d = item as? Data else { return nil }
-        return String(decoding: d, as: UTF8.self)
-    }
-
-    /// Every secret kept for Life, by name: the helper takes what it reads from its environment.
-    static func all() -> [String: String] {
-        let q: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
-            kSecMatchLimit as String: kSecMatchLimitAll, kSecReturnAttributes as String: true,
-        ]
-        var items: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &items) == errSecSuccess,
-            let list = items as? [[String: Any]]
-        else { return [:] }
-        var out: [String: String] = [:]
-        for name in list.compactMap({ $0[kSecAttrAccount as String] as? String }) {
-            out[name] = read(name)
-        }
-        return out
-    }
-
 }

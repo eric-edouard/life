@@ -14,7 +14,7 @@ struct AddressStep: View {
             if picker.phase == .picking {
                 SetupPage(
                     setup: setup,
-                    answer: picker.isOwn && picker.check == .answered(.free) ? "Use this name" : "Continue",
+                    answer: picker.answer,
                     isAnswerOn: picker.canContinue, act: { Task { await picker.pick() } }
                 ) { picking }
             } else {
@@ -23,7 +23,7 @@ struct AddressStep: View {
                 }
             }
         }
-        .animation(.easeOut(duration: 0.3), value: picker.phase)
+        .animation(Brand.Motion.standard, value: picker.phase)
     }
 
     // MARK: - Picking
@@ -41,11 +41,11 @@ struct AddressStep: View {
                 AddressLine(suffix: picker.suffix) {
                     if picker.isOwn { NameField(picker: picker) } else { randomName }
                 }
-                statusRow.frame(minHeight: 34)
+                statusRow.frame(minHeight: Brand.Size.s34)
             }
         }
         Part(at: 4) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Brand.Spacing.s8) {
                 PrivacyLine(
                     "Anyone can see this address: it’s listed in public certificate logs. Pick something that isn’t your full name.",
                     symbol: "eye")
@@ -54,7 +54,7 @@ struct AddressStep: View {
                 Text("Have a domain of your own? You can use it later, in Settings.")
                     .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.faint)
             }
-            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: Brand.Size.s560, alignment: .leading)
         }
     }
 
@@ -64,7 +64,7 @@ struct AddressStep: View {
     }
 
     @ViewBuilder private var statusRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Brand.Spacing.s10) {
             if let why = picker.refused {
                 StatusLine(.bad, "Couldn’t claim that name: \(why). Pick another.")
                 if !picker.isOwn {
@@ -146,7 +146,7 @@ struct AddressStep: View {
             Part(at: 2) { Lead("Under a minute. The window can stay open.") }
             Part(at: 3) { Plate { AddressLine(suffix: picker.suffix) { Text(picker.picked ?? "··········") } } }
             Part(at: 4) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.s12) {
                     StepLine(number: 1, words: "Name kept for this Mac", state: state(.name, after: nil))
                     StepLine(
                         number: 2, words: "Certificate", wait: "under a minute",
@@ -155,14 +155,18 @@ struct AddressStep: View {
                         number: 3, words: "Reachable from Claude and ChatGPT",
                         state: state(.reachable, after: .certificate))
                 }
-                .padding(.top, 4)
+                .padding(.top, Brand.Spacing.s4)
             }
         }
     }
 
     /// A stage's line: passed, running once the one before it passed, or still to come.
     private func state(_ stage: WebAddressPickLine.Stage, after before: WebAddressPickLine.Stage?) -> StepLine.State {
-        picker.passed.contains(stage) ? .done : before.map(picker.passed.contains) ?? true ? .now : .later
+        switch picker.stageState(stage, after: before) {
+        case .done: .done
+        case .now: .now
+        case .later: .later
+        }
     }
 
     /// The relay's reason for refusing a name, in words.
@@ -179,7 +183,7 @@ struct AddressStep: View {
         NSPasteboard.general.setString(address, forType: .string)
         copied = true
         Task {
-            try? await Task.sleep(for: .seconds(1.5))
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
             copied = false
         }
     }
@@ -190,13 +194,13 @@ private struct Plate<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) { content }
+        VStack(alignment: .leading, spacing: Brand.Spacing.s14) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 26)
-            .padding(.bottom, 22)
-            .padding(.horizontal, 24)
+            .padding(.top, Brand.Spacing.s26)
+            .padding(.bottom, Brand.Spacing.s22)
+            .padding(.horizontal, Brand.Spacing.s24)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.panel))
-            .padding(.top, 10)
+            .padding(.top, Brand.Spacing.s10)
     }
 }
 
@@ -206,13 +210,15 @@ private struct AddressLine<Name: View>: View {
     @ViewBuilder let name: Name
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("https://").font(Brand.sans(Brand.TextSize.body, 500)).foregroundStyle(Brand.muted).padding(
-                .trailing, 2)
-            name.font(Brand.sans(Brand.TextSize.onboardingTitle, 600))
-            Text(suffix).font(Brand.sans(Brand.TextSize.onboardingTitle, 500)).foregroundStyle(Brand.muted)
+        HStack(alignment: .firstTextBaseline, spacing: Brand.Spacing.s0) {
+            Text("https://").font(Brand.sans(Brand.TextSize.body, Brand.Weight.s500)).foregroundStyle(Brand.muted)
+                .padding(
+                    .trailing, Brand.Spacing.s2)
+            name.font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.s600))
+            Text(suffix).font(Brand.sans(Brand.TextSize.onboardingTitle, Brand.Weight.s500)).foregroundStyle(
+                Brand.muted)
         }
-        .tracking(-0.3)
+        .tracking(Brand.Size.sminus0_3)
         .lineLimit(1)
         .minimumScaleFactor(0.6)
     }
@@ -241,7 +247,8 @@ private struct NameField: View {
         .focused($focused)
         .fixedSize()
         .overlay(alignment: .bottom) {
-            Capsule().fill(rule).frame(height: 2).offset(y: 4).animation(.easeOut(duration: 0.25), value: picker.check)
+            Brand.pill.fill(rule).frame(height: Brand.Size.s2).offset(y: Brand.Size.s4).animation(
+                Brand.Motion.fast, value: picker.check)
         }
         .accessibilityLabel("Your name for the address")
         .onAppear { focused = true }
@@ -268,12 +275,12 @@ private struct StatusLine: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Brand.Spacing.s8) {
             if tone == .ok {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(Brand.system(size: Brand.FontSize.s9, weight: .bold))
                     .foregroundStyle(Brand.on)
-                    .frame(width: 18, height: 18)
+                    .frame(width: Brand.Size.s18, height: Brand.Size.s18)
                     .background(Brand.ok, in: Circle())
             }
             Text(words)
@@ -292,9 +299,11 @@ private struct QuietChip: View {
 
     var body: some View {
         Button(action: act) {
-            Text(words).font(Brand.sans(Brand.TextSize.line, 600)).foregroundStyle(Brand.muted).padding(.horizontal, 6)
-                .frame(
-                    height: 34)
+            Text(words).font(Brand.sans(Brand.TextSize.line, Brand.Weight.s600)).foregroundStyle(Brand.muted).padding(
+                .horizontal, Brand.Spacing.s6
+            )
+            .frame(
+                height: Brand.Size.s34)
         }
         .buttonStyle(.plain)
     }

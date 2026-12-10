@@ -32,7 +32,7 @@ struct OpenedInBrowser: View {
     let page: URL
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Brand.Spacing.s12) {
             Text("Opened in your browser.").foregroundStyle(Brand.muted)
             ForEach(Browser.others(for: page), id: \.name) { other in
                 Button("Open in \(other.name) instead") { Browser.open(page, in: other.app) }

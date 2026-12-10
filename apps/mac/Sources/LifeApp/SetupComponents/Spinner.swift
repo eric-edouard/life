@@ -1,0 +1,16 @@
+import SwiftUI
+
+/// A ring with a quarter open, turning: the design's spinner, which `ProgressView` is not.
+struct Spinner: View {
+    @State private var turning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: Brand.Motion.spinnerArc)
+            .stroke(style: StrokeStyle(lineWidth: Brand.Motion.spinnerWidth, lineCap: .round))
+            .frame(width: Brand.Size.s14, height: Brand.Size.s14)
+            .rotationEffect(.degrees(turning ? Brand.Motion.fullTurn : 0))
+            .animation(Brand.Motion.spin, value: turning)
+            .onAppear { turning = true }
+    }
+}

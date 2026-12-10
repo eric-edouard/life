@@ -134,14 +134,14 @@ test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its rea
 });
 
 const MAC_SOURCES = "apps/mac/Sources/";
-const WIRE_SHAPE = /\b(?:Decodable|Codable)\b|\bJSONSerialization\b/;
+const WIRE_SHAPE = /\b(?:Decodable|Codable|JSONDecoder)\b|\bJSONSerialization\b/;
 const RUNS_A_PROCESS = /\bProcess\(\)|\brestic\b/;
 /** Where each Mac rule's exception lives, with its reason. */
 const MAC_EXCEPTIONS: Record<string, RegExp> = {
   // The helper is the app's one door to processes and to the tools Life runs.
   "apps/mac/Sources/LifeApp/Helper.swift": RUNS_A_PROCESS,
   // A sign-in page's own form body (the network's, not Life's wire), read for one field.
-  "apps/mac/Sources/LifeAppCore/NetworkSignIn.swift": /\bJSONSerialization\b/,
+  "apps/mac/Sources/LifeAppCore/SignInCapture.swift": /\bJSONSerialization\b/,
 };
 
 /** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
@@ -427,4 +427,60 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   expect(renderBodyErrors("var body: some View { UIImage(data: bytes) }")).toBe(
     true
   );
+});
+
+/** A failed state read is handled explicitly, never collapsed to an optional default. */
+const MAC_STATE_SOURCE = /^apps\/mac\/Sources\/LifeApp(?:Core|Wire)\//;
+export function macStateTriesOf(file: string, source: string) {
+  if (!MAC_STATE_SOURCE.test(file)) {
+    return [];
+  }
+  return [...swiftCodeOf(source).matchAll(/\btry\?/g)].map(
+    (m) => `${file}: ${m[0]}`
+  );
+}
+
+test("Mac state reads never swallow errors with try?", () => {
+  const files = repoFiles(LIFE_CODE_DIR, ["apps/mac/Sources"], [".swift"]);
+  expect(
+    files.flatMap((file) =>
+      macStateTriesOf(file, readFileSync(`${LIFE_CODE_DIR}/${file}`, "utf8"))
+    )
+  ).toEqual([]);
+  expect(
+    macStateTriesOf(
+      "apps/mac/Sources/LifeAppCore/Setup.swift",
+      "let x = try? JSONDecoder().decode(X.self, from: data)"
+    )
+  ).toHaveLength(1);
+  expect(
+    macStateTriesOf(
+      "apps/mac/Sources/LifeAppWire/Status.swift",
+      "let x = try? await URLSession.shared.data(for: request)"
+    )
+  ).toHaveLength(1);
+  expect(
+    macRulesBrokenIn(
+      "apps/mac/Sources/LifeAppCore/Setup.swift",
+      "let x = JSONDecoder()"
+    )
+  ).toHaveLength(1);
+});
+
+const misplacedMacStepsOf = (files: string[]) =>
+  files.filter(
+    (file) =>
+      file.startsWith("apps/mac/Sources/LifeApp/") &&
+      file.endsWith("Step.swift") &&
+      !file.startsWith("apps/mac/Sources/LifeApp/SetupSteps/")
+  );
+test("Mac setup step views live beside their steps", () => {
+  expect(
+    misplacedMacStepsOf(
+      repoFiles(LIFE_CODE_DIR, ["apps/mac/Sources/LifeApp"], [".swift"])
+    )
+  ).toEqual([]);
+  expect(
+    misplacedMacStepsOf(["apps/mac/Sources/LifeApp/FooStep.swift"])
+  ).toHaveLength(1);
 });

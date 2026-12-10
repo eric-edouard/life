@@ -65,54 +65,6 @@ const RULES: Record<string, RegExp> = {
 };
 
 const CAPS: Record<string, Record<string, number>> = {
-  "apps/mac/Sources/LifeApp/MenuBar.swift": {
-    height: 2,
-    padding: 4,
-    radius: 1,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/MessagesAutomationTile.swift": {
-    height: 1,
-    padding: 2,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/NetworkSignInView.swift": {
-    padding: 5,
-  },
-  "apps/mac/Sources/LifeApp/QR.swift": {
-    height: 1,
-    padding: 1,
-    width: 1,
-  },
-  "apps/mac/Sources/LifeApp/SetupAddress.swift": {
-    capsule: 1,
-    font: 1,
-    height: 4,
-    padding: 7,
-    width: 2,
-  },
-  "apps/mac/Sources/LifeApp/SetupParts.swift": {
-    animation: 1,
-    capsule: 5,
-    font: 2,
-    height: 17,
-    opacity: 1,
-    padding: 25,
-    radius: 3,
-    width: 13,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/MessagingStep.swift": {
-    padding: 2,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift": {
-    padding: 3,
-  },
-  "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
-    height: 1,
-  },
-  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
-    sleep: 1,
-  },
   "Dictation/DictationStream.swift": {
     height: 1,
   },
@@ -509,4 +461,39 @@ test("remaining Apple style exceptions have dated reasons and an open retirement
       expect(APPLE_STYLE_EXCEPTION.reasons[rule]?.length).toBeGreaterThan(15);
     }
   }
+});
+
+/** Mac views take all visual values from Brand, including fonts and stack spacing. */
+export function macRawValuesOf(file: string, source: string) {
+  if (
+    !file.startsWith("apps/mac/Sources/LifeApp/") ||
+    file.endsWith("/Brand.swift")
+  ) {
+    return [];
+  }
+  const code = swiftCodeOf(source);
+  return [
+    ...code.matchAll(
+      /Brand\.(?:sans|mono)\(\s*\d|spacing:\s*\d|\.(?:white|black)\b/g
+    ),
+  ].map((m) => m[0]);
+}
+
+test("Mac stack spacing, font sizes and colours come from Brand", () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/mac/Sources/LifeApp"],
+    [".swift"]
+  );
+  expect(
+    files.flatMap((file) =>
+      macRawValuesOf(file, readFileSync(join(LIFE_CODE_DIR, file), "utf8"))
+    )
+  ).toEqual([]);
+  expect(
+    macRawValuesOf(
+      "apps/mac/Sources/LifeApp/View.swift",
+      'VStack(spacing: 8) { Text("x").font(Brand.sans(12)).foregroundStyle(.white) }'
+    )
+  ).toHaveLength(3);
 });

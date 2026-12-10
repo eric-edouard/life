@@ -22,14 +22,14 @@ public enum AutomationCheck: Equatable, Sendable {
     }
 
     public static func read(_ data: Data) throws -> Self {
-        let read = try JSONDecoder().decode(AutomationRead.self, from: data)
+        let read = try HelperRead.decode(AutomationRead.self, from: data)
         return read.accessibility == "done" && read.automation == "done"
             ? .proven(read.acts, isStale: read.isStale)
             : .permissions(accessibility: read.accessibility, automation: read.automation)
     }
 
     public static func outcome(_ data: Data) throws -> Self {
-        let outcome = try JSONDecoder().decode(AutomationOutcome.self, from: data)
+        let outcome = try HelperRead.decode(AutomationOutcome.self, from: data)
         if let proof = outcome.proof { return .checked(proof) }
         if outcome.automation == "asked" { return .askedAutomation }
         if outcome.accessibility == "asked" { return .askedAccessibility }

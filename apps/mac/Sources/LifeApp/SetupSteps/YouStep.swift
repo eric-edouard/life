@@ -10,7 +10,7 @@ struct YouStep: View {
     var body: some View {
         SetupPage(
             setup: setup,
-            answer: setup.name.trimmed.isEmpty || setup.hasInvalidPhone ? nil : "That’s me",
+            answer: setup.youAnswer,
             act: { setup.advance() }
         ) {
             Part(at: 0) { Question("Is this you?") }

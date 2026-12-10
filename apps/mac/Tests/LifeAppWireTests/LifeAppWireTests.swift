@@ -53,7 +53,7 @@ func appAnswerDecodes() throws {
     #expect(info.updateChecks)
     #expect(info.openAtLogin)
     // What setup draws before the helper's first answer is the server's catalog, word for word.
-    #expect(info.setup == .builtIn)
+    #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "address")
 }
 
 @Test("the helper's `life computer` answer decodes")
@@ -173,4 +173,18 @@ func setupAnswersDecode() throws {
         checked.proof == [
             AutomationAct(act: "reaction", why: nil), AutomationAct(act: "reply", why: "made-up refusal"),
         ])
+}
+
+@Test("mac-failure-visible-decode: command errors and malformed answers never become success")
+func helperReadFailures() throws {
+    for (code, out, expected) in [
+        (Int32(-1), "{}", HelperReadFailure.start), (1, "{}", .exited), (0, "not json", .decode),
+    ] {
+        switch HelperRead.parse(Info.self, code: code, out: out) {
+        case .failure(let failure): #expect(failure == expected)
+        case .success: Issue.record("a failed read became successful")
+        }
+    }
+    let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
+    #expect(info.setup.pages.count == 10)
 }

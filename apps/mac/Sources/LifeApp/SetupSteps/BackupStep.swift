@@ -18,8 +18,8 @@ struct BackupStep: View {
     /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
     private var choice: some View {
         SetupPage(
-            setup: setup, answer: setup.folders.isEmpty ? "Skip for now" : "Back up here",
-            act: { start() }
+            setup: setup, answer: setup.backupAnswer,
+            act: { Task { await setup.submitBackup() } }
         ) {
             Part(at: 0) { Question("Where should Life keep a copy?") }
             Part(at: 1) { Lead("Every night, encrypted, so a lost Mac loses nothing.") }
@@ -47,7 +47,7 @@ struct BackupStep: View {
     }
 
     private var folders: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Brand.Spacing.s8) {
             ForEach(setup.folders) { folder in
                 OptionCard(
                     title: folder.name,
@@ -85,11 +85,4 @@ struct BackupStep: View {
         setup.folder?.name ?? "this folder"
     }
 
-    private func start() {
-        guard !setup.folders.isEmpty else {
-            setup.advance()
-            return
-        }
-        Task { await setup.startBackup() }
-    }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 /// Life's look (`docs/brand.md`): its colours and type, copied from `assets/brand/tokens.css` under the token's own
@@ -27,6 +28,7 @@ enum Brand {
 
     /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
     enum Light {
+        static let on = Color(nsColor: colour(0xf3f4f5))
         static let bg = Color(nsColor: colour(0xf3f4f5))
         static let fg = Color(nsColor: colour(0x0d0e11))
         static let muted = Color(nsColor: colour(0x57544f))
@@ -41,8 +43,118 @@ enum Brand {
     /// A sheet, a panel.
     static let panel: CGFloat = 22
 
+    enum Spacing {
+        static let sminus6: CGFloat = -6
+        static let sminus4: CGFloat = -4
+        static let s0: CGFloat = 0
+        static let s1: CGFloat = 1
+        static let s2: CGFloat = 2
+        static let s3: CGFloat = 3
+        static let s4: CGFloat = 4
+        static let s6: CGFloat = 6
+        static let s8: CGFloat = 8
+        static let s10: CGFloat = 10
+        static let s12: CGFloat = 12
+        static let s14: CGFloat = 14
+        static let s16: CGFloat = 16
+        static let s18: CGFloat = 18
+        static let s22: CGFloat = 22
+        static let s24: CGFloat = 24
+        static let s26: CGFloat = 26
+        static let s28: CGFloat = 28
+        static let s32: CGFloat = 32
+        static let s36: CGFloat = 36
+        static let s48: CGFloat = 48
+        static let s56: CGFloat = 56
+        static let s60: CGFloat = 60
+    }
+
+    enum Size {
+        static let sminus0_4: CGFloat = -0.4
+        static let sminus0_3: CGFloat = -0.3
+        static let s0: CGFloat = 0
+        static let s2: CGFloat = 2
+        static let s4: CGFloat = 4
+        static let s6: CGFloat = 6
+        static let s7: CGFloat = 7
+        static let s8: CGFloat = 8
+        static let s10: CGFloat = 10
+        static let s12: CGFloat = 12
+        static let s14: CGFloat = 14
+        static let s18: CGFloat = 18
+        static let s20: CGFloat = 20
+        static let s22: CGFloat = 22
+        static let s24: CGFloat = 24
+        static let s28: CGFloat = 28
+        static let s32: CGFloat = 32
+        static let s34: CGFloat = 34
+        static let s36: CGFloat = 36
+        static let s38: CGFloat = 38
+        static let s44: CGFloat = 44
+        static let s46: CGFloat = 46
+        static let s148: CGFloat = 148
+        static let s150: CGFloat = 150
+        static let s300: CGFloat = 300
+        static let s480: CGFloat = 480
+        static let s540: CGFloat = 540
+        static let s560: CGFloat = 560
+        static let s620: CGFloat = 620
+        static let s680: CGFloat = 680
+        static let s780: CGFloat = 780
+    }
+
+    enum Radius {
+        static let s6: CGFloat = 6
+        static let s7: CGFloat = 7
+        static let s8: CGFloat = 8
+        static let s9: CGFloat = 9
+    }
+
+    enum FontSize {
+        static let s9: CGFloat = 9
+        static let s10: CGFloat = 10
+        static let s12: CGFloat = 12
+        static let s12_5: CGFloat = 12.5
+        static let s14: CGFloat = 14
+        static let s14_5: CGFloat = 14.5
+        static let s20: CGFloat = 20
+    }
+
+    enum Opacity {
+        static let s1: CGFloat = 1
+        static let s0: CGFloat = 0
+        static let s0_09: CGFloat = 0.09
+    }
+
+    static var qrInk: CIColor { .black }
+    static var pill: Capsule { Capsule() }
+    static var windowBackground: NSColor { colour(0x000000) }
+    static func menuMarkColour(_ appearance: NSAppearance) -> NSColor {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .white : .black
+    }
+    static func system(size: CGFloat, weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
+
+    enum Motion {
+        static let standard = Animation.easeOut(duration: 0.3)
+        static let fast = Animation.easeOut(duration: 0.25)
+        static let reveal = Animation.easeOut(duration: 0.35)
+        static let stagger = 0.05
+        static let spin = Animation.linear(duration: 0.8).repeatForever(autoreverses: false)
+        static let fullTurn = 360.0
+        static let spinnerArc: CGFloat = 0.75
+        static let spinnerWidth: CGFloat = 1.8
+        static func animate(_ animation: Animation, _ body: () -> Void) { withAnimation(animation, body) }
+    }
+
     /// The brand's type steps (`--text-*`), by their token's name.
+    enum Weight {
+        static let s500: CGFloat = 500
+        static let s600: CGFloat = 600
+        static let s650: CGFloat = 650
+    }
+
     enum TextSize {
+        static let header: CGFloat = 19
         static let onboardingTitle: CGFloat = 30
         static let profile: CGFloat = 26
         static let title: CGFloat = 16
@@ -85,6 +197,23 @@ enum Brand {
         return image
     }()
 
+    /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
+    /// painted in the bar's text colour here, black or white by its appearance.
+    static let lifeLMarked: NSImage = {
+        let height: CGFloat = 18
+        let size = NSSize(width: height * Brand.lifeL.size.width / max(Brand.lifeL.size.height, 1), height: height)
+        return NSImage(size: size, flipped: false) { _ in
+            let appearance = NSAppearance.currentDrawing()
+            Brand.lifeL.draw(in: NSRect(origin: .zero, size: size))
+            Brand.menuMarkColour(appearance).setFill()
+            NSRect(origin: .zero, size: size).fill(using: .sourceAtop)
+            NSColor(Brand.flag).setFill()
+            NSBezierPath(
+                ovalIn: NSRect(x: size.width - 7, y: size.height - 7, width: Brand.Size.s7, height: Brand.Size.s7)
+            ).fill()
+            return true
+        }
+    }()
     static func colour(_ hex: UInt32) -> NSColor {
         NSColor(
             srgbRed: CGFloat(hex >> 16 & 0xff) / 255, green: CGFloat(hex >> 8 & 0xff) / 255,

@@ -17,23 +17,22 @@ enum SetupWindow {
     @MainActor
     static func show(supervisor: Supervisor, step: String? = nil) {
         if let window, let setup {
-            setup.jump(to: SetupStep.opened(step, setup.catalog))
+            setup.openPage(step)
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
             Task { await setup.start() }
             return
         }
         let setup = Setup(
-            supervisor: supervisor, step: SetupStep.opened(step, supervisor.info?.setup ?? .builtIn),
-            host: .mac(supervisor: supervisor))
+            supervisor: supervisor, host: .mac(supervisor: supervisor), pageID: step)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 780, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.s780, height: Brand.Size.s620),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Life"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = .black
+        window.backgroundColor = Brand.windowBackground
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SetupView(setup: setup))
         window.center()

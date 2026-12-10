@@ -11,8 +11,8 @@ public struct SetupHost {
 
     let runHelper: @MainActor ([String], String?) async -> Ran
     let streamHelper: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32
-    let readComputer: @MainActor () async -> Computer?
-    let readLanguageMode: @MainActor ([String], Bool) async -> LanguageMode?
+    let readComputer: @MainActor () async -> Result<Computer, HelperReadFailure>
+    let readLanguageMode: @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>
     /// `defaults read MobileMeAccounts Accounts`'s output: where his iCloud address is.
     let icloudAccounts: @MainActor () async -> String
     /// A page in his default browser, or a pane of System Settings.
@@ -31,8 +31,8 @@ public struct SetupHost {
     public init(
         run: @escaping @MainActor ([String], String?) async -> Ran,
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32,
-        computer: @escaping @MainActor () async -> Computer?,
-        languageMode: @escaping @MainActor ([String], Bool) async -> LanguageMode?,
+        computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure>,
+        languageMode: @escaping @MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>,
         icloudAccounts: @escaping @MainActor () async -> String,
         open: @escaping @MainActor (URL) -> Void,
         activate: @escaping @MainActor () -> Void,
@@ -62,9 +62,9 @@ public struct SetupHost {
         await streamHelper(args, line)
     }
 
-    func computer() async -> Computer? { await readComputer() }
+    func computer() async -> Result<Computer, HelperReadFailure> { await readComputer() }
 
-    func languageMode(languages: [String], capable: Bool) async -> LanguageMode? {
+    func languageMode(languages: [String], capable: Bool) async -> Result<LanguageMode, HelperReadFailure> {
         await readLanguageMode(languages, capable)
     }
 }

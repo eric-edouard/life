@@ -103,3 +103,15 @@ To add another dictation app, add its bundle id (as `--list` prints it, or as th
 The helper lifecycle, audio listeners, durable outbox and socket run in `QuietCore/Helper.swift`. The executable
 loads its configuration and attaches sleep and power notifications. QuietCore tests drive a socket double through
 welcome, event delivery, acknowledgement and sleep/wake without connecting to the server.
+
+## Concurrency
+
+QuietCore keeps its original FIFO `Helper.queue`; Core Audio, socket delegates, network events, timers and model completions all enter that queue. Splitting Audio and ModelRunner does not change their executor or event order. The exact unchecked list is:
+
+| File | Escape | Ownership |
+|---|---|---|
+| `Sources/QuietCore/Helper.swift` | one `@unchecked Sendable` | NSObject delegate; all mutable state belongs to Helper.queue |
+| `Sources/voice-quiet/StayAwake.swift` | one `nonisolated(unsafe)` | power assertion belongs to the main run loop |
+| `Tests/QuietCoreTests/HelperTests.swift` | one `@unchecked Sendable` | TestSocket is driven by the test and the helper queue one at a time |
+
+The swift-toolchain gate rejects additional escapes or missing local reasons. The FIFO regression covers capture edges and the persisted/sent event sequence; existing transport tests cover late sleep completions after wake.

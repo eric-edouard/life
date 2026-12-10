@@ -122,3 +122,35 @@ func helperAnswersAndHeartbeat() throws {
     #expect(frames.last?["lastSeq"] as? Int == seq)
     #expect(frames.dropLast().contains { $0["seq"] as? Int == seq })
 }
+
+@Test("mac-quiet-fifo-ordering: capture edges persist and leave the socket in the queue's exact order")
+func captureEdgesKeepFIFOOrder() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appending(path: "outbox.json")
+    let helper = Helper(
+        server: "http://localhost:1234", outboxFile: file, secrets: Secrets(macToken: "fixture-token"), log: { _ in })
+    let socket = TestSocket()
+    helper.queue.sync {
+        helper.enqueue(capturing: ["fixture.microphone"])
+        helper.enqueue(capturing: [])
+        helper.enqueue(capturing: ["fixture.microphone"])
+        helper.enqueue(capturing: nil)
+        #expect(helper.outbox.events.map(\.capturing) == [["fixture.microphone"], [], ["fixture.microphone"], nil])
+        #expect(Set(helper.outbox.events.map(\.seq)).count == 4)
+        helper.makeSocket = { _ in socket }
+        helper.connect()
+        helper.welcomed(socket, generation: helper.fence.generation, applied: 0)
+    }
+    helper.queue.sync {}
+    let expected = helper.queue.sync { helper.outbox.events.map(\.seq) }
+    #expect(expected == expected.sorted())
+    let frames = try socket.sent.map {
+        try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    }
+    #expect(frames.compactMap { $0["type"] as? String } == ["mic", "mic", "mic", "sleep", "hello"])
+    #expect(frames.compactMap { $0["seq"] as? Int } == expected)
+    let persisted = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+    let events = try #require(persisted?["events"] as? [[String: Any]])
+    #expect(events.compactMap { $0["seq"] as? Int } == expected)
+}
