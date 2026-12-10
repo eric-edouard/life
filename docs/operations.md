@@ -417,7 +417,7 @@ first.
 - **Timeline score:** `bun scripts/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
-- **Attention eval:** `bun scripts/eval-matters.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
+- **Attention eval:** `bun scripts/matter-eval.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
   touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
