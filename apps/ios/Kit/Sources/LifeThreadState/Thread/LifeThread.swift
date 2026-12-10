@@ -379,7 +379,7 @@ public final class LifeThread {
     /// only remembered.
     public func noteState(_ key: PhoneChange.Key, _ value: PhoneChange.Value) {
         guard known[key] != value else { return }
-        if known.updateValue(value, forKey: key) == nil { return save() }
+        if known.updateValue(value, forKey: key) == nil { save(); return }
         note(key, value)
     }
 

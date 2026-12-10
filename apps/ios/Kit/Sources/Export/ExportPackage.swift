@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Library
 
 /// `manifest.json` at the root of every backup. See docs/formats.md.
 public struct Manifest: Codable, Sendable, Equatable {

@@ -9,8 +9,8 @@ import CaptureTypes
     /// mid-read, a clear that restarts the numbers, and either custody rule: free on delivery (3.0.21) or only on
     /// ADVANCE. Custody firmware also names its ring in INFO, a clear gives it a new id, and ADVANCE_ID checks it.
     public actor FakeOmiTransport: PendantTransport {
-        public nonisolated let events: AsyncStream<TransportEvent>
-        public nonisolated let id = UUID()
+        nonisolated public let events: AsyncStream<TransportEvent>
+        nonisolated public let id = UUID()
         private let continuation: AsyncStream<TransportEvent>.Continuation
 
         /// Records `read..<write`, by ring number.
@@ -141,17 +141,17 @@ import CaptureTypes
                             read: read, write: write, capacity: UInt32(capacity), dropped: dropped,
                             custody: custody ? OmiCustody(caps: 0x0F, version: 1, ringID: ringID) : nil)))
             case .read(let start):
-                guard start >= read, start <= write else { return notify(.ack(status: 10)) }
+                guard start >= read, start <= write else { notify(.ack(status: 10)); return }
                 streaming?.cancel()
                 streaming = Task { await stream(from: start) }
             case .advance(let to):
-                guard to >= read, to <= write else { return notify(.ack(status: 10)) }
+                guard to >= read, to <= write else { notify(.ack(status: 10)); return }
                 free(below: to)
                 notify(.ack(status: 0))
             case .advanceID(let id, let to):
-                guard custody else { return notify(.ack(status: 6)) }
+                guard custody else { notify(.ack(status: 6)); return }
                 let connection = connectionCount
-                guard advanceDelayYields > 0 else { return advance(ringID: id, to: to, on: connection) }
+                guard advanceDelayYields > 0 else { advance(ringID: id, to: to, on: connection); return }
                 Task {
                     for _ in 0..<advanceDelayYields { await Task.yield() }
                     advance(ringID: id, to: to, on: connection)
@@ -178,7 +178,8 @@ import CaptureTypes
                 if freesOnDelivery { free(below: delivered) }
                 if let limit = dropLinkAfterRecords, delivered - start >= limit {
                     dropLinkAfterRecords = nil
-                    return linkLost("dropped mid-read")
+                    linkLost("dropped mid-read")
+                    return
                 }
                 if notificationInterval > .zero { try? await Task.sleep(for: notificationInterval) }
                 await Task.yield()
@@ -193,9 +194,9 @@ import CaptureTypes
                 clearsBeforeNextAdvance = false
                 clear()
             }
-            guard id == ringID else { return notify(.ack(status: 11)) }
+            guard id == ringID else { notify(.ack(status: 11)); return }
             // Idempotent (caps 0x04): a sequence already freed is a success that frees nothing.
-            guard to <= write else { return notify(.ack(status: 10)) }
+            guard to <= write else { notify(.ack(status: 10)); return }
             free(below: to)
             notify(.ack(status: 0))
         }

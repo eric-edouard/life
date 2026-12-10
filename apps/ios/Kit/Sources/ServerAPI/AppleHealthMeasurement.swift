@@ -1,5 +1,4 @@
 import Foundation
-import Library
 import Wire
 
 /// One Apple Health measurement; each kind has its own unit and fields on the wire.

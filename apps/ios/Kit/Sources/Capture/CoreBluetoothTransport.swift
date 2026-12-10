@@ -28,7 +28,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     private let deviceInfoUUID = CBUUID(string: OmiGATT.deviceInfoService)
     private let firmwareRevisionUUID = CBUUID(string: OmiGATT.firmwareRevision)
 
-    public nonisolated let events: AsyncStream<TransportEvent>
+    nonisolated public let events: AsyncStream<TransportEvent>
     private let continuation: AsyncStream<TransportEvent>.Continuation
     private let queue: DispatchSerialQueue
     private let central: CBCentralManager
@@ -46,7 +46,7 @@ public actor CoreBluetoothTransport: PendantTransport {
         [(data: Data, target: WriteTarget, done: CheckedContinuation<Result<Void, TransportError>, Never>)] = []
     private var writeInFlight = false
 
-    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    nonisolated public var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     /// Build it synchronously during launch (`application(_:didFinishLaunchingWithOptions:)`'s call path): the central
     /// is recreated here, with its restore identifier, so a background relaunch hands the peripheral back.
@@ -169,7 +169,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     }
 
     fileprivate func didDiscoverServices(_ target: CBPeripheral, error: (any Error)?) {
-        guard error == nil, let services = target.services else { return drop(target) }
+        guard error == nil, let services = target.services else { drop(target); return }
         kind = services.contains { $0.uuid == omiStorageUUID } ? .omi : .limitless
         for service in services {
             switch service.uuid {
@@ -184,7 +184,7 @@ public actor CoreBluetoothTransport: PendantTransport {
     }
 
     fileprivate func didDiscoverCharacteristics(_ target: CBPeripheral, service: CBService, error: (any Error)?) {
-        guard error == nil else { return drop(target) }
+        guard error == nil else { drop(target); return }
         for characteristic in service.characteristics ?? [] {
             switch characteristic.uuid {
             case controlUUID: controlCharacteristic = characteristic
@@ -267,7 +267,8 @@ public actor CoreBluetoothTransport: PendantTransport {
         guard !writeInFlight, let next = writes.first else { return }
         guard let peripheral, let characteristic = characteristic(for: next.target), peripheral.state == .connected
         else {
-            return resetLink(failingWritesWith: .notReady)
+            resetLink(failingWritesWith: .notReady)
+            return
         }
         writeInFlight = true
         peripheral.writeValue(next.data, for: characteristic, type: .withResponse)

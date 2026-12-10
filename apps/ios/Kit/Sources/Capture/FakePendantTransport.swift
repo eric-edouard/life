@@ -25,8 +25,8 @@ import CaptureTypes
             public var log: String?
         }
 
-        public nonisolated let events: AsyncStream<TransportEvent>
-        public nonisolated let id = UUID()
+        nonisolated public let events: AsyncStream<TransportEvent>
+        nonisolated public let id = UUID()
         private let continuation: AsyncStream<TransportEvent>.Continuation
 
         // Device state.

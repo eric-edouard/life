@@ -38,13 +38,15 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
         guard let pushId = request.content.userInfo["pushId"] as? String else {
-            return contentHandler(request.content)
+            contentHandler(request.content)
+            return
         }
         // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
         guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
-            return contentHandler(request.content.stamped(life: nil, client: DecisionNotification.unpairedStamp))
+            contentHandler(request.content.stamped(life: nil, client: DecisionNotification.unpairedStamp))
+            return
         }
         let paired = endpoint.origin
         let clientID = endpoint.clientID

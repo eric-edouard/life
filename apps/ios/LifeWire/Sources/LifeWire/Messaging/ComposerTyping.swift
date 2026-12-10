@@ -34,7 +34,7 @@ public final class ComposerTyping {
     public func changed(to text: String) {
         if text == loaded { return }
         loaded = nil
-        guard !text.isEmpty else { return stop() }
+        guard !text.isEmpty else { stop(); return }
         guard isAllowed else { return }
         let at = now()
         if onSince.map({ at.timeIntervalSince($0) >= Double(Self.every.components.seconds) }) ?? true {

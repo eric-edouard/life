@@ -1,6 +1,5 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
-import LifeAppWire
 import LifeAppCore
 import SwiftUI
 

@@ -122,7 +122,7 @@ final class RebuildServer: URLProtocol {
             hosts[host, default: Host()].requests.append((method, path, body, sha, request.url?.query))
             return hosts[host]?.holds.contains(path) == true
         }
-        guard hold else { return answer(host, path, method) }
+        guard hold else { answer(host, path, method); return }
         // URLProtocol isn't Sendable; this one is touched again only once the wait ends.
         nonisolated(unsafe) let server = self
         DispatchQueue.global().async {
@@ -140,7 +140,7 @@ final class RebuildServer: URLProtocol {
             let host = hosts[host] ?? Host()
             return (failure, host.held, host.feed, host.backup, host.conflict)
         }
-        if failure == 0 { return client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
+        if failure == 0 { client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
         let status = failure ?? 200
         let answer: String
         if status == 409 {

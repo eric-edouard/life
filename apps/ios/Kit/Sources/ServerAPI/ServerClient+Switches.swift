@@ -1,5 +1,4 @@
 import Foundation
-import Library
 import Wire
 
 extension ServerClient {

@@ -2,7 +2,7 @@ import LifeWire
 
 /// The phone's own words that more than one screen says, each owned once here (`scripts/ui-copy.test.ts`). Words the
 /// design library shares are `UICopy`'s.
-public nonisolated enum PhoneCopy {
+nonisolated public enum PhoneCopy {
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
     public static let done = "Done"

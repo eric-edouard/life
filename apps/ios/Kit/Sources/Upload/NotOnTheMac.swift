@@ -1,5 +1,4 @@
 import CaptureTypes
-import Capture
 import Foundation
 
 /// What is held back from the owner's Mac now: audio still on the Pendant, and audio on this phone that the server has

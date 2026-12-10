@@ -11,7 +11,7 @@ public final class LifeToken: TokenStore {
     static let account = "life-tokens"
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
-    private nonisolated(unsafe) let defaults: UserDefaults
+    nonisolated(unsafe) private let defaults: UserDefaults
     private let keychain: Keychain
     private let cached = Mutex<LifeCredentials?>(nil)
 

@@ -335,7 +335,7 @@ public final class ThreadCards {
 
     /// Whether his answer `request` to `shown`, ended as `state`, settled it: Life took it and nothing leaves it open
     /// (his side, the card's, or Life's look).
-    public static func settles(_ shown: ThreadCard, by request: AnswerRequest, as state: ActionState<ActionProof>)
+    public static func settles(_: ThreadCard, by request: AnswerRequest, as state: ActionState<ActionProof>)
         -> Bool
     {
         state.isConfirmed(isSend: false) && !request.leavesOpen

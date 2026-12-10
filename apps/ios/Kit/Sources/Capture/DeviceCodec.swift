@@ -1,4 +1,3 @@
-import CaptureTypes
 import Foundation
 import PendantProtocol
 

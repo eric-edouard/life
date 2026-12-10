@@ -5,7 +5,7 @@ public enum ReadReply<Value: Sendable>: Sendable {
     case value(Value, raw: String)
     case unchanged(version: String, raw: String)
 
-    @concurrent public nonisolated static func decoded(
+    @concurrent nonisolated public static func decoded(
         _ text: String, parse: @escaping @Sendable (String) throws -> Value
     ) async throws -> Self {
         if let unchanged = try? JSONDecoder().decode(ReadReplyVersion.self, from: Data(text.utf8)), unchanged.unchanged

@@ -18,6 +18,7 @@ enum Brand {
     static let ai = Color(light: 0x33468f, dark: 0x9aa8ec)
     /// It worked.
     static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)
+
     /// Text on a filled button.
     static let on = Color(light: 0xf3f4f5, dark: 0x000000)
 
@@ -34,7 +35,6 @@ enum Brand {
 
     /// A light page inside Life's dark window (the invite's mail): the light theme's own tokens.
     enum Light {
-        static let on = Color(nsColor: colour(0xf3f4f5))
         static let bg = Color(nsColor: colour(0xf3f4f5))
         static let fg = Color(nsColor: colour(0x0d0e11))
         static let muted = Color(nsColor: colour(0x57544f))

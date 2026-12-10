@@ -53,7 +53,7 @@ public struct StorageStats: Sendable, Equatable {
 /// `synchronous=FULL`, `fullfsync=ON`). Bytes past the last receipt in a pack are an orphan tail from a crash
 /// and are truncated on open; the page was never ACKed, so the Pendant sends it again.
 public actor SourceStore: PageSink {
-    public nonisolated let directory: URL
+    nonisolated public let directory: URL
     let db: SQLite
     private let packsURL: URL
     private var current: Pack?
@@ -484,7 +484,7 @@ public actor SourceStore: PageSink {
     }
 
     /// Free space the system would make available for important data on the store's volume.
-    public nonisolated func availableCapacity() throws -> Int64? {
+    nonisolated public func availableCapacity() throws -> Int64? {
         try directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             .volumeAvailableCapacityForImportantUsage
     }

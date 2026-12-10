@@ -1,6 +1,5 @@
 import Foundation
 import LifeWire
-import Wire
 
 enum MainSessionResult: Equatable {
     case reply(entry: Int, text: String, refs: [String], reaction: String?, acts: [MainSessionAct])

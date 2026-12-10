@@ -38,7 +38,7 @@ struct AllSetCelebrationMark: View {
     }
 }
 
-private nonisolated struct DrawnCheckmarkShape: Shape {
+nonisolated private struct DrawnCheckmarkShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX + rect.width * 0.14, y: rect.minY + rect.height * 0.54))

@@ -129,7 +129,7 @@ public final class ChatSends {
     /// it never stops it again.
     public func send(_ card: TypedCard, id: UUID = UUID()) async {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
-        if let message = card.editedMessage { return await edit(message, card) }
+        if let message = card.editedMessage { await edit(message, card); return }
         var one = Outgoing(id: id, card: card, phase: .held)
         if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
         blocked = nil
@@ -204,7 +204,8 @@ public final class ChatSends {
         let end = await answerSend(.typed(card)) { _, _ in }
         guard let why = end.whyNotSent else {
             edits[message]?.isSent = true
-            return dropShown()
+            dropShown()
+            return
         }
         edits[message] = nil
         if end != .outOfReach { refusal = why }

@@ -13,7 +13,7 @@ public struct DeviceToken: Sendable {
     static let account = "device-token"
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
-    private nonisolated(unsafe) let defaults: UserDefaults
+    nonisolated(unsafe) private let defaults: UserDefaults
     private let keychain: Keychain
 
     public init(defaults: UserDefaults, keychain: Keychain) {

@@ -42,7 +42,7 @@ public enum OwnerIntent: Sendable, Equatable, Codable {
 
     /// The request it becomes. `id` is the edit's uuid (a playback range's id); `at`, when the
     /// owner made it.
-    func request(id: UUID, at: Date) throws -> (method: String, path: String, body: Data?) {
+    func request(id: UUID, at _: Date) throws -> (method: String, path: String, body: Data?) {
         let source =
             switch self {
             case .playbackQuiet: "playback"

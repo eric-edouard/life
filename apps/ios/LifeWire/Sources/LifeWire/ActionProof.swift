@@ -1,5 +1,3 @@
-import Wire
-
 /// What an action proves when it succeeds.
 public enum ActionProof: Sendable, Equatable {
     case answered(AnswerResult)

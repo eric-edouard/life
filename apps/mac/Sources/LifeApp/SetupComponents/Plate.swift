@@ -1,4 +1,3 @@
-import LifeAppCore
 import SwiftUI
 
 /// The address's block (the design's `.plate`): the tile colour, the panel's radius, its two rows 14 apart.

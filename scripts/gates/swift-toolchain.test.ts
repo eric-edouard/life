@@ -196,15 +196,15 @@ test("the Mac decodes Life's answers only in LifeAppWire and runs processes only
 // Each split target has one measured lower-only line allowance. Registration in baselines.ts rejects a raised budget.
 const APPLE_TARGET_LIMITS: Record<string, number> = {
   BackgroundWork: 76,
-  CaptureTypes: 303,
+  CaptureTypes: 298,
   LifeActions: 294,
   LifeMessaging: 2776,
   LifeNavigation: 407,
   LifeOnboarding: 112,
   LifeReadState: 558,
-  LifeThreadState: 1953,
+  LifeThreadState: 1952,
   LifeTransport: 1546,
-  LifeWire: 10_026,
+  LifeWire: 10_022,
 };
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {

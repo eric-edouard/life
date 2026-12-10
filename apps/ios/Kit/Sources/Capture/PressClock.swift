@@ -1,4 +1,3 @@
-import CaptureTypes
 import PendantProtocol
 import Timeline
 

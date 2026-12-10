@@ -185,7 +185,7 @@ extension LifeStore {
     private func send(_ request: AnswerRequest, for life: PairedLife?) async {
         let key = ActionKey.answer(ref: request.ref)
         guard runs[key]?.isRunning != true else { return }
-        guard let life else { return await refuseUnpaired(key) }
+        guard let life else { await refuseUnpaired(key); return }
         guard life.generation == parties.generation.current else { return }
         let (tap, generation) = (cards.taps.key(for: request), parties.generation)
         let isSilenced = await runs.performAnswer(request, under: key, tap: tap) { [runner] in

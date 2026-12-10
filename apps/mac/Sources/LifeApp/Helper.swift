@@ -112,14 +112,18 @@ enum Helper {
                 if p.isRunning { p.terminate() }; HelperRead.log(error); return (-1, "", error.localizedDescription)
             }
         }
-        async let o = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }.value
-        async let e = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }.value
+        async let o = readToEnd(out.fileHandleForReading)
+        async let e = readToEnd(err.fileHandleForReading)
         let (od, ed) = await (o, e)
         p.waitUntilExit()
         if p.terminationStatus != 0 {
             HelperRead.log(NSError(domain: "LifeHelper", code: Int(p.terminationStatus)))
         }
         return (p.terminationStatus, String(decoding: od, as: UTF8.self), String(decoding: ed, as: UTF8.self))
+    }
+
+    @concurrent private static func readToEnd(_ handle: FileHandle) async -> Data {
+        handle.readDataToEndOfFile()
     }
 
     /// One helper command, with the helper's own binary, environment and stdin.

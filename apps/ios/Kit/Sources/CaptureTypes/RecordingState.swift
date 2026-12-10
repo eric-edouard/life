@@ -1,5 +1,4 @@
 import Foundation
-import PendantProtocol
 
 public enum RecordingIntent: String, Sendable, Codable, Hashable {
     case pause

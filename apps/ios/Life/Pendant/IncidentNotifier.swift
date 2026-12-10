@@ -179,7 +179,7 @@ final class IncidentNotifier: NSObject {
     }
 
     /// These calls are synchronous IPC; on the main actor they once froze a cold launch, so they run off it.
-    @concurrent private nonisolated static func remove(_ id: String, delivered: Bool) async {
+    @concurrent nonisolated private static func remove(_ id: String, delivered: Bool) async {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         if delivered { center.removeDeliveredNotifications(withIdentifiers: [id]) }
@@ -305,7 +305,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         if case .suggestion(let pushId, _, let life, let client)? = NotificationRoute(
             userInfo: request.content.userInfo)
         {
-            return await answerSuggestion(response, pushId: pushId, life: life, client: client)
+            await answerSuggestion(response, pushId: pushId, life: life, client: client)
+            return
         }
         // Never the kept card as it is: it may be another pairing's (`DecisionNotification.card`).
         let found: (decision: Decision, life: PairedLife)? =

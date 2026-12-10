@@ -1,5 +1,4 @@
 import Foundation
-import LifeAppWire
 
 extension Setup {
     public var computerAnswer: String { "Start" }

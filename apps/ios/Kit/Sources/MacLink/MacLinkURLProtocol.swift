@@ -10,7 +10,7 @@ import Synchronization
 public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
     #if DEBUG
         /// The end-to-end tests' fake Life (`Life/E2E`): a `URLProtocol` set before any session is made. Debug only.
-        public nonisolated(unsafe) static var protocolsOfTests: [AnyClass] = []
+        nonisolated(unsafe) public static var protocolsOfTests: [AnyClass] = []
     #endif
 
     /// The one session maker for every client of Life and the voice server. A direct request with no path fails at
@@ -278,7 +278,7 @@ public actor MacLinkDialer {
 
     /// Sets this process's role and where the one secret comes from (`MacLinkSecret.read`); its keys are derived at the
     /// first dial or prove, so a launch reads no Keychain that may still be locked.
-    public nonisolated static func configure(role: MacLinkRole, secret: @escaping @Sendable () -> Data?) {
+    nonisolated public static func configure(role: MacLinkRole, secret: @escaping @Sendable () -> Data?) {
         setup.withLock { $0 = Setup(role: role, secretOf: secret) }
     }
 
@@ -286,7 +286,7 @@ public actor MacLinkDialer {
     nonisolated static var ids: [String] { keys()?.ids ?? [] }
 
     /// This process's key and every role's id, from the secret; nil while there is no secret to read.
-    private nonisolated static func keys() -> Keys? {
+    nonisolated private static func keys() -> Keys? {
         setup.withLock { setup in
             if let derived = setup.derived { return derived }
             guard let secret = setup.secretOf?() else { return nil }
@@ -301,7 +301,7 @@ public actor MacLinkDialer {
     }
 
     /// One role's 32-byte key: the secret and the role, hashed apart so no process shares an endpoint id.
-    private nonisolated static func key(of secret: Data, role: MacLinkRole) -> Data {
+    nonisolated private static func key(of secret: Data, role: MacLinkRole) -> Data {
         Data(SHA256.hash(data: secret + Data(role.rawValue.utf8)))
     }
 
@@ -433,7 +433,7 @@ public actor MacLinkDialer {
     }
 
     /// No later request goes over `dial`: only that dial, as another request may already wait on a newer one.
-    private nonisolated func letGo(_ dial: Dial, of address: MacLinkAddress) {
+    nonisolated private func letGo(_ dial: Dial, of address: MacLinkAddress) {
         connections.withLock { if $0[address.mac] == dial { $0[address.mac] = nil } }
     }
 

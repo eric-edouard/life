@@ -1,5 +1,4 @@
 import Foundation
-import PendantProtocol
 
 public enum ConnectionState: Sendable, Equatable {
     /// Not started, or Bluetooth state not yet known.

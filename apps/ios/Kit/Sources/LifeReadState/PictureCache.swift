@@ -101,7 +101,7 @@ public final class PictureCache {
 
     /// A picture's bytes as an image, decoded now and off the main actor, upright as its orientation says (as
     /// `UIImage(data:)` draws it); nil when they are no image.
-    @concurrent private nonisolated static func decoded(_ data: Data) async -> CGImage? {
+    @concurrent nonisolated private static func decoded(_ data: Data) async -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
             let width = properties[kCGImagePropertyPixelWidth] as? Int,

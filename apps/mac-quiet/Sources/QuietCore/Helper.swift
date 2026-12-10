@@ -187,7 +187,8 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         else {
             fence.drop(generation)
             log("no Mac token in \(Secrets.file.path) for the socket; retrying")
-            return reconnect()
+            reconnect()
+            return
         }
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -263,7 +264,7 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
         let generation = fence.generation
         heartbeats += 1
         let shouldPing = heartbeats % 3 == 0
-        if shouldPing, awaitingPong { return drop(task, generation: generation, "no pong in 30 s") }
+        if shouldPing, awaitingPong { drop(task, generation: generation, "no pong in 30 s"); return }
         refresh()
         let seq = outbox.proofSeq(acked: ackedSeq)
         let at = Date.now

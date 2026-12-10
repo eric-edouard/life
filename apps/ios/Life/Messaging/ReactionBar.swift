@@ -78,7 +78,7 @@ struct EmojiKeyboard: UIViewRepresentable {
         let field = EmojiField()
         field.picked = picked
         field.ended = ended
-        DispatchQueue.main.async { field.becomeFirstResponder() }
+        Task { @MainActor in field.becomeFirstResponder() }
         return field
     }
 
