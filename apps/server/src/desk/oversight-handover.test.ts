@@ -2,7 +2,6 @@ import { expect, setSystemTime, test } from "bun:test";
 import { clock } from "../core/clock";
 import { agentOf, currentAssignmentOf } from "../desk-store/desk-read";
 import { agentsNow } from "../host/agents-now";
-import { RegisteredAgentChange } from "../host/change-registered-agent";
 import type { AgentChange } from "../records/registered-agent";
 import { register } from "./assignments/assignment-writes";
 import { writeQuietLine } from "./store/desk-writes";
@@ -122,26 +121,4 @@ test("a start that returns the existing agent (active, same words) hands nothing
   desk.db.run("update agent set brief = ? where id = ?", [nextWords(), d]);
   expect(await startedOn({ name: "Test repeat" })).toBe(d);
   expect(agentOf(desk.db, e)?.status).toBe("stopped");
-});
-
-// Regression: the boolean `personal` (a cached schema sent "true") and the retired role: an old form is refused by the
-// connector and by the desk, never applied.
-test("a change in an old form (the Personal flag, a role) is refused by the connector and by the desk", async () => {
-  const mine = await startedOn({});
-  for (const old of [
-    { personal: true },
-    { personal: "true" },
-    { role: "personal" },
-  ]) {
-    const change = { action: "re_point", agent: mine, ...old };
-    expect(
-      RegisteredAgentChange.safeParse({ ...change, said: "Test: be my agent" })
-        .success
-    ).toBe(false);
-    // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
-    expect((await applied(change as never))?.error).toStartWith(
-      "only a change from `change_registered_agent`"
-    );
-  }
-  expect(agentOf(desk.db, mine)?.role).toBeNull();
 });

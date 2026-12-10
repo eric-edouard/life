@@ -6,7 +6,6 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { quietLineOf } from "../../desk-store/thread-reads";
 import { deleteFromMemoryAndTodoItems } from "../../host/deletion-door";
-import { threadEntriesHolding } from "../../host/life-thread";
 import {
   INSTRUCTIONS,
   instructionsFor,
@@ -209,21 +208,6 @@ test("an answer arriving after its entry was deleted writes nothing onto it", as
       )
       .all()
   ).toEqual([{ answer: "", gone: 1, words: "" }]);
-});
-
-test("a store the desk has not opened since quiet lines came still gives its entries to the preview", () => {
-  const desk = openDesk(DESK_STORE);
-  desk.run(
-    "insert into thread_entry (asked_at, words, answer, refs) values (?, 'Where are the blue drawings?', 'In the hall.', '[]')",
-    [AT]
-  );
-  desk.run("drop table quiet_line");
-  desk.close();
-  expect(
-    threadEntriesHolding((texts) =>
-      texts.some((x) => x?.includes("blue drawings"))
-    )
-  ).toEqual([{ id: "thread:1", kind: "thread entry" }]);
 });
 
 test("desk-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {

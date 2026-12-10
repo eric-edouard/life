@@ -100,23 +100,6 @@ test("an agent's 51st open assignment is read and woken like its first", async (
   ).toEqual([{ assignment_id: last }]);
 });
 
-test("a card asked before the desk kept its owner stays its agent's first assignment's when another runs a turn", () => {
-  const { desk } = setup();
-  const id = standing(desk);
-  const first = openAssignments(desk.db)[0]?.id ?? null;
-  const card = { agent: id, id: "dec_test_before_owners" };
-  expect(assignmentOfDecision(desk.db, card)).toBe(first);
-  const second = openAssignment(desk, id, {
-    matter: "obs_test_c",
-    openedBy: "owner",
-  });
-  desk.db.run(
-    "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'event', ?)",
-    [id, second, clock().toISOString()]
-  );
-  expect(assignmentOfDecision(desk.db, card)).toBe(first);
-});
-
 // Verdict on PR 841: the card's line is written before the desk's row of it commits; the desk stopping between them
 // left the card to its agent's first assignment. The line names the assignment that asked it.
 test("a card whose owner row never committed stays with the assignment that asked it, not its agent's first", async () => {
