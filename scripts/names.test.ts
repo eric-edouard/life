@@ -78,7 +78,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/host/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
-    "decisionName:openCheckOf": 2,
   },
   "apps/server/src/host/correct-matter.ts": {
     "decisionName:check": 3,

@@ -9,7 +9,7 @@ import {
   isChatMessageCut,
   replyShownOf,
 } from "../memory/chat-deletions";
-import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
+import { agentQuestionVersionOf } from "../memory/decisions/agent-question-card";
 import { closingStepsForVersion } from "../memory/decisions/decision-context";
 import { messageRefOf } from "../memory/deletions";
 import { readMatterBookAndRecords } from "../memory/matters/matters";
@@ -495,13 +495,7 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
       ownerSteps
     );
   }
-  const { cardVersion } = agentQuestionCheckOf(
-    card,
-    { statuses: {} },
-    [],
-    [],
-    closingSteps
-  );
+  const cardVersion = agentQuestionVersionOf(card, closingSteps);
   return {
     bubbles: draftBubblesOf(card),
     by: "agent" as const,

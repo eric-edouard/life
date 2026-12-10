@@ -9,7 +9,10 @@ import {
 import { decisionAnswerEventIdOf } from "../events/events";
 import { readAccessStatuses } from "../memory/access";
 import { atOrganizationPairOf } from "../memory/at-organization";
-import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
+import {
+  agentQuestionCheckOf,
+  agentQuestionVersionOf,
+} from "../memory/decisions/agent-question-card";
 import {
   type AgentQuestion,
   doneSeenShownOf,
@@ -213,9 +216,12 @@ async function cardVersionOfQuestion(d: Omit<AgentQuestion, "state">) {
       ownerSteps
     );
   }
-  return agentQuestionCheckOf(d, { statuses: {} }, [], [], closingSteps)
-    .cardVersion;
+  return agentQuestionVersionOf(d, closingSteps);
 }
+
+/** One decision card by `ref` from the live list (including typed cards). */
+const questionOf = (ref: string) =>
+  agentQuestionsNow(clock(), { withTyped: true }).find((x) => x.id === ref);
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
 function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
@@ -242,17 +248,13 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
-  let d = agentQuestionsNow(clock(), { withTyped: true }).find(
-    (x) => x.id === ref
-  ) as AgentQuestion;
+  let d = questionOf(ref) as AgentQuestion;
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
   // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
   while (actDueOf(d) === "send" && !actOutcomeOf(d, "send")) {
     // biome-ignore lint/performance/noAwaitInLoops: polling the decisions' lines
     await Bun.sleep(POLL_MS);
-    d = agentQuestionsNow(clock(), { withTyped: true }).find(
-      (x) => x.id === ref
-    ) as AgentQuestion;
+    d = questionOf(ref) as AgentQuestion;
   }
   const tap = tapOf(d, key);
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
@@ -535,8 +537,8 @@ const saidOf = (a: DecisionAnswer) =>
     a.until ?? null,
   ]);
 
-/** The open check `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
-const openCheckOf = (ref: string, known?: AgentQuestion) =>
+/** The open decision `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+const openCardOf = (ref: string, known?: AgentQuestion) =>
   known && isTypedCard(known) && known.state === "open"
     ? {
         ...agentQuestionCheckOf(known, readAccessStatuses()),
@@ -564,9 +566,7 @@ function repeatOf(
 
 async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
-  const known = agentQuestionsNow(clock(), { withTyped: true }).find(
-    (x) => x.id === ref
-  );
+  const known = questionOf(ref);
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return repeated;
@@ -579,7 +579,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
-  const open = await openCheckOf(ref, known);
+  const open = await openCardOf(ref, known);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
@@ -773,10 +773,8 @@ export const editDraftWithVersion = (
   cardVersion: string | undefined
 ) =>
   oneAnswerAtATime(ref, JSON.stringify(["edit", edit]), async () => {
-    const known = agentQuestionsNow(clock(), { withTyped: true }).find(
-      (x) => x.id === ref
-    );
-    const open = await openCheckOf(ref, known);
+    const known = questionOf(ref);
+    const open = await openCardOf(ref, known);
     if (!cardVersion || cardVersion !== open.cardVersion) {
       throw new Error(STALE_DECISION);
     }

@@ -7,6 +7,7 @@
       "agent": null,
       "asker": "Orbit",
       "at": "2026-10-13T09:00:00.000Z",
+      "cardVersion": "aae070aee26cc9bc",
       "clips": [],
       "context": "He asked for it by Friday: [his message](life:msg:whatsapp|whatsapp:155@s.whatsapp.net/M1).",
       "deadline": "2099-01-01T09:00:00.000Z",
@@ -107,7 +108,6 @@
       },
       "subject": "obs_000000000005",
       "title": "Kit is waiting for the quote.",
-      "cardVersion": "aae070aee26cc9bc",
       "lifeLinks": [
         {
           "kind": "message",
@@ -464,6 +464,7 @@
       "agent": null,
       "asker": "Orbit",
       "at": "2026-10-13T09:30:00.000Z",
+      "cardVersion": "def002023819d4de",
       "clips": [],
       "context": null,
       "deadline": "2099-01-01T09:00:00.000Z",
@@ -519,7 +520,6 @@
       },
       "subject": null,
       "title": "Kit asked when you'll sign.",
-      "cardVersion": "def002023819d4de",
       "lifeLinks": [],
       "matter": null,
       "misread": null,
@@ -642,6 +642,7 @@
       "agent": "agt_000000000001",
       "asker": "Orbit",
       "at": "2026-10-14T09:00:00.000Z",
+      "cardVersion": "a442a5e6bfa3629d",
       "clips": [],
       "context": null,
       "deadline": "2099-01-02T09:00:00.000Z",
@@ -732,7 +733,6 @@
       },
       "subject": null,
       "title": "Pay the deposit",
-      "cardVersion": "a442a5e6bfa3629d",
       "lifeLinks": [],
       "matter": null,
       "misread": null,
@@ -750,6 +750,7 @@
       "agent": "agt_000000000001",
       "asker": "Orbit",
       "at": "2026-10-14T10:00:00.000Z",
+      "cardVersion": "9a4ed307acd7979f",
       "clips": [],
       "context": "What I read: [Kit's quote](life:unit_000000000001).",
       "deadline": "2099-01-02T09:00:00.000Z",
@@ -818,7 +819,6 @@
       },
       "subject": null,
       "title": "Mend the strap",
-      "cardVersion": "9a4ed307acd7979f",
       "lifeLinks": [
         {
           "kind": "unit",
@@ -1272,5 +1272,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "13ea7dd1b7d80bd8"
+  "version": "a6476f511d346655"
 }

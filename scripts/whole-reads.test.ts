@@ -124,7 +124,7 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host:agentQuestionsNow": {
     "apps/server/src/host/action-log.ts": 1,
-    "apps/server/src/host/answer-result.ts": 3,
+    "apps/server/src/host/answer-result.ts": 1,
     "apps/server/src/host/answer-undo.ts": 1,
     "apps/server/src/host/chat-changes.ts": 1,
     "apps/server/src/host/chat-fold.ts": 1,

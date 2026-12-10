@@ -78,6 +78,29 @@ export function doneSeenVersionOf(
   };
 }
 
+/** `cardVersion` of a stored `AgentQuestion` (shared by `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
+export const agentQuestionVersionOf = (
+  d: Omit<AgentQuestion, "state">,
+  closingSteps?: readonly string[]
+) => {
+  const doneSeen = doneSeenVersionOf(d);
+  return cardVersionOf(
+    {
+      about: [],
+      draft: d.draft ?? null,
+      goal: null,
+      group: "agent question",
+      options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
+      ref: d.id,
+      subject: d.subject ?? null,
+    },
+    {
+      ...(closingSteps === undefined ? {} : { closingSteps }),
+      ...(doneSeen ? { doneSeen } : {}),
+    }
+  );
+};
+
 /** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
 export const agentQuestionCheckOf = (
   d: Omit<AgentQuestion, "state">,
@@ -85,46 +108,37 @@ export const agentQuestionCheckOf = (
   payWith: PayWith = [],
   riding: Iterable<MatterId> = [],
   closingSteps?: readonly string[]
-) => {
-  const base = {
-    ...NO_SAID,
-    about: [],
-    agent: d.agent ?? null,
-    asker: d.asker,
-    at: d.at,
-    clips: [],
-    context: d.context || null,
-    deadline: d.deadline,
-    draft: d.draft ?? null,
-    goal: null,
-    group: "agent question" as const,
-    // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-    ...(d.delivered?.readings?.importance === "high"
-      ? { importance: "high" as const }
-      : {}),
-    isPlan: d.plan !== undefined,
-    kind: "agent question" as const,
-    likelyPeople: [],
-    links: d.links,
-    ...sessionOf(d),
-    onMatters: [],
-    onSilence: d.onSilence,
-    ...decisionOfAgentQuestion(d, access, payWith),
-    question: d.question,
-    ref: d.id,
-    ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
-    subject: d.subject ?? null,
-    title: d.title,
-  };
-  const doneSeen = doneSeenVersionOf(d);
-  return {
-    ...base,
-    cardVersion: cardVersionOf(base, {
-      ...(closingSteps === undefined ? {} : { closingSteps }),
-      ...(doneSeen ? { doneSeen } : {}),
-    }),
-  };
-};
+) => ({
+  ...NO_SAID,
+  about: [],
+  agent: d.agent ?? null,
+  asker: d.asker,
+  at: d.at,
+  cardVersion: agentQuestionVersionOf(d, closingSteps),
+  clips: [],
+  context: d.context || null,
+  deadline: d.deadline,
+  draft: d.draft ?? null,
+  goal: null,
+  group: "agent question" as const,
+  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
+  ...(d.delivered?.readings?.importance === "high"
+    ? { importance: "high" as const }
+    : {}),
+  isPlan: d.plan !== undefined,
+  kind: "agent question" as const,
+  likelyPeople: [],
+  links: d.links,
+  ...sessionOf(d),
+  onMatters: [],
+  onSilence: d.onSilence,
+  ...decisionOfAgentQuestion(d, access, payWith),
+  question: d.question,
+  ref: d.id,
+  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
+  subject: d.subject ?? null,
+  title: d.title,
+});
 
 /** His words the card `d` answered, when it `revises` the card he asked to change. */
 const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {
