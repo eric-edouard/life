@@ -265,3 +265,21 @@ test("the server's archive is copied once a day, whole and readable, and the las
     [...app.bucket.objects.keys()].filter((k) => k.startsWith("archive/"))
   ).toHaveLength(7);
 });
+
+// The archive copy and export stream files: a whole read of the archive or of a recording would hold it in memory.
+const WHOLE_READ =
+  /\.(?:arrayBuffer|bytes)\(\)|readFileSync\(|readFile\((?![^)]*manifest\.json)/g;
+const wholeReadsOf = (source: string) => source.match(WHOLE_READ) ?? [];
+
+test("the archive copy and export never read a whole file into memory", async () => {
+  const files = ["backup.ts", "export.ts", "archive-copy.ts"];
+  const sources = await Promise.all(
+    files.map((f) => Bun.file(new URL(f, import.meta.url)).text())
+  );
+  expect(sources.map(wholeReadsOf)).toEqual(files.map(() => []));
+  expect(
+    wholeReadsOf(
+      'await Bun.file(archive).bytes(); await readFile(join(folder, "manifest.json"))'
+    )
+  ).toEqual([".bytes()"]);
+});

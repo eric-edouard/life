@@ -163,7 +163,11 @@ export const events = sqliteTable(
     source: text("source", { enum: eventSources }).notNull(),
   },
   // Two events in one millisecond come back in insertion order: by rowid.
-  (t) => [index("events_at").on(t.at)]
+  (t) => [
+    index("events_at").on(t.at),
+    // A step recorded once a day (`events.ts` `recordedOn`).
+    index("events_name_at").on(t.name, t.at),
+  ]
 );
 
 // The phone's push token, for silent pushes and alerts. One row, replaced when iOS rotates it.

@@ -146,7 +146,8 @@ export const transcriptionJobs = sqliteTable(
       t.audioSha256,
       t.settingsHash
     ),
-    index("transcription_jobs_state").on(t.state),
+    // The job worker's claim: queued jobs, oldest first (jobs.ts).
+    index("transcription_jobs_state_created").on(t.state, t.createdAt),
     // A source's jobs from a capture time on (page-processing.ts, the pages a window holds).
     index("transcription_jobs_source_end").on(t.sourceId, t.captureEnd),
     index("transcription_jobs_source_last").on(t.sourceId, t.lastPage),
@@ -198,23 +199,32 @@ export const speechFragments = sqliteTable(
   ]
 );
 
-export const transcripts = sqliteTable("transcripts", {
-  createdAt,
-  // When the server finished cutting this job's clean turns (excerpts.ts); null until then.
-  excerptsAt: instant("excerpts_at"),
-  excerptsAttemptedAt: instant("excerpts_attempted_at"), // Failed attempts yield to the rest of the queue.
-  jobId: uuid("job_id")
-    .primaryKey()
-    .references(() => transcriptionJobs.id),
-  languageCode: text("language_code").notNull(),
-  parsed: json("parsed").$type<ParsedTranscript>().notNull(),
-  // Bump when parseTranscript changes so stored rows can be re-parsed from raw.
-  parserVersion: integer("parser_version").notNull(),
-  raw: json("raw").notNull(),
-  // When Scribe's words of the whole block replaced the speech service's, turn by turn: the owner's
-  // one-off of 29 Oct 2026 (docs/decisions.md), its step since removed; null otherwise.
-  scribeWordsAt: instant("scribe_words_at"),
-});
+export const transcripts = sqliteTable(
+  "transcripts",
+  {
+    createdAt,
+    // When the server finished cutting this job's clean turns (excerpts.ts); null until then.
+    excerptsAt: instant("excerpts_at"),
+    excerptsAttemptedAt: instant("excerpts_attempted_at"), // Failed attempts yield to the rest of the queue.
+    jobId: uuid("job_id")
+      .primaryKey()
+      .references(() => transcriptionJobs.id),
+    languageCode: text("language_code").notNull(),
+    parsed: json("parsed").$type<ParsedTranscript>().notNull(),
+    // Bump when parseTranscript changes so stored rows can be re-parsed from raw.
+    parserVersion: integer("parser_version").notNull(),
+    raw: json("raw").notNull(),
+    // When Scribe's words of the whole block replaced the speech service's, turn by turn: the owner's
+    // one-off of 29 Oct 2026 (docs/decisions.md), its step since removed; null otherwise.
+    scribeWordsAt: instant("scribe_words_at"),
+  },
+  (t) => [
+    // The excerpts queue: transcripts not cut yet, least recently attempted first (excerpts.ts `pending`).
+    index("transcripts_excerpts_due")
+      .on(t.excerptsAttemptedAt, t.createdAt, t.jobId)
+      .where(sql`${t.excerptsAt} is null`),
+  ]
+);
 
 // A transcript turn in capture time, rebuilt from `transcripts.parsed` and the job's map (turns.ts): a cache, one row
 // per turn, indexed as the owner's assignments index them. A conversation shows the turns that start inside its range.

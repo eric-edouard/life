@@ -413,7 +413,7 @@ function suggest(
 }
 
 // Every live conversation, including historical voices still waiting for a name.
-const conversationsOf = (db: Db) =>
+export const conversationsOf = (db: Db) =>
   db
     .select({ id: conversations.id })
     .from(conversations)

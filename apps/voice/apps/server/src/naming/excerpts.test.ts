@@ -391,13 +391,13 @@ test("the one-time reopen recovers expired samples, preserves owner rows, and su
   });
   const ownerRows = env.db.select().from(speakerAssignments).all();
   // Restore the schema and journal as they were before this migration, on this disposable DB only.
+  undoNewestMigrations(env.db, false);
   env.db.$client.run(
     "alter table transcripts drop column excerpts_attempted_at"
   );
   env.db.$client.run("alter table speaker_assignments drop column rechecked");
   env.db.$client.run("drop table apple_health");
   env.db.$client.run("drop table voice_note_hearings");
-  undoNewestMigrations(env.db, false);
   // Its `when` in the journal: it and the migrations after it run again.
   env.db.$client.run(
     "delete from __drizzle_migrations where created_at >= 1794225727810"

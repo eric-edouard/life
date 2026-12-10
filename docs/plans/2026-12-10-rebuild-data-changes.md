@@ -13,6 +13,13 @@ Every change to a stored shape during the architecture rebuild is recorded here 
 Every change to a stored shape during the 10 Dec 2026 rebuild, one line each: what changed, and how the owner's
 existing data maps to it. The final archive migration is written once, from this list.
 
-- Life's derived voice store (`derived/watch/voice.sqlite`): versioned by `PRAGMA user_version` (3, #2958). A file at
-  any other version refolds: the feed's tables are rebuilt from the voice server, marks are kept, and `turns.seen_at`
-  is carried through `refold_turn_seen`. No mapping needed.
+- Life's derived voice store (`derived/watch/voice.sqlite`): versioned by `PRAGMA user_version` (1); an unversioned
+  file throws at open. The existing file maps as is: drop `conversations.title` and the unwritten `chapters` and `jobs`
+  tables, add any missing `conversations.closed` and `transcription_jobs` columns (`state`, `source_id`, `first_page`,
+  `last_page`, `capture_start`, `capture_end`), keep every row (marks and `turns.seen_at` are Life's own), then stamp 1.
+- Voice archive indexes (migration `queue_and_search_indexes`): `transcripts_excerpts_due`, `conversations_live_started`,
+  `events_name_at`, and `transcription_jobs_state_created` replacing `transcription_jobs_state`. Indexes only: no row
+  maps; SQLite builds them from the existing rows.
+- Voice archive `search_clusters` table and `search_passages.cluster` column: derived search data. Existing passages
+  start with a null cluster and the next search sweep trains the model's clusters from their stored embeddings and
+  fills it; nothing to map.

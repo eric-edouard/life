@@ -25,6 +25,12 @@ import { touchedSince } from "../change-log";
 import { SEARCH, singleFlight } from "../config";
 import { reportError } from "../phone/diagnostics";
 import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
+import {
+  clustersOf,
+  nearestCluster,
+  probedClusters,
+  trainClustersIfDue,
+} from "./search-clusters";
 
 // ---- Passages -----------------------------------------------------------------
 
@@ -96,7 +102,8 @@ async function indexConversation(
   db: Db,
   embedder: Embedder,
   conversationId: string,
-  seq: number
+  seq: number,
+  centroids: readonly Float32Array[]
 ): Promise<{ embedded: number; passages: number }> {
   const loaded = loadTurns(db, conversationId);
   const passages = (loaded ? cutPassages(loaded.turns) : []).map((p) => ({
@@ -141,12 +148,16 @@ async function indexConversation(
     if (passages.length > 0) {
       tx.insert(searchPassages)
         .values(
-          passages.map((p) => ({
-            ...p,
-            conversationId,
-            embedding: known.get(p.textHash) ?? [],
-            model: embedder.model,
-          }))
+          passages.map((p) => {
+            const embedding = known.get(p.textHash) ?? [];
+            return {
+              ...p,
+              cluster: nearestCluster(centroids, embedding),
+              conversationId,
+              embedding,
+              model: embedder.model,
+            };
+          })
         )
         .run();
     }
@@ -197,6 +208,7 @@ async function indexStale(db: Db, embedder: Embedder, since: number | null) {
       .where(inArray(searchIndex.conversationId, touched.ids))
       .run();
   }
+  const centroids = clustersOf(db, embedder.model).map((c) => c.centroid);
   for (let round = 0; round < 100; round += 1) {
     const ids = staleConversations(db, embedder.model, 20);
     if (ids.length === 0) {
@@ -204,9 +216,10 @@ async function indexStale(db: Db, embedder: Embedder, since: number | null) {
     }
     for (const id of ids) {
       // biome-ignore lint/performance/noAwaitInLoops: one conversation at a time
-      await indexConversation(db, embedder, id, touched.through);
+      await indexConversation(db, embedder, id, touched.through, centroids);
     }
   }
+  trainClustersIfDue(db, embedder.model);
   return touched.through;
 }
 
@@ -268,14 +281,13 @@ function rank(
       where value in (select value from json_each(${JSON.stringify(q.people)})))`);
   }
   const filters = sql.join(conditions, sql` and `);
-  // ponytail: the meaning ranking scans every passage's embedding in JS (~20k × 768 floats per query);
-  // a vector index (sqlite-vec) when the archive outgrows that.
   const [near = []] = vector
     ? nearestGroups(
         vector,
         db
           .all<{ embedding: Uint8Array; id: string }>(
-            sql`select p.id, p.embedding from search_passages p where ${filters} and p.model = ${model}`
+            sql`select p.id, p.embedding from search_passages p
+              where ${filters} and p.model = ${model} ${candidatesNear(db, model, vector, q)}`
           )
           .map((r) => [[[0, r.id]], vectorOf(r.embedding)]),
         1
@@ -329,6 +341,19 @@ function rank(
         }
       : [];
   });
+}
+
+// The meaning ranking's candidates: with no date or people filter and enough passages to have clusters, only the
+// passages of the query's nearest clusters (search-clusters.ts); else every passage the filters keep.
+function candidatesNear(db: Db, model: string, vector: number[], q: Query) {
+  if (q.from || q.to || q.people?.length) {
+    return sql``;
+  }
+  const clusters = clustersOf(db, model);
+  if (clusters.length === 0) {
+    return sql``;
+  }
+  return sql`and p.cluster in (select value from json_each(${JSON.stringify(probedClusters(clusters, vector))}))`;
 }
 
 // ---- Service ------------------------------------------------------------------

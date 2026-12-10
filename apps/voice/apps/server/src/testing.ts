@@ -38,9 +38,25 @@ export const WEBHOOK_SECRET = "whsec-test";
 /**
  * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
  * again: `intelligence_runs_valid_updated`, `spending`'s indexes, the voice note hearings' seconds and words
- * (`isTableKept` false: the test drops that table itself), and `dictation_heard`'s switch.
+ * (`isTableKept` false: the test drops that table itself), `dictation_heard`'s switch, and `queue_and_search_indexes`.
  */
 export function undoNewestMigrations(db: Db, isTableKept = true) {
+  for (const index of [
+    "transcription_jobs_state_created",
+    "search_passages_cluster",
+    "conversations_live_started",
+    "events_name_at",
+    "transcripts_excerpts_due",
+  ]) {
+    db.run(sql.raw(`drop index if exists ${index}`));
+  }
+  db.run(sql.raw("drop table if exists search_clusters"));
+  db.run(sql.raw("alter table search_passages drop column cluster"));
+  db.run(
+    sql.raw(
+      "create index if not exists transcription_jobs_state on transcription_jobs (state)"
+    )
+  );
   db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
   db.run(
     sql.raw("alter table processing_switches drop column dictation_heard")
