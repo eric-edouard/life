@@ -1,6 +1,7 @@
 import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/files";
 import type { NextStep } from "../../records/matter";
+import type { MatterNow } from "../../records/matter-event";
 import type {
   Matter,
   MatterStep,
@@ -35,11 +36,8 @@ import {
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
 import { observationsNow, type People } from "../who";
 import { localDate } from "../zones";
-import {
-  type MatterOverrides,
-  matterGateOf,
-  withOverridesOf,
-} from "./matter-delivery";
+import { type MatterOverrides, matterGateOf } from "./matter-delivery";
+import { snapshotWithOverridesOf } from "./matter-snapshot-attention";
 import {
   episodeAt,
   type FoundMatter,
@@ -236,7 +234,7 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 
 /** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
-  matters: readonly Matter[],
+  matters: readonly MatterNow[],
   now: Date,
   minImpact?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)
@@ -396,7 +394,7 @@ function projectMatter(
 ): MatterView {
   const steps = resolveSteps(m, resolved);
   const { open, openSteps, status } = matterPhaseOf(m, steps, today);
-  const effective = withOverridesOf(m, overrides);
+  const effective = snapshotWithOverridesOf(m, overrides);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
   // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice

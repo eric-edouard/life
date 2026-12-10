@@ -2,7 +2,7 @@
   {
     "args": ["records/matter-version", "apps/server/src", "scripts"],
     "issue": 2881,
-    "max": 57
+    "max": 51
   },
   {
     "args": [
@@ -11,7 +11,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 63
+    "max": 62
   },
   {
     "args": [
@@ -20,7 +20,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 225
+    "max": 201
   },
   {
     "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
@@ -34,7 +34,7 @@
       "scripts"
     ],
     "issue": 2881,
-    "max": 132
+    "max": 130
   },
   {
     "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
@@ -100,7 +100,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 234
+    "max": 222
   },
   {
     "args": [
@@ -112,7 +112,7 @@
       ":!*.test.ts"
     ],
     "issue": 2881,
-    "max": 6
+    "max": 4
   },
   {
     "args": [
@@ -157,7 +157,7 @@
       "apps/server/src"
     ],
     "issue": 2881,
-    "max": 23
+    "max": 21
   },
   {
     "args": [
@@ -315,5 +315,25 @@
     ],
     "issue": 2881,
     "max": 1
+  },
+  {
+    "args": ["\\bsnapshotShouldInterrupt\\b", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 7
+  },
+  {
+    "args": ["\\bsnapshotIsMatterMoveHidden\\b", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 5
+  },
+  {
+    "args": ["\\bsnapshotWithOverridesOf\\b", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 3
+  },
+  {
+    "args": ["\\bappendMatterNotified\\b", "apps/server/src", "scripts"],
+    "issue": 2881,
+    "max": 8
   }
 ]

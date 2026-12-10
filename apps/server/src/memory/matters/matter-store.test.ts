@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
+import type { MatterNow } from "../../records/matter-event";
 import type { Matter } from "../../records/matter-version";
 import { MatterUpsert } from "../../records/matter-version";
 import { Correction } from "../../records/observation";
 import { inputs } from "../../test-data/decisions-test-inputs";
-import { seedMatters } from "../../test-data/test-matters";
+import { matterNowOfFixture, seedMatters } from "../../test-data/test-matters";
 import { decisionsOf, decisionsOnMatterOf } from "../decisions/decisions";
 import { cutOf, type Deletions, deletionsOf, NO_DELETIONS } from "../deletions";
 import { CORRECTIONS } from "../memory-files";
@@ -17,7 +18,7 @@ import {
   recordMatterControl,
   reopenMatter,
 } from "./matter-controls";
-import { shouldInterrupt } from "./matter-delivery";
+import { readGateMatters, shouldInterrupt } from "./matter-delivery";
 import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import { applyUpsert } from "./matter-state";
 import {
@@ -25,7 +26,6 @@ import {
   appendMatters,
   findMatter,
   markOfferedForInbox,
-  readMattersForGateNow,
 } from "./matter-store";
 import { matterBookOf } from "./matters";
 
@@ -422,7 +422,11 @@ test("markOfferedForInbox drops a mark on a matter he moved since it was read: h
   }));
   recordMatterControl(rev1.id, { kind: "dismiss" }, { file });
   expect(
-    markOfferedForInbox(new Date("2026-12-01T12:00:00.000Z"), file, read)
+    markOfferedForInbox(
+      new Date("2026-12-01T12:00:00.000Z"),
+      file,
+      read.map(matterNowOfFixture)
+    )
   ).toBe(0);
   expect(findMatter(rev1.id, file)?.state).toBe("dismissed");
 });
@@ -517,16 +521,16 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
   ]);
   seedMatters([other], file);
   const now = new Date("2026-12-03T08:05:00.000Z");
-  const live = readMattersForGateNow(d, undefined, file);
+  const live = readGateMatters(d, undefined, file);
   expect(live.map((m) => m.id).toSorted()).toEqual(
     [again.id, other.id].toSorted()
   );
-  const shown = live.find((m) => m.id === again.id) as Matter;
+  const shown = live.find((m) => m.id === again.id) as MatterNow;
   expect(shown.matterKey).toBe(again.matterKey);
   expect(shouldInterrupt(shown, now)).toBe(false);
   // Someone else on the same channel is no echo of his closure.
   expect(
-    shouldInterrupt(live.find((m) => m.id === other.id) as Matter, now)
+    shouldInterrupt(live.find((m) => m.id === other.id) as MatterNow, now)
   ).toBe(true);
   // Past the span, the same people's new matter on that thread may push again.
   const late = threadMatterOf(
@@ -535,9 +539,9 @@ test("a matter he closed, hidden whole by a deletion, keeps a new matter on its 
     people
   );
   seedMatters([late], file);
-  const lateRead = readMattersForGateNow(d, undefined, file).find(
+  const lateRead = readGateMatters(d, undefined, file).find(
     (m) => m.id === late.id
-  ) as Matter;
+  ) as MatterNow;
   expect(shouldInterrupt(lateRead, now)).toBe(true);
 });
 
@@ -595,9 +599,7 @@ test("a hidden closure the model made quiets nothing; an urgent matter after his
   const now = new Date("2026-12-03T08:05:00.000Z");
   const pushes = (id: string) =>
     shouldInterrupt(
-      readMattersForGateNow(d, undefined, file).find(
-        (m) => m.id === id
-      ) as Matter,
+      readGateMatters(d, undefined, file).find((m) => m.id === id) as MatterNow,
       now
     );
   expect(pushes(quiet.id)).toBe(false);
@@ -640,16 +642,16 @@ test("a matter Life let lapse, hidden whole by a deletion, quiets nothing", () =
     ana
   );
   seedMatters([next], file);
-  const read = readMattersForGateNow(d, undefined, file).find(
+  const read = readGateMatters(d, undefined, file).find(
     (m) => m.id === next.id
-  ) as Matter;
+  ) as MatterNow;
   expect(shouldInterrupt(read, new Date("2026-12-03T08:05:00.000Z"))).toBe(
     true
   );
 });
 
 // Regression case ending-asked-on-own-line: a held matter asked him the morning after it was held, on its own raising line.
-test("a held (ending_unconfirmed) matter emits an ending check only once the observer asks (#1988)", () => {
+test("ending-check-unchanged-on-matter-now: closing surfaces without ask and missing closing source keeps fallbacks (#1988)", () => {
   const created = applyUpsert(
     undefined,
     MatterUpsert.parse({
@@ -686,8 +688,10 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
     closingRefs: ["msg:whatsapp|wb2"],
     state: "ending_unconfirmed" as const,
   };
-  const quiet = decisionsOf(inputs([], { heldMatter: [held], matters: [] }));
-  expect(quiet.some((c) => c.group === "ending")).toBe(false);
+  const quiet = decisionsOf(
+    inputs([], { heldMatter: [matterNowOfFixture(held)], matters: [] })
+  );
+  expect(quiet.some((c) => c.group === "ending")).toBe(true);
   const prob = { ...held, endingAskedAt: "2026-12-09T03:00:00.000Z" };
   const book = matterBookOf(
     [prob],
@@ -702,7 +706,9 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
     },
     "2026-12-02"
   );
-  const checks = decisionsOf(inputs([], { heldMatter: [prob], matters: book }));
+  const checks = decisionsOf(
+    inputs([], { heldMatter: [matterNowOfFixture(prob)], matters: book })
+  );
   const ending = checks.find((c) => c.group === "ending" && c.ref === prob.id);
   expect(ending).toBeDefined();
   expect(ending?.question).toBe("Is this done?");
@@ -712,7 +718,7 @@ test("a held (ending_unconfirmed) matter emits an ending check only once the obs
   // A closing ref that opens nothing (a payment's id) is quoted by its day, unlinked.
   const paid = { ...prob, closingRefs: ["pay_tr_0001"] };
   const unlinked = decisionsOf(
-    inputs([], { heldMatter: [paid], matters: book })
+    inputs([], { heldMatter: [matterNowOfFixture(paid)], matters: book })
   ).find((c) => c.group === "ending" && c.ref === prob.id);
   expect(unlinked?.context).not.toContain("(life:");
   expect(unlinked?.lifeLinks).toEqual([]);

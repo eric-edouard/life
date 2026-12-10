@@ -1,12 +1,16 @@
-import { clock, DAY } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { readPreferences } from "../../core/settings";
 import type { Matter } from "../../records/matter-version";
-import { type Deletions, isGone, NO_DELETIONS } from "../deletions";
+import type { Deletions } from "../deletions";
 import { matterOverridesNow } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { appendMatterAsEvents, type CarriedBy } from "./matter-carry";
-import { markOffered, shouldInterrupt } from "./matter-delivery";
+import {
+  appendMatterNotified,
+  readGateMatters,
+  shouldInterrupt,
+} from "./matter-delivery";
 import { projectMatterLog } from "./matter-events";
 import { matterOfNow } from "./matter-legacy";
 import { resolveMatterPeople, withNextLook } from "./matter-state";
@@ -71,18 +75,6 @@ export function appendMatters(
   return { stale, written };
 }
 
-/** `live` with each echo of a hidden closure (`isEchoOf`) read `private`, unless urgent. Pure. */
-const gatedOf = (
-  live: readonly Matter[],
-  closures: readonly HiddenClosure[],
-  firstAtOf: (m: Matter) => string
-) =>
-  live.map((m) =>
-    !isUrgent(m) && closures.some((k) => isEchoOf(m, k, firstAtOf(m)))
-      ? { ...m, delivery: "private" as const }
-      : m
-  );
-
 /**
  * The matters as their readers and Life's writers read them (#2443): the matter log at `file`, folded with `d` applied
  * (`projectMatterLog`), each in the shape they read (`matterOfNow`), a merged one gone. People folded by `refOf`.
@@ -103,79 +95,13 @@ export function readMattersNow(
 }
 
 /**
- * `readMattersNow` as the gate reads them (the push, the inbox mark, decisions, matter reads), never written back: a
- * matter he closed himself (Done, dismiss) or marked `not_useful` that a deletion took whole (its opening deleted, its
- * id not) leaves ids only (`HiddenClosure`); a new matter on one of its channels with its people within
- * `QUIET_AFTER_HIDDEN_CLOSE_MS` reads `private`, shown, never pushed, unless it is strong, high impact and has a
- * deadline (Nod's quiet-hours exception).
- */
-export function readMattersForGateNow(
-  d: Deletions = deletionsNow(),
-  refOf?: (ref: string) => string,
-  file = MATTER_LOG
-): Matter[] {
-  const live = readMattersNow(d, refOf, file);
-  const shown = new Set(live.map((m) => m.id));
-  const closures = projectMatterLog(NO_DELETIONS, undefined, file)
-    .matters.filter(
-      (m) =>
-        !(shown.has(m.id) || isGone(m.id, d)) &&
-        (m.closed?.proof === "owner" || m.feedback === "not_useful")
-    )
-    .map((m) => {
-      const read = matterOfNow(m);
-      return hiddenClosureOf(refOf ? resolveMatterPeople(read, refOf) : read);
-    });
-  const opened = new Map(
-    projectMatterLog(d, undefined, file).matters.map((m) => [m.id, m.openedAt])
-  );
-  return gatedOf(live, closures, (m) => opened.get(m.id) ?? m.at);
-}
-
-/** How long a closed matter hidden whole by a deletion keeps a new one on its channels with its people quiet. */
-const QUIET_AFTER_HIDDEN_CLOSE_MS = 30 * DAY;
-
-/** The ids a matter he closed or marked not useful, hidden whole by a deletion, leaves (never `matterKey`, title or quotes: the model wrote them from the deleted words). */
-interface HiddenClosure {
-  channels: Set<string>;
-  closedAt: number;
-  people: Set<string>;
-}
-
-/** Strong, high impact, with a deadline: pushed even after a hidden closure, as Nod pushes it in quiet hours. */
-const isUrgent = (m: Matter) =>
-  m.evidence === "strong" && m.impact === "high" && m.deadline !== null;
-
-const hiddenClosureOf = (m: Matter): HiddenClosure => ({
-  channels: new Set(m.sources.flatMap((s) => (s.channel ? [s.channel] : []))),
-  closedAt: Date.parse(m.closedAt ?? m.at),
-  people: new Set(m.people),
-});
-
-/**
- * Whether live matter `m`, first written at `firstAt`, echoes hidden closure `k`: made within the span after the closure,
- * on one of its channels (a matter stores no chat id), with exactly its people (some). Pure.
- */
-function isEchoOf(m: Matter, k: HiddenClosure, firstAt: string) {
-  const madeMs = Date.parse(firstAt);
-  return (
-    madeMs > k.closedAt &&
-    madeMs <= k.closedAt + QUIET_AFTER_HIDDEN_CLOSE_MS &&
-    k.people.size > 0 &&
-    new Set(m.people).size === k.people.size &&
-    m.people.every((p) => k.people.has(p)) &&
-    m.sources.some((s) => s.channel && k.channels.has(s.channel))
-  );
-}
-
-/**
  * Marks offerable matters shown (`markOffered`: `notified`) when Desk is off, so inbox-only users do not re-trigger
  * `shouldInterrupt` indefinitely. A mark on a matter moved since `matters` was read is dropped (`appendMatter`).
  */
 export function markOfferedForInbox(
   now: Date = clock(),
   file = MATTER_LOG,
-  matters = readMattersForGateNow(deletionsNow(), undefined, file)
+  matters = readGateMatters(deletionsNow(), undefined, file)
 ): number {
   const at = now.toISOString();
   const { minInterruptImpact } = readPreferences();
@@ -183,7 +109,7 @@ export function markOfferedForInbox(
   return matters.filter(
     (m) =>
       shouldInterrupt(m, now, minInterruptImpact, overrides) &&
-      appendMatter(markOffered(m, at), file, "code")
+      appendMatterNotified(m, at, file)
   ).length;
 }
 

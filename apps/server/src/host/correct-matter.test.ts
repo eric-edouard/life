@@ -439,8 +439,8 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
   const { findMatter } = await import("../memory/matters/matter-store");
-  const { isMatterMoveHidden } = await import(
-    "../memory/matters/matter-delivery"
+  const { snapshotIsMatterMoveHidden: isMatterMoveHidden } = await import(
+    "../memory/matters/matter-snapshot-attention"
   );
   const { MATTER_LOG } = await import("../memory/memory-files");
   rmSync(MATTER_LOG, { force: true });

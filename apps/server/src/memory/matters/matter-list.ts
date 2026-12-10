@@ -1,13 +1,12 @@
 import { clock } from "../../core/clock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
-import type { Matter } from "../../records/matter-version";
 import { isUnderway, type Project } from "../../records/truth";
 import { communicationStylesOf } from "../communication-style-read";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { iconNow, readIconPicks } from "../icon-picks";
 import {
-  type InstructionSubject,
   instructionsNow,
   instructionsOn,
   isLiveOf,
@@ -35,29 +34,27 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
+import { askLookAtOf } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
+import { matterGateOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
-import {
-  matterSubjectOf,
-  readChatsOfMatters,
-  readMatterChatsOf,
-  subjectOfMatter,
-} from "./matter-filter";
+import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
   readDismissedMatterIds,
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
+import { nextLookOfMatter } from "./matter-state";
 import {
+  isOwedByHim,
   isRunning,
   matterEndOf,
   matterFinderOf,
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
-import { readMattersForGateNow } from "./matter-store";
-import { dueAtOf } from "./matter-sweep";
+
 import {
   type MatterView,
   nextStepNow,
@@ -455,11 +452,16 @@ export function handOutGateOf(
 const hasChannelOut = (live: ReturnType<typeof instructionsNow>) =>
   live.some((i) => i.effect === "out" && i.scope.startsWith("channel:"));
 
-const isOutWith =
-  <M extends { people: readonly string[] }>(
+/**
+ * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
+ * matter's (in `stored`, by id) with its projects as the book reads them and the
+ * book's people added, else the book's own; `chats`, the chat keys at hand (an arrival's: `matter-catch.ts` scopes a
+ * chat so), added to its channels. The one reader of `out` for the hand-out and the desk's wakes. Pure.
+ */
+export const isOutOf =
+  (
     live: ReturnType<typeof instructionsNow>,
-    stored: ReadonlyMap<string, M>,
-    subjectOf: (m: M) => InstructionSubject
+    stored: ReadonlyMap<string, MatterNow>
   ) =>
   (
     v: Pick<MatterView, "id" | "owedTo" | "projects" | "waitingOn" | "with"> & {
@@ -469,22 +471,11 @@ const isOutWith =
     const m = stored.get(v.id);
     // Everyone on it (`matterPeopleOf`), never `with` alone: a lone promise's person is in `owedTo`.
     const people = [...(m?.people ?? []), ...matterPeopleOf(v)];
-    const own = m ? subjectOf(m) : { channels: [], matter: v.id };
+    const own = m ? matterSubjectOf(m) : { channels: [], matter: v.id };
     const channels = [...(own.channels ?? []), ...(v.chats ?? [])];
     const subject = { ...own, channels, people, projects: v.projects };
     return modeOf(instructionsOn(live, subject)) === "out";
   };
-
-/**
- * Whether his mode on matter `v` is `out` among `live` (`modeOf`): Life does nothing there unasked. Its subject is its
- * matter's (in `stored`, by id) with its projects as the book reads them (his pin, its steps') and the
- * book's people added, else the book's own; `chats`, the chat keys at hand (an arrival's: `matter-catch.ts` scopes a
- * chat so), added to its channels. The one reader of `out` for the hand-out and the desk's wakes. Pure.
- */
-export const isOutOf = (
-  live: ReturnType<typeof instructionsNow>,
-  stored: ReadonlyMap<string, Matter>
-) => isOutWith(live, stored, subjectOfMatter);
 
 /**
  * Whether he holds a matter now (`isOwnerHoldingOf`) and whether his `out` mode holds on an open one (`isOutOf`), from
@@ -515,7 +506,7 @@ function isOutMatterOf(
   }
   const open = new Map(indexed.filter(isOpenMatter).map((m) => [m.id, m]));
   const live = instructionsNow();
-  const isOut = isOutWith(live, open, matterSubjectOf);
+  const isOut = isOutOf(live, open);
   const chats = hasChannelOut(live)
     ? readChatsOfMatters([...open.values()])
     : new Map<string, readonly string[]>();
@@ -571,12 +562,12 @@ export async function readHandOutMatters(
   const isParked = isParkedMatterOf(people.truth);
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
   const parked = ids(ranked.filter(isParked));
-  const stored = readMattersForGateNow(deletionsNow(), people.refOf);
+  const stored = readGateMatters(deletionsNow(), people.refOf);
   const byId = new Map(stored.map((m) => [m.id, m]));
   const live = instructionsNow();
   const isOut = isOutOf(live, byId);
   const chats = hasChannelOut(live)
-    ? readMatterChatsOf(stored, people.refOf)
+    ? readChatsOfMatters(stored, people.refOf)
     : new Map<string, readonly string[]>();
   const outIds = ids(
     ranked.filter((v) => isOut({ ...v, chats: chats.get(v.id) }))
@@ -708,19 +699,34 @@ function stepsWithUndoOf(v: MatterView, people: People) {
  * by no agent (`isHeldOf`), not dismissed, and, while the hand-out is on, not one of his own (`isOneOfHis`); none while
  * the desk is off or unreadable. Pure.
  */
-/** The matters waiting on their expected fact: a stored `wait` whose next look is ahead (`dueAtOf`). Pure. */
-export const waitingIdsOf = (
-  stored: readonly Parameters<typeof dueAtOf>[0][],
-  now: Date
-) =>
+/** Watches not yet due, including the existing look before his next owed step asks. */
+export const waitingIdsOf = (stored: readonly MatterNow[], now: Date) =>
   new Set(
-    stored.flatMap((m) => (m.wait && dueAtOf(m) > now.getTime() ? [m.id] : []))
+    stored.flatMap((m) => {
+      const ask = askLookAtOf(
+        m.steps.flatMap((s) =>
+          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending && !s.isClosing
+            ? [s.due]
+            : []
+        ),
+        m.lastEventAt,
+        PREFERENCE_DEFAULTS.askWithinDays,
+        (when) =>
+          matterGateOf(m, when, PREFERENCE_DEFAULTS.minInterruptImpact) !==
+          undefined
+      );
+      const due = Math.min(
+        Date.parse(nextLookOfMatter(m)),
+        ask ?? Number.POSITIVE_INFINITY
+      );
+      return m.watch && due > now.getTime() ? [m.id] : [];
+    })
   );
 
 /** The ids of the matters he holds (`ownerHoldsSince`): his "I'm handling it" or his own send, until his hand-back. */
 export const ownerHeldIdsOf = (
-  stored: readonly Pick<Matter, "id" | "ownerHoldsSince">[]
-) => new Set(stored.flatMap((m) => (m.ownerHoldsSince ? [m.id] : [])));
+  stored: readonly Pick<MatterNow, "id" | "control">[]
+) => new Set(stored.flatMap((m) => (m.control === "owner" ? [m.id] : [])));
 
 export function newMatterOffersOf(
   c: MoveGate & {

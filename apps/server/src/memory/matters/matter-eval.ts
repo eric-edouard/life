@@ -5,7 +5,6 @@ import type { Engine } from "../../core/names";
 import { readOwnerName } from "../../models/prompt-parts";
 import { Matter, writtenLinesOf } from "../../records/matter-version";
 import { firstNameOf, Project, projectsShownOf } from "../../records/truth";
-import { markOffered, shouldInterrupt } from "./matter-delivery";
 import {
   type FilterAsk,
   filterMatterBatch,
@@ -18,6 +17,10 @@ import {
   observeMatter,
 } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
+import {
+  markOffered,
+  snapshotShouldInterrupt,
+} from "./matter-snapshot-attention";
 import { isOpen } from "./matter-state";
 import type { FreshRead } from "./matter-support";
 
@@ -489,7 +492,7 @@ export async function runMatterFixture(
     for (const m of res.applied) {
       const prev = byId.get(m.id);
       // The observer's own reading, scored without his overrides.
-      if (shouldInterrupt(m, now, undefined, [])) {
+      if (snapshotShouldInterrupt(m, now, undefined, [])) {
         const offered = markOffered(m, now.toISOString());
         byId.set(offered.id, offered);
         offerCounts.set(offered.id, (offerCounts.get(offered.id) ?? 0) + 1);

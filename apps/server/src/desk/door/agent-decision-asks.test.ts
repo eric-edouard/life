@@ -392,13 +392,11 @@ async function depositMatter() {
   };
   type On = ReturnType<typeof onKit>;
   const views = [matterView("mat_test_deposit", ["obs_test_deposit"])];
-  const sources = [
-    { at: "2026-11-18T08:00:00.000Z", sourceRef: "msg:whatsapp|m1" },
-  ];
+  const sources = [{ at: "2026-11-18T08:00:00.000Z", ref: "msg:whatsapp|m1" }];
   const found = spyOn(
-    await import("../../memory/matters/matter-store"),
-    "findMatter"
-  ).mockImplementation(() => ({ sources }) as never);
+    await import("../../memory/matters/matter-index-reads"),
+    "readMatterByIdIndexed"
+  ).mockImplementation(() => ({ primary: sources[0], sources }) as never);
   const card = (over: Record<string, unknown> = {}) => ({
     ...FIELDS,
     context: "Kit asked for the deposit.",
@@ -421,7 +419,7 @@ async function depositMatter() {
     newSource: () =>
       sources.push({
         at: "2026-11-19T08:00:00.000Z",
-        sourceRef: "msg:whatsapp|m2",
+        ref: "msg:whatsapp|m2",
       }),
     second: onKit("Test brief: the deposit"),
     withdraw: (s: On, id: string) =>

@@ -5,7 +5,10 @@ import {
   MatterWait,
 } from "../../records/matter-version";
 import { afterHisControl } from "../../test-data/test-matters";
-import { markOffered, shouldInterrupt } from "./matter-delivery";
+import {
+  markOffered,
+  snapshotShouldInterrupt as shouldInterrupt,
+} from "./matter-snapshot-attention";
 import {
   applyResolve,
   applyUpsert,

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
-import type { Matter } from "../../records/matter-version";
+import type { MatterNow } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
 import {
   INSTRUCTIONS,
@@ -25,9 +25,10 @@ const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
     evidence,
     impact,
     materialChange: "none",
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    snoozedUntil: null,
+    notified: undefined,
+    origin: "ask",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
+    snoozedUntil: undefined,
     sources: [],
   }) as unknown as Parameters<typeof matterGateOf>[0];
 
@@ -57,14 +58,14 @@ const quietOne = {
   people: ["person:kit"],
   projects: [],
 } as Parameters<typeof matterGateOf>[0];
-const live = (): Matter =>
+const live = (): MatterNow =>
   ({
     ...(quietOne as object),
+    control: "life",
     deferredAt: undefined,
-    notifiedAt: null,
-    ownerHoldsSince: undefined,
-    state: "open",
-  }) as unknown as Matter;
+    lifecycle: "open",
+    notified: undefined,
+  }) as unknown as MatterNow;
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -126,7 +127,7 @@ test("matter-override-uncertain-stays-quiet: offer and high-impact never lift un
 test("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
-    shouldInterrupt({ ...live(), ownerHoldsSince: at(1) }, NOW, undefined, lift)
+    shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
   ).toBe(false);
   recordInstruction({ effect: "offer", said: SAID, scope: "all", text: "x" });
   recordInstruction({

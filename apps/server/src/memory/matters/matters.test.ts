@@ -3,10 +3,11 @@ import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
 import type { Matter } from "../../records/matter-version";
 import { Correction, type Observation } from "../../records/observation";
+import { matterNowOfFixture } from "../../test-data/test-matters";
 import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { OWNER } from "../read-truth";
-import { isMatterMoveHidden } from "./matter-delivery";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { snapshotIsMatterMoveHidden as isMatterMoveHidden } from "./matter-snapshot-attention";
 import { sourceVersionsOf } from "./matter-state";
 import {
   isRunning,
@@ -400,7 +401,10 @@ describe("matterGatesOf", () => {
     });
 
     expect(isMatterMoveHidden(visible, now)).toBe(false);
-    const gateOf = matterGatesOf([visible, priv, uncertain, low, snoozed], now);
+    const gateOf = matterGatesOf(
+      [visible, priv, uncertain, low, snoozed].map(matterNowOfFixture),
+      now
+    );
     expect(
       [1, 2, 3, 4, 5, 9].map((n) => gateOf(`matter_${String(n).repeat(12)}`))
     ).toEqual([undefined, "quiet", "quiet", "quiet", "hidden", undefined]);

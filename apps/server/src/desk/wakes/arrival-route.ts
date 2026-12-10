@@ -13,24 +13,21 @@ import { cursorAt } from "../../memory/draft";
 import { wroteSince } from "../../memory/draft-send";
 import { instructionsNow, matterOverridesNow } from "../../memory/instructions";
 import {
-  markOffered,
+  appendMatterNotified,
+  readGateMatters,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
-import { matterChatOf } from "../../memory/matters/matter-filter";
+import { matterChatOfNow } from "../../memory/matters/matter-filter";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
-import {
-  appendMatter,
-  readMattersForGateNow,
-} from "../../memory/matters/matter-store";
 import {
   deletionsNow,
   MATTER_LOG,
   readUnitsOf,
 } from "../../memory/memory-files";
 import { localDate } from "../../memory/zones";
-import type { Matter } from "../../records/matter-version";
+import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
@@ -78,14 +75,14 @@ export const isOwnPromiseWaitingOf = (
 
 /** Facts-only arrival projection from a `Matter` (never passes message words into Desk wakes). */
 export function matterArrivalFactsOf(
-  m: Matter,
+  m: MatterNow,
   units: readonly Unit[],
   refOf: (ref: string) => string
 ): ArrivalFacts | undefined {
-  const found = matterChatOf(m, units, refOf);
+  const found = matterChatOfNow(m, units, refOf);
   return (
     found && {
-      at: m.at,
+      at: m.lastEventAt,
       chat: found.chat,
       id: found.id,
       people: [...found.people],
@@ -175,7 +172,7 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
 function loadArrivalNews(
   o: {
     matterFile?: string;
-    storedMatters?: Matter[];
+    storedMatters?: MatterNow[];
     units?: Unit[];
   },
   since: string,
@@ -194,14 +191,14 @@ function loadArrivalNews(
   const { minInterruptImpact } = readPreferences();
   const overrides = matterOverridesNow(now);
   const offerable = (
-    o.storedMatters ?? readMattersForGateNow(deletionsNow(), refOf, file)
+    o.storedMatters ?? readGateMatters(deletionsNow(), refOf, file)
   ).filter((m) => shouldInterrupt(m, now, minInterruptImpact, overrides));
   const isOut = isOutOf(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))
   );
-  const out: Matter[] = [];
-  const items: { facts: ArrivalFacts; matter: Matter }[] = [];
+  const out: MatterNow[] = [];
+  const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];
   for (const m of offerable) {
     const facts = matterArrivalFactsOf(m, unitList, refOf);
     if (
@@ -227,7 +224,7 @@ function loadArrivalNews(
 /** Splits unqueued observer news into leased `matter.woke` wakes and matters to mark offered. */
 function classifyArrivalNews(
   desk: Desk,
-  fresh: readonly { facts: ArrivalFacts; matter: Matter }[],
+  fresh: readonly { facts: ArrivalFacts; matter: MatterNow }[],
   wrote: Pick<SourceEvent, "at" | "fromMe" | "id">[][],
   opts: {
     isOwnerHolding: (id: string | null | undefined) => boolean;
@@ -235,7 +232,7 @@ function classifyArrivalNews(
     now: Date;
   }
 ) {
-  const toMarkOffered: Matter[] = [];
+  const toMarkOffered: MatterNow[] = [];
   const newsWakes: MatterWake[] = [];
   const { ownPromiseWaitHours } = readPreferences();
 
@@ -288,7 +285,7 @@ export async function pollMatterWakes(
     now?: Date;
     /** The chat sources read for his answers (default: the enabled ones). */
     sources?: Descriptor[];
-    storedMatters?: Matter[];
+    storedMatters?: MatterNow[];
     units?: Unit[];
     waitsCursorFile?: string;
     /** Explicit watch wakes (tests); default reads `host/matter-waits.ts`'s persisted wakes. */
@@ -307,8 +304,8 @@ export async function pollMatterWakes(
   const people = await readPeopleNow();
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);
   const matterFile = o.matterFile ?? MATTER_LOG;
-  const markMatterOffered = (m: Matter) =>
-    appendMatter(markOffered(m, now.toISOString()), matterFile, "code");
+  const markMatterOffered = (m: MatterNow) =>
+    appendMatterNotified(m, now.toISOString(), matterFile);
 
   for (const m of out) {
     markMatterOffered(m);

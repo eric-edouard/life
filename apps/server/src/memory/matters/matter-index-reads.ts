@@ -8,9 +8,11 @@ import {
 } from "./matter-events";
 import {
   DEFAULT_BUSY_MS,
+  type HiddenClosure,
   indexFileOf,
   latestRefAtOf,
   MATTER_INDEX,
+  readHiddenClosuresFromLog,
   syncAndRead,
 } from "./matter-index";
 
@@ -245,3 +247,25 @@ export const readMatterWithEventsIndexed = (
       return now ? { events: fold.accepted.get(id) ?? [], now } : undefined;
     }
   );
+
+/** Compact hidden closures through the index; busy/newer-schema reads share the rebuild calculation. */
+export const readHiddenClosuresIndexed = (
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG,
+  index = indexFileOf(file),
+  busyMs = DEFAULT_BUSY_MS
+): HiddenClosure[] =>
+  syncAndRead(
+    d,
+    file,
+    index,
+    (db) =>
+      db
+        .query<{ closure_json: string }, []>(
+          "select closure_json from hidden_closures"
+        )
+        .all()
+        .map((r) => JSON.parse(r.closure_json) as HiddenClosure),
+    (fold) => readHiddenClosuresFromLog(d, file, fold),
+    busyMs
+  ) ?? [];

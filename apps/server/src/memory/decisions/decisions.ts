@@ -6,6 +6,7 @@ import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
 import { SETTINGS, settings } from "../../core/settings";
+import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
@@ -19,7 +20,9 @@ import { pagedNow } from "../closeness";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-ask";
 import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
-import { INSTRUCTIONS, matterOverridesNow } from "../instructions";
+import { INSTRUCTIONS } from "../instructions";
+import { readGateMatters } from "../matters/matter-delivery";
+import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import {
   isOneOfHis,
@@ -28,9 +31,8 @@ import {
   waitingIdsOf,
 } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
-import { readMattersForGateNow } from "../matters/matter-store";
 import {
-  matterBookOf,
+  liveMatterBook,
   matterBookStampOf,
   ownerStepsAgain,
   readMatterRecords,
@@ -138,22 +140,24 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
         matter: d.matter,
       }));
   },
-  /** Every held (`probably_done`) matter whose observer judged his word worth asking (`endingAskedAt`). */
+  /** Every closing matter with a closing ref, as the current log surfaces it. */
   ending: (c) => [
     ...(c.heldMatter ?? []).flatMap((m) => {
-      const closingRef = m.closingRefs?.[0];
-      if (!(closingRef && m.endingAskedAt) || c.deleted.has(m.id)) {
+      const closingRef = m.closingRefs?.[0]?.ref;
+      if (!(closingRef && isClosingMatter(m)) || c.deleted.has(m.id)) {
         return [];
       }
-      const closingSource = m.sources.find((s) => s.sourceRef === closingRef);
-      const quote = closingSource?.quote ?? m.title;
+      const closingSource = sourcesOfMatter(m).find(
+        (s) => s.ref === closingRef
+      );
+      const quote = closingSource?.quote ?? titleOfMatter(m);
       return [
         {
           basis: closingRef,
           check: {
             about: [],
             asker: LIFE_ASKER,
-            at: closingSource?.at ?? m.at,
+            at: closingSource?.at ?? m.lastEventAt,
             clips: [],
             context: LIFE_DECISIONS.ending.context,
             deadline: null,
@@ -179,15 +183,15 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
             since: saidOfQuote(quote, null),
             subject: null,
             // The row names what looks done; the card asks "Is this done?" (his ask of 5 Dec 2026).
-            title: m.title,
+            title: titleOfMatter(m),
           },
-          day: closingSource?.at ?? m.at,
+          day: closingSource?.at ?? m.lastEventAt,
           matter: m.id,
           quote: stepQuoteOf(
             {
               by: closingSource?.by,
               channel: closingSource?.channel,
-              day: localDate(closingSource?.at ?? m.at),
+              day: localDate(closingSource?.at ?? m.lastEventAt),
               isHeld: true,
               quote,
               ref: closingRef,
@@ -608,13 +612,8 @@ async function readChecks(
     pagedNow(people),
   ]);
   const today = dayNow();
-  const storedMatters = readMattersForGateNow(deletionsNow(), people.refOf);
-  const matters = matterBookOf(
-    storedMatters,
-    records,
-    today,
-    matterOverridesNow(clock())
-  );
+  const storedMatters = readGateMatters(deletionsNow(), people.refOf);
+  const matters = liveMatterBook(records, today);
   const ownerSteps = ownerStepsAgain(records, matters, today);
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
@@ -660,8 +659,7 @@ async function readChecks(
     fixing: fixingOf(held?.complaints?.(all) ?? []),
     heldByAgents: held?.read() ?? null,
     heldMatter: storedMatters.filter(
-      (m) =>
-        m.state === "ending_unconfirmed" && (m.closingRefs?.length ?? 0) > 0
+      (m) => isClosingMatter(m) && (m.closingRefs?.length ?? 0) > 0
     ),
     isForHandOut: (id) => forHandOut.has(id),
     isOwnerHolding: (id) => owned.has(id),

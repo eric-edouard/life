@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { appendMatterAsEvents } from "../memory/matters/matter-carry";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { projectMatterLog } from "../memory/matters/matter-events";
-import { matterOfNow } from "../memory/matters/matter-legacy";
+import {
+  matterNowOfLegacy,
+  matterOfNow,
+} from "../memory/matters/matter-legacy";
 import { deletionsNow, MATTER_LOG } from "../memory/memory-files";
-import type { MatterControl } from "../records/matter-event";
+import type { MatterControl, MatterNow } from "../records/matter-event";
 import type { Matter } from "../records/matter-version";
 
 /**
@@ -30,7 +33,7 @@ export function seedMatters(matters: readonly Matter[], file = MATTER_LOG) {
     if (!now) {
       throw new Error(`seedMatters: ${m.id} not written (${outcome})`);
     }
-    return matterOfNow(now);
+    return snapshotOfFixture(now);
   });
 }
 
@@ -51,8 +54,14 @@ export function afterHisControl(
     if (!done) {
       throw new Error(`afterHisControl: ${m.id} not in the log`);
     }
-    return matterOfNow(done.now);
+    return snapshotOfFixture(done.now);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
 }
+
+/** Current gate fixture from an existing snapshot test setup; never used by production readers. */
+export const matterNowOfFixture = (m: Matter) => matterNowOfLegacy(m);
+
+/** Snapshot baseline shared by the migration tests, never a production reader. */
+export const snapshotOfFixture = (m: MatterNow) => matterOfNow(m);

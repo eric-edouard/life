@@ -85,7 +85,7 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   expect(result.now.notified?.versions).toBe(
     sourceVersionsOf(matterOfNow(result.now).sources)
   );
-  expect(hasChangedSinceShown(matterOfNow(result.now))).toBe(false);
+  expect(hasChangedSinceShown(result.now)).toBe(false);
   expect(nextLookOfMatter(result.now)).toBe(recheckOf(matterOfNow(result.now)));
 });
 

@@ -13,13 +13,16 @@ import {
 } from "../instructions";
 import { deletionsNow, MATTER_LOG } from "../memory-files";
 import { readPeople } from "../who";
+import { askLookAtOf } from "./matter-attention";
 import { recordMatterControl } from "./matter-controls";
 import {
-  isMatterMoveHidden,
   type MatterOverrides,
+  readGateMatters,
   shouldInterrupt,
 } from "./matter-delivery";
+import { isOpenMatter } from "./matter-events";
 import { isPolicyStale, subjectOfMatter } from "./matter-filter";
+import { readMatterByIdIndexed } from "./matter-index-reads";
 import {
   type ObserveResult,
   type ObserverAsk,
@@ -29,14 +32,10 @@ import {
   defaultObserverReaders,
   type ObserverReaders,
 } from "./matter-observer-readers";
+import { snapshotIsMatterMoveHidden } from "./matter-snapshot-attention";
 import { isWatched, recheckOf, resolveMatterPeople } from "./matter-state";
 import { isOwedByHim } from "./matter-steps";
-import {
-  appendMatters,
-  findMatter,
-  readMattersForGateNow,
-  readMattersNow,
-} from "./matter-store";
+import { appendMatters, findMatter, readMattersNow } from "./matter-store";
 
 // Nightly / periodic matter sweep: selects open/offered matters, then held (`ending_unconfirmed`) ones, due (`dueAtOf`)
 // or whose scoped `policyHash` is stale within the 14-day lookback window, oldest due first, with a per-night cap
@@ -63,18 +62,14 @@ export function askLookOf(
     overrides,
   }: SweepPreferences = PREFERENCE_DEFAULTS
 ): number | undefined {
-  const atMs = Date.parse(m.at);
-  const looks = m.steps.flatMap((s) => {
-    if (!(s.due && isOwedByHim(s.kind)) || s.ending) {
-      return [];
-    }
-    const look = Date.parse(s.due) - (askWithinDays + 1) * DAY;
-    return look > atMs &&
-      !isMatterMoveHidden(m, new Date(look), minInterruptImpact, overrides)
-      ? [look]
-      : [];
-  });
-  return looks.length > 0 ? Math.min(...looks) : undefined;
+  return askLookAtOf(
+    m.steps.flatMap((s) =>
+      s.due && isOwedByHim(s.kind) && !s.ending ? [s.due] : []
+    ),
+    m.at,
+    askWithinDays,
+    (when) => snapshotIsMatterMoveHidden(m, when, minInterruptImpact, overrides)
+  );
 }
 
 /** His preferences the sweep's look before a step asks him reads (`askLookOf`); absent, their defaults. */
@@ -345,22 +340,26 @@ export async function writeWaitChecks(
   }
   const res = await sweepMatters({ only });
   const now = clock();
-  const live = readMattersForGateNow();
-  const open = live.filter((m) => m.state === "open" || m.state === "offered");
+  const live = readGateMatters();
+  const open = live.filter(isOpenMatter);
+  const byId = new Map(live.map((m) => [m.id, m]));
+  const selected = only.flatMap((id) => {
+    const m = byId.get(id) ?? readMatterByIdIndexed(id);
+    return m ? [m] : [];
+  });
   writeJson(out, {
-    matters: live
-      .filter((m) => only.includes(m.id))
-      .map((m) => ({
-        closingRefs: m.closingRefs ?? [],
-        deferredAt: m.deferredAt ?? null,
-        id: m.id,
-        interrupts: shouldInterrupt(m, now),
-        nextLook: m.nextLook,
-        state: m.state,
-        wait: m.wait ?? null,
-      })),
+    matters: selected.map((m) => ({
+      closingRefs: m.closingRefs ?? [],
+      deferredAt: m.deferredAt ?? null,
+      id: m.id,
+      interrupts: shouldInterrupt(m, now),
+      nextLook: m.nextLook ?? m.watch?.until ?? null,
+      state: m.lifecycle,
+      wait: m.watch ?? null,
+    })),
     open: open.length,
-    openWithoutNextLook: open.filter((m) => m.nextLook === null).length,
+    openWithoutNextLook: open.filter((m) => !(m.nextLook ?? m.watch?.until))
+      .length,
   });
   return { failed: res.failed.length };
 }
