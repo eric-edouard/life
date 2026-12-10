@@ -329,21 +329,16 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
   }
 });
 
-test("voice-off-staleness-reindex: publishToday reindexes whole when voice is off and memory/truth is stale", async () => {
+test("voice-off-staleness-reindex: publishToday runs incremental reindex when voice is off", async () => {
   const listenSpy = spyOn(sources, "listening").mockReturnValue(false);
-  const staleSpy = spyOn(searchIndex, "readStaleness").mockReturnValue("index");
-  const reindexSpy = spyOn(searchIndex, "reindex").mockResolvedValue(undefined);
+  const reindexSpy = spyOn(searchIndex, "reindex").mockResolvedValue(true);
   try {
-    // First publish clears the startup `isIndexOwed = true`; the second proves `!listening()` checks `readStaleness()`.
     await publishToday();
     reindexSpy.mockClear();
-    staleSpy.mockClear();
     await publishToday();
-    expect(staleSpy).toHaveBeenCalled();
     expect(reindexSpy).toHaveBeenCalled();
   } finally {
     listenSpy.mockRestore();
-    staleSpy.mockRestore();
     reindexSpy.mockRestore();
   }
 });
@@ -361,18 +356,22 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     written: [],
   } as never);
   // Each reindex behind its own gate: an embed before its index is written fails the test.
-  const wholeIndexing = Promise.withResolvers<void>();
-  const unitsIndexing = Promise.withResolvers<void>();
-  const indexed = spyOn(searchIndex, "reindexUnits").mockImplementation(
-    () => unitsIndexing.promise as never
-  );
-  const whole = spyOn(searchIndex, "reindex").mockImplementation(
-    () => wholeIndexing.promise as never
-  );
-  // Stale once: the next publish reindexes whole; then only what a sync wrote (`readStaleness`).
-  const stale = spyOn(searchIndex, "readStaleness")
-    .mockReturnValueOnce("index")
-    .mockReturnValue(null);
+  const wholeIndexing = Promise.withResolvers<boolean>();
+  const unitsIndexing = Promise.withResolvers<boolean>();
+  let callCount = 0;
+  const whole = spyOn(searchIndex, "reindex").mockImplementation(() => {
+    callCount += 1;
+    if (callCount === 1) {
+      return wholeIndexing.promise;
+    }
+    if (callCount === 2) {
+      return Promise.resolve(false);
+    }
+    if (callCount === 3) {
+      return unitsIndexing.promise;
+    }
+    return Promise.resolve(true);
+  });
   const embedder = spyOn(vectors, "embedderNow").mockReturnValue({} as never);
   const lockedAtEmbed: boolean[] = [];
   /** Each embed run's end, released by the test (`release`): one rejects, as an embedder that fails. */
@@ -403,11 +402,11 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     await drained();
     expect(whole).toHaveBeenCalledTimes(1);
     expect(embedded).not.toHaveBeenCalled();
-    wholeIndexing.resolve();
+    wholeIndexing.resolve(true);
     await wholePublish;
     expect(embedded).toHaveBeenCalledTimes(1);
     await release(0);
-    // Nothing written: no embed.
+    // Nothing written and reindex returned false: no embed.
     await publishToday();
     await drained();
     expect(embedded).toHaveBeenCalledTimes(1);
@@ -418,9 +417,9 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     } as never);
     const unitsPublish = publishToday();
     await drained();
-    expect(indexed).toHaveBeenCalledTimes(1);
+    expect(whole).toHaveBeenCalledTimes(3);
     expect(embedded).toHaveBeenCalledTimes(1);
-    unitsIndexing.resolve();
+    unitsIndexing.resolve(true);
     await unitsPublish;
     expect(embedded).toHaveBeenCalledTimes(2);
     // Reindexes during that running embed: no second at once, one more after it (after a failed one too), not one each.
@@ -439,8 +438,8 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
       undefined,
     ]);
   } finally {
-    wholeIndexing.resolve();
-    unitsIndexing.resolve();
+    wholeIndexing.resolve(false);
+    unitsIndexing.resolve(false);
     for (const h of holds) {
       h.done();
     }
@@ -449,9 +448,7 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
       people,
       silent,
       published,
-      indexed,
       whole,
-      stale,
       embedder,
       searched,
       embedded,

@@ -14,79 +14,57 @@ import { ICON_PICKS } from "./icon-picks";
 import { episodeTextNow, UNIT_TEXT } from "./index-rows";
 import {
   buildIndex,
+  hasTruthChanged,
   readSearchedTexts,
-  readStaleness,
   reindex,
 } from "./index-writer";
 import {
   APPOINTMENTS,
   CORRECTIONS,
   EPISODES,
-  FACT_CHECK_ANSWERS,
+  EXTRACTED,
   FILES,
   INDEX,
   OBSERVATIONS,
   PUBLICATIONS,
+  SUPERSESSIONS,
   UNITS,
+  VERDICTS,
 } from "./memory-files";
 import { TRUTH } from "./read-truth";
 import { localDate } from "./zones";
 
-test("the index is stale when indexed memory/ inputs or truth/ change, and ignores non-indexed ledgers like decisions.jsonl", async () => {
+test("incremental reindex returns false when unchanged and ignores non-indexed ledgers, and detects truth/ changes", async () => {
   const path = join(await mkdtemp(join(tmpdir(), "life-stale-")), "i.sqlite");
-  expect(readStaleness(path)).toBe("index");
-  const statusInputs = {
-    corrections: [],
-    live: new Set<string>(),
-    retired: new Map(),
-    standing: new Map(),
-  };
-  const later = new Date(Date.now() + DAY);
-  buildIndex([], path, statusInputs, [], later);
-  expect(readStaleness(path)).toBeNull();
+  expect(await reindex(path)).toBe(true);
+  expect(await reindex(path)).toBe(false);
+  expect(hasTruthChanged(path)).toBe(false);
   const touch = (file: string) => {
-    const at = new Date(later.getTime() + MIN);
+    const at = new Date(Date.now() + DAY + MIN);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "");
     utimesSync(file, at, at);
   };
-  const unitFile = join(UNITS, "2026-10-20.jsonl");
-  const observationFile = join(OBSERVATIONS, "2026-10-20.jsonl");
   const edit = join(TRUTH, "stale-test.md");
   try {
-    touch(unitFile);
-    expect(readStaleness(path)).toBeNull();
-    // Case index-1-files-self-trigger.
-    touch(FILES);
-    expect(readStaleness(path)).toBeNull();
-    // Card asks/answers and daytime non-indexed ledgers never trigger a full rebuild.
+    // Case index-1-files-self-trigger & non-indexed ledgers never trigger reindex work.
     for (const nonIndexed of [
+      FILES,
       DECISIONS,
       PUBLICATIONS,
       APPOINTMENTS,
       ICON_PICKS,
     ]) {
       touch(nonIndexed);
-      expect(readStaleness(path)).toBeNull();
+      // biome-ignore lint/performance/noAwaitInLoops: sequential touch-then-reindex checks
+      expect(await reindex(path)).toBe(false);
     }
-    // Indexed inputs still trigger `"index"`.
-    touch(observationFile);
-    expect(readStaleness(path)).toBe("index");
-    rmSync(OBSERVATIONS, { force: true, recursive: true });
-    expect(readStaleness(path)).toBeNull();
-    touch(FACT_CHECK_ANSWERS);
-    expect(readStaleness(path)).toBe("index");
-    rmSync(FACT_CHECK_ANSWERS, { force: true });
-    expect(readStaleness(path)).toBeNull();
-    touch(CORRECTIONS);
-    expect(readStaleness(path)).toBe("index");
+    // Truth change flips hasTruthChanged and triggers reindex.
     touch(edit);
-    expect(readStaleness(path)).toBe("truth");
+    expect(hasTruthChanged(path)).toBe(true);
+    expect(await reindex(path)).toBe(true);
+    expect(hasTruthChanged(path)).toBe(false);
   } finally {
-    rmSync(UNITS, { force: true, recursive: true });
-    rmSync(OBSERVATIONS, { force: true, recursive: true });
-    rmSync(CORRECTIONS, { force: true });
-    rmSync(FACT_CHECK_ANSWERS, { force: true });
     rmSync(DECISIONS, { force: true });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(APPOINTMENTS, { force: true });
@@ -96,7 +74,7 @@ test("the index is stale when indexed memory/ inputs or truth/ change, and ignor
   }
 });
 
-test("stored search hashes keep the exact ranked text and pre-hash indexes rebuild", async () => {
+test("stored search hashes keep the exact ranked text and version mismatch rebuilds cleanly", async () => {
   const path = join(
     await mkdtemp(join(tmpdir(), "life-hashes-")),
     "index.sqlite"
@@ -123,12 +101,9 @@ test("stored search hashes keep the exact ranked text and pre-hash indexes rebui
     .get();
   expect(row?.hash).toBe(textHashOf(EMBEDDER_MODEL, row?.text ?? ""));
   expect(row?.text).toBe("Shop repairs\nA repair quotation\nrepairs budget");
-  expect(readStaleness(path)).toBeNull();
-  db.run("drop table searched_texts");
-  expect(readStaleness(path)).toBe("index");
-  db.run("drop table search_hashes");
-  expect(readStaleness(path)).toBe("index");
+  db.run("pragma user_version = 1");
   db.close();
+  expect(await reindex(path)).toBe(true);
 });
 
 test("embedding reads indexed episode text and unit hashes through read-only stores", () => {
@@ -285,9 +260,6 @@ test("the units hold their items, a window by date reads the date index, and an 
     .map((r) => r.detail)
     .join(" ");
   expect(plan).toContain("units_date");
-  expect(readStaleness(path)).toBeNull();
-  db.run("alter table units drop column items");
-  expect(readStaleness(path)).toBe("index");
   db.close();
 });
 
@@ -339,5 +311,172 @@ test("episode-days-rows: where each standing episode lives is one row per day fi
   } finally {
     rmSync(file("2031-05-01"), { force: true });
     rmSync(file("2031-05-02"), { force: true });
+  }
+});
+
+test("incremental reindex equals from-scratch build after supersession, deleted correction, verdict, truth/ edit, and add-on toggle", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-parity-idx-"));
+  const incPath = join(dir, "inc.sqlite");
+  const freshPath = join(dir, "fresh.sqlite");
+  const snapshot = (dbPath: string) => {
+    const db = new Database(dbPath, { readonly: true });
+    try {
+      return {
+        episode_days: db
+          .query("select episode, day from episode_days order by episode, day")
+          .all(),
+        episode_people: db
+          .query(
+            "select episode, person from episode_people order by episode, person"
+          )
+          .all(),
+        observation_subjects: db
+          .query(
+            "select observation, subject from observation_subjects order by observation, subject"
+          )
+          .all(),
+        observations: db.query("select * from observations order by id").all(),
+        search_hashes: db
+          .query("select id, hash from search_hashes order by id")
+          .all(),
+        unit_people: db
+          .query("select unit, person from unit_people order by unit, person")
+          .all(),
+        unit_topics: db
+          .query("select unit, topic from unit_topics order by unit, topic")
+          .all(),
+        units: db
+          .query("select id, title, importance from units order by id")
+          .all(),
+      };
+    } finally {
+      db.close();
+    }
+  };
+  const assertParity = async () => {
+    rmSync(freshPath, { force: true });
+    await reindex(incPath);
+    await reindex(freshPath);
+    expect(snapshot(incPath)).toEqual(snapshot(freshPath));
+  };
+
+  const u = unit({
+    date: "2031-06-01",
+    id: "unit_203106010001",
+    people: ["person:test-ana"],
+    title: "Bakery check",
+  });
+  const o1 = {
+    about: "person:test-ana",
+    area: null,
+    at: "2031-06-01T10:00:00.000Z",
+    confidence: 0.9,
+    date: "2031-06-01",
+    id: "obs_0000000000a1",
+    importance: 2,
+    madeBy: { ...madeBy, unitHash: u.hash },
+    modality: "fact",
+    quote: "flour order ready",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref: "w1" },
+    speaker: "person:test-ana",
+    subjects: ["person:test-ana"],
+    text: "Ana confirmed the flour order is ready.",
+    type: "news",
+    tz: "Europe/Paris",
+    unit: u.id,
+    validFrom: "2031-06-01",
+    validTo: null,
+    when: null,
+  };
+  const o2 = {
+    ...o1,
+    at: "2031-06-01T11:00:00.000Z",
+    id: "obs_0000000000a2",
+    quote: "flour order delayed",
+    text: "Ana said the flour order is delayed until Tuesday.",
+  };
+  const ext = {
+    at: "2031-06-01T12:00:00.000Z",
+    observations: 2,
+    prompt: madeBy.prompt,
+    run: madeBy.run,
+    schemaVersion: 1,
+    unit: u.id,
+    unitHash: u.hash,
+  };
+  const truthFile = join(TRUTH, "parity-temp.md");
+  const prevPersonal = settings().personal;
+  try {
+    mkdirSync(UNITS, { recursive: true });
+    mkdirSync(OBSERVATIONS, { recursive: true });
+    writeFileSync(join(UNITS, "2031-06-01.jsonl"), `${JSON.stringify(u)}\n`);
+    writeFileSync(
+      join(OBSERVATIONS, "2031-06.jsonl"),
+      `${JSON.stringify(o1)}\n${JSON.stringify(o2)}\n`
+    );
+    writeFileSync(EXTRACTED, `${JSON.stringify(ext)}\n`);
+    await assertParity();
+
+    // 1. Verdict append updates unit_topics & units.importance
+    writeFileSync(
+      VERDICTS,
+      `${JSON.stringify(verdict(u, { importance: 3, topics: ["bakery"] }))}\n`
+    );
+    await assertParity();
+
+    // 2. Supersession append retires obs_1
+    writeFileSync(
+      SUPERSESSIONS,
+      `${JSON.stringify({
+        at: "2031-06-01T12:05:00.000Z",
+        by: o2.id,
+        madeBy,
+        observation: o1.id,
+        schemaVersion: 1,
+        validTo: "2031-06-01",
+        why: "updated status",
+      })}\n`
+    );
+    await assertParity();
+
+    // 3. Deleted correction hides obs_2 at read/projection
+    writeFileSync(
+      CORRECTIONS,
+      `${JSON.stringify({
+        at: "2031-06-01T12:10:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [o2.id],
+        said: "remove",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      })}\n`
+    );
+    await assertParity();
+
+    // 4. truth/ edit invalidates projections
+    writeFileSync(truthFile, "# temp\n");
+    await assertParity();
+
+    // 5. Add-on toggle invalidates frozen-addon projection state
+    setSettings({
+      personal: prevPersonal?.histories
+        ? { ...prevPersonal, histories: undefined }
+        : { ...prevPersonal, histories: { from: "2020-01" } },
+    });
+    await assertParity();
+  } finally {
+    setSettings({ personal: prevPersonal });
+    rmSync(dir, { force: true, recursive: true });
+    rmSync(join(UNITS, "2031-06-01.jsonl"), { force: true });
+    rmSync(join(OBSERVATIONS, "2031-06.jsonl"), { force: true });
+    rmSync(EXTRACTED, { force: true });
+    rmSync(VERDICTS, { force: true });
+    rmSync(SUPERSESSIONS, { force: true });
+    rmSync(CORRECTIONS, { force: true });
+    rmSync(truthFile, { force: true });
   }
 });

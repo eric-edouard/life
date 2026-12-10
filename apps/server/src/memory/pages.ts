@@ -14,7 +14,7 @@ import {
   WritableCorrection,
 } from "../records/observation";
 import { type Area, isUnderway, type Person } from "../records/truth";
-import type { Unit } from "../records/unit";
+import { KEEP_AT, type Unit } from "../records/unit";
 import {
   contextPeopleBy,
   levelsWith,
@@ -34,6 +34,7 @@ import {
   type Verdicts,
   verdictOf,
 } from "./memory-files";
+import { readObservationsForSubjects } from "./memory-reads";
 import { involvedOf, refContext } from "./model-context";
 import {
   assemble,
@@ -68,14 +69,7 @@ import {
 import { begin, inBatches, readsOf, type Step } from "./run";
 import { nameKey } from "./unit-names";
 import { clip } from "./units";
-import {
-  observationsNow,
-  type People,
-  readPeople,
-  type Shown,
-  unitNow,
-  who,
-} from "./who";
+import { type People, readPeople, type Shown, unitNow, who } from "./who";
 
 // `bun life memory pages`: the pages step (docs/architecture.md, "The pipeline"). One page per person who has enough to
 // say and per area. Each observation has one home page (`homePageOf`). A page is rebuilt from its previous version: lines
@@ -521,7 +515,11 @@ export async function pages(opts: PagesOptions) {
     readUnits(daysBefore(day, OFTEN_DAYS)),
     readVerdicts(),
   ]);
-  const current = await observationsNow(people);
+  const current = await readObservationsForSubjects(people, {
+    includeAllKeepAt: true,
+    minImportance: KEEP_AT,
+    subjects: [],
+  });
   const {
     close,
     levels,

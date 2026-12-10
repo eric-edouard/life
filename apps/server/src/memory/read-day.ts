@@ -29,15 +29,16 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
+import { readLedgerNearDay } from "./ledger-store";
 import type { MatterBookAndRecords } from "./matters/matters";
 import {
   daysOf,
   deletionsNow,
-  episodesWhere,
   READ_REPLIES,
   readBy,
-  readLedger,
+  readCorrections,
 } from "./memory-files";
+import { readEpisodesOverlapping } from "./memory-reads";
 import { type Mention, readMentionsOn, talkedAboutOf } from "./mentions";
 import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 import { stayOf, staysOf, where as whereOf } from "./places";
@@ -256,10 +257,15 @@ export async function readDayParts(
   const born = (await readBirthdaysNear(people, date)).map(
     (b) => `- ${b.name} (\`person ${b.id}\`): ${b.text}`
   );
-  const actions = (shared?.ledger ?? readLedger()).filter(
+  const actions = (shared?.ledger ?? readLedgerNearDay(date)).filter(
     (a) => isListed(a) && localDate(a.at) === date
   );
-  const all = shared?.all ?? (await episodesWhere(() => true));
+  const all =
+    shared?.all ??
+    readEpisodesOverlapping(
+      { from: daysBefore(date, 1), to: daysBefore(date, -1) },
+      readCorrections()
+    );
   const spans = readEpisodeSpans(all, date, date);
   const dayRanges = episodeRangesOf({
     allDay: true,

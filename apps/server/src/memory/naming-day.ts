@@ -21,6 +21,7 @@ import { callWindowsOf, isAnsweredCall } from "./call-line";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
 import { readDetailsOf } from "./details";
 import { observationStatusOf, readUnitsOf } from "./memory-files";
+import { readObservationsForDays } from "./memory-reads";
 import {
   companyMessagesOf,
   type DayEvent,
@@ -31,7 +32,7 @@ import { staysOnDays } from "./places";
 import { chunks } from "./run";
 import { isSourceOn, kindOf, listening, sourceOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
-import { observationsNow, type People } from "./who";
+import type { People } from "./who";
 import { dayStart, localDate } from "./zones";
 
 /** Adds `v` to the set of `k` in `m`. */
@@ -144,7 +145,9 @@ export async function readNamingDays(
     }
   }
   const facts = new Map<string, Set<string>>();
-  const { observations, statusInputs } = await observationsNow(people);
+  const { observations, statusInputs } = await readObservationsForDays(people, {
+    dates,
+  });
   const active = observations.filter(
     (o) =>
       kindOf(o.source.channel) !== "voice" &&

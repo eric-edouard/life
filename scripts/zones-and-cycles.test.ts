@@ -144,6 +144,45 @@ test("architecture-zone-cycle-ratchet: voice cycles including type-only edges ca
   ).toEqual(VOICE_CYCLES);
 });
 
+test("architecture-zone-cycle-ratchet: the voice server bundle never transitively reaches core/paths (Life.app guard) or host/", () => {
+  const all = readGateCode([
+    "apps/voice/apps/server/src",
+    "apps/voice/packages/db/src",
+    "apps/server/src",
+  ]);
+  const byFile = new Map(all.map((entry) => [entry.file, entry.source]));
+  const known = new Set(byFile.keys());
+  const seen = new Set<string>();
+  const queue = all
+    .filter((entry) => entry.file.startsWith("apps/voice/apps/server/src/"))
+    .map((entry) => entry.file);
+  while (queue.length > 0) {
+    const file = queue.pop() as string;
+    if (seen.has(file)) {
+      continue;
+    }
+    seen.add(file);
+    const source = byFile.get(file);
+    if (!source) {
+      continue;
+    }
+    for (const spec of importsOf(source, file)) {
+      const target = importedFileOf(file, spec, known);
+      if (target && !seen.has(target)) {
+        queue.push(target);
+      }
+    }
+  }
+  const forbidden = [...seen]
+    .filter(
+      (f) =>
+        f === "apps/server/src/core/paths.ts" ||
+        f.startsWith("apps/server/src/host/")
+    )
+    .toSorted();
+  expect(forbidden).toEqual([]);
+});
+
 test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edge cannot hide", () => {
   expect(
     cyclesOf(

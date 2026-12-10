@@ -98,10 +98,11 @@ export const readIconPicks = (): ReadonlyMap<string, IconPick> =>
   readAppended<IconPick, Map<string, IconPick>>(
     ICON_PICKS,
     IconPick,
-    (last) => new Map(last),
+    () => new Map(),
     (picks, row) => {
       picks.set(row.inputs, row);
-    }
+    },
+    { inPlace: true }
   );
 
 /** Life's pick for `item`, none before it is asked. Pure. */

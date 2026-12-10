@@ -37,8 +37,9 @@ import {
   type ObservationStatusInputs,
   observationStatusOf,
 } from "./memory-files";
+import { readObservationsAhead } from "./memory-reads";
 import { begin, checkedEntries, inputsOf, readsOf } from "./run";
-import { observationsNow, readPeople } from "./who";
+import { readPeople } from "./who";
 import { dayNow, dayStart, readEventZone, wall, zoneNow } from "./zones";
 
 // The appointments step (his request, 8 Nov 2026): one call reads his active facts ahead of him and groups and
@@ -62,16 +63,11 @@ export const readAppointmentEvents = () =>
   readAppended(
     APPOINTMENT_EVENTS,
     AppointmentEvent,
-    (last?: {
-      byAppointment: Map<string, AppointmentEvent>;
-      byMessage: Map<string, string[]>;
-      created: Map<string, { first: string; latest: string }>;
-      refused: Map<string, string[]>;
-    }) => ({
-      byAppointment: new Map(last?.byAppointment),
-      byMessage: new Map(last?.byMessage),
-      created: new Map(last?.created),
-      refused: new Map(last?.refused),
+    () => ({
+      byAppointment: new Map<string, AppointmentEvent>(),
+      byMessage: new Map<string, string[]>(),
+      created: new Map<string, { first: string; latest: string }>(),
+      refused: new Map<string, string[]>(),
     }),
     (acc, e) => {
       acc.byAppointment.set(e.appointment, e);
@@ -91,7 +87,8 @@ export const readAppointmentEvents = () =>
       if (e.op === "restored") {
         acc.refused.delete(e.appointment);
       }
-    }
+    },
+    { inPlace: true }
   );
 
 const occurrenceOfLine = (
@@ -658,13 +655,18 @@ export async function appointments() {
   const step = await begin("appointments", "main", {
     prompt: APPOINTMENTS_PROMPT,
   });
-  const { observations, statusInputs } = await observationsNow(
-    await readPeople()
-  );
   const last = readAppointments();
   const held = last?.appointments ?? [];
   // Present civil date (not the historical pending-cut date) determines which meetings are still ahead.
   const presentToday = dayNow(step.now);
+  const { observations, statusInputs } = await readObservationsAhead(
+    await readPeople(),
+    {
+      fromDay: presentToday,
+      includeIds: held.flatMap((a) => a.observations),
+      undatedFromDay: daysBefore(presentToday, UNDATED_DAYS),
+    }
+  );
   const ahead = observationsAheadOf(
     observations,
     statusInputs,

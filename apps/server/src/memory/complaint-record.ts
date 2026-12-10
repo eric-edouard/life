@@ -100,10 +100,11 @@ const readRecorded = () =>
   readAppended<ComplaintRow, Set<string>>(
     COMPLAINTS,
     ComplaintRow,
-    (last) => new Set(last),
+    () => new Set(),
     (held, r) => {
       held.add(r.ask);
-    }
+    },
+    { inPlace: true }
   );
 
 /**

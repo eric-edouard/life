@@ -45,13 +45,14 @@ export function recordToldLife(said: string, asked?: string) {
 }
 
 const readAll = () =>
-  readAppended(
+  readAppended<ToldLife, ToldLife[]>(
     TOLD_LIFE,
     ToldLife,
-    (last?: ToldLife[]) => [...(last ?? [])],
+    () => [],
     (all, t) => {
       all.push(t);
-    }
+    },
+    { inPlace: true }
   );
 
 /** The status snapshot's card: when he last told Life something. */

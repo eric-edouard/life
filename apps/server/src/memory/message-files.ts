@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore, MIN } from "../core/clock";
-import { appendJsonl, readAppended } from "../core/files";
+import {
+  appendJsonl,
+  isSameStamp,
+  readAppended,
+  readFileStamp,
+} from "../core/files";
 import { digest } from "../core/hash";
 import { log } from "../core/log";
 import type { Engine } from "../core/names";
@@ -103,10 +108,11 @@ export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
   readAppended<FileEntry, Map<string, FileEntry>>(
     FILES,
     FileEntry,
-    (last) => new Map(last),
+    () => new Map(),
     (all, e) => {
       all.set(e.ref, e);
-    }
+    },
+    { inPlace: true }
   );
 
 let shownFiles:
@@ -114,22 +120,29 @@ let shownFiles:
       all: ReadonlyMap<string, FileEntry>;
       d: Deletions;
       files: ReadonlyMap<string, FileEntry>;
+      stamp: ReturnType<typeof readFileStamp>;
     }
   | undefined;
 
 /**
  * What Life read off each file a message carried (`keptFileLines`), a file he deleted left out: what every reader shows.
- * Kept while both reads it joins are the same (each a kept read whose value is new once its file changed); shared.
+ * Kept while both reads it joins are unchanged (`isSameStamp` on `FILES`, `deletionsNow`); shared.
  */
 export const readFiles = () => {
+  const stamp = readFileStamp(FILES);
   const all = keptFileLines();
   const d = deletionsNow();
-  if (shownFiles?.all !== all || shownFiles.d !== d) {
+  if (
+    !shownFiles ||
+    shownFiles.all !== all ||
+    shownFiles.d !== d ||
+    !isSameStamp(shownFiles.stamp, stamp)
+  ) {
     const files =
       d.refs.size === 0
         ? all
         : new Map([...all].filter(([ref]) => !isGone(fileRefOf(ref), d)));
-    shownFiles = { all, d, files };
+    shownFiles = { all, d, files, stamp };
   }
   return shownFiles.files;
 };

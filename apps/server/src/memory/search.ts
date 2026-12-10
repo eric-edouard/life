@@ -25,7 +25,8 @@ import {
   unitLine,
   withIndex,
 } from "./index-rows";
-import { deletionsNow, episodesWhere } from "./memory-files";
+import { deletionsNow, readCorrections } from "./memory-files";
+import { readEpisodesByIds, readEpisodesOverlapping } from "./memory-reads";
 import { readPassageCandidates } from "./passages";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { situationBlock } from "./situation-parts";
@@ -326,35 +327,42 @@ export async function search(
   const { note, vector } = await embedQuery(words);
   const holds = holdsAll(words);
   const voice = voiceHits(words, ranges);
-  const [all, summaries] = await Promise.all([
-    episodesWhere(() => true),
-    // A store that can't be read says so in the answer.
-    currentSummaries(readStore).catch(
-      (e: Error) => `(conversation summaries unavailable: ${e.message})`
-    ),
-  ]);
-  const inside = all.filter(inDays(o));
+  const summaries = await currentSummaries(readStore).catch(
+    (e: Error) => `(conversation summaries unavailable: ${e.message})`
+  );
+  const corrections = readCorrections();
+  const rangedEpisodes =
+    o.from || o.to
+      ? readEpisodesOverlapping(
+          { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
+          corrections
+        ).filter(inDays(o))
+      : null;
   const spoken =
     typeof summaries === "string"
       ? []
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = hiddenOf();
-  const candidates = withIndex((db) => ({
-    episodes: textCandidates(
-      db,
-      inside.map((m) => ({ id: m.id, text: episodeTextNow(m) })),
-      holds,
-      !!vector
-    ),
-    observations: observationCandidates(db, words, o, !!vector, d),
-    summaries: textCandidates(
-      db,
-      spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
-      holds,
-      !!vector
-    ),
-    units: unitCandidates(db, words, o, !!vector, "AND", d),
-  }));
+  const candidates = withIndex((db) => {
+    const epItems = rangedEpisodes
+      ? rangedEpisodes.map((m) => ({ id: m.id, text: episodeTextNow(m) }))
+      : db
+          .query<{ id: string; text: string }, []>(
+            "select s.id, s.text from searched_texts s where s.id in (select distinct episode from episode_days) order by s.at"
+          )
+          .all();
+    return {
+      episodes: textCandidates(db, epItems, holds, !!vector),
+      observations: observationCandidates(db, words, o, !!vector, d),
+      summaries: textCandidates(
+        db,
+        spoken.map((h) => ({ id: h.ref, text: summaryTextOf(h) })),
+        holds,
+        !!vector
+      ),
+      units: unitCandidates(db, words, o, !!vector, "AND", d),
+    };
+  });
   if (typeof candidates === "string") {
     return candidates;
   }
@@ -371,8 +379,11 @@ export async function search(
   const ranked = fuse([near.episodes, candidates.episodes.held]).map(
     ([id]) => id
   );
-  const top = new Set(ranked.slice(0, LIMIT));
-  const found = inside.filter((m) => top.has(m.id));
+  const topIds = ranked.slice(0, LIMIT);
+  const top = new Set(topIds);
+  const found = rangedEpisodes
+    ? rangedEpisodes.filter((m) => top.has(m.id))
+    : readEpisodesByIds(topIds, corrections).filter(inDays(o));
   const rankedSummaries = fuse([near.summaries, candidates.summaries.held]).map(
     ([id]) => id
   );
@@ -382,7 +393,7 @@ export async function search(
   );
   const situations = await readSituationsOf(
     words,
-    all,
+    (cited) => readEpisodesByIds(cited, corrections),
     new Set(found.map((m) => m.id)),
     !(asked.from || asked.to),
     extraSituationRefs

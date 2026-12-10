@@ -66,7 +66,8 @@ and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
-- `unit-quotes.sqlite` is a derived ref-to-day index updated by `writeUnits`; a missing index rebuilds once from units. Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `derived/memory/index.sqlite` (`user_version = 2`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs`) maintained by `file_cursors` alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read

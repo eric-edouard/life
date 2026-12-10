@@ -114,7 +114,15 @@ async function readDays(files: string[]) {
       read.calls += m.calls + e.calls;
       read.failed += m.failed + e.failed;
     }
-    const memoryLines = (await memoryLinesNow()).filter((c) =>
+    const from = windows.reduce(
+      (min, w) => (w.from < min ? w.from : min),
+      windows[0]?.from ?? "0000-01-01"
+    );
+    const to = windows.reduce(
+      (max, w) => (w.to > max ? w.to : max),
+      windows[0]?.to ?? "9999-12-31"
+    );
+    const memoryLines = (await memoryLinesNow({ from, to })).filter((c) =>
       windows.some((w) => c.date >= w.from && c.date <= w.to)
     );
     await Bun.write(

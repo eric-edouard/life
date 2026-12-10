@@ -12,14 +12,8 @@ import {
   personallyClose,
 } from "./closeness";
 import { shownKeyOf } from "./deletions";
-import {
-  daysOf,
-  episodesNow,
-  pagePath,
-  readEpisodes,
-  SITUATIONS,
-  situationPath,
-} from "./memory-files";
+import { daysOf, pagePath, SITUATIONS, situationPath } from "./memory-files";
+import { readRecentEpisodesForPeople } from "./memory-reads";
 import { refContext } from "./model-context";
 import { OWNER, readMayKeep } from "./read-truth";
 import {
@@ -174,11 +168,16 @@ export const targetsOf = (
 
 async function situationTargets() {
   const people = await readPeople();
-  const all = episodesNow(await readEpisodes(), people.corrections);
   const subjects = [
     ...(await pagedNow(people)),
     ...people.truth.organizations.map((o) => `person:${o.id}`),
   ];
+  const all = readRecentEpisodesForPeople(
+    [OWNER, ...subjects],
+    DAYS,
+    people,
+    KEEP_AT
+  );
   return {
     levels: levelsWith(people),
     people,

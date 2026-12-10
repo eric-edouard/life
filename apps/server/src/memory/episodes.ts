@@ -24,7 +24,6 @@ import {
   INFERRED,
   isRereadSince,
   readCorrections,
-  readEpisodes,
   readLabels,
   readUnitsFor,
   readUnitsOf,
@@ -34,6 +33,7 @@ import {
   type Verdicts,
   verdictOf,
 } from "./memory-files";
+import { readEpisodeLinesForWindow } from "./memory-reads";
 import {
   emailNameOf,
   emailsOf,
@@ -329,7 +329,17 @@ export async function episodes(evidence: Evidence) {
   const named: InferredPerson[] = [];
   const areas = areaLookup(truth.areas);
   const madeBy = step.madeBy(EPISODES_PROMPT);
-  let lines = await readEpisodes();
+  const wrongEpisodeIds = corrections.flatMap((c) =>
+    c.kind === "wrong" ? c.observations : []
+  );
+  let lines =
+    days.length > 0
+      ? readEpisodeLinesForWindow({
+          extraIds: wrongEpisodeIds,
+          from: daysBefore(days[0] as string, CARRY_DAYS),
+          to: days.at(-1) as string,
+        })
+      : [];
   const rereads = rereadAt(corrections, lines);
   let read = 0;
   let found = 0;

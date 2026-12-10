@@ -88,9 +88,7 @@ const CAPS: Record<string, number> = {
  * pass Biome's non-blank rule (so NOT in `biome.json`'s override), and, since 6 Dec 2026, scripts and Swift (since 8 Dec,
  * Kotlin, Python, the designs app and Windows' setup page too), each with its split issue. Each cap is its exact length, lowered as it shrinks; once <= 800 it leaves this list.
  */
-const TOTAL_LINE_CAPS: Record<string, number> = {
-  "apps/server/src/memory/memory-files.ts": 806,
-};
+const TOTAL_LINE_CAPS: Record<string, number> = {};
 
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {

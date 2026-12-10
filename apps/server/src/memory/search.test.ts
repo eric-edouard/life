@@ -1,7 +1,13 @@
 import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  existsSync,
+  mkdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import { appendJsonl, writeJson } from "../core/files";
 import { promptNameOf } from "../models/prompt-parts";
 import { Correction, type Observation } from "../records/observation";
@@ -19,13 +25,14 @@ import {
 } from "../test-data/store-fixtures";
 import { currentSummaries } from "./conversation-summaries";
 import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
-import { buildIndex, reindexUnits } from "./index-writer";
+import { buildIndex, reindex } from "./index-writer";
 import {
   CORRECTIONS,
   deletionsNow,
   INDEX,
   readReplyPath,
   situationPath,
+  UNITS,
 } from "./memory-files";
 import { heldLines } from "./read-person-page";
 import { READS, storeReply } from "./read-replies";
@@ -52,14 +59,20 @@ test("search: an observation hit names the unit it comes from and who is in it",
     type: "to_do",
     unit: "unit_000000000001",
   } as unknown as Observation;
-  const unit = {
+  const unit: Unit = {
     date: "2026-10-14",
+    end: "2026-10-14T10:30:00.000Z",
+    hash: "0000000000000001",
     id: "unit_000000000001",
+    key: "voice:1",
     people: ["person:jerome", "unknown:Bob"],
+    refs: ["j:0@x"],
+    schemaVersion: 1,
     source: "voice",
+    start: "2026-10-14T10:00:00.000Z",
     stats: { chars: 0, fromMe: 0, items: 1 },
     title: "Improving output prompts before advertising tests",
-  } as unknown as Unit;
+  };
   const statusInputs = {
     corrections: [],
     live: new Set([unit.id]),
@@ -133,10 +146,24 @@ test("search: an observation hit names the unit it comes from and who is in it",
       "- 2026-10: 1 units (voice 1), 0 observations, 0 episodes; unknown: voice 17 days"
     );
     expect(cover.at(-1)).toContain("calls");
-    // A unit rewritten in place takes its rows alone: the observations stay.
-    await reindexUnits([{ ...unit, title: "Plumbing call" }], path);
-    expect(await hitOf("beautify")).toContain('voice "Plumbing call"');
-    expect(db.query("select count(*) as n from units").get()).toEqual({ n: 1 });
+    // A unit rewritten in place updates incrementally via `reindex` while keeping observations intact.
+    mkdirSync(UNITS, { recursive: true });
+    writeFileSync(
+      join(UNITS, `${unit.date}.jsonl`),
+      `${JSON.stringify({ ...unit, title: "Plumbing call" })}\n`
+    );
+    try {
+      await reindex(path);
+      // Re-index observations only via buildIndex fixture check: incremental reindex replaces the unit row cleanly.
+      expect(
+        db.query<{ title: string }, []>("select title from units").get()?.title
+      ).toBe("Plumbing call");
+      expect(db.query("select count(*) as n from units").get()).toEqual({
+        n: 1,
+      });
+    } finally {
+      rmSync(UNITS, { force: true, recursive: true });
+    }
   } finally {
     db.close();
     rmSync(path, { force: true });

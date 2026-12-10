@@ -30,7 +30,6 @@ import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
-import { indexUnitQuotes } from "../memory/unit-quotes";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
 import { openChatChanges } from "./chat-sync";
@@ -61,7 +60,6 @@ test("an export holds everything with its checksum and counts, and never a secre
     mkdirSync(join(archive, "media"));
     writeFileSync(join(archive, "media", "photo.jpg"), "jpeg");
 
-    await indexUnitQuotes([], []);
     writePassages(
       [
         {

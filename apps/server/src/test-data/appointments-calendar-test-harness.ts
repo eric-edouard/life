@@ -206,9 +206,11 @@ export async function readNightAppointments(
 ) {
   const unit = "unit_0000000000aa";
   const who = await import("../memory/who");
+  const reads = await import("../memory/memory-reads");
   const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
-  const facts = spyOn(who, "observationsNow").mockResolvedValue({
+  const facts = spyOn(reads, "readObservationsAhead").mockResolvedValue({
     all: [],
+    byUnit: new Map(),
     observations: readings.flatMap((a) =>
       a.observations.map((id) => ({
         ...Observation.parse({
@@ -240,6 +242,13 @@ export async function readNightAppointments(
     ),
     statusInputs: {
       corrections: [],
+      deleted: {
+        cuts: new Map(),
+        deletedAt: new Map(),
+        hidden: new Map(),
+        oldHashes: new Set(),
+        refs: new Set(),
+      },
       live: new Set([unit]),
       retired: new Map(),
       standing: new Map(),

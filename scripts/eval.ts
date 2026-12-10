@@ -84,11 +84,18 @@ const GRADES_KEPT = join(OUT, "fact-check-grades.json");
  * memory lines, which a grade may rest on); only the rest are judged again.
  */
 async function factCheckAnswersRun() {
+  const answered = answeredFactChecks();
+  const before = readJson<Record<string, KeptGrade>>(GRADES_KEPT) ?? {};
+  const citedIds = Object.values(before).flatMap((k) =>
+    k.cited.map(([id]) => id)
+  );
   const [memoryLines, live] = await Promise.all([
-    memoryLinesNow(),
+    memoryLinesNow({
+      extraIds: citedIds,
+      units: [...new Set(answered.flatMap((f) => f.units))],
+    }),
     readLiveUnits(),
   ]);
-  const answered = answeredFactChecks();
   const { gone = [], judged = [] } = Object.groupBy(answered, (f) =>
     f.units.some((u) => live.has(u)) ? "judged" : "gone"
   );
@@ -113,7 +120,6 @@ async function factCheckAnswersRun() {
         ])
       )
     );
-  const before = readJson<Record<string, KeptGrade>>(GRADES_KEPT) ?? {};
   const kept: Record<string, KeptGrade> = {};
   const keys = new Map<string, string>();
   for (const f of judged.filter((r) => !r.outdated)) {
@@ -203,7 +209,10 @@ async function factsRun(factsPath: string, memoryLinesPath?: string) {
         .split("\n")
         .filter(Boolean)
         .map((l) => JudgeMemoryLine.parse(JSON.parse(l)))
-    : lines(await memoryLinesNow(), (c) => c.date >= from && c.date <= to);
+    : lines(
+        await memoryLinesNow({ from, to }),
+        (c) => c.date >= from && c.date <= to
+      );
   return {
     facts,
     note: [],
