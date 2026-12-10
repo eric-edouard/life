@@ -133,7 +133,10 @@ export async function catchUpOnRule(
 }
 
 /** Starts background catch-up for a newly recorded `catch` rule. */
-export function startCatchUp(line: OwnerInstruction): Promise<void> {
+export function startCatchUp(
+  line: OwnerInstruction,
+  readers?: ObserverReaders
+): Promise<void> {
   if (line.effect !== "catch") {
     return Promise.resolve();
   }
@@ -151,7 +154,7 @@ export function startCatchUp(line: OwnerInstruction): Promise<void> {
       people,
       { files: false, log: quietly }
     );
-    const res = await catchUpOnRule(line, evidence, people, { now });
+    const res = await catchUpOnRule(line, evidence, people, { now, readers });
     log("matter.catch", { rule: line.id, ...res });
   };
   return run().catch((e: Error) =>

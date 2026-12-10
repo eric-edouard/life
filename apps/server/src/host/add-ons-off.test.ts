@@ -1,8 +1,10 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import { writeJson } from "../core/files";
 import { setSettings, settings } from "../core/settings";
-import { situationPath } from "../memory/memory-files";
+import { buildIndex } from "../memory/index-writer";
+import { INDEX, situationPath } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
 import * as run from "../memory/run";
 import { readSituationNow } from "../memory/situations";
@@ -21,6 +23,7 @@ import { situationReadingsNow } from "../personal/personal-add-ons";
 import { personaPath, personaReadingsOf, personas } from "../personal/personas";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
+import { hostObserverReaders } from "./observer-readers";
 
 const REF = "person:test-off-means-off";
 const EP = "ep_111111111111";
@@ -182,5 +185,77 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
   } finally {
     began.mockRestore();
     readTables.mockRestore();
+  }
+});
+
+test("hostObserverReaders search surfaces story-backed situation parts while histories is on and hides them when off", async () => {
+  const ana = "person:test-ana";
+  setSettings({ personal: { histories: { from: "2024-01" } } });
+  mkdirSync(dirname(INDEX), { recursive: true });
+  buildIndex([], INDEX, {
+    corrections: [],
+    live: new Set(),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  writeJson(historyPath(ana), {
+    months: [],
+    schemaVersion: 1,
+    story: {
+      built: "2026-11-01T00:00:00.000Z",
+      inputs: "abc",
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: "memory-history-story.v1",
+        run: "r",
+      },
+      text: "Close friends since 2019.",
+      through: "2025",
+    },
+  });
+  writeJson(situationPath(ana), {
+    built: "2026-11-05T00:00:00.000Z",
+    inputs: "0123456789abcdef",
+    madeBy: {
+      engine: "claude",
+      model: "m",
+      prompt: promptNameOf("memory-situation.v5"),
+      run: "r",
+    },
+    parts: [
+      { cites: [ana], markdown: "Ana runs the shop." },
+      { cites: [ana, `${ana}/story`], markdown: "Friends since 2019." },
+    ],
+    schemaVersion: 2,
+    shown: [],
+    subject: ana,
+  });
+  const embed = spyOn(
+    await import("../memory/vectors"),
+    "embedQuery"
+  ).mockResolvedValue({});
+  try {
+    const withOn = await hostObserverReaders().search({
+      kind: "search",
+      query: "test ana",
+    });
+    expect(withOn.status).toBe("ok");
+    expect(String(withOn.payload)).toContain("Friends since 2019.");
+    expect(String(withOn.payload)).toContain("Ana runs the shop.");
+
+    setSettings({ personal: null });
+    const withOff = await hostObserverReaders().search({
+      kind: "search",
+      query: "test ana",
+    });
+    expect(withOff.status).toBe("ok");
+    expect(String(withOff.payload)).not.toContain("Friends since 2019.");
+    expect(String(withOff.payload)).toContain("Ana runs the shop.");
+  } finally {
+    embed.mockRestore();
+    rmSync(historyPath(ana), { force: true });
+    rmSync(situationPath(ana), { force: true });
+    rmSync(INDEX, { force: true });
   }
 });

@@ -29,6 +29,7 @@ import { openStore, type Store } from "../sources/voice-server/voice-store";
 import { DECISIONS_TRIGGER, pushNewDecisionsIfChanged } from "./decision-push";
 import { hear, speechIn } from "./hear";
 import { openDecisionsNow } from "./inbox";
+import { hostObserverReaders } from "./observer-readers";
 import { readRunning, untilNewCode } from "./running-code";
 import { startTodoListRead } from "./todo-list-read";
 import { appointmentsEvery, embedEvery, WATCH_JOBS } from "./watch-jobs";
@@ -376,7 +377,11 @@ function startArrivalReader(
   }
   readingArrivals = true;
   voice()
-    .then((v) => runMatterArrival({ ...evidence, voice: v }, people))
+    .then((v) =>
+      runMatterArrival({ ...evidence, voice: v }, people, {
+        readers: hostObserverReaders(),
+      })
+    )
     .then((res) => {
       if (!isOn("desk")) {
         recordInboxDelivered();

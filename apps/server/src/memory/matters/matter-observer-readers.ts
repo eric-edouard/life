@@ -72,7 +72,10 @@ async function readBookNow(today: string) {
 }
 
 /** Default read-only lookups backed by Life's own deletion-aware readers (offline-safe, no network). */
-export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
+export function defaultObserverReaders(
+  now: Date = clock(),
+  extraSituationRefs: (ref: string) => readonly string[] = () => []
+): ObserverReaders {
   const today = dayNow(now);
   let read: ReturnType<typeof readBookNow> | undefined;
   const bookNow = () => {
@@ -145,8 +148,7 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
             ...(req.to ? { to: req.to } : {}),
           },
           deletionsNow,
-          // memory/ cannot import personal/; observer callers inside memory/matters/ inject no personal add-on refs.
-          () => []
+          extraSituationRefs
         );
         return {
           fresh: {},

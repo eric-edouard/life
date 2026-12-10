@@ -81,6 +81,7 @@ import { backup, backupLine } from "./backup";
 import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
 import { inboxDecisionsNow } from "./inbox";
+import { hostObserverReaders } from "./observer-readers";
 import { syncPast } from "./past-calendar";
 import {
   isAppointmentsNightOn,
@@ -226,6 +227,7 @@ async function screenHeldArrivals(now: Date) {
     const { items } = await runMatterArrival(evidence, people, {
       night: true,
       now,
+      readers: hostObserverReaders(now),
     });
     if (items === 0 || items >= left) {
       return;
@@ -248,8 +250,8 @@ async function runNightlyMatterSweep(now: Date) {
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "matter.junked" });
   }
-  await sweepMatters({ now }).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "matter.sweep" })
+  await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
+    (e: Error) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("desk")) {
     recordInboxDelivered(now);

@@ -32,6 +32,7 @@ import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 import { openDecisionOf, openDecisionsNow } from "./inbox";
 import { readPeopleAndOrganizations } from "./matter-rows";
 import { nightly } from "./nightly";
+import { hostObserverReaders } from "./observer-readers";
 import {
   PROCESSING_STEPS,
   type ProcessingStep,
@@ -312,6 +313,7 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
           limit: count(v.limit),
           moves: Boolean(v.moves),
           parallel: count(v.parallel),
+          readers: hostObserverReaders(),
         })
       );
     },
@@ -458,7 +460,11 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     "sweep-matters <out>",
     slot,
     (out: string, v: { defer?: string; only: string }) =>
-      json(writeWaitChecks(out, list(v.only) ?? [], list(v.defer))),
+      json(
+        writeWaitChecks(out, list(v.only) ?? [], list(v.defer), {
+          readers: hostObserverReaders(),
+        })
+      ),
     { options: ["--defer <ids>"], required: ["--only <ids>"] }
   );
 
