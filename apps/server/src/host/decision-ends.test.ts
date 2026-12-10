@@ -294,7 +294,7 @@ test("an `ends` card on a matter Life reads over (closed, its steps not ended) c
     {
       id: "matter_dddddddddddd",
       lifecycle: "closing",
-      status: "probably_done",
+      status: "closing",
       steps: [{ kind: "to_do", ref: "obs_00000000000d" }],
     },
   ] as never);

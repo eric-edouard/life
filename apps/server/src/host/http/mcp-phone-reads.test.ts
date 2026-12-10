@@ -289,7 +289,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         id: "matter_eeeeeeeeeeee",
         lifecycle: "closing",
         name: "Fix the gate",
-        status: "probably_done",
+        status: "closing",
         steps: [
           {
             ...step(
@@ -451,7 +451,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         ]
       )
     ).toEqual([
-      ["Fix the gate", "probably_done", "2026-10-06T10:00:00.000Z"],
+      ["Fix the gate", "closing", "2026-10-06T10:00:00.000Z"],
       ["Return the old drill", "dropped", "2026-10-03T10:00:00.000Z"],
     ]);
     expect(

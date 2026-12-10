@@ -186,7 +186,7 @@ export const isHoldingHisWords = (
     )
     .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
 
-/** The events that may wake an agent on a matter: all, or on one he holds (`ownerHoldsSince`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
+/** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
   events: E[],
   isOwnerHolding: boolean

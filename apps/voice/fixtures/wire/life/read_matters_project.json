@@ -48,6 +48,7 @@
       "projects": ["Shop fit-out"],
       "status": "moving",
       "agent": "agt_000000000001",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
       "needsYou": true,
       "nowDecisions": 1
@@ -65,5 +66,5 @@
     ],
     "status": "active"
   },
-  "version": "7ca644786abc7555"
+  "version": "788e87733090c8d0"
 }

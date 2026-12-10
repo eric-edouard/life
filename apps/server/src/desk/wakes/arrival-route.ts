@@ -38,7 +38,7 @@ import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
 // (`host/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
-// holding that matter's `matter_work` lease. Respects `ownerHoldsSince` / `control === "owner"`, never emits message
+// holding that matter's `matter_work` lease. Respects `control === "owner"`, never emits message
 // words, and never registers an agent (unleased matters stay eligible for cheap re-read / `handOutNext`).
 
 /** How many hours of units each poll reads to place an arrival's chat. */
@@ -273,7 +273,7 @@ function classifyArrivalNews(
  * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matter-waits.ts`) to each matter's leased
  *    worker (`matter_work`).
  * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
- *    `ownerHoldsSince` / `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
+ *    `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
  * Unleased matters are never auto-assigned to an agent: the matter is marked offered and stays eligible for
  * `handOutNext` (`WORKING_AT_ONCE`).
  */

@@ -292,7 +292,7 @@ test("open decisions come first, soonest deadline first, each naming the agent t
   expect(
     decisionsOf({
       ...base,
-      matters: [{ ...matter(false), status: "probably_done" as never }],
+      matters: [{ ...matter(false), status: "closing" as never }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
   // A step no matter holds any more (a re-group) keeps its decision; the guess, with no open matter, is not asked.

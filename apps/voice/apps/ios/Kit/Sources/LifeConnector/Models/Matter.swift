@@ -2,8 +2,7 @@ import Foundation
 import Wire
 
 public enum MatterStatus: String, UnknownTolerant, Sendable {
-    case done, dormant, moving, stuck
-    case probablyDone = "probably_done"
+    case closing, done, dormant, moving, stuck
     case waitingOnSomeone = "waiting_on_someone"
     case unknown
 }
@@ -86,6 +85,9 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
     public let important: Bool?
     /// The project it shows under; Life lists a parked or done project's matters last.
     public let project: MatterProject?
+    /// Who holds it (`life` or `owner`), and since when when he holds it.
+    public let control: Matter.Control?
+    public let heldSince: Date?
 
     /// Whether its project is parked or done: the list draws it dimmed, under "Parked".
     public var isParked: Bool { project.map { !$0.status.isUnderway && $0.status != .unknown } ?? false }
@@ -246,15 +248,15 @@ public struct Matter: Decodable, Sendable, Equatable {
         }
     }
 
-    /// One piece of cited evidence anchored to a source (`MatterSource`, `records/matter-version.ts`).
+    /// One piece of cited evidence anchored to a source (`RawRef`, `records/matter-event.ts`).
     public struct EvidenceSource: Decodable, Sendable, Equatable {
         public let at: Date
         public let channel: String?
         public let quote: String?
-        public let sourceRef: String
+        public let ref: String
 
-        public init(at: Date, channel: String? = nil, quote: String? = nil, sourceRef: String) {
-            (self.at, self.channel, self.quote, self.sourceRef) = (at, channel, quote, sourceRef)
+        public init(at: Date, channel: String? = nil, quote: String? = nil, ref: String) {
+            (self.at, self.channel, self.quote, self.ref) = (at, channel, quote, ref)
         }
     }
 

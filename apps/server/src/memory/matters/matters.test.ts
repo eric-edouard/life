@@ -241,7 +241,7 @@ describe("matterBookOf", () => {
     expect(his?.hasOwnOpenStep).toBe(true);
   });
 
-  test("maps done, dismissed, probably_done and every step ended cleanly (case matter-open-after-steps-ended)", () => {
+  test("maps done, dismissed, closing and every step ended cleanly (case matter-open-after-steps-ended)", () => {
     const done = baseMatter({
       closed: { at: "2026-12-02T08:00:00.000Z", ending: "done" },
       id: "matter_222222222222",
@@ -271,7 +271,7 @@ describe("matterBookOf", () => {
     ).toEqual([
       ["closed", "done", 0],
       ["closed", "done", 0],
-      ["closing", "probably_done", 0],
+      ["closing", "closing", 0],
     ]);
     expect(byId.get("matter_333333333333")?.endingRecords).toEqual([
       "msg:whatsapp|m2",
@@ -575,10 +575,10 @@ test("a closed matter ends when its last step ended, or with its last step when 
       ...closed,
       lifecycle: "closing",
       openSteps: [open],
-      status: "probably_done",
+      status: "closing",
       steps: [done, open, later],
     })
-  ).toEqual({ at: "2026-10-04T10:00:00.000Z", outcome: "probably_done" });
+  ).toEqual({ at: "2026-10-04T10:00:00.000Z", outcome: "closing" });
 });
 
 // Regression case closed-matters-invalid-date: a closed matter with no step left and no close instant has no `at`, never "",

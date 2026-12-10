@@ -6,8 +6,9 @@
       "lastStepAt": "2026-10-05T10:00:00.000Z",
       "name": "Fix the gate",
       "openedAt": "2026-10-05T10:00:00.000Z",
-      "outcome": "probably_done",
-      "status": "probably_done",
+      "outcome": "closing",
+      "status": "closing",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_eeeeeeeeeeee",
       "needsYou": false,
       "nowDecisions": 0
@@ -26,10 +27,11 @@
       },
       "projects": ["Old shop"],
       "status": "done",
+      "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_dddddddddddd",
       "needsYou": false,
       "nowDecisions": 0
     }
   ],
-  "version": "52444d8fb735af4b"
+  "version": "51e7a403cdc9daa3"
 }

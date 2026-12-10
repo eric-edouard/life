@@ -26,7 +26,7 @@ import { dayStart, localDate } from "../zones";
 
 const STATUSES = [
   "done",
-  "probably_done",
+  "closing",
   "waiting_on_someone",
   "moving",
   "stuck",
@@ -184,7 +184,7 @@ export const openStepsOf = (
 /** Whether a matter still waits on his word: open, or closing (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
 export const isAwaitingHisWord = (
   v: Pick<MatterReading, "lifecycle" | "status">
-) => isOpenMatter(v) || isClosingMatter(v) || v.status === "probably_done";
+) => isOpenMatter(v) || isClosingMatter(v) || v.status === "closing";
 
 /** The lookups over the records, built once for every matter. */
 function indexOf(rec: MatterRecords) {
@@ -259,7 +259,7 @@ export function statusOf(
   today: string
 ): MatterStatus {
   if (isClosingMatter(v)) {
-    return "probably_done";
+    return "closing";
   }
   if (!isOpenMatter(v)) {
     return "done";
@@ -667,7 +667,7 @@ export const lastEndedStepOf = (
 /**
  * How a closed matter ended (`read_matters`' closed rows), worked out from its steps, never stored: `at`, when its last
  * step ended (`lastEndedStepOf`), else, for one done by quiet or read over by Life with steps still open, its last
- * step's instant, else (no step left, its sources deleted) when it closed, else no `at`; `outcome` `probably_done`
+ * step's instant, else (no step left, its sources deleted) when it closed, else no `at`; `outcome` `closing`
  * (`status`), `dropped` when that last ending was a Drop, else `done`. None while it is open. Pure.
  */
 export function matterEndOf(
@@ -685,11 +685,9 @@ export function matterEndOf(
     ending && v.openSteps.length === 0
       ? ending.at
       : (v.steps.at(-1)?.at ?? v.closedAt);
-  let outcome: "done" | "dropped" | "probably_done" = isDropped
-    ? "dropped"
-    : "done";
-  if (v.status === "probably_done") {
-    outcome = "probably_done";
+  let outcome: "done" | "dropped" | "closing" = isDropped ? "dropped" : "done";
+  if (v.status === "closing") {
+    outcome = "closing";
   }
   return { ...(at && { at }), outcome };
 }

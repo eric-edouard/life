@@ -55,14 +55,18 @@ test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unk
   ]) {
     expect(key in talk).toBe(false);
   }
-  expect(talk).toMatchObject({ control: "owner" });
+  expect(talk).toMatchObject({
+    control: "owner",
+    heldSince: "2026-12-03T12:00:00Z",
+  });
   expect(talk.deadline).toBe("2026-12-06T18:00:00Z");
+  // Regression case: read-matter-sources-are-raw-refs
   expect(talk.sources).toEqual([
     {
       at: "2026-12-03T09:30:00Z",
       channel: "whatsapp",
       quote: "Service takes 5 days.",
-      sourceRef: "msg:whatsapp|1",
+      ref: "msg:whatsapp|1",
     },
   ]);
   expect(talk.unknowns).toEqual([
@@ -334,7 +338,7 @@ test("readMatterTalk gives deadline, sources and unknowns from the matter log al
         at: source.at,
         channel: "whatsapp",
         quote: source.quote,
-        sourceRef: source.ref,
+        ref: source.ref,
       },
     ]);
   } finally {

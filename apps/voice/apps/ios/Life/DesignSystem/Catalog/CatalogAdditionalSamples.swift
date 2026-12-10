@@ -318,7 +318,7 @@
                             at: Date(),
                             channel: "whatsapp",
                             quote: "Service takes 5 days.",
-                            sourceRef: "msg:wa|1"
+                            ref: "msg:wa|1"
                         ),
                         formatTime: { _ in "Today 08:45" }
                     )

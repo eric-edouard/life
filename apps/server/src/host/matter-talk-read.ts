@@ -30,15 +30,7 @@ export function readMatterTalk(id: string) {
     [] as ReturnType<typeof toldOnMatterOf>
   );
   const work = readDesk((db) => workOf(matterWorkOf(db, id)), IDLE);
-  const sources = now
-    ? sourcesOfMatter(now).map((s) => ({
-        at: s.at,
-        sourceRef: s.ref,
-        ...(s.by && { by: s.by }),
-        ...(s.channel && { channel: s.channel }),
-        ...(s.quote && { quote: s.quote }),
-      }))
-    : [];
+  const sources = now ? sourcesOfMatter(now) : [];
   return {
     ...(now &&
       matterWireOf(
@@ -122,6 +114,7 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,
+  ...(m.heldSince && { heldSince: m.heldSince }),
   history: matterHistoryOf(m),
   lifecycle: m.lifecycle,
   mode,

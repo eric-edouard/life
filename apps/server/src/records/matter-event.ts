@@ -77,7 +77,7 @@ export const MatterControl = z.discriminatedUnion("kind", [
       kind: z.literal("feedback"),
     })
     .strict(),
-  /** He holds it (`ownerHoldsSince`): his "I'm handling it", or his own send. */
+  /** He holds it (`control: "owner"` + `heldSince`): his "I'm handling it", or his own send. */
   z.object({ kind: z.literal("take") }).strict(),
   /** He gives it back to Life: the only way control returns. */
   z.object({ kind: z.literal("hand_back") }).strict(),
