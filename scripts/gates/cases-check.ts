@@ -29,6 +29,7 @@ const Case = z
   .strict();
 
 const KIT_TESTS = "apps/voice/apps/ios/Kit/Tests/";
+const MAC_TESTS = "apps/mac/Tests/";
 
 /** A file's text, or null when the path is no file. */
 const textOf = (path: string) =>
@@ -59,7 +60,7 @@ const problems = readdirSync(CASES)
       return [`${file}: ${z.prettifyError(parsed.error)}`];
     }
     const c = parsed.data;
-    // The check runs the server's and the phone Kit's tests, so a test that holds a case lives there and names it; a
+    // The check runs the server's, the phone Kit's and the Mac app's tests, so a test that holds a case lives there and names it; a
     // moved server test still holds it.
     const id = file.slice(0, -5);
     const named =
@@ -68,7 +69,7 @@ const problems = readdirSync(CASES)
     const isHeld =
       (c.check?.startsWith("apps/server/src/") === true &&
         (named || SERVER_TESTS().some((t) => t.includes(id)))) ||
-      (c.check?.startsWith(KIT_TESTS) === true && named);
+      ([KIT_TESTS, MAC_TESTS].some((dir) => c.check?.startsWith(dir)) && named);
     return [
       textOf(join(OWNER_DATA_DIR, c.audit)) === null
         ? "its audit file is missing"
@@ -77,7 +78,7 @@ const problems = readdirSync(CASES)
         ? ""
         : "check is null only while pending",
       c.status === "test" && !isHeld
-        ? `its test ${c.check} is not in apps/server/src/ or ${KIT_TESTS}, or no test there names it`
+        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS} or ${MAC_TESTS}, or no test there names it`
         : "",
       c.status === "facts" &&
       textOf(join(OWNER_DATA_DIR, c.check ?? "")) === null

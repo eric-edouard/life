@@ -19,6 +19,8 @@ test("inline-regression-cases: every active inline case id stays named in a test
   ) as InlineCaseLedger;
   const testTexts = [
     ...new Glob("{apps,scripts}/**/*.test.ts").scanSync(LIFE_CODE_DIR),
+    // The Mac app's Swift tests register their cases here too (B-MAC).
+    ...new Glob("apps/mac/Tests/**/*.swift").scanSync(LIFE_CODE_DIR),
   ]
     .filter((f) => !(f.includes("node_modules/") || f.includes("/dist/")))
     .map((f) => readFileSync(join(LIFE_CODE_DIR, f), "utf8"));
