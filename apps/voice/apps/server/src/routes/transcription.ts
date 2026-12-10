@@ -1,6 +1,7 @@
 // Transcription: a job's transcript (readers read it), the ElevenLabs webhook. Audio comes
 // in as speech fragments (routes/speech.ts).
 import { createRoute, z } from "@hono/zod-openapi";
+import { Instant } from "../config";
 import type { Services } from "../services";
 import { verifySignature } from "../transcribe/elevenlabs";
 import {
@@ -19,7 +20,7 @@ const Transcript = z
     turns: z.array(
       z.object({
         captureTiming: z
-          .object({ at: z.iso.datetime(), text: z.string(), words: TimedWords })
+          .object({ at: Instant, text: z.string(), words: TimedWords })
           .nullable()
           .optional()
           .describe(

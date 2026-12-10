@@ -13,12 +13,12 @@ import {
   timelineSpans,
 } from "@voice/db/schema";
 import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { OffsetInstant } from "../config";
 import { unioned } from "../thin-phone/page-rules";
 import { markDirty, overlapping } from "./grouping";
 
-export const Instant = z.iso.datetime({ offset: true });
 const Interval = z
-  .tuple([Instant, Instant])
+  .tuple([OffsetInstant, OffsetInstant])
   .refine(([a, b]) => Date.parse(a) <= Date.parse(b), "ends before it starts");
 
 // One span as the phone builds it (`FactsBuilder.spans`), and as the server writes a page
@@ -27,19 +27,19 @@ export const TimelineSpan = z
   .object({
     audible: z.array(Interval).describe("Some analyzer but Silero heard sound"),
     breaks: z
-      .array(z.object({ at: Instant, kind: z.string().min(1).max(40) }))
+      .array(z.object({ at: OffsetInstant, kind: z.string().min(1).max(40) }))
       .describe(
         "Why this span starts apart from the one before (`missingPages`, `untimedPage`, …), at its start"
       ),
-    endAt: Instant,
+    endAt: OffsetInstant,
     firstPage: z.int().nonnegative(),
     pauses: z
-      .array(z.object({ at: Instant }))
+      .array(z.object({ at: OffsetInstant }))
       .describe("Recording pauses the Pendant confirmed"),
     speech: z
       .array(Interval)
       .describe("Speech as segmentation counts it (uncertain audio included)"),
-    startAt: Instant,
+    startAt: OffsetInstant,
     unanalyzed: z
       .array(Interval)
       .describe("Audio no analyzer reached yet, pieces of a second or more"),

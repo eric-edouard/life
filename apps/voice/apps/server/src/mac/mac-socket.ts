@@ -16,10 +16,11 @@ import type { Db } from "@voice/db";
 import { macEngines } from "@voice/db/schema";
 import type { Server } from "bun";
 import { z } from "zod";
+import { OffsetInstant } from "../config";
 import { record } from "../events";
-import { dictatingSince } from "./dictation";
 import { LLM_TIMEOUT_MS, llmDispatch } from "./llm-dispatch";
-import { MacInstant, macEvents } from "./mac-events";
+import { dictatingSince } from "./mac-dictation";
+import { macEvents } from "./mac-events";
 import type { MacOutput } from "./mac-llm";
 import type { MacView, Session, Socket } from "./mac-types";
 import { macRow, macView } from "./quiet-ranges";
@@ -51,7 +52,7 @@ export function vouchedThrough(watch: MacView | null, now = clock()) {
 // Not strict: a newer helper may add fields, and an older server must still hear it.
 const CallId = z.string().min(1).max(100);
 const Hello = z.object({
-  at: MacInstant,
+  at: OffsetInstant,
   engines: z.array(z.enum(macEngines)),
   lastSeq: z.int().min(0),
   // The calls the Mac still runs, from before this socket.
@@ -59,7 +60,7 @@ const Hello = z.object({
   type: z.literal("hello"),
 });
 const Heartbeat = z.object({
-  at: MacInstant,
+  at: OffsetInstant,
   lastSeq: z.int().min(0),
   type: z.literal("heartbeat"),
 });

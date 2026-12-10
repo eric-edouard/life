@@ -3,23 +3,19 @@
 // regroups after it commits (grouping.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
+import { OffsetInstant } from "../config";
 import { regroupAfterCommit } from "../cut/grouping";
-import {
-  Instant,
-  recorded,
-  saveTimeline,
-  TimelineSpan,
-} from "../cut/timeline-spans";
+import { recorded, saveTimeline, TimelineSpan } from "../cut/timeline-spans";
 import { record } from "../events";
 import type { Services } from "../services";
 import { json, router, sizeLimit } from "./common";
 
 const Timeline = z
   .object({
-    heardThrough: Instant.nullable().describe(
+    heardThrough: OffsetInstant.nullable().describe(
       "Capture time of the durable, analyzed, contiguous page prefix; only moves forward"
     ),
-    sentThrough: Instant.nullable()
+    sentThrough: OffsetInstant.nullable()
       .optional()
       .describe(
         "Every kept second before it is in a speech fragment the server holds: the start of the first stretch not sent, or heard-through when none waits. The server closes blocks on it"
@@ -53,7 +49,7 @@ export function timelineRoutes({
         path: "/recorded",
         request: {
           query: z
-            .object({ from: Instant, to: Instant })
+            .object({ from: OffsetInstant, to: OffsetInstant })
             .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 31 * DAY, {
               message: "at most 31 days: page a longer read",
             }),
@@ -62,9 +58,9 @@ export function timelineRoutes({
           200: json(
             z
               .object({
-                since: Instant.nullable(),
+                since: OffsetInstant.nullable(),
                 stretches: z.array(
-                  z.object({ endAt: Instant, startAt: Instant })
+                  z.object({ endAt: OffsetInstant, startAt: OffsetInstant })
                 ),
               })
               .openapi("Recorded"),
@@ -95,7 +91,10 @@ export function timelineRoutes({
         },
         responses: {
           200: json(
-            z.object({ heardThrough: Instant.nullable(), spans: z.int() }),
+            z.object({
+              heardThrough: OffsetInstant.nullable(),
+              spans: z.int(),
+            }),
             "Stored; conversations regrouped"
           ),
         },

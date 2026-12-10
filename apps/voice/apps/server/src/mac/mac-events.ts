@@ -1,9 +1,9 @@
-// The Mac's events and its watermark (mac-socket.ts carries them; the rules are dictation.ts and quiet-ranges.ts).
+// The Mac's events and its watermark (mac-socket.ts carries them; the rules are mac-dictation.ts and quiet-ranges.ts).
 //
 // Its events: {type: "mic", seq, at, capturing} whenever the set of processes with the microphone
 // on changes, and {type: "sleep", seq, at} before the Mac sleeps. Each is applied once (a seq no
 // greater than the last applied is a resend), turned into quiet ranges by the dictation rules
-// (dictation.ts, quiet-ranges.ts `applyMacEvent`) and answered {type: "ack", seq}; the helper keeps
+// (mac-dictation.ts, quiet-ranges.ts `applyMacEvent`) and answered {type: "ack", seq}; the helper keeps
 // an event until the ack and resends it on every new socket, before its {type: "hello", engines,
 // running}. An event that can't be applied (invalid, or the database) closes the socket unacked and
 // blocks the watermark until an event applies again (`blockMac`, `mac.stuck`): events apply only
@@ -17,6 +17,7 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { z } from "zod";
+import { OffsetInstant } from "../config";
 import { record } from "../events";
 import { logged } from "../phone/diagnostics";
 import {
@@ -24,7 +25,7 @@ import {
   isDictationApp,
   type MacReport,
   nextChange,
-} from "./dictation";
+} from "./mac-dictation";
 import type { Socket } from "./mac-types";
 import {
   applyMacEvent,
@@ -41,16 +42,15 @@ const MAC_BEHIND = 4409;
 
 // Not strict, nor are the answers: a newer helper may add fields, and an older server must still
 // hear it.
-export const MacInstant = z.iso.datetime({ offset: true });
 const Seq = z.int().min(1);
 const EventFrame = z.discriminatedUnion("type", [
   z.object({
-    at: MacInstant,
+    at: OffsetInstant,
     capturing: z.array(z.string().min(1).max(200)).max(200),
     seq: Seq,
     type: z.literal("mic"),
   }),
-  z.object({ at: MacInstant, seq: Seq, type: z.literal("sleep") }),
+  z.object({ at: OffsetInstant, seq: Seq, type: z.literal("sleep") }),
 ]);
 
 /** The events side of the Mac's socket; `changed` is called whenever the watermark may move. */

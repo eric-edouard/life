@@ -10,6 +10,7 @@ import { logWriter } from "@life/server/src/core/log-line";
 import type { Db } from "@voice/db";
 import { eventSources, events } from "@voice/db/schema";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { Instant } from "./config";
 
 const RETENTION_DAYS = 14;
 const PRUNE_EVERY_MS = 60 * 60 * 1000;
@@ -76,7 +77,7 @@ const EventFields = z
 
 export const AppEvent = z
   .object({
-    at: z.iso.datetime(),
+    at: Instant,
     fields: EventFields.default({}),
     id: z.uuid().describe("The phone's; a retried event is stored once."),
     name: Name,
@@ -85,7 +86,7 @@ export const AppEvent = z
 
 export const Event = z
   .object({
-    at: z.iso.datetime(),
+    at: Instant,
     fields: EventFields,
     id: z.uuid(),
     name: z.string(),

@@ -91,7 +91,7 @@ setInterval(() => {
   rolling.drain();
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
   voices.nightly();
-  // Jobs whose turns were not cut yet: identity was away, or a restart cut it off.
+  // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()
     .catch((error: unknown) => reportError(db, "excerpts", error));

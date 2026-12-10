@@ -38,7 +38,7 @@ import {
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { logChange, logPlacedIn } from "../change-log";
 import { record } from "../events";
-import { PHONE_DICTATION, processedQuiet } from "../mac/dictation";
+import { PHONE_DICTATION, processedQuiet } from "../mac/mac-dictation";
 import { reportError } from "../phone/diagnostics";
 
 // Epoch milliseconds, [start, end).

@@ -14,7 +14,7 @@ import { personRow } from "../speakers/named-people";
 import { readProfiles } from "../speakers/profiles";
 import { RECOGNITION } from "../speakers/recognition";
 import { modelKey } from "../speakers/samples";
-import type { Card } from "./naming-card";
+import type { NamingCard } from "./naming-card";
 import { pcaOf } from "./voice-pca";
 import type { Vector } from "./voice-vectors";
 
@@ -27,7 +27,7 @@ export type VoiceScope = (typeof VOICE_SCOPES)[number];
 export function readVoiceProjection(
   db: Db,
   shown: {
-    card: Card & { scope: VoiceScope };
+    card: NamingCard & { scope: VoiceScope };
     samples: (typeof voiceSamples.$inferSelect)[];
   }[],
   profiles = readProfiles(db)

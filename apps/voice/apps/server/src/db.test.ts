@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { holdArchive, MIGRATIONS } from "@voice/db";
 import type { Dictation } from "@voice/db/schema";
-import { idle } from "./mac/dictation";
+import { idle } from "./mac/mac-dictation";
 import { vouchedThrough } from "./mac/mac-socket";
 import { macView } from "./mac/quiet-ranges";
 

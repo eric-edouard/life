@@ -11,7 +11,7 @@ import {
   nextChange,
   step,
   unblocked,
-} from "./dictation";
+} from "./mac-dictation";
 
 const app = "com.FluidApp.app";
 const s = (seconds: number) => seconds * 1000;

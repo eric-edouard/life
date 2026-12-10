@@ -15,7 +15,7 @@ import {
   heartbeats,
 } from "@voice/db/schema";
 import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
-import { sha256Hex } from "../config";
+import { Instant, sha256Hex } from "../config";
 import {
   DEFAULT_TIME_ZONE,
   serverBuild,
@@ -35,7 +35,6 @@ export const MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
 export const MAX_HEARTBEAT_BYTES = 16 * 1024;
 
 const Short = z.string().max(200);
-const Instant = z.iso.datetime();
 // Mach-O UUIDs carry no RFC 9562 version bits, so any 8-4-4-4-12 hex.
 const BinaryUuid = z.guid();
 const Count = z.int().nonnegative();

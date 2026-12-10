@@ -2,10 +2,9 @@
 // blocks itself (cutter.ts), and the pages it holds of a source.
 import { createRoute, z } from "@hono/zod-openapi";
 import { joinTouching } from "@voice/db/schema";
-import { Hex64 } from "../config";
+import { Hex64, OffsetInstant } from "../config";
 import { joinOggOpus } from "../cut/audio";
 import { sourcePages, storeFragment } from "../cut/cutter";
-import { Instant } from "../cut/timeline-spans";
 import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
 import { safeJson } from "../transcribe/elevenlabs";
@@ -84,7 +83,7 @@ export function speechRoutes({
               .object({
                 blocks: z.array(z.object({ pages: PageList })),
                 handedOver: z.boolean(),
-                sentThrough: Instant.nullable(),
+                sentThrough: OffsetInstant.nullable(),
               })
               .openapi("SourceBlocks"),
             "The source's pages"

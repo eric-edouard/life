@@ -5,7 +5,7 @@ import type { Clip } from "./naming-clips";
 
 // `likely`: everyone, the most like its voice first (the phone orders its names by it). `isLikely`: its sound alone
 // names its `personId` (sounds-like.ts `isLikelyOf`).
-export type Card = Suggestion & {
+export type NamingCard = Suggestion & {
   clips: Clip[];
   isLikely: boolean;
   likely: string[];

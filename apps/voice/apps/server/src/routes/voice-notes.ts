@@ -1,12 +1,19 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { Hex64 } from "../config";
-import { oggOpusSeconds } from "../cut/audio";
+import { Hex64, OffsetInstant } from "../config";
 import type { Services } from "../services";
 import { voiceNoteHearing } from "../transcribe/voice-notes";
-import { ApiError, json, router, sizeLimit, TimedWords } from "./common";
+import {
+  ApiError,
+  invalidShortOgg,
+  json,
+  router,
+  ShortOggBody,
+  shortOggLimit,
+  shortOggRefusals,
+  shortOggSecondsOf,
+  TimedWords,
+} from "./common";
 
-const MAX_BYTES = 16 * 1024 * 1024;
-const MAX_SECONDS = 600;
 const LATER = { "Retry-After": "300" };
 
 export function voiceNoteRoutes({
@@ -27,18 +34,11 @@ export function voiceNoteRoutes({
         "is busy or down or transcription is off, or the note needs Scribe while its credits are out or Scribe " +
         "takes nothing now: send it again later.",
       method: "post",
-      middleware: [sizeLimit(MAX_BYTES)] as const,
+      middleware: [shortOggLimit] as const,
       path: "/voice-notes/transcript",
       request: {
-        body: {
-          content: {
-            "audio/ogg": {
-              schema: z.string().openapi({ format: "binary", type: "string" }),
-            },
-          },
-          required: true,
-        },
-        query: z.object({ at: z.iso.datetime({ offset: true }), key: Hex64 }),
+        body: ShortOggBody,
+        query: z.object({ at: OffsetInstant, key: Hex64 }),
       },
       responses: {
         200: json(
@@ -51,23 +51,16 @@ export function voiceNoteRoutes({
             .openapi("VoiceNoteWords"),
           "Its words; empty when nothing was heard"
         ),
-        400: json(ApiError, "Not Ogg Opus, or longer than 10 minutes"),
-        413: json(ApiError, "Over 16 MB"),
+        ...shortOggRefusals,
         503: json(ApiError, "Not now: send it again later"),
       },
     }),
     async (c) => {
       const { at, key } = c.req.valid("query");
       const bytes = new Uint8Array(await c.req.arrayBuffer());
-      const seconds = oggOpusSeconds(bytes);
-      if (seconds === null || seconds > MAX_SECONDS) {
-        return c.json(
-          {
-            error: "invalid_audio" as const,
-            message: "audio must be Ogg Opus of at most 10 minutes",
-          },
-          400
-        );
+      const seconds = shortOggSecondsOf(bytes);
+      if (seconds === null) {
+        return c.json(invalidShortOgg, 400);
       }
       const said = await hear(bytes, {
         at,

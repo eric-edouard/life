@@ -2,7 +2,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { transcribers } from "@voice/db/schema";
-import { Instant } from "../cut/timeline-spans";
+import { OffsetInstant } from "../config";
 import { spendingOf } from "../reads/spending";
 import type { Services } from "../services";
 import { json, router } from "./common";
@@ -11,7 +11,7 @@ const Spending = z
   .object({
     jobs: z.array(
       z.object({
-        at: Instant,
+        at: OffsetInstant,
         billableSeconds: z.number(),
         outcome: z.enum(["billed", "maybe_billed"]),
         seconds: z.number(),
@@ -20,7 +20,7 @@ const Spending = z
     ),
     modelRuns: z.array(
       z.object({
-        at: Instant,
+        at: OffsetInstant,
         inputTokens: z.number(),
         latencyMs: z.number().nullable(),
         model: z.string(),
@@ -35,7 +35,7 @@ const Spending = z
       ),
     voiceNotes: z.array(
       z.object({
-        at: Instant,
+        at: OffsetInstant,
         billableSeconds: z.number().nullable(),
         route: z.string().nullable(),
         seconds: z.number().nullable(),
@@ -56,7 +56,7 @@ export const spendingRoutes = ({ db }: Pick<Services, "db">) =>
       path: "/spending",
       request: {
         query: z
-          .object({ from: Instant, to: Instant })
+          .object({ from: OffsetInstant, to: OffsetInstant })
           .refine((q) => Date.parse(q.to) - Date.parse(q.from) <= 31 * DAY, {
             message: "at most 31 days: page a longer read",
           }),

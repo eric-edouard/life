@@ -1,5 +1,5 @@
 // Quiet ranges: stretches the owner spent dictating to the Mac (its events, turned into ranges by
-// dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
+// mac-dictation.ts), or the phone played a recording out loud or was dictated to (`POST /quiet-ranges`). Words inside one
 // are hidden (transcript.ts `keptWords`). The Mac also vouches for time: every dictation before its
 // watermark is already among the ranges, or the Mac is asleep.
 
@@ -10,6 +10,7 @@ import { type Dictation, macWatch, quietRanges } from "@voice/db/schema";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { z } from "zod";
 import { logChange, logPlacedIn } from "../change-log";
+import { OffsetInstant } from "../config";
 import { markDirty, pendantSources } from "../cut/grouping";
 import {
   blocked,
@@ -22,7 +23,7 @@ import {
   settle,
   step,
   unblocked,
-} from "./dictation";
+} from "./mac-dictation";
 import type { MacView } from "./mac-types";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -33,7 +34,7 @@ const QUIET_MAX_MS = 11 * 60_000;
 // A quiet range as `POST /quiet-ranges` carries it.
 export const quietRangeInput = z
   .object({
-    endedAt: z.iso.datetime({ offset: true }),
+    endedAt: OffsetInstant,
     id: z.uuid(),
     source: z
       .string()
@@ -42,7 +43,7 @@ export const quietRangeInput = z
       .describe(
         'The dictating app\'s bundle id, or "playback" or "dictation" from the phone'
       ),
-    startedAt: z.iso.datetime({ offset: true }),
+    startedAt: OffsetInstant,
   })
   .refine((r) => Date.parse(r.endedAt) > Date.parse(r.startedAt), {
     message: "endedAt must be after startedAt",

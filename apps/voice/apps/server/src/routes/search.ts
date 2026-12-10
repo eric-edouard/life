@@ -1,5 +1,6 @@
 // Search: passages ranked by meaning and by the words typed.
 import { createRoute, z } from "@hono/zod-openapi";
+import { Instant } from "../config";
 import type { Services } from "../services";
 import { ApiError, json, router } from "./common";
 
@@ -7,8 +8,8 @@ const SearchRequest = z
   .object({
     dateRange: z
       .object({
-        from: z.iso.datetime().optional(),
-        to: z.iso.datetime().optional(),
+        from: Instant.optional(),
+        to: Instant.optional(),
       })
       .optional()
       .describe(
@@ -26,8 +27,8 @@ const SearchRequest = z
 
 const SearchHit = z
   .object({
-    capturedFrom: z.iso.datetime().nullable(),
-    capturedTo: z.iso.datetime().nullable(),
+    capturedFrom: Instant.nullable(),
+    capturedTo: Instant.nullable(),
     conversationId: z.uuid(),
     exact: z.boolean().describe("The passage contains the query as typed."),
     firstTurn: z.int(),

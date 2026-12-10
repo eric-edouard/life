@@ -28,7 +28,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { logChange } from "../change-log";
 import { sha256Hex } from "../config";
 import { record } from "../events";
-import { processedQuiet } from "../mac/dictation";
+import { processedQuiet } from "../mac/mac-dictation";
 import { reportError } from "../phone/diagnostics";
 import { billableSeconds } from "../transcribe/billable-seconds";
 import { SCRIBE_MODEL } from "../transcribe/elevenlabs";

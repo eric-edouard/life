@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { OffsetInstant } from "../config";
 import { readAppleHealth, storeAppleHealth } from "../phone/apple-health";
 import type { Services } from "../services";
 import { json, router } from "./common";
 
 const bounds = {
-  endAt: z.iso.datetime({ offset: true }),
+  endAt: OffsetInstant,
   id: z.string().min(1).max(200),
-  startAt: z.iso.datetime({ offset: true }),
+  startAt: OffsetInstant,
 };
 const SleepStage = z
   .enum(["in_bed", "awake", "core", "deep", "rem", "asleep"])

@@ -4,8 +4,8 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
 import { speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { HTTPException } from "hono/http-exception";
+import { Instant, OffsetInstant } from "../config";
 import { byteRange } from "../cut/audio-store";
-import { Instant } from "../cut/timeline-spans";
 import { readClip } from "../naming/naming-clips";
 import {
   answerVoices,
@@ -83,7 +83,7 @@ const Voice = z.object({
 // One clip a card plays (naming-clips.ts `clipOf`).
 const Clip = z
   .object({
-    at: z.iso.datetime().nullable(),
+    at: Instant.nullable(),
     // Seconds of the job's bucket audio (`GET /transcripts/{jobId}/audio`); null for a job
     // from before the bucket, which the phone plays from `at` to `until` in its recording.
     audio: z
@@ -97,7 +97,7 @@ const Clip = z
     // The words said before it is cut.
     text: z.string(),
     turnIndex: z.int(),
-    until: z.iso.datetime().nullable(),
+    until: Instant.nullable(),
     words: TimedWords,
   })
   .openapi("Clip");
@@ -111,7 +111,7 @@ const QueueItem = z
     // Turns where the summaries heard its name.
     evidence: z.array(
       z.object({
-        at: z.iso.datetime().nullable(),
+        at: Instant.nullable(),
         conversationId: z.uuid(),
         text: z.string(),
       })
@@ -216,7 +216,7 @@ export function speakerRoutes({
         method: "get",
         path: "/speakers/voices",
         request: {
-          query: z.object({ from: Instant, to: Instant }).refine(
+          query: z.object({ from: OffsetInstant, to: OffsetInstant }).refine(
             (q) => {
               const span = Date.parse(q.to) - Date.parse(q.from);
               return span >= 0 && span <= DAY;

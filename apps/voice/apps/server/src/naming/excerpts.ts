@@ -2,9 +2,9 @@
 //
 // When a block's job is stored, its clean turns (speakers/samples.ts `uncleanTurn`, the one rule) are cut
 // from the block's own Ogg Opus, whose timeline is the one the turns' seconds are in. The audio goes
-// to apps/identity once with the turns' ranges; the embeddings are stored as voice samples of
+// to the speech service (apps/identity) once with the turns' ranges; the embeddings are stored as voice samples of
 // source "server", and recognition runs. Nothing here transcribes, buys or stores audio. A turn the
-// phone sampled before the rebuild keeps its sample. Identity gets the whole Ogg, so a block whose
+// phone sampled before the rebuild keeps its sample. The speech service gets the whole Ogg, so a block whose
 // map touches a quiet range (dictation, playback) is never sent, and neither is an old job's audio
 // (sent again by the phone, `PUT /jobs/{id}/audio`): it may hold dictation from before the Mac kept
 // quiet ranges.
@@ -83,7 +83,7 @@ export const excerptRange = (turn: {
   Math.min(turn.end, turn.start + EXCERPTS.maxSeconds),
 ];
 
-// Whether identity may hear a job's audio: a block's that no quiet range touches.
+// Whether the speech service may hear a job's audio: a block's that no quiet range touches.
 export const mayHear = (
   db: Db,
   job: {
@@ -96,7 +96,7 @@ export const mayHear = (
   !!job.map &&
   !touchesQuiet(db, job.map);
 
-// The job whose audio identity may hear (`mayHear`). "never" for any other (an old job's, or one
+// The job whose audio the speech service may hear (`mayHear`). "never" for any other (an old job's, or one
 // with dictation or playback in it); null when there is nothing to cut (no audio, or cut already).
 function audioToCut(db: Db, jobId: string) {
   const row = db
@@ -127,7 +127,7 @@ export function excerptSampler(
 ) {
   const busy = new Set<string>();
   let draining = false;
-  // How the identity service last answered, for `GET /status/live`: no probe per poll.
+  // How the speech service last answered, for `GET /status/live`: no probe per poll.
   let lastOkAt: string | null = null;
   let lastError: string | null = null;
 
@@ -137,7 +137,7 @@ export function excerptSampler(
     return 0;
   };
 
-  // The audio and the turns' ranges go to the identity service once; the embeddings are stored and
+  // The audio and the turns' ranges go to the speech service once; the embeddings are stored and
   // the job recognized. As `cut`.
   async function embedAndKeep(
     jobId: string,
@@ -202,7 +202,7 @@ export function excerptSampler(
   }
 
   // Cuts one job's clean turns. The number of samples stored, or null when it must be tried
-  // again (identity busy or down, the bucket unreachable, no conversation holds the job yet).
+  // again (the speech service busy or down, the bucket unreachable, no conversation holds the job yet).
   async function cut(jobId: string): Promise<number | null> {
     const cuttable = audioToCut(db, jobId);
     if (cuttable === null) {
@@ -228,7 +228,7 @@ export function excerptSampler(
       record(db, "excerpts.skipped", { job: jobId, reason: "no_audio" });
       return done(jobId);
     }
-    // Read again before each call to identity: a range that came, or the watermark that moved, since.
+    // Read again before each call to the speech service: a range that came, or the watermark that moved, since.
     return embedAndKeep(
       jobId,
       conversationId,
@@ -296,7 +296,7 @@ export function excerptSampler(
           .limit(50)
           .all();
         for (const { id } of rows) {
-          // biome-ignore lint/performance/noAwaitInLoops: the identity service takes one job at a time
+          // biome-ignore lint/performance/noAwaitInLoops: the speech service takes one job at a time
           await job(id);
         }
       } finally {

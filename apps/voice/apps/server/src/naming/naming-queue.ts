@@ -28,7 +28,7 @@ import { isCalled } from "../speakers/named-people";
 import { assign, type Target } from "../speakers/owner-actions";
 import { readVoices } from "../speakers/profiles";
 import { type LoadedTurn, loadTurns } from "../transcribe/transcript";
-import type { Card } from "./naming-card";
+import type { NamingCard } from "./naming-card";
 import { type Clip, cardClips, readClip } from "./naming-clips";
 import { NAMING } from "./naming-thresholds";
 import { isLikelyOf, rankedOf } from "./sounds-like";
@@ -282,7 +282,7 @@ function readSplitCards(
         (sum, v) => sum + [...v.words.values()].reduce((a, b) => a + b, 0),
         0
       );
-      const card: Card = {
+      const card: NamingCard = {
         // Map point/card ids are strings: turns/ reserves the split-group namespace.
         ...cardOf(`turns/${group}`, voices, seconds, 0),
         clips,
@@ -455,7 +455,7 @@ const isSplitRow = (row: typeof speakerAssignments.$inferSelect) =>
 
 export function readVoiceMap(
   db: Db,
-  cards: Card[],
+  cards: NamingCard[],
   reader = readVoices(db),
   clip = readClip(db)
 ) {

@@ -3,6 +3,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Push } from "@life/server/src/core/push";
 import { diagnosticKinds } from "@voice/db/schema";
+import { Instant } from "../config";
 import {
   AppEvent,
   Event,
@@ -223,7 +224,7 @@ export function healthRoutes(
             id: z.uuid().optional(),
             kind: z.enum(diagnosticKinds).optional(),
             limit: z.coerce.number().int().min(1).max(500).default(100),
-            since: z.iso.datetime().optional(),
+            since: Instant.optional(),
           }),
         },
         responses: { 200: json(z.array(Diagnostic), "Diagnostics") },
@@ -264,7 +265,7 @@ export function healthRoutes(
         request: {
           query: z.object({
             limit: z.coerce.number().int().min(1).max(5000).default(1000),
-            since: z.iso.datetime(),
+            since: Instant,
           }),
         },
         responses: { 200: json(z.array(Event), "Events") },

@@ -3,6 +3,9 @@ import { APP_TOPIC } from "./push/apns-request";
 
 // A sha256 hex: a bearer token's hash (`bun run mint-token`, only the hash is in the env) or an audio hash, as sent.
 export const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+// Instants on the wire: `OffsetInstant` where the phone or Mac sends its own zone, `Instant` (UTC `Z`) everywhere else.
+export const Instant = z.iso.datetime();
+export const OffsetInstant = z.iso.datetime({ offset: true });
 
 const Env = z.object({
   // Archive alerts (alert.ts), through Resend: from ALERT_EMAIL_FROM (`Name <alerts@your.domain>`, a

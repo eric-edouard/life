@@ -9,6 +9,7 @@ import {
   waitingReasons,
 } from "@voice/db/schema";
 import { latestSeq } from "../change-log";
+import { Instant, OffsetInstant } from "../config";
 import { record } from "../events";
 import { MAC_PROTOCOL } from "../mac/mac-socket";
 import { addQuietRange, quietRangeInput } from "../mac/quiet-ranges";
@@ -25,11 +26,11 @@ export const MAC_SOCKET_PATH = "/quiet-ranges/socket";
 
 const QuietRange = z
   .object({
-    endedAt: z.iso.datetime({ offset: true }),
+    endedAt: OffsetInstant,
     id: z.uuid(),
     // The phone's own dictation (#802): a restored phone holds back speech whose clock nothing bounds.
     isPhoneDictation: z.boolean(),
-    startedAt: z.iso.datetime({ offset: true }),
+    startedAt: OffsetInstant,
   })
   .openapi("QuietRange");
 
@@ -66,7 +67,6 @@ const MacLlmView = z
   })
   .openapi("MacLlm");
 
-const Instant = z.iso.datetime();
 const Feed = z
   .object({
     chapters: z.array(
@@ -181,7 +181,7 @@ const Feed = z
       })
     ),
     mac: z.object({
-      dictatingSince: z.iso.datetime({ offset: true }).nullable(),
+      dictatingSince: OffsetInstant.nullable(),
       llm: MacLlmView,
       watch: MacWatchView.nullable(),
     }),

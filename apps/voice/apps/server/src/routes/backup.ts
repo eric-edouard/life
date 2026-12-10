@@ -14,7 +14,7 @@ import {
   rawPack,
   rawSnapshot,
 } from "../backup/backup";
-import { Hex64, sha256Hex } from "../config";
+import { Hex64, Instant, sha256Hex } from "../config";
 import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
 import { getJob } from "../transcribe/job-results";
@@ -188,7 +188,7 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
                     bytes: z.int(),
                     date: z.string(),
                     sha256: Hex64,
-                    uploadedAt: z.iso.datetime(),
+                    uploadedAt: Instant,
                   })
                   .optional(),
                 packs: z.array(

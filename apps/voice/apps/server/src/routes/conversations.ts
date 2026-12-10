@@ -6,6 +6,7 @@ import {
   intelligenceProviders,
   intelligenceStates,
 } from "@voice/db/schema";
+import { Instant } from "../config";
 import { latestRun, latestSummary, type Run } from "../intelligence/runs";
 import { setOwnerTitle } from "../intelligence/titles";
 import { Result } from "../intelligence/voices-call";
@@ -48,7 +49,7 @@ const IntelligenceRun = z
         windows: z.array(z.tuple([z.int(), z.int()])),
       })
       .nullable(),
-    createdAt: z.iso.datetime(),
+    createdAt: Instant,
     error: z.string().nullable(),
     id: z.uuid(),
     inputTokens: z.int(),
@@ -82,24 +83,24 @@ const IntelligenceRun = z
     state: z.enum(intelligenceStates),
     turns: z.array(
       z.object({
-        capturedAt: z.iso.datetime().nullable(),
+        capturedAt: Instant.nullable(),
         jobId: z.uuid(),
         turnIndex: z.int(),
       })
     ),
-    updatedAt: z.iso.datetime(),
+    updatedAt: Instant,
     validationErrors: z.array(z.string()),
   })
   .openapi("IntelligenceRun");
 
 const Conversation = z
   .object({
-    captureEndedAt: z.iso.datetime(),
-    captureStartedAt: z.iso.datetime(),
+    captureEndedAt: Instant,
+    captureStartedAt: Instant,
     id: z.uuid(),
     latestRun: z.union([IntelligenceRun, z.null()]),
     ownerTitle: z.string().nullable(),
-    ownerTitleAt: z.iso.datetime().nullable(),
+    ownerTitleAt: Instant.nullable(),
     parts: z
       .array(ConversationPart)
       .describe(

@@ -24,7 +24,7 @@ import {
   testDb,
 } from "../testing";
 import { loadTurns } from "../transcribe/transcript";
-import type { Card } from "./naming-card";
+import type { NamingCard } from "./naming-card";
 import { clipOf } from "./naming-clips";
 import { namingQueue, readVoiceMap } from "./naming-queue";
 import { VOICE_MAP_POINTS_PER_PERSON_MODEL } from "./voice-map";
@@ -260,7 +260,7 @@ function seedMap() {
       },
     ])
     .run();
-  const card: Card = {
+  const card: NamingCard = {
     clips: [],
     conversations: 1,
     evidence: [],
@@ -276,7 +276,7 @@ function seedMap() {
     words: 420,
   };
   return {
-    cards: [card] as [Card],
+    cards: [card] as [NamingCard],
     guest,
     owner,
     sampleId: samples[2]?.id ?? "",

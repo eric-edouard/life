@@ -7,7 +7,7 @@ import { sql } from "drizzle-orm";
 import { latestSeqOf, VOICE_CHANGE_KINDS } from "../change-log";
 import { reportError } from "../phone/diagnostics";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
-import type { Card } from "./naming-card";
+import type { NamingCard } from "./naming-card";
 import type { readVoiceMap } from "./naming-queue";
 
 export const MAP_RETRY_DELAY = MIN / 2;
@@ -15,7 +15,7 @@ export const MAP_RETRY_DELAY = MIN / 2;
 type VoiceMap = ReturnType<typeof readVoiceMap> & { building?: boolean };
 
 export interface QueueCache {
-  items: () => Card[] | Promise<Card[]>;
+  items: () => NamingCard[] | Promise<NamingCard[]>;
   map: () => VoiceMap | null;
 }
 
@@ -108,7 +108,7 @@ function workerSlot<T>(db: Db, kind: "items" | "projection", label: string) {
 }
 
 export function queueCache(db: Db) {
-  const cards = workerSlot<Card[]>(db, "items", "naming queue");
+  const cards = workerSlot<NamingCard[]>(db, "items", "naming queue");
   const voiceMap = workerSlot<VoiceMap>(db, "projection", "voice map");
   return {
     close() {

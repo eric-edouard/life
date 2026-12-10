@@ -14,7 +14,7 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { setOwnerTitle } from "../intelligence/titles";
-import { PHONE_DICTATION } from "../mac/dictation";
+import { PHONE_DICTATION } from "../mac/mac-dictation";
 import { addQuietRange } from "../mac/quiet-ranges";
 import { feed } from "../reads/feed";
 import { services } from "../services";

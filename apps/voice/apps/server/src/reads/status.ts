@@ -17,6 +17,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { archiveHealth } from "../backup/archive-health";
 import { backupStatus } from "../backup/backup";
 import type { Restic } from "../backup/restic";
+import { Instant } from "../config";
 import { summaryWait, summaryWaits } from "../cut/conversation-state";
 import { lastSteps } from "../events";
 import type { Rolling } from "../intelligence/rolling";
@@ -112,13 +113,13 @@ export const BackupStatus = z
   .object({
     jobsWithAudio: z.int(),
     jobsWithoutAudio: z.int(),
-    latestSnapshotAt: z.iso.datetime().nullable(),
+    latestSnapshotAt: Instant.nullable(),
     packBytes: z.int(),
     packs: z.int(),
     restic: z
       .object({
         lastError: z.string().nullable(),
-        lastSnapshotAt: z.iso.datetime().nullable(),
+        lastSnapshotAt: Instant.nullable(),
       })
       .nullable(),
   })
@@ -130,7 +131,7 @@ export const IdentityStatus = z
   .object({
     configured: z.boolean(),
     lastError: z.string().nullable(),
-    lastOkAt: z.iso.datetime().nullable(),
+    lastOkAt: Instant.nullable(),
   })
   .openapi("IdentityStatus");
 
@@ -140,11 +141,11 @@ export const Pipeline = z
   .object({
     ai: z.object({
       blockedBy: z.enum(summaryWaits).nullable(),
-      lastSummaryAt: z.iso.datetime().nullable(),
+      lastSummaryAt: Instant.nullable(),
       running: z.array(
         z.object({
           conversationId: z.string(),
-          startedAt: z.iso.datetime(),
+          startedAt: Instant,
           title: z.string().nullable(),
         })
       ),
@@ -153,11 +154,11 @@ export const Pipeline = z
     transcription: z.object({
       atProvider: z.object({
         jobs: z.int(),
-        oldestSentAt: z.iso.datetime().nullable(),
+        oldestSentAt: Instant.nullable(),
       }),
       failedLast24h: z.int(),
       fragments: z.object({ seconds: z.number() }),
-      lastTranscriptAt: z.iso.datetime().nullable(),
+      lastTranscriptAt: Instant.nullable(),
       // forCredits: blocks the speech service heard, waiting for ElevenLabs credits (jobs.ts).
       waiting: z.object({
         blocks: z.int(),

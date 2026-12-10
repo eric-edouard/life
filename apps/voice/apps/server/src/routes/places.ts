@@ -1,5 +1,6 @@
 // Places: the phone's location history, with Apple's place names, and the stays a reader reads.
 import { createRoute, z } from "@hono/zod-openapi";
+import { Instant, OffsetInstant } from "../config";
 import { storeHistory, visitsTo, whereVisits } from "../phone/location";
 import type { Services } from "../services";
 import { ApiError, json, router } from "./common";
@@ -11,7 +12,7 @@ const LocationFix = z
     accuracyM: z.number().nonnegative(),
     latitude: Latitude,
     longitude: Longitude,
-    observedAt: z.iso.datetime(),
+    observedAt: Instant,
     placeName: z
       .string()
       .trim()
@@ -28,8 +29,8 @@ const LocationFix = z
 const LocationVisit = z
   .object({
     accuracyM: z.number().nonnegative(),
-    arrivedAt: z.iso.datetime().nullable(),
-    departedAt: z.iso.datetime().nullable(),
+    arrivedAt: Instant.nullable(),
+    departedAt: Instant.nullable(),
     latitude: Latitude,
     longitude: Longitude,
   })
@@ -41,7 +42,7 @@ const LocationVisit = z
 // A stay: arrival to departure, iOS's own or the first and last fix there.
 const Visit = z
   .object({
-    arrivedAt: z.iso.datetime(),
+    arrivedAt: Instant,
     latitude: Latitude,
     leftAt: z.iso
       .datetime()
@@ -54,7 +55,6 @@ const Visit = z
       .describe("The phone's name for the place, when it has one"),
   })
   .openapi("Visit");
-const Instant = z.iso.datetime({ offset: true });
 
 export function placeRoutes({ db }: Pick<Services, "db">) {
   return router()
@@ -99,7 +99,7 @@ export function placeRoutes({ db }: Pick<Services, "db">) {
         path: "/where",
         request: {
           query: z.object({
-            at: Instant,
+            at: OffsetInstant,
           }),
         },
         responses: { 200: json(z.array(Visit), "Stays") },
@@ -120,12 +120,12 @@ export function placeRoutes({ db }: Pick<Services, "db">) {
         request: {
           query: z
             .object({
-              from: Instant.optional(),
+              from: OffsetInstant.optional(),
               latitude: z.coerce.number().pipe(Latitude).optional(),
               longitude: z.coerce.number().pipe(Longitude).optional(),
               place: z.string().trim().min(1).max(200).optional(),
               radiusM: z.coerce.number().min(10).max(5000).optional(),
-              to: Instant.optional(),
+              to: OffsetInstant.optional(),
             })
             .refine(
               (q) =>
