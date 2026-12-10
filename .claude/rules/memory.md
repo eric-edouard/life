@@ -67,6 +67,7 @@ and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
+- Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).

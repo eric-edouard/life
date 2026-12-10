@@ -87,7 +87,7 @@ shape from its own row: `<source>:<room>/<stream number of the sticker event>`, 
 | D20 | Notifications per platform, chat and person; "Draft for X is ready: <draft>"; the tap opens that chat with the draft and a loading state, never the last screen | §8, §9.1 | B, D |
 | D21 | New archive tables (reactions, replies, read state, stickers, typing): yes | §3.1. Reactions and details are built. Read state and typing need no history, so they are read live and those tables are not built (the yes stays unspent). WhatsApp reactions change in place in ChatStorage, so they are read live too, as iMessage tapbacks are (§3.2) | A |
 | D22 | What he types is his own card, Send is his answer; it replaces an agent's open draft | §5.1 typed card (asked only from his app's token), owner preemption at his Send for cards carrying new words (reactions and edits never contest) | B |
-| D23 | Face ID on send: a user preference | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
+| D23 | Superseded 9 Dec: no Face ID on send | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
 | D24 | Several messages in a row send as he goes | §5.1 typed cards in a row: his own typed cards never block each other's ask, one send per chat at a time, own sends exempt by id; the phone answers N+1 after N's `sent` | B, D |
 | D25 | Drafts: no monthly cap; only when contextually needed | §7.1 triggers, §7.4 cost | B |
 | D26 | Translating his text through his provider: OK; prefer on-device | §6.3 | B, D |
@@ -1388,7 +1388,7 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 
 ### 5.1 The typed card (D22, D16, D23, D24)
 
-**Superseded 9 Dec: no Face ID.**
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **Path.** Unchanged, and still pinned by `scripts/imports.test.ts` ("only `agent-questions.ts` imports `sendDraft`"):
 
@@ -1889,7 +1889,7 @@ When a send is blocked because someone wrote:
 
 ### 5.5 Words-carrying acts, as card draft kinds
 
-**Superseded 9 Dec: no Face ID.**
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **The `SendPath` contract** (`sources/contract.ts`). Four optional members are new and one is widened. Each takes the
 message `id` as `read` gives it (each path maps it to its network's event or guid, as `eventOf` already does), resolves
@@ -2001,7 +2001,7 @@ They are read from `RoomFeatures` (`matrix-content.ts:10`, widened to `edit`, `e
 
 - delivered silently like every typed card (never pushed, never in his inbox: check 2);
 - never preempts nor waits on another card in that chat, and skips `wroteSince` (§5.1 checks 3 and 4);
-- Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
+- Superseded 9 Dec: no Face ID. Previously: Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
   (§8.3; named for his veto, §13);
 - the answer runs in `LifeActions` with one `life/answerKey` made at his tap, so a dropped answer repeated is never sent
   twice (`ios/AGENTS.md`).
@@ -2494,7 +2494,7 @@ The spend shows in `read_spending` under the run step `memory.messaging-suggesti
 
 ### 8.1 What notifies
 
-**Superseded 9 Dec: no Face ID.**
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 - **Messages never push.** The real apps do.
 - **An agent's chat draft** is the existing `decision.new`.
@@ -2599,7 +2599,7 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 
 ### 8.3 Settings
 
-**Superseded 9 Dec: no Face ID.**
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **Phone settings** (`PHONE_SETTINGS`, `records/main-session-wire.ts:49`):
 
