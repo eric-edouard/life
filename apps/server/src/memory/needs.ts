@@ -5,7 +5,7 @@ import { ACCESS_CHECKS } from "../wire/integration";
 import { type AccessStatuses, accessLineOf, accessStepsOf } from "./access";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
-import { nameKey } from "./units";
+import { nameKey } from "./unit-names";
 
 // What he needs in hand to do a card's step (`needs`, the asks contract): one registry of kinds, each its shape, its
 // `line` (Life's plain words of it, which a phone that doesn't know the kind draws: worked out when read, never stored),

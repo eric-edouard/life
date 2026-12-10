@@ -13,7 +13,7 @@ import { readPreferences } from "../core/settings";
 import { endStepsOnRecords } from "../memory/matters/matter-controls";
 import { LEDGER, readLedger } from "../memory/memory-files";
 import { kindOf } from "../memory/sources";
-import { normalize } from "../memory/units";
+import { normalize } from "../memory/unit-names";
 import { localDate } from "../memory/zones";
 import { type Instruction, LedgerEntry, stands } from "../records/ledger-entry";
 import type { Observation } from "../records/observation";

@@ -7,7 +7,7 @@ import {
 import { isUnderway } from "../records/truth";
 import { isMailAddress } from "../sources/contract";
 import { directoryPartiesOf, type Truth } from "./read-truth";
-import { nameKey } from "./units";
+import { nameKey } from "./unit-names";
 
 const NOT_LETTERS = /[^\p{L}]/gu;
 const MIN_LETTERS = 4;

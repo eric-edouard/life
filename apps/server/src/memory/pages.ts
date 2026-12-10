@@ -66,7 +66,8 @@ import {
   type Truth,
 } from "./read-truth";
 import { begin, inBatches, readsOf, type Step } from "./run";
-import { clip, nameKey } from "./units";
+import { nameKey } from "./unit-names";
+import { clip } from "./units";
 import {
   observationsNow,
   type People,

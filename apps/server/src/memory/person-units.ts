@@ -5,13 +5,8 @@ import type { Descriptor } from "../sources/contract";
 import { readIndex, readUnitsOf } from "./memory-files";
 import { OWNER } from "./read-truth";
 import { isDirect, kindOf, SOURCES, sourceOf } from "./sources";
-import {
-  holdsName,
-  lifeChat,
-  oneToOnePersonOf,
-  type Resolve,
-  UNKNOWN,
-} from "./units";
+import { holdsName } from "./unit-names";
+import { lifeChat, oneToOnePersonOf, type Resolve, UNKNOWN } from "./units";
 import type { People } from "./who";
 
 // A person's units, as the index files them: the one way a reader finds what someone said, wrote or was heard in (the

@@ -51,14 +51,8 @@ import { namesOne, relationWordOf } from "./relation-words";
 import { isSourceOn, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
-import {
-  conversationKeyOf,
-  type HandleFrom,
-  holdsName,
-  nameKey,
-  PERSON,
-  UNKNOWN,
-} from "./units";
+import { holdsName, nameKey } from "./unit-names";
+import { conversationKeyOf, type HandleFrom, PERSON, UNKNOWN } from "./units";
 
 // Who a name, handle or person ref is now: truth/, the people his Contacts name, the people Life inferred and the
 // owner's corrections, in that order of trust under his word. Every reader and step resolves people through here.

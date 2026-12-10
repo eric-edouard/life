@@ -50,7 +50,8 @@ import {
 } from "./read-part";
 import { directoryPartiesOf, OWNER } from "./read-truth";
 import { readSituationNow } from "./situations";
-import { conversationLabel, nameKey, voiceNames } from "./units";
+import { nameKey } from "./unit-names";
+import { conversationLabel, voiceNames } from "./units";
 import {
   meant,
   namedLike,
