@@ -71,13 +71,14 @@ import {
   yourMoveStepsOf,
 } from "../your-move";
 import { dayNow, localDate } from "../zones";
-import { agentQuestionCheckOf } from "./agent-question-card";
+import { agentQuestionCheckOf, doneSeenVersionOf } from "./agent-question-card";
 import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
 import { agentQuestionsNow, isOnMatter } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import {
   type Ctx,
+  closingStepsForVersion,
   ctxOf,
   type DecisionInputs,
   keptBy,
@@ -101,6 +102,7 @@ import {
 } from "./decision-sentences";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
 import {
+  cardVersionOf,
   type Decision,
   type DecisionHolders,
   type DecisionKind,
@@ -129,16 +131,20 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
             c.mattersByStep.has(d.subject) ||
             !c.matterSteps.has(d.subject))
       )
-      .map((d) => ({
-        check: agentQuestionCheckOf(
-          d,
-          access,
-          c.payWith,
-          isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
-        ),
-        day: d.at,
-        matter: d.matter,
-      }));
+      .map((d) => {
+        const doneSeen = doneSeenVersionOf(d);
+        return {
+          check: agentQuestionCheckOf(
+            d,
+            access,
+            c.payWith,
+            isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
+          ),
+          day: d.at,
+          matter: d.matter,
+          ...(doneSeen ? { versionAct: { doneSeen } } : {}),
+        };
+      });
   },
   /** Every closing matter with a closing ref, as the current log surfaces it. */
   ending: (c) => [
@@ -198,6 +204,7 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
             },
             c.people
           ),
+          versionAct: { endingBasis: closingRef },
         },
       ];
     }),
@@ -234,6 +241,9 @@ const BUILDERS: Record<DecisionKind, (c: Ctx) => Ranked[]> = {
         title: f.title,
       },
       day: c.today,
+      ...(f.budgetMonthly === undefined
+        ? {}
+        : { versionAct: { budgetMonthly: f.budgetMonthly } }),
     })),
   /** Each new matter offer (`newMatterOffersOf`). No deadline: it never outranks an agent's decision; on silence nothing starts and it leaves after its last day. */
   "new matter": (c) =>
@@ -412,26 +422,52 @@ export const decisionsOf = (inputs: DecisionInputs): Decision[] => {
       .filter(
         ({ check }) => !inputs.dismissedChecks.has(decisionSubjectOf(check.ref))
       )
-      .map(({ basis, check, day, matter: pick, quote, matterRank }) => {
-        const context = withQuoteOf(
-          check.context,
-          (id) => inputs.where.has(id),
-          quote
-        );
-        const card = {
-          ...shownCardOf({ ...check, context }),
-          matter:
-            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null,
-          onMatters: check.ridesOn.matterIds.flatMap(
-            (id) => cardMatterOf(byId.get(id)) ?? []
-          ),
-        };
-        return {
-          ...withComplaintFields(card, inputs.fixing, basis, quote?.text),
+      .map(
+        ({
+          basis,
+          check,
           day,
+          matter: pick,
+          quote,
           matterRank,
-        };
-      }),
+          versionAct,
+        }) => {
+          const context = withQuoteOf(
+            check.context,
+            (id) => inputs.where.has(id),
+            quote
+          );
+          const resolvedMatter =
+            cardMatterOf(matterOf([check.subject ?? check.ref], pick)) ?? null;
+          const closingSteps = closingStepsForVersion(
+            {
+              group: check.group,
+              matter: pick ?? resolvedMatter?.id,
+              options: check.options,
+              subject: check.subject,
+            },
+            inputs.matters,
+            inputs.ownerSteps
+          );
+          const shown = shownCardOf({ ...check, context });
+          const card = {
+            ...shown,
+            cardVersion: cardVersionOf(shown, {
+              ...versionAct,
+              ...(closingSteps === undefined ? {} : { closingSteps }),
+            }),
+            matter: resolvedMatter,
+            onMatters: check.ridesOn.matterIds.flatMap(
+              (id) => cardMatterOf(byId.get(id)) ?? []
+            ),
+          };
+          return {
+            ...withComplaintFields(card, inputs.fixing, basis, quote?.text),
+            day,
+            matterRank,
+          };
+        }
+      ),
     // A deadline from today on still ranks: one passed before today no longer does.
     new Date(c.today)
   ).map(({ day: _, matterRank: __, ...check }) => check);
@@ -523,8 +559,8 @@ const checksKeyOf = (
   fixes: readonly Fix[]
 ) =>
   JSON.stringify([
-    // The question too: a PIN Life got for a sign-in changes it under the same ref.
-    fixes.map((f) => [f.ref, f.question]),
+    // The question too: a PIN Life got for a sign-in changes it under the same ref; budgetMonthly changes fix:budget's cardVersion.
+    fixes.map((f) => [f.ref, f.question, f.budgetMonthly]),
     // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
     matterBookStampOf([...CHECKS_READ, ...readContactStores()]),
     dayNow(),

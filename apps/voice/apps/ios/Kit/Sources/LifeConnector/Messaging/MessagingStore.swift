@@ -27,10 +27,11 @@ public final class MessagingStore {
 
     /// His answer on a card (`LifeStore.answer`, never queued): the one call every Messaging answer makes.
     @ObservationIgnored public var answer: @MainActor (AnswerRequest) async -> ActionState<ActionProof> = { _ in .idle }
-    /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref, or nil.
-    @ObservationIgnored public var commitDraftEdit: @MainActor (ThreadCards.DraftEditSubmission) async -> String? = {
-        _ in nil
-    }
+    /// His hand edit of an agent's draft (`LifeStore.commitDraftEdit`, `mayQueue` false): the copy's ref and version, or nil.
+    @ObservationIgnored public var commitDraftEdit:
+        @MainActor (ThreadCards.DraftEditSubmission) async -> AnswerResult.EditedCard? = {
+            _ in nil
+        }
     /// Hands a matter back to Life (`ThreadCards.handBackMatter`): a changed draft a new message stopped.
     @ObservationIgnored public var handBackMatter: @MainActor (String) async -> Void = { _ in }
 
@@ -141,7 +142,7 @@ public final class MessagingStore {
     /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
     /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
     public func answerSend(
-        _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String) -> Void = { _ in }
+        _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String, String) -> Void = { _, _ in }
     ) async -> ChatAnswerEnd {
         let source: String? =
             switch answer {
@@ -163,9 +164,9 @@ public final class MessagingStore {
                 ?? card.seenUpTo.flatMap { pages[target]?.sameSecond(as: $0) }.flatMap { $0.isEmpty ? nil : $0 }
             do {
                 let text = try await api.requestTypedDecision(card)
-                let ref = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8)).ref
-                asked(ref)
-                request = AnswerRequest(ref: ref, options: [TypedCard.send])
+                let typed = try JSONDecoder.wire.decode(TypedCardAsked.self, from: Data(text.utf8))
+                asked(typed.ref, typed.cardVersion)
+                request = AnswerRequest(ref: typed.ref, options: [TypedCard.send], cardVersion: typed.cardVersion)
             } catch {
                 return isReachable() ? .notAsked(MCPError.of(error).reason) : .outOfReach
             }
@@ -175,7 +176,7 @@ public final class MessagingStore {
             guard let copy = await commitDraftEdit(submission) else {
                 return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
-            request = AnswerRequest(ref: copy, options: [option])
+            request = AnswerRequest(ref: copy.ref, options: [option], cardVersion: copy.cardVersion)
         }
         guard isReachable() else { return .outOfReach }
         return .answered(ref: request.ref, await self.answer(request))

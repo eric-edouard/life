@@ -10,7 +10,7 @@ private let thursday = Date(timeIntervalSince1970: 1_795_111_200)
 
 private func decision(_ extra: String, group: String = "agent question") throws -> Decision {
     let json = """
-        {"ref":"c1","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
+        {"ref":"c1","cardVersion":"0000000000000000","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
          "options":[{"id":"go","label":"Go"},{"id":"stop","label":"Stop"}],"clips":[],"likelyPeople":[],"links":[],
          "deadline":"2026-11-19T18:00:00Z"\(extra)}
         """
@@ -57,7 +57,7 @@ private func decision(_ extra: String, group: String = "agent question") throws 
     let fix = try JSONDecoder().decode(
         Decision.self,
         from: Data(
-            #"{"ref":"fix:signed-out/line","group":"fix","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"ref":"fix:signed-out/line","cardVersion":"0000000000000000","group":"fix","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     #expect(fix.signInNetwork == "line")
     #expect(try decision("").signInNetwork == nil)

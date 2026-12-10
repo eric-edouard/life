@@ -104,7 +104,8 @@
             "why": "You called Nora at 14:20, and this voice is on that call."
           }
         ],
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -206,7 +207,8 @@
         "question": "Who is this?",
         "ref": "dec_000000000012",
         "title": "Name a voice",
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -292,7 +294,8 @@
         "ref": "dec_000000000036",
         "title": "Name a voice",
         "conversations": 1,
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -348,7 +351,8 @@
         "ref": "dec_000000000013",
         "title": "Life found a new matter: Deposit back from Kit",
         "goal": "Kit says your 800 € deposit comes back after the inspection. I follow it up until the money is back.",
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -417,7 +421,8 @@
           "text": "Got the photos, thanks! Coming Thursday",
           "to": null
         },
-        "openingPart": "done"
+        "openingPart": "done",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -480,7 +485,8 @@
         "question": "One Ben Carter, or two? +33 6 12 40 77 81 on WhatsApp, ben@fernway.co in mail",
         "ref": "dec_000000000015",
         "title": "Join one person",
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -541,7 +547,8 @@
           "name": "Max W.",
           "handles": ["+33 6 44 12 90 03"]
         },
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -604,7 +611,8 @@
         "question": "Is Lea at Fernway, as designer?",
         "ref": "dec_000000000017",
         "title": "Link someone to an organization",
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -689,7 +697,8 @@
         "question": "Pay Mali 4,500 THB",
         "ref": "dec_000000000018",
         "title": "Pay Mali",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -750,7 +759,8 @@
         "question": "Book Pharmacie du Centre, Thursday 10:00?",
         "ref": "dec_000000000019",
         "title": "Book your flu jab",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -814,7 +824,8 @@
         "question": "Add the parents' meeting?",
         "ref": "dec_000000000020",
         "title": "Add the parents' meeting",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -880,7 +891,8 @@
         "question": "Look up the physios near home?",
         "ref": "dec_000000000021",
         "title": "Look up physios",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -962,7 +974,8 @@
         "question": "Get your deposit back from Kit?",
         "ref": "dec_000000000022",
         "title": "Get your deposit back",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1034,7 +1047,8 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1119,7 +1133,8 @@
         "question": "Did Sam say nine?",
         "ref": "dec_000000000024",
         "title": "Did Sam say 9 or 10?",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1180,7 +1195,8 @@
         "question": "Lunch with Nora?",
         "ref": "dec_000000000030",
         "title": "Lunch with Nora",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1241,7 +1257,8 @@
         "question": "Pay Sam back?",
         "ref": "dec_000000000031",
         "title": "Pay Sam back",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1302,7 +1319,8 @@
         "question": "Be home for the parcel?",
         "ref": "dec_000000000032",
         "title": "Be home for the parcel",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1363,7 +1381,8 @@
         "question": "Call with Ben?",
         "ref": "dec_000000000033",
         "title": "Call with Ben",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1424,7 +1443,8 @@
         "question": "Reply to Kit?",
         "ref": "dec_000000000034",
         "title": "Reply to Kit",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,
@@ -1485,7 +1505,8 @@
         "question": "Order the cake?",
         "ref": "dec_000000000035",
         "title": "Order the cake",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,

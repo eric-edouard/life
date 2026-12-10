@@ -40,13 +40,13 @@ import Testing
 /// says "May have gone." and a lost final response after the `confirmed` step says "Sent.", never "Not done".
 @Test func notificationOutcomeMatchesDraftDeliveryForUncertainAndConfirmedSends() throws {
     let raw = """
-        {"ref":"dec_send","pushId":"0123456789abcdef","group":"agent question","title":"Reply to Maya",\
+        {"ref":"dec_send","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Reply to Maya",\
         "question":"Send this?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
         "draft":{"to":"Maya","channel":"WhatsApp","text":"Thursday works"},\
         "options":[{"id":"send","label":"Send","outgoing":true}]}
         """
     let decision = try #require(DecisionNotification.decision(raw))
-    let request = AnswerRequest(ref: decision.ref, options: ["send"])
+    let request = AnswerRequest(ref: decision.ref, options: ["send"], cardVersion: decision.cardVersion)
 
     // Uncertain send (`may_have_gone` / `pending`): `.failed` with `mayHaveHappened: true`.
     let uncertain = ActionState<ActionProof>.failed(
@@ -91,7 +91,7 @@ import Testing
     let addDecision = try #require(
         DecisionNotification.decision(
             """
-            {"ref":"dec_cal","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
+            {"ref":"dec_cal","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
             "question":"Add to calendar?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
             "options":[{"id":"add","label":"Add","adds":true}]}
             """))
@@ -109,7 +109,7 @@ import Testing
     let runDecision = try #require(
         DecisionNotification.decision(
             """
-            {"ref":"dec_run","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
+            {"ref":"dec_run","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
             "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
             "options":[{"id":"run","label":"Run","runs":true}]}
             """))
@@ -129,7 +129,7 @@ import Testing
     let accessDecision = try #require(
         DecisionNotification.decision(
             """
-            {"ref":"dec_access","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
+            {"ref":"dec_access","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
             "question":"At your Mac?","asker":"life","doneSeenBy":"access","clips":[],"likelyPeople":[],"links":[],\
             "options":[{"id":"at-mac","label":"I'm at my Mac","looks":true}]}
             """))

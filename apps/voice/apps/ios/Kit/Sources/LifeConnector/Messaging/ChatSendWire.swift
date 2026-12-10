@@ -176,9 +176,10 @@ public enum ForwardDigest {
     }
 }
 
-/// `request_decision`'s answer to a typed card: its ref (`shown`, the stored draft, is not read).
+/// `request_decision`'s answer to a typed card: its ref and `cardVersion` (`shown`, the stored draft, is not read).
 public struct TypedCardAsked: Decodable, Sendable, Equatable {
     public let ref: String
+    public let cardVersion: String
 }
 
 /// One of his content-free chat acts (`act_in_chat`, §5.6).

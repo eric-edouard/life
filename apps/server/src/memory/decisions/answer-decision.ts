@@ -49,7 +49,12 @@ import {
   readCardLaters,
 } from "./card-later";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
-import type { Decision, LIFE_DECISIONS } from "./life-decisions";
+import {
+  type Decision,
+  isLaterOptions,
+  type LIFE_DECISIONS,
+  STALE_DECISION,
+} from "./life-decisions";
 
 // His answer to a check (`answer_decision`, `bun life memory answer-decision`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the decision's id, the fact
@@ -58,6 +63,8 @@ import type { Decision, LIFE_DECISIONS } from "./life-decisions";
 // desk, the to-do list and his directory.
 
 export interface DecisionAnswer {
+  /** The `cardVersion` the client read (required on acting answers and `edit`; omitted on `later` / `your move` `not-now`). */
+  cardVersion?: string;
   /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
   name?: string;
   /** His words, verbatim; on a new matter's Start, the goal he saw. */
@@ -523,11 +530,12 @@ const WRITERS: {
       if (!x.changeSetting) {
         throw new Error("Not done: his settings change only from his app.");
       }
-      await x.changeSetting(
-        [{ key: "budget.monthlyUsd", value: monthly * 2 }],
-        `his answer "Raise" to "${c.question}"`
-      );
-      return [];
+      return [
+        await x.changeSetting(
+          [{ key: "budget.monthlyUsd", value: monthly * 2 }],
+          `his answer "Raise" to "${c.question}"`
+        ),
+      ];
     },
   },
   "guessed person": {
@@ -701,6 +709,12 @@ export async function answerDecision(
       recordedAs: undefined,
       ref,
     };
+  }
+  if (
+    !isLaterOptions(a.options, check.group) &&
+    (!a.cardVersion || a.cardVersion !== check.cardVersion)
+  ) {
+    throw new Error(STALE_DECISION);
   }
   if (check.group === "agent question") {
     return {

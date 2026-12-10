@@ -2,9 +2,11 @@
 // label is his app's button, a few words for him, and what his answer must carry is `takes`: a model answering for him
 // (`answer_decision`, `host/http/tools/decision-tools.ts`) picks an option by its label.
 
-import type { z } from "zod";
+import { z } from "zod";
+import { digest } from "../../core/hash";
 import type { DecisionGroup } from "../../core/names";
 import type { AnswerIcon } from "../../records/answer-icon";
+import { isoDateTime } from "../../records/fields";
 import type { LifeIconKey } from "../../records/life-icon";
 import type { StoredDraft } from "../draft";
 import type { AgentHold } from "../matters/held-matters";
@@ -23,6 +25,7 @@ import type { PlanStep } from "./decision-request";
  * directory), his words as `note`; null: nothing.
  */
 export interface DecisionOption {
+  adds?: true;
   ends?: "matter" | "step";
   /** Its answer icon, as `answerIconOf` works it out on the way out (`decisionsOf`); on Life's own cards, Life's pick where no mark decides it. */
   icon?: AnswerIcon;
@@ -32,6 +35,7 @@ export interface DecisionOption {
   outgoing?: true;
   /** On a plan card's two options: `start` the plan, or `decline` it (the option role). */
   role?: "decline" | "start";
+  runs?: true;
   takes: "note" | "person" | "person or name" | null;
 }
 
@@ -212,6 +216,8 @@ export interface Decision {
   at: string | null;
   /** His complaint on this card's cause at work with the caretaker (received, its assignment open, its event not dropped): the complaint (an ask id), since when, and the caretaker's own line when only this complaint is its work; absent: none. Such a card leaves his opening screen (`openingPartOf`). */
   beingFixed?: BeingFixed;
+  /** Digest of the card's act-read fields (`cardVersionOf`): clients send it back on acting answers and `edit` so an answer never acts on a card that changed underneath. */
+  cardVersion: string;
   /** The spans of recording a card plays (`audio` is what the app plays from the voice server): a voice's, newest first as the voice server gives them, or a spoken name's one clip of its sentence (`decision-sentences.ts`); none for every other kind. */
   clips: {
     at: string | null;
@@ -336,4 +342,156 @@ export interface HeldRead {
   complaints?: (decisions: readonly AgentQuestion[]) => readonly BeingFixed[];
   read: () => readonly AgentHold[] | null;
   stamp: string;
+}
+
+/** Format of `Decision.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`). */
+export const CARD_VERSION = /^[0-9a-f]{16}$/;
+
+/**
+ * Refusal when the card's `cardVersion` changed between read and answer/edit (single stale refusal, read by MCP
+ * `host/http/mcp.ts` -> Kit `MCPClient.swift` `MCPError.refused` -> `LifeStore+Actions.swift` which shows it and calls
+ * `refreshItems()`, and by CLI `host/command.ts`).
+ */
+export const STALE_DECISION =
+  "Not done: this card changed since you saw it; read it again.";
+
+/** Shared Zod fields for `answer_decision` (MCP) and `bun life memory answer-decision` (CLI). */
+export const AnswerDecisionFields = {
+  cardVersion: z
+    .string()
+    .regex(CARD_VERSION, "a 16-hex cardVersion")
+    .optional()
+    .describe(
+      "The `cardVersion` of the card you read (required for acting answers and `edit`; omitted for `later`, `revise`, `undo`, `rate`)."
+    ),
+  name: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      "A new person's (or organization's) name, where the option takes a name"
+    ),
+  note: z.string().min(1).max(4000).optional(),
+  options: z.array(z.string()).default([]),
+  person: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("person:<id>, or a name Life knows"),
+  until: isoDateTime
+    .optional()
+    .describe("With `later`: his own time, in the future"),
+};
+
+/** Whether `options` is a Later pick (`later` on any card, or `not-now` on a `your move` card), which needs no `cardVersion`. */
+export const isLaterOptions = (
+  options: readonly string[],
+  group?: DecisionGroup
+) =>
+  options.length === 1 &&
+  (options[0] === "later" ||
+    ((group === undefined || group === "your move") &&
+      options[0] === "not-now"));
+
+/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers). */
+export const AnswerDecisionInput = z
+  .object(AnswerDecisionFields)
+  .strict()
+  .superRefine((a, ctx) => {
+    if (!(isLaterOptions(a.options) || a.cardVersion)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "cardVersion is required for acting answers",
+        path: ["cardVersion"],
+      });
+    }
+  });
+
+/** Act-only inputs outside `Decision`'s own fields that an acting answer reads (`cardVersionOf`). */
+export interface CardVersionAct {
+  /** For `fix:budget/*`: the current monthly budget cap that `raise` doubles. */
+  budgetMonthly?: number;
+  /** For `ends: "matter"` or `your move`: open step refs that closing would end. */
+  closingSteps?: readonly string[];
+  /** For `agent question` with `doneSeen`: `{ eventId, state }` of the payment/access look. */
+  doneSeen?: { eventId?: string; state: string };
+  /** For `ending`: the closing ref basis (`closingRefs[0].ref`). */
+  endingBasis?: string;
+}
+
+/** Only the send-relevant payload of a draft, never read-time/display fields (`recent`, `people`, `quoted`, `translation`, `translations`, `styleDigest`). */
+const draftVersionPayloadOf = (d: StoredDraft) => ({
+  ...(d.bubbles === undefined ? {} : { bubbles: d.bubbles }),
+  ...(d.cc === undefined ? {} : { cc: d.cc }),
+  ...(d.channel === undefined ? {} : { channel: d.channel }),
+  ...(d.chat === undefined ? {} : { chat: d.chat }),
+  ...(d.files === undefined
+    ? {}
+    : {
+        files: d.files.map(({ mime, name, path, sha256, size }) => ({
+          mime,
+          name,
+          path,
+          sha256,
+          size,
+        })),
+      }),
+  ...(d.forwards === undefined ? {} : { forwards: d.forwards }),
+  ...(d.from === undefined ? {} : { from: d.from }),
+  ...(d.mentions === undefined ? {} : { mentions: d.mentions }),
+  ...(d.onMessage === undefined ? {} : { onMessage: d.onMessage }),
+  ...(d.reaction === undefined ? {} : { reaction: d.reaction }),
+  ...(d.replacesMessage === undefined
+    ? {}
+    : { replacesMessage: d.replacesMessage }),
+  ...(d.sendBlocked === undefined ? {} : { sendBlocked: d.sendBlocked }),
+  ...(d.subject === undefined ? {} : { subject: d.subject }),
+  ...(d.text === undefined ? {} : { text: d.text }),
+  to: d.to,
+});
+
+/**
+ * Deterministic version token of a card's act-read fields alone (never read-time fields like `title`, `context`,
+ * `said`, `since`, `likelyPeople`, `needs`, `matter`, `onMatters`, or `draft.recent`). An unchanged card read at two
+ * different times yields the same `cardVersion`.
+ */
+export function cardVersionOf(
+  d: Pick<
+    Decision,
+    "about" | "draft" | "goal" | "group" | "options" | "ref" | "subject"
+  >,
+  act: CardVersionAct = {}
+): string {
+  return digest(
+    "sha256",
+    JSON.stringify({
+      about: d.about,
+      ...(act.budgetMonthly === undefined
+        ? {}
+        : { budgetMonthly: act.budgetMonthly }),
+      ...(act.closingSteps === undefined
+        ? {}
+        : { closingSteps: [...act.closingSteps].sort() }),
+      ...(act.doneSeen ? { doneSeen: act.doneSeen } : {}),
+      draft: d.draft ? draftVersionPayloadOf(d.draft) : null,
+      ...(act.endingBasis === undefined
+        ? {}
+        : { endingBasis: act.endingBasis }),
+      goal: d.goal,
+      group: d.group,
+      options: d.options.map((o) => ({
+        ...(o.adds ? { adds: true } : {}),
+        ...(o.ends ? { ends: o.ends } : {}),
+        id: o.id,
+        ...(o.looks ? { looks: true } : {}),
+        ...(o.outgoing ? { outgoing: true } : {}),
+        ...(o.runs ? { runs: true } : {}),
+      })),
+      ref: d.ref,
+      subject: d.subject,
+    }),
+    16
+  );
 }

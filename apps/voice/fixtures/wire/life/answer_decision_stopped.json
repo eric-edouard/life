@@ -43,6 +43,7 @@
   "stopped": {
     "of": 3,
     "remainder": "dec_000000000002",
+    "remainderCardVersion": "0000000000000001",
     "sent": 1,
     "why": "Mai Tran wrote since"
   },

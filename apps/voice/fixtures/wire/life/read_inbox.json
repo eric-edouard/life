@@ -107,6 +107,7 @@
       },
       "subject": "obs_000000000005",
       "title": "Kit is waiting for the quote.",
+      "cardVersion": "aae070aee26cc9bc",
       "lifeLinks": [
         {
           "kind": "message",
@@ -182,6 +183,7 @@
           "subject": null,
           "title": "Know who someone is",
           "lifeLinks": [],
+          "cardVersion": "a92b33a2ed67b568",
           "matter": null,
           "misread": {
             "cause": "0e8471e709a2dc64"
@@ -286,6 +288,7 @@
       "subject": null,
       "title": "Link someone to an organization",
       "lifeLinks": [],
+      "cardVersion": "95b5f55dd281bf4f",
       "matter": null,
       "misread": {
         "cause": "a2fc300ae36cf927"
@@ -359,6 +362,7 @@
       "subject": null,
       "title": "Know who someone is",
       "lifeLinks": [],
+      "cardVersion": "a92b33a2ed67b568",
       "matter": null,
       "misread": {
         "cause": "0e8471e709a2dc64"
@@ -442,6 +446,7 @@
       "subject": null,
       "title": "Join one person",
       "lifeLinks": [],
+      "cardVersion": "d55907e1f9be5684",
       "matter": null,
       "misread": {
         "cause": "6c04307dd5deaa49"
@@ -514,6 +519,7 @@
       },
       "subject": null,
       "title": "Kit asked when you'll sign.",
+      "cardVersion": "def002023819d4de",
       "lifeLinks": [],
       "matter": null,
       "misread": null,
@@ -580,6 +586,7 @@
           "subject": null,
           "title": "Know who someone is",
           "lifeLinks": [],
+          "cardVersion": "a92b33a2ed67b568",
           "matter": null,
           "misread": {
             "cause": "0e8471e709a2dc64"
@@ -725,6 +732,7 @@
       },
       "subject": null,
       "title": "Pay the deposit",
+      "cardVersion": "a442a5e6bfa3629d",
       "lifeLinks": [],
       "matter": null,
       "misread": null,
@@ -810,6 +818,7 @@
       },
       "subject": null,
       "title": "Mend the strap",
+      "cardVersion": "9a4ed307acd7979f",
       "lifeLinks": [
         {
           "kind": "unit",
@@ -899,6 +908,7 @@
           "ref": "obs_000000000010"
         }
       ],
+      "cardVersion": "3631b33909ce3914",
       "matter": {
         "id": "matter_bbbbbbbbbbbb",
         "name": "Renew the lease"
@@ -967,6 +977,7 @@
       "subject": null,
       "title": "Life found a new matter: Frame Gran's photo",
       "lifeLinks": [],
+      "cardVersion": "69b72fc667cc9428",
       "matter": {
         "id": "matter_cccccccccccc",
         "name": "Frame Gran's photo"
@@ -1076,6 +1087,7 @@
           "ref": "unit_000000000001"
         }
       ],
+      "cardVersion": "2ab6764944fdb633",
       "matter": null,
       "misread": {
         "cause": "3b404043a79bbfd0"
@@ -1142,6 +1154,7 @@
       "subject": null,
       "title": "Place a Contacts card",
       "lifeLinks": [],
+      "cardVersion": "947b5e18c5b21d8e",
       "matter": null,
       "misread": {
         "cause": "eab9c455c7fa456b"
@@ -1232,6 +1245,7 @@
       "title": "Name a voice",
       "voiceGuesses": [],
       "lifeLinks": [],
+      "cardVersion": "523add262ff2a994",
       "matter": null,
       "misread": {
         "cause": "f094d10b549822d0"
@@ -1258,5 +1272,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "c0a10053e88c8426"
+  "version": "13ea7dd1b7d80bd8"
 }

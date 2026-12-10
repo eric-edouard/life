@@ -23,10 +23,21 @@ function steady(value: unknown) {
       }
       return seen.get(m) as string;
     });
+  const seenVersions = new Map<string, string>();
+  const versions = (s: string) =>
+    s.replace(
+      /"(cardVersion|remainderCardVersion)":"([0-9a-f]{16})"/g,
+      (_, k, v) => {
+        if (!seenVersions.has(v)) {
+          seenVersions.set(v, String(seenVersions.size + 1).padStart(16, "0"));
+        }
+        return `"${k}":"${seenVersions.get(v) as string}"`;
+      }
+    );
   // Every instant is one: the fixture checks the shape, not when the test ran.
   const instants = (s: string) =>
     s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "2026-11-18T10:00:00.000Z");
-  return JSON.parse(instants(ids(JSON.stringify(value))));
+  return JSON.parse(versions(instants(ids(JSON.stringify(value)))));
 }
 
 /** `isMadeNow`: the answer holds ids and instants made as the test ran. */

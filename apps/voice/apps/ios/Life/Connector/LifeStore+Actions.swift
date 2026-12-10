@@ -148,7 +148,7 @@ extension LifeStore {
     /// card, the one a Send answers next (never the withdrawn one); nil for a change by words or an edit not made.
     @discardableResult
     func commitDraftEdit(_ submission: ThreadCards.DraftEditSubmission, for target: PairedLife? = nil, mayQueue: Bool)
-        async -> String?
+        async -> AnswerResult.EditedCard?
     {
         guard !state(of: .answer(ref: submission.edit.ref)).isRunning, mayQueue || !isOutOfReach else { return nil }
         guard
@@ -158,7 +158,7 @@ extension LifeStore {
         let outcome = await answer(request, for: target, queueIfOutOfReach: mayQueue)
         asks.changeSettled(request.ref)
         guard case .succeeded(.answered(let result), _) = outcome else { return nil }
-        return result.editedRef
+        return result.editedCard
     }
 
     /// His Later on an ask: until his own time, or (none) Life picks until when.

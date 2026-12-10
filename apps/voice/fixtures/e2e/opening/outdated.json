@@ -126,7 +126,8 @@
             "ref": "person:jade"
           }
         },
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

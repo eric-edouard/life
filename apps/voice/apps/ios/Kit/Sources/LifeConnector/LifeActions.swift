@@ -17,6 +17,7 @@ extension AnswerRequest {
         }
         var again = self
         again.ref = remainder
+        again.cardVersion = failure.stopped?.remainderCardVersion
         return again
     }
 }

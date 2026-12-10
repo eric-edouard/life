@@ -1,0 +1,383 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { readMonthlyUsd, setSettings, settings } from "../core/settings";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { readAll } from "../memory/decisions/agent-question-state";
+import { requestDecision } from "../memory/decisions/agent-questions";
+import { answerDecision, LATER } from "../memory/decisions/answer-decision";
+import {
+  AnswerDecisionInput,
+  CARD_VERSION,
+  cardVersionOf,
+  type Decision,
+  STALE_DECISION,
+} from "../memory/decisions/life-decisions";
+import { CORRECTIONS, readCorrections } from "../memory/memory-files";
+import { editDraftWithVersion } from "./answer-result";
+import { runCommander } from "./cli-output";
+import { buildMemoryCommand } from "./memory-command";
+import { changeSetting } from "./settings-gate";
+
+const NOW = new Date("2026-11-18T10:00:00.000Z");
+
+const savedBudget = settings().budget;
+afterEach(() => {
+  setSystemTime();
+  setSettings({ budget: savedBudget ?? null });
+  rmSync(DECISIONS, { force: true });
+  rmSync(CORRECTIONS, { force: true });
+});
+
+const baseDecision = (over: Partial<Decision> = {}): Decision => ({
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  context: "Original context",
+  deadline: null,
+  draft: null,
+  goal: null,
+  group: "guessed person",
+  kind: "person",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [
+    { id: "this-is", label: "Yes", takes: null },
+    { id: "not-relevant", label: "I don't care", takes: null },
+  ],
+  question: "Is this Kit?",
+  ref: "person:inf_kit",
+  ridesOn: { matterIds: [], matters: 0, observations: 1, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: "Know who someone is",
+  ...over,
+});
+
+// Regression case: answer-stale-revision (unchanged card at two times gives one version; read-time fields excluded; stale/missing version refused with zero side effects; fix:budget raise returns cleanly; later passes; CLI enforces Zod schema).
+test("answer-stale-revision: unchanged card read at two times gives one cardVersion while read-time fields vary, and act-field changes rotate it", () => {
+  setSystemTime(NOW);
+  const draft = {
+    channel: "whatsapp",
+    chat: "chat-1",
+    recent: [
+      {
+        at: "2026-11-18T09:00:00.000Z",
+        sender: { kind: "person" as const, name: "Kit", ref: "person:kit" },
+        text: "First recent",
+      },
+    ],
+    text: "See you at 8",
+    to: "Kit",
+  };
+  const first = baseDecision({
+    about: ["+33600000001"],
+    context: "Context at T1",
+    draft,
+    likelyPeople: [{ kind: "person", name: "Kit", ref: "person:kit" }],
+    matter: { id: "matter_1", name: "Boiler" },
+    needs: [{ kind: "text", label: "Note", line: "First line", text: "a" }],
+    onMatters: [{ id: "matter_1", name: "Boiler" }],
+    said: {
+      at: "2026-11-18T08:00:00.000Z",
+      by: "Kit",
+      channel: "whatsapp",
+      text: "Hello",
+      to: null,
+    },
+    since: {
+      at: "2026-11-18T09:00:00.000Z",
+      by: "Kit",
+      channel: "whatsapp",
+      text: "Done",
+      to: null,
+    },
+    title: "Title at T1",
+  });
+  const v1 = cardVersionOf(first);
+  expect(v1).toMatch(CARD_VERSION);
+
+  // Advance clock and mutate EVERY read-time / display-only field: cardVersion must not change.
+  setSystemTime(new Date("2026-11-19T15:30:00.000Z"));
+  const second = baseDecision({
+    ...first,
+    context: "Reworded context at T2",
+    draft: {
+      ...draft,
+      recent: [
+        {
+          at: "2026-11-19T14:00:00.000Z",
+          sender: { kind: "person" as const, name: "Kit", ref: "person:kit" },
+          text: "Different recent message",
+        },
+      ],
+    },
+    likelyPeople: [{ kind: "person", name: "Sam", ref: "person:sam" }],
+    matter: { id: "matter_2", name: "Renamed matter" },
+    needs: [{ kind: "text", label: "Note", line: "Second line", text: "b" }],
+    onMatters: [],
+    said: null,
+    since: null,
+    title: "Title at T2",
+  });
+  expect(cardVersionOf(second)).toBe(v1);
+
+  // Mutating act-read fields MUST rotate cardVersion.
+  expect(cardVersionOf({ ...first, about: ["+33699999999"] })).not.toBe(v1);
+  expect(cardVersionOf({ ...first, goal: "New goal" })).not.toBe(v1);
+  expect(
+    cardVersionOf({ ...first, draft: { ...draft, text: "See you at 9" } })
+  ).not.toBe(v1);
+  expect(cardVersionOf(first, { budgetMonthly: 50 })).not.toBe(
+    cardVersionOf(first, { budgetMonthly: 100 })
+  );
+  expect(cardVersionOf(first, { closingSteps: ["obs_1"] })).not.toBe(
+    cardVersionOf(first, { closingSteps: ["obs_1", "obs_2"] })
+  );
+  expect(
+    cardVersionOf(first, { doneSeen: { eventId: "pay_1", state: "maybe" } })
+  ).not.toBe(
+    cardVersionOf(first, { doneSeen: { eventId: "pay_2", state: "maybe" } })
+  );
+  expect(cardVersionOf(first, { endingBasis: "obs_a" })).not.toBe(
+    cardVersionOf(first, { endingBasis: "obs_b" })
+  );
+});
+
+test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DECISION and zero side effects; later/not-now pass; fix:budget raise succeeds cleanly", async () => {
+  setSystemTime(NOW);
+  setSettings({ budget: { monthlyUsd: 50 } });
+
+  // 1. fix:budget — stale version refuses without touching settings; matching version doubles budget cleanly (no throw from empty done[]).
+  const budgetBase = baseDecision({
+    group: "fix",
+    kind: "fix",
+    options: [
+      { id: "raise", label: "Raise it", takes: null },
+      { id: "keep", label: "Keep it", takes: null },
+    ],
+    question: "Raise this month's amount to $100?",
+    ref: "fix:budget/2026-11",
+    title: "Life's spending this month",
+  });
+  const staleBudgetVersion = cardVersionOf(budgetBase, { budgetMonthly: 25 });
+  const currentBudgetCard: Decision = {
+    ...budgetBase,
+    cardVersion: cardVersionOf(budgetBase, { budgetMonthly: 50 }),
+  };
+  await expect(
+    answerDecision(
+      currentBudgetCard,
+      { cardVersion: staleBudgetVersion, options: ["raise"] },
+      "connector",
+      {
+        changeSetting: (changes, allowedBy) =>
+          changeSetting(changes, allowedBy, "card", { by: "card" }),
+      }
+    )
+  ).rejects.toThrow(STALE_DECISION);
+  expect(readMonthlyUsd()).toBe(50);
+
+  // Missing cardVersion also refuses.
+  await expect(
+    answerDecision(currentBudgetCard, { options: ["raise"] }, "connector", {
+      changeSetting: (changes, allowedBy) =>
+        changeSetting(changes, allowedBy, "card", { by: "card" }),
+    })
+  ).rejects.toThrow(STALE_DECISION);
+  expect(readMonthlyUsd()).toBe(50);
+
+  // Matching cardVersion doubles budget and returns non-empty done (no post-mutation throw).
+  const raised = await answerDecision(
+    currentBudgetCard,
+    { cardVersion: currentBudgetCard.cardVersion, options: ["raise"] },
+    "connector",
+    {
+      changeSetting: (changes, allowedBy) =>
+        changeSetting(changes, allowedBy, "card", { by: "card" }),
+    }
+  );
+  expect(raised.done.length).toBeGreaterThan(0);
+  expect(readMonthlyUsd()).toBe(100);
+
+  // 2. guessed person — stale version writes zero corrections; Later passes without cardVersion.
+  const guessBase = baseDecision({ about: ["+33600000001"] });
+  const guessCard: Decision = {
+    ...guessBase,
+    cardVersion: cardVersionOf(guessBase),
+  };
+  await expect(
+    answerDecision(
+      guessCard,
+      { cardVersion: "ffffffffffffffff", options: ["this-is"] },
+      "connector"
+    )
+  ).rejects.toThrow(STALE_DECISION);
+  expect(readCorrections()).toEqual([]);
+
+  const deferred = await answerDecision(
+    guessCard,
+    { options: [LATER] },
+    "connector"
+  );
+  expect(deferred.done).toHaveLength(1);
+
+  // 3. your move `not-now` passes without cardVersion; `done` refuses without matching cardVersion.
+  const moveBase = baseDecision({
+    group: "your move",
+    kind: "your move",
+    options: [
+      { ends: "step", id: "done", label: "Mark as done", takes: null },
+      { id: "not-now", label: "Not now", takes: null },
+    ],
+    ref: "move:matter_1/obs_1",
+    subject: "obs_1",
+    title: "Pay invoice",
+  });
+  const moveCard: Decision = {
+    ...moveBase,
+    cardVersion: cardVersionOf(moveBase, { closingSteps: ["obs_1"] }),
+  };
+  let endedCalled = false;
+  await expect(
+    answerDecision(
+      moveCard,
+      { cardVersion: "0000000000000000", options: ["done"] },
+      "connector",
+      {
+        endYourMove: () => {
+          endedCalled = true;
+          return Promise.resolve([{ ok: true }]);
+        },
+      }
+    )
+  ).rejects.toThrow(STALE_DECISION);
+  expect(endedCalled).toBe(false);
+
+  const notNow = await answerDecision(
+    moveCard,
+    { options: ["not-now"] },
+    "connector"
+  );
+  expect(notNow.done).toHaveLength(1);
+
+  // 4. new matter — stale version does not start an agent.
+  const newMatterBase = baseDecision({
+    goal: "Book the plumber",
+    group: "new matter",
+    kind: "new matter",
+    options: [{ id: "start", label: "Start an agent", takes: null }],
+    ref: "matter_99",
+    title: "Life found a new matter",
+  });
+  const newMatterCard: Decision = {
+    ...newMatterBase,
+    cardVersion: cardVersionOf(newMatterBase),
+  };
+  let started = false;
+  await expect(
+    answerDecision(
+      newMatterCard,
+      { cardVersion: "aaaaaaaaaaaaaaaa", options: ["start"] },
+      "connector",
+      {
+        startAgent: () => {
+          started = true;
+          return Promise.resolve({ ask: "ask_1" });
+        },
+      }
+    )
+  ).rejects.toThrow(STALE_DECISION);
+  expect(started).toBe(false);
+
+  // 5. editDraftWithVersion — stale or missing cardVersion withdraws nothing and creates no copy.
+  const asked = await requestDecision(
+    "owner",
+    {
+      ask: "Send?",
+      context: "Reply",
+      deadline: "2026-11-19T10:00:00.000Z",
+      draft: {
+        channel: "whatsapp",
+        text: "See you at 8",
+        to: "Kit",
+      },
+      onSilence: "drop",
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "drop", label: "Don't send" },
+      ],
+      question: "Send this to Kit?",
+      title: "To Kit",
+    },
+    NOW,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: "chat-kit",
+        text: "See you at 8",
+        to: "Kit",
+      }),
+    {
+      seenUpTo: { at: "2026-11-18T09:59:00.000Z", id: "m0", sameSecond: [] },
+      typed: true,
+    }
+  );
+  const countBefore = readAll().size;
+  await expect(
+    editDraftWithVersion(
+      asked.id,
+      { bubbles: [{ i: 0, text: "See you at 9" }] },
+      "1111111111111111"
+    )
+  ).rejects.toThrow(STALE_DECISION);
+  expect(readAll().size).toBe(countBefore);
+  expect(readAll().get(asked.id)?.withdrawn).toBeUndefined();
+});
+
+test("answer-stale-revision: CLI answer-decision validates --version through AnswerDecisionInput", async () => {
+  expect(AnswerDecisionInput.safeParse({ options: ["yes"] }).success).toBe(
+    false
+  );
+  expect(
+    AnswerDecisionInput.safeParse({
+      cardVersion: "not-hex",
+      options: ["yes"],
+    }).success
+  ).toBe(false);
+  expect(AnswerDecisionInput.safeParse({ options: [LATER] }).success).toBe(
+    true
+  );
+  expect(
+    AnswerDecisionInput.safeParse({
+      cardVersion: "0123456789abcdef",
+      options: ["yes"],
+    }).success
+  ).toBe(true);
+
+  // CLI rejects missing --version and malformed --version on an acting option.
+  expect(
+    await runCommander(buildMemoryCommand, [
+      "answer-decision",
+      "person:inf_kit",
+      "this-is",
+    ])
+  ).toBe(1);
+  expect(
+    await runCommander(buildMemoryCommand, [
+      "answer-decision",
+      "person:inf_kit",
+      "this-is",
+      "--version",
+      "bad",
+    ])
+  ).toBe(1);
+});

@@ -18,6 +18,7 @@ const STEP = {
 };
 const CARD = {
   about: [],
+  cardVersion: "0000000000000000",
   group: "your move",
   matter: null,
   options: LIFE_DECISIONS["your move"].options,
@@ -49,7 +50,7 @@ test("owner-step-not-a-matter: Mark as done on an owner step's card ends its ste
   try {
     await answerWithResult(
       CARD.ref,
-      { options: ["done"] },
+      { cardVersion: CARD.cardVersion, options: ["done"] },
       { reader: { clientId: "test", kind: "app" }, report: () => undefined }
     );
     expect(

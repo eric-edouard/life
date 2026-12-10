@@ -92,7 +92,8 @@
           }
         },
         "openingPart": "questions",
-        "pushId": "a789ea3107eed39b"
+        "pushId": "a789ea3107eed39b",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

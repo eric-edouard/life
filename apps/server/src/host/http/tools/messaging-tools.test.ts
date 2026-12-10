@@ -6,6 +6,9 @@ import { chatRefOf } from "../../../memory/refs";
 import { NO_MESSAGE_ACTS } from "../../../sources/chat-takes";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
+
+const CARD_VERSION_HEX = /^[0-9a-f]{16}$/;
+
 import { fakeMessaging } from "../../../test-data/messaging-fake";
 import {
   AGENT,
@@ -503,6 +506,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
         to: "Ben",
       },
       id: "dec_000000000001",
+      links: [],
       matter: "mat_000000000001",
       options: [
         { id: "send", label: "Send", outgoing: true },
@@ -519,6 +523,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
   expect(page.draft).toEqual({
     bubbles: ["Perfect, see you there"],
     by: "agent",
+    cardVersion: expect.stringMatching(CARD_VERSION_HEX),
     decision: "dec_000000000001",
     matter: "mat_000000000001",
     notSent: null,
@@ -540,6 +545,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     {
       draft: { ...draft, bubbles: ["Hi", "On my way", "5 min"] },
       id: "dec_00000000000a",
+      links: [],
       send: {
         error:
           "may have gone: 1 of its 3 parts were sent, the next was not sent (Ben wrote since you started typing)",
@@ -551,6 +557,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     {
       draft: { ...draft, bubbles: ["On my way", "5 min"] },
       id: "dec_00000000000b",
+      links: [],
       options: [
         { id: "send", label: "Send", outgoing: true },
         { id: "later", label: "Later" },

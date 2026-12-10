@@ -147,7 +147,10 @@ export function withdrawAnswer(
 }
 
 /** What his last answer's failed send left, for the app: when, why, and whether another tap could work (not when the card's deadline passed before it ended); null when nothing is left. */
-export const notSentOf = (d: AgentQuestion, n = d.notSent) =>
+export const notSentOf = (
+  d: Pick<AgentQuestion, "deadline" | "notSent">,
+  n = d.notSent
+) =>
   n
     ? {
         at: n.at,

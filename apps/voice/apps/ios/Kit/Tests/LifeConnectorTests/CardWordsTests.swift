@@ -5,7 +5,7 @@ import Testing
 
 private func card(_ group: String, _ more: String = "") throws -> Decision {
     let json =
-        #"{"ref":"dec_1","group":""# + group
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":""# + group
         + #"","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
         + more + "}"
     return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
@@ -40,7 +40,7 @@ private let since = #"{"by":"Nora","channel":"whatsapp","text":"Signed it this m
     let picks = try JSONDecoder().decode(
         Decision.self,
         from: Data(
-            #"{"ref":"dec_1","group":"agent question","title":"t","question":"Who is it?","asker":"a","options":[{"id":"p","label":"Pick","takes":"person"}],"clips":[],"likelyPeople":[],"links":[]}"#
+            #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Who is it?","asker":"a","options":[{"id":"p","label":"Pick","takes":"person"}],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     // The app draws the people and their prompt; the notification, which draws none, asks it.
     #expect(picks.leadQuestion(beside: "t", drawsPeople: true) == nil)

@@ -617,7 +617,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 // his steps resolved from `opening.asks`, never the thread.
 @Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
     func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"decision":{"ref":"\#(ref)","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"decision":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
         #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
@@ -645,7 +645,9 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
     #expect(DraftDelivery(state) == .partlySent(sent: 1, of: 3))
     #expect(!DraftDelivery(state).isDrafted(bubble: 0) && DraftDelivery(state).isDrafted(bubble: 1))
     #expect(failure.canTryAgain)
-    #expect(request.retried(after: state) == AnswerRequest(ref: remainder, options: ["send"]))
+    #expect(
+        request.retried(after: state)
+            == AnswerRequest(ref: remainder, options: ["send"], cardVersion: failure.stopped?.remainderCardVersion))
     // An answer on another card, or after any other failure, stays as it is.
     #expect(request.retried(after: .failed(ActionFailure(reason: "x", retry: .allowed), steps: [])) == request)
 

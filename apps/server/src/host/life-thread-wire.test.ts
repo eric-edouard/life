@@ -3,7 +3,10 @@ import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { appendJsonl } from "../core/files";
 import { setSettings } from "../core/settings";
-import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
+import {
+  agentQuestionCheckOf,
+  decisionOfAgentQuestion,
+} from "../memory/decisions/agent-question-card";
 import {
   Added,
   AnswerWithdrawn,
@@ -103,6 +106,8 @@ beforeEach(async () => {
                 agent: null,
                 asker: d.asker,
                 at: d.at,
+                cardVersion: agentQuestionCheckOf(d, { statuses: {} })
+                  .cardVersion,
                 clips: [],
                 context: d.context || null,
                 deadline: d.deadline,
@@ -160,9 +165,16 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   rmSync(DECISIONS, { force: true });
   const sent = await card("imessage", "Ask Kit");
   open = [sent];
+  const openPage = (await thread()) as {
+    items: { decision?: { cardVersion: string; ref: string } }[];
+  };
   await answerWithResult(
     sent,
-    { options: ["send"] },
+    {
+      cardVersion: openPage.items.find((i) => i.decision?.ref === sent)
+        ?.decision?.cardVersion,
+      options: ["send"],
+    },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },
@@ -207,9 +219,16 @@ test("an open card his Later holds is later, with the day it comes back, and on 
 test("closed-card-keeps-outcome: a closed card carries what his answer added and ran, never what a voided answer made", async () => {
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
+  const openPage = (await thread()) as {
+    items: { decision?: { cardVersion: string; ref: string } }[];
+  };
   await answerWithResult(
     id,
-    { options: ["wait"] },
+    {
+      cardVersion: openPage.items.find((i) => i.decision?.ref === id)?.decision
+        ?.cardVersion,
+      options: ["wait"],
+    },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },

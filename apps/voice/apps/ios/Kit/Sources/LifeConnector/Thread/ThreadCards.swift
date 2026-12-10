@@ -182,6 +182,7 @@ public final class ThreadCards {
         public let title: String
         public let matter: String?
         public let kind: Kind
+        public let cardVersion: String?
 
         public enum Kind: Equatable, Sendable {
             /// He rewrites the draft himself, starting from its text.
@@ -190,8 +191,12 @@ public final class ThreadCards {
             case byWords
         }
 
-        public init(ref: String, title: String, matter: String?, kind: Kind) {
-            (self.ref, self.title, self.matter, self.kind) = (ref, title, matter, kind)
+        public init(
+            ref: String, title: String, matter: String?, kind: Kind, cardVersion: String? = nil
+        ) {
+            (self.ref, self.title, self.matter, self.kind, self.cardVersion) = (
+                ref, title, matter, kind, cardVersion
+            )
         }
 
         var isByHand: Bool { if case .byHand = kind { true } else { false } }
@@ -585,7 +590,8 @@ public final class ThreadCards {
             if let matter = open.edit.matter, !isHolding(matter), let take = matterTakes.removeValue(forKey: matter) {
                 lease.keep(matter, token: take.token)
             }
-            return .editing(ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) })
+            return .editing(
+                ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) }, cardVersion: open.edit.cardVersion)
         case .byWords:
             draftEdits[ref] = nil
             sentChange = SentChange(ref: ref, words: trimmed[0])

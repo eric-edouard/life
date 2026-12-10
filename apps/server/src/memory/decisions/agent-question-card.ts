@@ -16,6 +16,7 @@ import {
   sessionOf,
 } from "./decision-context";
 import { planRoleOf } from "./decision-problems";
+import { type CardVersionAct, cardVersionOf } from "./life-decisions";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
 
@@ -23,7 +24,7 @@ import { planRoleOf } from "./decision-problems";
  * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
  * answered (`revised`). */
 export const decisionOfAgentQuestion = (
-  d: AgentQuestion,
+  d: Omit<AgentQuestion, "state">,
   access: AccessStatuses = { statuses: {} },
   payWith: PayWith = []
 ) => ({
@@ -61,42 +62,69 @@ export const decisionOfAgentQuestion = (
     : null,
 });
 
+/** Act-relevant `doneSeen` fields for `cardVersionOf` (mirrors `decisionOfAgentQuestion`'s payment suppression). */
+export function doneSeenVersionOf(
+  d: Omit<AgentQuestion, "state">
+): CardVersionAct["doneSeen"] {
+  if (
+    !d.doneSeen ||
+    (d.doneSeen.state === "maybe" && doneSeenByOf(d) === "tap")
+  ) {
+    return undefined;
+  }
+  return {
+    ...(d.doneSeen.eventId ? { eventId: d.doneSeen.eventId } : {}),
+    state: d.doneSeen.state,
+  };
+}
+
 /** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
 export const agentQuestionCheckOf = (
-  d: AgentQuestion,
+  d: Omit<AgentQuestion, "state">,
   access: AccessStatuses,
   payWith: PayWith = [],
-  riding: Iterable<MatterId> = []
-) => ({
-  ...NO_SAID,
-  about: [],
-  agent: d.agent ?? null,
-  asker: d.asker,
-  at: d.at,
-  clips: [],
-  context: d.context || null,
-  deadline: d.deadline,
-  draft: d.draft ?? null,
-  goal: null,
-  group: "agent question" as const,
-  // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
-  ...(d.delivered?.readings?.importance === "high"
-    ? { importance: "high" as const }
-    : {}),
-  isPlan: d.plan !== undefined,
-  kind: "agent question" as const,
-  likelyPeople: [],
-  links: d.links,
-  ...sessionOf(d),
-  onMatters: [],
-  onSilence: d.onSilence,
-  ...decisionOfAgentQuestion(d, access, payWith),
-  question: d.question,
-  ref: d.id,
-  ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
-  subject: d.subject ?? null,
-  title: d.title,
-});
+  riding: Iterable<MatterId> = [],
+  closingSteps?: readonly string[]
+) => {
+  const base = {
+    ...NO_SAID,
+    about: [],
+    agent: d.agent ?? null,
+    asker: d.asker,
+    at: d.at,
+    clips: [],
+    context: d.context || null,
+    deadline: d.deadline,
+    draft: d.draft ?? null,
+    goal: null,
+    group: "agent question" as const,
+    // The gate's reading of what is at stake orders it (`inboxOrderOf`): only high moves it.
+    ...(d.delivered?.readings?.importance === "high"
+      ? { importance: "high" as const }
+      : {}),
+    isPlan: d.plan !== undefined,
+    kind: "agent question" as const,
+    likelyPeople: [],
+    links: d.links,
+    ...sessionOf(d),
+    onMatters: [],
+    onSilence: d.onSilence,
+    ...decisionOfAgentQuestion(d, access, payWith),
+    question: d.question,
+    ref: d.id,
+    ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },
+    subject: d.subject ?? null,
+    title: d.title,
+  };
+  const doneSeen = doneSeenVersionOf(d);
+  return {
+    ...base,
+    cardVersion: cardVersionOf(base, {
+      ...(closingSteps === undefined ? {} : { closingSteps }),
+      ...(doneSeen ? { doneSeen } : {}),
+    }),
+  };
+};
 
 /** His words the card `d` answered, when it `revises` the card he asked to change. */
 const revisedWordsOf = (d: Pick<AgentQuestion, "revises">) => {

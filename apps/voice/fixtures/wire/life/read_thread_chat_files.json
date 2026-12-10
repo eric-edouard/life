@@ -97,6 +97,7 @@
         },
         "subject": null,
         "title": "Reply to the photo",
+        "cardVersion": "0000000000000001",
         "lifeLinks": [],
         "confirm": [],
         "matter": null,

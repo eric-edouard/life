@@ -51,7 +51,8 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-line",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -108,7 +109,8 @@
         "networkIdentity": null,
         "contactsCard": null,
         "pushId": "push-fix-signed-out-messenger",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -209,7 +211,8 @@
         "question": "Send Ben the call recap?",
         "ref": "dec_000000000034",
         "title": "Send Ben the call recap",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -271,7 +274,8 @@
         "question": "Reply to Jade about Saturday?",
         "ref": "dec_000000000030",
         "title": "Reply to Jade",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -346,7 +350,8 @@
         "question": "Which clinic for the tattoo?",
         "ref": "dec_000000000035",
         "title": "Pick a clinic for the tattoo",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -418,7 +423,8 @@
         "question": "Pay Paul 240 €?",
         "ref": "dec_000000000023",
         "title": "Pay Paul 240 €",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -479,7 +485,8 @@
         "ref": "dec_000000000019",
         "title": "Call the bank",
         "matter": null,
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -587,7 +594,8 @@
             "why": "You called Clara at 14:20, and this voice is on that call."
           }
         ],
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -660,7 +668,8 @@
         "ref": "dec_000000000042",
         "title": "Name a voice",
         "voiceGuesses": null,
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -743,7 +752,8 @@
         "ref": "dec_000000000043",
         "title": "Name a voice",
         "voiceGuesses": null,
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -841,7 +851,8 @@
             "why": "Mira was at lunch with you on Sunday, by your calendar."
           }
         ],
-        "openingPart": "questions"
+        "openingPart": "questions",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

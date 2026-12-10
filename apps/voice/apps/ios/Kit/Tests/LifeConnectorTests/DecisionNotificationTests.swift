@@ -13,7 +13,7 @@ func decisionJSON(
     pushId: String, title: String = "Book the movers for Saturday", question: String = "Book them?",
     asker: String = "codex", extra: String = ""
 ) -> String {
-    #"{"ref":"dec_\#(pushId)","pushId":"\#(pushId)","group":"agent question","title":"\#(title)","question":"\#(question)","asker":"\#(asker)","options":[],"clips":[],"likelyPeople":[],"links":[]\#(extra)}"#
+    #"{"ref":"dec_\#(pushId)","cardVersion":"0000000000000000","pushId":"\#(pushId)","group":"agent question","title":"\#(title)","question":"\#(question)","asker":"\#(asker)","options":[],"clips":[],"likelyPeople":[],"links":[]\#(extra)}"#
 }
 
 @Test func theCardItsPushNamesBecomesItsNotificationInLifesOwnWords() throws {
@@ -33,7 +33,7 @@ func decisionJSON(
 /// Reply… on the Watch or collapsed notification), omits Later in expanded actions, and refuses `later` in `answer`.
 @Test func aboutWhoCardNeverOffersOrAcceptsLaterFromNotification() throws {
     let raw =
-        #"{"ref":"dec_who","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_who","cardVersion":"0000000000000000","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let note = try #require(DecisionNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
     #expect(note.category == DecisionNotification.whoCategory)
     let decision = try #require(DecisionNotification.decision(raw))
@@ -121,7 +121,7 @@ private let options =
     #expect(
         DecisionNotification.answer(
             DecisionNotification.reply, typed: "After Friday", to: decision)
-            == AnswerRequest(ref: decision.ref, options: [], note: "After Friday"))
+            == AnswerRequest(ref: decision.ref, options: [], note: "After Friday", cardVersion: decision.cardVersion))
     #expect(
         DecisionNotification.answer(
             DecisionNotification.reply, typed: nil, to: decision)
@@ -160,7 +160,7 @@ private let drafted = decisionJSON(
     #expect(
         DecisionNotification.answer(
             DecisionNotification.send, typed: nil, to: card)
-            == AnswerRequest(ref: card.ref, options: ["send"]))
+            == AnswerRequest(ref: card.ref, options: ["send"], cardVersion: card.cardVersion))
     // An outward option is never answered by its own id: only Send names it.
     #expect(
         DecisionNotification.answer(
@@ -432,7 +432,7 @@ private let drafted = decisionJSON(
     #expect(
         DecisionNotification.answer(
             "option:at-mac", typed: nil, to: access)
-            == AnswerRequest(ref: access.ref, options: ["at-mac"]))
+            == AnswerRequest(ref: access.ref, options: ["at-mac"], cardVersion: access.cardVersion))
 
     // Voice cards require audio playback in the app; never offer blind classification buttons from a notification.
     let voiceJson = decisionJSON(pushId: "0123456789abcdef")

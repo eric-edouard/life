@@ -55,7 +55,8 @@
         "question": "Call the bank to confirm your new card?",
         "ref": "dec_000000000019",
         "title": "Call the bank",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -123,7 +124,8 @@
         "question": "Which one?",
         "ref": "dec_000000000001",
         "title": "Text Ben",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

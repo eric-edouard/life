@@ -57,7 +57,8 @@
         "question": "Add it to your calendar?",
         "ref": "dec_000000000001",
         "title": "Add the parents' meeting?",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,

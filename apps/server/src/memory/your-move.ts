@@ -334,7 +334,10 @@ export function yourMoveDecisionsOf(
       !held &&
       !noStart.has(v.id) &&
       !(c.isForHandOut(v.id) && isRunning(v));
-    const check: Omit<Decision, "confirm" | "lifeLinks" | "matter"> = {
+    const check: Omit<
+      Decision,
+      "cardVersion" | "confirm" | "lifeLinks" | "matter"
+    > = {
       about: [],
       asker: LIFE_ASKER,
       at: null,

@@ -72,7 +72,7 @@ private func need(_ json: String) throws -> Decision.Need {
 
 @Test func lifesDoneSeenOnACardDecodesAndAnUnknownStateIsTolerated() throws {
     let card =
-        #"{"ref":"dec_1","group":"agent question","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[],"doneSeen":{"state":"not_found","line":"Not in your accounts yet"}}"#
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[],"doneSeen":{"state":"not_found","line":"Not in your accounts yet"}}"#
     let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
     #expect(decision.doneSeen == Decision.DoneSeen(state: .notFound, line: "Not in your accounts yet"))
     let later = card.replacingOccurrences(of: "not_found", with: "refunded")
@@ -81,7 +81,7 @@ private func need(_ json: String) throws -> Decision.Need {
 
 @Test func anUnknownTakesStillLetsHimAnswerInWordsOnAnAgentsCard() throws {
     let card =
-        #"{"ref":"dec_1","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"slip","label":"Send the slip","takes":"file"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"slip","label":"Send the slip","takes":"file"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
     #expect(decision.options[0].takes == .unknown)
     #expect(decision.answer(decision.options[0]) == nil)
@@ -90,7 +90,7 @@ private func need(_ json: String) throws -> Decision.Need {
 
 @Test func hisWordThatAStepIsDoneIsHeldAndNeverANotificationButton() throws {
     let card =
-        #"{"ref":"dec_1","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later"}],"clips":[],"likelyPeople":[],"links":[]}"#
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let decision = try JSONDecoder().decode(Decision.self, from: Data(card.utf8))
     #expect(decision.options[0].ends == .step)
     #expect(decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"])))
@@ -104,7 +104,7 @@ private func need(_ json: String) throws -> Decision.Need {
             == .later(decision.ref))
     #expect(
         DecisionNotification.answer("reply", typed: "Still waiting", to: decision)
-            == AnswerRequest(ref: decision.ref, options: [], note: "Still waiting"))
+            == AnswerRequest(ref: decision.ref, options: [], note: "Still waiting", cardVersion: decision.cardVersion))
 }
 
 @Test func aPlaceShowsItsNameThenEachHttpsLinkByATap() throws {
@@ -182,7 +182,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
         let party = #"{"ref":"person:paul","name":"Paul Garnier","kind":"person","line":null,"picture":null}"#
         let need = #"{"kind":"account","line":"x","number":"FR76 3000","holder":"\#(holder)"}"#
         let json = """
-            {"ref":"c1","group":"agent question","title":"t","question":"q","asker":"Codex","openingPart":"now",
+            {"ref":"c1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"Codex","openingPart":"now",
              "options":[],"clips":[],"likelyPeople":[\(party)],"links":[],"needs":[\(need)],
              "deadline":"2026-11-19T18:00:00Z"}
             """

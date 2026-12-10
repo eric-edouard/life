@@ -6,6 +6,7 @@ import { readAll } from "../memory/decisions/agent-question-state";
 import { answerDecision } from "../memory/decisions/answer-decision";
 import { TYPED_ANSWER_REFUSAL } from "../memory/decisions/decision-request";
 import { decisionsText } from "../memory/decisions/decisions-text";
+import { AnswerDecisionInput } from "../memory/decisions/life-decisions";
 import { readsOnce } from "../memory/find-refs";
 import { DAYS } from "../memory/gather";
 import { OwnerInstruction } from "../memory/instructions";
@@ -144,33 +145,35 @@ export function buildMemoryCommand(slot: ExitSlot): Command {
     m,
     "answer-decision <ref> <option> [note...]",
     slot,
-    (ref: string, option: string, note: string[], opts: { person?: string }) =>
+    (
+      ref: string,
+      option: string,
+      note: string[],
+      opts: { person?: string; version?: string }
+    ) =>
       json(
         Promise.try(() => {
+          const parsed = AnswerDecisionInput.parse({
+            ...(opts.version !== undefined ? { cardVersion: opts.version } : {}),
+            ...(words(note) ? { note: words(note) } : {}),
+            options: [option],
+            ...(opts.person !== undefined ? { person: opts.person } : {}),
+          });
           const stored = readAll().get(ref);
           if (stored && isTypedCard(stored)) {
             throw new Error(TYPED_ANSWER_REFUSAL);
           }
-          return openDecisionOf(ref);
+          return openDecisionOf(ref).then((decision) => ({ decision, parsed }));
         })
-          .then((decision) =>
-            answerDecision(
-              decision,
-              {
-                note: words(note) || undefined,
-                options: [option],
-                person: opts.person,
-              },
-              "session",
-              {
-                changeSetting: (changes, allowedBy) =>
-                  changeSetting(changes, allowedBy, "card", { by: "card" }),
-              }
-            )
+          .then(({ decision, parsed }) =>
+            answerDecision(decision, parsed, "session", {
+              changeSetting: (changes, allowedBy) =>
+                changeSetting(changes, allowedBy, "card", { by: "card" }),
+            })
           )
           .then(({ done, ref: answered }) => ({ done, ref: answered }))
       ),
-    { options: ["--person <id>"] }
+    { options: ["--person <id>", "--version <16-hex>"] }
   );
 
   addSub(m, "area <id...>", slot, (rest: string[], _o: unknown, cmd: Command) =>

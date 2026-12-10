@@ -36,9 +36,14 @@ import {
 } from "../memory/decisions/answer-decision";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
-import type { Decision } from "../memory/decisions/life-decisions";
+import { closingStepsForVersion } from "../memory/decisions/decision-context";
+import {
+  type Decision,
+  STALE_DECISION,
+} from "../memory/decisions/life-decisions";
 import { type StoredDraft, shownRecipientOf } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
+import { type BubbleEdit, editDraftByHand } from "../memory/hand-edit";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
@@ -154,7 +159,7 @@ function tapOf(d: AgentQuestion, key?: string) {
 }
 
 /** What a tap's send did, as the app shows it: none when it sends nothing. */
-function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
+async function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   if (tap.notSent) {
     return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
   }
@@ -164,7 +169,7 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   return {
     send: draftSentOf(d.draft, tap.send),
     ...(tap.send?.kind === "send-failed" && tap.send.stopped
-      ? { stopped: stoppedOf(d.id, tap.send.stopped) }
+      ? { stopped: await stoppedOf(d.id, tap.send.stopped) }
       : {}),
   };
 }
@@ -173,12 +178,43 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
  * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
  * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
  */
-function stoppedOf(
+async function stoppedOf(
   ref: string,
   { of, sent, why }: NonNullable<SendFailed["stopped"]>
 ) {
   const remainder = [...readAll().values()].find((x) => x.remainderOf === ref);
-  return { of, remainder: remainder?.id ?? null, sent, why };
+  return {
+    of,
+    remainder: remainder?.id ?? null,
+    remainderCardVersion: remainder
+      ? await cardVersionOfQuestion(remainder)
+      : null,
+    sent,
+    why,
+  };
+}
+
+/** `cardVersion` of an open `AgentQuestion` (reads matters only when an option has `ends: "matter"`). */
+async function cardVersionOfQuestion(d: Omit<AgentQuestion, "state">) {
+  let closingSteps: string[] | undefined;
+  if (d.options.some((o) => o.ends === "matter")) {
+    const { book, ownerSteps } = await readMatterBookAndRecords(
+      await readPeople(),
+      dayNow()
+    );
+    closingSteps = closingStepsForVersion(
+      {
+        group: "agent question",
+        matter: d.matter,
+        options: d.options,
+        subject: d.subject,
+      },
+      book,
+      ownerSteps
+    );
+  }
+  return agentQuestionCheckOf(d, { statuses: {} }, [], [], closingSteps)
+    .cardVersion;
 }
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
@@ -245,7 +281,7 @@ async function decisionResult(ref: string, key?: string) {
     doneSeen: doneSeenShownOf(tap.doneSeen, d.needs),
     kind: "agent question",
     ref,
-    ...sendResultOf(d, tap),
+    ...(await sendResultOf(d, tap)),
     start: null,
   };
 }
@@ -726,3 +762,29 @@ export const answerWithResult = (
   a: DecisionAnswer,
   call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
+
+/**
+ * Hand edit of card `ref`'s draft inside `oneAnswerAtATime`: verifies `cardVersion` against the re-read open card
+ * before replacing it, and returns the new card's `ref` and `cardVersion`.
+ */
+export const editDraftWithVersion = (
+  ref: string,
+  edit: { bubbles: readonly BubbleEdit[] },
+  cardVersion: string | undefined
+) =>
+  oneAnswerAtATime(ref, JSON.stringify(["edit", edit]), async () => {
+    const known = agentQuestionsNow(clock(), { withTyped: true }).find(
+      (x) => x.id === ref
+    );
+    const open = await openCheckOf(ref, known);
+    if (!cardVersion || cardVersion !== open.cardVersion) {
+      throw new Error(STALE_DECISION);
+    }
+    const next = editDraftByHand(ref, edit);
+    const created = readAll().get(next);
+    return {
+      cardVersion: created ? await cardVersionOfQuestion(created) : "",
+      kind: "edited",
+      ref: next,
+    };
+  });

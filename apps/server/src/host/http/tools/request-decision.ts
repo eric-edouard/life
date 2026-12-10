@@ -7,6 +7,7 @@ import { z } from "zod";
 import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/names";
 import { decisionCursorOf } from "../../../events/events";
+import { agentQuestionCheckOf } from "../../../memory/decisions/agent-question-card";
 import { bubbleDigestsOf } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
 import { requestDecision } from "../../../memory/decisions/agent-questions";
@@ -154,8 +155,15 @@ async function askTypedCard(
       typed: true,
     }
   );
-  // What his phone shows of it: the draft as Life stored it (the chat's name, the files as read).
-  return { ref: id, shown: readAll().get(id)?.draft ?? null };
+  // What his phone shows of it: the draft as Life stored it (the chat's name, the files as read) and its `cardVersion`.
+  const created = readAll().get(id);
+  return {
+    cardVersion: created
+      ? agentQuestionCheckOf(created, { statuses: {} }).cardVersion
+      : "",
+    ref: id,
+    shown: created?.draft ?? null,
+  };
 }
 
 /** A `msg:` ref as the message it names, else undefined. */

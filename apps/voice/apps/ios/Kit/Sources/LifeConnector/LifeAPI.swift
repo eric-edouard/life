@@ -11,6 +11,8 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
 public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]
+    /// Digest of the card's act-read fields (`Decision.cardVersion`), sent on acting answers and `edit`; nil on `later`, `revise`, `undo`, `rate`.
+    public var cardVersion: String?
     public var note: String?
     public var person: String?
     public var name: String?
@@ -42,9 +44,10 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
 
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
-        undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil
+        undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil,
+        cardVersion: String? = nil
     ) {
-        (self.ref, self.options, self.note) = (ref, options, note)
+        (self.ref, self.options, self.cardVersion, self.note) = (ref, options, cardVersion, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
         self.until = until?.formatted(.iso8601)
     }
@@ -61,8 +64,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var leavesOpen: Bool { isUndo || options == ["later"] || edit != nil || rate != nil || revise != nil }
     public static func undoing(_ ref: String) -> Self { Self(ref: ref, options: [], undo: true) }
     /// His hand edit of the draft card `ref`: one call carrying every bubble he changed.
-    public static func editing(_ ref: String, bubbles: [Edit.Bubble]) -> Self {
-        Self(ref: ref, options: [], edit: Edit(bubbles: bubbles))
+    public static func editing(_ ref: String, bubbles: [Edit.Bubble], cardVersion: String? = nil) -> Self {
+        Self(ref: ref, options: [], edit: Edit(bubbles: bubbles), cardVersion: cardVersion)
     }
     /// His "Change something…" on the draft card `ref`: his words, alone.
     public static func revising(_ ref: String, _ words: String) -> Self {

@@ -9,9 +9,14 @@ import {
   isChatMessageCut,
   replyShownOf,
 } from "../memory/chat-deletions";
+import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
+import { closingStepsForVersion } from "../memory/decisions/decision-context";
 import { messageRefOf } from "../memory/deletions";
+import { readMatterBookAndRecords } from "../memory/matters/matters";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
+import { readPeople } from "../memory/who";
+import { dayNow } from "../memory/zones";
 import type { SourceEvent } from "../records/source";
 import { writtenContactKeyOf } from "../sources/contacts";
 import type { Descriptor, MessagingReads } from "../sources/contract";
@@ -466,35 +471,61 @@ const openOf = (member: Member | undefined) =>
   member?.entry ? chatOpenLinkOf(member.source, member.entry.summary) : null;
 
 /** The open card of the newest of `members` that has one, as a page shows it. */
-function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
+async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
   const card = members
     .flatMap((x) => fold.cards.get(x.ref)?.at(-1) ?? [])
     .at(0);
-  return card
-    ? {
-        bubbles: draftBubblesOf(card),
-        by: "agent" as const,
-        decision: card.id,
-        // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
-        matter: card.matter ?? null,
-        // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
-        notSent: card.stoppedWhy ?? null,
-        onMessage: card.draft?.onMessage ?? null,
-        // Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows).
-        options: card.options.map((o) => ({
-          id: o.id,
-          label: o.label,
-          outgoing: o.outgoing ?? null,
-        })),
-        // A reaction has no words to change.
-        reaction: card.draft?.reaction ?? null,
-        remainderOf: card.remainderOf ?? null,
-        // Its translation into his memory language, one per bubble; none when its words need none.
-        translations:
-          card.draft?.translations ??
-          (card.draft?.translation ? [card.draft.translation] : null),
-      }
-    : null;
+  if (!card) {
+    return null;
+  }
+  let closingSteps: string[] | undefined;
+  if (card.options.some((o) => o.ends === "matter")) {
+    const { book, ownerSteps } = await readMatterBookAndRecords(
+      await readPeople(),
+      dayNow()
+    );
+    closingSteps = closingStepsForVersion(
+      {
+        group: "agent question",
+        matter: card.matter,
+        options: card.options,
+        subject: card.subject,
+      },
+      book,
+      ownerSteps
+    );
+  }
+  const { cardVersion } = agentQuestionCheckOf(
+    card,
+    { statuses: {} },
+    [],
+    [],
+    closingSteps
+  );
+  return {
+    bubbles: draftBubblesOf(card),
+    by: "agent" as const,
+    cardVersion,
+    decision: card.id,
+    // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
+    matter: card.matter ?? null,
+    // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
+    notSent: card.stoppedWhy ?? null,
+    onMessage: card.draft?.onMessage ?? null,
+    // Its answers, drawn under it with no `read_thread` (a cold launch, a remainder card no thread shows).
+    options: card.options.map((o) => ({
+      id: o.id,
+      label: o.label,
+      outgoing: o.outgoing ?? null,
+    })),
+    // A reaction has no words to change.
+    reaction: card.draft?.reaction ?? null,
+    remainderOf: card.remainderOf ?? null,
+    // Its translation into his memory language, one per bubble; none when its words need none.
+    translations:
+      card.draft?.translations ??
+      (card.draft?.translation ? [card.draft.translation] : null),
+  };
 }
 
 /** A page centred on one message (`around`, a message ref of that chat's source) of one chat, with the calls of the range it spans. */
@@ -713,7 +744,7 @@ export function chatPageReader(
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {
       chat: headerOf(fold, request, members),
-      draft: pageDraftOf(fold, members),
+      draft: await pageDraftOf(fold, members),
       ...ends,
       messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),

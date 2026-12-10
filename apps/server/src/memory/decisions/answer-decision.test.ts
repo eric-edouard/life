@@ -17,10 +17,17 @@ import {
 } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";
-import type { Decision } from "./life-decisions";
+import { type Decision, isLaterOptions } from "./life-decisions";
 
+const VER = "0000000000000000";
 const check = (ref: string, group: DecisionGroup, about: string[] = []) =>
-  ({ about, group, kind: group, ref }) as unknown as InboxDecision;
+  ({
+    about,
+    cardVersion: VER,
+    group,
+    kind: group,
+    ref,
+  }) as unknown as InboxDecision;
 const guess = check("person:inf_kit", "guessed person", [
   "Kit",
   "+33600000001",
@@ -30,8 +37,10 @@ const card = check("person:con_kit", "contacts card");
 const ending = check("obs_000000000001", "ending");
 /** The goals a new matter's Start asked the desk to start on. */
 let started: string[] = [];
+const withVer = (c: Decision, a: DecisionAnswer) =>
+  isLaterOptions(a.options, c.group) ? a : { cardVersion: VER, ...a };
 const answerCheck = (c: Decision, a: DecisionAnswer) =>
-  answerWith(c, a, "session", {
+  answerWith(c, withVer(c, a), "session", {
     startAgent: (_c, goal) => {
       started.push(goal);
       return Promise.resolve({ ask: "entry_000000000001" });
@@ -156,9 +165,12 @@ test("a new person he names on a name check is the one person his truth/ or Cont
     return Promise.resolve(ref);
   };
   const answer = (n: string, note?: string) =>
-    answerWith(name, { name: n, note, options: ["this-is"] }, "connector", {
-      addDirectoryEntry,
-    });
+    answerWith(
+      name,
+      { cardVersion: VER, name: n, note, options: ["this-is"] },
+      "connector",
+      { addDirectoryEntry }
+    );
   try {
     // Without `addDirectoryEntry` (a session, the command line), nobody is added.
     await expect(
@@ -203,12 +215,17 @@ test("Organization on a name check adds it to his directory by his name for it (
   } as never);
   const added: unknown[] = [];
   const answer = (a: Omit<DecisionAnswer, "options">) =>
-    answerWith(name, { ...a, options: ["organization"] }, "connector", {
-      addDirectoryEntry: (kind, n, fields) => {
-        added.push([kind, n, fields]);
-        return Promise.resolve(`person:${n.toLowerCase()}`);
-      },
-    });
+    answerWith(
+      name,
+      { cardVersion: VER, ...a, options: ["organization"] },
+      "connector",
+      {
+        addDirectoryEntry: (kind, n, fields) => {
+          added.push([kind, n, fields]);
+          return Promise.resolve(`person:${n.toLowerCase()}`);
+        },
+      }
+    );
   try {
     await answer({ note: "his bike shop" });
     await answer({ name: "Test Bakery" });
@@ -604,7 +621,7 @@ test("a new matter: Dismiss writes control: dismissed in the log, Start asks the
     expect(readDismissedMatterIds().has(matter.ref)).toBe(true);
     // Only his app's tap starts an agent: a session's answer (the CLI) cannot.
     await expect(
-      answerWith(matter, { options: ["start"] }, "session")
+      answerWith(matter, { cardVersion: VER, options: ["start"] }, "session")
     ).rejects.toThrow("his own answer_decision");
     const { done } = await answerCheck(matter, { options: ["start"] });
     expect(done).toEqual([{ ask: "entry_000000000001" }]);
@@ -651,7 +668,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
   try {
     const { done } = await answerWith(
       move,
-      { options: ["done"] },
+      { cardVersion: VER, options: ["done"] },
       "connector",
       {
         endYourMove: () => {
@@ -663,7 +680,7 @@ test("your move: Mark as done ends its matter through host, Not now is his Later
     expect(done).toEqual([{ kind: "outdated" }]);
     expect(ended).toEqual([steps[0]]);
     await expect(
-      answerWith(move, { options: ["done"] }, "session")
+      answerWith(move, { cardVersion: VER, options: ["done"] }, "session")
     ).rejects.toThrow("his own answer_decision");
     await answerCheck(move, { options: ["not-now"] });
     const [line] = said();
