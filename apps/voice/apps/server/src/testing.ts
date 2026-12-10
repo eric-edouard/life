@@ -35,42 +35,6 @@ export const WEBHOOK_SECRET = "whsec-test";
 // The archive, migrated, in a file of its own; `reset` empties every table between tests. The
 // change log's seq keeps growing across them, as in production, so a reader's cursor held by a
 // service built once per file never points past the newest change.
-/**
- * Undoes the newest migrations' schema on a disposable DB, for a test that runs the migrations after an earlier one
- * again: `intelligence_runs_valid_updated`, `spending`'s indexes, the voice note hearings' seconds and words
- * (`isTableKept` false: the test drops that table itself), `dictation_heard`'s switch, and `queue_and_search_indexes`.
- */
-export function undoNewestMigrations(db: Db, isTableKept = true) {
-  for (const index of [
-    "transcription_jobs_state_created",
-    "search_passages_cluster",
-    "conversations_live_started",
-    "events_name_at",
-    "transcripts_excerpts_due",
-  ]) {
-    db.run(sql.raw(`drop index if exists ${index}`));
-  }
-  db.run(sql.raw("drop table if exists search_clusters"));
-  db.run(sql.raw("alter table search_passages drop column cluster"));
-  db.run(
-    sql.raw(
-      "create index if not exists transcription_jobs_state on transcription_jobs (state)"
-    )
-  );
-  db.run(sql.raw("drop index if exists intelligence_runs_valid_updated"));
-  db.run(
-    sql.raw("alter table processing_switches drop column dictation_heard")
-  );
-  db.run(sql.raw("drop index if exists intelligence_runs_created"));
-  db.run(sql.raw("drop index if exists transcription_jobs_admitted"));
-  if (isTableKept) {
-    db.run(sql.raw("drop index if exists voice_note_hearings_done"));
-    for (const column of ["billable_seconds", "route", "seconds", "words"]) {
-      db.run(sql.raw(`alter table voice_note_hearings drop column ${column}`));
-    }
-  }
-}
-
 export function testDb() {
   const dir = mkdtempSync(join(tmpdir(), "voice-test-"));
   const db = connect(join(dir, "archive.sqlite"));

@@ -137,7 +137,7 @@ const CAPS: Record<string, number> = {
   "apps/voice/apps/server/src/transcribe/job-worker-stop.test.ts": 1,
   "apps/voice/apps/server/src/transcribe/jobs-speech.test.ts": 2,
   "apps/voice/apps/server/src/transcribe/jobs.test.ts": 6,
-  "apps/voice/apps/server/src/transcribe/scribe-dispatch.test.ts": 10,
+  "apps/voice/apps/server/src/transcribe/scribe-dispatch.test.ts": 9,
   "apps/voice/apps/server/src/transcribe/scribe-slots.test.ts": 3,
   "scripts/model-replay.test.ts": 3,
   "scripts/question-cases.test.ts": 4,

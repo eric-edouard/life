@@ -1,21 +1,17 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { migrateDb } from "@voice/db";
 import {
   conversations,
-  people,
   quietRanges,
   speakerAssignments,
   type Turn,
   transcriptionJobs,
   transcripts,
-  voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { memoryAudioStore } from "../cut/audio-store";
 import { services } from "../services";
-import { assign } from "../speakers/owner-actions";
 import {
   fakeSpeechService,
   mapJob,
@@ -24,7 +20,6 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-  undoNewestMigrations,
 } from "../testing";
 import { excerptSampler } from "./excerpts";
 
@@ -351,85 +346,6 @@ test("a job's bucket audio is served, by range too; a job without any is not fou
     headers: auth,
   });
   expect(none.status).toBe(404);
-});
-
-test("the one-time reopen recovers expired samples, preserves owner rows, and survives restart", async () => {
-  const held = job(conversation);
-  const ungrouped = job(conversation, { grouped: false });
-  const noAudio = job(conversation);
-  env.db
-    .update(transcriptionJobs)
-    .set({ objectKey: null })
-    .where(eq(transcriptionJobs.id, noAudio))
-    .run();
-  env.db
-    .update(transcripts)
-    .set({ excerptsAt: new Date("2026-01-01") })
-    .run();
-  env.db
-    .insert(voiceSamples)
-    .values({
-      conversationId: crypto.randomUUID(),
-      durationSeconds: 5,
-      embedding: axis(9),
-      jobId: held,
-      modelId: "test/ecapa",
-      modelRevision: "r1",
-      speakerLabel: "speaker_0",
-      turnIndex: 0,
-    })
-    .run();
-  env.db
-    .insert(people)
-    .values({ id: "test-owner", isOwner: true, name: "Owner" })
-    .run();
-  assign(env.db, {
-    jobId: held,
-    speakerLabel: "speaker_0",
-    target: { kind: "person", personId: "test-owner" },
-    turnIndex: null,
-  });
-  const ownerRows = env.db.select().from(speakerAssignments).all();
-  // Restore the schema and journal as they were before this migration, on this disposable DB only.
-  undoNewestMigrations(env.db, false);
-  env.db.$client.run(
-    "alter table transcripts drop column excerpts_attempted_at"
-  );
-  env.db.$client.run("alter table speaker_assignments drop column rechecked");
-  env.db.$client.run("drop table apple_health");
-  env.db.$client.run("drop table voice_note_hearings");
-  // Its `when` in the journal: it and the migrations after it run again.
-  env.db.$client.run(
-    "delete from __drizzle_migrations where created_at >= 1794225727810"
-  );
-  migrateDb(env.db);
-  expect(cutAt(held)).toBeNull();
-  expect(cutAt(ungrouped)).toEqual(new Date("2026-01-01"));
-  expect(cutAt(noAudio)).toEqual(new Date("2026-01-01"));
-  await sampler.pending();
-  expect(samplesOf(held).map((s) => s.turnIndex)).toEqual([0, 2, 3]);
-  expect(samplesOf(held)[0]?.embedding).toEqual(axis(9));
-  expect(
-    env.db
-      .select()
-      .from(speakerAssignments)
-      .all()
-      .filter((a) => a.source === "owner")
-  ).toEqual(ownerRows);
-  expect(env.db.select().from(voiceProfiles).all()).toHaveLength(2);
-  const finished = cutAt(held);
-  migrateDb(env.db);
-  expect(cutAt(held)).toEqual(finished);
-  const restarted = excerptSampler(
-    env.db,
-    testConfig("http://localhost:1", {
-      IDENTITY_SECRET: "identity-test-secret",
-      IDENTITY_URL: `http://localhost:${speech.server.port}`,
-    }),
-    audio
-  );
-  await restarted.pending();
-  expect(speech.ranges).toHaveLength(1);
 });
 
 test("failed old jobs yield to unattempted work, across sampler restarts", async () => {

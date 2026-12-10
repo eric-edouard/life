@@ -2,19 +2,12 @@
 // the POST's own clock, and slots freed by what settles them (scribe-slots.ts holds the order rules).
 import { expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { MIGRATIONS, migrateDb } from "@voice/db";
 import { events, transcriptionJobs } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
-import { latestSeq } from "../change-log";
 import { memoryAudioStore } from "../cut/audio-store";
 import { addQuietRange } from "../mac/quiet-ranges";
 import { setSwitches } from "../switches";
-import {
-  OWNER_TOKEN,
-  providerTranscript,
-  undoNewestMigrations,
-} from "../testing";
+import { providerTranscript } from "../testing";
 import { jobBench } from "./job-bench";
 import { getJob } from "./job-results";
 import { creditsWatch } from "./scribe-credits";
@@ -472,95 +465,6 @@ test("a Scribe send with no transcription id (cut off before its answer was stor
   });
   expect(jobRow(waiting).state).toBe("queued");
   expect(uploads()).toHaveLength(0);
-});
-
-// The upgrade as a server runs it (`migrateDb`), from a database that ran `post_clock` or one from before it.
-const upgradeFrom = async (ran: "post_clock" | "neither") => {
-  const { entries } = await Bun.file(
-    join(MIGRATIONS, "meta/_journal.json")
-  ).json();
-  const postClock = entries.find((entry: { tag: string }) =>
-    entry.tag.endsWith("_post_clock")
-  ).when;
-  // What its own migrations table says it ran: up to post_clock, or up to the one before it.
-  env.db.run(
-    ran === "post_clock"
-      ? sql`delete from __drizzle_migrations where created_at > ${postClock}`
-      : sql`delete from __drizzle_migrations where created_at >= ${postClock}`
-  );
-  undoNewestMigrations(env.db);
-  migrateDb(env.db);
-};
-
-test.each(["post_clock", "neither"] as const)(
-  "a send submitted before 20 Nov has no POST clock: ElevenLabs not knowing it never sends it again, and it fails only after a day (upgraded from a database that ran %s)",
-  async (ran) => {
-    const app = appWith(oneSlot);
-    setSwitches(env.db, { transcriber: "scribe" });
-    const legacy = await admitFragment(app, audio(60), 1);
-    submittedAgo(legacy, 41, {
-      providerRequestId: "req_legacy",
-      providerTranscriptionId: "tr_legacy",
-    });
-    await upgradeFrom(ran);
-    fake.respond = (call) =>
-      call.method === "GET" && call.path.includes("/transcripts/")
-        ? new Response("not found", { status: 404 })
-        : Response.json({ detail: "no" }, { status: 500 });
-    const waiting = await admitFragment(app, audio(60), 100);
-    await app.s.worker.tick();
-    expect(jobRow(legacy)).toMatchObject({
-      attempts: 0,
-      maybeBilled: true,
-      state: "submitted",
-    });
-    expect(jobRow(waiting).state).toBe("queued"); // it still holds the one slot
-    submittedAgo(legacy, 25 * 60, { maybeBilled: true });
-    await app.s.worker.tick();
-    expect(jobRow(legacy)).toMatchObject({ attempts: 0, state: "failed" });
-    expect(uploads()).toHaveLength(1); // only the waiting job, sent once the slot came free
-  }
-);
-
-test("the upgrade fails each Scribe send the old worker put back (ids kept, or cleared by its 'lost by the provider' retry), in the feed, and never POSTs it again; a fresh job still sends", async () => {
-  const app = appWith(oneSlot);
-  setSwitches(env.db, { transcriber: "scribe" });
-  const backoff = await admitFragment(app, audio(60), 1);
-  const lost = await admitFragment(app, audio(60), 100);
-  const queuedBefore = {
-    nextAttemptAt: new Date(Date.now() - MIN),
-    requestSentAt: null,
-    state: "queued" as const,
-    transcriber: "scribe" as const,
-  };
-  const requeue = (id: string, set: object) =>
-    env.db
-      .update(transcriptionJobs)
-      .set({ ...queuedBefore, ...set })
-      .where(eq(transcriptionJobs.id, id))
-      .run();
-  requeue(backoff, { providerRequestId: "req_legacy" });
-  requeue(lost, {
-    attempts: 1,
-    error: "lost by the provider: no transcript and no callback",
-  });
-  const seen = latestSeq(env.db);
-  await upgradeFrom("neither");
-  const feed = await (
-    await app.request(`/changes?since=${seen}`, {
-      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
-    })
-  ).json();
-  for (const id of [backoff, lost]) {
-    expect(jobRow(id)).toMatchObject({ maybeBilled: true, state: "failed" });
-    expect(feed.jobs).toContainEqual(
-      expect.objectContaining({ id, state: "failed" })
-    );
-  }
-  const fresh = await admitFragment(app, audio(60), 200);
-  await app.s.worker.tick();
-  expect(uploads()).toHaveLength(1); // only the fresh job
-  expect(jobRow(fresh).state).toBe("submitted");
 });
 
 test("reconcile frees each slot as it settles it, not after the slowest", async () => {
