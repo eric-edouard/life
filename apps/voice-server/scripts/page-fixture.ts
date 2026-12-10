@@ -7,8 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
-import { oggOpusPackets } from "../src/cut/audio";
-import { concatTypedArrays } from "../src/shared/index";
+import { concatTypedArrays, oggOpusPackets } from "../src/cut/audio";
 
 const out = resolve(import.meta.dir, "../../../fixtures/pages");
 const RATE = 16_000;

@@ -15,6 +15,5 @@ export { captureRange, startsOf } from "./job-map";
 export type { MacView } from "./mac-watch";
 export { singleFlight } from "./single-flight";
 export { type SpanFacts, TimelineSpan } from "./timeline-span";
-export { concatTypedArrays } from "./typed-arrays";
 export { cosine, type Vector } from "./voice-vectors";
 export { Hex64, Instant, OffsetInstant } from "./wire";
