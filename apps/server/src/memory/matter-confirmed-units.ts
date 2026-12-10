@@ -1,7 +1,7 @@
-import { type MatterNow, sourcesOfMatter } from "../../records/matter-event";
-import { sourceRefOf } from "../deletions";
-import { kindOf } from "../sources";
-import type { Built } from "../units";
+import { type MatterNow, sourcesOfMatter } from "../records/matter-event";
+import { sourceRefOf } from "./deletions";
+import { kindOf } from "./sources";
+import type { Built } from "./units";
 
 // The matter-confirmed rule: units a live matter cites skip extract's importance gate.
 

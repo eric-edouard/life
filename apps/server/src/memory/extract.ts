@@ -15,7 +15,7 @@ import { isActivity } from "../sources/contract";
 import type { VoiceConversation } from "../sources/voice-server/voice-turns";
 import { contextPeopleBy, levelsWith, personallyClose } from "./closeness";
 import type { Evidence } from "./gather";
-import { matterConfirmedUnitIds } from "./matters/matter-confirmed-units";
+import { matterConfirmedUnitIds } from "./matter-confirmed-units";
 import { endStepsOnRecords } from "./matters/matter-controls";
 import { readMattersSinceIndexed } from "./matters/matter-index-reads";
 import {
