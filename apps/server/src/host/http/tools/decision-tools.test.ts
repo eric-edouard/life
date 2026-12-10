@@ -308,24 +308,29 @@ for (const asker of ["planner", OWNER_ASKER]) {
 }
 
 test("his typed card never takes the place of the main session's card past its deadline, nor lapses for one", async () => {
-  const past = new Date(clocks.clock().getTime() + 2 * HOUR);
-  const main = await requestDecision(OWNER_ASKER, {
-    context: "A made-up reason to ask.",
-    deadline: new Date(clocks.clock().getTime() + HOUR).toISOString(),
-    draft: {
-      channel: "whatsapp",
-      styleDigest: "none",
-      text: "Running late",
-      to: "Mai",
+  const base = clocks.clock();
+  const past = new Date(base.getTime() + 2 * HOUR);
+  const main = await requestDecision(
+    OWNER_ASKER,
+    {
+      context: "A made-up reason to ask.",
+      deadline: new Date(base.getTime() + HOUR).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Running late",
+        to: "Mai",
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Tell Mai you are late?",
+      title: "Answer Mai",
     },
-    options: [
-      { id: "send", label: "Send it", outgoing: true },
-      { id: "wait", label: "Wait" },
-    ],
-    question: "Tell Mai you are late?",
-    title: "Answer Mai",
-  });
-  const now = new Date(clocks.clock().getTime() + 90 * 60_000);
+    base
+  );
+  const now = new Date(base.getTime() + 90 * 60_000);
   const typed = await requestDecision(
     OWNER_ASKER,
     typedRequestOf({ draft: typedDraft, name: "Mai Tran" }, now),

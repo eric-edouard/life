@@ -592,6 +592,44 @@ export function buildProgram(
 }
 
 /**
+ * Runs the `life` CLI against user `args` (excluding `node`/`script`), enforcing `OWNER_WRITES` pre-parse and via
+ * `preAction`, and returning the process exit code without calling `process.exit`.
+ */
+export async function runCli(
+  userArgs: readonly string[],
+  extra: readonly ExtraCommandBuilder[] = []
+): Promise<number> {
+  // Pre-parse refusal: desk agents are refused before parsing or running any owner-write command.
+  if (process.env.LIFE_DESK_AGENT && isPreParseOwnerWrite(userArgs)) {
+    console.error("refused: Life's own agents never write as him");
+    return 2;
+  }
+
+  const slot: ExitSlot = { code: 0 };
+  const program = buildProgram(extra, slot);
+
+  try {
+    await program.parseAsync([...userArgs], { from: "user" });
+    return slot.code;
+  } catch (e) {
+    if (e instanceof OwnerWriteRefusedError) {
+      console.error(e.message);
+      return 2;
+    }
+    if (e instanceof CommanderError) {
+      if (e.exitCode === 0) {
+        return 0;
+      }
+      if (e.code === "commander.unknownCommand") {
+        program.outputHelp({ error: true });
+      }
+      return 2;
+    }
+    throw e;
+  }
+}
+
+/**
  * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `desk/life-entry.ts`, the one
  * entry: host never imports the desk).
  */
@@ -621,28 +659,9 @@ export async function main(extra: readonly ExtraCommandBuilder[] = []) {
   process.on("uncaughtException", crashed);
   process.on("unhandledRejection", crashed);
 
-  // Pre-parse refusal: desk agents are refused before parsing or running any owner-write command.
-  if (process.env.LIFE_DESK_AGENT && isPreParseOwnerWrite(userArgs)) {
-    console.error("refused: Life's own agents never write as him");
-    process.exit(2);
-  }
-
-  const slot: ExitSlot = { code: 0 };
-  const program = buildProgram(extra, slot);
-
   try {
-    await program.parseAsync(userArgs, { from: "user" });
-    process.exit(slot.code);
+    process.exit(await runCli(userArgs, extra));
   } catch (e) {
-    if (e instanceof CommanderError) {
-      if (e.exitCode === 0) {
-        process.exit(0);
-      }
-      if (e.code === "commander.unknownCommand") {
-        program.outputHelp({ error: true });
-      }
-      process.exit(2);
-    }
     crashed(e);
   }
 }

@@ -170,10 +170,15 @@ if (!fullFlag) {
     );
     for (const [name, cmd] of Object.entries(fast)) {
       const stepStarted = performance.now();
-      const res = Bun.spawnSync(cmd, {
-        stdio: ["ignore", "inherit", "inherit"],
-      });
-      if (res.exitCode !== 0) {
+      // biome-ignore lint/performance/noAwaitInLoops: fast non-production steps run sequentially
+      const res = await exec(cmd);
+      if (res.stdout) {
+        process.stdout.write(res.stdout);
+      }
+      if (res.stderr) {
+        process.stderr.write(res.stderr);
+      }
+      if (res.code !== 0) {
         console.error(`✗ ${name} failed`);
         process.exit(1);
       }
