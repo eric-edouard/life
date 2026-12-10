@@ -1,8 +1,0 @@
-{
-  "name": "@life/mac",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "build": "bun ../../scripts/app.ts"
-  }
-}

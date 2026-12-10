@@ -6,7 +6,6 @@
       "!!.claude",
       "!!apps/voice/apps/server/src/voices/plotly-4.0.0.min.js",
       "!!apps/voice/apps/ios",
-      "!!apps/voice/research-fixtures",
       "!!apps/voice/docs/research/*.html",
       "!!docs/design"
     ]

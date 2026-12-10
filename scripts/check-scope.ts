@@ -10,7 +10,7 @@ const PRODUCTION_BUILD_SCRIPT =
 const PRODUCTION_ROOT_FILE =
   /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/;
 const FULL_SUITE =
-  /^(?:prompts\/|packages\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
+  /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
 
 /** The phone, the Mac helper and Life.app's Swift sources. */
 export const SWIFT_DIR =
@@ -29,13 +29,12 @@ export const isDesignFile = (f: string) =>
   f.startsWith("docs/design/") || BRAND_FILE.test(f);
 
 /**
- * Strict production code: shipped apps (not the dev-only designs viewer), runtime prompts and assets, shared packages
- * and patches, dependency/compiler config, and the packaging scripts that build Life.app / life.exe.
+ * Strict production code: shipped apps (not the dev-only designs viewer), runtime prompts and assets, patches,
+ * dependency/compiler config, and the packaging scripts that build Life.app / life.exe.
  */
 export const isProductionFile = (f: string) =>
   (f.startsWith("apps/") && !f.startsWith("apps/design/")) ||
   f.startsWith("prompts/") ||
-  f.startsWith("packages/") ||
   f.startsWith("patches/") ||
   PRODUCTION_ASSET.test(f) ||
   PRODUCTION_ROOT_FILE.test(f) ||
@@ -146,7 +145,7 @@ function scopeOfFile(f: string): TestScope | null {
 }
 
 /**
- * The test scope a branch's changed files need, or null for the whole suite (prompts, root config, packages, patches).
+ * The test scope a branch's changed files need, or null for the whole suite (prompts, root config, patches).
  */
 export function scopeOf(changed: string[]): TestScope | null {
   const extra = new Set<string>();

@@ -33,7 +33,6 @@ test("only strict production code counts as production; workflows, merging, gati
     "apps/web-relay/server.ts",
     "apps/claude-plugin/index.ts",
     "prompts/memory-episodes.v11.md",
-    "packages/config/tsconfig.base.json",
     "patches/a.patch",
     "assets/fonts/a.woff2",
     "assets/icon/app.png",
@@ -159,13 +158,12 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
     "./scripts/retiring.test.ts"
   );
 
-  // Production prompts, root dependency/compiler config, packages and patches run everything.
+  // Production prompts, root dependency/compiler config and patches run everything.
   for (const f of [
     "prompts/a.md",
     "package.json",
     "bun.lock",
     "tsconfig.json",
-    "packages/config/tsconfig.base.json",
     "patches/a.patch",
   ]) {
     expect(scopeOf(["scripts/check.ts", f])).toBeNull();

@@ -35,8 +35,8 @@ bun install                      # also points git hooks at .githooks (pre-push 
 bun run check                    # the gate for strict production code: lint, types, fallow, tests, scrub, cases, voice eval
                                  # non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) skip the heavy lane and code checks (scrub only; design lane adds design tests)
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
-                                 # a push runs what its diff touches; a production landing push (or --full) runs it whole, Swift included
-                                 # a changed test file runs 10x; a failure that passes alone twice is filed as flaky, not blocking
+                                 # a push runs what its diff touches; a production landing push runs it whole, Swift when the diff touches it (--full: always)
+                                 # on a landing, a new test file runs 10x and an edited one 3x; a failure that passes alone twice is filed as flaky, not blocking
 bun test apps/server/src/memory/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
