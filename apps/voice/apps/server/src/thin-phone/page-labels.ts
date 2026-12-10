@@ -30,6 +30,7 @@ import {
   packetsIn,
   type VadWorker,
 } from "./page-audio";
+import { PageLabelState } from "./page-label-state";
 import {
   type CaptureSpan,
   energyAudible,
@@ -152,24 +153,8 @@ export function pageLabeler(
     vouched: () => number;
   }
 ) {
-  // Each source's open piece, its pages not marked labeled yet, and the worker life holding its
-  // stream. Lost on a restart, a worker that ended, or a call the worker failed on that went on
-  // from it, it is labeled again from its first page.
-  const open = new Map<string, { life: number; piece: Piece }>();
-  // A late batch stopped part way (refused, or the worker failed) is labeled again whole, so its
-  // pages are placed as on one pass; the pieces it labeled are kept here by where they fell and
-  // not sent again. Lost on a restart: the batch is then labeled again from its first page.
-  const lateDone = new Map<
-    string,
-    Map<string, typeof pagePieces.$inferInsert>
-  >();
-  const openPiece = (sourceId: string) => {
-    const held = open.get(sourceId);
-    if (held && held.life !== vad.life()) {
-      open.delete(sourceId);
-    }
-    return open.get(sourceId)?.piece;
-  };
+  const state = new PageLabelState();
+  const openPiece = (sourceId: string) => state.openPiece(sourceId, vad.life());
 
   const rowsFrom = (
     sourceId: string,
@@ -271,7 +256,7 @@ export function pageLabeler(
       packetsNow
     );
     if (!labels) {
-      open.set(sourceId, { life: vad.life(), piece });
+      state.holdOpen(sourceId, { life: vad.life(), piece });
       return null;
     }
     const millis = piece.end - piece.start;
@@ -338,7 +323,7 @@ export function pageLabeler(
     if (!piece) {
       return;
     }
-    open.delete(sourceId);
+    state.releaseOpen(sourceId);
     const row = await labelPiece(sourceId, piece, {
       carried: piece,
       final: true,
@@ -436,7 +421,7 @@ export function pageLabeler(
     if (carried && !going) {
       await close(sourceId);
     }
-    open.delete(sourceId);
+    state.releaseOpen(sourceId);
     return going;
   }
 
@@ -449,7 +434,7 @@ export function pageLabeler(
     batch: Batch,
     placed: NonNullable<Awaited<ReturnType<typeof place>>>
   ) {
-    const held = open.get(sourceId);
+    const held = state.snapshot(sourceId);
     const going = await goingOn(sourceId, batch.late, placed.spans);
     // The first span goes on from the open piece, or from the last one written.
     const after = going ? undefined : placed.seed;
@@ -458,7 +443,7 @@ export function pageLabeler(
     );
     const stays = !batch.late && (batch.more || placed.truncated);
     const { refused, rows } = await labelAll(sourceId, list, {
-      done: batch.late ? lateDone.get(sourceId) : undefined,
+      done: batch.late ? state.completedLate(sourceId) : undefined,
       going,
       packets: placed.packets,
       runs: placed.spans.flatMap((s) => s.runs),
@@ -467,15 +452,15 @@ export function pageLabeler(
     // A refused open piece was never sent on: its stream in the worker is as it was. One the worker
     // failed on may have gone on in it: labeled again from its first page, in a fresh stream.
     if (refused?.carried && !refused.failed && held) {
-      open.set(sourceId, held);
+      state.restoreOpen(sourceId, held, vad.life());
     }
     if (batch.late && refused) {
-      lateDone.set(
+      state.retryLate(
         sourceId,
         new Map(rows.map((r) => [placeKey(pieceOf(r)), r]))
       );
     } else {
-      lateDone.delete(sourceId);
+      state.commitLate(sourceId);
       const kept = batch.late ? undefined : openPiece(sourceId)?.first;
       const end = refused?.piece.first ?? kept ?? placed.last + 1;
       save(sourceId, rows, [going?.first ?? placed.first, end - 1], batch.late);
