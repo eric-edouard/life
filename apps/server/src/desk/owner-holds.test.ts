@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../core/clock";
 import { ASK_TOLD } from "../events/events";
+import { ASKS_CARD } from "../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../memory/decisions/agent-questions";
 import { recordMatterControl } from "../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../memory/matters/matter-folds";
@@ -154,14 +155,12 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   const { id: asked } = await askDecision(desk, on(desk, id), card);
   queue(id, "ask_2", ASK_TOLD);
   await expect(
-    atDoor(desk, id, "request_decision", {}, () =>
-      askDecision(desk, on(desk, id), card)
-    )
+    atDoor(desk, id, ASKS_CARD, {}, () => askDecision(desk, on(desk, id), card))
   ).rejects.toThrow("he said more");
   await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
   // Withdrawing what it asked stays open: it takes nothing new to him.
   const withdrawal = { ...card, why: "he said more", withdraw: asked };
-  await atDoor(desk, id, "request_decision", withdrawal, () =>
+  await atDoor(desk, id, ASKS_CARD, withdrawal, () =>
     askDecision(desk, on(desk, id), withdrawal as never)
   );
   // Work the main session handed on since the turn began counts, before the intake queues it.

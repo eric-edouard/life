@@ -4,6 +4,7 @@ import { clock, DAY, MIN } from "../core/clock";
 import { setSettings } from "../core/settings";
 import { openTurn } from "../desk-store/desk-read";
 import { toldOnMatterOf } from "../desk-store/thread-reads";
+import { ENDS_WORK } from "../host/http/tools/shared-write";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
@@ -397,12 +398,12 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
   expect(
     refusalOf(
       desk,
-      "finish",
+      ENDS_WORK,
       {},
       openTurn(desk.db, id) ?? undefined,
       null,
       on(desk, id)
-    )
+    )?.message
   ).toContain("he said more");
   expect(() =>
     editDraftByHand(card.id, { bubbles: [{ i: 0, text: "again" }] })

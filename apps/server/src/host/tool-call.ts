@@ -14,9 +14,10 @@ export interface ToolServer {
   mode: "connector" | "door" | "reads";
 }
 
-/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the door's agent); `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
 export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
   agent?: string;
+  isBudgeted?: boolean;
   isHisPhone?: boolean;
   server: S;
 }

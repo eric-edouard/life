@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isOn } from "../../../core/outputs";
+import { notDone } from "../../../core/refused";
 import { readObservation } from "../../../memory/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
@@ -13,7 +14,7 @@ import {
   changeAskedTodoItem,
 } from "../../change-todo-item";
 import { connectorTool } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { sharedWrite } from "./shared-write";
 
 // The to-do list's tools, only while it is on (`isOn("todoList")`): off, the connector offers none. Their names say
 // what they do whatever the backend (a rename forces a costly reconnect: renames ship in one batch).
@@ -41,31 +42,25 @@ export const CHANGE_TODO_ITEM = sharedWrite({
   name: "change_todo_item",
   run: async ({ obs, said, ...change }, caller) => {
     if (obs && said) {
-      throw new Error("Not done: pass `said` or `obs`, not both.");
+      throw notDone("pass `said` or `obs`, not both.");
     }
     let done: LedgerEntry;
     if (obs) {
       const autoAdded = AutoAdded.safeParse(change);
       if (!autoAdded.success) {
-        throw new Error(
-          "Not done: with `obs`, only an add, with title, list, due and section."
+        throw notDone(
+          "with `obs`, only an add, with title, list, due and section."
         );
       }
       done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
     } else if (said) {
-      const isDoor = caller.surface === "door";
+      const { via, why } = caller.askedVia;
       done = await changeAskedTodoItem(
-        {
-          ...change,
-          said: caller.hisWords(said),
-          why: isDoor ? "asked through Ask Life" : "asked in a chat",
-        },
-        isDoor ? "session" : "connector"
+        { ...change, said: caller.hisWords(said), why },
+        via
       );
     } else {
-      throw new Error(
-        "Not done: pass his own words as `said` (or, for an add, `obs`)."
-      );
+      throw notDone("pass his own words as `said` (or, for an add, `obs`).");
     }
     const line = entryLine(done);
     if (done.result === "failed") {
@@ -81,7 +76,6 @@ export const CHANGE_TODO_ITEM = sharedWrite({
 });
 
 export const TODO_LIST_TOOLS = [
-  connectorWriteOf(CHANGE_TODO_ITEM),
   connectorTool({
     access: "read",
     input: z.object({

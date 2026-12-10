@@ -6,6 +6,7 @@ import {
   type openTurn,
 } from "../../desk-store/desk-read";
 import { shortNameOf } from "../../desk-store/move-read";
+import { withdrawOrKeepOf } from "../../host/http/tools/request-decision";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import type { Caller } from "../../host/tool-call";
 import { requestDecision } from "../../memory/decisions/agent-questions";
@@ -41,6 +42,11 @@ export function doorCallerOf(
   call: Caller
 ): WriteCaller {
   const word = WORD_OF_ROLE[a?.role ?? ""] ?? "agent";
+  const hisWords = (said: string | undefined) =>
+    word === "complaint"
+      ? complaintWordsIn(desk, s, said ?? "").words
+      : hisWordsIn(desk, turn?.id, said ?? "");
+  const isSpoken = (said: string) => isSpokenWords(desk, turn?.id, said);
   const acted: WriteCaller["acted"] = (act) => {
     if (turn) {
       keepAct(desk, turn.id, act);
@@ -64,13 +70,9 @@ export function doorCallerOf(
           askDecision(desk, s, ask, previewed ?? null)
         );
       }
-      // A withdraw or keep carries only its own fields (`Withdrawal`, `Keep` are strict).
-      if (ask.withdraw || ask.keep) {
-        const { keep, withdraw, why } = ask;
-        return await requestDecision(
-          OWNER_ASKER,
-          keep ? { keep, why } : { why, withdraw }
-        );
+      const settled = withdrawOrKeepOf(ask);
+      if (settled) {
+        return await requestDecision(OWNER_ASKER, settled);
       }
       const asked = await requestDecision(OWNER_ASKER, {
         ...ask,
@@ -79,14 +81,17 @@ export function doorCallerOf(
       acted({ decision: asked.id, kind: "decision" });
       return asked;
     },
+    askedVia: { via: "session", why: "asked through Ask Life" },
     askLifeRefOf: (tool, detail) => askLifeRefOf(desk, turn?.id, tool, detail),
-    hisWords: (said) =>
-      word === "complaint"
-        ? complaintWordsIn(desk, s, said ?? "").words
-        : hisWordsIn(desk, turn?.id, said ?? ""),
-    isSpoken: (said) => isSpokenWords(desk, turn?.id, said),
+    byOf: (said) => ({
+      from: isSpoken(said ?? "") ? "spoken" : "typed",
+      said: hisWords(said),
+    }),
+    canContinueOnMac: false,
+    hisWords,
+    isSpoken,
+    needsTapConfirm: false,
     report: () => undefined,
-    surface: "door",
     word,
   };
 }

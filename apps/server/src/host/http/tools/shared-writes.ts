@@ -1,0 +1,36 @@
+import { CHANGE_REGISTERED_AGENT } from "./agent-tools";
+import { CHANGE_APPOINTMENT } from "./appointment-tools";
+import { REQUEST_DECISION } from "./decision-tools";
+import { CHANGE_DESIGN } from "./design-tools";
+import {
+  CHANGE_DIRECTORY_ENTRY,
+  CORRECT_MEMORY,
+  DELETE_FROM_MEMORY,
+  TELL_LIFE,
+} from "./his-word-tools";
+import { RECORD_INSTRUCTION } from "./instruction-tools";
+import { OPEN_MAC_STEP, REVOKE_PAIRED_APP } from "./mac-and-app-tools";
+import { CHANGE_CHAT_MARKS } from "./messaging-tools";
+import { CHANGE_SETTING } from "./setting-tools";
+import { CHANGE_TODO_ITEM } from "./todo-list-tools";
+
+// The one list of the writes the connector and the desk's door share (`SharedWrite`): the connector registers each
+// (`mcp.ts`, `connectorWriteOf`), the door lists those of an agent's role (`desk/door/door-mcp.ts`), in this order.
+
+/** Every shared write, in the order the door and the connector list them. */
+export const SHARED_WRITES = [
+  REQUEST_DECISION,
+  CHANGE_REGISTERED_AGENT,
+  CORRECT_MEMORY,
+  DELETE_FROM_MEMORY,
+  CHANGE_TODO_ITEM,
+  CHANGE_APPOINTMENT,
+  TELL_LIFE,
+  CHANGE_SETTING,
+  CHANGE_DIRECTORY_ENTRY,
+  RECORD_INSTRUCTION,
+  CHANGE_CHAT_MARKS,
+  CHANGE_DESIGN,
+  OPEN_MAC_STEP,
+  REVOKE_PAIRED_APP,
+];

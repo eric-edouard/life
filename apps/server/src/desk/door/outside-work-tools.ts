@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apifyToken, findActors } from "../../apify/backend";
 import { agentOf } from "../../desk-store/desk-read";
+import { ANY_TURN } from "../../host/http/tools/shared-write";
 import { type Desk, inQuietLineOrder } from "../store/desk-writes";
 import { readT3Seat } from "../t3/t3-seat";
 import { codeInT3, readT3ThreadOf } from "../t3/t3-thread";
@@ -28,7 +29,7 @@ export function outsideWorkToolsOf(
           codeInT3(
             desk,
             agentOf(desk.db, id) as NonNullable<ReturnType<typeof agentOf>>,
-            admitAssignmentCall(desk, id, "code_in_t3", s.id),
+            admitAssignmentCall(desk, id, ANY_TURN, s.id),
             turn?.id,
             args.brief
           )

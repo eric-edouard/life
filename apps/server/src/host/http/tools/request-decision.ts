@@ -1,3 +1,4 @@
+import { notAsked } from "../../../core/refused";
 // request_decision's card flow at the connector: an asker's card, and his phone's typed card.
 // Called through `connectorCallerOf` (`shared-write.ts`); `decision-tools.ts` declares the tool.
 
@@ -71,10 +72,11 @@ export async function askCardAtConnector(
   const ask = files ? { ...card, draft: files } : card;
   // Taken before the ask, so its answer is past the cursor.
   const cursor = agent && decisionCursorOf(clock());
+  const settled = withdrawOrKeepOf({ keep, why, withdraw });
   const asked = await askedOrPreviewOf(
     requestDecision(
       agent ?? OWNER_ASKER,
-      withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask,
+      settled ?? ask,
       undefined,
       undefined,
       agent ? { seen: previewed ?? null } : undefined
@@ -85,12 +87,24 @@ export async function askCardAtConnector(
   }
   return {
     ...asked,
-    ...(!(withdraw || keep) && "id" in asked && typeof asked.id === "string"
+    ...(!settled && "id" in asked && typeof asked.id === "string"
       ? { deepLink: askDeepLinkOf(asked.id) }
       : {}),
     ...(cursor ? { cursor } : {}),
   };
 }
+
+/** A withdraw or keep alone with its `why`, as `requestDecision` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */
+export const withdrawOrKeepOf = ({
+  keep,
+  why,
+  withdraw,
+}: Pick<Card, "keep" | "why" | "withdraw">) => {
+  if (keep) {
+    return { keep, why };
+  }
+  return withdraw ? { why, withdraw } : undefined;
+};
 
 /** What a card's fields read as when none is given (the defaults `DecisionRequest` fills in). */
 const UNGIVEN: Record<string, unknown> = DecisionRequest.parse({});
@@ -108,14 +122,12 @@ async function askTypedCard(
     ([k, v]) => v !== undefined && !isDeepStrictEqual(v, UNGIVEN[k])
   );
   if (given.length > 0) {
-    throw new Error("Not asked: `typed` comes alone.");
+    throw notAsked("`typed` comes alone.");
   }
   // Only Life's own file stamps a suggestion, never the phone's bubbles: its words never teach his style.
   const picked = typed.fromSuggestion && readSuggestion(typed.fromSuggestion);
   if (typed.fromSuggestion && !picked) {
-    throw new Error(
-      "Not asked: that suggestion is gone; read suggestions again."
-    );
+    throw notAsked("that suggestion is gone; read suggestions again.");
   }
   // One instant: the deadline is an hour from the same `now` `requestDecision` checks it against.
   const now = clock();
@@ -177,13 +189,11 @@ function seenUpToOf(
   };
   const seen = inChat(ref);
   if (!seen) {
-    throw new Error(
-      `Not asked: \`seenUpTo\` names no message of ${draft.to} Life reads.`
-    );
+    throw notAsked(`\`seenUpTo\` names no message of ${draft.to} Life reads.`);
   }
   if (!sameSecond.every(inChat)) {
-    throw new Error(
-      `Not asked: \`sameSecond\` names something other than a message of ${draft.to}.`
+    throw notAsked(
+      `\`sameSecond\` names something other than a message of ${draft.to}.`
     );
   }
   return {

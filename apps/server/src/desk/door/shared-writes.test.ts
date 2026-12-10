@@ -16,6 +16,7 @@ import {
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
+import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import type { Caller } from "../../host/tool-call";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
@@ -25,7 +26,6 @@ import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { doorToolsOf, fetchAtReadsOf } from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
-import { SHARED_AT_DOOR } from "./door-mcp";
 
 // The fourteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
@@ -33,7 +33,7 @@ import { SHARED_AT_DOOR } from "./door-mcp";
 // (`says`): the connector's line, and at the door its role line then that line, or its whole text to an agent with no
 // reads beside its door.
 
-const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
+const DIGESTS: Record<string, Record<"connector" | "door", string>> = {
   change_appointment: {
     connector: "2e85b8a9f4f31bcc",
     door: "595b3d331838b52f",
@@ -91,7 +91,7 @@ const mainDoorTools = () => doorToolsOf(desk, main);
 const digestsOf = (tools: Listed) =>
   Object.fromEntries(
     tools
-      .filter((t) => t.name in SHARED_WRITES)
+      .filter((t) => t.name in DIGESTS)
       .map((t) => [t.name, digest("sha256", JSON.stringify(t), 16)])
   );
 
@@ -104,12 +104,12 @@ test("each shared write lists exactly as before on the connector and at the door
   own.mockRestore();
   expect(
     Object.fromEntries(
-      Object.keys(SHARED_WRITES).map((name) => [
+      Object.keys(DIGESTS).map((name) => [
         name,
         { connector: connector[name], door: door[name] },
       ])
     )
-  ).toEqual(SHARED_WRITES);
+  ).toEqual(DIGESTS);
 });
 
 test("each shared write has one text: the connector shows its line, the door its role line then the same, or its whole text with no reads beside it", async () => {
@@ -126,7 +126,7 @@ test("each shared write has one text: the connector shows its line, the door its
     "The main session only, on his words (`said`, his own words of this ask, verbatim): ";
   const mainOrCaretaker =
     "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): ";
-  for (const w of SHARED_AT_DOOR) {
+  for (const w of SHARED) {
     const [line, page] = saysOf(w.says);
     const role =
       { "caretaker,main": mainOrCaretaker, main: mainOnly }[
@@ -234,9 +234,7 @@ test("chat-marks-his-words: the door's change_chat_marks writes on his words and
   const acted: unknown[] = [];
   const askLife = {
     acted: (a: unknown) => acted.push(a),
-    hisWords: (said?: string) => said ?? "",
-    isSpoken: () => true,
-    surface: "door",
+    byOf: (said?: string) => ({ from: "spoken", said: said ?? "" }),
   } as never;
   try {
     await CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, askLife);

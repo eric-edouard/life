@@ -9,7 +9,11 @@ import { OWNER_CHANGES } from "../core/owner-changes";
 import type { ChatReadDeps, MessagingSource } from "../host/chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/chat-marks";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
-import { messagingToolsOf } from "../host/http/tools/messaging-tools";
+import {
+  changeChatMarksOver,
+  messagingToolsOf,
+} from "../host/http/tools/messaging-tools";
+import { connectorWriteOf } from "../host/http/tools/shared-write";
 import type { SuggestionChat, SuggestionDeps } from "../host/quick-suggestions";
 import type { TranslateDeps } from "../host/translate-text";
 import { CHAT_SEARCH } from "../memory/chat-search-index";
@@ -278,7 +282,10 @@ export async function callTool(
     "connector",
     new McpServer({ name: "test", version: "1" })
   );
-  for (const t of messagingToolsOf(deps, KEY, model())) {
+  for (const t of [
+    ...messagingToolsOf(deps, KEY, model()),
+    connectorWriteOf(changeChatMarksOver(deps)),
+  ]) {
     tool(server, t);
   }
   const res = await createMcpHandler(() => server.mcp).fetch(

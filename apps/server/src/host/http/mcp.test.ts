@@ -35,7 +35,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { hisDecisionsOf } from "../inbox";
 import { buildServer } from "./mcp";
-import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
+import { isHisRead, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
@@ -628,7 +628,7 @@ test("ask_main_session refuses an agent's token before anything reaches the desk
     name: "ask_main_session",
   });
   expect(json.result).toMatchObject({
-    content: [{ text: NOT_HIS }],
+    content: [{ text: notHis().message }],
     isError: true,
   });
 });

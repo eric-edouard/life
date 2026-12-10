@@ -46,14 +46,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/desk/decisions/decision-home.ts": {
     "async:decisionHomeOf": 1,
   },
-  "apps/server/src/desk/door/door-mcp.ts": {
-    "doorName:read_packet": 2,
-  },
-  "apps/server/src/desk/door/turn-refusal.ts": {
-    "doorName:finish": 2,
-    "doorName:request_decision": 1,
-    "doorName:set_wait": 1,
-  },
   "apps/server/src/desk/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
   },

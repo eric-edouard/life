@@ -3,11 +3,7 @@ import { DesignChange } from "../../../records/design-basics";
 import { designCatalogAt } from "../../design-catalog-store";
 import { unchangedOf } from "../../inbox";
 import { connectorTool, IfNot } from "../mcp-tool";
-import {
-  connectorWriteOf,
-  sharedWrite,
-  writeAuthorizationOf,
-} from "./shared-write";
+import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // His thread's design basics (`records/design-basics.ts`), changed by one writer (`designCatalogAt().change`): his tap
 // in his app's Settings (the connector, his token only, his yes of 9 Dec 2026), or the main session on his words. The
@@ -50,7 +46,6 @@ export const CHANGE_DESIGN = sharedWrite({
 });
 
 export const DESIGN_TOOLS = [
-  connectorWriteOf(CHANGE_DESIGN),
   connectorTool({
     access: "read",
     input: z.object({ ifNot: IfNot }),

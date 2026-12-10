@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { notDone, Refused } from "../../core/refused";
 import { HEADERS, LOCAL_PORT, text } from "../connector-http";
 import { integrationsNow } from "../integrations";
 import { NetworkSignIn, signInToNetwork } from "../network-sign-in";
@@ -51,14 +52,14 @@ export function createStatusReads(
         body = await c.req.json();
       } catch {
         return Response.json(
-          { error: "Not done: invalid sign-in request." },
+          { error: notDone("invalid sign-in request.").message },
           { headers: HEADERS, status: 400 }
         );
       }
       const parsed = NetworkSignIn.safeParse(body);
       if (!parsed.success) {
         return Response.json(
-          { error: "Not done: invalid sign-in request." },
+          { error: notDone("invalid sign-in request.").message },
           { headers: HEADERS, status: 400 }
         );
       }
@@ -68,9 +69,10 @@ export function createStatusReads(
         });
       } catch (e) {
         const message =
-          e instanceof Error && e.message.startsWith("Not done:")
+          e instanceof Refused ||
+          (e instanceof Error && e.message.startsWith("Not done:"))
             ? e.message
-            : "Not done: Life couldn't sign in right now.";
+            : notDone("Life couldn't sign in right now.").message;
         return Response.json(
           { error: message },
           { headers: HEADERS, status: 400 }

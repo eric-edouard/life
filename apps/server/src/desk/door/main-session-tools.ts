@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notDone } from "../../core/refused";
 import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import { RegisteredAgentChange } from "../../host/change-registered-agent";
 import { complainThroughAskLife } from "../../host/complaints";
@@ -117,7 +118,7 @@ export function mainSessionToolsOf(desk: Desk): DoorTool<z.ZodObject>[] {
         // The entry of the ask holding his yes: the turn's own, or one steered into it.
         const entry = hisWordsEntryOf(desk, turn?.id, said);
         if (entry === undefined) {
-          throw new Error("Not done: no ask of his holds this turn.");
+          throw notDone("no ask of his holds this turn.");
         }
         return followLifeWork(desk, work, what, entry);
       },

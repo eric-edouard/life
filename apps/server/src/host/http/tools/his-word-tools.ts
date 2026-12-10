@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
 import { isSourceOn } from "../../../memory/sources";
 import { recordToldLife, TellLife } from "../../../memory/told-life";
@@ -13,8 +14,8 @@ import {
 } from "../../change-directory-entry";
 import { correctByHisWord, isHisOnly } from "../../correct-matter";
 import { deleteFromMemoryAndTodoItems } from "../../deletion-door";
-import { NOT_HIS } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { notHis } from "../mcp-tool";
+import { sharedWrite } from "./shared-write";
 
 // What he says goes into Life, on his word: his corrections (`correct_memory`), his deletions (`delete_from_memory`,
 // `memory/delete-from-memory.ts`, a preview first), what he tells Life to keep and his directory.
@@ -60,17 +61,17 @@ export const CORRECT_MEMORY = sharedWrite({
     }
     const { correction } = a;
     if (!correction) {
-      throw new Error("Not done: give the `correction`.");
+      throw notDone("give the `correction`.");
     }
     const hisAlone =
       caller.word === "complaint"
         ? HIS_WORD_ALONE[String(correction.kind)]
         : undefined;
     if (hisAlone) {
-      throw new Error(`Not done: ${hisAlone} is his word.`);
+      throw notDone(`${hisAlone} is his word.`);
     }
     if (caller.word === "agent" && isHisOnly(correction)) {
-      throw new Error(NOT_HIS);
+      throw notHis();
     }
     const { matter } = correction;
     const done = await correctByHisWord(
@@ -162,10 +163,3 @@ export const CHANGE_DIRECTORY_ENTRY = sharedWrite({
     ].join(" "),
   ],
 });
-
-export const HIS_WORD_TOOLS = [
-  CORRECT_MEMORY,
-  DELETE_FROM_MEMORY,
-  TELL_LIFE,
-  CHANGE_DIRECTORY_ENTRY,
-].map(connectorWriteOf);

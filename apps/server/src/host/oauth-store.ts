@@ -4,6 +4,7 @@ import { z } from "zod";
 import { clock } from "../core/clock";
 import { withSyncLock } from "../core/lock";
 import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
+import { notDone } from "../core/refused";
 import { SECRETS, writeSecret } from "../core/secret";
 
 // File-backed OAuth state (`SECRETS.oauth`): paired apps, refresh grants, signing key and Mac-link phone ids.
@@ -155,8 +156,8 @@ export function revokePairedApp(
   const name = withOAuthState((s) => {
     if (!isPairedIn(s, client)) {
       const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
-      throw new Error(
-        `Not done: no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
+      throw notDone(
+        `no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
       );
     }
     const { [client]: gone, ...clients } = s.clients;

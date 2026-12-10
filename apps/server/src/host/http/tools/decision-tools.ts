@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PUSH_ID } from "../../../core/push";
+import { notDone } from "../../../core/refused";
 import { MAX_PAGE } from "../../../memory/changes";
 import { isTypedCard } from "../../../memory/decisions/agent-question-lines";
 import { readAll } from "../../../memory/decisions/agent-question-state";
@@ -18,7 +19,7 @@ import { readInbox } from "../../inbox";
 import { readThread } from "../../life-thread";
 import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
 import { TypedPart } from "./request-decision";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { ASKS_CARD, sharedWrite } from "./shared-write";
 
 // The connector's decisions: what waits on his word (`read_inbox`), his thread with Life (`read_thread`), a card asked
 // of him (`request_decision`) and his answer to one (`answer_decision`: his answer, or his own text for a draft, `edit`).
@@ -67,6 +68,7 @@ export const REQUEST_DECISION = sharedWrite({
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_new_events` from it for `decision.answered` (his answer) and `decision.lapsed` (no answer by the deadline: take `onSilence`). A desk agent's card: his answer wakes it. His card also shows in the nightly report.",
     ].join(" "),
   ],
+  turnRules: ASKS_CARD,
 });
 
 export const DECISION_TOOLS = [
@@ -130,7 +132,6 @@ export const DECISION_TOOLS = [
     ],
     surfaces: ["connector"],
   }),
-  connectorWriteOf(REQUEST_DECISION),
   connectorTool({
     access: "write",
     input: z
@@ -197,7 +198,7 @@ export const DECISION_TOOLS = [
           undo ||
           rate !== undefined
         ) {
-          throw new Error("Not done: `edit` or `revise` comes alone.");
+          throw notDone("`edit` or `revise` comes alone.");
         }
         return Promise.try(() =>
           revise
