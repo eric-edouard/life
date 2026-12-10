@@ -1,5 +1,5 @@
 // `bun run check`: the single quality gate. Runs every step concurrently and fails fast.
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -216,6 +216,13 @@ if (!process.env.HEAVY_HELD) {
   process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);
 }
+
+// Each run gets its own temp folder, removed when it ends: tests that leak temp folders had grown the shared $TMPDIR to
+// about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
+// (10 Dec 2026).
+const runTmp = mkdtempSync("/private/tmp/life-check-");
+process.env.TMPDIR = `${runTmp}/`;
+process.on("exit", () => rmSync(runTmp, { force: true, recursive: true }));
 
 const xcodebuild = [
   "sh",
