@@ -185,6 +185,8 @@
     "matter-writer-busy-refuses",
     "matter-writer-number-check-ignores-quotes",
     "matter-writer-parity",
+    "matter-writers-inventory",
+    "matter-writers-lifecycle",
     "matters-study",
     "merge-trace-lists-untraced",
     "missing-marks-file-baselines-now",
