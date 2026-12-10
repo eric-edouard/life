@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
-  excuseFlaky,
-  flakyIssuesOf,
+  confirmFlaky,
+  flakyCommentOf,
   isOnlyFlaky,
   repeatsOf,
   reportedFailuresOf,
@@ -49,7 +49,7 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   ].join("\n");
   const events: string[] = [];
   const { promise: othersDone, resolve: release } = Promise.withResolvers();
-  const excused = excuseFlaky(
+  const excused = confirmFlaky(
     output,
     new Set(),
     () => events.push("rerun"),
@@ -63,24 +63,24 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   expect(events).toEqual(["others done", "rerun", "rerun"]);
 });
 
-// Regression case: flaky-issues-one-per-file. One load spike on 9 Dec filed 18 issues, one per test name, over 6 files.
-test("flaky-issues-one-per-file: a flake files one issue per failing file, its tests in the body", () => {
+// Regression case: flaky-test-blocks-until-removed. A flake no longer passes the push: one comment on #3004 names each
+// file and the deletion rule 13 asks of this push (per-file issues are gone: one load spike filed 18 on 9 Dec).
+test("flaky-test-blocks-until-removed: one tracker comment names each flaky file and its deletion", () => {
   const assertion = "error: expect(received).toBe(expected)";
-  const issues = flakyIssuesOf(
+  const body = flakyCommentOf(
     [
       { assertion, file: "scripts/a.test.ts", test: "first" },
-      { assertion, file: "scripts/a.test.ts", test: "second" },
       { assertion: "error: other", file: "scripts/a.test.ts", test: "third" },
       { assertion: "", file: "scripts/b.test.ts", test: "slow" },
     ],
     "1.0 2.0 3.0"
   );
-  expect(issues.map((i) => i.title)).toEqual([
-    "Flaky: scripts/a.test.ts",
-    "Flaky: scripts/b.test.ts",
-  ]);
-  expect(issues[0]?.body).toContain("- third: `error: other`");
-  expect(issues[1]?.body).toContain("- slow: no error printed (a time limit)");
+  expect(body).toContain(
+    "`scripts/a.test.ts` failed in the check, then passed alone twice (load 1.0 2.0 3.0): delete it in this push (rule 13)."
+  );
+  expect(body).toContain("- third: `error: other`");
+  expect(body).toContain("`scripts/b.test.ts`");
+  expect(body).toContain("- slow: no error printed (a time limit)");
 });
 
 test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one it edits 3", () => {
@@ -108,7 +108,7 @@ test("parallel-flaky-failure-file-identity: the report owns attribution, never t
     },
   ]);
   expect(
-    await excuseFlaky(
+    await confirmFlaky(
       parallelOutput,
       new Set(["scripts/a.test.ts"]),
       () => {

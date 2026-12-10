@@ -58,6 +58,46 @@ const unwrapped = (node: SyntaxNode): SyntaxNode =>
     ? unwrapped(node.expression as SyntaxNode)
     : node;
 
+/** `-<number>`, or undefined. */
+function negativeLiteralOf(node: SyntaxNode) {
+  const value = literalOf(node.argument);
+  return node.operator === "-" && typeof value === "number"
+    ? -value
+    : undefined;
+}
+
+function arrayLiteralOf(node: SyntaxNode) {
+  const items = (node.elements as unknown[]).map(literalOf);
+  return items.includes(undefined) ? undefined : items;
+}
+
+/** `new Set([…])` / `new Map([…])` as their array, or undefined. */
+function collectionLiteralOf(node: SyntaxNode) {
+  return ["Set", "Map"].includes(nameOf(node.callee) ?? "")
+    ? literalOf(
+        (node.arguments as unknown[])[0] ?? {
+          elements: [],
+          type: "ArrayExpression",
+        }
+      )
+    : undefined;
+}
+
+/** An object of literals, its keys sorted, or undefined when a key or value is computed. */
+function objectLiteralOf(node: SyntaxNode) {
+  const entries: [string, unknown][] = [];
+  for (const prop of node.properties as SyntaxNode[]) {
+    const key = prop.computed ? undefined : nameOf(prop.key);
+    const value =
+      prop.type === "ObjectProperty" ? literalOf(prop.value) : undefined;
+    if (key === undefined || value === undefined) {
+      return;
+    }
+    entries.push([key, value]);
+  }
+  return Object.fromEntries(entries.toSorted(([a], [b]) => a.localeCompare(b)));
+}
+
 /** A literal's value, or undefined when any part of it is computed. */
 function literalOf(raw: unknown): unknown {
   if (!isNode(raw)) {
@@ -77,40 +117,14 @@ function literalOf(raw: unknown): unknown {
       return (node.expressions as unknown[]).length === 0
         ? (node.quasis as { value: { cooked: string } }[])[0]?.value.cooked
         : undefined;
-    case "UnaryExpression": {
-      const value = literalOf(node.argument);
-      return node.operator === "-" && typeof value === "number"
-        ? -value
-        : undefined;
-    }
-    case "ArrayExpression": {
-      const items = (node.elements as unknown[]).map(literalOf);
-      return items.includes(undefined) ? undefined : items;
-    }
+    case "UnaryExpression":
+      return negativeLiteralOf(node);
+    case "ArrayExpression":
+      return arrayLiteralOf(node);
     case "NewExpression":
-      return ["Set", "Map"].includes(nameOf(node.callee) ?? "")
-        ? literalOf(
-            (node.arguments as unknown[])[0] ?? {
-              elements: [],
-              type: "ArrayExpression",
-            }
-          )
-        : undefined;
-    case "ObjectExpression": {
-      const entries: [string, unknown][] = [];
-      for (const prop of node.properties as SyntaxNode[]) {
-        const key = prop.computed ? undefined : nameOf(prop.key);
-        const value =
-          prop.type === "ObjectProperty" ? literalOf(prop.value) : undefined;
-        if (key === undefined || value === undefined) {
-          return;
-        }
-        entries.push([key, value]);
-      }
-      return Object.fromEntries(
-        entries.toSorted(([a], [b]) => a.localeCompare(b))
-      );
-    }
+      return collectionLiteralOf(node);
+    case "ObjectExpression":
+      return objectLiteralOf(node);
     default:
       return;
   }
@@ -158,70 +172,77 @@ function wordsOf(raw: unknown, text: string): string | undefined {
 
 type Add = (key: string, value: string) => void;
 
+/** `const SCREAMING = <literal>`, and the old CLI's `commands` table keys. */
+function scanDeclarator(node: SyntaxNode, file: string, add: Add) {
+  if (!(isNode(node.id) && node.id.type === "Identifier")) {
+    return;
+  }
+  const name = node.id.name as string;
+  const value = SCREAMING.test(name) ? literalOf(node.init) : undefined;
+  if (value !== undefined) {
+    add(`const:${name}`, JSON.stringify(value));
+  }
+  if (file === CLI_FILE && name === "commands" && isNode(node.init)) {
+    for (const prop of unwrapped(node.init).properties as SyntaxNode[]) {
+      const key = nameOf(prop.key);
+      if (key) {
+        add(`cli:${key}`, "1");
+      }
+    }
+  }
+}
+
+/** A connector tool's `says`, keyed by its snake_case name. */
+function scanTool(node: SyntaxNode, text: string, add: Add) {
+  const props = node.properties as SyntaxNode[];
+  const prop = (k: string) => props.find((p) => nameOf(p.key) === k);
+  const tool = literalOf(prop("name")?.value);
+  const says = prop("says");
+  if (typeof tool === "string" && TOOL_NAME.test(tool) && says) {
+    add(`tool:${tool}`, wordsOf(says.value, text) ?? "");
+  }
+}
+
+/**
+ * Commander leaves (`new Command("chat-marks")`, `.command("list")`, `addSub(parent, "status", …)`), and the refusal
+ * helpers: `notDone(words)` / `notAsked(words)` (core/refused.ts) say "Not done: <words>" / "Not asked: <words>".
+ */
+function scanCall(node: SyntaxNode, file: string, text: string, add: Add) {
+  const callee = node.callee as SyntaxNode;
+  const isLeaf =
+    nameOf(callee) === "Command" || nameOf(callee.property) === "command";
+  if ((isLeaf || nameOf(callee) === "addSub") && file.startsWith(HOST)) {
+    const name = literalOf((node.arguments as unknown[])[isLeaf ? 0 : 1]);
+    if (typeof name === "string") {
+      add(`cli:${name.split(" ")[0]}`, "1");
+    }
+  }
+  const helper =
+    node.type === "CallExpression"
+      ? REFUSAL_HELPERS[nameOf(callee) ?? ""]
+      : undefined;
+  const words = helper && wordsOf((node.arguments as unknown[])[0], text);
+  if (helper && words !== undefined) {
+    add(`refusal:${helper}${words}`, "1");
+  }
+}
+
 function scanTs(file: string, text: string, add: Add) {
   const nodes = nodesOf(text, file);
   for (const node of nodes) {
-    if (
-      node.type === "VariableDeclarator" &&
-      isNode(node.id) &&
-      node.id.type === "Identifier"
-    ) {
-      const name = node.id.name as string;
-      if (SCREAMING.test(name)) {
-        const value = literalOf(node.init);
-        if (value !== undefined) {
-          add(`const:${name}`, JSON.stringify(value));
-        }
-      }
-      if (file === CLI_FILE && name === "commands" && isNode(node.init)) {
-        for (const prop of unwrapped(node.init).properties as SyntaxNode[]) {
-          const key = nameOf(prop.key);
-          if (key) {
-            add(`cli:${key}`, "1");
-          }
-        }
-      }
-    }
-    if (node.type === "ObjectExpression") {
-      const props = node.properties as SyntaxNode[];
-      const prop = (k: string) => props.find((p) => nameOf(p.key) === k);
-      const tool = literalOf(prop("name")?.value);
-      const says = prop("says");
-      if (typeof tool === "string" && TOOL_NAME.test(tool) && says) {
-        add(`tool:${tool}`, wordsOf(says.value, text) ?? "");
-      }
-    }
-    // `notDone(words)` / `notAsked(words)` (core/refused.ts) say "Not done: <words>" / "Not asked: <words>".
-    const helper =
+    if (node.type === "VariableDeclarator") {
+      scanDeclarator(node, file, add);
+    } else if (node.type === "ObjectExpression") {
+      scanTool(node, text, add);
+    } else if (
+      node.type === "NewExpression" ||
       node.type === "CallExpression"
-        ? REFUSAL_HELPERS[nameOf(node.callee) ?? ""]
-        : undefined;
-    // Commander leaves (`new Command("chat-marks")`, `.command("list")`, `addSub(parent, "status", …)`) and the older
-    // `commands` table above.
-    const callee =
-      node.type === "NewExpression" || node.type === "CallExpression"
-        ? (node.callee as SyntaxNode)
-        : undefined;
-    const isLeaf =
-      callee &&
-      (nameOf(callee) === "Command" || nameOf(callee.property) === "command");
-    if (
-      callee &&
-      (isLeaf || nameOf(callee) === "addSub") &&
-      file.startsWith(HOST)
     ) {
-      const name = literalOf((node.arguments as unknown[])[isLeaf ? 0 : 1]);
-      if (typeof name === "string") {
-        add(`cli:${name.split(" ")[0]}`, "1");
-      }
-    }
-    if (helper) {
-      const words = wordsOf((node.arguments as unknown[])[0], text);
-      if (words !== undefined) {
-        add(`refusal:${helper}${words}`, "1");
-      }
-    }
-    if (node.type === "StringLiteral" || node.type === "TemplateLiteral") {
+      scanCall(node, file, text, add);
+    } else if (
+      node.type === "StringLiteral" ||
+      node.type === "TemplateLiteral"
+    ) {
       const words = wordsOf(node, text);
       if (words && REFUSAL.test(words)) {
         add(`refusal:${words}`, "1");

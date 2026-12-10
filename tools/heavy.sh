@@ -110,8 +110,10 @@ default_slot() {
   fi
 }
 waited=0
+# How often a waiting job looks again; its test (scripts/heavy-lane.test.ts) shortens it.
+POLL=${LIFE_HEAVY_POLL:-2}
 if [ -n "${HEAVY_LANE:-}" ]; then
-  poll=2; [ "$HEAVY_LANE" = "light" ] && poll=1
+  poll=$POLL; [ "$HEAVY_LANE" = "light" ] && [ -z "${LIFE_HEAVY_POLL:-}" ] && poll=1
   lw=""
   if [ "$HEAVY_LANE" = "land" ]; then
     lw="$D/land.waiting.$$"; : >"$lw"
@@ -130,7 +132,7 @@ if [ -n "${HEAVY_LANE:-}" ]; then
       waited=0
       while kill -0 "$(cat "$d/pid" 2>/dev/null)" 2>/dev/null; do
         [ "$waited" -eq 0 ] && { waited=1; echo "[heavy] waiting (lane=land, slot=$(basename "$d"), draining default=$(holder_info "$d"))" >&2; }
-        sleep 2
+        sleep "$POLL"
       done
     done
     rm -f "$lw"
@@ -182,7 +184,7 @@ else
           echo "[heavy] waiting (lane=default, guard=mem/swap/release/land)" >&2
         fi
       fi
-      sleep 2
+      sleep "$POLL"
     fi
   done
   rm -f "$me"

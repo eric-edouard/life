@@ -493,5 +493,47 @@
     "match": "versions_by_seenAt on versions (seenAt)",
     "path": "apps/server/src/memory/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/core/file-trigger.test.ts",
+    "reason": "22.2 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/oversight-connector.test.ts",
+    "reason": "21.9 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/host/backup.test.ts",
+    "reason": "7.2 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.test.ts",
+    "reason": "6.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/start-stages.test.ts",
+    "reason": "5.8 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/runtimes/codex/codex-turn-watch.test.ts",
+    "reason": "5.3 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   }
 ]

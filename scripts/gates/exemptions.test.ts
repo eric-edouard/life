@@ -163,6 +163,15 @@ test("exemptions: a gate test skips a production folder only through isExempt", 
   expect(hard).toEqual([]);
 });
 
+/** Whether a gate's file (`scripts/gates/<gate>.test.ts` or `.ts`) skips through `isExempt("<gate>"`. */
+const isReadByGate = (gate: string) =>
+  [`${gate}.test.ts`, `${gate}.ts`]
+    .map((name) => join(LIFE_CODE_DIR, "scripts/gates", name))
+    .some(
+      (f) =>
+        existsSync(f) && readFileSync(f, "utf8").includes(`isExempt("${gate}"`)
+    );
+
 test("exemptions: every row is still used (its path exists, its gate reads it, its match is still there)", () => {
   const unused = readExemptions().filter((r) => {
     const at = join(LIFE_CODE_DIR, r.path);
@@ -170,15 +179,7 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
       return true;
     }
     if (r.path.endsWith("/")) {
-      const gateFile = join(
-        LIFE_CODE_DIR,
-        "scripts/gates",
-        `${r.gate}.test.ts`
-      );
-      return !(
-        existsSync(gateFile) &&
-        readFileSync(gateFile, "utf8").includes(`isExempt("${r.gate}"`)
-      );
+      return !isReadByGate(r.gate);
     }
     const text = readFileSync(at, "utf8");
     if (r.gate === "fallow") {
@@ -199,11 +200,7 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
     if (r.match) {
       return !normSql(text).includes(normSql(r.match));
     }
-    const gateFile = join(LIFE_CODE_DIR, "scripts/gates", `${r.gate}.test.ts`);
-    return !(
-      existsSync(gateFile) &&
-      readFileSync(gateFile, "utf8").includes(`isExempt("${r.gate}"`)
-    );
+    return !isReadByGate(r.gate);
   });
   expect(unused.map((r) => `${r.gate} ${r.path}`)).toEqual([]);
 });

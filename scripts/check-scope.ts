@@ -53,6 +53,115 @@ export const isNonProductionOnly = (files: string[]) =>
 /** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
 export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
 
+/** Life's own skills; the rest of `.claude/skills/` is vendored upstream text, never scrubbed. */
+export const OWN_SKILLS = ["life-design", "score-borrowed"];
+export const isVendoredSkill = (f: string) =>
+  f.startsWith(".claude/skills/") &&
+  !OWN_SKILLS.some((skill) => f.startsWith(`.claude/skills/${skill}/`));
+
+/** The gates' own code: a diff here runs biome, types and the gate tests. */
+const TS = /\.tsx?$/;
+// The Python the check compiles: the identity service and the speech bench's runners.
+const PYTHON_APPS = /^apps\/voice\/apps\/(?:identity|stt-bench)\//;
+const LINTABLE = /\.(?:tsx?|json)$/;
+const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/;
+
+/** Non-import edges: each tool or hook and the test that runs it (no import links them). */
+export const NON_IMPORT_EDGES: Record<string, string[]> = {
+  ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
+  "tools/build-and-swap.sh": ["./scripts/release/build-and-swap.test.ts"],
+  "tools/close-epic.sh": ["./scripts/doors/close-epic.test.ts"],
+  "tools/heavy.sh": ["./scripts/heavy-lane.test.ts"],
+  "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
+  "tools/merge-pr.sh": [
+    "./scripts/doors/merge-pr.test.ts",
+    "./scripts/gates/door-hardening.test.ts",
+  ],
+  "tools/release-main.sh": [
+    "./scripts/release/release-main.test.ts",
+    "./scripts/release/release-targets.test.ts",
+  ],
+  "tools/release-targets.zsh": ["./scripts/release/release-targets.test.ts"],
+  "tools/swap-life.sh": ["./scripts/release/swap-life.test.ts"],
+  "tools/swap-wait.sql": ["./scripts/release/swap-wait.test.ts"],
+  // Read only: what it shows is checked by the script paths it names existing.
+  "tools/sweep.sh": ["./scripts/gates/script-folders.test.ts"],
+};
+
+/**
+ * What a non-production diff runs (owner's ruling, 10 Dec 2026: no heavy lane, no code checks of the apps): the scrub
+ * on its files (vendored skills aside), `what leaves` and `baselines` always; for gate code (scripts, tools, hooks)
+ * biome on its files, types, the gate tests its diff reaches and its tools' tests; `fallow` for `.fallowrc.json`,
+ * biome over the repo for `biome.json`; the design tests for designs and brand tokens. Pure.
+ */
+export function nonProductionStepsOf(
+  steps: Record<string, string[]>,
+  files: string[],
+  {
+    baseRef,
+    isPresent,
+    testStep,
+  }: {
+    baseRef: string;
+    isPresent: (f: string) => boolean;
+    testStep: (paths: string[]) => string[];
+  }
+) {
+  const present = files.filter(isPresent);
+  const scrubbed = present.filter((f) => !isVendoredSkill(f));
+  const gate = files.filter((f) => GATE_CODE.test(f));
+  const lintable = present.filter((f) => GATE_CODE.test(f) && LINTABLE.test(f));
+  const edges = [...new Set(files.flatMap((f) => NON_IMPORT_EDGES[f] ?? []))];
+  const { biome = [], scrub = [] } = steps;
+  const kept: Record<string, string[] | false | undefined> = {
+    baselines: steps.baselines,
+    biome: files.includes("biome.json")
+      ? biome
+      : lintable.length > 0 && [...biome, ...lintable],
+    fallow: files.includes(".fallowrc.json") && steps.fallow,
+    "gate tests":
+      gate.some((f) => f.startsWith("scripts/")) &&
+      testStep([`--changed=${baseRef}`, "./scripts/"]),
+    // The scrub's command without its whole-tree pathspecs, on this diff's files.
+    scrub: scrubbed.length > 0 && [...scrub.slice(0, 2), ...scrubbed],
+    test: files.some(isDesignFile) && testStep(DESIGN_TESTS),
+    "tool tests": edges.length > 0 && testStep(edges),
+    types: gate.some((f) => TS.test(f)) && steps.types,
+    "what leaves": steps["what leaves"],
+  };
+  return Object.fromEntries(
+    Object.entries(kept).filter((e): e is [string, string[]] => !!e[1])
+  );
+}
+
+// An import or re-export statement, however many lines it spans.
+const IMPORT_STATEMENT =
+  /^(?:import|export)\b[^;]*?\bfrom\s*["'][^"']*["'];?|^import\s*["'][^"']*["'];?/gms;
+
+/**
+ * Whether a renamed test file only moved (git's similarity at 90 or more, or nothing but its import lines changed): a
+ * landing runs it once, not as an edited file's 3 times (W1-MOVE renames hundreds). Pure.
+ */
+export const isPureMoveOf = (
+  similarity: number,
+  before: string,
+  after: string
+) =>
+  similarity >= 90 ||
+  before.replace(IMPORT_STATEMENT, "") === after.replace(IMPORT_STATEMENT, "");
+
+/** `git diff -M --name-status`'s renames: `[similarity, from, to]`. Pure. */
+export const renamesOf = (nameStatus: string) =>
+  nameStatus
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .filter(([status]) => status?.startsWith("R"))
+    .map(([status = "R0", from = "", to = ""]) => ({
+      from,
+      similarity: Number(status.slice(1)),
+      to,
+    }));
+
 /** The design checks' tests. */
 export const DESIGN_TESTS = [
   "./apps/design/",
@@ -62,7 +171,6 @@ export const DESIGN_TESTS = [
   "./scripts/ui-copy.test.ts",
   "./scripts/brand.test.ts",
   "./scripts/retiring.test.ts",
-  "./scripts/what-leaves.test.ts",
 ];
 
 /** Gates every code push runs: fast whole-repo static scanners and the query-plan fixtures. */
@@ -93,7 +201,6 @@ export const STATIC_TESTS = [
   "./scripts/gates/script-helpers.test.ts",
   "./scripts/gates/test-only-exports.test.ts",
   "./scripts/gates/surfaces.test.ts",
-  "./scripts/what-leaves.test.ts",
   "./scripts/gates/door-policy.test.ts",
   "./scripts/evals/prompt-versions.test.ts",
   "./scripts/gates/provider-imports.test.ts",
@@ -105,6 +212,20 @@ export const STATIC_TESTS = [
   "./scripts/gates/exemptions.test.ts",
   "./scripts/gates/script-folders.test.ts",
   "./scripts/gates/baselines.test.ts",
+  "./scripts/demo.test.ts",
+  "./scripts/thread-covers.test.ts",
+  "./scripts/ask-coverage.test.ts",
+  "./scripts/check-scope.test.ts",
+  "./scripts/question-cases.test.ts",
+  "./scripts/e2e-asks.test.ts",
+  "./scripts/matter-eval.test.ts",
+  "./scripts/gates/answer-taps.test.ts",
+  "./scripts/gates/catalog-gallery.test.ts",
+  "./scripts/gates/voice-zones.test.ts",
+  "./scripts/gates/push-categories.test.ts",
+  "./scripts/gates/line-caps.test.ts",
+  "./scripts/gates/inline-regression-cases.test.ts",
+  "./scripts/release/swap-wait.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [
@@ -178,8 +299,6 @@ export function scopeOf(changed: string[]): TestScope | null {
   return { changed: useChanged, extra: [...extra], voice };
 }
 
-const TS = /\.tsx?$/;
-
 /**
  * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
  * non-import edge tests (`scope.extra`), biome on changed files still there, types and fallow when TypeScript changed,
@@ -212,6 +331,7 @@ export function scopedSteps(
   const present = files.filter(isPresent);
   const { biome = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
+    baselines: steps.baselines,
     biome: present.length > 0 && [...biome, ...present],
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
@@ -222,9 +342,7 @@ export function scopedSteps(
     openapi:
       files.some((f) => f.startsWith("apps/voice/apps/server/")) &&
       steps.openapi,
-    "py compile":
-      files.some((f) => f.startsWith("apps/voice/apps/identity/")) &&
-      steps["py compile"],
+    "py compile": files.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
     "static tests":
       scope.changed && scope.extra.length > 0 && testStep(scope.extra),
     test: scope.changed
@@ -232,6 +350,7 @@ export function scopedSteps(
       : scope.extra.length > 0 && testStep(scope.extra),
     types: code.some((f) => !f.startsWith("apps/design/")) && steps.types,
     "voice test": scope.voice && voiceTestStep([`--changed=${baseRef}`]),
+    "what leaves": steps["what leaves"],
   };
   for (const name of live) {
     kept[name] = steps[name];
@@ -241,7 +360,7 @@ export function scopedSteps(
       (e): e is [string, string[]] =>
         !!e[1] &&
         (!nonProductionOnly ||
-          e[0] === "scrub" ||
+          ["baselines", "scrub", "what leaves"].includes(e[0]) ||
           (hasDesign && e[0] === "test"))
     )
   );

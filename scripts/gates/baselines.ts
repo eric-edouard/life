@@ -13,7 +13,7 @@ import {
   type RetiringEntry,
   runGitGrep,
 } from "../retiring";
-import { parseScriptArgs } from "../script-cli";
+import { execSyncResult, parseScriptArgs } from "../script-cli";
 import {
   type Exemption,
   laterDuesOf,
@@ -503,12 +503,12 @@ export function issueStateReader(
   const states: Record<string, string> = read?.day === today ? read.states : {};
   return (issue: number): "open" | "closed" | "unread" => {
     if (!states[issue]) {
-      const res = Bun.spawnSync(
+      const res = execSyncResult(
         ["gh", "api", `repos/{owner}/{repo}/issues/${issue}`, "--jq", ".state"],
         { cwd }
       );
-      const state = res.stdout.toString().trim();
-      if (res.exitCode !== 0 || !(state === "open" || state === "closed")) {
+      const state = res.stdout.trim();
+      if (res.code !== 0 || !(state === "open" || state === "closed")) {
         console.error(
           `baselines: issue #${issue} unread (offline?); its state is not checked this run`
         );
@@ -581,9 +581,13 @@ export const existedAtOf =
 if (import.meta.main) {
   const { values } = parseScriptArgs({
     options: { base: { type: "string" } },
-    usage: "Usage: bun scripts/gates/baselines.ts --base <ref>",
+    usage: "Usage: bun scripts/gates/baselines.ts [--base <ref>]",
   });
-  const base = String(values.base ?? "origin/main");
+  // The merge base by default: main's later drops are not this branch's rises.
+  const base = String(
+    values.base ??
+      gitOut(LIFE_CODE_DIR, ["merge-base", "origin/main", "HEAD"]).trim()
+  );
   const read = readerOf(base);
   const problems = [
     ...baselineRisesOf(read, existedAtOf(base), filesOf(), countAtOf(base)),

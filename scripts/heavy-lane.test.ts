@@ -3,6 +3,9 @@ import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "./test-workspace";
 
+// heavy.sh looks again every 2 s while it waits; here every 0.1 s (it reads LIFE_HEAVY_POLL), so the waits stay short.
+process.env.LIFE_HEAVY_POLL = "0.1";
+
 // tools/heavy.sh: a lane's lock must be freed at exit, and a dead holder's lock taken over (26 Nov: a phone install
 // waited 27 minutes on the lock a finished Life.app build left behind).
 const run = (state: string) =>

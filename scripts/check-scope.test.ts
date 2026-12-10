@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
@@ -7,6 +7,11 @@ import {
   isNonProductionOnly,
   isPhoneFile,
   isProductionFile,
+  isPureMoveOf,
+  isVendoredSkill,
+  NON_IMPORT_EDGES,
+  nonProductionStepsOf,
+  renamesOf,
   STATIC_TESTS,
   scopedSteps,
   scopeOf,
@@ -265,7 +270,7 @@ const HAS_TESTS = /^test\(/m;
 
 /** A static scanner: a script test that reads the repo by path (its files, its prompts) rather than importing code. */
 const SCANS_REPO =
-  /repoFiles\(|from "\.\/gate-source\.test"|from "\.\/prompts-doc"|from "\.\/prompt-versions"/;
+  /repoFiles\(|readdirSync\(|new (?:Bun\.)?Glob\(|readFileSync\(\s*join\(\s*LIFE_CODE_DIR|from "\.\/gate-source\.test"|from "\.\/prompts-doc"|from "\.\/prompt-versions"/;
 
 // Review of #2988 (10 Dec 2026): two new gates were left out of every push's scanners; a new one now fails here.
 test("every static scanner among the script tests runs on a push: listed in STATIC_TESTS, DESIGN_TESTS or WIRE_STATIC_TESTS", () => {
@@ -273,6 +278,8 @@ test("every static scanner among the script tests runs on a push: listed in STAT
     ...STATIC_TESTS,
     ...DESIGN_TESTS,
     ...WIRE_STATIC_TESTS,
+    // Its own step on every push (check.ts "what leaves").
+    "./scripts/what-leaves.test.ts",
   ]);
   const unlisted = readdirSync(join(LIFE_CODE_DIR, "scripts"), {
     recursive: true,
@@ -286,6 +293,7 @@ test("every static scanner among the script tests runs on a push: listed in STAT
     .filter((f) => !listed.has(`./scripts/${f}`));
   expect(unlisted).toEqual([]);
   expect(SCANS_REPO.test(["repo", "Files(dirs)"].join(""))).toBe(true);
+  expect(SCANS_REPO.test(["new ", "Glob(pattern)"].join(""))).toBe(true);
 });
 
 // Regression case: every-app-tested (H9 review, 10 Dec 2026): apps/push-relay's tests and types ran nowhere. Each app
@@ -322,4 +330,126 @@ test("every-app-tested: each app folder with tests is in the test roots and type
   );
   expect(untested).toEqual([]);
   expect(apps.has("apps/push-relay")).toBe(true);
+});
+
+const NAMED_STEPS = Object.fromEntries(
+  ["baselines", "biome", "fallow", "scrub", "types", "what leaves"].map(
+    (name) => [name, [name]]
+  )
+);
+const nonProduction = (files: string[]) =>
+  nonProductionStepsOf(NAMED_STEPS, files, {
+    baseRef: "abc123",
+    isPresent: (f) => !f.includes("gone"),
+    testStep: (paths) => ["test", ...paths],
+  });
+
+test("non-production-diff-runs-gate-tests: gate code runs lint, types and its tests; every push runs what leaves and baselines", () => {
+  // regression case: non-production-diff-runs-gate-tests
+  // regression case: what-leaves-every-push
+  expect(nonProduction(["docs/operations.md"])).toEqual({
+    baselines: ["baselines"],
+    scrub: ["scrub", "docs/operations.md"],
+    "what leaves": ["what leaves"],
+  });
+  expect(
+    Object.keys(nonProduction([".github/workflows/release.yml"])).sort()
+  ).toEqual(["baselines", "scrub", "what leaves"]);
+  const gate = nonProduction([
+    "scripts/gates/x.ts",
+    "scripts/gates/gone.ts",
+    "tools/merge-pr.sh",
+  ]);
+  expect(Object.keys(gate).sort()).toEqual([
+    "baselines",
+    "biome",
+    "gate tests",
+    "scrub",
+    "tool tests",
+    "types",
+    "what leaves",
+  ]);
+  expect(gate.biome).toEqual(["biome", "scripts/gates/x.ts"]);
+  expect(gate["gate tests"]).toEqual([
+    "test",
+    "--changed=abc123",
+    "./scripts/",
+  ]);
+  expect(gate["tool tests"]).toEqual([
+    "test",
+    "./scripts/doors/merge-pr.test.ts",
+    "./scripts/gates/door-hardening.test.ts",
+  ]);
+  expect(nonProduction([".fallowrc.json"]).fallow).toEqual(["fallow"]);
+  expect(nonProduction(["biome.json"]).biome).toEqual(["biome"]);
+  expect(nonProduction(["docs/design/a.html"]).test).toEqual([
+    "test",
+    ...DESIGN_TESTS,
+  ]);
+  // Vendored skills are upstream text; Life's own are scrubbed.
+  expect(nonProduction([".claude/skills/hono/SKILL.md"]).scrub).toBeUndefined();
+  expect(nonProduction([".claude/skills/life-design/SKILL.md"]).scrub).toEqual([
+    "scrub",
+    ".claude/skills/life-design/SKILL.md",
+  ]);
+  expect(isVendoredSkill(".claude/skills/score-borrowed/SKILL.md")).toBe(false);
+});
+
+test("every tool and hook maps to an existing test that runs it", () => {
+  const tools = [
+    ...readdirSync(join(LIFE_CODE_DIR, "tools"))
+      .filter(
+        (f) => f.endsWith(".sh") || f.endsWith(".zsh") || f.endsWith(".sql")
+      )
+      .map((f) => `tools/${f}`),
+    ".githooks/pre-push",
+  ];
+  expect(tools.filter((t) => !NON_IMPORT_EDGES[t])).toEqual([]);
+  const missing = Object.values(NON_IMPORT_EDGES)
+    .flat()
+    .filter((t) => !existsSync(join(LIFE_CODE_DIR, t)));
+  expect(missing).toEqual([]);
+});
+
+test("a landing runs a renamed test once when it only moved: similarity 90+ or only its imports changed", () => {
+  expect(
+    renamesOf("R095\tscripts/a.test.ts\tscripts/gates/a.test.ts\nM\tx.ts")
+  ).toEqual([
+    {
+      from: "scripts/a.test.ts",
+      similarity: 95,
+      to: "scripts/gates/a.test.ts",
+    },
+  ]);
+  const body = 'test("x", () => {\n  expect(1).toBe(1);\n});\n';
+  const before = `import { a } from "./a";\nimport {\n  b,\n  c,\n} from "./b";\n${body}`;
+  const after = `import { a } from "../a";\nimport {\n  b,\n  c,\n} from "../shared/b";\n${body}`;
+  expect(isPureMoveOf(40, before, after)).toBe(true);
+  expect(isPureMoveOf(40, before, after.replace("toBe(1)", "toBe(2)"))).toBe(
+    false
+  );
+  expect(isPureMoveOf(92, before, after.replace("toBe(1)", "toBe(2)"))).toBe(
+    true
+  );
+});
+
+test("stt-bench-py-compile: a speech-bench-only diff compiles its Python", () => {
+  // regression case: stt-bench-py-compile
+  const files = ["apps/voice/apps/stt-bench/run.py"];
+  const scope = scopeOf(files);
+  expect(scope).not.toBeNull();
+  const kept = scopedSteps(
+    { "py compile": ["py"] },
+    files,
+    scope ?? { changed: false, extra: [], voice: false },
+    {
+      baseRef: "abc",
+      isPresent: () => true,
+      live: [],
+      testRoots: [],
+      testStep: (paths) => paths,
+      voiceTestStep: (args) => args,
+    }
+  );
+  expect(kept["py compile"]).toEqual(["py"]);
 });

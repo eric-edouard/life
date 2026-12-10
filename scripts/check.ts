@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -12,13 +13,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { gitOut } from "@life/server/src/core/git";
+import { git, gitOut } from "@life/server/src/core/git";
 import { exec } from "@life/server/src/core/proc";
 import {
-  DESIGN_TESTS,
-  isDesignFile,
   isNonProductionOnly,
   isPhoneFile,
+  isPureMoveOf,
+  nonProductionStepsOf,
+  OWN_SKILLS,
+  renamesOf,
   scopedSteps,
   scopeOf,
 } from "./check-scope";
@@ -36,7 +39,7 @@ import {
   recordPassed,
   swiftSkipReason,
 } from "./gates/check-trees";
-import { excuseFlaky } from "./gates/flaky-tests";
+import { confirmFlaky } from "./gates/flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 import { parseScriptArgs } from "./script-cli";
@@ -123,6 +126,8 @@ const voiceTestStep = (extraArgs: string[] = []) => [
 mkdirSync(".build", { recursive: true });
 const BIOME = ["bun", "x", "--bun", "ultracite", "check"];
 let steps: Record<string, string[]> = {
+  // Never rises against the merge base, nor holds a row past due or naming a closed issue (scripts/gates/baselines.ts).
+  baselines: ["bun", "scripts/gates/baselines.ts"],
   biome: BIOME,
   cases: ["bun", "scripts/gates/cases-check.ts"],
   "design types": [
@@ -157,8 +162,14 @@ let steps: Record<string, string[]> = {
     "py_compile",
     ...new Bun.Glob(`${voice}/apps/{identity,stt-bench}/**/*.py`).scanSync(),
   ],
-  // Vendored skills are upstream text.
-  scrub: ["bun", "scripts/scrub-check.ts", ":!.claude/skills"],
+  // Vendored skills are upstream text; Life's own skills are scrubbed.
+  scrub: [
+    "bun",
+    "scripts/scrub-check.ts",
+    ...readdirSync(".claude/skills")
+      .filter((skill) => !OWN_SKILLS.includes(skill))
+      .map((skill) => `:!.claude/skills/${skill}`),
+  ],
   test: testStep(TEST_ROOTS),
   types: [
     "bun",
@@ -177,29 +188,26 @@ let steps: Record<string, string[]> = {
     "--check",
   ],
   "voice test": voiceTestStep(),
+  // Every push, whatever it touches: no host leaves unnamed (SECURITY.md "What leaves the Mac").
+  "what leaves": testStep(["./scripts/what-leaves.test.ts"]),
 };
 
 // Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
-// lane and never run full checks or tests — even on a landing push (`--full` still runs everything). Keep only the
-// fast personal-data scrub on changed files, plus design checks when designs or brand tokens changed.
+// lane and never run the apps' checks, even on a landing push (`--full` still runs everything): what they run is
+// check-scope.ts's `nonProductionStepsOf` (scrub, what leaves, baselines; gate code's lint, types and tests).
 if (!fullFlag) {
-  const { changed } = readCheckChanges(".");
+  const { baseRef: npBase, changed } = readCheckChanges(".");
   const diffFiles = (changed ?? []).filter(Boolean);
   if (isNonProductionOnly(diffFiles)) {
-    const scrubFiles = diffFiles.filter(
-      (f) => !f.startsWith(".claude/skills/")
-    );
-    const fast: Record<string, string[]> = {};
-    if (scrubFiles.length > 0) {
-      fast.scrub = ["bun", "scripts/scrub-check.ts", ...scrubFiles];
-    }
-    if (diffFiles.some(isDesignFile)) {
-      fast.test = testStep(DESIGN_TESTS);
-    }
+    const fast = nonProductionStepsOf(steps, diffFiles, {
+      baseRef: npBase,
+      isPresent: existsSync,
+      testStep,
+    });
     const labels = Object.keys(fast);
     console.log(
       labels.length > 0
-        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and code checks)`
+        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and the apps' checks)`
         : "- non-production diff: skipped checks"
     );
     for (const [name, cmd] of Object.entries(fast)) {
@@ -366,7 +374,7 @@ const macSteps: Record<
 const { targets, isSwiftRead } = swiftTargetsOf(readSwiftTestReads());
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
-const LIVE = ["cases", "scrub", "voice eval"];
+const LIVE = ["baselines", "cases", "scrub", "voice eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
@@ -401,14 +409,36 @@ const addedTests = new Set(
         ),
       ].filter(isTestFile)
 );
-if (full && changedTests.length > 0) {
+// A test file that only moved (renamed, its body unchanged but for imports) runs once, in the test step (check-scope.ts).
+const movedTests = new Set(
+  baseRef === ""
+    ? []
+    : renamesOf(
+        gitOut(".", ["diff", "-M", "--name-status", "--diff-filter=R", baseRef])
+      )
+        .filter(
+          ({ from, similarity, to }) =>
+            isTestFile(to) &&
+            isPureMoveOf(
+              similarity,
+              git(".", ["show", `${baseRef}:${from}`]).stdout.toString(),
+              readFileSync(to, "utf8")
+            )
+        )
+        .map(({ to }) => to)
+);
+const repeatedTests = changedTests.filter((f) => !movedTests.has(f));
+if (full && repeatedTests.length > 0) {
   steps["changed tests repeated"] = [
     "bun",
     "scripts/gates/flaky-tests.ts",
-    ...changedTests.filter((f) => !addedTests.has(f)),
+    ...repeatedTests.filter((f) => !addedTests.has(f)),
     "--new",
-    ...changedTests.filter((f) => addedTests.has(f)),
+    ...repeatedTests.filter((f) => addedTests.has(f)),
   ];
+}
+if (movedTests.size > 0) {
+  console.log(`- ${movedTests.size} moved test files run once`);
 }
 // Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts; never on landing.
 if (!landing && files.some((f) => MATTER_EVAL_READS.test(f))) {
@@ -560,7 +590,7 @@ const recordTiming = (name: string, code: number, startedAt: number) => {
     `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(1)) })}\n`
   );
 };
-// The steps whose failures may be flakes (`excuseFlaky`): the server's tests and voice's.
+// The steps whose failures may be flakes (`confirmFlaky`): the server's tests and voice's.
 const isTestStep = (name: string) => name === "test" || name === "voice test";
 
 const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
@@ -568,15 +598,25 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
   recordTiming(name, code, startedAt);
   const reportPath = testReports.get(name);
   const report =
-    isTestStep(name) && code !== 0 && reportPath
+    isTestStep(name) && reportPath
       ? await Bun.file(reportPath)
           .text()
           .catch(() => "")
       : "";
+  // Per-file times, and a file over 5 s alone fails the step (rule 13; scripts/gates/slow-tests.ts).
+  const slow =
+    code === 0 && report
+      ? await exec(["bun", "scripts/gates/slow-tests.ts", String(reportPath)])
+      : undefined;
   if (reportPath) {
     await Bun.file(reportPath)
       .delete()
       .catch(() => undefined);
+  }
+  if (slow && slow.code !== 0) {
+    console.error(`✗ ${name}: slow test files\n${slow.stderr.trim()}`);
+    killAll();
+    process.exit(1);
   }
 
   if (code === 0) {
@@ -591,13 +631,14 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
     }
     return;
   }
-  // A test step failing only on files that pass alone twice, none of them the push's, is a flake: reported, let through.
-  // The reruns wait for every other step (#2709), so a real failure in a file the push left alone fails the check
-  // only once the rest (Swift included) is done; another step failing meanwhile still stops it at once.
+  // A test step failing only on files that pass alone twice, none of them the push's, is a flake: logged on #3004 and
+  // still failing, until the push deletes it (rule 13). The reruns wait for every other step (#2709), so a real failure
+  // in a file the push left alone fails the check only once the rest (Swift included) is done; another step failing
+  // meanwhile still stops it at once.
   if (
     isTestStep(name) &&
     code !== TIMED_OUT &&
-    (await excuseFlaky(
+    (await confirmFlaky(
       output,
       new Set(changedTests),
       (kill) => reruns.push(kill),
@@ -607,8 +648,11 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
       report
     ))
   ) {
-    console.log(`✓ ${name}, its failures only flaky (filed as debt)`);
-    return;
+    console.error(
+      `✗ ${name}: its failures are flaky (they pass alone twice): delete those files in this push, their cases re-homed (rule 13, logged on #3004)`
+    );
+    killAll();
+    process.exit(1);
   }
   const log = `derived/check/running/${name}.log`;
   console.error(

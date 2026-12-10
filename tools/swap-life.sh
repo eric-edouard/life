@@ -1,11 +1,13 @@
 #!/bin/zsh
 # Gated swap: keep the previous app, roll back if the helpers don't come up in 10 min or crash-loop in their first 90 s.
 NEW=$1
-LOGS="$HOME/Library/Application Support/Life/state/log"
+# Overridable for its test (scripts/release/swap-life.test.ts), which also stubs osascript, pkill, pgrep, open and sleep.
+APPS=${LIFE_APPS_DIR:-/Applications}
+LOGS=${LIFE_LOG_DIR:-"$HOME/Library/Application Support/Life/state/log"}
 rollback() {
   echo "$1: rolling back"
-  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^/Applications/Life.app/Contents/Helpers/life "
-  rm -rf /Applications/Life.app && mv /Applications/Life-previous.app /Applications/Life.app && open /Applications/Life.app
+  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
+  rm -rf $APPS/Life.app && mv $APPS/Life-previous.app $APPS/Life.app && open $APPS/Life.app
   exit 1
 }
 # Helper crashes logged since $START (log lines stamp `time`); with an argument, only that command's, and fails when none.
@@ -19,10 +21,10 @@ n=sum(1 for l in sys.stdin if (e:=json.loads(l))['time'][:19]>='$START' and ('$1
 print(n); sys.exit(0 if n or '$1'=='' else 1)"
 }
 osascript -e 'quit app "Life"'; sleep 8
-pkill -f "^/Applications/Life.app/Contents/Helpers/life " ; sleep 2
-rm -rf /Applications/Life-previous.app && mv /Applications/Life.app /Applications/Life-previous.app
+pkill -f "^$APPS/Life.app/Contents/Helpers/life " ; sleep 2
+rm -rf $APPS/Life-previous.app && mv $APPS/Life.app $APPS/Life-previous.app
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
-ditto "$NEW" /Applications/Life.app && open /Applications/Life.app
+ditto "$NEW" $APPS/Life.app && open $APPS/Life.app
 up=0
 # Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.
 for i in {1..120}; do
