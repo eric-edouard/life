@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
-import { baseFetchOf } from "./door-helpers";
+import { baseFetchOf, isBaseInHead } from "./door-helpers";
 import { checkPrForMerge } from "./merge-pr";
 import {
   checkRetiring,
@@ -540,6 +540,24 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     ).toBe(rebased);
   } finally {
     rmSync(dir, { force: true, recursive: true });
+    remote.cleanup();
+  }
+});
+
+// Regression case: door-base-in-head
+test("door-base-in-head: a head merges only when it already holds the current base", () => {
+  const remote = fixture();
+  try {
+    remote.write("a", "1\n");
+    const base = remote.commit();
+    remote.write("b", "1\n");
+    const head = remote.commit();
+    expect(isBaseInHead(base, head, remote.dir)).toBe(true);
+    remote.git("reset", "-q", "--hard", base);
+    remote.write("c", "1\n");
+    const moved = remote.commit();
+    expect(isBaseInHead(moved, head, remote.dir)).toBe(false);
+  } finally {
     remote.cleanup();
   }
 });

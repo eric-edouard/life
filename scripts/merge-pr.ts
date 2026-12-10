@@ -6,6 +6,7 @@ import {
   DEFERRAL_WORDS,
   findUntickedCheckboxes,
   HEADING,
+  isBaseInHead,
   labelledListOf,
   NONE,
   PIPE,
@@ -324,6 +325,13 @@ function main() {
   const readIssue = issueReaderOf();
   const { headRefOid } = data;
   const errors: string[] = [];
+  // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
+  // PRs, each green on an older main, broke main together).
+  if (!isBaseInHead(baseOid, headRefOid)) {
+    errors.push(
+      `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again`
+    );
+  }
   let retiringIssues = new Set<number>();
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
