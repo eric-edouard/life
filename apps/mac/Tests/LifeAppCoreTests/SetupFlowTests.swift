@@ -95,7 +95,7 @@ private struct Gateway: WebAddressGateway {
     }
 
     @Test(
-        "setup-explicit-known-step: a step opened from outside stays though answered; the address is skipped without a name"
+        "setup-flow-explicit-step: a step opened from outside stays though answered; the address is skipped without a name"
     )
     func explicitStepStaysAndAddressSkips() async throws {
         let replay = try Replay()
