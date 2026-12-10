@@ -44,7 +44,7 @@ Pure deletions are exempt from the 1,500-line cap. Replace the `#2881` epic chec
 |---|---|---:|---:|---|
 | **PR 1** | **Nuke snapshot model, old producers & old eval; event seeder, book-on-index, derived marks, JSON caps & set-aside guard** (*Strict*: memory writers, migrations, `arrival-route.ts`). Delete all 6 dead modules, old producers (`observer`, `reread`, `readers`, `candidates`, `sweep`, `catch`, screening/filter halves), `records/matter-version.ts`, `scripts/eval-matters.ts`+test+`check.ts:294`, `appendCarriedEvents`, `notifiedEventOf`, `appendMatterNotified`. Keep `runMatterArrival` (220L) calling `collectChatItems`+`runAppointmentReads` for `watch`/`nightly`/`replay-desk`; update `command`/`complaint-record`/`apply-instruction`/`imports.test.ts` `DAY_WRITERS`. Land `seedMatterEvents` (27 test files, 110 sites) + `demo.ts` + `test-desk.ts`; move `matters.ts` onto `readUnmergedMattersIndexed`+`withOverridesOf` & `matter-talk-read.ts` onto `MatterNow`; fold PR #2977's derived `matter-deliveries.json` (missing file = "delivered now") + `reopenedAt`; add `resolveMatterPeople` in `matter-index-reads.ts`; install `scripts/line-caps.json` (read by `imports.test.ts` & `merge-pr.ts`); set-aside migration simply refuses when `matter-log.pre-rebuild.jsonl` exists (logged in `2026-12-10-rebuild-data-changes.md`). Re-home all 16 registered cases (§3; placeholder homes tagged in `retiring.json`). | `+280 / −5,566` (**−5,286**) | `+600 / −8,700` (**−8,100**) | `delivery-mark-outside-memory`, `snooze-and-later-consumed-by-mark`, `missing-marks-file-baselines-now`, `matter-versions-never-written`, `ending-check-unchanged-on-matter-now`, `matter-writer-number-check-ignores-quotes`, `done-on-a-line-of-its-day`, `quiet-step-never-looked-at`, `matter-wait-checks-current-state` + 16 re-homed (§3) |
 | **PR 2a** | **Fold closes; book/steps/list onto `MatterNow`; delete `closeRetiredMatters` & `MatterView.open`** (*Strict*: memory writers). Rename to `close-junked-matters.ts`; fold closes in `APPLY.step_ended` (obeys `isOnRaisingLineOnly`/`isPastHold`/`rejectedClosures`, bump `INDEX_VERSION`); `proofRefOf` in `matter-controls.ts`; `step_ended` in `extract.ts`; delete `matterPhaseOf`, `MatterView.open`, `MatterReading.open`, `find-refs.ts` `type Matter`, manual close in `endMatterSteps`; `@ts-expect-error` test for `MatterView.open`. | `+185 / −674` (**−489**) | `+120 / −350` (**−230**) | `every-ending-writes-step-ended`, `book-open-is-lifecycle`, `fold-close-respects-reopen`, re-point `close-after-reopen-reads-like-log`, `matter-open-after-steps-ended`, `matter-log-closes-when-steps-retire`, `made-up-step-has-no-owner-speaker` (#2575), keep `junked-mail-closes-matter` |
-| **PR 2b** | **Wire & iOS onto `MatterNow` (`closing`, `ref`, drop `ownerHoldsSince`)** (*Strict*: `host/http`, iOS). Server + iOS + wire fixtures in one merge (Life stopped, no OTA ordering concern); verify evening scorecard prompt. | `+55 / −145` (**−90**) | `+50 / −60` (**−10**) | `read-matter-sources-are-raw-refs` |
+| **PR 2b** | **Wire & iOS onto `MatterNow` (`closing`, `ref`, `ownerHoldsSince`→`control`+`heldSince`)** (*Strict*: `host/http`, iOS). Server + iOS + wire fixtures in one merge (Life stopped, no OTA ordering concern); verify evening scorecard prompt. | `+55 / −145` (**−90**) | `+50 / −60` (**−10**) | `read-matter-sources-are-raw-refs` |
 | **PR 3** | **Direct event-emitting observer (prompt v12), batch `appendMatterEvents` & restored one-file `scripts/matter-eval.ts`** (*Strict*: memory writers, `prompts/`). Add event-native `matter-observer.ts` (360), `matter-reread.ts` (240), `matter-observer-readers.ts` (130), `matter-candidates.ts` (145), `matter-filter.ts` (+130), `matter-support.ts` (+20), batch `appendMatterEvents` (+75/−40, folds once from index with admission/carried/staleness checks), `prompts/memory-matter-observer.v12.md` (+110, owner yes on bump). Restore one `scripts/matter-eval.ts` (+300) + `check.ts:294`, carrying all 8 fixture inputs & expected matters/closures over as events so v12 meets v11's bar; retire PR 3 placeholder tags in `retiring.json`. | `+1,504 / −40` (**+1,464**) | `+950 / −0` (**+950**) | `observer-writes-events`, `carried-check-on-every-write`, `owner-event-never-refused`, `batch-folds-once`; re-point `observer-null-waits-on`, `observer-steps-owed-only`; expand `attention-closure-on-stored-text`, `observer-cites-a-unit`, `observer-cites-what-it-searched`, `observer-namesake-relative` (in `matter-observer.test.ts` for `cases-check.ts`), `held-matter-missed-on-arrival`, `mail-source-read-as-voice-turn`; restore `observer-reads-project-entry`, `observer-quotes-their-words`, `derived-sole-proof`, `number-not-in-source`, `payment-sole-support-kept`, `summary-quote-not-raw`, `todo-key-raw`, `matter-people-refof-index`, `attention-eval-stops-only-on-decided-failure`, `matter-eval-*`, `reply-owed-admission`, `paid-invoice-closes`, `upsert-policy-hash-unchanged` |
 | **PR 4** | **Event-native sweep, arrival & catch; one wake path (delete `readMatterWakeFilters`)** (*Strict*: memory writers, `desk/`). Add `matter-sweep.ts` (250), `matter-arrival.ts` (+240), `matter-catch.ts` (170); delete `readMatterWakeFilters` & `wakeFiltersOf` (−55, assignment filters live in log watch; keep `#2254` test); retire remaining placeholder tags in `retiring.json`. | `+690 / −111` (**+579**) | `+550 / −80` (**+470**) | `quiet-matter-backs-off` (#2398), `sweep-cap-drains-queue`, `appointment-failed-not-stamped`, `one-wake-path`; expand `held-check-from-new-source`, `look-1-asked-before-looked`, `night-never-screened-held`, `matter-wait-checks-current-state`, `observer-wait-only-due`, `sweep-update-on-stored-raw`, keep `#2254` (`host/matter-waits.test.ts:87`) |
 | **PR 5** | **Delete legacy event kinds, lock caps, add recompute runner & close #2881** (*Strict*: memory writers). Delete `notified`/`legacy`/`pin` kinds & `"legacy"` proof from `records/matter-event.ts` (−70) & `matter-events.ts` (−50), `matter-index.ts` json shim (−8), `whole-reads.test.ts` exemption, retiring counts→`0`, old docs/glossary. Lock exact-equality caps in `scripts/line-caps.json` + fold-import ban; add `scripts/recompute-matters.ts` (~180, reusing `matter-catch.ts`'s `screenChunks`, deleted after the final archive migration runs); verify `2026-12-09-matters-full-migration/plan.md` §5 fixes/cases; close `#2881` via `tools/close-epic.sh 2881`. | `+200 / −248` (**−48**) | `+100 / −60` (**+40**) | `no-legacy-event-kinds-parsed`, `recompute-uses-screen-chunks` |
@@ -80,15 +80,14 @@ Because Life is stopped, the recompute runs once inside the final archive migrat
 1. **Prove cheaply first:** time 1 day-chunk → estimate cost/quota → prove on a 3-day copy & diff against
    `matter-log.pre-rebuild.jsonl` → run 60 days within quota via resumable `scripts/recompute-matters.ts` (reusing
    `matter-catch.ts`'s `screenChunks`, **deleted after the run**).
-2. **Deterministic IDs (`matterIdOf`) & non-observer matters:** carry the **10 owner-opened** matters (`origin: "ask"`)
-   verbatim from `matter-log.pre-rebuild.jsonl` (clean `opened` + his `step` events; closed stay closed); re-check the
-   **43 code-opened** matters (`origin: "agent"`) against their raw sources, carrying only still-open valid ones as
-   clean events and retiring closed/obsolete ones.
-3. **Explicit drops & desk/marks state:** old `Later`, `Done`, `Drop`, and matter instruction overrides are **not
-   carried** (ruling c) and are **explicitly dropped** from `corrections.jsonl` (`move-ended`/`deferred`/`matter-*` for
-   pre-rebuild IDs). Of the **6 open desk matter assignments**, close the 4 desk-opened ones and re-bind/recreate the
-   2 owner-opened ones onto their carried owner-opened matters. Baseline `derived/memory/matter-deliveries.json` to
-   "delivered now" for all recomputed open matters so restarting Life pushes nothing en masse.
+2. **Deterministic IDs (`matterIdOf`) & non-observer matters:** after the 60-day recompute, carry over every still-open
+   matter opened by the owner (**10**, `origin: "ask"`) or his agents (**43**, `origin: "agent"`) from
+   `matter-log.pre-rebuild.jsonl` as clean events (no `notified`/`legacy`/`pin`); closed ones stay retired.
+3. **Explicit drops & desk/marks state:** keep historical `move-ended` lines (`docs/product.md:114`); explicitly drop
+   only pre-rebuild `deferred` Laters and `matter-*` overrides from `corrections.jsonl`. Of the **6 open desk matter
+   assignments**, close the 4 desk-opened ones and re-bind/recreate the 2 owner-opened ones onto their carried
+   owner-opened matters. Baseline `derived/memory/matter-deliveries.json` to "delivered now" for all recomputed open
+   matters so restarting Life pushes nothing en masse.
 
 ## 5. Verdict on PR #2977 & JSON line-cap ratchet
 
@@ -103,26 +102,23 @@ derived delivery-marks core (missing file = "delivered now") into PR 1.
 `CAPS` at `:460-469`) once PR 5 locks final counts; `merge-pr.ts` refuses any PR that raises a cap or removes an entry.
 (`scripts/retiring.json` stays for symbol counts and `placeholder-case-2881` ratcheting to `0`.)
 
-## 6. Behaviour questions (for the owner before PRs 1–5 change anything)
+## 6. Behaviour decisions (resolved 10 Dec 2026)
 
 PRs 1–4 are plumbing-only: observer (`closing.ask`, `observer-sees-step-words`, admission/raw-support guards), sweep
 (recheck back-off, `askLookOf`, `SWEEP_NIGHTS` cap), arrival (quiet window, `runAppointmentReads`), fold-closes
 (immediate equivalent of `closeRetiredMatters`), delivery gating (`shouldInterrupt`, `snoozedUntil`, `deferredAt`),
-`#2254` incoming-only watches, and fallback primary step when `steps` is empty all keep their exact behaviour. Five
-places where plumbing cleanup touches a visible or stored behaviour need the owner's call:
+`#2254` incoming-only watches, and fallback primary step when `steps` is empty all keep their exact behaviour. The five
+questions are settled (10 Dec 2026; rule for any new question while building: keep today's behaviour, ask only if
+impossible):
 
-1. **`read_matters` `ownerHoldsSince` (PR 2b, `matter-list.ts:340`, `matter-tools.ts:50`):** iOS does not read it, but
-   MCP/agent callers of `read_matters` currently see `ownerHoldsSince` (while `read_matter` exposes `control` +
-   `heldSince`). Should `read_matters` drop it outright, or replace it with `control` (matching `read_matter`)?
-2. **`QUIET_DAYS` (7-day quiet close for step-less matters, PR 2a, `matter-steps.ts:41,396-421`):** Deleting
-   `MatterReading.open` / `isGoingOn` means a matter with zero actionable steps stays `lifecycle: "open"` until the
-   observer or a watch closes it. Keep the 7-day quiet auto-close in the fold/sweep, or let the observer/watch close it?
-3. **Observer `benefit` and `delayCost` fields (PR 3, `matter-observer.ts:375,379`):** v11 accepts and echoes them back
-   across rounds, though `MatterNow` never stored them and no UI shows them. Drop them in v12, or add them to
-   `revised` / `MatterNow`?
-4. **Historical `move-ended` thread rows in the final migration (§4, `docs/product.md:114`):** `docs/product.md:114`
-   keeps settled Done/Dropped pages in his thread via `move-ended`. Should the final archive migration keep historical
-   `move-ended` lines (dropping only pre-rebuild `deferred` Laters & `matter-*` overrides), or drop `move-ended` too?
-5. **10 owner-opened & 43 code-opened matters in the final migration (§4):** Confirm whether the final archive
-   migration should carry open owner-opened (`origin: "ask"`) and still-valid open code-opened (`origin: "agent"`)
-   matters from `matter-log.pre-rebuild.jsonl`, or recompute strictly from 60-day raw sources alone.
+1. **`read_matters` `ownerHoldsSince` (PR 2b):** Keep the same information agents see today in `read_matter`'s form
+   (`control` + `heldSince`, replacing `ownerHoldsSince`).
+2. **`QUIET_DAYS` (7-day auto-close for step-less matters, PR 2a/PR 4):** Keep the exact 7-day `QUIET_DAYS` auto-close
+   for step-less matters (in the fold or sweep).
+3. **Observer `benefit` and `delayCost` (PR 3):** Keep `benefit` and `delayCost` in the observer's round trip in v12
+   (echoed across rounds as in v11); do not store them.
+4. **Historical `move-ended` thread rows (final migration):** Keep historical `move-ended` lines (`docs/product.md:114`);
+   the final migration drops only pre-rebuild `deferred` Laters and `matter-*` overrides.
+5. **10 owner-opened & 43 code-opened matters (final migration):** After the 60-day recompute, carry over every
+   still-open matter opened by the owner (10) or his agents (43) from `matter-log.pre-rebuild.jsonl`. (The 5 obsolete
+   inline cases in §3 are approved to retire.)
