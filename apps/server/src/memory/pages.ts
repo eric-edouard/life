@@ -3,9 +3,9 @@ import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { daysBefore } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { git } from "../core/git";
 import { within } from "../core/lists";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { git } from "../core/proc";
 import { callCharsOf } from "../models/llm";
 import {
   type Correction,
@@ -66,7 +66,8 @@ import {
   type Truth,
 } from "./read-truth";
 import { begin, inBatches, readsOf, type Step } from "./run";
-import { clip, nameKey } from "./units";
+import { nameKey } from "./unit-names";
+import { clip } from "./units";
 import {
   observationsNow,
   type People,

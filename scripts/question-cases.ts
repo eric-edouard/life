@@ -12,7 +12,6 @@
 // cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
-import { createHash } from "node:crypto";
 import {
   appendFileSync,
   cpSync,
@@ -27,6 +26,7 @@ import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
+import { digest } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import {
   DESK_STORE,
@@ -52,13 +52,13 @@ import { parseReadPartRef } from "@life/server/src/memory/read-part";
 import { ended, metered } from "@life/server/src/memory/run";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
+import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
+import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
 import {
   BLOCKS,
   type BlockKind,
   blockSplitter,
-} from "@life/server/src/records/answer-blocks";
-import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
-import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
+} from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 import {
   isTranscriptFolderNamedInFull,
@@ -436,9 +436,8 @@ export function keptJudge(
       : []
   );
   return async (facts, lines, o) => {
-    const key = createHash("sha256")
-      .update(JSON.stringify({ by: judgedBy(), facts, lines }))
-      .digest("hex");
+    const asked = JSON.stringify({ by: judgedBy(), facts, lines });
+    const key = digest("sha256", asked, 64);
     const hit = kept.get(key);
     if (hit) {
       return hit;

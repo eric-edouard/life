@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BLOCKS } from "../apps/server/src/records/answer-blocks";
+import { BLOCKS } from "../apps/server/src/wire/answer-blocks";
 import exceptions from "./gallery-exceptions.json";
 
 const ios = join(import.meta.dir, "../apps/voice/apps/ios");

@@ -111,7 +111,7 @@ export const NOT_SURE =
 
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one push that Life heard him, which its
- * outcome replaces (the same `pushId`, a kind of `core/push.ts`; never a word of his or Life's through Apple). Words
+ * outcome replaces (the same `pushId`, a kind of `apps/push-relay/push.ts`; never a word of his or Life's through Apple). Words
  * heard with low confidence run no turn; one a restart cut ends in `askMainSession` (`storedAnswerOf`). Each ends with
  * a line.
  */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { SourceName } from "../core/names";
-import { ChatCursor } from "./chat-message";
+import { ChatCursor } from "../wire/chat-message";
 import { isoDateTime } from "./fields";
 
 // Chat marks (glossary): Life-only state of a chat, a person or a network, "Only in Life", never the network's own marks

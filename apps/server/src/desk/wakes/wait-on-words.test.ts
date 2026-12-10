@@ -2,8 +2,8 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { FILES } from "../../memory/memory-files";
+import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
-import { FileEntry } from "../../records/unit";
 import { register, setWait } from "../assignments/assignment-writes";
 import {
   advance,

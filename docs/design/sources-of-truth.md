@@ -6,7 +6,7 @@ Start with the [current brief](../../.claude/skills/life-design/SKILL.md). Every
 2. [Picked scenes](README.md) — picked scenes by scope; newest explicit pick wins, even before implementation.
 3. [Shared library](system/index.js), [shown kinds](shown-kinds.json), [legacy view backlog](not-designed-yet.json) — actual component anatomy, data and coverage.
 4. [Brand tokens](../../assets/brand/tokens.css), [brand semantics](../brand.md), [glossary](../glossary.md) — values and names.
-5. [Answer schema](../../apps/server/src/records/answer-blocks.ts), [decisions](../../apps/server/src/memory/decisions/decision-request.ts), [needs](../../apps/server/src/memory/needs.ts), [drafts](../../apps/server/src/memory/draft.ts) — real content contracts.
+5. [Answer schema](../../apps/server/src/wire/answer-blocks.ts), [decisions](../../apps/server/src/memory/decisions/decision-request.ts), [needs](../../apps/server/src/memory/needs.ts), [drafts](../../apps/server/src/memory/draft.ts) — real content contracts.
 6. [Swift views](../../apps/voice/apps/ios/Life), [real flow](2026-11-28-turn-by-turn-v3/2026-11-28-real-flow.md) — implementation and measured timing, not fresh design authority.
 7. [Surface checks and delivery](../../.claude/rules/surfaces.md), [parity board (history)](2026-11-23-chat-first/2026-11-26-parity-board.html) — evidence and method, not current design rules.
 8. [Decision history](philosophy.md) — dated rationale and supersessions, not a second brief.

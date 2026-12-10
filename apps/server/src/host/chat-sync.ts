@@ -17,7 +17,6 @@ import { FRESHEN_MS } from "../memory/draft-send-parts";
 import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources, SOURCES } from "../memory/sources";
-import type { ReadThrough } from "../records/chat-message";
 import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
@@ -30,6 +29,7 @@ import {
   readMatrixSync,
   type MatrixSyncAnswer as SyncAnswer,
 } from "../sources/matrix-service";
+import type { ReadThrough } from "../wire/chat-message";
 import {
   CHANGES_FILE_ID,
   CHAT_CHANGES_SCHEMA,

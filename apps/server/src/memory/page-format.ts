@@ -13,7 +13,7 @@ import {
   shows,
 } from "./memory-files";
 import { OWNER, othersIn, type Truth } from "./read-truth";
-import { normalize } from "./units";
+import { normalize } from "./unit-names";
 
 // The pure parts of pages (docs/architecture.md, "The pipeline"): a page's file format, where each observation lives, the owner's
 // edits found in a page, the consolidation reply checked and merged into the previous page, and the rules code

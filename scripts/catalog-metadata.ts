@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { BLOCKS, blockGuideOf } from "@life/server/src/records/answer-blocks";
+import { BLOCKS, blockGuideOf } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 
 export const catalogMetadataPath = join(

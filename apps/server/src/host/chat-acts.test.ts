@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { setSettings } from "../core/settings";
 import type { StoredDraft } from "../memory/draft";
 import { unsendDraft } from "../memory/draft-unsend";
 import { chatRefOf } from "../memory/refs";
+import { OwnerChange } from "../records/owner-change";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import {
   type Descriptor,
@@ -20,6 +20,7 @@ import {
   CHAT_READ_THROUGH,
   readChatReadThrough,
 } from "./chat-marks";
+import { OWNER_CHANGES } from "./owner-changes";
 
 // His chat acts (`act_in_chat`), on made-up chats: his phone only, the switches off until he turns them on, unsend only
 // his own message within its window, typing kept in his action log only when it turns on or off. Each answer kind is a

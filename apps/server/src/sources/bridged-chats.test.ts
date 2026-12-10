@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChatMessage } from "../records/chat-message";
 import {
   ANA,
   BOT,
@@ -10,6 +9,7 @@ import {
   ME,
   ROOM,
 } from "../test-data/matrix-homeserver-fixture";
+import type { ChatMessage } from "../wire/chat-message";
 import { openBridged } from "./archive-store";
 import { archivedMessageId } from "./archived";
 import { bridgedMessaging } from "./bridged-chats";

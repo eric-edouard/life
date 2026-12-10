@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
-  digestOf,
   EDITED_IN_PLACE,
   readPromptVersions,
   versionProblemsOf,
@@ -49,10 +49,10 @@ test("an edit in place, a missing entry or re-check, a stale entry and a suite w
       {
         "a.v1.md": {
           rechecked: "case 3 passed",
-          sha256: digestOf("old words"),
+          sha256: sha256Hex("old words"),
         },
-        "c.v1.md": { sha256: digestOf("c") },
-        "d.v1.md": { rechecked: "none: no time", sha256: digestOf("d") },
+        "c.v1.md": { sha256: sha256Hex("c") },
+        "d.v1.md": { rechecked: "none: no time", sha256: sha256Hex("d") },
         "gone.v1.md": { rechecked: "x", sha256: "0" },
       },
       () => false,

@@ -10,8 +10,8 @@ import type { Engine } from "../core/names";
 import { exec } from "../core/proc";
 import { isOnline } from "../models/llm";
 import { isPromptFamily } from "../models/prompt-parts";
+import { FileEntry } from "../records/file-entry";
 import type { SourceEvent, SourceFile } from "../records/source";
-import { FileEntry } from "../records/unit";
 import type { FileBytesReader } from "../sources/contract";
 import {
   readVoiceNoteWords,

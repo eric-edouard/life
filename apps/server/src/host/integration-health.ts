@@ -4,8 +4,8 @@
 
 import { daysBefore, HOUR } from "../core/clock";
 import { dayStart, wall } from "../memory/zones";
-import type { Requirement } from "../records/integration";
 import type { Newest } from "../sources/contract";
+import type { Requirement } from "../wire/integration";
 import type { Tone } from "./status/card";
 
 /** Received within this, a source reads as live. */

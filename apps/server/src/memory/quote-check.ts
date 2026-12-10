@@ -7,7 +7,8 @@ import { MemoryType } from "../records/unit";
 import { othersIn } from "./read-truth";
 import { kindOf } from "./sources";
 import { areaOf } from "./tags";
-import { AGENT, clip, normalize, UNKNOWN } from "./units";
+import { normalize } from "./unit-names";
+import { AGENT, clip, UNKNOWN } from "./units";
 import { localDate, zoneAt } from "./zones";
 
 // The pure parts of extraction (docs/architecture.md, "The pipeline"): what the extractor may return, the quote check, entity

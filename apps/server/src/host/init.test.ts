@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { git } from "../core/proc";
+import { git } from "../core/git";
 import {
   readSettings,
   SETTINGS,

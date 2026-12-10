@@ -11,6 +11,7 @@ import { cp, mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
+import { git, gitOut } from "@life/server/src/core/git";
 import {
   LOG_DIR,
   type LogEvent,
@@ -22,7 +23,7 @@ import {
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "@life/server/src/core/paths";
-import { exec, execOk, git, gitOut } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 import { spendGuard } from "@life/server/src/host/spending";
 import { memoryLinesNow } from "@life/server/src/memory/doubts";
 import { episodes } from "@life/server/src/memory/episodes";

@@ -28,7 +28,7 @@ import {
 } from "../../memory/read-truth";
 import { clip } from "../../memory/units";
 import { briefText } from "../../models/prompt-parts";
-import { BLOCKS, blockGuideOf } from "../../records/answer-blocks";
+import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";

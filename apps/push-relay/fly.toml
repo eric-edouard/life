@@ -1,0 +1,41 @@
+# The push relay, `life-push`: `relay.ts`, which holds the app's APNs key and forwards its ids-only pushes
+# to Apple, so no user's server holds that key (SECURITY.md, "What leaves the Mac"). Always APNs production, so only a
+# TestFlight or App Store build's pushes go through. Its hostname is `life-push.fly.dev` (no custom domain).
+#
+# Secrets: APNS_KEY_ID, APNS_PRIVATE_KEY, APNS_TEAM_ID (`fly secrets set -a life-push`). APNS_TOPIC, the app's bundle id, is
+# below, and `topic.test.ts` keeps it equal to `PHONE_BUNDLE_ID` in the app's project.yml.
+# Deploy, from the repo root, which the Dockerfile builds from (`.dockerignore` sends these files alone), where the
+# owner said yes: `fly deploy -a life-push --remote-only --config apps/push-relay/fly.toml .`
+# Roll back: `fly releases -a life-push --image` lists each release's image; `fly deploy -a life-push --image <the
+# previous one>` puts it back. It keeps no volume: its counters live in memory.
+app = "life-push"
+primary_region = "sin"
+
+[build]
+  # Relative to this file; the build context is the repo root, as the deploy command passes.
+  dockerfile = "Dockerfile"
+
+[env]
+  APNS_TOPIC = "com.ericedouard.life"
+  PORT = "8080"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # A push waits a moment for a stopped machine, so it stops between pushes, as it mostly is.
+  # ponytail: the hourly counters live in memory, so a stop resets them; a shared store if that ever matters.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  max_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
+    method = "get"
+    path = "/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -4,9 +4,9 @@ import { DAY } from "../core/clock";
 import { OWNER_ASKER } from "../core/names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../models/llm";
-import type { ChatMessage, ChatSummary } from "../records/chat-message";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor, MessagingReads } from "../sources/contract";
+import type { ChatMessage, ChatSummary } from "../wire/chat-message";
 import {
   chatStylesOf,
   communicationStylePath,

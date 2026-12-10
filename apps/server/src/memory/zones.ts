@@ -5,7 +5,7 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { systemZone } from "../core/platform";
 import type { Episode } from "../records/episode";
-import { Zone } from "../records/unit";
+import { Zone } from "../records/zone";
 import { readPhoneZone } from "../sources/voice-server/voice-server-status";
 import { daysOf, ZONES } from "./memory-files";
 

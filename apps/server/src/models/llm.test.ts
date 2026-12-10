@@ -2,10 +2,10 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoFiles } from "../core/git";
 import { LOG_DIR, logEvents, logFileOf } from "../core/log";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR, MODEL_ENV } from "../core/platform";
-import { repoFiles } from "../core/proc";
 import type { Settings } from "../core/settings";
 import {
   askOnce,

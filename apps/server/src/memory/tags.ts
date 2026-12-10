@@ -1,4 +1,4 @@
-import { normalize } from "./units";
+import { normalize } from "./unit-names";
 
 // The area and topic tags the models return (a verdict's, an episode's, an observation's), as stored.
 

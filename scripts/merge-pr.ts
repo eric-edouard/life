@@ -1,6 +1,7 @@
 import process from "node:process";
-import { git as runGitProc } from "@life/server/src/core/proc";
+import { git as runGitProc } from "@life/server/src/core/git";
 import { isNonProductionOnly } from "./check-scope";
+import { hasPassedWhole } from "./check-trees";
 import {
   BULLET,
   baseFetchOf,
@@ -359,6 +360,36 @@ function messagesBetween(from: string, to: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * Why a production head can't merge yet: it lacks the base, or its tree never passed the whole check. The pre-push gate
+ * is the merge gate (owner: no CI); a non-production diff skips both (owner, 10 Dec 2026).
+ */
+function readHeadProblems(
+  files: string[],
+  headRefOid: string,
+  baseOid: string,
+  baseRefName: string
+) {
+  if (isNonProductionOnly(files)) {
+    return [];
+  }
+  const head = headRefOid.slice(0, 12);
+  const problems: string[] = [];
+  if (!isBaseInHead(baseOid, headRefOid)) {
+    problems.push(
+      `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again (a clean rebase keeps the verdict)`
+    );
+  }
+  const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
+  const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
+  if (!hasPassedWhole(repo, tree)) {
+    problems.push(
+      `head ${head} never passed the whole check: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
+    );
+  }
+  return problems;
+}
+
 function main() {
   const usage = "Usage: tools/merge-pr.sh <pr> [--check-only]";
   const parsed = parseScriptArgs({
@@ -415,11 +446,7 @@ function main() {
   const errors: string[] = [];
   // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
   // PRs, each green on an older main, broke main together). Non-production PRs run no landing check.
-  if (!(isNonProductionOnly(files) || isBaseInHead(baseOid, headRefOid))) {
-    errors.push(
-      `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again (a clean rebase keeps the verdict)`
-    );
-  }
+  errors.push(...readHeadProblems(files, headRefOid, baseOid, baseRefName));
   let retiringIssues = new Set<number>();
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);

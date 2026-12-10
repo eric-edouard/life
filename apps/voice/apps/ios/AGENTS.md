@@ -5,7 +5,7 @@ Swift package with everything that doesn't need UIKit, so it builds and tests on
 `Widgets/` are the glances; `Shared/` holds code and copy that the app and its extensions share. `LifeUI/` is the
 static framework of the card UI the app and the expanded notification both draw (type, motion, glyphs, Life's words,
 a card's parts and its draft), with `Shared/Palette.swift` and `Shared/Metrics.swift`; anything either uses from it is
-`public`. `project.yml` generates the gitignored `.xcodeproj`. Life's answer blocks live in
+`public`. `project.yml` generates the gitignored `.xcodeproj`, all but its tracked `Package.resolved` (the pinned packages). Life's answer blocks live in
 `Life/DesignSystem/*Block.swift` (`Thread/BlockViews.swift` only switches over them); a card's parts live in
 `LifeUI/CardBlocks.swift`, drawn by its one body, `LifeUI/CardBody.swift`.
 

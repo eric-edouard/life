@@ -8,7 +8,8 @@ import { cp, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 import { clock } from "@life/server/src/core/clock";
-import { exec, gitOut } from "@life/server/src/core/proc";
+import { gitOut } from "@life/server/src/core/git";
+import { exec } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;

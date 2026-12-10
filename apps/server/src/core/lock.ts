@@ -170,10 +170,6 @@ export function takeOwned(path: string, note?: string): string | null {
   }
 }
 
-/** Creates the lock file `path` for this process atomically; a stale one (see `held`) is safely taken over. */
-export const take = (path: string, note?: string): boolean =>
-  takeOwned(path, note) !== null;
-
 /**
  * Releases `path` only when it still belongs to this process (and, when `owner` is given, to that exact acquisition):
  * a stale holder can never delete a newer holder's lock.

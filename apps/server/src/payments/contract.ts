@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IntegrationTerms } from "../records/integration";
+import type { IntegrationTerms } from "../wire/integration";
 
 // The payments contract: what a payment is to Life (`Payment`) and where it comes from (`PaymentsBackend`). Money is
 // the backend's to decide (whose money, what counts, the category); Life only places a payment in his day.

@@ -19,15 +19,15 @@ import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
 import { readPeople } from "../memory/who";
 import type { ChatMarks } from "../records/chat-mark";
+import type { Person } from "../records/truth";
+import type { Descriptor, MessagingReads } from "../sources/contract";
 import type {
   ChangeCursor,
   ChatCursor,
   ChatMessage,
   ChatSummary,
   ReadThrough,
-} from "../records/chat-message";
-import type { Person } from "../records/truth";
-import type { Descriptor, MessagingReads } from "../sources/contract";
+} from "../wire/chat-message";
 import { readSyncState, type SyncState } from "./chat-changes";
 import {
   chatOf,

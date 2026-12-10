@@ -7,10 +7,11 @@
 // proxy answers only under its own random path (`url`), so no other process on the Mac reads its recordings or its
 // upstream through it.
 
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readLines } from "@life/server/src/core/files";
+import { digest } from "@life/server/src/core/hash";
 import { RULES_HEADING } from "@life/server/src/core/names";
 
 export type ReplayMode = "fresh" | "record" | "replay";
@@ -122,17 +123,17 @@ export function fingerprintOf(method: string, path: string, body: string) {
     t.includes(RULES_HEADING) ? [t.slice(t.indexOf(RULES_HEADING))] : []
   );
   // Only when there are any: a request without them keeps the fingerprint it had.
-  return createHash("sha256")
-    .update(
-      JSON.stringify({
-        asked,
-        ...(instructions.length > 0 ? { instructions } : {}),
-        ...(rules.length > 0 ? { rules } : {}),
-        method,
-        path,
-      })
-    )
-    .digest("hex");
+  return digest(
+    "sha256",
+    JSON.stringify({
+      asked,
+      ...(instructions.length > 0 ? { instructions } : {}),
+      ...(rules.length > 0 ? { rules } : {}),
+      method,
+      path,
+    }),
+    64
+  );
 }
 
 /** A stream's event lines. */

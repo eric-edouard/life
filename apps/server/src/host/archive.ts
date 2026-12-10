@@ -9,7 +9,7 @@ import { type LogEvent, log, recentEvents } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { WINDOWS } from "../core/platform";
-import { exec, readRunning } from "../core/proc";
+import { exec } from "../core/proc";
 import { openReadOnly } from "../core/sqlite";
 import { ownerNamesOf } from "../memory/arrival-intake";
 import { loadTruth } from "../memory/read-truth";
@@ -29,6 +29,7 @@ import {
 } from "../sources/archived";
 import type { Copied } from "../sources/contract";
 import { addSub, type ExitSlot } from "./cli-output";
+import { readRunning } from "./running-code";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.

@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { APP_TOPIC } from "./push/apns-request";
+import project from "../../ios/project.yml";
+
+/** The app's bundle id (`apps/ios/project.yml`): APNs' topic, and the server's default (`APNS_TOPIC`). */
+export const APP_TOPIC: string = project.settings.base.PHONE_BUNDLE_ID;
 
 // A sha256 hex: a bearer token's hash (`bun run mint-token`, only the hash is in the env) or an audio hash, as sent.
 export const Hex64 = z.string().regex(/^[0-9a-f]{64}$/);

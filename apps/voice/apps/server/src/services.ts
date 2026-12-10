@@ -2,6 +2,7 @@ import { type QueueCache, queueCache } from "./naming/naming-cache";
 // Everything the routes and the background loops share, built once: index.ts serves it, the
 // tests override parts of it, scripts/openapi.ts only reads the routes it gives.
 
+import type { Pusher } from "@life/push-relay/apns-request";
 import type { Db } from "@voice/db";
 import { type HealthWatch, healthWatch } from "./backup/archive-health";
 import { type Restic, resticFor } from "./backup/restic";
@@ -23,7 +24,6 @@ import {
   phoneNudger,
   pusherFor,
 } from "./push/apns";
-import type { Pusher } from "./push/apns-request";
 import type { Search } from "./reads/search";
 import { type VoiceUpkeep, voiceUpkeep } from "./speakers/upkeep";
 import { switches } from "./switches";

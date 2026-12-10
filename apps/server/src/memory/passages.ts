@@ -17,7 +17,8 @@ import {
   tables,
 } from "./sources";
 import { dayUnitId } from "./unit-ids";
-import { isLifeOutput, normalize, searchableMail, textOf } from "./units";
+import { normalize } from "./unit-names";
+import { isLifeOutput, searchableMail, textOf } from "./units";
 import {
   type DayRange,
   dayRanges,

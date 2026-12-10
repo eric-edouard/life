@@ -254,10 +254,11 @@ export function copyDb(from: string, to: string) {
 }
 
 /**
- * One consistent pre-migration snapshot of a SQLite store in `dir` (`VACUUM INTO`), published atomically under
+ * One consistent pre-migration snapshot of a SQLite store, beside it (`VACUUM INTO`), published atomically under
  * `<prefix><iso>.sqlite` and reused across retries so an interrupted step never duplicates backups.
  */
-export function backUpDb(path: string, prefix: string, dir = dirname(path)) {
+export function backUpDb(path: string, prefix: string) {
+  const dir = dirname(path);
   mkdirSync(dir, { recursive: true });
   const done = readdirSync(dir).find(
     (f) => f.startsWith(prefix) && f.endsWith(".sqlite")

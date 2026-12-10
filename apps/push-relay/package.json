@@ -1,0 +1,13 @@
+{
+  "name": "@life/push-relay",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./apns-request": "./apns-request.ts",
+    "./push": "./push.ts",
+    "./relay": "./relay.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  }
+}

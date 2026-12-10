@@ -3,7 +3,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, MIN } from "../core/clock";
-import { OWNER_CHANGES } from "../core/owner-changes";
 import { setSettings } from "../core/settings";
 import { openWritable } from "../core/sqlite";
 import { type Deletions, NO_DELETIONS } from "../memory/deletions";
@@ -31,6 +30,7 @@ import {
   type MessagingOf,
 } from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
+import { OWNER_CHANGES } from "./owner-changes";
 
 // The chat list fold (host/chat-list.ts): made-up chats on made-up sources, made-up people.
 

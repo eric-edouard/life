@@ -12,12 +12,12 @@ import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
 import { rowsOf, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../core/restic";
 import { SECRETS } from "../core/secret";
 import { setSettings, settings } from "../core/settings";
+import { OwnerChange } from "../records/owner-change";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import {
   BACKUP_LOCK,
@@ -32,6 +32,7 @@ import {
   readBackupTarget,
   startBackup,
 } from "./backup";
+import { OWNER_CHANGES } from "./owner-changes";
 
 afterAll(() => setSystemTime());
 

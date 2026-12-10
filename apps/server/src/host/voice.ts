@@ -21,15 +21,6 @@ import {
 } from "../core/platform";
 import { exec, execOk } from "../core/proc";
 import { SECRETS, writeSecret } from "../core/secret";
-import {
-  isKeptAs,
-  isLoaded,
-  keepRunning,
-  logOf,
-  plistOf,
-  readJobState,
-  stopRunning,
-} from "../core/service";
 import { settings } from "../core/settings";
 import {
   readOwnerOnly,
@@ -45,6 +36,15 @@ import {
   connectorOrigin,
   type MacLinkAddress,
 } from "./connector-http";
+import {
+  isKeptAs,
+  isLoaded,
+  keepRunning,
+  logOf,
+  plistOf,
+  readJobState,
+  stopRunning,
+} from "./launchd";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),

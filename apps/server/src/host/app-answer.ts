@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { digest } from "../core/hash";
 import { SETUP_CATALOG } from "../core/mac-step-catalog";
 import { isOn } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
@@ -41,17 +41,17 @@ const ownerInfo = () => {
 export function appAnswer() {
   const desk = isOn("desk");
   return {
-    gatewayFingerprint: createHash("sha256")
-      .update(JSON.stringify(settings().connector ?? {}))
-      .digest("hex"),
+    gatewayFingerprint: digest(
+      "sha256",
+      JSON.stringify(settings().connector ?? {}),
+      64
+    ),
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: settings().openAtLogin !== false,
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
-    settingsFingerprint: createHash("sha256")
-      .update(JSON.stringify(settings()))
-      .digest("hex"),
+    settingsFingerprint: digest("sha256", JSON.stringify(settings()), 64),
     setup: SETUP_CATALOG,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },

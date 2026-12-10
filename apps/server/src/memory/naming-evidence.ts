@@ -17,7 +17,8 @@ import {
 } from "./naming-context";
 import { OWNER } from "./read-truth";
 import type { SpokenPart } from "./spoken-conversations";
-import { clip, normalize, turnRefOf } from "./units";
+import { normalize } from "./unit-names";
+import { clip, turnRefOf } from "./units";
 import { NON_PERSON } from "./voice-guesses";
 import type { People } from "./who";
 import { voicePersonOf } from "./who";

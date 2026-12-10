@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { rowsOf } from "../../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../../core/owner-changes";
 import {
   readSettings,
   SETTINGS,
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { OwnerChange } from "../../records/owner-change";
+import { OWNER_CHANGES } from "../owner-changes";
 import { connect } from "./tailscale";
 
 const before = readSettings();

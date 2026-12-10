@@ -7,7 +7,8 @@ import { newestIn } from "../core/files";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { Episode } from "../records/episode";
 import type { Observation } from "../records/observation";
-import type { Unit, Verdict } from "../records/unit";
+import type { Unit } from "../records/unit";
+import type { Verdict } from "../records/verdict";
 import { COMPLAINTS } from "./complaint-record";
 import {
   currentSummaries,

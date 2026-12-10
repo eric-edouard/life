@@ -5,8 +5,9 @@
 import { Database } from "bun:sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gitOut } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { execOk, gitOut } from "@life/server/src/core/proc";
+import { execOk } from "@life/server/src/core/proc";
 import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import {
   piExchangesOf,

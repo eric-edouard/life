@@ -2,8 +2,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { filesIn, linesOf, readLineCount, readLines } from "../core/files";
+import { git } from "../core/git";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { git } from "../core/proc";
 import { FactCheckAnswer } from "../records/fact-check";
 import {
   isBookkeeping,

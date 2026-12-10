@@ -1,8 +1,8 @@
 // The Components page and its coverage checks read the same working-tree sources.
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 import inbox from "../apps/voice/fixtures/design/read_inbox.json";
 
 interface ControlException {

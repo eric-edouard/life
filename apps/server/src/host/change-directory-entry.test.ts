@@ -8,8 +8,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
+import { git } from "../core/git";
 import { OWNER_DATA_DIR } from "../core/paths";
-import { git } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 import { loadTruth } from "../memory/read-truth";
 import { voiceServer } from "../test-data/store-fixtures";

@@ -12,7 +12,6 @@ import { clock, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { isOn } from "../core/outputs";
-import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
@@ -30,6 +29,7 @@ import { expand, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
 import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
+import { recordOwnerChange } from "./owner-changes";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.

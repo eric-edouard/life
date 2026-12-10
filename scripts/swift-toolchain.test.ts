@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { repoFiles } from "@life/server/src/core/proc";
 import { swiftCodeOf } from "./gate-source.test";
 
 /** Every Swift file in the repo is formatted and linted by one config, the root's: `swift format` reads the nearest

@@ -33,7 +33,7 @@ import {
   tally,
 } from "@life/server/src/memory/tally";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
-import { EvalScore } from "@life/server/src/records/fact-check";
+import { EvalScore } from "@life/server/src/records/eval-score";
 import { z } from "zod";
 import { parseArgsOrThrow } from "./script-cli";
 

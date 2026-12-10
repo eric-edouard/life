@@ -39,8 +39,6 @@
     "docs/**",
     "assets/**",
     ".claude/skills/**",
-    ".plan/**",
-    "artifacts/**",
     "licenses/**",
     "apps/voice/fixtures/**",
     "apps/voice/docs/**",
@@ -247,12 +245,7 @@
     {
       "key": "relay",
       "kinds": ["server", "infra"],
-      "scope": [
-        "apps/web-relay/**",
-        "apps/voice/apps/server/push-relay/**",
-        "apps/voice/apps/server/src/push-relay*.ts",
-        "apps/voice/apps/server/src/apns-request*.ts"
-      ],
+      "scope": ["apps/web-relay/**", "apps/push-relay/**"],
       "owns": ["the relay's name registry"]
     },
     {
@@ -266,7 +259,6 @@
         ".claude/agents/**",
         "apps/voice/apps/stt-bench/**",
         "apps/voice/scripts/**",
-        "packages/config/**",
         "patches/**",
         "package.json",
         "apps/server/package.json",
