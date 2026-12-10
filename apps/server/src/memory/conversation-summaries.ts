@@ -13,7 +13,7 @@ import {
   openStore,
   readStore,
   storeFiles,
-  withStore,
+  withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import { parseTurnRef, turnRef } from "../sources/voice-server/voice-turns";
 import { type Deletions, deletedAtOf, isCut, isGone } from "./deletions";
@@ -195,9 +195,14 @@ function heldCacheKeyOf(open: typeof openStore, where: string) {
  * deletions), and the `refs` of the turns of a line that lost a key or was invalidated by a deletion, so the night
  * reads those conversations again.
  */
-async function heldSummaries(open = openStore, where = READ_REPLIES) {
-  const cacheKey = heldCacheKeyOf(open, where);
+async function heldSummaries(
+  open = openStore,
+  where = READ_REPLIES,
+  snapshot?: SpokenTurn[]
+) {
+  const cacheKey = snapshot ? undefined : heldCacheKeyOf(open, where);
   if (cacheKey && heldCache?.key === cacheKey) {
+    await withCaughtUpStore(() => undefined, open);
     return heldCache.value;
   }
   const lines = readReplies(where)
@@ -207,16 +212,23 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
         l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
     );
   if (lines.length === 0) {
-    const empty = { current: [], stale: new Set<string>() };
-    if (cacheKey) {
-      heldCache = { key: cacheKey, value: empty };
-    }
-    return empty;
+    return { current: [], stale: new Set<string>() };
   }
-  const turns = await withStore(
-    (store) => readSpokenTurns(store, new Map()),
-    open
-  );
+  const turns =
+    snapshot ??
+    (await withCaughtUpStore(
+      (store) => readSpokenTurns(store, new Map()),
+      open
+    ));
+  const result = heldSummariesOf(lines, turns);
+  if (cacheKey) {
+    heldCache = { key: cacheKey, value: result };
+  }
+  return result;
+}
+
+/** Stored summary validity against one complete voice snapshot. */
+function heldSummariesOf(lines: SummaryLine[], turns: SpokenTurn[]) {
   const d = deletionsNow();
   const order = new Map(turns.map((t, i) => [turnKey(t), i]));
   const talkOf = new Map(
@@ -269,9 +281,6 @@ async function heldSummaries(open = openStore, where = READ_REPLIES) {
     current: current.toSorted((a, b) => a.at.localeCompare(b.at)),
     stale,
   };
-  if (cacheKey) {
-    heldCache = { key: cacheKey, value: result };
-  }
   return result;
 }
 
@@ -317,11 +326,11 @@ export async function readConversationSummaryWork(
   where = READ_REPLIES,
   open = openStore
 ) {
-  const turns = await withStore(
+  const turns = await withCaughtUpStore(
     (store) => readSpokenTurns(store, voiceNames(people.truth)),
     open
   );
-  const { current, stale } = await heldSummaries(open, where);
+  const { current, stale } = await heldSummaries(open, where, turns);
   const since = o.from
     ? dayStart(o.from).toISOString()
     : new Date(now.getTime() - SEEN_WITHIN).toISOString();

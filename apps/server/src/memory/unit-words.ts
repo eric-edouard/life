@@ -6,7 +6,10 @@ import {
   voiceKey,
 } from "../sources/voice-server/voice-server-speakers";
 import { readTranscript } from "../sources/voice-server/voice-server-transcript";
-import { openStore, withStore } from "../sources/voice-server/voice-store";
+import {
+  openStore,
+  withCaughtUpStore,
+} from "../sources/voice-server/voice-store";
 import {
   authorOf,
   turnRef,
@@ -132,7 +135,7 @@ export async function spokenLines(
     return new Map<string, SourceLine[]>();
   }
   const names = voiceNames(truth);
-  const turns = await withStore(
+  const turns = await withCaughtUpStore(
     (store) =>
       new Map(
         voice.map((u) => [

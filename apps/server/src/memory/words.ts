@@ -5,7 +5,10 @@ import { redact } from "../core/redact";
 import { chatGroups, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { readImportedConversation } from "../sources/assistants";
-import { openStore, withStore } from "../sources/voice-server/voice-store";
+import {
+  openStore,
+  withCaughtUpStore,
+} from "../sources/voice-server/voice-store";
 import {
   parseTurnRef,
   turnRef,
@@ -288,7 +291,7 @@ async function spokenPage(
   const turns =
     span && isEmptySpan(span)
       ? []
-      : await withStore((store) => {
+      : await withCaughtUpStore((store) => {
           if (span) {
             return turnsOnUnitDay(
               turnsOverlapping(

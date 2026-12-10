@@ -7,9 +7,8 @@ import { Closeness, ClosenessLevel } from "../records/observation";
 import { chatGroups, type SourceEvent } from "../records/source";
 import { speakerTurns } from "../sources/voice-server/voice-server-speakers";
 import {
-  requireCaughtUp,
   type Store,
-  withStore,
+  withCaughtUpStore,
 } from "../sources/voice-server/voice-store";
 import { isAnsweredCall } from "./call-line";
 import { CLOSENESS, writtenPeople } from "./memory-files";
@@ -470,13 +469,10 @@ export async function closeness({ events, failed, since }: WithPeople) {
     await safely(
       "voice",
       () =>
-        withStore((store) =>
-          store.db.transaction(() => {
-            requireCaughtUp(store);
-            voiceDays(store, resolve, since, days);
-            return [];
-          })()
-        ),
+        withCaughtUpStore((store) => {
+          voiceDays(store, resolve, since, days);
+          return [];
+        }),
       unread
     );
   }

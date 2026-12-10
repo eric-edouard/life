@@ -233,13 +233,16 @@ test("the report's checks leave out the ending checks, keep every other one", as
 });
 
 test("a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async () => {
-  const [summaries, naming, who, logs] = await Promise.all([
+  const [summaries, naming, who, logs, sources] = await Promise.all([
     import("../memory/conversation-summaries"),
     import("../memory/voice-naming"),
     import("../memory/who"),
     import("../core/log"),
+    import("../memory/sources"),
   ]);
+  const listening = spyOn(sources, "listening").mockReturnValue(false);
   const spies = [
+    listening,
     spyOn(who, "readPeople").mockResolvedValue({} as never),
     spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
       counts: { conversations: 0, parts: 0 },
@@ -258,6 +261,9 @@ test("a voice naming that cannot read lifelog's voices is logged once under its 
   const before = settings().voiceNaming;
   setSettings({ voiceNaming: true });
   try {
+    await readSpokenConversations(new Date(), []);
+    expect(spies[1]).not.toHaveBeenCalled();
+    listening.mockReturnValue(true);
     await readSpokenConversations(new Date(), []);
     expect(logged.mock.calls).toEqual([
       [

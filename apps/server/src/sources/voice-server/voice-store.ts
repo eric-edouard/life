@@ -103,6 +103,20 @@ export async function withStore<T>(
   }
 }
 
+/** A synchronous read of a caught-up voice projection, with readiness and rows in one snapshot. */
+export const withCaughtUpStore = <T>(
+  read: (store: Store) => T,
+  open = openStore
+) =>
+  withStore(
+    (store) =>
+      store.db.transaction(() => {
+        requireCaughtUp(store);
+        return read(store);
+      })(),
+    open
+  );
+
 /** The store opened read-only, for a reader that must not create or change it (the status snapshot). */
 export const readStore = (dir = WATCH): Store => ({
   cursor: storeFiles(dir).cursor,

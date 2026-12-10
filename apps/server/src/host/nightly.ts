@@ -87,7 +87,7 @@ import {
 import { screenLine } from "../memory/screen-blocks";
 import { situations } from "../memory/situations";
 import { readSourceUse, sourceUseLine } from "../memory/source-use";
-import { isSourceOn, keptStores, quietly } from "../memory/sources";
+import { isSourceOn, keptStores, listening, quietly } from "../memory/sources";
 import { forReaders } from "../memory/status-inputs";
 import { publishUnits } from "../memory/unit-writer";
 import type { Built } from "../memory/units";
@@ -435,6 +435,9 @@ async function readYears(now: Date, from: string) {
  * voice server without `/speakers/voices` among them) is logged and never stops the night.
  */
 export async function readSpokenConversations(now: Date, chats: SourceEvent[]) {
+  if (!listening()) {
+    return;
+  }
   const people = await readPeople();
   let found: ConversationSummaryWork | undefined;
   try {

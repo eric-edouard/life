@@ -254,9 +254,11 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
   expect(first).toContain(
     `(more: fetch c-call --at ${CALL.at} --until ${CALL.until} --from-turn 1)`
   );
-  // Page two through fetch's entry, from Life's own store.
+  // Page two through fetch's entry, from a caught-up store.
+  const live = openStore();
+  live.db.run("update feed_state set refolding = 0 where id = 1");
   apply(
-    openStore(),
+    live,
     pageFixture({
       conversations: [conversation("c-call-live")],
       turns: TURNS.map(([startAt, endAt], n) => ({
@@ -266,6 +268,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
       })),
     })
   );
+  live.db.close();
   const second = await openById(
     "c-call-live",
     1,

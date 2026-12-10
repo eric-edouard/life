@@ -14,7 +14,10 @@ import {
   voiceKey,
   voiceNamesOf,
 } from "../sources/voice-server/voice-server-speakers";
-import { openStore, withStore } from "../sources/voice-server/voice-store";
+import {
+  openStore,
+  withCaughtUpStore,
+} from "../sources/voice-server/voice-store";
 import { callWindowsOf, isAnsweredCall } from "./call-line";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
 import { readDetailsOf } from "./details";
@@ -287,7 +290,7 @@ export async function readNamingContext(
     (a, p) => (p.until > a ? p.until : a),
     parts[0]?.until ?? ""
   );
-  const turns = await withStore(
+  const turns = await withCaughtUpStore(
     (store) => heardTurnsOf(store, people.resolve, since),
     open
   );

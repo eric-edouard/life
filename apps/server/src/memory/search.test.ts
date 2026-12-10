@@ -286,6 +286,7 @@ test("a search opens with his situation when it names no one, then others' lines
 test("search: a conversation summary is found by a word of it and listed with the ref that opens it", async () => {
   const at = "2026-10-14T10:00:00.000Z";
   const store = openStore();
+  store.db.run("update feed_state set refolding = 0 where id = 1");
   apply(
     store,
     pageFixture({

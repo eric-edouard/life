@@ -448,3 +448,26 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
     rmSync(CORRECTIONS, { force: true });
   }
 });
+
+test("voice-refold-summary-work-rejected: partial turns cannot invalidate and replace a held summary", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  await run(s, () => SAID);
+  expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
+  let opens = 0;
+  const open = () => {
+    opens += 1;
+    return s.open();
+  };
+  await readConversationSummaryWork(NOW, people, {}, s.where, open);
+  expect(opens).toBe(1); // Work and held-summary validation share one complete snapshot.
+  const store = s.open();
+  store.db.run("update feed_state set refolding = 1");
+  store.db.run("delete from turns where turn_index >= 10");
+  store.db.close();
+  await expect(
+    readConversationSummaryWork(NOW, people, {}, s.where, s.open)
+  ).rejects.toThrow("voice feed is refolding");
+  await expect(currentSummaries(s.open, s.where)).rejects.toThrow(
+    "voice feed is refolding"
+  );
+});
