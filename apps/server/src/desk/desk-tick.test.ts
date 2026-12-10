@@ -4,10 +4,16 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { clock as lifeClock, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../core/settings";
 import { crashCard, TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";
-import { runSteps, tickOnWrites } from "./desk-tick";
+import { runSteps, tickIfOn, tickOnWrites } from "./desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 
@@ -148,4 +154,22 @@ test("desk-tick-step-fails-past-midnight: a step failing with the same error pas
   // The crash card reads only today's log: a persistent failure stays on it.
   expect(errorsOn("2031-05-01")).toHaveLength(1);
   expect(errorsOn("2031-05-02")).toHaveLength(1);
+});
+
+test("settings-switches-preserve-config: a paused desk tick never reads or dispatches work", async () => {
+  const before = readSettings();
+  try {
+    setSettings({ desk: { ...before.desk, off: true } });
+    let reads = 0;
+    await tickIfOn({
+      get db(): never {
+        reads += 1;
+        throw new Error("paused desk touched its store");
+      },
+      runtimes: {},
+    });
+    expect(reads).toBe(0);
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });

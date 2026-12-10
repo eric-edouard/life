@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
+import { isOn } from "../../core/outputs";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { execOk } from "../../core/proc";
-import { isConnectorOn, setSettings } from "../../core/settings";
+import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "./http";
 import { originToWriteOf } from "./web-address";
 
@@ -50,12 +51,17 @@ export async function connect(publicToo: boolean, run = tailscale) {
       `a second Life (LIFE_PORT ${PUBLIC_PORT}) never takes this Mac's tailnet name`
     );
   }
-  if (!isConnectorOn()) {
+  if (!isOn("connector")) {
     throw new Error(
       "Not done: connector is off; turn it on before connecting."
     );
   }
   const name = await tailnetName(run);
+  if (!originToWriteOf(settings().connector, `https://${name}`)) {
+    throw new Error(
+      "Not done: connector already has an origin; keep its existing address."
+    );
+  }
   await run([publicToo ? "funnel" : "serve", "--bg", "--https=443", SERVER]);
   const origin = `https://${name}`;
   let wrote = false;

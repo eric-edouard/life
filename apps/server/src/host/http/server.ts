@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { off } from "../../core/outputs";
+import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
-import { isConnectorOn, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { askFileRoutes } from "./ask-files-routes";
@@ -205,7 +205,7 @@ export function publicPortRoutes(
   });
   const app = new Hono();
   app.use(async (_c, next) =>
-    isConnectorOn()
+    isOn("connector")
       ? await next()
       : new Response(off("connector"), { status: 503 })
   );

@@ -139,7 +139,7 @@ Nothing new leaves the Mac.
 The connector (`/mcp`) is served by the Mac, behind Life's own OAuth (pairing codes,
 PKCE). Its origin also forwards `/voice/…` to the voice server on loopback, as it came, behind the voice server's own tokens
 (never its map page). Life serves no page; the app's local port needs a local key and is never exposed. The connector is
-on unless set off (`connector: false`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
+on unless set off (`connector.off: true`); without a tunnel its origin is this Mac's loopback. Exposure is through the Mac
 link (`host/http/mac-link.ts`: an iroh endpoint by the Mac's own key, `LIFE_STATE_DIR/mac-link.key`, made at the first
 pairing, which starts the link; no public discovery; the link takes only paired phones: the first connection proves the
 pairing code on `life/pair/1` and binds the phone's endpoint ids (one per app process role) for good, no sign-in moving
@@ -166,9 +166,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the
-  connector (`connector: false`).
+  connector (`connector.off: true`).
 - For the web address (`host/http/web-address.ts`), from the first phone pairing on, with the connector on; off with
-  the connector (`connector: false`):
+  the connector (`connector.off: true`):
   - to the web relay (`relay.hostedbyme.app`, run by Life's developer, through the iroh relay above): this Mac's id, its
     Let's Encrypt account URL, the name he picks (or none), and once per pairing the phone app's App Attest proof
     (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
@@ -426,8 +426,8 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - Models misread: an observation is a model's reading with a checked quote, not a fact.
 - His agents act with his access (above).
 
+Only a verified phone token may omit `said` to claim a settings, design or setup tap, or supply a confirmation. Other connector clients carry his words and cannot manufacture a UI confirmation; paired-app revocation through the connector requires the phone.
+
 ## Reporting a vulnerability
 
 Report it privately through GitHub's "Report a vulnerability" (Security tab), not in a public issue.
-
-Only a verified phone token may omit `said` to claim a settings, design or setup tap, or supply a confirmation. Other connector clients carry his words and cannot manufacture a UI confirmation; paired-app revocation through the connector requires the phone.

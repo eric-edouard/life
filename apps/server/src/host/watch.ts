@@ -3,9 +3,10 @@ import { fileAt, onFileChange } from "../core/file-trigger";
 import { hold } from "../core/lock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { isOn } from "../core/outputs";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { readRunning, untilNewCode } from "../core/proc";
-import { isDeskOn, settings } from "../core/settings";
+import { settings } from "../core/settings";
 import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
 import { type RecentVoice, readRecentVoice } from "../memory/arrival-intake";
 import { gather } from "../memory/gather";
@@ -372,7 +373,7 @@ function startArrivalReader(
   voice()
     .then((v) => runMatterArrival({ ...evidence, voice: v }, people))
     .then((res) => {
-      if (!isDeskOn()) {
+      if (!isOn("desk")) {
         markOfferedForInbox();
       }
       // An appointment read made: his calendar now, not at the next half hour.

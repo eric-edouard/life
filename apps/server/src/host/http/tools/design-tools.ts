@@ -31,7 +31,9 @@ export const CHANGE_DESIGN = sharedWrite({
   run: async ({ change, said }, caller) => {
     const authorization = writeAuthorizationOf(caller, said);
     const allowedBy =
-      said === undefined ? "Design settings tap" : authorization.words;
+      authorization.from === "tap"
+        ? "Design settings tap"
+        : authorization.words;
     const catalog = await designCatalogAt().change(change, {
       allowedBy,
       from: authorization.from,

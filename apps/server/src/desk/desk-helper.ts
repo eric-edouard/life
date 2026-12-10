@@ -15,7 +15,7 @@ import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
 import { dayNow } from "../memory/zones";
 import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
-import { tick, tickOnWrites } from "./desk-tick";
+import { tickIfOn, tickOnWrites } from "./desk-tick";
 import { openDoor } from "./door/desk-door";
 import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
 import { codexAppRuntime } from "./runtimes/codex/codex-app-runtime";
@@ -81,10 +81,7 @@ export async function desk() {
   // A tick that throws (a guard step, `runSteps`) crashes the helper; the supervisor starts it again.
   tickOnWrites((isPollDue) => {
     since = performance.now();
-    if (off("desk")) {
-      return Promise.resolve();
-    }
-    return tick(d, isPollDue).catch((error: unknown) => {
+    return tickIfOn(d, isPollDue).catch((error: unknown) => {
       console.error(`${clock().toISOString()} desk: ${String(error)}`);
       log("run.error", { ...errorOf(error), command: "desk", step: "crash" });
       process.exit(1);

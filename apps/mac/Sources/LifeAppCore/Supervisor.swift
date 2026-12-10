@@ -29,8 +29,8 @@ public final class Supervisor {
   private var isStopped = false
   private var generation = 0
   private var voiceRefresh: Task<Void, Never>?
-  /// Launch settings and setup are decided once, only after a real answer.
   public var onOpenAtLogin: ((Bool) -> Void)?
+  /// Launch settings and setup are decided once, only after a real answer.
   public var onFirstInfo: ((Info) -> Void)?
 
   public init(

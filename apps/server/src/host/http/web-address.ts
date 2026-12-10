@@ -410,9 +410,6 @@ function takeAsOrigin(origin: string) {
     ref: "connector.origin",
     what: `connector.origin set to ${next}`,
   });
-  // ponytail: the connector's issuer is read at the gateway's start; its host restarts it (`supervisedOf`) in seconds.
-  console.log(`Life: the connector is now at ${next}; the gateway restarts`);
-  setTimeout(() => process.exit(0), 1000);
 }
 
 /** Whether the certificate is due again (two thirds of its life past), or a warning (under `WARN_MS` left). */

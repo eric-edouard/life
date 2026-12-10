@@ -396,12 +396,17 @@ export const settings = () => readKeptSettings(SETTINGS);
 /** The effective state of a service object; absent connector means on, other absent services mean off. */
 export const isServiceOn = (value: unknown, defaultOn: boolean) =>
   value === undefined ? defaultOn : isObject(value) && value.off !== true;
-export const isDeskOn = (s: Pick<Settings, "desk"> = settings()) =>
-  isServiceOn(s.desk, false);
-export const isBackupOn = (s: Pick<Settings, "backup"> = settings()) =>
-  isServiceOn(s.backup, false);
-export const isConnectorOn = (s: Pick<Settings, "connector"> = settings()) =>
-  isServiceOn(s.connector, true);
+export const SERVICE_DEFAULTS = {
+  backup: false,
+  connector: true,
+  desk: false,
+} as const;
+export const isDeskOn = (s: Pick<Settings, "desk">) =>
+  isServiceOn(s.desk, SERVICE_DEFAULTS.desk);
+export const isBackupOn = (s: Pick<Settings, "backup">) =>
+  isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
+export const isConnectorOn = (s: Pick<Settings, "connector">) =>
+  isServiceOn(s.connector, SERVICE_DEFAULTS.connector);
 
 /** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
 export const deskClaudeHome = () =>

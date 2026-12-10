@@ -646,6 +646,12 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
     ).toBe(false);
     await set(key, true);
     expect(readSettings()[key]).toEqual(configured[key]);
+    await set(key, null);
+    expect(readSettings()[key]).toEqual(
+      key === "connector" ? configured[key] : { ...configured[key], off: true }
+    );
+    await set(key, true);
+    expect(readSettings()[key]).toEqual(configured[key]);
   }
   await cycle("desk");
   await cycle("backup");

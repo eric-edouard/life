@@ -4,7 +4,7 @@ import { PREFERENCE_DEFAULTS } from "./preferences";
 import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json";
 import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
-import { isObject, isServiceOn, Settings } from "./settings";
+import { isObject, isServiceOn, SERVICE_DEFAULTS, Settings } from "./settings";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
@@ -119,10 +119,10 @@ const objectKept = (defaultOn: boolean, refusal?: string): Kept => ({
   keepsEmpty: true,
   of: (on, stored) => {
     const object = isObject(stored) ? stored : {};
-    if (on && refusal && !object.repository) {
-      throw new Error(`Not done: ${refusal}`);
-    }
-    if (!on && refusal && !isObject(stored)) {
+    if (refusal && !isObject(stored)) {
+      if (on) {
+        throw new Error(`Not done: ${refusal}`);
+      }
       return;
     }
     const { off: _off, ...rest } = object;
@@ -192,7 +192,7 @@ const Row = z
       .union([
         z
           .object({
-            object: z.boolean(),
+            object: z.enum(["backup", "connector", "desk"]),
             whenSetUp: z.string().min(1).optional(),
           })
           .strict(),
@@ -224,7 +224,7 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
     return undefined;
   }
   if ("object" in kept) {
-    return objectKept(kept.object, kept.whenSetUp);
+    return objectKept(SERVICE_DEFAULTS[kept.object], kept.whenSetUp);
   }
   return presenceOf(kept.presence);
 };
@@ -294,8 +294,11 @@ export function settingsWithOf(
   value: unknown
 ) {
   let stored: unknown = value === null ? undefined : value;
-  if (def.kept && value !== null) {
-    stored = def.kept.of(value as boolean, storedAt(settings, def.key));
+  if (def.kept) {
+    stored = def.kept.of(
+      (value === null ? def.default : value) as boolean,
+      storedAt(settings, def.key)
+    );
   }
   const put = (
     at: Record<string, unknown>,

@@ -229,8 +229,8 @@
     "caption": "Let people see when you are typing a reply in Life",
     "info": {
       "title": "Typing indicators",
-      "what": "Whether Life shows \"typing\u2026\" to the other person while you write a reply in Life.",
-      "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing\u2026\" to the other person while you write.",
+      "what": "Whether Life shows \"typing…\" to the other person while you write a reply in Life.",
+      "effect": "While a network is off, writing a reply in Life never shows a typing indicator on that network, and nothing else changes. Turning a network on shows \"typing…\" to the other person while you write.",
       "default": "Off for every network, so you can draft replies in Life privately without showing when you are typing."
     },
     "section": "messaging",
@@ -801,7 +801,7 @@
     "section": "agents",
     "rules": ["disable"],
     "kept": {
-      "object": false
+      "object": "desk"
     },
     "info": {
       "title": "Run agents",
@@ -1025,7 +1025,7 @@
     "caption": "Turning off disconnects your phone until turned back on from your Mac",
     "section": "devicesAndPairing",
     "kept": {
-      "object": true
+      "object": "connector"
     },
     "rules": ["typed", "confirm", "disable"],
     "info": {
@@ -1080,7 +1080,7 @@
     "section": "mac",
     "rules": ["disable"],
     "kept": {
-      "object": false,
+      "object": "backup",
       "whenSetUp": "Backup is set up on your Mac, in setup's Backup step."
     },
     "info": {

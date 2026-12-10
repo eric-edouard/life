@@ -3,6 +3,7 @@ import { clock, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { isOn } from "../core/outputs";
 import { sweepAskFiles } from "../desk-store/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
@@ -224,4 +225,9 @@ export async function tick(desk: Desk, isPollDue = true) {
     ["gate", () => gateDecisions(desk)],
     ...(isPollDue ? polls : []),
   ]);
+}
+
+/** The live helper respects pause; replay and isolated ticks still run their explicit work. */
+export function tickIfOn(desk: Desk, isPollDue = true) {
+  return isOn("desk") ? tick(desk, isPollDue) : Promise.resolve();
 }

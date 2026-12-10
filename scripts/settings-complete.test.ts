@@ -474,3 +474,15 @@ test("settings-visibility-needs: Swift Settings never selects visibility by a se
     expect(source, file).not.toMatch(SETTING_KEY_MEMBERSHIP);
   }
 });
+
+test("settings-write-trust-has-one-authorizer", () => {
+  for (const file of ["setting-tools", "design-tools", "mac-and-app-tools"]) {
+    const source = readFileSync(
+      `apps/server/src/host/http/tools/${file}.ts`,
+      "utf8"
+    );
+    expect(source).toContain("writeAuthorizationOf(caller, said");
+    expect(source).not.toContain("caller.hisWords(");
+    expect(source).not.toContain("said === undefined");
+  }
+});

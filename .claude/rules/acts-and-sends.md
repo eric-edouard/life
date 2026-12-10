@@ -171,6 +171,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)
+- Connector settings, design and Mac-step writes require his words unless a verified phone token proves a tap; only that token may confirm. Connector paired-app revocation requires the verified phone confirmation.
 - **Keys and sign-ins are Mac steps only**: never taken from Ask Life's words, a connector argument or a phone field;
   they are entered on the Mac, where setup's helper verbs keep them.
 

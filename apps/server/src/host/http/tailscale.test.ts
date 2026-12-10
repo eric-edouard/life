@@ -34,6 +34,8 @@ test("settings-setup-cli-owner-gates: connect refuses paused connector before Ta
     ref: "connector.origin",
   });
   setSettings({ connector: { origin: "https://kept.example.test" } });
-  expect(await connect(false, run)).toBe("https://kept.example.test");
+  calls.length = 0;
+  await expect(connect(true, run)).rejects.toThrow("already has an origin");
+  expect(calls).toEqual([["status", "--json"]]);
   expect(readSettings().connector?.origin).toBe("https://kept.example.test");
 });

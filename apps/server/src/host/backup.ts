@@ -26,7 +26,7 @@ import {
   resticForgetArgs,
 } from "../core/restic";
 import { SECRETS, writeSecret } from "../core/secret";
-import { expand, isBackupOn, setSettings, settings } from "../core/settings";
+import { expand, setSettings, settings } from "../core/settings";
 import { localTime } from "../memory/zones";
 import { freeSpaceOf } from "./computer";
 import { type Manifest, stage } from "./export";
@@ -199,7 +199,7 @@ export function startBackup(folder: string): string {
 export async function readBackupTarget() {
   // Read afresh: setup's `backup start` writes it in another process.
   const target = settings().backup;
-  if (!(target && isBackupOn())) {
+  if (!(target && isOn("backup"))) {
     return;
   }
   const password = await readBackupPassword(target.password);
@@ -303,7 +303,7 @@ async function snapshotAndQualify(
  */
 export function backup(deps: BackupDeps = {}) {
   const target = settings().backup;
-  if (!(isBackupOn() && target)) {
+  if (!(isOn("backup") && target)) {
     return Promise.resolve(0);
   }
   return inBackupTurn(async () => {

@@ -81,7 +81,8 @@ export const REVOKE_PAIRED_APP = sharedWrite({
         'Not done: revoking an app needs his "Are you sure?" first (`confirmed`).'
       );
     }
-    const words = said === undefined ? undefined : authorization.words;
+    const words =
+      authorization.from === "tap" ? undefined : authorization.words;
     if (words !== undefined && caller.isSpoken(words)) {
       throw new Error(
         "Not done: an app is revoked only on typed words or a tap; ask him to type it or revoke it in Settings."

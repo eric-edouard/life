@@ -11,11 +11,11 @@ export const OUTPUTS = {
     on: () => Boolean(settings().appointmentsCalendar),
   },
   /** The daily restic snapshot (`backup.ts`). */
-  backup: { label: "Backup", on: () => isBackupOn() },
+  backup: { label: "Backup", on: () => isBackupOn(settings()) },
   /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
-  connector: { label: "Connector", on: () => isConnectorOn() },
+  connector: { label: "Connector", on: () => isConnectorOn(settings()) },
   /** The desk, which starts and wakes his registered agents (`apps/server/src/desk/`). */
-  desk: { label: "Desk", on: () => isDeskOn() },
+  desk: { label: "Desk", on: () => isDeskOn(settings()) },
   /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",
