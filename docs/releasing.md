@@ -74,7 +74,7 @@ Every phone release archives its dSYMs (`apps/voice/scripts/dsyms.ts`):
 
 ## A release that migrates stored data
 
-Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (`host/migrate.ts`) are removed; every stored-shape change is logged in `docs/plans/2026-12-10-rebuild-data-changes.md` for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
+Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (`host/migrate.ts`) are removed; each PR logs its stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids merge conflicts) for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
 
 ## A release that changes the connector's values or keys
 

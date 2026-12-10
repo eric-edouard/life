@@ -6,15 +6,18 @@ import {
   BULLET,
   baseFetchOf,
   DEFERRAL_WORDS,
+  execGhWithRetry,
   findUntickedCheckboxes,
   HEADING,
   isBaseInHead,
+  isRateLimitError,
   labelledListOf,
   NONE,
   PREFIX,
   readPrFiles,
   readRepository,
   reportDoorResult,
+  runGhOrExit,
   runOrExit,
   unfencedLines,
   verdictSectionOf,
@@ -276,16 +279,19 @@ export function checkLineCapsMerge(
 function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
   try {
     const d = JSON.parse(raw) as {
-      body?: string;
+      body?: string | null;
+      html_url?: string;
+      pull_request?: unknown;
       state?: string;
       url?: string;
     };
+    const isPr =
+      Boolean(d.pull_request) ||
+      (typeof d.url === "string" && d.url.includes("/pull/")) ||
+      (typeof d.html_url === "string" && d.html_url.includes("/pull/"));
     return {
       body: d.body ?? null,
-      isOpen:
-        d.state === "OPEN" &&
-        typeof d.url === "string" &&
-        !d.url.includes("/pull/"),
+      isOpen: d.state?.toLowerCase() === "open" && !isPr,
     };
   } catch {
     return { body: null, isOpen: false };
@@ -294,23 +300,22 @@ function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
 
 export const isOpenIssueJson = (raw: string) => parseIssueJson(raw).isOpen;
 
-const gh = (...args: string[]) => runOrExit(["gh", ...args]);
+const gh = (...args: string[]) => runGhOrExit(args);
 
-function issueReaderOf() {
+function issueReaderOf(repository: string) {
   const cache = new Map<string, { body: string | null; isOpen: boolean }>();
   return (id: string) => {
     const hit = cache.get(id);
     if (hit) {
       return hit;
     }
-    const res = execSyncResult([
-      "gh",
-      "issue",
-      "view",
-      id,
-      "--json",
-      "body,state,url",
-    ]);
+    const res = execGhWithRetry(["api", `repos/${repository}/issues/${id}`]);
+    if (res.code !== 0 && isRateLimitError(res.stderr)) {
+      console.error(
+        `GitHub rate-limited while reading issue #${id}: ${res.stderr.trim()}`
+      );
+      process.exit(1);
+    }
     const entry =
       res.code === 0
         ? parseIssueJson(res.stdout)
@@ -368,9 +373,10 @@ function readHeadProblems(
   files: string[],
   headRefOid: string,
   baseOid: string,
-  baseRefName: string
+  baseRefName: string,
+  ignoreBase: boolean
 ) {
-  if (isNonProductionOnly(files)) {
+  if (ignoreBase || isNonProductionOnly(files)) {
     return [];
   }
   const head = headRefOid.slice(0, 12);
@@ -390,20 +396,64 @@ function readHeadProblems(
   return problems;
 }
 
+function mergePullRequest(
+  pr: string,
+  repository: string,
+  data: { headRefOid: string; number: number; title?: string }
+): never {
+  const merge = execGhWithRetry([
+    "pr",
+    "merge",
+    pr,
+    "--squash",
+    "--subject",
+    `${data.title ?? ""} (#${data.number})`,
+    "--body",
+    "",
+    "--match-head-commit",
+    data.headRefOid,
+  ]);
+  if (merge.code !== 0) {
+    // A retry after a lost response can return 405 / already merged: confirm merged state before failing.
+    const state = execGhWithRetry([
+      "api",
+      `repos/${repository}/pulls/${data.number}`,
+      "--jq",
+      ".merged",
+    ]);
+    if (state.code === 0 && state.stdout.trim() === "true") {
+      process.exit(0);
+    }
+  }
+  if (merge.stdout) {
+    process.stdout.write(merge.stdout);
+  }
+  if (merge.stderr) {
+    process.stderr.write(merge.stderr);
+  }
+  process.exit(merge.code);
+}
+
 function main() {
-  const usage = "Usage: tools/merge-pr.sh <pr> [--check-only]";
+  const usage = "Usage: tools/merge-pr.sh <pr> [--check-only [--ignore-base]]";
   const parsed = parseScriptArgs({
     allowPositionals: true,
     options: {
       "check-only": { type: "boolean" },
+      "ignore-base": { type: "boolean" },
     },
     usage,
   });
   const checkOnly = Boolean(parsed.values["check-only"]);
+  const ignoreBase = Boolean(parsed.values["ignore-base"]);
   const [pr, ...extra] = parsed.positionals;
   // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
   if (!pr || pr.startsWith("-") || extra.length > 0) {
     console.error(usage);
+    process.exit(2);
+  }
+  if (ignoreBase && !checkOnly) {
+    console.error("--ignore-base is only allowed with --check-only");
     process.exit(2);
   }
   const data = JSON.parse(
@@ -441,12 +491,14 @@ function main() {
     "rev-parse",
     `origin/${baseRefName}`,
   ]).trim();
-  const readIssue = issueReaderOf();
+  const readIssue = issueReaderOf(repository);
   const { headRefOid } = data;
   const errors: string[] = [];
   // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
   // PRs, each green on an older main, broke main together). Non-production PRs run no landing check.
-  errors.push(...readHeadProblems(files, headRefOid, baseOid, baseRefName));
+  errors.push(
+    ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
+  );
   let retiringIssues = new Set<number>();
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
@@ -520,26 +572,11 @@ function main() {
         ],
     false
   );
-  const merge = execSyncResult([
-    "gh",
-    "pr",
-    "merge",
-    pr,
-    "--squash",
-    "--subject",
-    `${data.title ?? ""} (#${data.number})`,
-    "--body",
-    "",
-    "--match-head-commit",
-    data.headRefOid,
-  ]);
-  if (merge.stdout) {
-    process.stdout.write(merge.stdout);
-  }
-  if (merge.stderr) {
-    process.stderr.write(merge.stderr);
-  }
-  process.exit(merge.code);
+  mergePullRequest(pr, repository, {
+    headRefOid: data.headRefOid,
+    number: data.number,
+    title: data.title,
+  });
 }
 
 if (import.meta.main) {
