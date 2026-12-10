@@ -306,7 +306,7 @@ struct ChatPageHead: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(isTyping ? "typing" : subline)")
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Shows the chat's details")
+        .accessibilityHint("Shows the chat’s details")
     }
 }
 
@@ -658,7 +658,7 @@ struct ChatOpenLink: View {
         }
     }
 
-    private var missing: String { "\(open.appName) isn't on this phone" }
+    private var missing: String { "\(open.appName) isn’t on this phone" }
 
     /// Opens the link, else its app's root; false when neither opens.
     static func opens(_ open: ChatOpen) async -> Bool {

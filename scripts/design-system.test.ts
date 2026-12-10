@@ -104,6 +104,13 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
     sleep: 1,
   },
+  "Dictation/DictationField.swift": {
+    capsule: 1,
+    font: 1,
+    height: 4,
+    opacity: 2,
+    width: 3,
+  },
   "E2E/E2ELife.swift": {
     sleep: 1,
   },
@@ -119,11 +126,31 @@ const CAPS: Record<string, Record<string, number>> = {
   "Messaging/ChatPage.swift": {
     sleep: 2,
   },
+  "Messaging/MessagingComponents.swift": {
+    capsule: 10,
+    opacity: 1,
+  },
   "NotificationService/NotificationService.swift": {
     sleep: 1,
   },
   "Onboarding/DevPairBody.swift": {
     blockRadius: 1,
+  },
+  "Onboarding/OnboardingBlocks.swift": {
+    blockRadius: 6,
+    capsule: 2,
+    height: 8,
+    opacity: 1,
+    radius: 1,
+    width: 7,
+  },
+  "Onboarding/OnboardingFlowPrimitives.swift": {
+    blockRadius: 4,
+    capsule: 4,
+    height: 9,
+    opacity: 3,
+    radius: 3,
+    width: 8,
   },
   "Onboarding/OnboardingFlowView.swift": {
     sleep: 10,
@@ -140,6 +167,17 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Pendant/Permissions.swift": {
     sleep: 1,
+  },
+  "Root/CompactTabBar.swift": {
+    capsule: 2,
+  },
+  "Root/DevVariantPicker.swift": {
+    height: 1,
+    width: 1,
+  },
+  "Root/LaunchSplashView.swift": {
+    colour: 1,
+    sleep: 3,
   },
   "Root/RootView.swift": {
     sleep: 1,
@@ -207,26 +245,8 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/ChatMessageParts.swift": {
     capsule: 1,
   },
-  "Life/DesignSystem/CompactTabBar.swift": {
-    capsule: 2,
-  },
-  "Life/DesignSystem/DevVariantPicker.swift": {
-    height: 1,
-    width: 1,
-  },
-  "Life/DesignSystem/DictationField.swift": {
-    capsule: 1,
-    font: 1,
-    height: 4,
-    opacity: 2,
-    width: 3,
-  },
   "Life/DesignSystem/DocumentBlock.swift": {
     blockRadius: 1,
-  },
-  "Life/DesignSystem/LaunchSplashView.swift": {
-    colour: 1,
-    sleep: 3,
   },
   "Life/DesignSystem/LinkCard.swift": {
     blockRadius: 1,
@@ -237,26 +257,6 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
     capsule: 4,
     height: 1,
     width: 2,
-  },
-  "Life/DesignSystem/MessagingComponents.swift": {
-    capsule: 10,
-    opacity: 1,
-  },
-  "Life/DesignSystem/Onboarding/OnboardingBlocks.swift": {
-    blockRadius: 6,
-    capsule: 2,
-    height: 8,
-    opacity: 1,
-    radius: 1,
-    width: 7,
-  },
-  "Life/DesignSystem/Onboarding/OnboardingFlowPrimitives.swift": {
-    blockRadius: 4,
-    capsule: 4,
-    height: 9,
-    opacity: 3,
-    radius: 3,
-    width: 8,
   },
   "Life/DesignSystem/PageShell.swift": {
     capsule: 1,

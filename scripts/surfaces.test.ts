@@ -101,9 +101,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/who.ts -> apps/server/src/sources/contacts": 1,
   "apps/server/src/memory/who.ts -> apps/server/src/sources/whatsapp-lids": 1,
   "apps/server/src/memory/words.ts -> apps/server/src/sources/assistants": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/CompactTabBar.swift:LifeStore": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:import ServerAPI": 1,
-  "apps/voice/apps/ios/Life/DesignSystem/DictationField.swift:SyncStore": 1,
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {

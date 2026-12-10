@@ -16,13 +16,13 @@
   "Life/DesignSystem/ChatMessageParts.swift": {
     "lineLimit": 2
   },
-  "Life/DesignSystem/CompactTabBar.swift": {
+  "Life/Root/CompactTabBar.swift": {
     "animation": 1
   },
-  "Life/DesignSystem/DevVariantPicker.swift": {
+  "Life/Root/DevVariantPicker.swift": {
     "fixedHeight": 1
   },
-  "Life/DesignSystem/DictationField.swift": {
+  "Life/Dictation/DictationField.swift": {
     "fixedHeight": 4,
     "lineLimit": 1,
     "animation": 3
@@ -30,7 +30,7 @@
   "Life/DesignSystem/FieldBar.swift": {
     "lineLimit": 2
   },
-  "Life/DesignSystem/LaunchSplashView.swift": {
+  "Life/Root/LaunchSplashView.swift": {
     "hitTesting": 1
   },
   "Life/DesignSystem/LinkCard.swift": {
@@ -40,16 +40,16 @@
     "fixedHeight": 1,
     "lineLimit": 2
   },
-  "Life/DesignSystem/MessagingComponents.swift": {
+  "Life/Messaging/MessagingComponents.swift": {
     "lineLimit": 8
   },
-  "Life/DesignSystem/Onboarding/OnboardingBlocks.swift": {
+  "Life/Onboarding/OnboardingBlocks.swift": {
     "fixedHeight": 7,
     "lineLimit": 1,
     "animation": 1,
     "hitTesting": 1
   },
-  "Life/DesignSystem/Onboarding/OnboardingFlowPrimitives.swift": {
+  "Life/Onboarding/OnboardingFlowPrimitives.swift": {
     "fixedHeight": 9,
     "lineLimit": 4,
     "animation": 2,

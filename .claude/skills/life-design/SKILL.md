@@ -46,6 +46,6 @@ description: >
 |---|---|
 | Brand & Swift tokens | `assets/brand/tokens.css`, `docs/brand.md`, `apps/voice/apps/ios/Shared/Palette.swift`, `apps/voice/apps/ios/Shared/Metrics.swift` |
 | Answer blocks | `apps/server/src/records/answer-blocks.ts` → `BLOCKS`, `Thread/BlockViews.swift` |
-| Messaging tab | `Life/Messaging/`, `DesignSystem/MessagingComponents.swift`, `DesignSystem/ChatInfoContent.swift`, `DesignSystem/ChatMedia.swift`, `LifeUI/MessageBubble.swift` |
+| Messaging tab | `Life/Messaging/`, `Messaging/MessagingComponents.swift`, `Messaging/ChatInfoContent.swift`, `DesignSystem/ChatMedia.swift`, `LifeUI/MessageBubble.swift` |
 | Conversation shell & field | `Thread/ThreadView.swift`, `Field/AskField.swift`, `Field/SendFlight.swift`, `Root/OutsideThread.swift` |
 | Cards, drafts & rules | `apps/server/src/memory/decisions/decision-request.ts` → `Ask`, `LifeUI/DraftBlock.swift`, `.claude/rules/acts-and-sends.md` |
