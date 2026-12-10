@@ -34,15 +34,19 @@ test("capture-bounded-ingest-whatsapp: paged copyWhatsapp matches unpaged row-fo
   try {
     seed(paged);
     seed(unpaged);
-    const pagedFirst = copyWhatsapp(
-      paged.source,
-      paged.dir,
-      paged.now,
-      false,
-      archiveCheckpointPath("whatsapp", paged.dir),
-      join(paged.source, "no-bridges"),
-      3
-    );
+    // One slice a pass (F6): 10 rows in slices of 3 take 4 passes.
+    let pagedFirst = 0;
+    for (const pass of [0, 1, 2, 3]) {
+      pagedFirst += copyWhatsapp(
+        paged.source,
+        paged.dir,
+        paged.now + pass,
+        false,
+        archiveCheckpointPath("whatsapp", paged.dir),
+        join(paged.source, "no-bridges"),
+        3
+      ).messages;
+    }
     const unpagedFirst = copyWhatsapp(
       unpaged.source,
       unpaged.dir,
@@ -52,7 +56,7 @@ test("capture-bounded-ingest-whatsapp: paged copyWhatsapp matches unpaged row-fo
       join(unpaged.source, "no-bridges"),
       2000
     );
-    expect(pagedFirst.messages).toBe(unpagedFirst.messages);
+    expect(pagedFirst).toBe(unpagedFirst.messages);
     const rowsOf = (dir: string) => {
       const db = openReadOnly(archiveDb("whatsapp", dir));
       try {

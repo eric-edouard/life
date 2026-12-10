@@ -33,6 +33,12 @@ export function insertAll(
   return added;
 }
 
+/** A record's fields as named bindings (`$field`). */
+const boundOf = (record: object) =>
+  Object.fromEntries(
+    Object.entries(record).map(([k, v]) => [`$${k}`, v])
+  ) as Record<string, string | number | null>;
+
 /** Inserts each record, bound by name (`$field`), in one transaction; how many were new. */
 export function insertRecords(
   db: Database,
@@ -45,9 +51,7 @@ export function insertRecords(
   let added = 0;
   db.transaction(() => {
     for (const record of records) {
-      added += insert.run(
-        Object.fromEntries(Object.entries(record).map(([k, v]) => [`$${k}`, v]))
-      ).changes;
+      added += insert.run(boundOf(record)).changes;
     }
   })();
   return added;
@@ -130,24 +134,37 @@ export const messageDetailsOf = (
     thumbnail text, seenAt text not null);
   create index if not exists details_by_message on message_details (chat, ${key}, stream)`;
 
+/** One `message_details` row: a message version's details, `key` its message (a bridged `eventId`, WhatsApp's `id`). */
+export interface MessageDetail {
+  chat: string | null;
+  editedAt: string | null;
+  key: string;
+  kind: string | null;
+  preview: string | null;
+  replyTo: string | null;
+  seenAt: string;
+  stream: number;
+  thumbnail: string | null;
+}
+
 /**
- * Adds message details rows (`messageDetailsOf`'s columns in order) unless the same message already has a row of the same
- * `stream` and fields (`is`: null-safe, a chat too), so a re-read window or a backfill overlap adds none. How many were new.
+ * Adds message details unless the same message already has a row of the same `stream` and fields (`is`: null-safe, a
+ * chat too), so a re-read window or a backfill overlap adds none. How many were new.
  */
 export function insertDetails(
   db: Database,
   key: "eventId" | "id",
-  rows: SQLQueryBindings[][]
+  details: readonly MessageDetail[]
 ) {
-  return insertAll(
+  return insertRecords(
     db,
     `with incoming (chat, ${key}, stream, editedAt, replyTo, kind, preview, thumbnail, seenAt)
-       as (values (?, ?, ?, ?, ?, ?, ?, ?, ?))
+       as (values ($chat, $key, $stream, $editedAt, $replyTo, $kind, $preview, $thumbnail, $seenAt))
      insert into message_details select * from incoming
       where not exists (select 1 from message_details d where d.chat is incoming.chat and d.${key} = incoming.${key}
         and d.stream = incoming.stream and d.editedAt is incoming.editedAt and d.replyTo is incoming.replyTo
         and d.kind is incoming.kind and d.preview is incoming.preview and d.thumbnail is incoming.thumbnail)`,
-    rows
+    details
   );
 }
 
@@ -210,66 +227,141 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
 export const openWhatsapp = (dir: string) =>
   openArchive(dir, "whatsapp", WHATSAPP_SCHEMA);
 
-/** Appends WhatsApp call-detail versions; an older store (`isFull`) fills gaps only. */
-export const appendWhatsappCalls = (
-  archive: Database,
-  rows: SQLQueryBindings[][],
-  isFull: boolean
-) =>
-  insertAll(
-    archive,
-    `with incoming (chat, id, details, seenAt) as (values (?, ?, ?, ?))
-     insert or ignore into phone_calls select * from incoming
-     where not exists (select 1 from phone_calls c where c.chat is incoming.chat
-       and c.id = incoming.id ${isFull ? "" : "and c.details = incoming.details"})`,
-    rows
-  );
+/** One version of a WhatsApp message (`shared`: its key names two of the store's rows, an old version never re-added). */
+export interface WhatsappMessageVersion {
+  at: string;
+  chat: string | null;
+  chatName: string | null;
+  fromMe: number;
+  id: string;
+  media: string;
+  seenAt: string;
+  sender: string | null;
+  senderName: string | null;
+  shared: number;
+  text: string;
+  type: number;
+}
 
-/**
- * Appends WhatsApp message versions with null-safe chat matching (`is`). A routine pass adds a version unless it
- * repeats the latest of its message and type (a file WhatsApp cleared from the phone is no new version), so A -> B -> A
- * keeps the third (#1928); an older store (`isFull`) only fills gaps.
- */
-export const appendWhatsappMessages = (
-  archive: Database,
-  rows: SQLQueryBindings[][],
-  isFull: boolean
-) =>
-  insertAll(
-    archive,
-    `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt, shared)
-       as (values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?))
-     insert or ignore into messages
-     select id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt from incoming
-     where not exists (select 1 from messages m where m.chat is incoming.chat and ${
-       isFull
-         ? "(m.id = incoming.id or (incoming.type = 14 and m.at = incoming.at and m.fromMe = incoming.fromMe and m.seenAt <> incoming.seenAt))"
-         : `m.id = incoming.id and m.type = incoming.type and m.text = incoming.text
-       and (m.media = incoming.media or (incoming.media = '' and not incoming.shared))
-       and (incoming.shared or m.rowid = (select max(x.rowid) from messages x
-         where x.chat is incoming.chat and x.id = incoming.id and x.type = incoming.type))`
-     })`,
-    rows
-  );
+/** One version of a WhatsApp call's details (its length lands only once it ends). */
+export interface WhatsappCallVersion {
+  chat: string | null;
+  details: Uint8Array;
+  id: string;
+  seenAt: string;
+}
 
-/** Appends WhatsApp export rows (`export:<hex>/<ms>/<n>`). */
-export const appendWhatsappExportMessages = (
-  archive: Database,
-  rows: SQLQueryBindings[][]
-) =>
-  insertAll(
-    archive,
-    `insert or ignore into messages
-      (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
-      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    rows
-  );
+/** An export's message row (`export:<hex>/<ms>/<n>`, chat `export:<hex>`). */
+export type WhatsappExportMessage = Omit<WhatsappMessageVersion, "shared">;
 
-/** Appends deduped WhatsApp message details rows. */
-export const appendWhatsappDetails = (
-  archive: Database,
-  rows: SQLQueryBindings[][]
-) => insertDetails(archive, "id", rows);
+/** What an export's import compares with: one held export row's saying (an export row always names its chat and sender). */
+export interface WhatsappExportSaying {
+  at: string;
+  chat: string;
+  chatName: string | null;
+  fromMe: number;
+  senderName: string;
+  text: string;
+}
+
+/** The WhatsApp archive's writes and the reads its copier and export import compare with. */
+export interface WhatsappArchive {
+  appendCalls: (
+    calls: readonly WhatsappCallVersion[],
+    isFull: boolean
+  ) => number;
+  appendDetails: (details: readonly MessageDetail[]) => number;
+  appendExportMessages: (messages: readonly WhatsappExportMessage[]) => number;
+  /** A routine pass adds a version unless it repeats its message's latest (#1928); an older store (`isFull`) fills gaps only. */
+  appendMessages: (
+    versions: readonly WhatsappMessageVersion[],
+    isFull: boolean
+  ) => number;
+  exportSayings: () => WhatsappExportSaying[];
+  /** The archive rowid of a message's first version (`message_details.stream`). */
+  firstVersionStream: (chat: string | null, id: string) => number | undefined;
+  hasCalls: () => boolean;
+  hasChat: (chat: string) => boolean;
+  /** The earliest and newest copied (not exported) message's instant. */
+  nativeSpan: () => { first?: string; last?: string };
+}
+
+/** Runs `use` on the WhatsApp archive in `dir`, closed after. */
+export function withWhatsappArchive<T>(
+  dir: string,
+  use: (a: WhatsappArchive) => T
+) {
+  const db = openWhatsapp(dir);
+  try {
+    const first = db.query<{ stream: number | null }, [string | null, string]>(
+      "select min(rowid) as stream from messages where chat is ? and id = ?"
+    );
+    return use({
+      appendCalls: (calls, isFull) =>
+        insertRecords(
+          db,
+          `with incoming (chat, id, details, seenAt) as (values ($chat, $id, $details, $seenAt))
+           insert or ignore into phone_calls select * from incoming
+           where not exists (select 1 from phone_calls c where c.chat is incoming.chat
+             and c.id = incoming.id ${isFull ? "" : "and c.details = incoming.details"})`,
+          calls
+        ),
+      appendDetails: (details) => insertDetails(db, "id", details),
+      appendExportMessages: (messages) =>
+        insertRecords(
+          db,
+          `insert or ignore into messages
+            (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+            values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt)`,
+          messages
+        ),
+      appendMessages: (versions, isFull) =>
+        insertRecords(
+          db,
+          `with incoming (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt, shared)
+             as (values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt, $shared))
+           insert or ignore into messages
+           select id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt from incoming
+           where not exists (select 1 from messages m where m.chat is incoming.chat and ${
+             isFull
+               ? "(m.id = incoming.id or (incoming.type = 14 and m.at = incoming.at and m.fromMe = incoming.fromMe and m.seenAt <> incoming.seenAt))"
+               : `m.id = incoming.id and m.type = incoming.type and m.text = incoming.text
+             and (m.media = incoming.media or (incoming.media = '' and not incoming.shared))
+             and (incoming.shared or m.rowid = (select max(x.rowid) from messages x
+               where x.chat is incoming.chat and x.id = incoming.id and x.type = incoming.type))`
+           })`,
+          versions
+        ),
+      exportSayings: () =>
+        db
+          .query<WhatsappExportSaying, []>(
+            "select at, chat, chatName, fromMe, senderName, text from messages where id like 'export:%'"
+          )
+          .all(),
+      firstVersionStream: (chat, id) =>
+        first.get(chat, id)?.stream ?? undefined,
+      hasCalls: () =>
+        Boolean(db.query("select 1 from phone_calls limit 1").get()),
+      hasChat: (chat) =>
+        Boolean(
+          db.query("select 1 from messages where chat = ? limit 1").get(chat)
+        ),
+      nativeSpan: () => {
+        const span = db
+          .query<{ first: string | null; last: string | null }, []>(
+            "select min(at) as first, max(at) as last from messages where id not like 'export:%'"
+          )
+          .get();
+        return {
+          ...(span?.first ? { first: span.first } : {}),
+          ...(span?.last ? { last: span.last } : {}),
+        };
+      },
+    });
+  } finally {
+    db.close();
+  }
+}
 
 // --- Bridged chat archives -----------------------------------------------------------------------
 
@@ -286,104 +378,180 @@ export const openBridged = (name: string, dir: string) =>
   ${ARCHIVE_INDEXES.bridged}`
   );
 
-/**
- * Adds message versions and their files to a network's archive: how many were new.
- * Deduplicates against a message's current state (not all earlier versions), so an `A -> B -> A` edit revert appends a
- * new row and becomes `max(rowid)`, while repeat inserts of the same current state or deletion remain idempotent.
- */
-export function insertVersions(
-  archive: Database,
-  files: SQLQueryBindings[][],
-  messages: SQLQueryBindings[][]
-) {
-  const insertFile = archive.prepare(
-    "insert or ignore into files (chat, eventId, files) values (?, ?, ?)"
-  );
-  const latestVisible = archive.prepare<
-    { deleted: number; text: string },
-    [SQLQueryBindings, SQLQueryBindings]
-  >(
-    `select text, deleted from messages
-      where chat = ? and eventId = ? and (text <> '' or not deleted)
-      order by rowid desc limit 1`
-  );
-  const hasDeleted = archive.prepare<
-    { x: number },
-    [SQLQueryBindings, SQLQueryBindings]
-  >(
-    "select 1 as x from messages where chat = ? and eventId = ? and deleted = 1 limit 1"
-  );
-  const insertMessage = archive.prepare(
-    `insert or ignore into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  const isDuplicate = (row: SQLQueryBindings[]) => {
-    const [eventId = "", chat = ""] = [row[1], row[2]];
-    const text = String(row[9] ?? "");
-    const deleted = Number(row[10] ?? 0);
-    if (deleted === 1 && text === "") {
-      return Boolean(hasDeleted.get(chat, eventId));
-    }
-    const current = latestVisible.get(chat, eventId);
-    return current?.text === text && current.deleted === deleted;
-  };
-  return archive.transaction(() => {
-    let added = 0;
-    for (const values of files) {
-      added += insertFile.run(...values).changes;
-    }
-    for (const row of messages) {
-      if (!isDuplicate(row)) {
-        added += insertMessage.run(...row).changes;
-      }
-    }
-    return added;
-  })();
+/** One version of a bridged message as the archive keeps it (`id` its event number, `eventId` its message's). */
+export interface BridgedVersion {
+  at: string;
+  chat: string;
+  chatName: string | null;
+  deleted: number;
+  eventId: string;
+  fromMe: number;
+  id: number;
+  seenAt: string;
+  sender: string | null;
+  senderName: string | null;
+  text: string;
+  type: string;
 }
 
-/** The rows one bridged copy pass writes beside messages, each in its table's column order. */
+/** A bridged message's files row (`files` their JSON). */
+export interface BridgedFiles {
+  chat: string;
+  eventId: string;
+  files: string;
+}
+
+/** A chat reaction, or its removal (`removed` 1). */
+export interface BridgedReaction {
+  at: string;
+  chat: string;
+  eventId: string;
+  fromMe: number;
+  key: string;
+  onEventId: string;
+  removed: number;
+  seenAt: string;
+  sender: string;
+}
+
+/** A sticker, or its removal (`removed` 1); `file` its JSON. */
+export interface BridgedSticker {
+  alt: string | null;
+  at: string;
+  chat: string;
+  eventId: string;
+  file: string;
+  fromMe: number;
+  removed: number;
+  seenAt: string;
+  sender: string;
+  stream: number;
+}
+
+/** The rows one bridged copy pass writes beside messages. */
 export interface BridgedChatRows {
-  details: SQLQueryBindings[][];
-  reactions: SQLQueryBindings[][];
-  stickers: SQLQueryBindings[][];
+  details: MessageDetail[];
+  reactions: BridgedReaction[];
+  stickers: BridgedSticker[];
 }
 
-/** Writes a pass's chat rows (inside the copier's transaction): reactions and stickers by their unique keys, details deduped. How many were new. */
-export function insertChatRows(archive: Database, rows: BridgedChatRows) {
-  return (
-    insertAll(
-      archive,
-      `insert or ignore into reactions (chat, eventId, onEventId, sender, fromMe, key, at, removed, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      rows.reactions
-    ) +
-    insertAll(
-      archive,
-      `insert or ignore into stickers (chat, eventId, stream, sender, fromMe, at, alt, file, removed, seenAt)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      rows.stickers
-    ) +
-    insertDetails(archive, "eventId", rows.details)
-  );
+/** A bridged archive's writes, and the copier's cursor. */
+export interface BridgedArchive {
+  /** Chat rows alone, in one transaction (a backfill's): reactions and stickers by their unique keys, details deduped. */
+  appendChatRows: (rows: BridgedChatRows) => number;
+  /**
+   * Adds message versions and their files: how many were new. Deduplicates against a message's current state (not all
+   * earlier versions), so an `A -> B -> A` edit revert appends a new row, while a repeat of the current state or of a
+   * deletion stays idempotent.
+   */
+  appendVersions: (
+    files: readonly BridgedFiles[],
+    versions: readonly BridgedVersion[]
+  ) => number;
+  /** One live pass, atomically: its versions, chat rows and the `copied` event number they reach. */
+  commitPass: (
+    pass: {
+      chat: BridgedChatRows;
+      files: readonly BridgedFiles[];
+      versions: readonly BridgedVersion[];
+    },
+    lastStream: number | undefined
+  ) => { chatRows: number; messages: number };
+  /** The homeserver event number the live copy reached. */
+  copiedStream: () => number;
 }
 
-/** Commits one bridged live copy pass atomically: message versions, chat rows, and the updated `copied` stream cursor. */
-export function commitBridgedPass(
-  archive: Database,
-  files: SQLQueryBindings[][],
-  rows: SQLQueryBindings[][],
-  chat: BridgedChatRows,
-  lastStream: number | undefined
+/** Runs `use` on network `name`'s archive in `dir`, closed after. */
+export function withBridgedArchive<T>(
+  name: string,
+  dir: string,
+  use: (a: BridgedArchive) => T
 ) {
-  return archive.transaction(() => {
-    const messages = insertVersions(archive, files, rows);
-    const chatRows = insertChatRows(archive, chat);
-    if (lastStream) {
-      archive.run("delete from copied");
-      archive.run("insert into copied values (?)", [lastStream]);
-    }
-    return { chatRows, messages };
-  })();
+  const db = openBridged(name, dir);
+  try {
+    const latestVisible = db.prepare<
+      { deleted: number; text: string },
+      [string, string]
+    >(
+      `select text, deleted from messages
+        where chat = ? and eventId = ? and (text <> '' or not deleted)
+        order by rowid desc limit 1`
+    );
+    const hasDeleted = db.prepare<{ x: number }, [string, string]>(
+      "select 1 as x from messages where chat = ? and eventId = ? and deleted = 1 limit 1"
+    );
+    const isDuplicate = (v: BridgedVersion) =>
+      v.deleted === 1 && v.text === ""
+        ? Boolean(hasDeleted.get(v.chat, v.eventId))
+        : (() => {
+            const current = latestVisible.get(v.chat, v.eventId);
+            return current?.text === v.text && current.deleted === v.deleted;
+          })();
+    const insertVersion = db.prepare<
+      unknown,
+      [Record<string, string | number | null>]
+    >(
+      `insert or ignore into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+       values ($id, $eventId, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $deleted, $seenAt)`
+    );
+    // Each version is compared after the ones before it in the batch landed: a repeat inside one pass adds nothing.
+    const appendVersions: BridgedArchive["appendVersions"] = (
+      files,
+      versions
+    ) =>
+      db.transaction(() => {
+        let added = insertRecords(
+          db,
+          "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
+          files
+        );
+        for (const v of versions) {
+          if (!isDuplicate(v)) {
+            added += insertVersion.run(boundOf(v)).changes;
+          }
+        }
+        return added;
+      })();
+    const appendChatRows: BridgedArchive["appendChatRows"] = (rows) =>
+      db.transaction(
+        () =>
+          insertRecords(
+            db,
+            `insert or ignore into reactions (chat, eventId, onEventId, sender, fromMe, key, at, removed, seenAt)
+             values ($chat, $eventId, $onEventId, $sender, $fromMe, $key, $at, $removed, $seenAt)`,
+            rows.reactions
+          ) +
+          insertRecords(
+            db,
+            `insert or ignore into stickers (chat, eventId, stream, sender, fromMe, at, alt, file, removed, seenAt)
+             values ($chat, $eventId, $stream, $sender, $fromMe, $at, $alt, $file, $removed, $seenAt)`,
+            rows.stickers
+          ) +
+          insertDetails(db, "eventId", rows.details)
+      )();
+    return use({
+      appendChatRows,
+      appendVersions,
+      commitPass: (pass, lastStream) =>
+        db.transaction(() => {
+          const messages = appendVersions(pass.files, pass.versions);
+          const chatRows = appendChatRows(pass.chat);
+          if (lastStream) {
+            db.run("delete from copied");
+            db.run("insert into copied values (?)", [lastStream]);
+          }
+          return { chatRows, messages };
+        })(),
+      copiedStream: () =>
+        db
+          .query<{ n: number | null }, []>(
+            "select max(stream) as n from copied"
+          )
+          .get()?.n ?? 0,
+    });
+  } finally {
+    db.close();
+  }
 }
 
 // --- Gmail archive -------------------------------------------------------------------------------
@@ -398,48 +566,110 @@ const GMAIL_SCHEMA = `${matrixArchive("account text not null, bulk integer not n
 export const openGmail = (dir = ARCHIVE) =>
   openArchive(dir, "gmail", GMAIL_SCHEMA);
 
-/** Prepared writer for Gmail messages and their attachment rows, committing each message in its own immediate transaction. */
-export function gmailMessageWriter(archive: Database) {
-  const isStored = archive.prepare<{ x: number }, [string, string, string]>(
-    "select 1 as x from messages where eventId in (?, ?) and account = ? limit 1"
-  );
-  const insertMessage = archive.prepare(
-    `insert or ignore into messages
-      (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt, account, bulk, recipients)
-      values (?, ?, ?, ?, ?, ?, ?, ?, 'text', ?, 0, ?, ?, ?, ?)`
-  );
-  const insertFile = archive.prepare(
-    "insert or ignore into files (chat, eventId, files) values (?, ?, ?)"
-  );
-  const saveMessage = archive.transaction(
-    (made: { files: SQLQueryBindings[][]; row: SQLQueryBindings[] }) => {
-      const changed = insertMessage.run(...made.row).changes;
-      for (const file of made.files) {
-        insertFile.run(...file);
-      }
-      return changed;
-    }
-  );
-  return {
-    has: (account: string, id: string) =>
-      Boolean(isStored.get(id, `export:${id}`, account)),
-    save: (made: { files: SQLQueryBindings[][]; row: SQLQueryBindings[] }) =>
-      saveMessage.immediate(made),
-  };
+/** One Gmail message as the archive keeps it (`type` is always `text`, `deleted` 0). */
+export interface GmailMessageRecord {
+  account: string;
+  at: string;
+  bulk: number;
+  chat: string;
+  chatName: string;
+  eventId: string;
+  fromMe: number;
+  id: string;
+  recipients: string | null;
+  seenAt: string;
+  sender: string | null;
+  senderName: string | null;
+  text: string;
 }
 
-/** Updates one account's Gmail backfill cursor (`page` token and `done` flag). */
-export function saveGmailCursor(
-  archive: Database,
-  account: string,
-  page: string,
-  done: number
+/** A message's attachments, JSON, beside its row. */
+export interface GmailFilesRecord {
+  chat: string;
+  eventId: string;
+  files: string;
+}
+
+/** The Gmail archive's reads a copy checks and its writes. */
+export interface GmailArchive {
+  /** Whether `account` holds the message `id`, live or as an export row. */
+  has: (account: string, id: string) => boolean;
+  /** Whether `account` finished a first pass before checkpoints existed: a cursor, or a non-export row. */
+  hasCompletedPrior: (account: string) => boolean;
+  newestAt: (account: string) => string | undefined;
+  readCursor: (account: string) => { done: number; page: string | null } | null;
+  /** One message and its files in one immediate transaction: whether it was new. */
+  save: (made: {
+    files: readonly GmailFilesRecord[];
+    message: GmailMessageRecord;
+  }) => number;
+  saveCursor: (account: string, page: string, done: number) => void;
+}
+
+/** Runs `use` on the Gmail archive in `dir`, closed once it settles. */
+export async function withGmailArchive<T>(
+  dir: string,
+  use: (a: GmailArchive) => Promise<T>
 ) {
-  archive.run(
-    `insert into cursors (account, page, done) values (?, ?, ?)
-      on conflict (account) do update set page = excluded.page, done = excluded.done`,
-    [account, page, done]
-  );
+  const db = openGmail(dir);
+  try {
+    const isStored = db.prepare<{ x: number }, [string, string, string]>(
+      "select 1 as x from messages where eventId in (?, ?) and account = ? limit 1"
+    );
+    const insertMessage = db.prepare<
+      unknown,
+      [Record<string, string | number | null>]
+    >(
+      `insert or ignore into messages
+        (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt, account, bulk, recipients)
+        values ($id, $eventId, $chat, $chatName, $sender, $senderName, $fromMe, $at, 'text', $text, 0, $seenAt, $account,
+          $bulk, $recipients)`
+    );
+    const saveMessage = db.transaction(
+      (made: Parameters<GmailArchive["save"]>[0]) => {
+        const changed = insertMessage.run(boundOf(made.message)).changes;
+        insertRecords(
+          db,
+          "insert or ignore into files (chat, eventId, files) values ($chat, $eventId, $files)",
+          made.files
+        );
+        return changed;
+      }
+    );
+    const one = (sql: string, account: string) =>
+      Boolean(db.query<{ x: number }, [string]>(sql).get(account));
+    return await use({
+      has: (account, id) => Boolean(isStored.get(id, `export:${id}`, account)),
+      hasCompletedPrior: (account) =>
+        one("select 1 as x from cursors where account = ? limit 1", account) ||
+        one(
+          "select 1 as x from messages where account = ? and eventId not like 'export:%' limit 1",
+          account
+        ),
+      newestAt: (account) =>
+        db
+          .query<{ at: string | null }, [string]>(
+            "select max(at) as at from messages where account = ?"
+          )
+          .get(account)?.at ?? undefined,
+      readCursor: (account) =>
+        db
+          .query<{ done: number; page: string | null }, [string]>(
+            "select page, done from cursors where account = ?"
+          )
+          .get(account),
+      save: (made) => saveMessage.immediate(made),
+      saveCursor: (account, page, done) => {
+        db.run(
+          `insert into cursors (account, page, done) values (?, ?, ?)
+            on conflict (account) do update set page = excluded.page, done = excluded.done`,
+          [account, page, done]
+        );
+      },
+    });
+  } finally {
+    db.close();
+  }
 }
 
 // --- Notes archive -------------------------------------------------------------------------------

@@ -1,9 +1,10 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { readJson } from "../core/files";
 import {
-  appendWhatsappDetails,
   backfilledTo,
   backfillRangeOf,
+  type MessageDetail,
+  type WhatsappArchive,
 } from "./archive-store";
 import { archiveCheckpointPath } from "./archived";
 import { fieldsOf } from "./formats/protobuf";
@@ -59,7 +60,7 @@ function quotedOf(
  */
 function copyDetails(
   whatsapp: Database,
-  archive: Database,
+  archive: WhatsappArchive,
   where: string,
   bindings: SQLQueryBindings[],
   seenAt: string
@@ -67,14 +68,10 @@ function copyDetails(
   const inChat = whatsapp.query<{ x: number }, [number, string]>(
     "select 1 as x from ZWAMESSAGE where ZCHATSESSION = ? and ZSTANZAID = ? limit 1"
   );
-  const firstVersion = archive.query<
-    { stream: number | null },
-    [string | null, string]
-  >("select min(rowid) as stream from messages where chat is ? and id = ?");
   const rows = whatsapp
     .query<DetailsRow, SQLQueryBindings[]>(`${DETAILS} ${where}`)
     .all(...bindings);
-  const details = rows.flatMap((r) => {
+  const details = rows.flatMap((r): MessageDetail[] => {
     const replyTo = quotedOf(r, (session, stanza) =>
       Boolean(inChat.get(session, stanza))
     );
@@ -87,21 +84,40 @@ function copyDetails(
             url: r.url ?? null,
           })
         : null;
-    const stream = firstVersion.get(r.chat, r.id)?.stream;
+    const stream = archive.firstVersionStream(r.chat, r.id);
     return (replyTo || preview) && stream
-      ? [[r.chat, r.id, stream, null, replyTo, null, preview, null, seenAt]]
+      ? [
+          {
+            chat: r.chat,
+            editedAt: null,
+            key: r.id,
+            kind: null,
+            preview,
+            replyTo,
+            seenAt,
+            stream,
+            thumbnail: null,
+          },
+        ]
       : [];
   });
-  return appendWhatsappDetails(archive, details);
+  return archive.appendDetails(details);
 }
 
-/** The details of the rows a routine copy read (`ZMESSAGEDATE` after `since`, Apple seconds). */
+/** The details of the rows a copy slice read: `Z_PK` in (`afterPk`, `throughPk`], `ZMESSAGEDATE` after `since` (Apple seconds). */
 export const copyWhatsappDetails = (
   whatsapp: Database,
-  archive: Database,
-  since: number,
+  archive: WhatsappArchive,
+  slice: { afterPk: number; since: number; throughPk: number },
   seenAt: string
-) => copyDetails(whatsapp, archive, "and m.ZMESSAGEDATE > ?", [since], seenAt);
+) =>
+  copyDetails(
+    whatsapp,
+    archive,
+    "and m.Z_PK > ? and m.Z_PK <= ? and m.ZMESSAGEDATE > ?",
+    [slice.afterPk, slice.throughPk, slice.since],
+    seenAt
+  );
 
 /** Whether the one-time WhatsApp details backfill still has an unfinished range (or has not started yet). */
 export function hasOpenWhatsappDetailsFill(dir: string) {
@@ -117,7 +133,7 @@ export function hasOpenWhatsappDetailsFill(dir: string) {
  */
 export function fillWhatsappDetails(
   whatsapp: Database,
-  archive: Database,
+  archive: WhatsappArchive,
   dir: string,
   seenAt: string
 ) {

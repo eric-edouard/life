@@ -1,11 +1,14 @@
-import type { Database } from "bun:sqlite";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
 import { cloneFileAtomically } from "../core/files";
 import { openReadOnly } from "../core/sqlite";
-import { insertVersions, openBridged } from "./archive-store";
+import {
+  type BridgedFiles,
+  type BridgedVersion,
+  withBridgedArchive,
+} from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
 import { portalsOf } from "./bridged";
 import { asReadOf, readBridged } from "./bridged-reads";
@@ -250,25 +253,23 @@ interface Held {
   text: string;
 }
 
-/** The archive to copy into; for a dry run, which writes nothing (its tables included), the archive as it is, if any. */
-function archiveFor(dir: string, dry: boolean | undefined) {
-  if (!dry) {
-    return openBridged(NETWORK, dir);
-  }
+/** What the archive in `dir` holds as read (`asReadOf`), read-only: its messages by chat, and its chats by message instant. */
+function readHeld(dir: string) {
   const file = archiveDb(NETWORK, dir);
-  return existsSync(file) ? openReadOnly(file) : undefined;
-}
-
-/** What the archive holds as read (`asReadOf`): its messages by chat, and its chats by message instant. */
-function heldIn(archive: Database | undefined) {
-  const held =
-    archive
-      ?.query<Held, []>(
-        `select m.chat, m.fromMe, cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms,
-            m.sender, m.text
-           from messages m where ${asReadOf(readHomeserverRooms())}`
-      )
-      .all() ?? [];
+  const archive = existsSync(file) ? openReadOnly(file) : undefined;
+  let held: Held[] = [];
+  try {
+    held =
+      archive
+        ?.query<Held, []>(
+          `select m.chat, m.fromMe, cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms,
+              m.sender, m.text
+             from messages m where ${asReadOf(readHomeserverRooms())}`
+        )
+        .all() ?? [];
+  } finally {
+    archive?.close();
+  }
   const chatsAt = new Map<number, Set<string>>();
   for (const h of held) {
     chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
@@ -282,7 +283,7 @@ function heldIn(archive: Database | undefined) {
  */
 function placeOf(
   c: ExportChat,
-  { byChat, chatsAt }: ReturnType<typeof heldIn>,
+  { byChat, chatsAt }: ReturnType<typeof readHeld>,
   portal: { other: string | null; room: string } | undefined
 ) {
   const shared = new Map<string, number>();
@@ -346,7 +347,7 @@ function chatRows(
   c: ExportChat,
   o: {
     dir: string;
-    held: ReturnType<typeof heldIn>;
+    held: ReturnType<typeof readHeld>;
     owner: string;
     portal: { other: string | null; room: string } | undefined;
     seenAt: string;
@@ -361,24 +362,37 @@ function chatRows(
   return {
     clones: kept.flatMap((k) => k.clones),
     duplicates: c.messages.length - fresh.length,
-    files: fresh.flatMap((m, i) =>
+    files: fresh.flatMap((m, i): BridgedFiles[] =>
       kept[i]?.row.length
-        ? [[landing, `export:${m.ms}`, JSON.stringify(kept[i]?.row)]]
+        ? [
+            {
+              chat: landing,
+              eventId: `export:${m.ms}`,
+              files: JSON.stringify(kept[i]?.row),
+            },
+          ]
         : []
     ),
     missing: kept.flatMap((k) => k.row).filter((f) => !f.path).length,
     photos: kept
       .flatMap((k) => k.row)
       .filter((f) => f.path && f.mimeType.startsWith("image/")).length,
-    rows: fresh.map((m) => {
+    rows: fresh.map((m): BridgedVersion => {
       const fromMe = m.senderName === o.owner ? 1 : 0;
-      return [
-        ...[m.ms, `export:${m.ms}`, landing, c.title],
-        ...[fromMe ? "me" : (other ?? m.senderName), m.senderName, fromMe],
-        new Date(m.ms).toISOString(),
-        m.isCall ? "m.notice" : "m.text",
-        ...[m.text, 0, o.seenAt],
-      ];
+      return {
+        at: new Date(m.ms).toISOString(),
+        chat: landing,
+        chatName: c.title,
+        deleted: 0,
+        eventId: `export:${m.ms}`,
+        fromMe,
+        id: m.ms,
+        seenAt: o.seenAt,
+        sender: fromMe ? "me" : (other ?? m.senderName),
+        senderName: m.senderName,
+        text: m.text,
+        type: m.isCall ? "m.notice" : "m.text",
+      };
     }),
   };
 }
@@ -409,8 +423,7 @@ export function copyInstagramExport(
   const chats = readExportChats(folder);
   const owner = ownerNameOf(chats);
   const portals = portalsOf(NETWORK, o.bridges ?? BRIDGES);
-  const archive = archiveFor(dir, o.dry);
-  try {
+  {
     // In a chat of two, a message under a third name is his or theirs under an older name: nobody can say whose.
     const otherNames = sum(
       chats
@@ -426,7 +439,7 @@ export function copyInstagramExport(
         `${otherNames} messages of one-to-one chats are under a name that is neither person's: whose they are can't be told`
       );
     }
-    const held = heldIn(archive);
+    const held = readHeld(dir);
     const seenAt = new Date(o.now ?? clock().getTime()).toISOString();
     const made = chats.map((c) =>
       chatRows(c, { dir, held, owner, portal: portals.get(c.id), seenAt })
@@ -440,11 +453,12 @@ export function copyInstagramExport(
         }
       }
     }
-    if (archive && !o.dry) {
-      insertVersions(
-        archive,
-        made.flatMap((m) => m.files),
-        rows
+    if (!o.dry) {
+      withBridgedArchive(NETWORK, dir, (archive) =>
+        archive.appendVersions(
+          made.flatMap((m) => m.files),
+          rows
+        )
       );
     }
     // The export's own span, whatever this run added: a second run describes and collects what a first left undone.
@@ -465,8 +479,6 @@ export function copyInstagramExport(
       otherNames,
       photos: sum(made.map((m) => m.photos)),
     };
-  } finally {
-    archive?.close();
   }
 }
 

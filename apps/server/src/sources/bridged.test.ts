@@ -14,8 +14,8 @@ import {
 } from "../test-data/matrix-homeserver-fixture";
 import {
   BRIDGED_CHAT_TABLES,
-  insertVersions,
   openBridged,
+  withBridgedArchive,
 } from "./archive-store";
 import { incomingArchived } from "./archived";
 import { bridgedSource } from "./bridged";
@@ -677,33 +677,29 @@ test("bridged edits that revert (A -> B -> A, ping-pong, delete, empty caption) 
   expect(incomingArchived("line", "eventId", 1, archive).rows).toHaveLength(3);
 
   // Direct idempotency: re-inserting the current latest row adds nothing.
-  const db = openBridged("line", archive);
-  try {
-    expect(
-      insertVersions(
-        db,
+  expect(
+    withBridgedArchive("line", archive, (a) =>
+      a.appendVersions(
         [],
         [
-          [
-            1,
-            first,
-            ROOM,
-            "Ana",
-            "u1",
-            "Ana",
-            0,
-            "2027-01-15T08:00:01.000Z",
-            "m.text",
-            "A",
-            0,
-            "2027-01-15T08:00:10.000Z",
-          ],
+          {
+            at: "2027-01-15T08:00:01.000Z",
+            chat: ROOM,
+            chatName: "Ana",
+            deleted: 0,
+            eventId: first,
+            fromMe: 0,
+            id: 1,
+            seenAt: "2027-01-15T08:00:10.000Z",
+            sender: "u1",
+            senderName: "Ana",
+            text: "A",
+            type: "m.text",
+          },
         ]
       )
-    ).toBe(0);
-  } finally {
-    db.close();
-  }
+    )
+  ).toBe(0);
 });
 
 test("bridged-reactions-time-index: reopening the existing schema indexes reaction windows", () => {

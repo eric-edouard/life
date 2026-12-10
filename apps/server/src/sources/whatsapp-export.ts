@@ -13,7 +13,10 @@ import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
-import { appendWhatsappExportMessages, openWhatsapp } from "./archive-store";
+import {
+  type WhatsappExportMessage,
+  withWhatsappArchive,
+} from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
 import {
   type ExportContext,
@@ -440,44 +443,21 @@ export function importWhatsappExports(
     return { added: 0, failed: [] };
   }
   const seenAt = clock().toISOString();
-  const db = openWhatsapp(o.archive ?? ARCHIVE);
-  const failed: ShapeReport[] = [];
-  const rows: (string | number | null)[][] = [];
-  try {
-    const cut =
-      db
-        .query<{ at: string | null }, []>(
-          "select min(at) as at from messages where id not like 'export:%'"
-        )
-        .get()?.at ?? undefined;
+  return withWhatsappArchive(o.archive ?? ARCHIVE, (db) => {
+    const failed: ShapeReport[] = [];
+    const rows: WhatsappExportMessage[] = [];
+    const cut = db.nativeSpan().first;
     // What the exports already hold, by saying: the instants each was said at.
     const held = new Map<string, number[]>();
     const hold = (saying: string, ms: number) =>
       held.set(saying, [...(held.get(saying) ?? []), ms]);
-    for (const h of db
-      .query<
-        {
-          at: string;
-          chat: string;
-          chatName: string | null;
-          fromMe: number;
-          senderName: string;
-          text: string;
-        },
-        []
-      >(
-        "select at, chat, chatName, fromMe, senderName, text from messages where id like 'export:%'"
-      )
-      .all()) {
+    for (const h of db.exportSayings()) {
       hold(sayingOf(h), Date.parse(h.at));
     }
     for (const copy of fresh) {
       tried.add(copy.id);
       const chat = `export:${copy.id}`;
-      const have = db
-        .query("select 1 from messages where chat = ? limit 1")
-        .get(chat);
-      if (have) {
+      if (db.hasChat(chat)) {
         continue;
       }
       let read: WhatsappExport;
@@ -503,19 +483,19 @@ export function importWhatsappExports(
         ) {
           return;
         }
-        rows.push([
-          `export:${copy.id}/${ms}/${n + 1}`,
+        rows.push({
+          at: m.at,
           chat,
-          read.chatName,
-          m.sender,
-          m.senderName,
-          m.fromMe ? 1 : 0,
-          m.at,
-          0,
-          m.text,
-          "",
+          chatName: read.chatName,
+          fromMe: m.fromMe ? 1 : 0,
+          id: `export:${copy.id}/${ms}/${n + 1}`,
+          media: "",
           seenAt,
-        ]);
+          sender: m.sender,
+          senderName: m.senderName,
+          text: m.text,
+          type: 0,
+        });
       });
       // Held for the copies after it, never for itself: a chat may say "ok" twice in a minute.
       for (const m of read.messages) {
@@ -525,8 +505,6 @@ export function importWhatsappExports(
         );
       }
     }
-    return { added: appendWhatsappExportMessages(db, rows), failed };
-  } finally {
-    db.close();
-  }
+    return { added: db.appendExportMessages(rows), failed };
+  });
 }
