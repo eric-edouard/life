@@ -377,7 +377,6 @@ export const matrixArchive = (
     text text not null, deleted integer not null, seenAt text not null);
   create index if not exists messages_by_event on messages (chat, eventId);
   create index if not exists messages_by_chat_at on messages (chat, at);
-  create index if not exists messages_by_at on messages (at);
   create table if not exists files (chat text not null, eventId text not null, files text not null,
     unique (chat, eventId, files));
   drop view if exists deleted;
@@ -406,7 +405,7 @@ export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (s
 export const DELETED_OF_SHOWN =
   "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
 
-/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` over `messages_by_at` + window ranking (no full-table scan or correlated subqueries). */
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
 export const LATEST_VERSIONS = `with touched as materialized (
     select distinct +chat as chat, +eventId as eventId from messages where at >= ?1
   ),

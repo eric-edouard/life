@@ -269,7 +269,7 @@ export function emlxPath(
  * Whether a partial message's saved attachment exists is read then too: one Mail downloads later shows at the next
  * process.
  */
-// Swap to core/bounded-cache.ts once H2 lands.
+// Swap to core's BoundedCache once H2 (#2992) merges (#2998).
 const MAX_PARSED_EMLX = 2000;
 const parsed = new Map<
   string,

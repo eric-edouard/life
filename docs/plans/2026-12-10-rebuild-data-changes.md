@@ -30,16 +30,14 @@ existing data maps to it. The final archive migration is written once, from this
 - Voice archive `intelligence_runs` of prompt versions before 6 still carry `speakerKinds` (581 runs): the naming
   queue reads them (`naming-queue.ts` `heardOf`), so they map as is.
 # 2026-12-10 Rebuild Data Changes
+## Capture Archive Indexes (Batch H5)
 
-Tracked schema and stored-data changes for the 2026-12-10 architecture rebuild (owner ruling: Life is stopped, existing live archive files on disk are never mutated in place, and the final rebuild migration copies existing stores into the rebuilt schemas).
+Live archive openers in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) and [archived.ts](../../apps/server/src/sources/archived.ts) keep `main`'s exact DDL so routine copy passes never migrate or alter the owner's existing live archive files. The one final rebuild migration applies each index change below (one line per index) when migrating the archive stores; `source-query-plans.test.ts` applies the same statements to its disposable fixtures:
 
-## Capture Archive Schemas (Batch H5)
-
-Each entry below adds leading timestamp indexes to a rebuilt archive schema in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) and [archived.ts](../../apps/server/src/sources/archived.ts). Existing archive SQLite files on disk stay untouched; the final rebuild migration opens each new archive through its `archive-store.ts` opener (which creates the indexed schema) and copies rows from the old archive into it.
-
-- `archive/whatsapp.sqlite`: add `messages_by_at on messages (at)` so windowed reads (`whatsapp-window.ts`) seek instead of full-scanning `messages_by_chat_at`; final migration copies `messages`, `message_details`, and `phone_calls` into a fresh `openWhatsapp` store.
-- `archive/<bridged>.sqlite` (LINE, Instagram, Messenger, Telegram, LinkedIn, plus retired `github.sqlite`): add `messages_by_at on messages (at)` in `matrixArchive` so `LATEST_VERSIONS` and `readEndedBridgedCalls` seek by time instead of scanning `messages`; final migration copies `messages`, `files`, `reactions`, `stickers`, `message_details`, `copied`, and `cutover` into a fresh `openBridged` store.
-- `archive/gmail.sqlite`: consolidate `messages_at` into `matrixArchive`'s shared `messages_by_at on messages (at)` (eliminating duplicate `(at)` index DDL); final migration copies `messages`, `files`, and `cursors` into a fresh `openGmail` store.
-- `archive/notes.sqlite`: add `versions_by_at on versions (at)` and `versions_by_seenAt on versions (seenAt)` so `readAppleNotes` seeks live edits and deletions/restores via index union instead of scanning `versions`; final migration copies `versions` into a fresh `openNotes` store.
-- `archive/phone.sqlite`: add `calls_by_at on calls (at)` so `readPhone` and `readEndedPhoneCalls` seek by call timestamp instead of scanning `calls`; final migration copies `calls` into a fresh `openPhone` store.
-- `archive/screen.sqlite`: add `events_by_at on events (at)` so `readScreen` seeks the `[since - 1d, before + 1d)` window instead of scanning `events`; final migration copies `events` into a fresh `openScreen` store.
+- `archive/whatsapp.sqlite`: `create index if not exists messages_by_at on messages (at);` so windowed reads (`whatsapp-window.ts`) seek instead of full-scanning `messages_by_chat_at`.
+- `archive/<bridged>.sqlite` (LINE, Instagram, Messenger, Telegram, LinkedIn, plus retired `github.sqlite`): `create index if not exists messages_by_at on messages (at);` so `LATEST_VERSIONS` and `readEndedBridgedCalls` seek by time instead of scanning `messages`.
+- `archive/gmail.sqlite`: `drop index if exists messages_at; create index if not exists messages_by_at on messages (at);` so Gmail drops the old `messages_at` index and creates `messages_by_at` without leaving a duplicate `(at)` index.
+- `archive/notes.sqlite` (`at`): `create index if not exists versions_by_at on versions (at);` so `readAppleNotes` seeks live edits by time instead of scanning `versions`.
+- `archive/notes.sqlite` (`seenAt`): `create index if not exists versions_by_seenAt on versions (seenAt);` so `readAppleNotes` seeks deletions and restores by `seenAt` via index union instead of scanning `versions`.
+- `archive/phone.sqlite`: `create index if not exists calls_by_at on calls (at);` so `readPhone` and `readEndedPhoneCalls` seek by call timestamp instead of scanning `calls`.
+- `archive/screen.sqlite`: `create index if not exists events_by_at on events (at);` so `readScreen` seeks the `[since - 1d, before + 1d)` window instead of scanning `events`.

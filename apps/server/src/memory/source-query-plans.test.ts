@@ -169,7 +169,11 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   const im = open("chat.db");
   im.run(IMESSAGE_STORE_SCHEMA);
   im.close();
-  openWhatsapp(archive).close();
+  // Disposable stores apply the planned final-migration `(at)` indexes listed in
+  // `docs/plans/2026-12-10-rebuild-data-changes.md` (live openers keep `main`'s DDL).
+  const waDb = openWhatsapp(archive);
+  waDb.run("create index if not exists messages_by_at on messages (at)");
+  waDb.close();
   const callHistory = new Database(join(root, "CallHistory.sqlite"));
   callHistory.run(
     "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
@@ -179,6 +183,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   ]);
   callHistory.close();
   const phoneDb = openPhone(archive);
+  phoneDb.run("create index if not exists calls_by_at on calls (at)");
   phoneDb.run(
     "insert into calls (id, at, payload, seenAt) values ('c1', ?, ?, ?)",
     [
@@ -198,8 +203,14 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     ]
   );
   phoneDb.close();
-  openScreen(archive).close();
-  openNotes(archive).close();
+  const screenDb = openScreen(archive);
+  screenDb.run("create index if not exists events_by_at on events (at)");
+  screenDb.close();
+  const notesDb = openNotes(archive);
+  notesDb.run(
+    "create index if not exists versions_by_at on versions (at); create index if not exists versions_by_seenAt on versions (seenAt)"
+  );
+  notesDb.close();
   const healthDb = new Database(join(root, "apple-health.sqlite"));
   healthDb.run(
     `create table measurements (
@@ -207,8 +218,13 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
      create index measurements_start on measurements(start_at)`
   );
   healthDb.close();
-  openArchive(archive, "github", matrixArchive("")).close();
+  const githubDb = openArchive(archive, "github", matrixArchive(""));
+  githubDb.run("create index if not exists messages_by_at on messages (at)");
+  githubDb.close();
   const gmail = openGmail(archive);
+  gmail.run(
+    "drop index if exists messages_at; create index if not exists messages_by_at on messages (at)"
+  );
   gmail.run("insert into cursors values ('owner@example.com', null, 1)");
   gmail.run(
     `insert into messages (id, eventId, chat, chatName, account, bulk, recipients, sender, senderName, fromMe, at, type, text, deleted, seenAt)
@@ -308,7 +324,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   };
   const networks: readonly Network[] = NETWORKS;
   for (const network of networks.filter((n) => !n.readByItsApp)) {
-    openBridged(network.name, archive).close();
+    const bridgedDb = openBridged(network.name, archive);
+    bridgedDb.run("create index if not exists messages_by_at on messages (at)");
+    bridgedDb.close();
     runs[`${network.name}.read`] = () => {
       readBridged(network, SINCE, BEFORE, { archive, synapse: hs.synapse });
     };
