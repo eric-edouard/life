@@ -1,6 +1,7 @@
-import { createHash } from "node:crypto";
 import type { z } from "zod";
 import { SourceName } from "../../core/names";
+import { digest as hexHash } from "../../core/hash";
+import { NETWORKS } from "../../sources/networks";
 import {
   bubblesOf,
   quotedWordsOf,
@@ -52,10 +53,11 @@ export const decisionDigestOf = (
   draft: StoredDraft | undefined,
   hisMail: readonly HisMail[] = []
 ) =>
-  createHash("sha256")
-    .update(JSON.stringify([ask, draft, ...(hisMail.length ? [hisMail] : [])]))
-    .digest("hex")
-    .slice(0, 12);
+  hexHash(
+    "sha256",
+    JSON.stringify([ask, draft, ...(hisMail.length ? [hisMail] : [])]),
+    12
+  );
 
 /** Put-off option labels hidden on the phone in favor of its built-in Later button (`Decision.swift:isPutOff`). */
 const HIDDEN_PUTOFF_LABELS = new Set(["Later", "Not now", "Not yet"]);

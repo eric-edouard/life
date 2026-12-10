@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { digest } from "../core/hash";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { openWritable, readOnlyKept } from "../core/sqlite";
@@ -52,7 +52,6 @@ const WHITESPACE = /\s+/;
 const unmarked = (text: string) =>
   text.replaceAll(OPEN, "").replaceAll(CLOSE, "");
 const IN_PLACE_DAYS = 7;
-const DAY_MS = 86_400_000;
 const PAGE = 200;
 
 function openIndex(path: string) {
@@ -294,9 +293,7 @@ function readInPlaceMoved(db: Database, s: IndexedSource) {
       .map((r) => [r.chat, r.fingerprint])
   );
   const moved = [...prints].filter(([chat, p]) => stored.get(chat) !== p);
-  const since = new Date(
-    clock().getTime() - IN_PLACE_DAYS * DAY_MS
-  ).toISOString();
+  const since = new Date(clock().getTime() - IN_PLACE_DAYS * DAY).toISOString();
   const messages = moved.flatMap(([chat]) => {
     const out: ChatMessage[] = [];
     let before: ChatCursor | undefined;

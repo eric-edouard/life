@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { FilePart } from "../core/chat-file-token";
 import { clock } from "../core/clock";
 import { withReadOnlyDb } from "../core/sqlite";
+import { clock, DAY } from "../core/clock";
 import {
   type ChatFile,
   type ChatMessage,
@@ -66,9 +67,9 @@ import {
 /** WhatsApp allows an edit for 15 minutes; a version copied later than this after its message was not seen live. */
 const EDIT_SEEN_LIVE_MS = 20 * 60 * 1000;
 /** How far back `inPlace` fingerprints chats. */
-const IN_PLACE_MS = 7 * 86_400_000;
+const IN_PLACE_MS = 7 * DAY;
 /** A mute ending further than this is WhatsApp's "always". */
-const ALWAYS_MS = 10 * 365 * 86_400_000;
+const ALWAYS_MS = 10 * 365 * DAY;
 
 // Type 1 a photo, 2 a video, 3 a voice note, 7 a link, 8 a document, 11 a GIF, 15 a sticker, 59 a call.
 const KINDS: Record<number, ChatMessage["kind"]> = {

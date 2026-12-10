@@ -8,6 +8,11 @@
 // answer the phone stopped waiting for (a stalled Mac) is kept in memory ten minutes by the
 // recording's hash: his Try again sends the same bytes and gets it, never a second hearing.
 import { createRoute, z } from "@hono/zod-openapi";
+import { randomUUID } from "node:crypto";
+import { clock } from "@life/server/src/core/clock";
+import { oggOpusSeconds } from "../audio";
+import { record } from "../events";
+import { hearFirst, hearRouted, textFrom } from "../hear-routed";
 import type { Services } from "../services";
 import { fieldDictation, type Said } from "../transcribe/field-dictation";
 import {

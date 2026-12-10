@@ -12,7 +12,6 @@
 // cases. Prints counts, never a question or a reply; inside a clone a case is asked by `desk/ask-in-copy.ts`.
 // `--across <run> <run> … [--baselines n]` counts the points found across runs already made, no model.
 
-import { createHash } from "node:crypto";
 import {
   appendFileSync,
   cpSync,
@@ -27,6 +26,7 @@ import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson, readLines, writeJson } from "@life/server/src/core/files";
+import { digest } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
 import {
   DESK_STORE,
@@ -436,9 +436,8 @@ export function keptJudge(
       : []
   );
   return async (facts, lines, o) => {
-    const key = createHash("sha256")
-      .update(JSON.stringify({ by: judgedBy(), facts, lines }))
-      .digest("hex");
+    const asked = JSON.stringify({ by: judgedBy(), facts, lines });
+    const key = digest("sha256", asked, 64);
     const hit = kept.get(key);
     if (hit) {
       return hit;

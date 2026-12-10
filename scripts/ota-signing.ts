@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { withScratchDir } from "./script-cli";
+import { clock, DAY } from "@life/server/src/core/clock";
+import { $ } from "bun";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
 // keychain, shared by both variants, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.
@@ -232,7 +234,7 @@ export async function ensureAdHocSigning(opts: {
           entry !== undefined &&
           entry.profileName === target.profileName &&
           existsSync(entry.profilePath) &&
-          Date.parse(entry.expiresAt) - now > 24 * 60 * 60 * 1000
+          Date.parse(entry.expiresAt) - now > DAY
         );
       });
     if (allValid && (await findLocalDistributionSerial(opts.teamId))) {

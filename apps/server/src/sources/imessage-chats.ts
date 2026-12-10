@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import type { FilePart } from "../core/chat-file-token";
-import { clock } from "../core/clock";
+import { clock, DAY } from "../core/clock";
 import { HOME } from "../core/platform";
 import { withReadOnlyDb } from "../core/sqlite";
 import {
@@ -58,7 +58,7 @@ const withImessageDb = <T>(path: string, read: (db: Database) => T, none: T) =>
 // read over the union of their rows. A tapback is a chat reaction here, never a chat message.
 // Messages changes rows in place (receipts, edits, unsends): `inPlace` says so.
 
-const IN_PLACE_MS = 7 * 86_400_000;
+const IN_PLACE_MS = 7 * DAY;
 const TILDE = /^~/;
 const LINK_BALLOON = "com.apple.messages.URLBalloonProvider";
 
