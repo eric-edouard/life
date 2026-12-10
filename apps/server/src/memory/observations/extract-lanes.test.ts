@@ -1,14 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readSettings, setSettings } from "../../core/settings";
-import { untilTurns } from "../../test-data/event-turns";
 import { unit, verdict } from "../../test-data/record-fixtures";
 import { loadTruth } from "../identity/read-truth";
 import { EXTRACTED, MEMORY } from "../store/memory-paths";
 import { gather } from "../units/gather";
 import { appendVerdicts } from "../units/record-verdicts";
 import { extract } from "./extract";
+import * as reading from "./record-reading";
 
 const noMatters = { endStepsOnRecords: () => [], mattersSince: () => [] };
 
@@ -44,13 +44,28 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
   const b = note("unit_00000000ee02", "2026-10-21", "Painted the shed.");
   const llm = await import("../../models/llm");
   let aWritten: string[] = [];
+  // A's lane ending is the trigger B's call waits on: the reading written with A's unit in it.
+  const { recordReading } = reading;
+  let aDown = () => undefined;
+  const aLane = new Promise<void>((resolve) => {
+    aDown = () => resolve();
+  });
+  const writes = spyOn(reading, "recordReading").mockImplementation(((
+    o: Parameters<typeof recordReading>[0]
+  ) => {
+    const out = recordReading(o);
+    if (existsSync(EXTRACTED) && extractedUnits().includes(a.unit.id)) {
+      aDown();
+    }
+    return out;
+  }) as typeof recordReading);
   const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
     input: { episodes: { units: { id: string }[] }[] };
   }) => {
     const ids = o.input.episodes.flatMap((e) => e.units.map((u) => u.id));
     if (ids.includes(b.unit.id)) {
       // B's call waits until A's lane has ended, then the run is "killed" in it.
-      await untilTurns(() => extractedUnits().length > 0);
+      await aLane;
       aWritten = extractedUnits();
       throw new Error("killed");
     }
@@ -89,6 +104,7 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
     expect(readFileSync(EXTRACTED, "utf8")).toBe(before);
   } finally {
     ask.mockRestore();
+    writes.mockRestore();
     setSettings({ sources });
     for (const f of [EXTRACTED, join(MEMORY, "verdicts.jsonl")]) {
       rmSync(f, { force: true });
