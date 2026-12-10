@@ -1,9 +1,15 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { BoundedCache } from "./cached";
 import { clock } from "./clock";
-import { withSyncLock } from "./lock";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
@@ -304,9 +310,15 @@ export function openIncrementalStore(
   path: string,
   version: number,
   schema: string,
-  busyMs = 10_000
+  busyMs = 10_000,
+  withLock: <T>(run: () => T) => T = (run) => run()
 ): { db: Database; rebuilt: boolean } {
   mkdirSync(dirname(path), { recursive: true });
+  // If the main DB file was deleted without its WAL sidecars, clear orphaned sidecars before opening.
+  if (!existsSync(path)) {
+    rmSync(`${path}-wal`, { force: true });
+    rmSync(`${path}-shm`, { force: true });
+  }
   const versionOf = (db: Database) =>
     db.query<{ user_version: number }, []>("pragma user_version").get()
       ?.user_version ?? 0;
@@ -353,17 +365,13 @@ export function openIncrementalStore(
     if (!isRebuildableSqliteError(e)) {
       throw e;
     }
-    return withSyncLock(
-      `${path}.lock`,
-      () => {
-        keptOpen.get(path)?.db.close();
-        keptOpen.delete(path);
-        rmSync(path, { force: true });
-        rmSync(`${path}-wal`, { force: true });
-        rmSync(`${path}-shm`, { force: true });
-        return init();
-      },
-      busyMs
-    );
+    return withLock(() => {
+      keptOpen.get(path)?.db.close();
+      keptOpen.delete(path);
+      rmSync(path, { force: true });
+      rmSync(`${path}-wal`, { force: true });
+      rmSync(`${path}-shm`, { force: true });
+      return init();
+    });
   }
 }

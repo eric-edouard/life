@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import { type FileCursor, readFolderSince, readLogSince } from "../core/files";
+import { withSyncLock } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { openIncrementalStore } from "../core/sqlite";
 import { Episode } from "../records/episode";
@@ -212,7 +213,8 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
     path,
     MEMORY_STORE_VERSION,
     MEMORY_STORE_SCHEMA,
-    busyMs
+    busyMs,
+    (run) => withSyncLock(`${path}.lock`, run, 10, busyMs)
   );
   if (opened.rebuilt && path === INDEX_PATH) {
     for (const suffix of ["", "-wal", "-shm"]) {

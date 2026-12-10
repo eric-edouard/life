@@ -287,6 +287,7 @@ export function buildIndex(
       writeStateStamp(db, "db_id", crypto.randomUUID());
       writeProjected(db);
     }).immediate();
+    db.run("pragma wal_checkpoint(truncate)");
     return unique.size;
   } finally {
     db.close(true);
