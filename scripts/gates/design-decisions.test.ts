@@ -601,13 +601,10 @@ const approved = rows
   .filter(([, , status]) => status === "approved")
   .map(([, id]) => id ?? "");
 
-test("LIFE-315: shared routers keep native NavigationStack", () => {
+test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
   for (const router of ["PageRouter", "SheetRouter"]) {
     expect(phone(`Shared/${router}.swift`)).toContain("NavigationStack(");
   }
-});
-
-test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
   expect(new Set(rows.map((m) => m[1])).size).toBe(rows.length);
   expect(approved.toSorted()).toEqual(
     [...Object.keys(checks), "semantic-answers"].sort()
