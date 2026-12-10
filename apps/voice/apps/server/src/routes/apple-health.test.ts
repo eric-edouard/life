@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import { changeLog } from "@voice/db/schema";
 import { createApp } from "../app";
 import { memoryAudioStore } from "../audio-store";
-import { sha256Hex } from "../config";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";
 

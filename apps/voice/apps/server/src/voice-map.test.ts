@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   people,
   speakerAssignments,
@@ -13,7 +14,6 @@ import { createApp, openApiDocument, READS } from "./app";
 import {
   loadConfig,
   RECOGNITION,
-  sha256Hex,
   VOICE_MAP_POINTS_PER_PERSON_MODEL,
 } from "./config";
 import { clipOf } from "./naming-clips";

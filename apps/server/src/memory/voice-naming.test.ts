@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
-import { setSettings } from "../core/settings";
+import { setSettings, settings } from "../core/settings";
 import { stamp } from "../models/llm";
 import type { SourceEvent } from "../records/source";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -113,6 +113,8 @@ const sceneOf = (o: {
   });
   const open = () => openStore(store);
   const s = open();
+  // These are new arrivals to a caught-up feed, not a historical replay.
+  s.db.run("update feed_state set refolding = 0 where id = 1");
   apply(
     s,
     pageFixture({
@@ -786,3 +788,5 @@ test("skips queueing parts whose unnamed voices all belong to recurring queue gr
   const hidingWork = await workOf(s, [], { hiding: true });
   expect(hidingWork.counts.calls).toBeGreaterThanOrEqual(1);
 });
+
+beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));

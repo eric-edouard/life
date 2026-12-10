@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
   events,
@@ -12,7 +13,6 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import { memoryAudioStore } from "./audio-store";
-import { sha256Hex } from "./config";
 import {
   admit,
   blockFrom,

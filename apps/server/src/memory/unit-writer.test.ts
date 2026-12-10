@@ -4,7 +4,7 @@ import { linesOf } from "../core/files";
 import { readSettings, setSettings } from "../core/settings";
 import { Published } from "../records/publication";
 import type { Unit } from "../records/unit";
-import { apply } from "../sources/voice-server/voice-server-feed";
+import { apply, poll } from "../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
   conversation as feedConversation,
@@ -165,9 +165,10 @@ test("today's tick after a file was described writes the unit once with it, then
 
 test("a gather with the voice source on counts it under its name, and its publication line parses", async () => {
   const before = readSettings().sources;
-  const server = voiceServer({});
+  const server = voiceServer({ "/changes": () => pageFixture() });
   const store = openStore();
   apply(store, pageFixture({ conversations: [feedConversation("conv-1")] }));
+  await poll(store, 0);
   store.db.close();
   try {
     setSettings({ sources: ["voice"] });
@@ -236,5 +237,61 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
     setSettings({ sources });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(UNITS, { force: true, recursive: true });
+  }
+});
+
+test("voice-refold-night-keeps-units: nights refuse a partial feed until a caught-up poll", async () => {
+  const before = readSettings().sources;
+  const date = "2026-10-20";
+  const window = { from: date, to: date };
+  const kept: Unit = {
+    date,
+    end: `${date}T10:01:00.000Z`,
+    hash: "0123456789abcdef",
+    id: "unit_00000000000a",
+    key: "c1",
+    people: [],
+    refs: ["job-1:0@2026-10-20T10:00:00.000Z"],
+    schemaVersion: 1,
+    source: "voice",
+    start: `${date}T10:00:00.000Z`,
+    stats: { chars: 10, fromMe: 1, items: 1 },
+    title: "Conversation",
+  };
+  let more = true;
+  const server = voiceServer({
+    "/changes": () => pageFixture({ cursor: more ? "1" : "2", more }),
+  });
+  const store = openStore();
+  try {
+    setSettings({ sources: ["voice"] });
+    await writeUnits([date], [kept]);
+    const truth = await loadTruth();
+    const night = () =>
+      gather(window, { resolve: () => null, truth }, { files: false });
+    const refusesNight = async () => {
+      const e = await night();
+      expect(e.failed).toEqual(["voice"]);
+      await expect(publishUnits(e)).rejects.toThrow("sources failed: voice");
+      expect(readUnitsOf([date])).toEqual([kept]);
+    };
+    await refusesNight();
+    await poll(store, 0);
+    await refusesNight();
+    // A restart still sees an incomplete projection.
+    const reopened = openStore();
+    expect(reopened.db.query("select refolding from feed_state").get()).toEqual(
+      { refolding: 1 }
+    );
+    reopened.db.close();
+    more = false;
+    await poll(store, 0);
+    expect((await night()).failed).toEqual([]);
+  } finally {
+    store.db.close();
+    server.close();
+    setSettings({ sources: before });
+    rmSync(UNITS, { force: true, recursive: true });
+    rmSync(WATCH, { force: true, recursive: true });
   }
 });

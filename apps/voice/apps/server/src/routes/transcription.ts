@@ -1,10 +1,10 @@
 // Transcription: a job's transcript (readers read it), the ElevenLabs webhook. Audio comes
 // in as speech fragments (routes/speech.ts).
 import { createRoute, z } from "@hono/zod-openapi";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { transcripts } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { oggOpusSeconds } from "../audio";
-import { sha256Hex } from "../config";
 import { verifySignature } from "../elevenlabs";
 import type { Services } from "../services";
 import { captureWordsOfJob } from "../transcript";

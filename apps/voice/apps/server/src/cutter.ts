@@ -9,6 +9,7 @@
 // once it has a job, and covered (its pages held, nothing sent) with neither. The rules the worker
 // shares (`touchesQuiet`, `withdrawRows`) are here too, so jobs.ts calls the cutter and not back.
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import { RECORDING_ENDS_ON_SILENCE_AFTER } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
@@ -32,7 +33,7 @@ import {
   storeAudio,
 } from "./audio-store";
 import { logChange } from "./change-log";
-import { billableSeconds, sha256Hex } from "./config";
+import { billableSeconds } from "./config";
 import { reportError } from "./diagnostics";
 import { processedQuiet } from "./dictation";
 import { SCRIBE_MODEL } from "./elevenlabs";

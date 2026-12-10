@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { DAY, MIN } from "../core/clock";
 import { EMBEDDER_MODEL } from "../core/embedder";
 import { setSettings, settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
 import { copyNotes, readAppleNotes } from "../sources/notes";
+import { storeFiles } from "../sources/voice-server/voice-store";
 import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
 import {
   imessageFixture,
@@ -17,6 +18,7 @@ import { communicationStylePath } from "./communication-style-read";
 import { LIFE_MAIL } from "./email";
 import { batchLines } from "./exchanges";
 import { readSearchedTexts } from "./index-writer";
+import { openById } from "./open-by-id";
 import { passagesOf, writePassages } from "./passages";
 import type { Tables } from "./sources";
 import { lifeChat } from "./units";
@@ -556,4 +558,20 @@ test("a batch as lines: numbered from 0 across its exchanges, each under its day
   ]);
   expect(messages).toEqual(batch.flat());
   expect(starts).toEqual([0, 2]);
+});
+
+test("voice-off-unknown-fetch-no-store: an unknown bare id stays a miss without opening voice", async () => {
+  const before = settings().sources;
+  setSettings({ sources: [] });
+  const { file } = storeFiles();
+  const existed = existsSync(file);
+  expect(existed).toBe(false);
+  try {
+    expect(
+      await openById("unknown-recording", undefined, undefined, async () => "")
+    ).toContain("(nothing found)");
+    expect(existsSync(file)).toBe(existed);
+  } finally {
+    setSettings({ sources: before });
+  }
 });

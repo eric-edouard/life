@@ -6,14 +6,17 @@ import type { MadeBy } from "../records/fields";
 import { Closeness, ClosenessLevel } from "../records/observation";
 import { chatGroups, type SourceEvent } from "../records/source";
 import { speakerTurns } from "../sources/voice-server/voice-server-speakers";
-import { type Store, withStore } from "../sources/voice-server/voice-store";
+import {
+  type Store,
+  withCaughtUpStore,
+} from "../sources/voice-server/voice-store";
 import { isAnsweredCall } from "./call-line";
 import { CLOSENESS, writtenPeople } from "./memory-files";
 import { meContext } from "./model-context";
 import { OWNER, type Truth } from "./read-truth";
 import { readCloseness } from "./ref-kinds";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
-import { kindOf, safely, tables } from "./sources";
+import { kindOf, listening, safely, tables } from "./sources";
 import { chatPerson, isLifeOutput } from "./units";
 import { meant, type People, readPeople, voicePersonOf } from "./who";
 import { dayNow, localDate } from "./zones";
@@ -460,8 +463,19 @@ export async function closeness({ events, failed, since }: WithPeople) {
   const today = localDate(step.now.toISOString());
   // A source that could not be read would make everyone in it look distant: no one is judged this night, the levels
   // stand as they were (the night goes on; `unread` and the log say which source).
+  const unread = [...failed];
   const days = chatDays(events, resolve);
-  await withStore((store) => voiceDays(store, resolve, since, days));
+  if (listening()) {
+    await safely(
+      "voice",
+      () =>
+        withCaughtUpStore((store) => {
+          voiceDays(store, resolve, since, days);
+          return [];
+        }),
+      unread
+    );
+  }
   const waiting = await waitingOf(people);
   const judged = readCloseness();
   // Everyone waiting is judged, even with nothing counted (a relation alone can say close family).
@@ -481,7 +495,7 @@ export async function closeness({ events, failed, since }: WithPeople) {
   };
   let written = 0;
   let invalid = 0;
-  if (failed.length === 0) {
+  if (unread.length === 0) {
     await inBatches(chunks(due, PER_CALL), step, (batch, dir) =>
       step.attempt(async () => {
         const json = await step.ask({
@@ -518,6 +532,6 @@ export async function closeness({ events, failed, since }: WithPeople) {
     invalid,
     judged: written,
     people: tallies.length,
-    unread: failed,
+    unread,
   });
 }

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { conversations, sources, type Turn, type Word } from "@voice/db/schema";
 import type { Server } from "bun";
 import { createApp } from "./app";
-import { sha256Hex } from "./config";
 import { textOf } from "./elevenlabs";
 import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { addQuietRange } from "./quiet-ranges";

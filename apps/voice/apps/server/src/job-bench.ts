@@ -4,12 +4,12 @@
 import { afterAll, beforeEach, onTestFinished } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { heartbeats } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "./app";
 import { pendantOggOpus } from "./audio";
 import { blockKey, memoryAudioStore } from "./audio-store";
-import { sha256Hex } from "./config";
 import { admit, storeFragment } from "./cutter";
 import { getJob } from "./job-results";
 import { services } from "./services";

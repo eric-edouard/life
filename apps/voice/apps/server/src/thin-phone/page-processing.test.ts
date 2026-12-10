@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations as conversationsTable,
   events,
@@ -13,7 +14,6 @@ import {
 import { eq, sql } from "drizzle-orm";
 import { oggOpusSeconds } from "../audio";
 import { type AudioStore, memoryAudioStore } from "../audio-store";
-import { sha256Hex } from "../config";
 import { cut, withdrawRows } from "../cutter";
 import { markDirty } from "../grouping";
 import { storeTranscript, testDb } from "../testing";

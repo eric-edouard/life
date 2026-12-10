@@ -2,6 +2,7 @@
 // the server's `llm` calls; without it runs wait. Nothing reaches a paid API.
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   conversations,
   events as eventRows,
@@ -12,7 +13,6 @@ import {
 import type { Server } from "bun";
 import { eq as is } from "drizzle-orm";
 import { createApp } from "./app";
-import { sha256Hex } from "./config";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";
 import { MAC_PROTOCOL, type MacSocket, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";

@@ -1,14 +1,15 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { appendJsonl } from "../core/files";
+import { setSettings, settings } from "../core/settings";
 import { stamp } from "../models/llm";
 import { Correction } from "../records/observation";
 import { apply } from "../sources/voice-server/voice-server-feed";
-import { openStore } from "../sources/voice-server/voice-store";
+import { openStore, storeFiles } from "../sources/voice-server/voice-store";
 import {
   conversation,
   pageFixture,
@@ -133,6 +134,8 @@ const sceneOf = (
   });
   const open = () => openStore(store);
   const s = open();
+  // These are new arrivals to a caught-up feed, not a historical replay.
+  s.db.run("update feed_state set refolding = 0 where id = 1");
   apply(s, pageFixture({ conversations: [conversation("c1")], turns }), SEEN);
   s.db.close();
   return { open, where };
@@ -444,5 +447,61 @@ test("deleting or cutting a spoken turn immediately hides its summary and downst
     expect(await currentSummaries(s.open, s.where)).toEqual([]);
   } finally {
     rmSync(CORRECTIONS, { force: true });
+  }
+});
+
+test("voice-refold-summaries-readable / voice-refold-summary-work-rejected: partial turns pause judgment but keep stored text", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  await run(s, () => SAID);
+  expect(await currentSummaries(s.open, s.where)).toHaveLength(1);
+  let opens = 0;
+  const open = () => {
+    opens += 1;
+    return s.open();
+  };
+  await readConversationSummaryWork(NOW, people, {}, s.where, open);
+  expect(opens).toBe(1); // Work and held-summary validation share one complete snapshot.
+  const store = s.open();
+  store.db.run("update feed_state set refolding = 1");
+  store.db.run("delete from turns where turn_index >= 10");
+  store.db.close();
+  await expect(
+    readConversationSummaryWork(NOW, people, {}, s.where, s.open)
+  ).rejects.toThrow("voice feed is refolding");
+  expect(
+    (await currentSummaries(s.open, s.where)).map((h) => h.summary)
+  ).toEqual([SAID.summary]);
+});
+
+beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));
+
+test("voice-off-summary-no-store: stored summaries stay readable without opening the voice store", async () => {
+  const s = sceneOf([{ day: 0, turns: 20 }]);
+  await run(s, () => SAID);
+  const before = settings().sources;
+  const { file } = storeFiles();
+  const existed = existsSync(file);
+  expect(existed).toBe(false);
+  setSettings({ sources: [] });
+  let opens = 0;
+  const forbidden = () => {
+    opens += 1;
+    throw new Error("voice is off");
+  };
+  try {
+    expect(
+      (await currentSummaries(forbidden, s.where)).map((h) => h.summary)
+    ).toEqual([SAID.summary]);
+    expect(
+      (await currentSummaries(undefined, s.where)).map((h) => h.summary)
+    ).toEqual([SAID.summary]);
+    expect(
+      (await readConversationSummaryWork(NOW, people, {}, s.where, forbidden))
+        .parts
+    ).toEqual([]);
+    expect(opens).toBe(0);
+    expect(existsSync(file)).toBe(existed);
+  } finally {
+    setSettings({ sources: before });
   }
 });

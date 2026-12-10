@@ -2,12 +2,13 @@
 // send pages"). This is the ingest half: a source's pages kept byte for byte, idempotent by
 // index; page-processing.ts labels and cuts them.
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { rawPages, sources } from "@voice/db/schema";
 import { and, between, eq, max } from "drizzle-orm";
 import { z } from "zod";
 import { type AudioStore, pagesKey, storeAudio } from "../audio-store";
-import { Sha256, sha256Hex } from "../config";
+import { Sha256 } from "../config";
 import { labeledUntil } from "./page-labels";
 
 // What the phone sends beside the bytes (`PUT /sources/{id}/pages/{firstPage}`).

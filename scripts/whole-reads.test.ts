@@ -145,7 +145,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/correct-matter.ts": 1,
     "apps/server/src/host/nightly.ts": 1,
     "apps/server/src/host/settings-gate.ts": 1,
-    "apps/server/src/host/todo-list-read.ts": 1,
   },
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,

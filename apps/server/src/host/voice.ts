@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../core/embedder";
-import { digest, sha256Of } from "../core/hash";
+import { digest, sha256Hex, sha256Of } from "../core/hash";
 import { isOn } from "../core/outputs";
 import {
   IS_COMPILED_HELPER,
@@ -118,7 +118,6 @@ export interface VoiceLaunch {
   readsAtStart?: string;
 }
 
-const sha256Hex = (s: string) => digest("sha256", s, 64);
 const defined = (o: Record<string, string | undefined>) =>
   Object.fromEntries(
     Object.entries(o).filter((e): e is [string, string] => e[1] !== undefined)

@@ -8,7 +8,7 @@ import { madeBy, unit } from "../test-data/record-fixtures";
 import { type Draft, reconcile } from "./calendar-events";
 import { buildIndex } from "./index-writer";
 import { EPISODES, INDEX, readBy, UNITS } from "./memory-files";
-import { drafts, readPastEvents, writtenOf } from "./past-events";
+import { described, drafts, readPastEvents, writtenOf } from "./past-events";
 import { dayLines, readDayParts } from "./read-day";
 
 const episode = (over: Partial<Episode> = {}): Episode => ({
@@ -387,4 +387,26 @@ test("all-day episodes with null start and end stay published and are never dele
     reconcile(alreadyHeld.events, held, (id) => !alreadyHeld.invalid.has(id))
       .remove
   ).toEqual([]);
+});
+
+test("voice-refold-past-events-readable: unavailable optional voice links do not stop calendar descriptions", async () => {
+  const sources = await import("./sources");
+  const stores = await import("../sources/voice-server/voice-store");
+  const on = spyOn(sources, "listening").mockReturnValue(true);
+  const read = spyOn(stores, "withCaughtUpStore").mockRejectedValue(
+    new Error("voice feed is refolding")
+  );
+  try {
+    const want = draftsOf([episode({ end: null, start: null })]);
+    const rows: { d: Draft }[] = [];
+    for await (const row of described(want)) {
+      rows.push(row);
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.d).toEqual(want[0]);
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    on.mockRestore();
+    read.mockRestore();
+  }
 });

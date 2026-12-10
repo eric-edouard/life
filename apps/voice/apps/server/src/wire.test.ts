@@ -4,6 +4,7 @@ import { countRows } from "@voice/db";
 // either side fails the gate. Run with WRITE_WIRE=1 to rewrite them after a deliberate change.
 
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   chapters,
   conversations,
@@ -18,7 +19,6 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { memoryAudioStore } from "./audio-store";
 import { logChange } from "./change-log";
-import { sha256Hex } from "./config";
 import { PARSER_VERSION } from "./elevenlabs";
 import { storeHistory } from "./location";
 import { addQuietRange, storeMacHeard } from "./quiet-ranges";

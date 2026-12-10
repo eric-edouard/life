@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import {
   people,
   speakerAssignments,
@@ -7,7 +8,6 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
 import { services } from "../services";
 import { rankPeople } from "../speakers/decide";
 import { readProfiles } from "../speakers/profiles";

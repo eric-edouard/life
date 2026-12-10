@@ -4,11 +4,11 @@ import { appendJsonl } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { LEDGER, readLedger } from "../memory/memory-files";
+import { LEDGER } from "../memory/memory-files";
 import { LedgerEntry } from "../records/ledger-entry";
 import { pull, watchedTodoListFiles } from "../todo-list/backend";
 import { endStepsOfTodoLines } from "./change-todo-item";
-import { inbound, lagLeftOf } from "./inbound";
+import { inbound, lagLeftOf, readTodoLedger } from "./inbound";
 
 // His changes in his to-do list (apps/server/src/todo-list) recorded as state: read when its store changes (hourly
 // besides), or each minute for a backend with no files on this computer. Settings are read once a process: which, is
@@ -36,7 +36,7 @@ async function readTodoList(byFallback = false) {
     const started = performance.now();
     const s = await pull();
     const ms = Math.round(performance.now() - started);
-    const ledger = readLedger();
+    const ledger = readTodoLedger();
     const lines = inbound(s, ledger, at);
     log("sync.pull", { lines: lines.length, ms });
     if (byFallback && lines.some((l) => l.kind !== "import")) {

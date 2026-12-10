@@ -9,6 +9,7 @@
 //   its stage, tokens and the turns it read.
 // - An open conversation rolls only a full window; once closed, its tail too.
 
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import {
   type Coverage,
@@ -19,7 +20,6 @@ import {
 } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
 import { logChange, turnRef } from "./change-log";
-import { sha256Hex } from "./config";
 import { logged } from "./diagnostics";
 import { record } from "./events";
 import {

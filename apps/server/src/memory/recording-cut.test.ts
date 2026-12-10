@@ -1,5 +1,6 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
+import { setSettings, settings } from "../core/settings";
 import { apply } from "../sources/voice-server/voice-server-feed";
 import { openStore } from "../sources/voice-server/voice-store";
 import {
@@ -254,9 +255,11 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
   expect(first).toContain(
     `(more: fetch c-call --at ${CALL.at} --until ${CALL.until} --from-turn 1)`
   );
-  // Page two through fetch's entry, from Life's own store.
+  // Page two through fetch's entry, from a caught-up store.
+  const live = openStore();
+  live.db.run("update feed_state set refolding = 0 where id = 1");
   apply(
-    openStore(),
+    live,
     pageFixture({
       conversations: [conversation("c-call-live")],
       turns: TURNS.map(([startAt, endAt], n) => ({
@@ -266,6 +269,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
       })),
     })
   );
+  live.db.close();
   const second = await openById(
     "c-call-live",
     1,
@@ -390,3 +394,5 @@ test("fetch keeps an instantaneous word at from and excludes a room word past a 
   expect(cut).toContain("unknown:speaker: inside");
   expect(cut).not.toContain("room");
 });
+
+beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));

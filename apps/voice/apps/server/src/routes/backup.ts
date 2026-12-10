@@ -2,6 +2,7 @@
 // already transcribed, the sealed packs, and the phone's source.sqlite. All are stored, none is
 // ever admitted as a job or read back by a processor.
 import { createRoute, z } from "@hono/zod-openapi";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Context } from "hono";
 import {
   backfillAudio,
@@ -13,7 +14,7 @@ import {
   rawPack,
   rawSnapshot,
 } from "../backup";
-import { Sha256, sha256Hex } from "../config";
+import { Sha256 } from "../config";
 import { getJob } from "../job-results";
 import type { Services } from "../services";
 import {

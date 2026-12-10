@@ -2,8 +2,16 @@ import { createHash, randomBytes } from "node:crypto";
 import { clock, isMeasuredCopy } from "./clock";
 
 /** The first `n` hex of a hash of `s`: how ids and content hashes are made. */
-export const digest = (algo: string, s: string | Buffer, n: number) =>
+export const digest = (algo: string, s: string | Uint8Array, n: number) =>
   createHash(algo).update(s).digest("hex").slice(0, n);
+
+/** SHA-256 hex shared by Life's host and the voice server's token authentication. */
+export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
+  digest(
+    "sha256",
+    data instanceof ArrayBuffer ? new Uint8Array(data) : data,
+    64
+  );
 
 /** A file's sha256, read as a stream. */
 export async function sha256Of(path: string) {
