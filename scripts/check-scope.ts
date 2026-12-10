@@ -102,6 +102,8 @@ export const STATIC_TESTS = [
   "./scripts/gates/shared-helpers.test.ts",
   "./scripts/gates/layer-homes.test.ts",
   "./scripts/gates/behaviour-baseline.test.ts",
+  "./scripts/gates/exemptions.test.ts",
+  "./scripts/gates/script-folders.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [

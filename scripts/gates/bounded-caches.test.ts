@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isExempt } from "./exemptions";
 import {
   calledOf,
   codeNameOf,
@@ -216,7 +217,7 @@ test("architecture-bounded-caches: no non-matters readAppended caller clones its
   const cloning: Record<string, number> = {};
   const missingInPlace: Record<string, number> = {};
   for (const { file, source } of readGateCode(["apps/server/src"])) {
-    if (file.startsWith("apps/server/src/memory/matters/")) {
+    if (isExempt("bounded-caches", file)) {
       continue;
     }
     const c = cloningReadAppendedOf(source, file);
@@ -238,7 +239,7 @@ test("architecture-bounded-caches: every memory/*.jsonl basename literal has one
     ({ file }) =>
       !(
         file.startsWith("apps/server/src/records/") ||
-        file.startsWith("apps/server/src/memory/matters/")
+        isExempt("bounded-caches", file)
       )
   );
   const basenames = new Set(

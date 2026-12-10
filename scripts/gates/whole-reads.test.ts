@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { isExempt } from "./exemptions";
 import { dirname } from "node:path";
 import {
   calledOf,
@@ -230,8 +231,8 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
     "apps/server/src",
     "apps/voice/apps/server/src",
   ])) {
-    if (file.startsWith("apps/server/src/memory/matters/")) {
-      continue; // #2881 owns this inventory until its close.
+    if (isExempt("whole-reads", file)) {
+      continue;
     }
     const { calls, epoch } = wholeReadsOf(source, file);
     if (epoch) {

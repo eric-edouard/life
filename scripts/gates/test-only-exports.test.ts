@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { exec } from "@life/server/src/core/proc";
+import { isExempt } from "./exemptions";
 
 // Compound gate: no new production export used only by tests (test-only CLI wrappers, parse helpers, etc.).
 // Fallow's `--production --unused-exports` with `ignoreExportsUsedInFile: true` finds exports that have zero
@@ -14,7 +15,6 @@ const TEST_SUPPORT = [
   "apps/server/src/test-data/",
   "apps/server/src/desk/test-support/",
   "apps/voice/apps/server/src/testing.ts",
-  "apps/server/src/memory/matters/", // #2881 owns this inventory until its close.
 ];
 
 /** Pre-existing production exports imported only by tests; shrinking-only allowlist. */
@@ -27,7 +27,10 @@ const KNOWN_TEST_ONLY_EXPORTS = new Set([
 ]);
 
 function isTestSupport(path: string) {
-  return TEST_SUPPORT.some((prefix) => path.startsWith(prefix));
+  return (
+    TEST_SUPPORT.some((prefix) => path.startsWith(prefix)) ||
+    isExempt("test-only-exports", path)
+  );
 }
 
 function unexpectedTestOnlyExportsOf(findings: readonly UnusedExport[]) {
