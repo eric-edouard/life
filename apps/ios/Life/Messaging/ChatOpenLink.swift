@@ -18,10 +18,7 @@ struct ChatOpenLink: View {
                     .environment(
                         \.openURL,
                         OpenURLAction { _ in
-                            Task {
-                                isMissing = !(await Self.opens(open))
-                                if isMissing { AccessibilityNotification.Announcement(missing).post() }
-                            }
+                            openChat()
                             return .handled
                         }
                     )
@@ -41,4 +38,12 @@ struct ChatOpenLink: View {
         guard let fallback = open.fallback else { return false }
         return await app.open(fallback)
     }
+
+    private func openChat() {
+        Task {
+            isMissing = !(await Self.opens(open))
+            if isMissing { AccessibilityNotification.Announcement(missing).post() }
+        }
+    }
+
 }

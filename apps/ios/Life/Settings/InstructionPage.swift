@@ -95,10 +95,7 @@ struct InstructionPage: View {
                                     title: "Delete this instruction?", message: line.said, action: "Delete",
                                     isDestructive: true
                                 ) {
-                                    Task {
-                                        failure = await life.deleteInstruction(line.id, said: line.text)
-                                        if failure == nil { dismiss() }
-                                    }
+                                    delete(line)
                                 }))
                     } label: {
                         Text("Delete").foregroundStyle(Palette.flag)
@@ -150,4 +147,11 @@ struct InstructionPage: View {
             }
         }
     }
+    private func delete(_ line: Instruction) {
+        Task {
+            failure = await life.deleteInstruction(line.id, said: line.text)
+            if failure == nil { dismiss() }
+        }
+    }
+
 }

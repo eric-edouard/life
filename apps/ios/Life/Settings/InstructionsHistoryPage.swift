@@ -19,7 +19,7 @@ struct InstructionsHistoryPage: View {
                             scope: line.scope, text: line.text, said: line.text,
                             effect: line.effect, until: nil, replaces: nil)
                         door.record(request) {
-                            Task { failure = await life.recordInstruction(request) }
+                            restore(request)
                         }
                     }
                     .disabled(life.isOutOfReach)
@@ -29,4 +29,6 @@ struct InstructionsHistoryPage: View {
         .navigationTitle(GlanceCopy.history)
         .navigationBarTitleDisplayMode(.inline)
     }
+    private func restore(_ request: InstructionRequest) { Task { failure = await life.recordInstruction(request) } }
+
 }

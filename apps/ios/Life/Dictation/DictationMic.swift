@@ -65,7 +65,7 @@ struct DictationMic: View {
             // A gesture the system takes away (a scroll, an alert) never ends; its state resets all the same, after
             // which a press `onEnded` didn't let go of was taken away.
             .onChange(of: isDown) { _, isDown in
-                if !isDown { Task { act(press.takenAway()) } }
+                if !isDown { releaseTakenPress() }
             }
             .sensoryFeedback(trigger: press.isArmed) { _, armed in
                 armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
@@ -137,4 +137,7 @@ struct DictationMic: View {
             withTransaction(still) { (flight, isGone) = (nil, false) }
         }
     }
+
+    private func releaseTakenPress() { Task { act(press.takenAway()) } }
+
 }

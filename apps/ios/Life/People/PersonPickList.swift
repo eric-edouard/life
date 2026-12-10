@@ -45,8 +45,7 @@ struct PersonPickList: View {
                 Text(name).font(.bodyStrong).fontWeight(.semibold).lineLimit(typeSize > .large ? nil : 1)
                 Spacer(minLength: 0)
                 if let note {
-                    Text(note).font(.line).foregroundStyle(Palette.muted).lineLimit(
-                        typeSize.isAccessibilitySize ? nil : 1)
+                    Text(note).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit()
                 }
             }
             .padding(.horizontal, Metrics.Spacing.m)

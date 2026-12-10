@@ -44,17 +44,20 @@ struct CardList: View {
             // A matter's row draws once its page is read, as an ask's row once the thread is.
             .task(id: rows) { await readMatters() }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
-                if !isOutOfReach { Task { await readMatters() } }
+                if !isOutOfReach { refreshMatters() }
             }
         }
     }
 
     /// Reads each matter row's page not yet read.
+
     private func readMatters() async {
         for case .matter(let id) in rows where life.matters[id]?.value == nil {
             await life.refreshMatter(id)
         }
     }
+    private func refreshMatters() { Task { await readMatters() } }
+
 }
 
 /// A matter as a link row, its icon its face, its tap opening its full-screen Matter view (a profile's matters, an

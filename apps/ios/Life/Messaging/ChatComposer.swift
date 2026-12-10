@@ -112,7 +112,7 @@ struct ChatComposer: View {
                 life.composers[target].giveBack(back, file: AskAttachment.init(returned:))
             }
             if typing == nil {
-                let typing = ComposerTyping { isOn in Task { await act(typing: isOn) } }
+                let typing = ComposerTyping { reportTyping($0) }
                 typing.isAllowed = isTypingShown
                 self.typing = typing
             }
@@ -406,6 +406,8 @@ struct ChatComposer: View {
     private func languageName(_ code: String?) -> String {
         code.flatMap { Locale.current.localizedString(forLanguageCode: $0) } ?? "your language"
     }
+    private func reportTyping(_ isOn: Bool) { Task { await act(typing: isOn) } }
+
 }
 
 /// One line over a chat's field: what happened to his last Send, in a glass capsule, with its one act when it has one.
@@ -425,4 +427,5 @@ private struct NoticeLine: View {
         .transition(Motion.appears)
         .accessibilityElement(children: .combine)
     }
+
 }

@@ -23,15 +23,19 @@ struct AnimatedImage: View {
                 Image(uiImage: still).resizable().scaledToFit()
             }
         }
-        .task(id: plays) {
-            guard plays else { return frame = nil }
-            let run = FrameRun()
-            CGAnimateImageDataWithBlock(data as CFData, nil) { _, image, stop in
-                if run.isStopped { return stop.pointee = true }
-                frame = image
-            }
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
-            run.isStopped = true
-        }
+        .task(id: plays) { await playFrames() }
     }
+
+    private func playFrames() async {
+        guard plays else { frame = nil; return }
+        let run = FrameRun()
+        CGAnimateImageDataWithBlock(data as CFData, nil) { _, image, stop in
+            if run.isStopped { return stop.pointee = true }
+            frame = image
+        }
+        while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+        run.isStopped = true
+
+    }
+
 }

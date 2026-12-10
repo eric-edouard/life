@@ -49,9 +49,9 @@ struct ProfileView: View {
                         title: "How Life handles this", subject: read.instructionSubject, name: read.row.party.name)
                 }
             } else if isUnreachable {
-                PageLoadNotice.unreachable { Task { await refresh() } }
+                PageLoadNotice.unreachable { refreshProfile() }
             } else if case .failed(let message)? = life.person[ref]?.phase {
-                PageLoadNotice.failed(message) { Task { await refresh() } }
+                PageLoadNotice.failed(message) { refreshProfile() }
             } else {
                 PageLoadingSkeleton(kind: .profile(title: name, party: life.parties.byRef[ref]))
             }
@@ -59,7 +59,7 @@ struct ProfileView: View {
         .motion(Motion.standard, value: read != nil)
         .task { await refresh() }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
-            if !isOutOfReach, read == nil { Task { await refresh() } }
+            if !isOutOfReach, read == nil { refreshProfile() }
         }
     }
 
@@ -111,4 +111,6 @@ struct ProfileView: View {
             .frame(maxWidth: .infinity)
         }
     }
+    private func refreshProfile() { Task { await refresh() } }
+
 }

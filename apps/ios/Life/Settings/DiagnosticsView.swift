@@ -52,7 +52,7 @@ struct DiagnosticsView: View {
             let readings = rows
             let flagged = readings.filter { $0.mark.glyph == .flag }
             Text(flagged.isEmpty ? "Current readings" : "Some readings need checking").font(.header)
-            Button("Run all checks") { Task { await runAll() } }
+            Button("Run all checks") { checkAll() }
                 .buttonStyle(.pill(.filled, isBusy: isChecking))
             readingsGroup(flagged, title: "Needs checking")
             readingsGroup(readings.filter { $0.mark.glyph != .flag }, title: "Other readings")
@@ -62,11 +62,7 @@ struct DiagnosticsView: View {
                     .joined(separator: "\n")
                 copied = true
             }
-            .task(id: copied) {
-                guard copied else { return }
-                try? await Task.sleep(for: .seconds(1.5))
-                copied = false
-            }
+            .task(id: copied) { await clearCopied() }
             .buttonStyle(.pill(.quiet))
             Text(version).font(.line).foregroundStyle(Palette.muted)
             #if DEBUG
@@ -89,6 +85,15 @@ struct DiagnosticsView: View {
         _ = await (a, b)
         isChecking = false
     }
+    private func checkAll() { Task { await runAll() } }
+
+    private func clearCopied() async {
+        guard copied else { return }
+        try? await Task.sleep(for: .seconds(1.5))
+        copied = false
+
+    }
+
 }
 
 #if DEBUG
@@ -169,20 +174,33 @@ struct DiagnosticsView: View {
 
         var body: some View {
             Section("Intents") {
-                Button(GlanceCopy.pauseRecording) { Task { await capture.pause() } }
-                Button(GlanceCopy.resumeRecording) { Task { await capture.resume() } }
-                Button(GlanceCopy.syncNow) { Task { await capture.syncNow() } }
-                Button("Reconnect") { Task { await capture.reconnect() } }
+                Button(GlanceCopy.pauseRecording) { pause() }
+                Button(GlanceCopy.resumeRecording) { resume() }
+                Button(GlanceCopy.syncNow) { syncNow() }
+                Button("Reconnect") { reconnect() }
                 // In 3 s, time to go to the screen to see it on.
                 if let fake = capture.fake {
                     Button("Press once in 3 s") {
-                        Task {
-                            try? await Task.sleep(for: .seconds(3)); await fake.pressButton()
-                        }
+                        pressLater(fake)
                     }
                 }
             }
         }
+
+        private func pause() { Task { await capture.pause() } }
+
+        private func resume() { Task { await capture.resume() } }
+
+        private func syncNow() { Task { await capture.syncNow() } }
+
+        private func reconnect() { Task { await capture.reconnect() } }
+
+        private func pressLater(_ fake: FakePendantTransport) {
+            Task {
+                try? await Task.sleep(for: .seconds(3)); await fake.pressButton()
+            }
+        }
+
     }
 
     private struct FakeSection: View {
@@ -201,11 +219,16 @@ struct DiagnosticsView: View {
                     if let new, new != capture.scenario { capture.use(new) }
                 }
                 if let fake = capture.fake {
-                    Button("Hold button (toggle recording)") { Task { await fake.longPress() } }
-                    Button("Record 100 pages") { Task { await fake.record(pages: 100) } }
+                    Button("Hold button (toggle recording)") { holdButton(fake) }
+                    Button("Record 100 pages") { recordPages(fake) }
                 }
             }
         }
+
+        private func holdButton(_ fake: FakePendantTransport) { Task { await fake.longPress() } }
+
+        private func recordPages(_ fake: FakePendantTransport) { Task { await fake.record(pages: 100) } }
+
     }
 #endif
 

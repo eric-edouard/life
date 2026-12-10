@@ -165,12 +165,7 @@ struct CardFullScreenView: View {
                     life.cards.closeOpenedAsk(id: presentation.id)
                     if isEditingThisDraft { life.cards.cancelDraftEdit() }
                 }
-                .task(id: autoReturnToken) {
-                    guard autoReturnToken != nil else { return }
-                    try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
-                    goOn()
-                }
+                .task(id: autoReturnToken) { await returnAfterSettling() }
                 .onChange(of: activeRef.map(life.cards.latestRef(from:)), initial: true) { _, latest in
                     guard let latest, latest != resolution.ref else { return }
                     tapped = nil
@@ -192,7 +187,7 @@ struct CardFullScreenView: View {
                 }
                 .onChange(of: life.isOutOfReach) { wasOut, isOut in
                     if wasOut && !isOut && (fetchedLink.isUnreachable || resolution.phase == .unreachable) {
-                        Task { await resolveIfNeeded() }
+                        resolveCard()
                     }
                 }
         }
@@ -234,11 +229,11 @@ struct CardFullScreenView: View {
                 FetchedLinkBody(read: fetched, paragraph: .threadBody)
                     .padding(.top, Metrics.Spacing.s)
             } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
-                PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
+                PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }
             } else if case .failed(let message) = fetchedLink.phase {
-                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
+                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
             } else if case .failed(let message) = resolution.phase {
-                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { Task { await resolveIfNeeded() } }
+                PageLoadNotice.failed(message, isDisabled: resolution.isResolving) { resolveCard() }
             } else if isSettled {
                 settledNotice
             } else {
@@ -633,4 +628,14 @@ struct CardFullScreenView: View {
         // Life offers it on one card a day, in its zone (`rateOffersOf`).
         return ask.closed?.rate != nil && ask.closed?.rate?.mark == nil
     }
+    private func returnAfterSettling() async {
+        guard autoReturnToken != nil else { return }
+        try? await Task.sleep(for: .seconds(1))
+        guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
+        goOn()
+
+    }
+
+    private func resolveCard() { Task { await resolveIfNeeded() } }
+
 }

@@ -8,8 +8,11 @@ import SwiftUI
 struct SourcesStep: View {
     @Bindable var setup: Setup
 
+    private func connectOrAdvance() { Task { await setup.connectOrAdvance() } }
+    private func connectAnotherGoogle() { Task { await setup.connectAnotherGoogle() } }
+
     var body: some View {
-        SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { Task { await setup.connectOrAdvance() } }) {
+        SetupPage(setup: setup, answer: setup.sourcesAnswer, act: { connectOrAdvance() }) {
             Part(at: 0) { Question("What should Life read?") }
             Part(at: 1) {
                 Lead("The more it reads, the more it can answer. Tick what you want; add the rest any time.")
@@ -28,7 +31,7 @@ struct SourcesStep: View {
                 Part(at: 6) {
                     Tile {
                         Field(label: "Add another Google account", text: $setup.extraGoogle)
-                        Chip(words: "Connect account") { Task { await setup.connectAnotherGoogle() } }
+                        Chip(words: "Connect account") { connectAnotherGoogle() }
                     }
                 }
             } else if setup.ticked.contains("google") {

@@ -37,6 +37,8 @@ import CaptureTypes
         /// write returned, and a disconnect before then drops it.
         private var advanceDelayYields = 0
         private var clearsBeforeNextAdvance = false
+        private var holdReadAfterRecords: Int?
+        private var readWaiter: CheckedContinuation<Void, Never>?
 
         /// Every ring command the phone wrote.
         public private(set) var commands: [OmiCommand] = []
@@ -90,6 +92,9 @@ import CaptureTypes
         }
 
         public func dropLink(afterSendingRecords count: Int?) { dropLinkAfterRecords = count }
+
+        /// Stops notification delivery at a deterministic backpressure boundary until STOP ends this read.
+        public func holdRead(afterRecords count: Int) { holdReadAfterRecords = count }
 
         public func delayAdvances(byYields yields: Int) { advanceDelayYields = yields }
 
@@ -181,6 +186,10 @@ import CaptureTypes
                     linkLost("dropped mid-read")
                     return
                 }
+                if let limit = holdReadAfterRecords, delivered - start >= limit {
+                    await withCheckedContinuation { readWaiter = $0 }
+                    guard !Task.isCancelled else { return }
+                }
                 if notificationInterval > .zero { try? await Task.sleep(for: notificationInterval) }
                 await Task.yield()
             }
@@ -210,6 +219,9 @@ import CaptureTypes
         private func endRead() {
             streaming?.cancel()
             streaming = nil
+            holdReadAfterRecords = nil
+            readWaiter?.resume()
+            readWaiter = nil
         }
 
         private func notify(_ notification: OmiNotification) {

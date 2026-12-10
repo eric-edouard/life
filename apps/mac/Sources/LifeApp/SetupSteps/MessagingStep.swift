@@ -8,6 +8,9 @@ import SwiftUI
 struct MessagingStep: View {
     let setup: Setup
 
+    private func checkAutomation() { Task { await setup.checkAutomation() } }
+    private func turnAutomationOff() { Task { await setup.turnAutomationOff() } }
+
     var body: some View {
         SetupPage(
             setup: setup,
@@ -31,8 +34,8 @@ struct MessagingStep: View {
                 Part(at: 3) {
                     MessagesAutomationTile(
                         automation: setup.automation, acts: setup.catalog?.automationActs ?? [],
-                        check: { Task { await setup.checkAutomation() } },
-                        turnOff: { Task { await setup.turnAutomationOff() } }
+                        check: { checkAutomation() },
+                        turnOff: { turnAutomationOff() }
                     )
                     .task { await setup.readAutomation() }
                 }

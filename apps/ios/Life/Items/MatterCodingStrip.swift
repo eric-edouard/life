@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct MatterCodingStrip: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let agent: RegisteredAgent
     /// Its lease on the matter and last turn's outcome (`Matter.work`).
@@ -56,7 +55,7 @@ struct MatterCodingStrip: View {
                 Text(agent.name ?? agent.title)
                     .font(.bodyStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .accessibleLineLimit()
                 Spacer(minLength: 0)
                 Text(agent.runtimeName.name)
                     .font(.metaStrong)

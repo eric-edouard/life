@@ -118,14 +118,14 @@ struct OnboardingView: View {
         // Back from iOS Settings: detect any newly granted permission and play its approval checkmark in place.
         .onChange(of: scenePhase) {
             if scenePhase == .active {
-                Task { await refreshOnReturnFromSettings() }
+                returnedFromSettings()
             }
         }
         .onChange(of: pendantPairing) {
             if pendantPairing == .paired {
                 pairingSince = nil
                 if !completedThisSitting.contains(.pendant) {
-                    Task { await celebrateApproval(.pendant, preDelay: 0.25) }
+                    pendantApproved()
                 }
             } else if case .failed = pendantPairing {
                 Motion.animate { pillStates[.pendant] = .idle }
@@ -529,4 +529,9 @@ struct OnboardingView: View {
         hasGivenUp = false
         await capture.discoverPendant { pairingSince = .now }
     }
+
+    private func returnedFromSettings() { Task { await refreshOnReturnFromSettings() } }
+
+    private func pendantApproved() { Task { await celebrateApproval(.pendant, preDelay: 0.25) } }
+
 }

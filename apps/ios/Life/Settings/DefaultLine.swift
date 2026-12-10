@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct DefaultLine: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let word: String
     var differs = false
@@ -11,8 +10,7 @@ struct DefaultLine: View {
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            Text("Default: \(word)").font(.line).foregroundStyle(Palette.muted).lineLimit(
-                typeSize.isAccessibilitySize ? nil : 1)
+            Text("Default: \(word)").font(.line).foregroundStyle(Palette.muted).accessibleLineLimit()
             if differs {
                 Button {
                     Motion.animate { reset() }

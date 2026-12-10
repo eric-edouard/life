@@ -162,9 +162,7 @@ public actor DrainCoordinator {
             return
         }
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
-            if session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false {
-                await query(.resumeDownload, generation)
-            }
+            await resumeDownloadIfReady(generation)
         } else {
             await startCycle(generation)
         }
@@ -334,6 +332,7 @@ public actor DrainCoordinator {
             // flash life; the next connection's INFO names the new ring, which starts a new one.
             if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
             await letGoIfWaiting(generation)
+            await resumeDownloadIfReady(generation)
         }
         switch message.content {
         case .storageBuffer(let page):
@@ -373,6 +372,9 @@ public actor DrainCoordinator {
             let (writes, requestID) = current.codec.encode(command)
         else { return nil }
         if let purpose { current.queries.append((requestID, purpose)) }
+        if case .acknowledge(let target) = command, current.codec.awaitsAcknowledgeReply {
+            current.acksInFlight[requestID] = target
+        }
         session = current
         writesInFlight += 1
         defer { writesInFlight -= 1 }
@@ -466,6 +468,12 @@ public actor DrainCoordinator {
             purpose = queries[index].purpose
             session?.queries.remove(at: index)
         }
+        // Encode READ before any storage await: persistence may advance the ring while status is being read.
+        if purpose == .resumeDownload, deviceStatus.storage != nil {
+            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
+            session?.drain?.downloadPaused = false
+            await send(.setDownloadMode(.download), generation)
+        }
         if let observed = deviceStatus.recording {
             let event = RecordingEvent.telemetry(observed.state, at: at, answersControl: purpose == .confirmRecording)
             await applyRecording(event, generation)
@@ -498,12 +506,7 @@ public actor DrainCoordinator {
         let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
         let unsaved = updateBacklog(storage, savedThrough: savedThrough ?? nil, base: base, at: at)
         // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
-        if purpose == .resumeDownload {
-            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
-            session?.drain?.downloadPaused = false
-            await send(.setDownloadMode(.download), generation)
-            return
-        }
+        if purpose == .resumeDownload { return }
         if purpose == .drain {
             await beginDrain(storage, unsaved: unsaved, generation)
         } else {

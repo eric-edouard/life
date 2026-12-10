@@ -229,7 +229,7 @@ struct VoicesFullScreenContent: View {
         return Button(action: action) {
             HStack(spacing: Metrics.Spacing.s) {
                 if isDone { Glyph(.tick, size: 14).accessibilityHidden(true) }
-                Text(title).font(.heading).lineLimit(size.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
+                Text(title).font(.heading).accessibleLineLimit().minimumScaleFactor(0.7)
             }
         }
         .answerPill(kind, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)

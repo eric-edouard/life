@@ -51,9 +51,9 @@ struct MatterFullScreenView: View {
                 if let matter = read.value {
                     matterBody(matter)
                 } else if read.phase == .unreachable {
-                    PageLoadNotice.unreachable { Task { await reread() } }
+                    PageLoadNotice.unreachable { refreshMatter() }
                 } else if case .failed(let message) = read.phase {
-                    PageLoadNotice.failed(message) { Task { await reread() } }
+                    PageLoadNotice.failed(message) { refreshMatter() }
                 } else {
                     PageLoadingSkeleton(kind: .matter(title: presentation.title))
                 }
@@ -64,10 +64,10 @@ struct MatterFullScreenView: View {
             await reread()
         }
         .onChange(of: life.cards.read.value?.version) {
-            Task { await reread() }
+            refreshMatter()
         }
         .onChange(of: life.isOutOfReach) { _, isOutOfReach in
-            if !isOutOfReach, read.value == nil { Task { await reread() } }
+            if !isOutOfReach, read.value == nil { refreshMatter() }
         }
     }
 
@@ -136,7 +136,7 @@ struct MatterFullScreenView: View {
                     Spacer(minLength: 0)
                     QuietChip("Review & edit") {
                         door?.open(.ask(.ref(draftDecision.ref)), zoomFrom: zoomID(zoomScope)) {
-                            Task { await reread() }
+                            refreshMatter()
                         }
                     }
                 }
@@ -290,4 +290,6 @@ struct MatterFullScreenView: View {
         }
         await life.refreshMatter(presentation.matterId, for: target)
     }
+    private func refreshMatter() { Task { await reread() } }
+
 }

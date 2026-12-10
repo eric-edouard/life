@@ -7,6 +7,8 @@ import LifeAppWire
 /// older Life left in the Keychain. The app never reads Life's files itself: it asks the helper (`app`, `computer`,
 /// `settings`, `init`, `engine`, `backup`, `pair`, `sign-in`, `voice`, `connect-google`), so their shape lives in one place.
 enum Helper {
+    internal typealias CommandResult = (code: Int32, out: String, err: String)
+
     static let support = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Application Support/Life")
     static let data = support.appending(path: "data")
@@ -84,21 +86,28 @@ enum Helper {
         return fd < 0 ? nil : FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     }
 
+    static func run(
+        executable: URL, _ args: [String], environment: [String: String], input: String? = nil
+    ) async -> CommandResult {
+        await run(executable: executable, args, environment: environment, input: input, directory: support)
+    }
+
     /// One command to its end: its exit code, what it printed (JSON for the app's reads) and its errors apart. `input` goes
     /// to its stdin (a key, never an argument other processes could list). A command the app reads line by line as it runs
     /// is `stream`'s; the rest go through here.
-    static func run(
-        executable: URL, _ args: [String], environment: [String: String], input: String? = nil
-    ) async -> (code: Int32, out: String, err: String) {
+    internal static func run(
+        executable: URL, _ args: [String], environment: [String: String], input: String?,
+        directory: URL
+    ) async -> CommandResult {
         // Life's folder is the working directory, and a tool the setup runs needs it to exist.
-        do { try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true) } catch {
+        do { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) } catch {
             HelperRead.log(error); return (-1, "", error.localizedDescription)
         }
         let p = Process()
         p.executableURL = executable
         p.arguments = args
         p.environment = environment
-        p.currentDirectoryURL = support
+        p.currentDirectoryURL = directory
         let out = Pipe()
         let err = Pipe()
         p.standardOutput = out
@@ -127,7 +136,7 @@ enum Helper {
     }
 
     /// One helper command, with the helper's own binary, environment and stdin.
-    static func run(_ args: [String], input: String? = nil) async -> (code: Int32, out: String, err: String) {
+    static func run(_ args: [String], input: String? = nil) async -> CommandResult {
         await run(executable: binary, args, environment: environment, input: input)
     }
 

@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct ChoicePills: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let choices: [String]
     @Binding var selection: String
@@ -33,7 +32,7 @@ struct ChoicePills: View {
             Button {
                 Motion.animate(Motion.rise) { selection = choice }
             } label: {
-                Text(choice).font(.lineStrong).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                Text(choice).font(.lineStrong).accessibleLineLimit()
                     .foregroundStyle(isChosen ? Palette.on : Palette.fg)
                     .padding(.horizontal, Metrics.Spacing.l).frame(minHeight: Metrics.chip)
                     .frame(maxWidth: fills ? .infinity : nil)

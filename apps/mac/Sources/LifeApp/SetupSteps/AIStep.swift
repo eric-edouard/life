@@ -7,6 +7,8 @@ import SwiftUI
 struct AIStep: View {
     let setup: Setup
 
+    private func runFlow() { Task { await setup.runFlow("ai") } }
+
     var body: some View {
         SetupPage(setup: setup, answer: setup.aiAnswer, act: { setup.advance() }) {
             Part(at: 0) { Question("Which AI should Life think with?") }
@@ -18,7 +20,7 @@ struct AIStep: View {
             Part(at: 2) { cards }
             if let flow = setup.flows["ai"] {
                 Part(at: 3) {
-                    Tile { FlowLinesView(flow: flow) { Task { await setup.runFlow("ai") } } }
+                    Tile { FlowLinesView(flow: flow) { runFlow() } }
                 }
             }
             if let ai = setup.ai, ai != .claude {

@@ -5,7 +5,6 @@ import SwiftUI
 import UIKit
 
 struct ChatSearchRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
 
     let faces: [ChatFace]
     let network: String
@@ -22,8 +21,7 @@ struct ChatSearchRow: View {
             face
             VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(
-                        typeSize.isAccessibilitySize ? nil : 1)
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).accessibleLineLimit()
                     Spacer(minLength: 0)
                     if let time { Text(time).font(.meta).foregroundStyle(Palette.muted) }
                 }

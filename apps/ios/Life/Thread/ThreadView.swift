@@ -261,6 +261,7 @@ private struct EntryView: View {
     @State private var wasLive = false
     /// Its words streamed in on screen: the settled answer takes their place without arriving again.
     @State private var wasStreamed = false
+
     private var underWay: [ThreadWireEntry.Handed] { (entry.handed ?? []).filter { $0.running == true } }
 
     private func line(of work: ThreadWireEntry.Handed) -> (Double, String?) {
@@ -318,7 +319,7 @@ private struct EntryView: View {
                             UIMenu(
                                 title: "React", options: .displayInline,
                                 children: Self.reactions.map { e in
-                                    UIAction(title: e) { _ in Task { await thread.react(entry.id, with: e) } }
+                                    UIAction(title: e) { _ in react(e) }
                                 })
                         ]
                     }
@@ -350,6 +351,8 @@ private struct EntryView: View {
             if hasWords { wasStreamed = true }
         }
     }
+    private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }
+
 }
 
 /// An agent's late reply: his ask as a quiet line (it takes him back to it), then the reply.

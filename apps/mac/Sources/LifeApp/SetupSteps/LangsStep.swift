@@ -7,11 +7,13 @@ import SwiftUI
 struct LangsStep: View {
     @Bindable var setup: Setup
 
+    private func submit() { Task { await setup.submitLangs() } }
+
     var body: some View {
         SetupPage(
             setup: setup,
             answer: setup.langsAnswer,
-            act: { Task { await setup.submitLangs() } }
+            act: { submit() }
         ) {
             Part(at: 0) { Question("Which languages are spoken around you?") }
             Part(at: 1) { Lead("So Life hears your day right. Tick every one, even the occasional.") }

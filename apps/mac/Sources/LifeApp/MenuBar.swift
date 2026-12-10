@@ -8,13 +8,15 @@ import SwiftUI
 struct MenuBar: View {
     let supervisor: Supervisor
 
+    private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text(failure.reason).foregroundStyle(Brand.flag)
                     HStack(spacing: Brand.Spacing.s) {
-                        if failure.canRetry { Chip(words: "Try again") { Task { await supervisor.retry(failure.id) } } }
+                        if failure.canRetry { Chip(words: "Try again") { retry(failure.id) } }
                         if failure.canDismiss { QuietChip(words: "Dismiss") { supervisor.dismiss(failure.id) } }
                     }
                 }.menuRow()

@@ -266,9 +266,13 @@ private struct SentMark: View {
         .font(.meta).foregroundStyle(Palette.ok)
         .opacity(isShown ? 1 : 0)
         .accessibilityElement(children: .combine)
-        .task {
-            try? await Task.sleep(for: .seconds(2))
-            Motion.animate(Motion.standard) { isShown = false }
-        }
+        .task { await hideSentNotice() }
     }
+
+    private func hideSentNotice() async {
+        try? await Task.sleep(for: .seconds(2))
+        Motion.animate(Motion.standard) { isShown = false }
+
+    }
+
 }
