@@ -106,7 +106,7 @@ export function sessionSpeedOf(
 }
 
 /** Resolves agent `a`'s working folder for `matterId` (its own matter worktree when coding in a repo, else `codingFolderOf(a)`). */
-export async function codingWorkFolderOf(
+export async function readCodingWorkFolder(
   a: AgentRow,
   matterId: string | null | undefined
 ) {
@@ -117,25 +117,13 @@ export async function codingWorkFolderOf(
   return codingFolderOf(a, undefined, { matterId, repoPath });
 }
 
-/**
- * Builds the runtime `SessionAgent` for `a`: its door, working folder (including any per-matter coding worktree),
- * title, model/effort, sticky routing speed (`sessionSpeedOf`), standing rules (`rulesOf`), and `inForceOf`, read fresh.
- */
-export async function sessionAgentFor(
+function buildSessionAgent(
   db: Desk["db"],
   a: AgentRow,
-  start: Parameters<typeof sessionSpeedOf>[2] = { session: a.session }
-): Promise<SessionAgent> {
+  folder: string,
+  start: Parameters<typeof sessionSpeedOf>[2]
+): SessionAgent {
   const model = modelOf(a);
-  const matterId =
-    a.role === "main"
-      ? null
-      : (
-          (start.assignmentId
-            ? assignmentOf(db, start.assignmentId)
-            : currentAssignmentOf(db, a.id)) ?? null
-        )?.matter_id;
-  const folder = await codingWorkFolderOf(a, matterId);
   const routeSpeed = sessionSpeedOf(db, a, start);
   return {
     ...model,
@@ -154,4 +142,37 @@ export async function sessionAgentFor(
     rules: rulesOf(a, isOwnLife()),
     title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
+}
+
+/**
+ * Builds the runtime `SessionAgent` for `a`: its door, working folder (including any per-matter coding worktree),
+ * title, model/effort, sticky routing speed (`sessionSpeedOf`), standing rules (`rulesOf`), and `inForceOf`, read fresh.
+ * Synchronous for the standing `main` session (which never uses a matter worktree), async for workers.
+ */
+export function sessionAgentFor(
+  db: Desk["db"],
+  a: AgentRow & { role: "main" },
+  start?: Parameters<typeof sessionSpeedOf>[2]
+): SessionAgent;
+export function sessionAgentFor(
+  db: Desk["db"],
+  a: AgentRow,
+  start?: Parameters<typeof sessionSpeedOf>[2]
+): Promise<SessionAgent>;
+export function sessionAgentFor(
+  db: Desk["db"],
+  a: AgentRow,
+  start: Parameters<typeof sessionSpeedOf>[2] = { session: a.session }
+): SessionAgent | Promise<SessionAgent> {
+  if (a.role === "main") {
+    return buildSessionAgent(db, a, codingFolderOf(a), start);
+  }
+  const matterId = (
+    (start.assignmentId
+      ? assignmentOf(db, start.assignmentId)
+      : currentAssignmentOf(db, a.id)) ?? null
+  )?.matter_id;
+  return readCodingWorkFolder(a, matterId).then((folder) =>
+    buildSessionAgent(db, a, folder, start)
+  );
 }

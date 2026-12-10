@@ -17,7 +17,7 @@ import {
   TERMINAL_SESSIONS,
 } from "../../host/open-session-records";
 import { sessionAgentFor } from "../assignments/session-agent";
-import { isSessionHolderOf } from "../runtimes/host-sessions";
+import { isSessionHolder } from "../runtimes/host-sessions";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 
@@ -87,7 +87,7 @@ const takenBack = new Set<number>();
 /**
  * Takes agent `a`'s session back from his Mac once he left it (`hasLeftOf`, his ruling of 22 Nov 2026: no button, Life
  * takes control back by itself): its holder (Life's Terminal launcher, or his Claude app's process for it, checked by
- * `isSessionHolderOf`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
+ * `isSessionHolder`) is ended with SIGTERM, logged once, and the next tick wakes it. Never the desk's own runs (`sdk-*`).
  */
 export async function takeBackIfLeft(a: AgentRow) {
   const r = a.session ? readOpenSessionRecords().get(a.session) : undefined;
@@ -97,7 +97,7 @@ export async function takeBackIfLeft(a: AgentRow) {
   ) {
     return;
   }
-  if (!(await isSessionHolderOf(r))) {
+  if (!(await isSessionHolder(r))) {
     // Life's own record outlived its launcher: dropped, so its pid's new owner never holds the agent's wakes.
     if (r.entrypoint === TERMINAL_ENTRYPOINT) {
       rmSync(join(TERMINAL_SESSIONS, `${r.pid}.json`), { force: true });

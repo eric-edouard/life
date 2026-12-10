@@ -25,7 +25,7 @@ import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import {
-  codingWorkFolderOf,
+  readCodingWorkFolder,
   sessionAgentFor,
 } from "../assignments/session-agent";
 import { spendingStopNow } from "../decisions/spending-stop";
@@ -223,7 +223,7 @@ async function dispatchWake(
   const since =
     isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
-  const workFolder = await codingWorkFolderOf(a, s.matter_id);
+  const workFolder = await readCodingWorkFolder(a, s.matter_id);
   const isElsewhere =
     session !== null && isSessionElsewhere(runtime, session, workFolder);
   if (isElsewhere) {

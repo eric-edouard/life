@@ -116,10 +116,7 @@ const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;
  * reused) never ends another: Life's Terminal launcher by its script in the command line, Claude by its program's own
  * name (`comm`), never words anywhere in a command line. One `ps` read.
  */
-export async function isSessionHolderOf(r: {
-  entrypoint: string;
-  pid: number;
-}) {
+export async function isSessionHolder(r: { entrypoint: string; pid: number }) {
   const isTerminal = r.entrypoint === TERMINAL_ENTRYPOINT;
   const { stdout } = await exec([
     "ps",

@@ -201,7 +201,7 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
   );
   compactSession(
     desk.db,
-    async () => compact(await sessionAgentFor(desk.db, a), session),
+    () => compact(sessionAgentFor(desk.db, { ...a, role: "main" }), session),
     {
       ...a,
       session,

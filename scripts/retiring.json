@@ -265,7 +265,7 @@
       "apps/server/src/desk-store/desk-turn-reads.ts"
     ],
     "issue": 2872,
-    "max": 1
+    "max": 0
   },
   {
     "args": ["\\bmigrateCorrections\\b", "apps/server/src/host/migrate.ts"],
