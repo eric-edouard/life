@@ -558,8 +558,7 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     expect(events()).toEqual([
       { action: "take", by: "owner", kind: "control" },
       { action: "hand_back", by: "owner", kind: "control" },
-      // His Later marks what he was shown, so a change since brings it back.
-      { by: "code", kind: "notified" },
+      // His Later's baseline mark is derived state (`matter-deliveries.json`), never the log.
       { action: "defer", by: "owner", kind: "control" },
       { by: "owner", ending: "done", kind: "closed" },
     ]);
