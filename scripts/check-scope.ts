@@ -77,6 +77,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/doors/merge-pr.test.ts",
     "./scripts/gates/door-hardening.test.ts",
   ],
+  "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
   "tools/release-main.sh": [
     "./scripts/release/release-main.test.ts",
     "./scripts/release/release-targets.test.ts",

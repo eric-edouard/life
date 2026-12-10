@@ -99,5 +99,3 @@ export function slotsOf(
     },
   };
 }
-
-export type Slots = ReturnType<typeof slotsOf>;
