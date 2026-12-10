@@ -483,19 +483,53 @@ function main() {
   let retiringIssues = new Set<number>();
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
+    const readRetiringSide = (ref: string) => {
+      const moved = runGitProc(".", [
+        "show",
+        `${ref}:scripts/gates/retiring.json`,
+      ]);
+      return moved.exitCode === 0
+        ? moved.stdout.toString()
+        : readRetiringAt(ref);
+    };
+    const baseRaw = readRetiringSide(baseOid);
+    const headRaw = readRetiringSide(tree);
+    let normBaseRaw = baseRaw;
+    try {
+      const headList = JSON.parse(headRaw) as {
+        issue: number;
+        args: string[];
+        max: number;
+      }[];
+      const baseList = JSON.parse(baseRaw) as {
+        issue: number;
+        args: string[];
+        max: number;
+      }[];
+      const headKeys = new Set(
+        headList.map((e) => JSON.stringify([e.issue, e.args]))
+      );
+      const headByPat = new Map(
+        headList.map((e) => [`${e.issue}\0${e.args[0]}`, e])
+      );
+      normBaseRaw = JSON.stringify(
+        baseList.map((e) => {
+          if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+            return e;
+          }
+          const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+          return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
+        })
+      );
+    } catch {
+      normBaseRaw = baseRaw;
+    }
     const retiring = checkRetiringMerge(
-      (side) => {
-        const ref = side === "base" ? baseOid : tree;
-        const moved = runGitProc(".", [
-          "show",
-          `${ref}:scripts/gates/retiring.json`,
-        ]);
-        return moved.exitCode === 0
-          ? moved.stdout.toString()
-          : readRetiringAt(ref);
-      },
+      (side) => (side === "base" ? normBaseRaw : headRaw),
       (grepArgs, side) =>
-        runGitGrep(grepArgs, { ref: side === "base" ? baseOid : tree }),
+        runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
+          ref: side === "base" ? baseOid : tree,
+        }),
       (id) => readIssue(id).isOpen
     );
     errors.push(...retiring.errors);
