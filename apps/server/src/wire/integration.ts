@@ -15,7 +15,7 @@ export const ACCESS_CHECKS = [
 ] as const;
 export type AccessCheck = (typeof ACCESS_CHECKS)[number];
 
-/** What an integration takes, in the order the user meets it; whether each is done is worked out when read, never stored. Not a card's need (`memory/needs.ts`). */
+/** What an integration takes, in the order the user meets it; whether each is done is worked out when read, never stored. Not a card's need (`memory/asks/needs.ts`). */
 export type Requirement =
   | { kind: "permission"; check: "full_disk_access" }
   | { kind: "sign_in"; with: "google" | "network" | "claude" }

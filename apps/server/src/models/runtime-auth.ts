@@ -1,6 +1,6 @@
 // What the desk's runtimes need of the providers (who Claude Code is signed in as, Codex's home and switches, the pi
 // route and its routing): the one door to `models/providers/` and `routers.ts` from outside `models/`.
-// biome-ignore lint/performance/noBarrelFile: the one door to the providers from outside models/ (scripts/imports.test.ts).
+// biome-ignore lint/performance/noBarrelFile: the one door to the providers from outside models/ (scripts/gates/imports.test.ts).
 export {
   piRouteOf,
   type RouteSpeed,

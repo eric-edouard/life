@@ -4,14 +4,18 @@ import { DOOR_PATH } from "../../../../claude-plugin/door-wire";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
 import { agentOf } from "../../desk-store/desk-read";
-import { DOOR_PORT, MAIN_SESSION_PATH, text } from "../../host/connector-http";
+import {
+  DOOR_PORT,
+  MAIN_SESSION_PATH,
+  text,
+} from "../../host/connector/connector-http";
+import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
-import { localAdmission } from "../../host/local-key";
 import {
   isAskOf,
   MainSessionAsk,
   type MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { spendingStopInTurn } from "../decisions/spending-stop";
 import {
   askMainSession,

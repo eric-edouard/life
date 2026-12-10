@@ -16,7 +16,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
 
 - `LIFE_NOW` (an ISO instant) freezes `clock()` for a second Life, so a question case's copy reads the same "now" on
   every run; refused with his own data. `LIFE_REPLAY_CLOCK` (a file holding an ISO instant) moves it instead, for a
-  replayed copy (`scripts/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
+  replayed copy (`scripts/evals/replay.ts`); refused with his own data too, and never with `LIFE_NOW`.
 - `LIFE_UPDATE_FEED` names a local folder holding `releases.win.json` and its packages, which a Windows `life.exe` reads as
   its update feed instead of the release's (`host/windows/update.ts`): a test of an update needs no release.
 - `OWNER_DATA_DIR` is a git repository of its own with no remote. The nightly commits there and pushes nothing (`commitMemory`
@@ -33,7 +33,7 @@ Four folders, defined in `apps/server/src/core/paths.ts` and `apps/server/src/co
   `apps/server/src/core/platform.ts`), so no store path, repos folder or `~` in its settings reaches this computer's messages, mail,
   contacts or repos, and it reads nothing of the machine (`mac.ts`).
 - Life's secret files are the ones `SECRETS` names (`apps/server/src/core/secret.ts`), written only by `writeSecret` or `secretIn`
-  (mode 600 where the system has modes); the export leaves exactly those out (`apps/server/src/host/export.ts`).
+  (mode 600 where the system has modes); the export leaves exactly those out (`apps/server/src/host/backups/export.ts`).
 - gog (every Google call: Gmail, Calendar, Tasks, Contacts, under Life's own OAuth client) needs `GOG_KEYRING_PASSWORD`, which the helper under Life.app does not have: it reads
   `SECRETS.gogKeyring` (`core/gog.ts`). Keep it with `GOG_KEYRING_PASSWORD=… LIFE_STATE_DIR=<the app's state folder> bun life gog-keyring`
   from a shell holding the variable (a checkout's `LIFE_STATE_DIR` is its own `derived/`, so set it); a restore or a new Mac runs it again.
@@ -59,7 +59,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
   a service restart (the app restarts them).
 - `bun life settings` prints it; `bun life settings list [<section>] | get <key> | set <key> <value> [<key> <value>]…
   --said '…' [--yes] | reset <key> --said '…'` reads and changes his settings through the gate (`changeSetting`,
-  `host/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
+  `host/settings/settings-gate.ts`), the screen's and Ask Life's one writer, keeping an owner change each; `--yes` is his "Are
   you sure?". Setup (Life.app, Windows' page) runs `set <key> <value> --setup`, one key at a time.
 - Secrets stay out of it: each is a file named in `SECRETS` (`core/secret.ts`), mode 600, the sign-in keys in
   `LIFE_STATE_DIR/sign-in-keys.json`, and `.env` for a checkout.
@@ -67,7 +67,7 @@ sources, `describePhotos` (the local photo describer), the agents' report sender
 
 ## The services
 
-Life.app runs the compiled helper (`scripts/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set; the
+Life.app runs the compiled helper (`scripts/packaging/helper.ts`) with `LIFE_CODE_DIR`, `LIFE_OWNER_DATA_DIR` and `LIFE_STATE_DIR` set; the
 helper loads the sign-in keys (`LIFE_STATE_DIR/sign-in-keys.json`) at its start, and any secret an older Life left in
 the Keychain comes in its environment:
 
@@ -97,15 +97,15 @@ records a ref and title once), the archive after its pass, and the app restarts 
 ## The check
 
 No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
-`scripts/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
+`scripts/gates/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
 configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and the apps' checks — even on landing
 pushes — and are cleared to push directly to `main` without a PR or debt review. They run `nonProductionStepsOf`
-(`scripts/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
+(`scripts/gates/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
 (`scripts/`, `tools/`, `.githooks/`) changed, its lint, types, fallow, the changed gate tests and the tool tests (plus
 design tests when `docs/design/**` or `assets/brand/**` changed). `baselines` (`scripts/gates/baselines.ts`) fails when any
 cap, allowance or `retiring.json` count rises against the merge base, or a dated entry (`retiring.json`,
 `scripts/gates/exemptions.json`) is overdue or its issue closed. A production push is
-scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun's import-graph selection
+scoped to the branch's diff against `origin/main` (`scripts/gates/check-scope.ts`: Bun's import-graph selection
 `bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
 production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
 changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
@@ -114,7 +114,7 @@ everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/e2e
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/voice/apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. When landing a batch of PRs, rebase only the head-of-queue PR, check the door first (`tools/merge-pr.sh <pr> --check-only --ignore-base`), and make that single push the `HEAVY_LANE=land` push. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/check.ts`): past it, its
+`tools/heavy.sh`'s lane itself (`scripts/gates/heavy-lane.ts`): `default` allows three jobs, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` handles plain `git push`, `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. When landing a batch of PRs, rebase only the head-of-queue PR, check the door first (`tools/merge-pr.sh <pr> --check-only --ignore-base`), and make that single push the `HEAVY_LANE=land` push. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/gates/check.ts`): past it, its
 processes are killed and the check fails, naming the stuck step and test file. A worker
 is stalled after 150 s (voice: 180 s) on one file without CPU progress in its descendants; its own CPU does not
 extend this window. If ps is unavailable, file age and a liveness probe enforce the same cutoff. The test step
@@ -136,8 +136,8 @@ owner's PC over SSH (pending:
 
 ## Demo stress tests
 
-`bun run e2e:demo [scenario]` (`scripts/e2e-demo.ts`) proves the phone app end to end on made-up data: it writes the demo
-Life (`scripts/demo.ts`) to a temporary folder and runs it as a second Life on this Mac, with its own ports (`LIFE_PORT`,
+`bun run e2e:demo [scenario]` (`scripts/e2e/e2e-demo.ts`) proves the phone app end to end on made-up data: it writes the demo
+Life (`scripts/e2e/demo.ts`) to a temporary folder and runs it as a second Life on this Mac, with its own ports (`LIFE_PORT`,
 46500 unless `LIFE_E2E_PORT` says otherwise) and machine folder (`LIFE_MACHINE_DIR`), so the app's Life, ports and locks
 are never touched. Both are refused with his own data (`isOwnLife`: the app's data folder or `~/Life`), and a second Life
 never takes the tailnet name (`bun life connect`). It builds the app in Debug, installs it on a fresh simulator
@@ -164,14 +164,14 @@ subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same s
 ## The schedule
 
 The night, backup and bridge restart use the Mac's civil date and hour for their schedule and daily attempts
-(`apps/server/src/memory/schedule.ts`). The owner's recorded local days bound the evidence and the nightly report.
+(`apps/server/src/memory/runs/schedule.ts`). The owner's recorded local days bound the evidence and the nightly report.
 
 - **The night:** once a day after 05:00 (late enough that a night out is over and read whole: his decision, 11 Nov 2026), up to 3 tries, a failed one waiting an hour per try used before the next (`LIFE_STATE_DIR/memory/nightly.json`); `--force` for a hand run. It maps
   the repos, then episodes, extract, closeness, pages, the index, one commit in `OWNER_DATA_DIR`, and the report.
   By hand, `bun life memory episodes` and `extract` read the last `--days` days (7), or `--from YYYY-MM-DD [--to …]`: the
   units behind a fact lost to a bug are read again by their days, never a whole backfill.
   Right after extract, before anything reads the matters, the night screens held arrivals and runs `sweepMatters` with its lock let go (`unlockedFor`, so the watcher keeps today's arrivals) to re-check due matters, oldest due first, at least 25 a night and as many as needed to look at every one due within 7 nights (`SWEEP_NIGHTS`): at 10 years it reads `matter-log.jsonl` once and makes one observer run (at most 3 calls) per matter it looks at. A matter with no check of its own is looked at again within 14 days, 30 once nothing new came for a month, 90 for three (`recheckOf`): 400 watched matters, half quiet a month, make about 40 looks a night; at 10 years, some 18,000 quiet ones would make about 400, still growing with the matters, since silence alone never closes one. Then it picks the icons of open matters and asks with none, and the your move cards' lines (`pickIcons`, 40 texts a call on the fast tier; the watcher too, one call a tick, `ICON_CALLS_A_DAY` a day), writes the matter situations (`bun life memory matter-situations`: one call per matter of two steps or more whose steps, goal or later records changed, the newest within 120,000 characters a night) and the project situations (`bun life memory project-situations`: one call per project underway with a running matter, only when its matters' words or its entry changed, never on the clock or a rename; at 10 years still those projects alone, 30,000 characters each).
-  After the index the night writes the day records (`memory/day-records.ts`): one call on his engine per day of its window that closed (before today), oldest first, only when that day's evidence changed (its `inputs` digest, refs only: its episodes, facts shown, summaries, payments and moved matters' steps), each shown the records of the 3 days before for linking. At 10 years still one to three calls a night, about 8,000 tokens each (about $0.003); a past day is never read again by the night. A backfill of past days needs his OK (about $10 for 10 years).
+  After the index the night writes the day records (`memory/reads/day-records.ts`): one call on his engine per day of its window that closed (before today), oldest first, only when that day's evidence changed (its `inputs` digest, refs only: its episodes, facts shown, summaries, payments and moved matters' steps), each shown the records of the 3 days before for linking. At 10 years still one to three calls a night, about 8,000 tokens each (about $0.003); a past day is never read again by the night. A backfill of past days needs his OK (about $10 for 10 years).
   It reads his chats and mail of every year once (about a minute and a half, old mail mostly) and counts every
   exchange again (`exchange-counts.json`, derived; by hand: `bun life memory exchange-counts`), keeps the mentions of the stored replies (`mentions/<month>.json`, derived; `bun life memory mentions` counts them by how they are placed, never a word), and asks the voice server
   which days the pendant recorded on (`recorded-days.json`, derived, for coverage; by hand: `bun life memory
@@ -202,14 +202,14 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - Everything looks back 7 days.
 - **Backfill:** a tick reads past days with a model only once `backfillFrom` is set: a user's pick under setup's "How
   far back" is the yes that "ask first" and frozen prompts call for; the cost it was shown is an estimate
-  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/backfill.ts` runs,
+  (`backfillEstimateOf`), and what bounds it is the quota's reserve and the month's budget. `host/night/backfill.ts` runs,
   once the night is done, one week per tick: hearing voice notes, historical units, episodes and extract newest month
   first, then conversation summaries (a night's share of summaries per tick), stopping at the
   quota reserve or the month's budget. Its range ends where the night's window started on the day of the pick; a new
   pick keeps the weeks read and runs summaries again. `backfillFrom: null` stops it. Its progress is `LIFE_STATE_DIR/memory/backfill.json` and the source's integration line.
   Imports and backfills run on `backfillEngine`, else `engine`.
 - **Quota:** over 75% of the Codex quota (`reserved`) imports and
-  `scripts/eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
+  `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
   night always runs. The quota is read from `codex app-server` (no model call) at the start and end of
   each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
@@ -279,7 +279,7 @@ enabled source is available and the passages' collected windows are complete.
 ## The watcher
 
 - Triggers (`onFileChange`, `core/file-trigger.ts`): a job a file's change runs keeps a slower fallback run; `trigger.missed` (the job's name, whether its watch was up, the files it missed) counts each change only the fallback found. Its count over a day is in the log (`grep -c trigger.missed`): 0 is the goal, any other number a watch to explain.
-- New cards: `pushNewDecisionsIfChanged` (`host/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
+- New cards: `pushNewDecisionsIfChanged` (`host/cards/decision-push.ts`) runs on a new `decisions.jsonl` line (its trigger, `onFileChange`) and each minute (its fallback, which also opens a card waiting past `CONTEST_WAIT`), and pushes what is new in his inbox, each kind at the level his `notifications` setting gives it; `decisionsNow` reads the decisions again only when its key changed (a file it reads, truth/ included, never units: the watcher's syncs write them; his day, the open decisions, a desk start, the queued voices: one read of the voice server a minute, whose last list stands while it is down); while a run holds the memory lock only a new decision pushes (`seen-decisions.json` in the watcher's folder, written when it changes; the first run pushes nothing).
 - Voice units come from the store the watcher keeps (`LIFE_STATE_DIR/watch/`; `bun life watch status`), one per
   conversation and local day; a live conversation with a stored chapter unit keeps its chapters, which go when the voice server
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
@@ -290,7 +290,7 @@ enabled source is available and the passages' collected windows are complete.
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
   becomes an ask only once the voice server names the owner.
-- The to-do list read (`host/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
+- The to-do list read (`host/watcher/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
   stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch
   hears it), hourly besides, and again once Life's own write leaves its 30 s lag; Google Tasks each minute. The read
   takes about 10 s (`sync.pull` in the log, with the lines it recorded); the hourly read that finds his change logs
@@ -299,7 +299,7 @@ enabled source is available and the passages' collected windows are complete.
 - With `describePhotos` on and the photos source ready, every 10 minutes it describes the newest photos not yet handled, taken from the setting's day on (`{"from": "YYYY-MM-DD"}`; older ones wait for a backfill) (60 a pass,
   newest first) with a local model: Qwen3.5-9B under llama.cpp, started for the pass and stopped after, downloaded once to `MACHINE_DIR/models`
   (pinned sizes and hashes, `core/pinned.ts`). Progress is the photos source card (Described n of m, No image, Last failure) and the log kind `photos.describe`.
-- Every hour (and at start) it keeps the person pictures (`memory/person-pictures.ts`): the pictures each person shows, his Contacts' first, then each ready source's with `pictures` in `SOURCES`' order (Messages' shared photos, the bridges' avatars), placed through `who.ts` (a card by `decisionOwnerOf`). Each kept once as a 216 px JPEG (72 pt at 3x), `MACHINE_DIR/person-pictures/<id>.jpg`, its id the original bytes' digest; each group chat's own picture (a chat picture: a bridge's group portal avatar, WhatsApp's `ZWAPROFILEPICTUREITEM` file, a Messages group's `groupPhotoGuid` attachment) the same way; the index `MACHINE_DIR/person-pictures.json` (`{ built, people: { "person:x": [{ source, id }] }, chats: { "chat:<source>|<key>": id } }`) replaced whole; when a reader can't read (access denied, a bridge's database gone), its people's and its chats' entries carry over. Never the night's; per Mac, so never exported or backed up (rebuilt within the hour).
+- Every hour (and at start) it keeps the person pictures (`memory/people/person-pictures.ts`): the pictures each person shows, his Contacts' first, then each ready source's with `pictures` in `SOURCES`' order (Messages' shared photos, the bridges' avatars), placed through `who.ts` (a card by `decisionOwnerOf`). Each kept once as a 216 px JPEG (72 pt at 3x), `MACHINE_DIR/person-pictures/<id>.jpg`, its id the original bytes' digest; each group chat's own picture (a chat picture: a bridge's group portal avatar, WhatsApp's `ZWAPROFILEPICTUREITEM` file, a Messages group's `groupPhotoGuid` attachment) the same way; the index `MACHINE_DIR/person-pictures.json` (`{ built, people: { "person:x": [{ source, id }] }, chats: { "chat:<source>|<key>": id } }`) replaced whole; when a reader can't read (access denied, a bridge's database gone), its people's and its chats' entries carry over. Never the night's; per Mac, so never exported or backed up (rebuilt within the hour).
 - The gateway's startup line `actions: remctl ready` (in its log) is the check that the service can reach remctl.
 
 **Offline means delayed, never lost.** The Mac is the host. The voice server cursor is gap-free, hearing reaches back a
@@ -340,11 +340,11 @@ late with harm), or spoken asks above about one a day for a month.
 - Every call logs its tokens, what it read (`reads`: units by source, `readsOf`) and, through a router, what each router
   it tried took (`spentByRouter`: dollars, tokens, and whether every try sent its cost; one that didn't is not reported, its
   dollars a floor) on its `model.run` line, with its run.
-  Each line is read as spends (`memory/spends.ts`). A run's use is the sum of its calls and every step nested in it (`modelCallsOf`, `useOf`, run-log.ts: every logged run is assembled, whatever a reader
+  Each line is read as spends (`memory/runs/spends.ts`). A run's use is the sum of its calls and every step nested in it (`modelCallsOf`, `useOf`, run-log.ts: every logged run is assembled, whatever a reader
   shows). The nightly email lists every run of the last 24 h that called a model, a processing run's steps under it,
   then the spend by source; the quota lines appear only for an engine that has one (`hasQuota`).
 - Model spending (decision 83): every record that used a paid or metered resource is read as a spend where it is
-  logged (`memory/spends.ts`): `model.run`, `model.local`, the desk's turns, Voice's `GET /spending`. Two bases, never
+  logged (`memory/runs/spends.ts`): `model.run`, `model.local`, the desk's turns, Voice's `GET /spending`. Two bases, never
   added: `billed` (a provider's dollars; the Mac's models at $0) and `equivalent` (his plans' tokens at list price,
   `core/prices.ts`). The night's `spending` step writes each closed local day with no file yet
   (`LIFE_STATE_DIR/spending/<day>.json`), newest first, at most 7 tried a night; a day whose desk or Voice read fails is
@@ -370,7 +370,7 @@ chat.db must stay readable (Full Disk Access, as for reading). A file is written
 
 ## Backups and exports
 
-`apps/server/src/host/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
+`apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
 says the backup is off. On Sundays it also forgets (keeping 14 daily, 8 weekly and 24 monthly snapshots), prunes and
 checks 5% of the data. By hand: `bun life backup`. `bun life backup folders` lists the cloud folders on the
 Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
@@ -382,7 +382,7 @@ Whichever runs first makes the repository: both read "no repository there" with 
 
 Voice's daily snapshot goes into that same repository whenever `backup` is set, with that same password.
 
-Each snapshot holds one export (`stage`, `apps/server/src/host/export.ts`, the same as `bun life export` and the app's Export
+Each snapshot holds one export (`stage`, `apps/server/src/host/backups/export.ts`, the same as `bun life export` and the app's Export
 everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
@@ -414,18 +414,18 @@ first.
 - It says which days it read, counts as new only observations whose source line was first cited since the last good
   night (`newSince`: a re-read announces nothing again), and has Done (the matters that ended on its day, and how:
   `doneOf`, also in `read_day`), Actions, Code (yesterday's commits by project) and "Last backup" sections.
-- Its Agents section ends with the tokens of the agents' turns that ended since the last report (`tokensSince`, every row): one row per day of his (`localDate`) and one per matter (by its id), "no matter" for an agent anchored on none; then the desk health rows (`host/desk-health.ts`: the oddities, the agent coverage, the number of matters that need him with last night's from the nightly's `run.end`); then the people rows (`peopleRowsOf`): Life's guesses, not folded, with no live evidence unit left (against the night's own read of the live units); of his directory changed since the last report (`readDirectoryChangesSince`: one `git log -1` and two `git show`s of one commit), a person with no handle and an organization with nobody linked; a current link to an organization with no counted exchange in a year, the night its year runs out (his days) or when the link changed, and only from counts built that night. Before them, when the desk handed out any matter since the last report (`handOutRowsOf`, every row): how many started and how many have an answered card, then one row for each that never began or ended having asked no card (worked out from the agent rows and the decisions), by its matter's name and why.
+- Its Agents section ends with the tokens of the agents' turns that ended since the last report (`tokensSince`, every row): one row per day of his (`localDate`) and one per matter (by its id), "no matter" for an agent anchored on none; then the desk health rows (`host/agents/desk-health.ts`: the oddities, the agent coverage, the number of matters that need him with last night's from the nightly's `run.end`); then the people rows (`peopleRowsOf`): Life's guesses, not folded, with no live evidence unit left (against the night's own read of the live units); of his directory changed since the last report (`readDirectoryChangesSince`: one `git log -1` and two `git show`s of one commit), a person with no handle and an organization with nobody linked; a current link to an organization with no counted exchange in a year, the night its year runs out (his days) or when the link changed, and only from counts built that night. Before them, when the desk handed out any matter since the last report (`handOutRowsOf`, every row): how many started and how many have an answered card, then one row for each that never began or ended having asked no card (worked out from the agent rows and the decisions), by its matter's name and why.
 
 ## Measuring
 
 - **Messaging bench:** `bun scripts/bench/bench-messaging.ts` on a data copy checks warm list reads at 4 ms and chat pages at 2 ms (owner, 10 Dec 2026: “2 ms chat page is OK”), with cold budgets unchanged and a two-character Thai search.
 
-- **Events eval:** `bun scripts/eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
+- **Events eval:** `bun scripts/evals/fact-eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
   the data repo's `docs/evals/`). Run it after a change to episodes or extraction.
 - **Timeline score:** `bun scripts/evals/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
   (the data repo's `docs/evals/truth-*.json`) against its hand-checked timeline, by code, no model: found, merged,
   missed, extra, duplicates, and start, end and place against the voice server's stays.
-- **Attention eval:** `bun scripts/matter-eval.ts` runs the made-up fixtures (`scripts/matter-fixtures`) through the
+- **Attention eval:** `bun scripts/evals/matter-eval.ts` runs the made-up fixtures (`scripts/evals/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
   exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
   touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
@@ -435,7 +435,7 @@ first.
   finish and `matterEvalFailuresOf` gives the verdict. Engine-unusable skips keep trying until all cases run or a
   judged result rules out an unusable-engine skip. A rejected change alone does not stop the run. The step has its
   own 30-minute wall-clock limit under load. `bun test` runs the fixtures with scripted replies.
-- **Fact checks:** `bun scripts/eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
+- **Fact checks:** `bun scripts/evals/fact-eval.ts --fact-check-answers` scores the memory against the owner's fact-check answers (`memory/scores.jsonl`).
   From 29 Oct 2026 the fact checks he answers are the doubtful ones, not a random spread: don't compare a score across that day. From 14 Nov 2026 nothing is drawn: his answers on people are corrections, so the stored facts stay and are graded, but new ones come only from a line with a doubt of its own.
   Only a score after a re-read means anything. It holds the lock through its judge calls: not near 05:00.
   A grade is kept (`LIFE_STATE_DIR/memory/fact-check-grades.json`, rebuildable) while its fact check, the memory lines on its units as of
@@ -480,11 +480,11 @@ first.
   The calls are the night's and the watcher's (`voiceNaming`, `inBatches`, the engine in settings). Show him the numbers before
   switching on `voiceGuessesShown`, the setting that shows a sure or likely guess as "probably X" when a
   conversation's words are opened (`fetch`) and nowhere else; absent means off, like `voiceNaming`.
-- **Question cases:** `bun scripts/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
+- **Question cases:** `bun scripts/evals/question-cases.ts [--only id,…] [--run [--from <snapshot>] [--mode replay|record|fresh]]`
   asks his question cases (`docs/evals/question-cases.json` in his data: his question as he asked it, the points a
   right reply holds, those it must not say; or `block`, the one kind of Life's blocks a right reply shows, its
   closing `question` aside, `none` for plain words, checked with no judge: the block cases, `B-block-…` in
-  `scripts/block-cases.json`, generic questions asked again with `--mode record --only` when `BLOCKS` or the main
+  `scripts/evals/block-cases.json`, generic questions asked again with `--mode record --only` when `BLOCKS` or the main
   session's block guide change) as his words in the app: `askDesk`, the desk's door, the main session on
   its runtime as he runs it (Claude Code), reading through the connector's reads. Not of his live Life: of a snapshot,
   `--snapshot <name>` (one safe path component, at most 40 characters), built under `question-cases/.staging/` and renamed to `question-cases/<name>/` in Life's folder on this Mac (`MACHINE_DIR`, never a checkout): `stage()`'s copy, with
@@ -492,7 +492,7 @@ first.
   dropped from its settings), its instant and day in `snapshot.json`; one question-case process runs at a time. Each case runs in an APFS clone of it as a second Life
   (its own folders and ports, 46700 to 46702), no desk tick, a fresh main session, its clock frozen at the snapshot's
   instant (`LIFE_NOW`), the ids it makes the same on every run (`newId`), the question on its worker's stdin, the worker ending with its driver; removed after with its Claude transcripts (a clone path too long for Claude to name its folder in full is refused). Its model requests (`ANTHROPIC_BASE_URL`) and its reads of the voice server go through
-  the record/replay proxy (`scripts/model-replay.ts`), which keys each request by what Life sent (the messages,
+  the record/replay proxy (`scripts/evals/model-replay.ts`), which keys each request by what Life sent (the messages,
   Life's tools and its servers' instructions, never Claude Code's own prompt, reminders or metadata) and keeps each reply in the snapshot's
   `model.jsonl` and `voice.jsonl`. `replay`, the default, asks nothing live and costs nothing: a request with no
   recording is refused, written to the snapshot's `misses/`, and its case fails. `record` asks the provider on a miss
@@ -511,7 +511,7 @@ first.
   their marks in every run, and how many are `ok` in two of the later runs. Ids and numbers only, printed and written to
   `docs/evals/question-cases/across-<first file of the last run>.json`. A regression case of status `scenario` may name a question case
   as its `check`.
-- **The replay:** `bun scripts/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
+- **The replay:** `bun scripts/evals/replay.ts --baseline | --run --agent <name>=<command> … [--keep]` scores his agents
   and outside ones the same way on his matters replay (`docs/evals/matters-replay.json` in his data: each outcome he can
   recognise as finished, its steps with their evidence and how he did them, Life's coverage on the last day, his
   answers; `docs/plans/2026-12-03-matters-rebuilt.md`). `--baseline` counts the cases as labelled. `--run` makes a
@@ -556,7 +556,7 @@ first.
   in his data, `scripts/evals/replay-log.ts`): per case his steps and its arrivals, then per agent each decision (a draft in
   full with its recipient, a card, any other write) and each wake that saw its arrival and stayed quiet, with the
   agent's last words from its own session (one reader per log format). **Life's own column:** `--agent life='bun
-  scripts/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
+  scripts/evals/replay-life.ts'` runs Life's desk in the copy on every event (`desk/replay-desk.ts`: the watcher's today, its
   units published and the attention pass, then the desk's ticks until its turns settle), its desk on pi on the outside
   agents' route and key; its door's writes are intents (claims `agt_…`, the `life` column) and run in the copy, which
   each morning's swap keeps (the copy's own appended lines laid back over the new commit). A pointer per turn (pi's own
@@ -605,8 +605,8 @@ when that folder exists:
   must never do), `status` (`pending` until a fix lands, then `test`, `facts` or `scenario`), `check` and `why`;
 - code stages: a `bun test` with made-up data that fails before the fix and passes after, living in `apps/server/src/` (or a phone Kit test in `apps/voice/apps/ios/Kit/Tests/`) and naming
   the case;
-- model stages: facts graded by `bun scripts/eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
-- the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/eval.ts --judge-cases <file>`), the grades
+- model stages: facts graded by `bun scripts/evals/fact-eval.ts`, rerun when a prompt changes (a flaky case passes 2 runs of 3);
+- the judge itself: judge cases (`docs/evals/judge-cases-*.json`, `bun scripts/evals/fact-eval.ts --judge-cases <file>`), the grades
   the owner settled for facts a judge got wrong; a judge prompt or model changes only when it agrees with at least 9
   of 10. A fact with a `date` (every answered fact check has one) is judged as of that day, against the memory lines said by then:
   true then is never wrong because it changed later;

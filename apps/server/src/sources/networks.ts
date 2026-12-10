@@ -1,6 +1,6 @@
 // Every network on a bridge, and how a bridge's notices say a call (`bun life bridge`, docs/use/bridges.md).
 
-/** Directory and Contacts handles fed into a source's `reach` capability (`memory/reach.ts`). */
+/** Directory and Contacts handles fed into a source's `reach` capability (`memory/people/reach.ts`). */
 export interface ReachHandles {
   cardMails: string[];
   cardPhones: string[];
@@ -132,7 +132,7 @@ const linkedinOpenOf = (c: ChatOpenFacts) => {
 };
 
 /**
- * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/sources.ts`):
+ * Every network on a bridge (`bun life bridge`, docs/use/bridges.md), each a source of its own (`memory/units/sources.ts`):
  * what he calls it, the bridge's repository, its pinned git ref (`ref`, a release tag or full commit SHA it is built
  * from) and command to build, how its notices say a call (`callOf`), the config keys he must fill in himself (`appKeys`),
  * the bridge's login flow he signs in with on his Mac or the CLI (`loginFlow`, required: `networks.test.ts`, plus

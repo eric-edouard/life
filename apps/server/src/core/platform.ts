@@ -104,7 +104,7 @@ for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
 
 /**
  * The pinned codex's native binary for `platform` and `arch`, under Life's files (`node_modules`, or the app's helper):
- * `scripts/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
+ * `scripts/packaging/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
  */
 export function codexPath(
   platform: NodeJS.Platform = process.platform,
@@ -125,7 +125,7 @@ export const CODEX = codexPath();
 
 /**
  * The packaged restic binary under the app's helpers folder (`Contents/Helpers/restic` on macOS,
- * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/voice.ts`.
+ * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/processes/voice.ts`.
  */
 export function resticBinaryPath(
   helpers: string,
@@ -182,13 +182,13 @@ export const notifyArgs = (title: string, body: string) =>
 export const llamaServer = () =>
   process.env.LIFE_LLAMA_SERVER ?? Bun.which("llama-server");
 
-/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/app.ts`); none in a checkout without it. */
+/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/packaging/app.ts`); none in a checkout without it. */
 export const bundledBridge = (network: string) =>
   process.env.LIFE_BRIDGES_DIR
     ? join(process.env.LIFE_BRIDGES_DIR, network)
     : undefined;
 
-/** Google Chrome, for a bridge's sign-in window (`host/sign-in-browser.ts`): the Mac's; none elsewhere. */
+/** Google Chrome, for a bridge's sign-in window (`host/messaging/sign-in-browser.ts`): the Mac's; none elsewhere. */
 export const CHROME = WINDOWS
   ? undefined
   : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

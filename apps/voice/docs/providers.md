@@ -108,7 +108,7 @@ Search on the phone matches words in its own index, offline. When the server is 
 returns passages that mean the query without using its words, marked "by meaning".
 
 **The model.** EmbeddingGemma-300M (Q8, 768 dimensions), run by llama.cpp's server as voice's `embedder` job
-(on 127.0.0.1:47615). Both are pinned by sha256 and bundled at build time (`scripts/app.ts`); nothing
+(on 127.0.0.1:47615). Both are pinned by sha256 and bundled at build time (`scripts/packaging/app.ts`); nothing
 is downloaded at run time and nothing it embeds leaves the Mac. Chosen on 5 Nov 2026 against OpenAI's
 `text-embedding-3-large` and seven open models: better on the owner's French, English and Thai, and about 10 ms a query.
 

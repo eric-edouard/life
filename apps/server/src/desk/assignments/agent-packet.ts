@@ -18,15 +18,15 @@ import {
   readNotes,
 } from "../../desk-store/desk-read";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-request";
-import { lifeVoice } from "../../memory/instructions";
-import { readPacketMatter } from "../../memory/matters/matter-list";
 import {
   loadTruth,
   PROJECT_NOTES_MAX,
   projectHeaderOf,
   type Truth,
-} from "../../memory/read-truth";
-import { clip } from "../../memory/units";
+} from "../../memory/identity/read-truth";
+import { lifeVoice } from "../../memory/ledger/instructions";
+import { readPacketMatter } from "../../memory/matters/matter-list";
+import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { pendingDecisionsOf } from "../decisions/decision-asks";

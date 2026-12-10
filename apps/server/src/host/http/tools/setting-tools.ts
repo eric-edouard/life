@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { SettingChange } from "../../../core/setting-definitions";
+import { SettingChange } from "../../../wire/settings/setting-definitions";
 import {
   changeSetting,
   readSettingsView,
   SettingsQuery,
-} from "../../settings-gate";
+} from "../../settings/settings-gate";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
-// His settings (`core/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
+// His settings (`wire/settings/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
 // session's), and changed through the gate's one writer (`change_setting`: his token, his tap on the screen included,
 // or the main session on his words).
 

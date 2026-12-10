@@ -17,8 +17,8 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), called only by
-  `applyInstruction` (`memory/apply-instruction.ts`, every door's one way in), read only by
+- `instructions.jsonl`: `recordInstruction` (`memory/ledger/instructions.ts`; a correction `replaces` a line), called only by
+  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
 - `publications.jsonl`: `publishUnits`.
@@ -44,12 +44,12 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including revision, holds, accepted event ids), a `meta` row (log `end_offset`, inode/birthtime, deletions stamp), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the desk closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and `meta` inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
   Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy falls back to the log. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
-  Remaining whole-log readers are counted by `scripts/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
-- `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
+  Remaining whole-log readers are counted by `scripts/gates/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
+- `read-replies/`: only through `storeReply` (`memory/people/read-replies.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
 - `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
 - `decisions.jsonl`: `answerAgentQuestion` and `recordDoneSeen` (`memory/decisions/answer-agent-question.ts`; sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
+  `withdrawDraftsAnsweredInChat` (`memory/decisions/answered-himself.ts`), `editDraftByHand` (`memory/decisions/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, the gate's `recordDelivered`,
   `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`), `requestDecision` and the rest (`memory/decisions/agent-questions.ts`). Older schema
   versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
   connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
@@ -59,14 +59,14 @@ Never hand-edit or wipe `memory/`, except appending his corrections or labels. I
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
-and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles.ts` under
-`locked`, from the night and from `host/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends
+and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles/communication-styles.ts` under
+`locked`, from the night and from `host/watcher/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends
 a want to `LIFE_STATE_DIR/style-wants.jsonl` under `oneAtATimeAcross`, which the maker's rewrite takes too). The three situation folders and `personas/` prune stale files; `communication-styles/`
 and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
-- `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/index/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
 - `derived/memory/index.sqlite` (`user_version = 2`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs`) maintained by `file_cursors` alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.

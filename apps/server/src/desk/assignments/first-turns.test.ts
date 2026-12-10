@@ -1,8 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
+import {
+  INSTRUCTIONS,
+  recordInstruction,
+} from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { firstTurnOf } from "./first-turns";
 
 afterEach(() => {

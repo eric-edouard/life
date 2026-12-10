@@ -16,16 +16,16 @@ import {
   standingAgents,
 } from "../../desk-store/desk-read";
 import { holderOfMatter } from "../../desk-store/move-read";
-import { asksFor } from "../../host/asks";
+import { asksFor } from "../../host/cards/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { projectOf } from "../../memory/situation-parts";
-import { readPeople } from "../../memory/who";
-import { dayNow } from "../../memory/zones";
+import { projectOf } from "../../memory/pages/situation-parts";
+import { readPeople } from "../../memory/people/read-people";
+import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {

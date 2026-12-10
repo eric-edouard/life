@@ -21,9 +21,9 @@ const TEST_SUPPORT = [
 const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/design/src/catalog.ts:STANDS",
   "apps/server/src/core/lock.ts:take",
-  "apps/server/src/host/inbound.ts:todoLedgerOf",
-  "apps/server/src/host/registered-agents.ts:agentLine",
-  "apps/server/src/memory/passages.ts:writePassages",
+  "apps/server/src/host/watcher/inbound.ts:todoLedgerOf",
+  "apps/server/src/host/agents/registered-agents.ts:agentLine",
+  "apps/server/src/memory/units/passages.ts:writePassages",
 ]);
 
 function isTestSupport(path: string) {
@@ -64,7 +64,7 @@ test("test-only-exports gate rejects a new test-only wrapper and ignores test-su
     unexpectedTestOnlyExportsOf([
       {
         export_name: "archiveCommand",
-        path: "apps/server/src/host/archive.ts",
+        path: "apps/server/src/host/processes/archive.ts",
       },
       {
         export_name: "fakeRuntime",
@@ -76,5 +76,5 @@ test("test-only-exports gate rejects a new test-only wrapper and ignores test-su
       },
       { export_name: "take", path: "apps/server/src/core/lock.ts" },
     ])
-  ).toEqual(["apps/server/src/host/archive.ts:archiveCommand"]);
+  ).toEqual(["apps/server/src/host/processes/archive.ts:archiveCommand"]);
 });

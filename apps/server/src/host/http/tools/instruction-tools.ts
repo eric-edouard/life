@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { applyInstruction } from "../../../memory/apply-instruction";
-import { InstructionRequest } from "../../../memory/instructions";
-import { readInstructionsView } from "../../../memory/instructions-view";
-import { hostObserverReaders } from "../../observer-readers";
+import { applyInstruction } from "../../../memory/ledger/apply-instruction";
+import { InstructionRequest } from "../../../memory/ledger/instructions";
+import { readInstructionsView } from "../../../memory/ledger/instructions-view";
+import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
-// His instructions (`memory/instructions.ts`): how he wants Life to behave, read grouped by scope
+// His instructions (`memory/ledger/instructions.ts`): how he wants Life to behave, read grouped by scope
 // (`read_instructions`, the connector's and the main session's), and written by his word through `applyInstruction`
 // (`record_instruction`: his token, his tap on the screen included, or the main session on his words). Deleting one is
 // `delete_from_memory` on its `ins_…` id.

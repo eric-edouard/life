@@ -9,9 +9,9 @@ import { homedir, loadavg } from "node:os";
 import { relative } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { startStep } from "../run-step";
-import { parseArgsOrThrow } from "../script-cli";
-import { maskCredentials } from "../scrub-check";
+import { parseArgsOrThrow } from "../shared/script-cli";
+import { startStep } from "./run-step";
+import { maskCredentials } from "./scrub-check";
 
 const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;

@@ -36,7 +36,7 @@ const checks: Record<string, () => void> = {
     expect(linkRow).toContain("ItemDisc(face: face, bare: faceSize)");
     expect(linkRow).not.toContain("Circle()");
     expect(app("Items/ItemRow")).toContain("face: face");
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
       'greeting: parts.length ? "Hi"'
     );
   },
@@ -211,10 +211,10 @@ const checks: Record<string, () => void> = {
     );
   },
   "home-done-or-still-on": () => {
-    expect(read("apps/server/src/host/life-thread.ts")).toContain(
+    expect(read("apps/server/src/host/cards/life-thread.ts")).toContain(
       'says: "Done, or still on?"'
     );
-    expect(read("apps/server/src/memory/opening-part.ts")).toContain(
+    expect(read("apps/server/src/memory/reads/opening-part.ts")).toContain(
       'return c[HOW_ASKED]?.isBlocking ? "now" : "done";'
     );
   },
@@ -355,7 +355,7 @@ const checks: Record<string, () => void> = {
   // Regression case: pair-an-app-wording.
   "pair-an-app-wording": () => {
     const { steps } = JSON.parse(
-      read("apps/server/src/core/mac-step-words.json")
+      read("apps/server/src/wire/settings/mac-step-words.json")
     ) as { steps: { pair: { label: string } } };
     const { label } = steps.pair;
     expect(label).toBe("Pair an app");
@@ -453,7 +453,9 @@ const checks: Record<string, () => void> = {
     expect(read("apps/mac/Sources/LifeApp/Brand.swift")).toContain(
       "static let ok = Color(light: 0x2c7a4b, dark: 0x78b88a)"
     );
-    expect(read("apps/server/src/memory/email.ts")).toContain('ok: "#2c7a4b"');
+    expect(read("apps/server/src/memory/units/email.ts")).toContain(
+      'ok: "#2c7a4b"'
+    );
   },
   "send-cancellation": () => {
     expect(library.SentLine({ phase: "final" })).not.toContain("<button");
@@ -502,7 +504,7 @@ const checks: Record<string, () => void> = {
     expect(app("DesignSystem/ThreadComponents")).toContain(
       ".overlay(alignment: .topLeading)"
     );
-    expect(read("apps/server/src/memory/your-move.ts")).toContain(
+    expect(read("apps/server/src/memory/reads/your-move.ts")).toContain(
       "title: step.text"
     );
   },

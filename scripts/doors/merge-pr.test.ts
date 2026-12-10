@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checkRetiringMerge } from "../retiring";
+import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import {
   checkPrForMerge,
@@ -249,7 +249,7 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
     expect(boxErr[1]).toContain("without a tracking issue");
     expect(
       check(validBody(kw), { retiringIssues: new Set([2881]) })[0]
-    ).toContain("scripts/retiring.json");
+    ).toContain("scripts/gates/retiring.json");
   }
   expect(
     check(validBody("Fixes #2900"), {

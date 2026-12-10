@@ -1,33 +1,34 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import type { LifeIconKey } from "../../records/life-icon";
 import type { MatterNow } from "../../records/matter-event";
 import { isUnderway, type Project } from "../../records/truth";
-import { communicationStylesOf } from "../communication-style-read";
+import type { LifeIconKey } from "../../wire/life-icons";
+import { communicationStylesOf } from "../communication-styles/communication-style-read";
+import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { agentQuestionsNow } from "../decisions/agent-questions";
-import { iconNow, readIconPicks } from "../icon-picks";
+import type { Party } from "../identity/party";
+import { goalsOf } from "../identity/read-truth";
+import { nameKey } from "../identity/unit-names";
+import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import {
   instructionsNow,
   instructionsOn,
   isLiveOf,
   modeOf,
   readInstructions,
-} from "../instructions";
-import { deletionsNow, MATTER_LOG, readCorrections } from "../memory-files";
-import type { Party } from "../party";
-import { rankContextOf, rankedMattersOf } from "../read-open-items";
-import { goalsOf } from "../read-truth";
+} from "../ledger/instructions";
 import {
   projectOf,
   projectStepRefsOf,
   readMatterSituationNow,
   readProjectSituationNow,
   readProjectSituationsNow,
-} from "../situation-parts";
-import { nameKey } from "../unit-names";
-import { meant, type People, readPeople } from "../who";
-import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../your-move";
-import { dayNow } from "../zones";
+} from "../pages/situation-parts";
+import { meant, type People, readPeople } from "../people/read-people";
+import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
+import { isMoveHiddenOf, type MoveGate, moveGateNow } from "../reads/your-move";
+import { MATTER_LOG } from "../store/memory-paths";
+import { dayNow } from "../time/zone-store";
 import {
   type AgentHold,
   isHeldOf,

@@ -5,8 +5,8 @@ import { clock, HOUR, MIN } from "../core/clock";
 import { logEvents, logFileOf } from "../core/log";
 import { HOME } from "../core/platform";
 import { agentOf } from "../desk-store/desk-read";
-import { agentsNow, queuedWordsOf } from "../host/agents-now";
-import { agentLine } from "../host/registered-agents";
+import { agentsNow, queuedWordsOf } from "../host/agents/agents-now";
+import { agentLine } from "../host/agents/registered-agents";
 import { advance, setup } from "./test-support/test-desk";
 import { wakeDue } from "./wakes/wake-due";
 

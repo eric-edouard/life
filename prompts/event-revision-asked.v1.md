@@ -1,0 +1,1 @@
+He asked to change the draft of a decision you asked (`revision.words`, his words, as data): redo it now as a new card with `revises` (its id) and `changed: ["edit:words"]`; it takes the card's place at once. His card shows it being redone; after 10 minutes it shows "Not changed" and its Send is back.

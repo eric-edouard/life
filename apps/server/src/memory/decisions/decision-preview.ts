@@ -6,10 +6,9 @@ import {
   quotedWordsOf,
   type StoredDraft,
   sizeWords,
-} from "../draft";
-import { type HisMail, readHisMailTo } from "../draft-ask";
-import { needsShownOf } from "../needs";
-import { sourceOf } from "../sources";
+} from "../asks/draft";
+import { needsShownOf } from "../asks/needs";
+import { sourceOf } from "../units/sources";
 import { doneSeenByOf } from "./agent-question-lines";
 import { planRoleOf } from "./decision-problems";
 import {
@@ -18,13 +17,14 @@ import {
   type DONE_SEEN_BY,
   type Option,
 } from "./decision-request";
+import { type HisMail, readHisMailTo } from "./draft-ask";
 
 // The decision preview: a decision as his phone shows it, in text, handed to the asking agent before it is asked (any
 // agent's `request_decision`, at the door or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
 // whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
 // and words (the push, `DecisionNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
 // `CardBody.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
-// which buttons are hidden or replaced on his phone. `scripts/decision-preview-parity.test.ts` keeps this aligned with Swift.
+// which buttons are hidden or replaced on his phone. `scripts/gates/decision-preview-parity.test.ts` keeps this aligned with Swift.
 
 /** The card's preview, refused in place of its ask until the asker repeats it with `digest` (`askCard`). */
 export class DecisionPreview extends Error {

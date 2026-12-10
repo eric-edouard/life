@@ -5,11 +5,11 @@ import { pathInside } from "../../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
 import { expand, settings } from "../../core/settings";
 import type { AgentRow } from "../../desk-store/desk-read";
+import { loadTruth, type Truth } from "../../memory/identity/read-truth";
 import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { loadTruth, type Truth } from "../../memory/read-truth";
 import type { Runtime } from "../runtimes/contract";
 
 // A matter's coding step (plan step 6, #2065): an agent on any runtime whose folder is one of his repos (a project's, or

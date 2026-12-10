@@ -1,0 +1,302 @@
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
+const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/;
+const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/;
+const THREAD_HEADLINE = /--text-thread-headline:\s*([\d.]+)px/;
+const IS_MONO = /isMono/;
+
+import { C, RADIUS, SANS } from "@life/server/src/memory/units/email";
+
+// Life's brand has one source, assets/brand/tokens.css; the email and the app, which can't read it, copy its values.
+// This fails when a copy drifts from it.
+const asset = (path: string) => Bun.file(join(LIFE_CODE_DIR, path)).text();
+const tokens = await asset("assets/brand/tokens.css");
+// Each colour is `#light` or `light-dark(#light, #dark)`.
+const tokenColours = [
+  ...tokens.matchAll(
+    /--([a-z]+):\s*(?:light-dark\()?(#[0-9a-f]{6})(?:,\s*(#[0-9a-f]{6}))?/g
+  ),
+];
+const light = Object.fromEntries(tokenColours.map((m) => [m[1], m[2]]));
+const dark = Object.fromEntries(
+  tokenColours.filter((m) => m[3]).map((m) => [m[1], m[3]])
+);
+const hex = (n: string) => `#${n.slice(2)}`;
+const HEX_COLOUR = /#[0-9a-f]{6}\b|0x[0-9a-f]{6}\b/i;
+const L_OUTLINE = /d="(M14 0[^"]+)"/;
+
+test("the email's colours are tokens.css's", () => {
+  for (const [name, value] of Object.entries(C)) {
+    expect([name, value]).toEqual([name, light[name] ?? "not a token"]);
+  }
+});
+
+// The tokens the app copies, each under the token's own name.
+const copied = [
+  "ai",
+  "bg",
+  "faint",
+  "fg",
+  "flag",
+  "muted",
+  "ok",
+  "on",
+  "paper",
+  "tile",
+];
+
+test("the app's colours are tokens.css's, light and dark", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const pairs = [
+    ...swift.matchAll(
+      /static let (\w+) = Color\(light: (0x\w+), dark: (0x\w+)\)/g
+    ),
+  ];
+  expect(pairs.map((m) => m[1]).toSorted()).toEqual(copied);
+  for (const [, name = "", l = "", d = ""] of pairs) {
+    expect([name, hex(l), hex(d)]).toEqual([
+      name,
+      light[name],
+      dark[name] ?? light[name],
+    ]);
+  }
+});
+
+// The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`ai` is
+// `--ai`).
+const kebab = (name: string) =>
+  name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
+
+test("the app's light tokens are tokens.css's", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const page = [
+    ...swift.matchAll(
+      /static let (\w+) = Color\(nsColor: colour\((0x[0-9a-f]{6})\)\)/g
+    ),
+  ];
+  expect(page.length).toBeGreaterThan(0);
+  for (const [, name = "", value = ""] of page) {
+    const token = kebab(name);
+    const tokenLight = tokens.match(
+      new RegExp(`--${token}:\\s*(?:light-dark\\()?(#[0-9a-f]{6})`)
+    )?.[1];
+    expect([token, tokenLight]).toEqual([token, hex(value)]);
+  }
+});
+
+test("the phone's palette is tokens.css's, light and dark", async () => {
+  const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
+  const pairs = [
+    ...swift.matchAll(
+      /static let (\w+) = token\(dark: (0x\w+), light: (0x\w+)\)/g
+    ),
+  ];
+  const names = Object.keys(light).filter((n) => n in dark);
+  expect(pairs.map((m) => m[1]).toSorted()).toEqual(names.toSorted());
+  for (const [, name = "", d = "", l = ""] of pairs) {
+    expect([name, hex(d), hex(l)]).toEqual([name, dark[name], light[name]]);
+  }
+});
+
+test("the phone's tint, glass, wash, face hues, type scale and block radius are tokens.css's", async () => {
+  const swift = await asset("apps/voice/apps/ios/Shared/Palette.swift");
+  const faces = [
+    ...tokens.matchAll(
+      /--face-([a-z]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/g
+    ),
+  ].map((m) => [m[1], m[3], m[2]]);
+  const copies = [
+    ...swift.matchAll(
+      /\("([a-z]+)", token\(dark: (0x\w+), light: (0x\w+)\)\)/g
+    ),
+  ].map((m) => [m[1], hex(m[2] ?? ""), hex(m[3] ?? "")]);
+  expect(faces.length).toBe(8);
+  expect(copies).toEqual(faces);
+  for (const name of ["tint", "glass", "wash"]) {
+    const percent = tokens.match(
+      new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
+    )?.[1];
+    const opacity = swift.match(
+      new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
+    )?.[1];
+    expect([name, Number(opacity)]).toEqual([name, Number(percent) / 100]);
+  }
+  const type = await asset("apps/voice/apps/ios/LifeUI/Typography.swift");
+  const textTokens = Object.fromEntries(
+    [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/g)].map((m) => [
+      m[1] ?? "",
+      Number(m[2]),
+    ])
+  );
+  const sizes = Object.values(textTokens);
+  const used = new Set(
+    [...type.matchAll(/TypeStep\(\s*size: ([\d.]+), weight: (\d+)/g)]
+      .filter(
+        (m) =>
+          !IS_MONO.test(
+            m.input?.split("\n").find((l) => l.includes(m[0])) ?? ""
+          )
+      )
+      .flatMap((m) => [Number(m[1]), -Number(m[2])])
+  );
+  for (const u of used) {
+    if (u > 0) {
+      expect(sizes).toContain(u);
+    } else {
+      expect([450, 600, 650]).toContain(-u);
+    }
+  }
+  const namedSteps: Record<string, string> = {
+    body15: "body",
+    bodyBold: "body",
+    bodyStrong: "body",
+    header: "header",
+    heading: "heading",
+    line: "line",
+    lineStrong: "line",
+    meta: "meta",
+    metaStrong: "meta",
+    onboardingLead: "thread-body",
+    onboardingTitle: "onboarding-title",
+    profileName: "profile",
+    quote: "header",
+    rowTitle: "title",
+    titleLight: "title",
+  };
+  for (const [step, token] of Object.entries(namedSteps)) {
+    const expected = textTokens[token];
+    expect(expected, `--text-${token} exists`).toBeDefined();
+    const match = type.match(
+      new RegExp(`static let ${step} = TypeStep\\(\\s*size: ([\\d.]+),`)
+    );
+    expect(Number(match?.[1]), `TypeStep.${step} matches --text-${token}`).toBe(
+      expected as number
+    );
+  }
+  const metrics = await asset("apps/voice/apps/ios/Shared/Metrics.swift");
+  const gap = tokens.match(THREAD_GAP)?.[1];
+  expect(gap).toBeDefined();
+  const basics = JSON.parse(
+    await asset(
+      "apps/voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-basics.json"
+    )
+  );
+  expect(basics["thread.speakerGap"].default).toBe(gap);
+  const reading = tokens.match(THREAD_BODY)?.[1];
+  expect(reading).toBeDefined();
+  for (const step of ["answer.body", "answer.strong", "owner.message"]) {
+    expect(basics[`${step}.size`].default).toBe(reading);
+  }
+  expect(basics["greeting.size"].default).toBe(
+    tokens.match(THREAD_HEADLINE)?.[1]
+  );
+  expect(basics["answer.heading2.size"].default).toBe("32");
+  expect(basics["answer.heading3.size"].default).toBe("24");
+  for (const [swiftName, cssName] of [
+    ["control", "control"],
+    ["block", "block"],
+    ["sheet", "panel"],
+  ] as const) {
+    const swiftRadius = metrics.match(
+      new RegExp(`static let ${swiftName}: CGFloat = (\\d+)`)
+    )?.[1];
+    const cssRadius = tokens.match(
+      new RegExp(`--${cssName}-radius:\\s*([\\d.]+)px`)
+    )?.[1];
+    expect([swiftName, Number(swiftRadius)]).toEqual([
+      swiftName,
+      Number.parseFloat(cssRadius ?? ""),
+    ]);
+  }
+});
+
+test("the email's and the app's radii and the email's font stack are tokens.css's", async () => {
+  const value = (name: string) =>
+    tokens.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? "";
+  const px = (name: string) => Number.parseFloat(value(name));
+  expect(RADIUS).toEqual({
+    control: px("control-radius"),
+    panel: px("panel-radius"),
+  });
+  const stack = (s: string) => s.replaceAll(/["'\s]/g, "");
+  expect(stack(SANS)).toEqual(stack(value("sans")));
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const radius = (name: string) =>
+    Number(
+      swift.match(new RegExp(`static let ${name}: CGFloat = (\\d+)`))?.[1]
+    );
+  for (const [swiftName, cssName] of [
+    ["control", "control"],
+    ["block", "block"],
+    ["panel", "panel"],
+  ] as const) {
+    expect([swiftName, radius(swiftName)]).toEqual([
+      swiftName,
+      px(`${cssName}-radius`),
+    ]);
+  }
+});
+
+test("the app's type steps are tokens.css's", async () => {
+  const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
+  const steps = [
+    ...(swift.split("enum TextSize")[1] ?? "").matchAll(
+      /static let (\w+): CGFloat = ([\d.]+)/g
+    ),
+  ];
+  expect(steps.length).toBeGreaterThan(0);
+  for (const [, name = "", size = ""] of steps) {
+    const css = tokens.match(
+      new RegExp(`--text-${kebab(name)}:\\s*([\\d.]+)px`)
+    )?.[1];
+    expect([name, Number(size)]).toEqual([name, Number.parseFloat(css ?? "")]);
+  }
+});
+
+test("no colour is written anywhere else: every hex colour is in tokens.css or a checked copy", async () => {
+  const allowed = new Set([
+    "apps/mac/Sources/LifeApp/Brand.swift",
+    "assets/brand/tokens.css",
+    "apps/server/src/memory/units/email.ts",
+    "apps/voice/apps/ios/Shared/Palette.swift",
+  ]);
+  const read = repoFiles(
+    LIFE_CODE_DIR,
+    [
+      "apps/server/src",
+      "assets",
+      "apps/mac/Sources",
+      "apps/voice/apps/ios/Shared",
+    ],
+    ".ts .tsx .js .css .html .swift .json .jsonl .md".split(" ")
+  );
+  expect(read).toContain("apps/server/src/memory/units/email.ts");
+  const texts = await Promise.all(read.map(asset));
+  const strays = read.filter(
+    (path, i) => !allowed.has(path) && HEX_COLOUR.test(texts[i] ?? "")
+  );
+  expect(strays).toEqual([]);
+});
+
+test("the L is one outline: the icons', the wordmark's and the menu bar's are the same", async () => {
+  const outline = async (path: string) =>
+    (await asset(path)).match(L_OUTLINE)?.[1];
+  const l = await outline("assets/brand/life-l.svg");
+  expect(l).toBeTruthy();
+  expect([
+    await outline("assets/brand/life.svg"),
+    await outline("assets/icon/icon.svg"),
+    await outline("apps/voice/apps/ios/Life/AppIcon.icon/Assets/glyph.svg"),
+  ]).toEqual([l, l, l]);
+});
+
+test("the ask field floats in native Liquid Glass (1 Dec 2026 pick)", async () => {
+  const field = await asset("apps/voice/apps/ios/Life/Field/AskField.swift");
+  expect(field).toContain(
+    ".floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))"
+  );
+  expect(field).not.toContain(".background(Palette.tile,");
+});

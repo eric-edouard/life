@@ -153,42 +153,56 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/events:agentQuestionsNow": {
     "apps/server/src/events/events.ts": 1,
   },
-  "apps/server/src/host:agentQuestionsNow": {
-    "apps/server/src/host/action-log.ts": 1,
-    "apps/server/src/host/answer-result.ts": 1,
-    "apps/server/src/host/answer-undo.ts": 1,
-    "apps/server/src/host/chat-changes.ts": 1,
-    "apps/server/src/host/chat-fold.ts": 1,
-    "apps/server/src/host/decision-push.ts": 2,
-    "apps/server/src/host/done-seen.ts": 4,
-    "apps/server/src/host/draft-files.ts": 1,
-    "apps/server/src/host/life-thread.ts": 1,
-    "apps/server/src/host/quick-suggestions.ts": 1,
-    "apps/server/src/host/registered-agents.ts": 3,
-    "apps/server/src/host/spending.ts": 1,
-    "apps/server/src/host/style-refresh.ts": 1,
+  "apps/server/src/host/acts:readLedger": {
+    "apps/server/src/host/acts/change-todo-item.ts": 5,
   },
-  "apps/server/src/host:observationsNow": {
-    "apps/server/src/host/nightly.ts": 1,
+  "apps/server/src/host/agents:agentQuestionsNow": {
+    "apps/server/src/host/agents/action-log.ts": 1,
+    "apps/server/src/host/agents/registered-agents.ts": 3,
   },
-  "apps/server/src/host:readLedger": {
-    "apps/server/src/host/change-todo-item.ts": 5,
-    "apps/server/src/host/correct-matter.ts": 1,
-    "apps/server/src/host/nightly.ts": 1,
-    "apps/server/src/host/settings-gate.ts": 1,
+  "apps/server/src/host/cards:agentQuestionsNow": {
+    "apps/server/src/host/cards/answer-result.ts": 1,
+    "apps/server/src/host/cards/answer-undo.ts": 1,
+    "apps/server/src/host/cards/decision-push.ts": 2,
+    "apps/server/src/host/cards/done-seen.ts": 4,
+    "apps/server/src/host/cards/draft-files.ts": 1,
+    "apps/server/src/host/cards/life-thread.ts": 1,
+  },
+  "apps/server/src/host/matters:readLedger": {
+    "apps/server/src/host/matters/correct-matter.ts": 1,
+  },
+  "apps/server/src/host/messaging:agentQuestionsNow": {
+    "apps/server/src/host/messaging/chat-changes.ts": 1,
+    "apps/server/src/host/messaging/chat-fold.ts": 1,
+    "apps/server/src/host/messaging/quick-suggestions.ts": 1,
+  },
+  "apps/server/src/host/night:observationsNow": {
+    "apps/server/src/host/night/nightly.ts": 1,
+  },
+  "apps/server/src/host/night:readLedger": {
+    "apps/server/src/host/night/nightly.ts": 1,
+  },
+  "apps/server/src/host/outputs:agentQuestionsNow": {
+    "apps/server/src/host/outputs/spending.ts": 1,
+  },
+  "apps/server/src/host/settings:readLedger": {
+    "apps/server/src/host/settings/settings-gate.ts": 1,
   },
   "apps/server/src/host/status:readLedger": {
     "apps/server/src/host/status/snapshot.ts": 1,
   },
-  "apps/server/src/memory:readEpisodes": {
-    "apps/server/src/memory/memory-files.ts": 1,
-  },
-  "apps/server/src/memory:readObservations": {
-    "apps/server/src/memory/who.ts": 1,
+  "apps/server/src/host/watcher:agentQuestionsNow": {
+    "apps/server/src/host/watcher/style-refresh.ts": 1,
   },
   "apps/server/src/memory/decisions:agentQuestionsNow": {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
     "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
+  },
+  "apps/server/src/memory/episodes:readEpisodes": {
+    "apps/server/src/memory/episodes/read-episodes.ts": 1,
+  },
+  "apps/server/src/memory/observations:readObservations": {
+    "apps/server/src/memory/observations/observations-now.ts": 1,
   },
   "apps/voice/apps/server/src/intelligence:voice-unfiltered-all": {
     "apps/voice/apps/server/src/intelligence/voices-input.ts": 1,
@@ -211,13 +225,13 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
 };
 const EPOCH_BASELINE: Record<string, number> = {
-  "apps/server/src/host/chat-fold.ts": 1,
-  "apps/server/src/host/chat-page.ts": 1,
-  "apps/server/src/host/nightly.ts": 2,
-  "apps/server/src/host/processing-steps.ts": 1,
-  "apps/server/src/host/watch.ts": 2,
-  "apps/server/src/memory/historical-zones.ts": 1,
-  "apps/server/src/memory/who.ts": 1,
+  "apps/server/src/host/messaging/chat-fold.ts": 1,
+  "apps/server/src/host/messaging/chat-page.ts": 1,
+  "apps/server/src/host/night/nightly.ts": 2,
+  "apps/server/src/host/night/processing-steps.ts": 1,
+  "apps/server/src/host/watcher/watch.ts": 2,
+  "apps/server/src/memory/people/read-people.ts": 1,
+  "apps/server/src/memory/units/historical-zones.ts": 1,
   "apps/server/src/sources/phone.ts": 1,
   "apps/voice/apps/server/src/mac/mac-socket.ts": 1,
   "apps/voice/apps/server/src/testing.ts": 2,

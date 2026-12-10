@@ -9,15 +9,15 @@ import {
   readCursor,
 } from "../../desk-store/desk-read";
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
-import { pausedImportsNow } from "../../host/paused-imports";
-import { recordComplaints } from "../../memory/complaint-record";
+import { pausedImportsNow } from "../../host/integrations/paused-imports";
+import { recordComplaints } from "../../memory/ledger/complaint-record";
 import {
   askOf,
-  LEDGER,
   parseLedgerEntry,
   readLedger,
-} from "../../memory/memory-files";
-import { locate } from "../../memory/quote-check";
+} from "../../memory/ledger/read-ledger";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { locate } from "../../memory/units/quote-check";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import {
   caretakerBriefOf,
@@ -32,7 +32,7 @@ import {
 } from "../store/desk-writes";
 
 // The desk's intake of his complaints (his words through Ask Life, asks of the desk in the ledger,
-// `host/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.
+// `host/cards/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.
 // From its own cursor over the ledger's lines (at most `ROWS_PER_TICK` a tick), each complaint is received once for the
 // caretaker: queued as an event of its assignment, in one transaction with the cursor. That event row is its receipt
 // (`complaintReceiptOf`), looked for across every caretaker it ever had, so a complaint received by one that has since

@@ -5,15 +5,15 @@
 import { z } from "zod";
 import { digest } from "../../core/hash";
 import type { DecisionGroup } from "../../core/names";
-import type { AnswerIcon } from "../../records/answer-icon";
 import { isoDateTime } from "../../records/fields";
-import type { LifeIconKey } from "../../records/life-icon";
-import type { StoredDraft } from "../draft";
+import type { AnswerIcon } from "../../wire/answer-icon";
+import type { LifeIconKey } from "../../wire/life-icons";
+import type { StoredDraft } from "../asks/draft";
+import type { needsShownOf } from "../asks/needs";
+import type { Party } from "../identity/party";
 import type { AgentHold } from "../matters/held-matters";
-import type { needsShownOf } from "../needs";
-import type { HOW_ASKED, HowAsked } from "../opening-part";
-import type { Party } from "../party";
-import type { RefKind } from "../refs";
+import type { HOW_ASKED, HowAsked } from "../reads/opening-part";
+import type { RefKind } from "../refs/refs";
 import type { AgentQuestion, doneSeenShownOf } from "./agent-question-lines";
 import type { PlanStep } from "./decision-request";
 

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { digest } from "../core/hash";
+import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
-import { GoalText, MatterId, NextStep } from "./matter";
+import { GoalText, NextStep } from "./matter";
 import {
   EventFilter,
   eventFilterOf,
@@ -149,7 +150,7 @@ const READING = {
   title: text(160).optional(),
 };
 
-/** The event channels a watch is never matched on (`host/matter-waits.ts` reads messages and payments only). */
+/** The event channels a watch is never matched on (`host/matters/matter-waits.ts` reads messages and payments only). */
 const UNWATCHED_CHANNELS = ["places"];
 
 /**

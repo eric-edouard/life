@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { notDone } from "../../core/refused";
 import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
-import { RegisteredAgentChange } from "../../host/change-registered-agent";
-import { complainThroughAskLife } from "../../host/complaints";
+import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
+import { complainThroughAskLife } from "../../host/cards/complaints";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
 import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
 import {

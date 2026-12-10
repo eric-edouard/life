@@ -6,10 +6,10 @@ import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { agentOf, openAssignmentOfMatter } from "../desk-store/desk-read";
 import { matterWorkOf } from "../desk-store/move-read";
-import { asksFor } from "../host/asks";
-import { changeRegisteredAgent } from "../host/change-registered-agent";
-import { readRegisteredAgents } from "../host/registered-agents";
-import { CORRECTIONS } from "../memory/memory-files";
+import { changeRegisteredAgent } from "../host/agents/change-registered-agent";
+import { readRegisteredAgents } from "../host/agents/registered-agents";
+import { asksFor } from "../host/cards/asks";
+import { CORRECTIONS } from "../memory/store/memory-paths";
 import { register } from "./assignments/assignment-writes";
 import { startOnHisWords } from "./moves/agent-changes";
 import { type Desk, openDesk, saveCursor } from "./store/desk-writes";
@@ -64,7 +64,7 @@ test("a Start on a matter sharing its step with another binds directly by matter
     repos: [`${id}-app`],
     status: "active",
   });
-  const readTruth = await import("../memory/read-truth");
+  const readTruth = await import("../memory/identity/read-truth");
   const made = await readTruth.loadTruth();
   const truth = spyOn(readTruth, "loadTruth").mockResolvedValue({
     ...made,

@@ -1,17 +1,17 @@
 import { expect, test } from "bun:test";
 import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
-import { openItems } from "../open-items";
-import { dayLines } from "../read-day";
+import { OWNER } from "../identity/read-truth";
+import { outdatedBy } from "../index/retirements";
+import { openItems } from "../reads/open-items";
+import { dayLines } from "../reads/read-day";
 import {
   doneOf,
   doneOnOf,
   matterItems,
   rankedMattersOf,
-} from "../read-open-items";
-import { OWNER } from "../read-truth";
-import { outdatedBy } from "../retirements";
-import { isMailerHandle } from "../units";
+} from "../reads/read-open-items";
+import { isMailerHandle } from "../units/units";
 import {
   isEnded,
   type MatterRecords,

@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { MatterEvent, type RawRef } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
+import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
 import { copyMatchOf } from "../delete-from-memory";
-import { deletionsOf, NO_DELETIONS, refKeyOf } from "../deletions";
-import type { OwnerInstruction } from "../instructions";
-import { CORRECTIONS } from "../memory-files";
-import { applyRuleToOpenMatters } from "../rule-matches";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { applyRuleToOpenMatters } from "../ledger/rule-matches";
+import { CORRECTIONS } from "../store/memory-paths";
 import {
   eventRefsOf,
   isEventDeleted,

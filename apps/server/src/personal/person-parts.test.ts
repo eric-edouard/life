@@ -1,21 +1,21 @@
 import { expect, test } from "bun:test";
 import { setSettings, settings } from "../core/settings";
-import { exchangeCountsOf } from "../memory/exchange-counts";
-import { openById } from "../memory/open-by-id";
-import { knowsOf } from "../memory/person-now";
+import { exchangeCountsOf } from "../memory/people/exchange-counts";
+import { openById } from "../memory/reads/open-by-id";
+import { knowsOf } from "../memory/reads/person-now";
+import {
+  nowReads,
+  offersOf,
+  type PartInputs,
+  partLines,
+} from "../memory/reads/read-person-page";
 import {
   CORE_READ_PARTS,
   PART_CHARS,
   parseReadPartRef,
   READ_PARTS,
   readPartRefOf,
-} from "../memory/read-part";
-import {
-  nowReads,
-  offersOf,
-  type PartInputs,
-  partLines,
-} from "../memory/read-person-page";
+} from "../memory/refs/read-part";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
 import { baseOf, yearMonthsOf } from "../test-data/person-read";

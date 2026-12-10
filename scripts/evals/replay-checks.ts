@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson } from "@life/server/src/core/files";
 import { z } from "zod";
-import { alone } from "../question-cases";
+import { alone } from "./question-cases";
 import {
   COPIES,
   envOf,
@@ -16,7 +16,7 @@ import {
   type ReplayCases,
   readReplayCases,
   unpackAt,
-} from "../replay";
+} from "./replay";
 
 /** A matter's wait in the checks table: a match resumes it, or none is set. */
 const waitLabelOf = (w?: object | null) => (w ? "resume" : "-");

@@ -1,11 +1,12 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
-import { INSTRUCTIONS, recordInstruction } from "../instructions";
-import { laterOf } from "../later-time";
-import { CORRECTIONS, readCorrections, ZONES } from "../memory-files";
-import { localDate, noteZones } from "../zones";
+import { readCorrections } from "../corrections/corrections";
+import { INSTRUCTIONS, recordInstruction } from "../ledger/instructions";
+import { CORRECTIONS, ZONES } from "../store/memory-paths";
+import { localDate, noteZones } from "../time/zone-store";
 import { answerDecision } from "./answer-decision";
+import { laterOf } from "./later-time";
 import type { Decision } from "./life-decisions";
 
 test("Later's next morning uses the new owner zone before the historical day cut", () => {

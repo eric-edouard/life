@@ -8,12 +8,12 @@ import { LIFE_CODE_DIR } from "./paths";
 
 const RAW_NOW = /new Date\(\)|Date\.now\(\)/;
 /** Code that may read now itself: the clock, the install page's server, which runs alone under launchd and imports
- * nothing of Life (`scripts/ota-server.ts`; its page's script runs in the phone's browser), and the gate's step runner,
- * which ages its workers' files by the real clock (`scripts/run-step.ts`). */
+ * nothing of Life (`scripts/release/ota-server.ts`; its page's script runs in the phone's browser), and the gate's step runner,
+ * which ages its workers' files by the real clock (`scripts/gates/run-step.ts`). */
 const OWN_CLOCK = new Set([
   "apps/server/src/core/clock.ts",
-  "scripts/ota-server.ts",
-  "scripts/run-step.ts",
+  "scripts/release/ota-server.ts",
+  "scripts/gates/run-step.ts",
 ]);
 
 test("no code reads now but through clock()", async () => {

@@ -2,7 +2,7 @@
 
 Tutorial: what asking Life looks like, with real transcripts and questions to try.
 
-Each transcript is a real run, trimmed, on a made-up person, Sam, whose week [`scripts/demo.ts`](../scripts/demo.ts)
+Each transcript is a real run, trimmed, on a made-up person, Sam, whose week [`scripts/e2e/demo.ts`](../scripts/e2e/demo.ts)
 writes: Claude Code with Life's read commands as its only tool (the script's header has the command). Claude.ai and
 ChatGPT get the same reads through Life's connector. Each `obs_…` (a fact) and `ep_…` (an episode) id opens what it
 cites and the message it was quoted from.
@@ -60,7 +60,7 @@ cites and the message it was quoted from.
 > Coding late at night is pushing out your runs. Stop by midnight before a run day. Ana's birthday dinner on Saturday
 > counts for friends; you said you'd bring the cake (obs_6d8ac0e8764c).
 
-A real run, trimmed, on a made-up person and the demo memory [`scripts/demo.ts`](../scripts/demo.ts) writes. Each `obs_…`
+A real run, trimmed, on a made-up person and the demo memory [`scripts/e2e/demo.ts`](../scripts/e2e/demo.ts) writes. Each `obs_…`
 (a fact) and `ep_…` (an episode) id opens what it cites and the message it came from. Life reads your goals from
 `truth/me.md`, the one file about you that only you write.
 

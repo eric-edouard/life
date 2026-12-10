@@ -5,7 +5,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
-import { execSyncResult, parseScriptArgs } from "../script-cli";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import { isExempt } from "./exemptions";
 
 export const SLOW_SECONDS = 5;

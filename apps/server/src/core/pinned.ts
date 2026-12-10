@@ -59,7 +59,7 @@ export const IMESSAGE_CLI: Pin = {
   url: `https://github.com/beeper/platform-imessage/releases/download/v${IMESSAGE_CLI_VERSION}/imessage-cli-${IMESSAGE_CLI_VERSION}-macos-universal.tar.gz`,
 };
 
-/** git's source (GPL v2), which `scripts/bundled-tools.ts` builds: macOS has no real git until the developer tools are installed (#1515). */
+/** git's source (GPL v2), which `scripts/packaging/bundled-tools.ts` builds: macOS has no real git until the developer tools are installed (#1515). */
 export const GIT_VERSION = "2.56.1";
 export const GIT_SOURCE: Pin = {
   sha256: "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
@@ -78,7 +78,7 @@ export const GOG_WINDOWS: Pin = {
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_windows_amd64.zip`,
 };
 
-/** MinGit, Windows' own git, which `scripts/windows.ts` unpacks: Windows has no git at all until one is installed. */
+/** MinGit, Windows' own git, which `scripts/packaging/windows.ts` unpacks: Windows has no git at all until one is installed. */
 export const MIN_GIT_WINDOWS: Pin = {
   sha256: "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
   url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/MinGit-${GIT_VERSION}-64-bit.zip`,

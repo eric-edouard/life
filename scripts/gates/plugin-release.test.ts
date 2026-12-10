@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Settings } from "@life/server/src/core/settings";
-import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
+import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { PERSONAL_ADD_ONS } from "@life/server/src/personal/personal-add-ons";
 import { nameOf, nodesOf, readCode, type SyntaxNode } from "./gate-source.test";
 
@@ -97,7 +97,7 @@ test("the Claude plugin payload matches its release version and digest", () => {
 test("every add-on belongs to the single personal/personal-add-ons.ts inventory and no core/host surface duplicates its switches", () => {
   const personal = Settings.shape.personal.unwrap();
   expect(Object.keys(personal.shape).sort()).toEqual(ADD_ON_NAMES);
-  const layout = readCode("apps/server/src/memory/page-format.ts");
+  const layout = readCode("apps/server/src/memory/pages/page-format.ts");
   expect([...new Set(callsOf(layout, "on"))].sort()).toEqual(PAGE_NAMES);
   // Conditional page sections must still freeze and hide their section while off.
   expect(layout).toContain("on: (addOn: AddOn) => boolean = hasAddOn");
@@ -123,9 +123,9 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
 
   // Host entrypoints dispatch through `personal/personal-add-ons.ts` rather than importing individual add-ons or switching on them.
   for (const file of [
-    "apps/server/src/host/nightly.ts",
-    "apps/server/src/host/processing-steps.ts",
-    "apps/server/src/host/memory-command.ts",
+    "apps/server/src/host/night/nightly.ts",
+    "apps/server/src/host/night/processing-steps.ts",
+    "apps/server/src/host/commands/memory-command.ts",
   ]) {
     const code = readCode(file);
     expect([...callsOf(code, "addOnOf"), ...callsOf(code, "hasAddOn")]).toEqual(
@@ -136,14 +136,14 @@ test("every add-on belongs to the single personal/personal-add-ons.ts inventory 
   }
 
   // `memory/` owns no personal add-on paths, switches, or part lists.
-  const situations = readCode("apps/server/src/memory/situations.ts");
+  const situations = readCode("apps/server/src/memory/pages/situations.ts");
   expect([
     ...callsOf(situations, "addOnOf"),
     ...callsOf(situations, "hasAddOn"),
   ]).toEqual([]);
   expect(situations).not.toContain("historyPath");
-  const memoryFiles = readCode("apps/server/src/memory/memory-files.ts");
-  expect(memoryFiles).not.toMatch(MOVED_ADD_ON_DIRS);
-  const readPart = readCode("apps/server/src/memory/read-part.ts");
+  const memoryPaths = readCode("apps/server/src/memory/store/memory-paths.ts");
+  expect(memoryPaths).not.toMatch(MOVED_ADD_ON_DIRS);
+  const readPart = readCode("apps/server/src/memory/refs/read-part.ts");
   expect(readPart).not.toContain("ADD_ON_PARTS");
 });

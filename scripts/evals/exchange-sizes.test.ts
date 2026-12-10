@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { HOUR, MIN } from "@life/server/src/core/clock";
-import { EXCHANGE_BATCH_CHARS } from "@life/server/src/memory/exchanges";
+import { EXCHANGE_BATCH_CHARS } from "@life/server/src/memory/people/exchanges";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { sizesOf } from "./exchange-sizes";
 

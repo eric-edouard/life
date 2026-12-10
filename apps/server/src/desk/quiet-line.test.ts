@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { clock, HOUR } from "../core/clock";
 import { assignmentOf, readNotes } from "../desk-store/desk-read";
 import { quietLineOf } from "../desk-store/thread-reads";
-import { agentsNow } from "../host/agents-now";
+import { agentsNow } from "../host/agents/agents-now";
 import { register } from "./assignments/assignment-writes";
 import { askAssignment } from "./main-session/main-questions";
 import {
@@ -107,7 +107,7 @@ test("the quiet line uses the submission instant even if a wait finishes later",
     folder: t.dir,
     runtime: "fake",
   });
-  const who = await import("../memory/who");
+  const who = await import("../memory/people/read-people");
   const people = await who.readPeople();
   const read = spyOn(who, "readPeople").mockImplementation(() =>
     Promise.resolve().then(() => {
@@ -138,7 +138,7 @@ test("the quiet line uses the submission instant even if a wait finishes later",
 
 /** Pauses the first `set_wait` at `readPeople` and signals when a later queued door call enters `inQuietLineOrder`. */
 async function pauseFirstWait(waitForQueueAt = 2, advanceMs = 0) {
-  const who = await import("../memory/who");
+  const who = await import("../memory/people/read-people");
   const people = await who.readPeople();
   const entered = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

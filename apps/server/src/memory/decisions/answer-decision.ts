@@ -9,34 +9,28 @@ import {
   readOwnerVoiceId,
   readVoiceNames,
 } from "../../sources/voice-server/voice-server-speakers";
-import { isHomeLaterOf } from "../arrival-home";
-import {
-  atOrganizationRefOf,
-  readAtOrganizationPairs,
-} from "../at-organization";
-import type { Freshen } from "../draft-send-parts";
-import {
-  laterInstructionOf,
-  laterOf,
-  laterOnOf,
-  laterTimeOf,
-} from "../later-time";
+import { recordCorrection } from "../corrections/corrections";
+import { OWNER } from "../identity/read-truth";
+import { isHomeLaterOf } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
 import { appendMatterEvent } from "../matters/matter-events";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
-import { recordCorrection } from "../memory-files";
-import { OWNER } from "../read-truth";
-import { samePersonPairOf } from "../same-person";
+import {
+  atOrganizationRefOf,
+  readAtOrganizationPairs,
+} from "../people/at-organization";
+import type { People } from "../people/read-people";
+import { readPeople } from "../people/read-people";
+import { samePersonPairOf } from "../people/same-person";
 import {
   type GuessedQueueItem,
   voiceDecisionRefOf,
   voiceIdOf,
   withVoiceGuesses,
-} from "../voice-guesses";
-import { type People, readPeople } from "../who";
-import { dayNow, dayStart, wall, zoneNow } from "../zones";
+} from "../people/voice-guesses";
+import { dayNow, dayStart, wall, zoneNow } from "../time/zone-store";
 import {
   answerAgentQuestion,
   type EndByHisWord,
@@ -49,6 +43,13 @@ import {
   readCardLaters,
 } from "./card-later";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
+import type { Freshen } from "./draft-send-parts";
+import {
+  laterInstructionOf,
+  laterOf,
+  laterOnOf,
+  laterTimeOf,
+} from "./later-time";
 import {
   type Decision,
   isLaterOptions,

@@ -2,21 +2,21 @@ import { z } from "zod";
 import { digest } from "./hash";
 
 // Search by meaning's model, for the voice server's voice and Life's memory alike: EmbeddingGemma-300M (Q8), run on the Mac by
-// llama.cpp's server, voice's `embedder` (`host/voice.ts`, a launchd job). Chosen on 5 Nov 2026 against OpenAI's
+// llama.cpp's server, voice's `embedder` (`host/processes/voice.ts`, a launchd job). Chosen on 5 Nov 2026 against OpenAI's
 // text-embedding-3-large and seven open models, on the owner's French, English and Thai queries (his data repo,
 // docs/research/embedding-bench-2026-11-05). Nothing it embeds leaves the Mac.
 
 /** The model's id, kept on every stored vector: a vector of another model is never compared with this one's. */
 export const EMBEDDER_MODEL = "embeddinggemma-300m-q8";
 export const EMBEDDER_DIMENSIONS = 768;
-/** The model's file, pinned: Life.app bundles it (`scripts/app.ts`). A new file is a new `EMBEDDER_MODEL`. */
+/** The model's file, pinned: Life.app bundles it (`scripts/packaging/app.ts`). A new file is a new `EMBEDDER_MODEL`. */
 export const EMBEDDER_FILE = {
   sha256: "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63",
   url: "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf",
 };
 /**
  * The longest input embedded, in UTF-8 bytes, prompt included: an input must fit voice's `--ubatch-size 2048`
- * (`host/voice.test.ts` checks), and Gemma's tokenizer never makes more tokens than bytes (it falls back to bytes),
+ * (`host/processes/voice.test.ts` checks), and Gemma's tokenizer never makes more tokens than bytes (it falls back to bytes),
  * whatever the script. A cut by characters let some texts run past it, and the embedder refused their whole batch.
  */
 const EMBEDDED_BYTES = 2040;
@@ -56,7 +56,7 @@ const vectorsOf = (json: unknown) =>
     .map((d) => d.embedding);
 
 /**
- * Where voice runs the embedder, on this Mac only (`embedderArgsOf`, `host/voice.ts`, takes its port from here): the one
+ * Where voice runs the embedder, on this Mac only (`embedderArgsOf`, `host/processes/voice.ts`, takes its port from here): the one
  * address the voice server's search and Life's memory both embed at, so no text leaves the Mac.
  */
 export const EMBEDDER_URL = "http://127.0.0.1:47615";

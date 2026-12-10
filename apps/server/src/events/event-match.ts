@@ -1,6 +1,10 @@
 import { DEFAULT_RADIUS_M, distanceM } from "../core/distance";
-import { ownMailAccountsNow } from "../memory/sources";
-import { meant, nameRefusalOf, type People } from "../memory/who";
+import {
+  meant,
+  nameRefusalOf,
+  type People,
+} from "../memory/people/read-people";
+import { ownMailAccountsNow } from "../memory/units/sources";
 import type { EventFilter } from "../records/registered-agent";
 import { accountOf, accountsLineOf } from "../sources/contract";
 

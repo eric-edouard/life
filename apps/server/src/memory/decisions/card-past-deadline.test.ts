@@ -196,7 +196,7 @@ const withStepMatter = async (run: () => Promise<void>) => {
     },
   ] as never);
   const refs = spyOn(
-    await import("../find-refs"),
+    await import("../reads/find-refs"),
     "decisionRefsProblemOf"
   ).mockResolvedValue(undefined);
   try {

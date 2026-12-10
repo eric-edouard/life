@@ -2,7 +2,7 @@ import { readJson } from "../../core/files";
 import { holder } from "../../core/lock";
 import { DESK_PARKED } from "../../core/paths";
 import { readDesk } from "../../desk-store/desk-read";
-import { agentsNow, isActiveAgentStatus } from "../agents-now";
+import { agentsNow, isActiveAgentStatus } from "../agents/agents-now";
 import { type Card, firstOf } from "./card";
 
 // The status card "Agents": the desk's helper and its registered agents, read from its store read-only (no matter

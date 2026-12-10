@@ -4,29 +4,17 @@ import { appendJsonl, readFileStamp } from "../../core/files";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_ASKER } from "../../core/names";
-import { draftStyleRefusalOf, sentDraftsOf } from "../communication-style-read";
-import { type Cursor, isNewMessageDraft } from "../draft";
-import { resolveDraft } from "../draft-ask";
-import {
-  CONTEST_WAIT,
-  contestOf,
-  contestOfAskIn,
-  heldNowOf,
-  isSameAsker,
-  isSameChat,
-  mergeWithdrawalsOf,
-  revisionDeliveryOf,
-  waitingOnOf,
-  waitsOf,
-} from "../draft-contest";
-import { decisionRefsProblemOf, readsOnce } from "../find-refs";
+import { type Cursor, isNewMessageDraft } from "../asks/draft";
+import { draftStyleRefusalOf } from "../communication-styles/communication-style-read";
+import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import {
   isAwaitingHisWord,
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
+import { decisionRefsProblemOf, readsOnce } from "../reads/find-refs";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
   type AgentQuestion,
   type Asked,
@@ -65,6 +53,19 @@ import {
   readDecisionIdsForRefs,
   readUnsettledDecisionIds,
 } from "./decision-store";
+import { resolveDraft } from "./draft-ask";
+import {
+  CONTEST_WAIT,
+  contestOf,
+  contestOfAskIn,
+  heldNowOf,
+  isSameAsker,
+  isSameChat,
+  mergeWithdrawalsOf,
+  revisionDeliveryOf,
+  waitingOnOf,
+  waitsOf,
+} from "./draft-contest";
 
 // The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its

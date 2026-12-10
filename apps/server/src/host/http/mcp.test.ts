@@ -11,8 +11,8 @@ import { setSettings, settings } from "../../core/settings";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { placesOf } from "../../memory/places";
-import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
+import { placesOf } from "../../memory/people/places";
+import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
@@ -33,7 +33,7 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { hisDecisionsOf } from "../inbox";
+import { hisDecisionsOf } from "../cards/inbox";
 import { buildServer } from "./mcp";
 import { isHisRead, notHis, withinBudgetOf } from "./mcp-tool";
 
@@ -514,7 +514,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
   expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
   // His edit alone answers with the new card's ref and cardVersion, the shape his phone decodes.
-  const answerResult = await import("../answer-result");
+  const answerResult = await import("../cards/answer-result");
   using _edit = spyOn(answerResult, "editDraftWithVersion").mockResolvedValue({
     cardVersion: "0000000000000000",
     kind: "edited",

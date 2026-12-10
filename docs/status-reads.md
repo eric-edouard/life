@@ -5,7 +5,7 @@ integration's state.
 
 Four read-only tools on Life's connector (`/mcp`) let a private page show whether Life works, what it ran, every
 change to the memory and the evidence behind an observation. The CLI has the same reads, from the same code: `bun life status` and `bun life memory
-runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/run-log.ts` (runs) and `apps/server/src/memory/changes.ts` (changes,
+runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/runs/run-log.ts` (runs) and `apps/server/src/memory/reads/changes.ts` (changes,
 observation). They run no model, write nothing, log nothing and send nothing (a test checks the code; the connector logs each
 call as `mcp.call`), and read no source except, for `read_observation`, the cited unit's chat-day or mail thread-day, read again
 the way `fetch` reads it (to show who sent the line). Every answer is JSON, sent once as text content (no
@@ -78,7 +78,7 @@ processing run writes nothing itself: open its `children`.
 
 `read_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
 `{hour, latest, observedAt}`. `hour` is the last hour's samples, one a minute, oldest first; `latest` the newest. Each
-is the watcher's `resource.sample` line (`sampleResources`, `host/resource-sample.ts`), his own Life only:
+is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resource-sample.ts`), his own Life only:
 
 | Field | What |
 |---|---|
@@ -112,7 +112,7 @@ agents' turns' (`tokens`, `equivalent`).
 
 `read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`
 on the local port: what he can turn on and where each stands, for setup and onboarding (`integrationsNow`,
-`host/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
+`host/integrations/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
 network: its `requirements` in the order he meets them, each with `done` read now, and its `state` (`off`,
 `waiting_on_user`, `connecting`, `working`, `broken`) with `why` in plain words, both `integrationHealthOf`'s, the same
 judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
@@ -219,9 +219,9 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
   `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
   `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
   the local port only (`/status/integrations`), behind the local key, in the gateway (`host/gateway.ts`).
-- **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
+- **Health.** Broken vs quiet (`toneOf`, `host/integrations/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
   source's `silentAfter` (Pendant 6 h between 08:00 and 01:00, WhatsApp and iMessage 24 h, Mail 12 h, LINE, Instagram, Messenger,
-  LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integration-health.ts`): a
+  LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integrations/integration-health.ts`): a
   requirement not met (a permission, its keys, signing in), then `missing()` (set up?), then its real read, `newest()` (its own
   store read now), and its bridge's check; a failed read is red with its error.
 - **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is

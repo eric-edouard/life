@@ -7,21 +7,21 @@
 // `gps`. Stays are the voice server's (read live, like the Past calendar).
 
 import { daysBefore, MIN } from "@life/server/src/core/clock";
-import { edgeTime, span } from "@life/server/src/memory/episode-span";
+import { edgeTime, span } from "@life/server/src/memory/episodes/episode-span";
 import {
   episodesNow,
   readEpisodes,
-} from "@life/server/src/memory/memory-files";
-import { stayOf } from "@life/server/src/memory/places";
-import { readPeople } from "@life/server/src/memory/who";
-import { dayRange } from "@life/server/src/memory/zones";
+} from "@life/server/src/memory/episodes/read-episodes";
+import { stayOf } from "@life/server/src/memory/people/places";
+import { readPeople } from "@life/server/src/memory/people/read-people";
+import { dayRange } from "@life/server/src/memory/time/zone-store";
 import { type Episode, LocalTime } from "@life/server/src/records/episode";
 import {
   type Stay,
   visits,
 } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
-import { parseArgsOrThrow } from "../script-cli";
+import { parseArgsOrThrow } from "../shared/script-cli";
 
 export const TruthSet = z.object({
   from: z.iso.date(),

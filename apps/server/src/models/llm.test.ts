@@ -451,7 +451,7 @@ const inside = (dir: string, root: string) => `${dir}/`.startsWith(`${root}/`);
 
 test("a model call has no tools, no MCP, no settings, no secrets, and runs in an empty folder outside the repo and his data", async () => {
   const [claude, codex] = await spawnBoth();
-  // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/spends.ts).
+  // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/runs/spends.ts).
   const [claudeLine] = readFileSync(
     join(LOG_DIR, `${new Date().toISOString().slice(0, 10)}.jsonl`),
     "utf8"
@@ -520,7 +520,7 @@ const isUsingClaudeSdk = (text: string) =>
 
 // Life's own model calls are its providers' (`models/providers/`); the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
-// host/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
+// host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers, the desk's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
@@ -540,8 +540,8 @@ test("only Life's providers, the desk's runtimes and voice start the model CLIs"
   ).toEqual([
     "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
     "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
-    "apps/server/src/host/sign-in.ts",
-    "apps/server/src/host/voice.ts",
+    "apps/server/src/host/messaging/sign-in.ts",
+    "apps/server/src/host/processes/voice.ts",
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex.ts",
   ]);

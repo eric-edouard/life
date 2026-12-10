@@ -1,7 +1,7 @@
 import { type AddOn, hasAddOn } from "../core/add-ons";
+import { shownKeyOf } from "../memory/corrections/deletions";
 import { collectShownDerived } from "../memory/delete-from-memory";
-import { shownKeyOf } from "../memory/deletions";
-import type { SituationReadings } from "../memory/situations";
+import type { SituationReadings } from "../memory/pages/situations";
 import type { Unit } from "../records/unit";
 import {
   HISTORIES,

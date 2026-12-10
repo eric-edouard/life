@@ -19,7 +19,7 @@ import {
 } from "./contract";
 import { NETWORKS } from "./networks";
 
-// Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
+// Life's archive (apps/server/src/host/processes/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
 // of a note as what it changed.
 

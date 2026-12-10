@@ -6,9 +6,13 @@ import {
   EVENTS,
   PollParams,
 } from "../../../events/events";
-import { MAX_PAGE } from "../../../memory/changes";
-import { listEvents, pollEvents, pollEventsHeld } from "../../event-poll";
-import { StreamParams, streamEvents } from "../../event-stream";
+import { MAX_PAGE } from "../../../memory/reads/changes";
+import {
+  listEvents,
+  pollEvents,
+  pollEventsHeld,
+} from "../../connector/event-poll";
+import { StreamParams, streamEvents } from "../../connector/event-stream";
 import { connectorTool, type LifeServer, requestHandler } from "../mcp-tool";
 
 // What an agent can wait for, and what happened past its cursor: MCP's Events extension (`events.ts`), by poll or push

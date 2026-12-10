@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { paymentsOf } from "../../../memory/payments-read";
+import { paymentsOf } from "../../../memory/reads/payments-read";
 import { payments } from "../../../payments/backend";
-import { readSpending } from "../../spending-read";
+import { readSpending } from "../../outputs/spending-read";
 import { connectorTool, Day } from "../mcp-tool";
 
 // The connector's money: his payments, only while they are on (`payments()`: off, the connector offers no such tool),

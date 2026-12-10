@@ -2,27 +2,31 @@ import { cached, safe } from "../../core/cached";
 import { clock, DAY, MIN } from "../../core/clock";
 import { type LogEvent, recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
-import { readLedger } from "../../memory/memory-files";
-import { loadTruth } from "../../memory/read-truth";
-import { enabledSources, keptStores, listening } from "../../memory/sources";
-import { clip } from "../../memory/units";
+import { loadTruth } from "../../memory/identity/read-truth";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import {
+  enabledSources,
+  keptStores,
+  listening,
+} from "../../memory/units/sources";
+import { clip } from "../../memory/units/units";
 import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
 import { readContacts } from "../../sources/contacts";
 import type { Descriptor } from "../../sources/contract";
 import { checks } from "../../todo-list/backend";
-import { inboxDecisionsNow } from "../inbox";
+import { inboxDecisionsNow } from "../cards/inbox";
 import {
   type IntegrationHealth,
   integrationHealthOf,
-} from "../integration-health";
+} from "../integrations/integration-health";
 import {
   integrationFactsOf,
   readIntegrationReads,
   readPayments,
-} from "../integrations";
-import { readFullDiskAccess } from "../mac-access";
-import { EMAIL_STEP, mailedTo } from "../report";
-import { readWatcherHealth } from "../watcher-health";
+} from "../integrations/integrations";
+import { EMAIL_STEP, mailedTo } from "../outputs/report";
+import { readFullDiskAccess } from "../setup/mac-access";
+import { readWatcherHealth } from "../watcher/watcher-health";
 import { type Card, firstOf } from "./card";
 import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";

@@ -11,7 +11,7 @@ import { settings } from "../../core/settings";
 
 /** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
 export const PACKAGE_ID = "LifeApp";
-/** The feed's name in the release (`scripts/windows.ts` packs it there). */
+/** The feed's name in the release (`scripts/packaging/windows.ts` packs it there). */
 export const FEED_FILE = "releases.win.json";
 
 /** One asset of the feed, Velopack's own shape: a Full package, or a Delta against one already on this PC. */
@@ -49,7 +49,7 @@ export const newestUpdateOf = (current: string, assets: FeedAsset[]) =>
 
 /**
  * Where the feed is: `LIFE_UPDATE_FEED`, a local folder holding the feed and its packages (tests, `docs/operations.md`),
- * else `LIFE_UPDATE_FEED_URL`, the release's own, which `scripts/windows.ts` bakes into the exe (nothing sets it on his PC).
+ * else `LIFE_UPDATE_FEED_URL`, the release's own, which `scripts/packaging/windows.ts` bakes into the exe (nothing sets it on his PC).
  */
 export const updateFeed = () =>
   process.env.LIFE_UPDATE_FEED ?? process.env.LIFE_UPDATE_FEED_URL;

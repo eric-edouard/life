@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { capabilitiesOf } from "../core/runtimes";
 import type { AgentQuestion } from "../memory/decisions/agent-question-lines";
-import { isAsked } from "../memory/draft-contest";
+import { isAsked } from "../memory/decisions/draft-contest";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import {
   type AgentRow,

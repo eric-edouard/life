@@ -21,12 +21,13 @@ import {
   complaintsAtWork,
   currentAssignmentOf,
 } from "../../desk-store/desk-read";
-import { agentsNow } from "../../host/agents-now";
-import { ask, asksFor } from "../../host/asks";
-import { complainThroughAskLife } from "../../host/complaints";
-import { COMPLAINTS, stageOf } from "../../memory/complaint-record";
+import { agentsNow } from "../../host/agents/agents-now";
+import { ask, asksFor } from "../../host/cards/asks";
+import { complainThroughAskLife } from "../../host/cards/complaints";
 import type { AgentQuestionState } from "../../memory/decisions/agent-question-lines";
-import { LEDGER, readLedger } from "../../memory/memory-files";
+import { COMPLAINTS, stageOf } from "../../memory/ledger/complaint-record";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import { LEDGER } from "../../memory/store/memory-paths";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { readPacket, rulesOf } from "../assignments/agent-packet";
 import { caretakerBriefOf } from "../assignments/role-agents";
@@ -89,7 +90,7 @@ beforeAll(async () => {
   setSettings({ desk: { runtimes: {} } });
   desk = { db: openDesk(), runtimes: { pi: fake.runtime } };
   inbox = spyOn(
-    await import("../../host/inbox"),
+    await import("../../host/cards/inbox"),
     "openDecisionsNow"
   ).mockResolvedValue([CARD] as never);
 });
@@ -293,7 +294,7 @@ test("the caretaker reads a complaint through its door only on the assignment th
   // It fixes Life's memory itself (his ruling of 22 Nov 2026), only on the words of the complaint it holds; the main
   // session's other acts stay refused.
   const recorded = spyOn(
-    await import("../../host/correct-matter"),
+    await import("../../host/matters/correct-matter"),
     "recordHisCorrection"
   ).mockResolvedValue("recorded" as never);
   try {

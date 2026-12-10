@@ -25,7 +25,7 @@ GitHub release (`scripts/release/release.ts`).
 - An **App Store Connect API key** in 1Password's Agents vault as "App Store Connect API
   key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release/release.ts` notarizes with it, writing
   the `.p8` to a temporary file for the length of the run.
-- Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/app.ts`). Both halves live in
+- Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/packaging/app.ts`). Both halves live in
   1Password's Agents vault as "Life Sparkle EdDSA key" (password: the private half, a base64 seed; public key).
   `scripts/release/release.ts` reads the private half with `op`; the public half is a constant in that script.
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
@@ -42,7 +42,7 @@ LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.t
 
 `scripts/release/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
-`bun scripts/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
+`bun scripts/packaging/app.ts` takes `LIFE_GOOGLE_CLIENT` as a file path and says "no Google client in this build" without it.
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
 project: will any of my data leak? Is it safe?" (README, "Yours alone"). Its answer must be "safe"; it goes
@@ -68,9 +68,9 @@ voice server only through that contract, and an older installed server refuses t
 Every phone release archives its dSYMs (`apps/voice/scripts/dsyms.ts`):
 
 - `bun run install:phone` (`apps/voice/scripts/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
-- `bun run install:phone:ota` (`scripts/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
-- `bun run install:phone:dev` (`scripts/install-phone-ota.ts --dev`): over-the-air build from the current branch for testing.
-- `bun run install:phone:testflight` (`scripts/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.
+- `bun run install:phone:ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
+- `bun run install:phone:dev` (`scripts/release/install-phone-ota.ts --dev`): over-the-air build from the current branch for testing.
+- `bun run install:phone:testflight` (`scripts/release/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data
 

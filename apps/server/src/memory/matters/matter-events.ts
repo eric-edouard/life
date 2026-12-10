@@ -7,15 +7,17 @@ import {
   type MatterNowStep,
 } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import { deletionsNow } from "../corrections/corrections";
 import {
   type Deletions,
   type HoldsDeleted,
   isCut,
   isGone,
   NO_DELETIONS,
-} from "../deletions";
-import { deletionsNow, MATTER_LOG, readLedger } from "../memory-files";
-import { isDerivedRefOf } from "../refs";
+} from "../corrections/deletions";
+import { readLedger } from "../ledger/read-ledger";
+import { isDerivedRefOf } from "../refs/refs";
+import { MATTER_LOG } from "../store/memory-paths";
 import {
   citedOfEvent,
   type FreshRead,

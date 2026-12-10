@@ -4,13 +4,13 @@ import { errorOf } from "../../core/log-line";
 import { askFilesOf } from "../../desk-store/ask-files";
 import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
 import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
-import { lifeRefsOf } from "../../memory/refs";
+import { lifeRefsOf } from "../../memory/refs/refs";
 import {
   type AskFile,
   hisOwnWordsOf,
   type MainSessionAnswer,
   type MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
 import {

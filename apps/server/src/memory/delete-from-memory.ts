@@ -12,16 +12,7 @@ import type { Correction, Cut } from "../records/observation";
 import type { Unit } from "../records/unit";
 import { backendPrefix } from "../todo-list/backend";
 import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
-import {
-  readAgentQuestionsForRefs,
-  withdrawDeletedDecisions,
-} from "./decisions/agent-questions";
-import {
-  type DeletionNamed,
-  extraUnitRefsOf,
-  readLineText,
-  resolvedTargetOf,
-} from "./deletion-targets";
+import { readCorrections, recordCorrection } from "./corrections/corrections";
 import {
   cutOf,
   type DeletionLayers,
@@ -34,30 +25,36 @@ import {
   refKeyOf,
   shownKeyOf,
   sourceRefOf,
-} from "./deletions";
-import { gather } from "./gather";
-import { reindex } from "./index-writer";
-import { instructionsHolding } from "./instructions";
-import { readLedgerForTodoPrefix } from "./ledger-store";
+} from "./corrections/deletions";
+import { hiddenFor } from "./corrections/visibility";
+import {
+  readAgentQuestionsForRefs,
+  withdrawDeletedDecisions,
+} from "./decisions/agent-questions";
+import {
+  type DeletionNamed,
+  extraUnitRefsOf,
+  readLineText,
+  resolvedTargetOf,
+} from "./deletion-targets";
+import { readObservationsForRefs } from "./index/memory-reads";
+import { readUnitQuoteDaysIndexed } from "./index/memory-store";
+import { instructionsHolding } from "./ledger/instructions";
+import { readLedgerForTodoPrefix } from "./ledger/ledger-store";
 import { matterEventsReachedOf } from "./matters/matter-events";
 import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
-import {
-  readCorrections,
-  readUnitsOf,
-  recordCorrection,
-  SITUATIONS,
-} from "./memory-files";
-import { locked } from "./memory-lock";
-import { readObservationsForRefs } from "./memory-reads";
-import { readUnitQuoteDaysIndexed } from "./memory-store";
-import { locate } from "./quote-check";
-import { lifeRefsOf, parseRef } from "./refs";
-import { search } from "./search";
-import { readShownSituations } from "./situation-parts";
-import { publishUnits } from "./unit-writer";
-import { isFrozen } from "./units";
-import { hiddenFor } from "./visibility";
-import { readPeople } from "./who";
+import { readShownSituations } from "./pages/situation-parts";
+import { readPeople } from "./people/read-people";
+import { lifeRefsOf, parseRef } from "./refs/refs";
+import { reindex } from "./search/index-writer";
+import { search } from "./search/search";
+import { locked } from "./store/memory-lock";
+import { SITUATIONS } from "./store/memory-paths";
+import { gather } from "./units/gather";
+import { locate } from "./units/quote-check";
+import { readUnitsOf } from "./units/read-units";
+import { publishUnits } from "./units/unit-writer";
+import { isFrozen } from "./units/units";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and
@@ -213,7 +210,7 @@ const DELETABLE = new Set([
 export async function refsAbout(
   about: string,
   searchAbout: (words: string) => Promise<string> = (words) =>
-    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/deletion-door.ts` passes `searchInWorker`.
+    // `refsAbout` keeps only `DELETABLE` ids (never situation parts); `host/acts/deletion-door.ts` passes `searchInWorker`.
     search(
       words,
       {},

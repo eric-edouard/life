@@ -20,13 +20,13 @@ import {
   agentInRole,
   agentOf,
 } from "../../desk-store/desk-read";
-import { agentsNow } from "../../host/agents-now";
-import { ask } from "../../host/asks";
-import { requested } from "../../host/change-todo-item";
+import { requested } from "../../host/acts/change-todo-item";
+import { agentsNow } from "../../host/agents/agents-now";
 import {
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
-} from "../../host/open-session-records";
+} from "../../host/agents/open-session-records";
+import { ask } from "../../host/cards/asks";
 import { register } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
 import { advance, setup } from "../test-support/test-desk";

@@ -1,0 +1,365 @@
+import { expect, spyOn, test } from "bun:test";
+// biome-ignore lint/performance/noNamespaceImport: observe real log writes without a polling clock.
+import * as fs from "node:fs";
+import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { untilAnswers } from "@life/server/src/core/proc";
+import { testWorkspace } from "../shared/test-workspace";
+import { startStep, TIMED_OUT } from "./run-step";
+
+const STUCK_WORKER = /(\d+) [\d.]+% CPU running .*stuck\.test\.ts/;
+
+/** Whether `pid` is gone. */
+const isGone = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+};
+
+/** Waits until `pid` is gone, at most 10 s: a killed process ends at once, but a loaded Mac reaps it late. */
+const untilGone = (pid: number) =>
+  untilAnswers(
+    async () => isGone(pid) || undefined,
+    `${pid} ending`,
+    10_000,
+    50
+  );
+
+// Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
+const LIMIT = 8000;
+async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
+  const watcher = watch(dir);
+  try {
+    const result = await startStep(
+      cmd,
+      limitMs,
+      dir,
+      (fire, ms) => {
+        let isPending = true;
+        const trigger = () => {
+          if (isPending) {
+            isPending = false;
+            clearTimeout(timer);
+            watcher.close();
+            fire();
+          }
+        };
+        const timer = setTimeout(trigger, ms);
+        watcher.on("change", (_, name) => {
+          if (name === "ready") {
+            trigger();
+          }
+        });
+        return timer;
+      },
+      undefined,
+      join(dir, "step.log")
+    ).result;
+    expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("stuck:");
+    return result;
+  } finally {
+    watcher.close();
+  }
+}
+
+test("a step past its limit is killed and the stuck test file is named, not the one before it", async () => {
+  using dir = testWorkspace();
+  const first = join(dir.path, "first.test.ts");
+  const stuck = join(dir.path, "stuck.test.ts");
+  // The first file leaves a mark: Bun hides passing tests' names when an agent runs it (CLAUDECODE).
+  writeFileSync(
+    first,
+    `import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("passes", () => writeFileSync(${JSON.stringify(join(dir.path, "first-ran"))}, ""));`
+  );
+  writeFileSync(
+    stuck,
+    `import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("blocks", () => {
+  writeFileSync(${JSON.stringify(join(dir.path, "ready"))}, "");
+  while (true) {}
+});`
+  );
+  const { code, output } = await runToLimit(
+    [
+      process.execPath,
+      "test",
+      "--isolate",
+      "--preload",
+      join(import.meta.dir, "note-test-file.ts"),
+      first,
+      stuck,
+    ],
+    dir.path
+  );
+  expect(code).toBe(TIMED_OUT);
+  expect(output).toContain(`stuck: killed after ${LIMIT / 1000} s`);
+  expect(existsSync(join(dir.path, "first-ran"))).toBe(true);
+  const worker = output.match(STUCK_WORKER);
+  expect(worker).not.toBeNull();
+  expect(await untilGone(Number(worker?.[1]))).toBe(true);
+}, 30_000);
+
+test("a step that ends in time gives its exit code and output", async () => {
+  const { result } = startStep(
+    ["sh", "-c", "echo out; echo err >&2; exit 2"],
+    20_000,
+    tmpdir()
+  );
+  expect(await result).toEqual({ code: 2, output: "out\nerr\n" });
+});
+
+test("a process a step leaves behind, holding its output open, is killed at the limit", async () => {
+  const { result } = startStep(
+    ["sh", "-c", "sleep 60 & echo left"],
+    1000,
+    tmpdir()
+  );
+  const { code, output } = await result;
+  expect(code).toBe(TIMED_OUT);
+  expect(output).toContain("left");
+  expect(output).toContain(": sleep");
+  expect(output).not.toContain("sleep 60");
+});
+
+test("a process in a group of its own dies with the step", async () => {
+  using dir = testWorkspace();
+  const { output } = await runToLimit(
+    [
+      process.execPath,
+      "-e",
+      `import { renameSync } from "node:fs";
+const child = Bun.spawn(["sleep", "60"], { detached: true });
+const dir = process.env.LIFE_CHECK_TEST_FILES;
+await Bun.write(dir + "/pid", String(child.pid));
+renameSync(dir + "/pid", dir + "/ready");
+await child.exited;`,
+    ],
+    dir.path
+  );
+  expect(
+    await untilGone(Number(readFileSync(join(dir.path, "ready"), "utf8")))
+  ).toBe(true);
+  expect(output).not.toContain("sleep 60");
+}, 20_000);
+
+test("a worker that never signals readiness is killed at the fallback deadline", async () => {
+  using dir = testWorkspace();
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    expect((await runToLimit(["sleep", "60"], dir.path, 200)).code).toBe(
+      TIMED_OUT
+    );
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    expect(await untilGone(step.pid)).toBe(true);
+  } finally {
+    spawn.mockRestore();
+  }
+}, 15_000);
+
+test("without `ps` a step past its limit is still killed", async () => {
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
+    throw new Error("EPERM");
+  });
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const { result } = startStep(["sleep", "60"], 200, tmpdir());
+    expect((await result).code).toBe(TIMED_OUT);
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    await step.exited;
+    expect(() => process.kill(step.pid, 0)).toThrow();
+  } finally {
+    ps.mockRestore();
+    spawn.mockRestore();
+  }
+});
+
+test("a step that ended is not signalled again", async () => {
+  const { kill, result } = startStep(["true"], 5000, tmpdir());
+  await result;
+  const signal = spyOn(process, "kill");
+  expect(kill()).toEqual([]);
+  expect(signal).not.toHaveBeenCalled();
+  signal.mockRestore();
+});
+
+test("a live test worker stalled on one file is killed early before the step limit", async () => {
+  using dir = testWorkspace();
+  const stuck = join(dir.path, "stuck.test.ts");
+  writeFileSync(
+    stuck,
+    `import { test } from "bun:test";
+test("spins", () => {
+  while (true) {}
+});`
+  );
+  const { code, output } = await startStep(
+    [
+      process.execPath,
+      "test",
+      "--isolate",
+      "--preload",
+      join(import.meta.dir, "note-test-file.ts"),
+      stuck,
+    ],
+    60_000,
+    dir.path,
+    undefined,
+    { maxMs: 500, pollMs: 100 }
+  ).result;
+  expect(code).toBe(TIMED_OUT);
+  expect(output).toContain("stalled");
+  expect(output).toContain("stuck.test.ts");
+  const worker = output.match(STUCK_WORKER);
+  expect(worker).not.toBeNull();
+  expect(await untilGone(Number(worker?.[1]))).toBe(true);
+}, 15_000);
+
+test("check-streams-step-output-before-exit", async () => {
+  using dir = testWorkspace();
+  const log = join(dir.path, "step.log");
+  const exited = Promise.withResolvers<number>();
+  const logged = Promise.withResolvers<void>();
+  const append = fs.appendFileSync;
+  const writes = spyOn(fs, "appendFileSync").mockImplementation((...args) => {
+    append(...args);
+    logged.resolve();
+  });
+  const spawned = spyOn(Bun, "spawn").mockReturnValue({
+    exited: exited.promise,
+    pid: 999_999,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob(["live output\n"]).stream(),
+  } as unknown as ReturnType<typeof Bun.spawn>);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      1000,
+      dir.path,
+      () => undefined,
+      undefined,
+      log
+    );
+    await logged.promise;
+    expect(readFileSync(log, "utf8")).toBe("live output\n");
+    // Exit is still pending when its output is already visible.
+    exited.resolve(0);
+    expect((await result).code).toBe(0);
+  } finally {
+    exited.resolve(0);
+    spawned.mockRestore();
+    writes.mockRestore();
+  }
+});
+
+// Scripted ps ticks keep this regression independent of OS scheduling and CPU time rounding.
+test("stall-counts-descendant-cpu: child progress survives the window; an idle whole tree is killed", async () => {
+  using dir = testWorkspace();
+  writeFileSync(join(dir.path, "700"), "busy-worker.test.ts");
+  const exited = Promise.withResolvers<number>();
+  let now = 0;
+  let sample =
+    "699 1 699 0.0 00:00:00 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.40 bun\n";
+  let poll = () => undefined;
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(
+    (cmd) =>
+      ({
+        exitCode: 0,
+        stdout: Buffer.from(
+          Array.isArray(cmd) && cmd[2] === "pid=,ppid=,pgid=,%cpu=,time=,comm="
+            ? sample
+            : ""
+        ),
+      }) as ReturnType<typeof Bun.spawnSync>
+  );
+  const signal = spyOn(process, "kill").mockReturnValue(true);
+  const interval = spyOn(globalThis, "setInterval").mockImplementation(
+    (...args: unknown[]) => {
+      poll = args[0] as () => undefined;
+      return undefined as never;
+    }
+  );
+  const spawned = spyOn(Bun, "spawn").mockReturnValue({
+    exited: exited.promise,
+    pid: 699,
+    stderr: new Blob([]).stream(),
+    stdout: new Blob([]).stream(),
+  } as unknown as ReturnType<typeof Bun.spawn>);
+  try {
+    const { result } = startStep(
+      ["synthetic"],
+      600_000,
+      dir.path,
+      () => undefined,
+      { maxMs: 1000 }
+    );
+    poll();
+    now = 2000;
+    sample =
+      "699 1 699 1.0 00:00:10 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n702 701 702 30.0 1-00:00:00.80 bun\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    // A child exiting cannot cancel a new descendant's progress in the tree's sum.
+    now = 2500;
+    sample =
+      "699 1 699 1.0 00:00:20 bun\n700 699 700 0.0 0:00.00 bun\n701 700 701 0.0 0:00.00 bun\n703 701 703 0.0 0:00.10 bun\n";
+    poll();
+    expect(signal).not.toHaveBeenCalled();
+    now = 3500;
+    sample = sample.replace(
+      "700 699 700 0.0 0:00.00",
+      "700 699 700 100.0 0:30.00"
+    );
+    poll();
+    expect(signal).toHaveBeenCalled();
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain(
+      "worker 700 stalled 1 s running busy-worker.test.ts"
+    );
+    expect(ps).toHaveBeenCalledWith([
+      "ps",
+      "-Ao",
+      "pid=,ppid=,pgid=,%cpu=,time=,comm=",
+    ]);
+  } finally {
+    exited.resolve(0);
+    spawned.mockRestore();
+    interval.mockRestore();
+    signal.mockRestore();
+    ps.mockRestore();
+    clock.mockRestore();
+  }
+});
+
+test("stall-without-ps: a live worker still fails by file age when the sandbox refuses ps", async () => {
+  using dir = testWorkspace();
+  const ps = spyOn(Bun, "spawnSync").mockImplementation(() => {
+    throw new Error("EPERM");
+  });
+  const spawn = spyOn(Bun, "spawn");
+  try {
+    const { result } = startStep(["sleep", "60"], 60_000, dir.path, undefined, {
+      maxMs: 100,
+      pollMs: 25,
+    });
+    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    writeFileSync(join(dir.path, String(step.pid)), "sandboxed.test.ts");
+    const end = await result;
+    expect(end.code).toBe(TIMED_OUT);
+    expect(end.output).toContain("sandboxed.test.ts (limit 0.1 s)");
+    await step.exited;
+    expect(() => process.kill(step.pid, 0)).toThrow();
+  } finally {
+    spawn.mockRestore();
+    ps.mockRestore();
+  }
+});

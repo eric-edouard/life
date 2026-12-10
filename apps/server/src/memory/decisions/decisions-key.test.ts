@@ -9,9 +9,9 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voices from "../../sources/voice-server/voice-server-speakers";
-import { projectSituationPath } from "../situation-parts";
+import { projectSituationPath } from "../pages/situation-parts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as who from "../who";
+import * as who from "../people/read-people";
 import { DECISIONS } from "./agent-question-lines";
 import { requestDecision } from "./agent-questions";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./decision-poll-slices";

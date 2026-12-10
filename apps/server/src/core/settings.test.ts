@@ -3,8 +3,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Preferences } from "./preferences";
-import { SETTING_DEFINITIONS, storedAt } from "./setting-definitions";
-import ROWS from "./setting-rows.json";
 import {
   readBackfillEngine,
   readMessagingSignals,
@@ -175,27 +173,6 @@ test("the backfill runs on his engine unless he names another", () => {
 });
 
 // messaging-defaults-in-schema (owner, 9 Dec 2026): every key of the messaging block keeps its default in the schema alone.
-test("messaging-defaults-in-schema: the schema alone yields every messaging default, and no row repeats one it holds", () => {
-  const empty = Settings.parse({});
-  expect(empty.messaging).toEqual({ readReceipts: {}, typing: {} });
-  const messaging = SETTING_DEFINITIONS.filter((d) =>
-    d.key.startsWith("messaging.")
-  );
-  expect(messaging.map((d) => d.key)).toEqual([
-    "messaging.readReceipts",
-    "messaging.typing",
-  ]);
-  for (const d of messaging) {
-    expect([d.key, d.default]).toEqual([d.key, storedAt(empty, d.key)]);
-  }
-  const repeated = ROWS.filter(
-    (r) =>
-      "default" in r &&
-      JSON.stringify(r.default) === JSON.stringify(storedAt(empty, r.key))
-  ).map((r) => r.key);
-  expect(repeated).toEqual([]);
-});
-
 test("settings-external-write: same-size in-place edits and repeated corrupt reads never return stale values", () => {
   const before = readSettings();
   try {

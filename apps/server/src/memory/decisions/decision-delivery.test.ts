@@ -161,7 +161,7 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
   const { readMatterByIdIndexed } = await import(
     "../matters/matter-index-reads"
   );
-  const { MATTER_LOG } = await import("../memory-files");
+  const { MATTER_LOG } = await import("../store/memory-paths");
   rmSync(MATTER_LOG, { force: true });
   const at = NOW.toISOString();
   seedMatterEvents([

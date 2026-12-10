@@ -8,6 +8,7 @@ import {
   biomeOffsOf,
   CODE_TABLES,
   datedProblemsOf,
+  isZoneSplit,
   NOT_RATCHETS,
   type ReadAt,
   risesOf,
@@ -93,8 +94,8 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
       },
     ]);
   expect(
-    rises({ "scripts/retiring.json": { base: entry(0), head: entry(1) } })
-  ).toEqual(['scripts/retiring.json["#2872 old"] rose (0 -> 1)']);
+    rises({ "scripts/gates/retiring.json": { base: entry(0), head: entry(1) } })
+  ).toEqual(['scripts/gates/retiring.json["#2872 old"] rose (0 -> 1)']);
   // A new entry lists uses the base already had: its max may not exceed them.
   const list = (pattern: string, max: number) =>
     JSON.stringify([
@@ -107,12 +108,16 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
       },
     ]);
   expect(
-    rises({ "scripts/retiring.json": { base: "[]", head: list("listed", 2) } })
+    rises({
+      "scripts/gates/retiring.json": { base: "[]", head: list("listed", 2) },
+    })
   ).toEqual([]);
   expect(
-    rises({ "scripts/retiring.json": { base: "[]", head: list("fresh", 1) } })
+    rises({
+      "scripts/gates/retiring.json": { base: "[]", head: list("fresh", 1) },
+    })
   ).toEqual([
-    "scripts/retiring.json lists #2872 fresh with max 1, above its 0 uses at the base",
+    "scripts/gates/retiring.json lists #2872 fresh with max 1, above its 0 uses at the base",
   ]);
   const caps = {
     "scripts/gates/line-caps.json": { base: '{"apps/x/": 10}', head: "{}" },
@@ -158,6 +163,44 @@ test("baselines: in-code tables, retiring, line caps, fallow, biome and the unau
   ).toEqual([
     "biome.json switched off x/** style/noA without its exemptions.json row (gate biome)",
   ]);
+  // regression case: baselines-move-keeps-allowance
+  const biomeAt = (path: string) =>
+    JSON.stringify({
+      overrides: [
+        { includes: [path], linter: { rules: { style: { noA: "off" } } } },
+      ],
+    });
+  expect(
+    rises({
+      "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
+    })
+  ).toEqual([]);
+  expect(
+    rises(
+      {
+        "biome.json": { base: biomeAt("x/old.ts"), head: biomeAt("x/new.ts") },
+      },
+      ["x/old.ts"]
+    )
+  ).toEqual([
+    "biome.json switched off x/new.ts style/noA without its exemptions.json row (gate biome)",
+  ]);
+  expect(
+    isZoneSplit(
+      { a: [], host: ["a"] },
+      { "a-1": [], host: ["a-1"] },
+      "host",
+      "a-1"
+    )
+  ).toBe(true);
+  expect(
+    isZoneSplit(
+      { a: [], b: [], host: ["a"] },
+      { a: [], b: [], host: ["a", "b"] },
+      "host",
+      "b"
+    )
+  ).toBe(false);
   const drift = (n: number) =>
     JSON.stringify(
       Array.from({ length: n }, () => ({ ruling: "round-1-unaudited: x" }))
@@ -184,15 +227,15 @@ test("baselines: a past-due entry with uses left, a past-due exemption and a clo
       },
     ]);
   const read = (max: number) =>
-    readerOf({ "scripts/retiring.json": { head: retiring(max) } });
+    readerOf({ "scripts/gates/retiring.json": { head: retiring(max) } });
   const open = () => "open" as const;
   expect(datedProblemsOf(read(1), "2026-12-25", open)).toEqual([
-    "scripts/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
+    "scripts/gates/retiring.json: #2872 old is past due (2026-12-24) with 1 uses left",
   ]);
   expect(datedProblemsOf(read(0), "2026-12-25", open)).toEqual([]);
   expect(datedProblemsOf(read(1), "2026-12-24", open)).toEqual([]);
   expect(datedProblemsOf(read(1), "2026-12-20", () => "closed")).toEqual([
-    "#2872 is closed but rows in scripts/gates/exemptions.json or scripts/retiring.json still name it",
+    "#2872 is closed but rows in scripts/gates/exemptions.json or scripts/gates/retiring.json still name it",
   ]);
   expect(datedProblemsOf(read(1), "2026-12-20", () => "unread")).toEqual([]);
 });

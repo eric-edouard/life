@@ -8,11 +8,12 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
+import { recordCorrection } from "../corrections/corrections";
+import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
-import { deletionsOf, NO_DELETIONS } from "../deletions";
-import { matterConfirmedUnitIds } from "../matter-confirmed-units";
-import { CORRECTIONS, MATTER_LOG, recordCorrection } from "../memory-files";
-import type { Built } from "../units";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
+import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
+import type { Built } from "../units/units";
 import {
   appendMatterEvent,
   isClosingMatter,

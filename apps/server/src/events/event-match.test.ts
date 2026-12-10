@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readPeople } from "../memory/who";
+import { readPeople } from "../memory/people/read-people";
 import type { SourceEvent } from "../records/source";
 import { type Matchable, matcherOf } from "./event-match";
 import { messageMatchableOf, messagePayloadOf } from "./events";

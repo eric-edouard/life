@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { withoutMarks } from "../core/fold-text";
-import { SETTING_DEFINITIONS } from "../core/setting-definitions";
+import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 
 // The main session's answer (Life v4): its Markdown, with Life's own components as fenced blocks, ```life:<kind>
 // around the component's JSON. One catalog, one splitter, one check of written values: the desk checks each block when

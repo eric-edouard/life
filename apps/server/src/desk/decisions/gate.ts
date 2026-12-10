@@ -6,7 +6,12 @@ import { Level } from "../../core/names";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { ownerMomentNow } from "../../host/owner-state";
+import { ownerMomentNow } from "../../host/cards/owner-state";
+import {
+  draftWords,
+  type StoredDraft,
+  shownRecipientOf,
+} from "../../memory/asks/draft";
 import {
   type AgentQuestion,
   DELIVERED_NOTE_MAX,
@@ -17,25 +22,23 @@ import {
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
-import {
-  draftWords,
-  type StoredDraft,
-  shownRecipientOf,
-} from "../../memory/draft";
-import { readExchangeCounts, replyHourOf } from "../../memory/exchange-counts";
+import { OWNER } from "../../memory/identity/read-truth";
 import {
   decidingOf,
   effectOf,
   type instructionsFor,
-} from "../../memory/instructions";
+} from "../../memory/ledger/instructions";
 import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { OWNER } from "../../memory/read-truth";
-import { begin, readsOf } from "../../memory/run";
-import { clip } from "../../memory/units";
-import { dayNow, dayStart, zoneNow } from "../../memory/zones";
+import {
+  readExchangeCounts,
+  replyHourOf,
+} from "../../memory/people/exchange-counts";
+import { begin, readsOf } from "../../memory/runs/run";
+import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
+import { clip } from "../../memory/units/units";
 import { type Desk, queue } from "../store/desk-writes";
 
 type Instruction = ReturnType<typeof instructionsFor>[number];

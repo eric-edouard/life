@@ -3,7 +3,7 @@ import { DAY, iso } from "../../core/clock";
 import { call } from "./voice-server-call";
 
 // What the voice server says of the pendant's recording (its `GET /recorded`), read by the night into the recorded days
-// (memory/recorded-days.ts).
+// (memory/units/recorded-days.ts).
 
 export const Recorded = z.object({
   since: z.string().nullable(),

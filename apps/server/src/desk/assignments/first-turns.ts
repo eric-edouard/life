@@ -1,5 +1,5 @@
 import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
-import { instructionsFor, modeOf } from "../../memory/instructions";
+import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {
   readMatterByIdIndexed,

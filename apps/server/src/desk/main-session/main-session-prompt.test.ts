@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { appendJsonl } from "../../core/files";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
-import { CORRECTIONS } from "../../memory/memory-files";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/observation";
 import { openDesk } from "../store/desk-writes";
 import { messageOf, steeredOf } from "./main-session-prompt";

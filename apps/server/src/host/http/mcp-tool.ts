@@ -17,10 +17,10 @@ import {
   refusalKindOf,
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
-import { clip } from "../../memory/units";
-import type { Reader } from "../../memory/visibility";
-import { dayNow } from "../../memory/zones";
-import type { Caller } from "../tool-call";
+import type { Reader } from "../../memory/corrections/visibility";
+import { dayNow } from "../../memory/time/zone-store";
+import { clip } from "../../memory/units/units";
+import type { Caller } from "../connector/tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
 // The connector (`mcp.ts`) and the desk's door (`desk/door/door-mcp.ts`) both register theirs through `tool()`.
@@ -197,7 +197,7 @@ export const argNamesOf = (args: unknown) =>
 
 /**
  * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (a question case's clone,
- * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/question-cases.ts), never his Life's.
+ * `isMeasuredCopy`, removed after the case; its bench reads them back, `openedOf` in scripts/evals/question-cases.ts), never his Life's.
  */
 const cut = (args: unknown) =>
   JSON.parse(

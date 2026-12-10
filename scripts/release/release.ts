@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
-import { parseArgsOrThrow, withScratchDir } from "../script-cli";
+import { parseArgsOrThrow, withScratchDir } from "../shared/script-cli";
 
 // A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
@@ -141,7 +141,7 @@ async function notarize(file: string, staple: string) {
   await run(["xcrun", "stapler", "staple", staple]);
 }
 
-// scripts/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
+// scripts/packaging/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
 await withScratchDir("life-google-", async (googleDir) => {
   const googleFile = join(googleDir, "google-client.json");
   await writeFile(googleFile, googleClient, { mode: 0o600 });

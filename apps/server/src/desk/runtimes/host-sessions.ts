@@ -7,9 +7,9 @@ import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { cliEnv, HAS_LOGIN_SHELL } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
-import { TERMINAL_ENTRYPOINT } from "../../host/open-session-records";
-import { mailedTo } from "../../host/report";
-import { ownMailAddressesNow } from "../../memory/sources";
+import { TERMINAL_ENTRYPOINT } from "../../host/agents/open-session-records";
+import { mailedTo } from "../../host/outputs/report";
+import { ownMailAddressesNow } from "../../memory/units/sources";
 import { SPENDING_STOPS_DIR } from "./plan-spending";
 import {
   SEND_FACTS_ENV,
@@ -75,7 +75,7 @@ export const loginEnvLess = async (engine: string[]) =>
 
 // ---- the send guard
 
-/** The guard's script: bundled under the app's resources (`scripts/helper.ts`), the source in a checkout. */
+/** The guard's script: bundled under the app's resources (`scripts/packaging/helper.ts`), the source in a checkout. */
 const SEND_GUARD = ["js", "ts"]
   .map((e) =>
     join(

@@ -6,7 +6,7 @@ import { refuseOutwardInCopy } from "../../core/replay";
 import { SECRETS } from "../../core/secret";
 import { settings } from "../../core/settings";
 
-/** Voice's server, on loopback only (`host/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
+/** Voice's server, on loopback only (`host/processes/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
 export const VOICE_URL = "http://127.0.0.1:47613";
 
 /** `file`'s text, none when there is none; a file group or others can access is refused (on the Mac: Windows has no mode bits). */

@@ -35,7 +35,7 @@ interface Page {
 
 /**
  * One person as a Contacts card: its names and handles alone, since a birthday and the rest are his Mac's Contacts'
- * (`memory/details.ts`). An email is lower-cased as Contacts keeps it, a phone as Google writes it; a person with
+ * (`memory/people/details.ts`). An email is lower-cased as Contacts keeps it, a phone as Google writes it; a person with
  * neither, or without a card, is no card.
  */
 function cardOf(p: GooglePerson): Contact[] {

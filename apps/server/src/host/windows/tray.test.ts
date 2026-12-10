@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { IntegrationState } from "../integration-health";
-import type { Integration } from "../integrations";
+import type { IntegrationState } from "../integrations/integration-health";
+import type { Integration } from "../integrations/integrations";
 import { clickOf, trayMenuOf, trayMessageOf, trayRowsOf } from "./tray";
 
 /** An integration as the tray sees it, with the parts a test changes. */

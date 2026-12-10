@@ -28,8 +28,8 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { readPeople } from "../../memory/who";
-import { dayNow } from "../../memory/zones";
+import { readPeople } from "../../memory/people/read-people";
+import { dayNow } from "../../memory/time/zone-store";
 import {
   type AgentChange,
   hasFixedSubject,

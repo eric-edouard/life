@@ -15,8 +15,8 @@ import { parseArgs } from "node:util";
 import { buildNumber } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
-import { inHeavyLane } from "../../../scripts/heavy-lane";
-import { timedStep } from "../../../scripts/script-cli";
+import { inHeavyLane } from "../../../scripts/gates/heavy-lane";
+import { timedStep } from "../../../scripts/shared/script-cli";
 import { archive, checkouts } from "./dsyms";
 
 // An owner-facing build: the release lane.

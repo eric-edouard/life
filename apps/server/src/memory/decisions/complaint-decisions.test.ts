@@ -5,7 +5,7 @@ import {
   line,
   nameRow,
 } from "../../test-data/decisions-test-inputs";
-import { openingPartOf } from "../opening-part";
+import { openingPartOf } from "../reads/opening-part";
 import { causeOf } from "./complaint-decisions";
 import type { DecisionInputs } from "./decision-context";
 import { decisionsOf } from "./decisions";

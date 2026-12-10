@@ -18,12 +18,12 @@ import {
 } from "@life/server/src/core/platform";
 import { exec } from "@life/server/src/core/proc";
 import { openWritable } from "@life/server/src/core/sqlite";
-import { readSyncState } from "@life/server/src/host/chat-changes";
-import { chatReadDepsNow } from "@life/server/src/host/chat-fold";
 import { messagingToolsOf } from "@life/server/src/host/http/tools/messaging-tools";
-import { indexChatsOnce } from "@life/server/src/memory/chat-search-index";
-import { deletionsNow } from "@life/server/src/memory/memory-files";
-import { enabledSources } from "@life/server/src/memory/sources";
+import { readSyncState } from "@life/server/src/host/messaging/chat-changes";
+import { chatReadDepsNow } from "@life/server/src/host/messaging/chat-fold";
+import { deletionsNow } from "@life/server/src/memory/corrections/corrections";
+import { indexChatsOnce } from "@life/server/src/memory/search/chat-search-index";
+import { enabledSources } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archived";
 import { DB } from "@life/server/src/sources/imessage";
 import { WHATSAPP } from "@life/server/src/sources/whatsapp-lids";

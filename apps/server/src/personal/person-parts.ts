@@ -4,8 +4,8 @@ import {
   type ExchangeCounts,
   pairCountsOf,
   readExchangeCounts,
-} from "../memory/exchange-counts";
-import { EXCHANGE_ENDS_AFTER } from "../memory/exchanges";
+} from "../memory/people/exchange-counts";
+import { EXCHANGE_ENDS_AFTER } from "../memory/people/exchanges";
 import {
   type Dated,
   ending,
@@ -16,8 +16,9 @@ import {
   paged,
   person,
   readOf,
-} from "../memory/read-person-page";
-import { dayNow, localDate, monthsOf } from "../memory/zones";
+} from "../memory/reads/read-person-page";
+import { dayNow, localDate } from "../memory/time/zone-store";
+import { monthsOf } from "../memory/time/zone-time";
 import { readOwnerName } from "../models/prompt-parts";
 import type { History } from "../records/history";
 import { hasStoryNow, readHistory } from "./histories";

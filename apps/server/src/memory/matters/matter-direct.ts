@@ -1,14 +1,14 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
+import { deletionsNow } from "../corrections/corrections";
 import {
   instructionsNow,
   instructionsOn,
   isDirectOn,
   isLiveOf,
   readInstructions,
-} from "../instructions";
-import { deletionsNow } from "../memory-files";
+} from "../ledger/instructions";
 import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
 
@@ -47,7 +47,7 @@ export function readIsDirect(now = clock()) {
   };
 }
 
-/** One watch trigger expansion rule for both `host/matter-waits.ts` and `desk-store/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
+/** One watch trigger expansion rule for both `host/matters/matter-waits.ts` and `desk-store/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
 export const watchTriggersOf = (
   m: Pick<MatterNow, "people" | "watch">,
   isDirect: boolean

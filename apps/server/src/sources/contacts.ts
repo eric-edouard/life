@@ -24,7 +24,7 @@ import { readGoogleContacts } from "./google-contacts";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
 // names the phone numbers and emails a source carries alone (iMessage), so a chat reads "Claire Dupont" rather than a
-// number; the rest (birthday, work, addresses, family, profiles) are a person's details (`memory/details.ts`).
+// number; the rest (birthday, work, addresses, family, profiles) are a person's details (`memory/people/details.ts`).
 
 const DIR = join(APP_DATA, "AddressBook");
 const FILE = "AddressBook-v22.abcddb";

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
-import { readPairedApps } from "../../host/oauth-store";
+import { readPairedApps } from "../../host/connector/oauth-store";
 import {
   askedOf,
   callDoorOf,

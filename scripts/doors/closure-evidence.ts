@@ -1,4 +1,4 @@
-import { execSyncResult } from "../script-cli";
+import { execSyncResult } from "../shared/script-cli";
 import { checkboxesOf } from "./door-helpers";
 
 const REFERENCE =

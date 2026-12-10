@@ -19,14 +19,14 @@ import {
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { matterWorkOf } from "../../desk-store/move-read";
 import type { ListenedSource } from "../../events/events";
-import { asksFor } from "../../host/asks";
+import { asksFor } from "../../host/cards/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { MATTER_LOG } from "../../memory/memory-files";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import {
@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 async function mockPeople() {
-  const who = await import("../../memory/who");
+  const who = await import("../../memory/people/read-people");
   const basePeople = await who.readPeople();
   spies.push(
     spyOn(who, "readPeople").mockResolvedValue({

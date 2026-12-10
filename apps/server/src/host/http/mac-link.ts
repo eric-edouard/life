@@ -8,8 +8,12 @@ import type {
   SendStream,
 } from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
-import { type MacLinkAddress, PUBLIC_PORT, WEB_PORT } from "../connector-http";
-import { isPairedPhone } from "../oauth-store";
+import {
+  type MacLinkAddress,
+  PUBLIC_PORT,
+  WEB_PORT,
+} from "../connector/connector-http";
+import { isPairedPhone } from "../connector/oauth-store";
 import { provePairing } from "./oauth";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life

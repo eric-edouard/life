@@ -6,7 +6,7 @@ SP=$(cd "$(dirname "$0")" && pwd); S=${LIFE_TOOLS_STATE:-/private/tmp/life-tools
 cd ~/Work/life && for i in 1 2 3 4 5; do git pull -q --ff-only origin main && break; sleep 15; done || { echo PULL_FAILED; exit 1; }
 bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
-LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY bun scripts/app.ts $S/life-build > $S/build.log 2>&1
+LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY bun scripts/packaging/app.ts $S/life-build > $S/build.log 2>&1
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
 D="$HOME/Library/Application Support/Life/state/desk/desk.sqlite"
 # Wait (6 min at most) for running turns, his asks' included (swap-wait.sql).

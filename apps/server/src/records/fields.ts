@@ -44,7 +44,7 @@ export const SubjectRef = z
 
 export const EpisodeId = z.string().regex(/^ep_[0-9a-f]{12}$/);
 
-/** One of his instructions (`memory/instructions.ts`). */
+/** One of his instructions (`memory/ledger/instructions.ts`). */
 export const InstructionId = z.string().regex(/^ins_[0-9a-f]{12}$/);
 
 export const PersonRef = z.string().regex(/^person:(?:inf_|con_)?[a-z0-9-]+$/);

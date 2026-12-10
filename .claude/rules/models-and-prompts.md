@@ -6,10 +6,10 @@ paths:
 
 # Prompts and model calls
 
-Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` checks the pronoun rule; `scripts/imports.test.ts` lists every model-calling file.
+Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` checks the pronoun rule; `scripts/gates/imports.test.ts` lists every model-calling file.
 
-- **A new or bumped prompt updates the catalog** (`CATALOG` in `scripts/prompts-doc.ts`, then `bun scripts/prompts-doc.ts`
-  rewrites `docs/prompts.md`); `scripts/prompts-doc.test.ts` fails on a prompt with no entry, a name the code writes with
+- **A new or bumped prompt updates the catalog** (`CATALOG` in `scripts/gen/prompts-doc.ts`, then `bun scripts/gen/prompts-doc.ts`
+  rewrites `docs/prompts.md`); `scripts/gen/prompts-doc.test.ts` fails on a prompt with no entry, a name the code writes with
   no file, a latest version no code names, or a stale page.
 
 - **An edit is a new version file**, never a change to a recorded one: `prompts/versions.json` freezes each file by its

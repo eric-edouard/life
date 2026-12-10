@@ -104,7 +104,7 @@ Bun.spawnSync = (cmd, options) => {
   return function commandFixture() {
     if (!commandRepo) {
       const repo = fixture();
-      repo.write("scripts/retiring.json", "[]");
+      repo.write("scripts/gates/retiring.json", "[]");
       repo.write("apps/a.ts", "base\n");
       repo.commit();
       repo.git("checkout", "-qb", "topic");

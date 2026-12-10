@@ -17,6 +17,7 @@ const KINDS = [
   "evals",
   "gates",
   "gen",
+  "packaging",
   "release",
   "shared",
 ];
@@ -56,7 +57,7 @@ const layoutProblemsOf = (files: string[], rows: Exemption[]) => {
 test("script-folders: a flat file, a shared name and a test away from its script fail", () => {
   // regression case: script-folders-flat-file-fails
   expect(layoutProblemsOf(["scripts/foo.ts"], [])).toEqual([
-    "scripts/foo.ts: not in a kind folder (bench, doors, e2e, evals, gates, gen, release, shared)",
+    "scripts/foo.ts: not in a kind folder (bench, doors, e2e, evals, gates, gen, packaging, release, shared)",
   ]);
   expect(
     layoutProblemsOf(["scripts/gates/a.ts", "scripts/doors/a.ts"], [])

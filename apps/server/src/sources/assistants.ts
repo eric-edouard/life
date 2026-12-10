@@ -382,7 +382,7 @@ function planAssistantExport(
 
 /**
  * An assistant's export through `import`: a folder holding its conversations in its own format. Kept as a copy of its
- * own beside the older ones, never replacing or merging one; the import's judging (`memory/imports.ts`) runs before.
+ * own beside the older ones, never replacing or merging one; the import's judging (`memory/intake/imports.ts`) runs before.
  * ponytail: each check parses the export again (a one-off command); keep one parse if a large export is slow.
  */
 const assistantExportDoor = (name: Assistant): ExportDoor => ({
@@ -669,7 +669,7 @@ export function newestAssistant(source: Assistant): Newest {
   };
 }
 
-// His claude.ai and ChatGPT history, imported from their exports (memory/imports.ts): it gets new items only when he
+// His claude.ai and ChatGPT history, imported from their exports (memory/intake/imports.ts): it gets new items only when he
 // imports a newer export, so its card is never amber; its newest is his newest imported message.
 export const assistantSources = (["claude", "chatgpt"] as const).map(
   (name): Descriptor => {

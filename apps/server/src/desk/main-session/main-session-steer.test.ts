@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { setSettings } from "../../core/settings";
 import { agentInRole, openTurn } from "../../desk-store/desk-read";
-import type { MainSessionLine } from "../../records/main-session-wire";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
 import { reply, setup, type TestDesk } from "../test-support/test-desk";
 import {

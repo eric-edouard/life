@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { serverEnvOf } from "../../apps/server/src/host/voice";
+import { serverEnvOf } from "../../apps/server/src/host/processes/voice";
 import { createApp } from "../../apps/voice/apps/server/src/app";
 import { services } from "../../apps/voice/apps/server/src/services";
 import { testConfig, testDb } from "../../apps/voice/apps/server/src/testing";

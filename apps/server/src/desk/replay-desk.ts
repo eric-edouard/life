@@ -1,13 +1,13 @@
 // `bun apps/server/src/desk/replay-desk.ts`: Life's own desk on one event of his matters replay (docs/operations.md,
-// "The replay"), run per event by `scripts/replay-life.ts` inside a replayed copy, its clock at the event. As production
+// "The replay"), run per event by `scripts/evals/replay-life.ts` inside a replayed copy, its clock at the event. As production
 // runs: the watcher's today (units published, the matter pass on arrival), then the desk's ticks, every poll due
 // (arrivals, messages, calls, answers, deadlines, the dispatch), until a tick ends with none of its turns open, at
 // most `SETTLE_WITHIN`. Its writes go through its door (intents, kept and run in the copy). Refused anywhere but a
 // replayed copy.
 
 import { isReplayedCopy, MIN } from "../core/clock";
-import { hostObserverReaders } from "../host/observer-readers";
-import { publishToday } from "../host/watch";
+import { hostObserverReaders } from "../host/matters/observer-readers";
+import { publishToday } from "../host/watcher/watch";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { openDeskHelper } from "./desk-helper";
 import { tick } from "./desk-tick";

@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { WINDOWS_PAGES } from "../../apps/server/src/host/setup/mac-steps";
+import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
+import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
 import {
   SETUP_CATALOG,
   SETUP_PAGES,
-} from "../../apps/server/src/core/mac-step-catalog";
-import { WINDOWS_PAGES } from "../../apps/server/src/host/mac-steps";
-import { setupPageUrlOf } from "../../apps/server/src/host/windows/children";
-import { STEPS } from "../../apps/server/src/host/windows/setup/setup-state.js";
+} from "../../apps/server/src/wire/settings/mac-step-catalog";
 
 /** The cases of Swift's `SetupStep`, as written in its source. Pure. */
 const swiftCasesOf = (source: string) =>

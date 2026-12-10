@@ -5,7 +5,7 @@ import {
   type MatterSeed,
   seedMatterEvents,
 } from "../../test-data/test-matters";
-import { laterOf, laterTimeOf } from "../later-time";
+import { readCorrections } from "../corrections/corrections";
 import { recordMatterControl } from "../matters/matter-controls";
 import {
   deliveriesFileOf,
@@ -14,10 +14,11 @@ import {
 } from "../matters/matter-delivery";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
 import { readMatterByIdIndexed } from "../matters/matter-index-reads";
-import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import { laterUntilOf } from "./card-later";
 import type { InboxDecision } from "./decisions";
+import { laterOf, laterTimeOf } from "./later-time";
 
 // His Not now on a matter's card (plan step 3): defer when it carries no time of its own, snooze when it does.
 

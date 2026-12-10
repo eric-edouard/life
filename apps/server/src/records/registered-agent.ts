@@ -160,17 +160,6 @@ export const AgentWait = z
   .strict();
 export type AgentWait = z.infer<typeof AgentWait>;
 
-/** An agent's `set_wait`: its new wait, and whether he lifted his standing watch (`end_standing`, never stored). */
-export const AgentWaitAsk = AgentWait.extend({
-  end_standing: z
-    .literal(true)
-    .optional()
-    .describe(
-      "Drop every standing filter not named again in `events`: he lifted a standing watch"
-    ),
-}).strict();
-export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
-
 /** A link in a line he reads: a web address or a Life ref, bare or as Markdown. */
 const LINK = /https?:\/\/|www\.|life:|\]\(/i;
 /** A tool's name in a line he reads: a `snake_case` word (`set_wait`, `mcp__life__fetch`). */

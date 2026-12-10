@@ -1,439 +1,5 @@
 [
   {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/app.ts",
-    "reason": "named by .work-on-code.json, AGENTS.md, apps/mac/Package.swift; W1-MOVE moves it to scripts/build/app.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/ask-coverage.test.ts",
-    "reason": "named by apps/server/src/host/ask-kinds-wire.test.ts; W1-MOVE moves it to scripts/gates/ask-coverage.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/bench.test.ts",
-    "reason": "named by apps/server/src/models/llm.ts, package.json; W1-MOVE moves it to scripts/bench/bench.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/bench.ts",
-    "reason": "named by apps/server/src/models/llm.ts, package.json; W1-MOVE moves it to scripts/bench/bench.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/block-cases.json",
-    "reason": "read beside its root reader; W1-MOVE moves it to scripts/evals/block-cases.json"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/brand.test.ts",
-    "reason": "named by apps/voice/apps/ios/AGENTS.md, apps/voice/apps/ios/Shared/Palette.swift; W1-MOVE moves it to scripts/gates/brand.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/bundled-tools.test.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/bundled-tools.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/host/bridges.ts; W1-MOVE moves it to scripts/build/bundled-tools.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/catalog-metadata.test.ts",
-    "reason": "named by apps/voice/apps/ios/Life/DesignSystem/Catalog/CatalogMetadata.swift; W1-MOVE moves it to scripts/gen/catalog-metadata.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/catalog-metadata.ts",
-    "reason": "named by apps/voice/apps/ios/Life/DesignSystem/Catalog/CatalogMetadata.swift; W1-MOVE moves it to scripts/gen/catalog-metadata.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/check-scope.test.ts",
-    "reason": "named by AGENTS.md; W1-MOVE moves it to scripts/gates/check-scope.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/check-scope.ts",
-    "reason": "named by AGENTS.md; W1-MOVE moves it to scripts/gates/check-scope.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/check.ts",
-    "reason": "named by package.json; W1-MOVE moves it to scripts/gates/check.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/decision-preview-parity.test.ts",
-    "reason": "named by apps/server/src/memory/decisions/decision-preview.ts; W1-MOVE moves it to scripts/gates/decision-preview-parity.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/demo.test.ts",
-    "reason": "named by apps/server/src/host/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/demo.ts",
-    "reason": "named by apps/server/src/host/connector-http.ts; W1-MOVE moves it to scripts/e2e/demo.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/design-system.test.ts",
-    "reason": "named by apps/voice/apps/ios/AGENTS.md; W1-MOVE moves it to scripts/gates/design-system.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/e2e-asks.test.ts",
-    "reason": "named by apps/voice/apps/ios/AGENTS.md; W1-MOVE moves it to scripts/gates/e2e-asks.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/e2e-demo.ts",
-    "reason": "named by package.json; W1-MOVE moves it to scripts/e2e/e2e-demo.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/e2e-phone.ts",
-    "reason": "named by package.json; W1-MOVE moves it to scripts/e2e/e2e-phone.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/eval.ts",
-    "reason": "named by apps/server/src/memory/tally.ts, apps/server/src/models/prompt-parts.test.ts, apps/server/src/records/eval-score.ts; W1-MOVE moves it to scripts/evals/fact-eval.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/heavy-lane.test.ts",
-    "reason": "named by apps/voice/scripts/install-phone.ts; W1-MOVE moves it to scripts/gates/heavy-lane.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/heavy-lane.ts",
-    "reason": "named by apps/voice/scripts/install-phone.ts; W1-MOVE moves it to scripts/gates/heavy-lane.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/helper.test.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/desk/runtimes/host-sessions.ts, apps/server/src/desk/runtimes/pi/pi-runtime.ts; W1-MOVE moves it to scripts/build/helper.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/helper.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/desk/runtimes/host-sessions.ts, apps/server/src/desk/runtimes/pi/pi-runtime.ts; W1-MOVE moves it to scripts/build/helper.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/imports.test.ts",
-    "reason": "named by AGENTS.md, apps/push-relay/Dockerfile, apps/server/src/core/paths.ts; W1-MOVE moves it to scripts/gates/imports.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/install-phone-ota.test.ts",
-    "reason": "named by apps/voice/apps/ios/project.yml, package.json; W1-MOVE moves it to scripts/release/install-phone-ota.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/install-phone-ota.ts",
-    "reason": "named by apps/voice/apps/ios/project.yml, package.json; W1-MOVE moves it to scripts/release/install-phone-ota.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/life-icons.test.ts",
-    "reason": "named by apps/server/src/records/life-icon.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/life-icons.ts",
-    "reason": "named by apps/server/src/records/life-icon.ts, apps/voice/apps/ios/LifeUI/LifeIcons.swift; W1-MOVE moves it to scripts/gen/life-icons.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/matter-eval.test.ts",
-    "reason": "named by prompts/versions.json; W1-MOVE moves it to scripts/evals/matter-eval.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/matter-eval.ts",
-    "reason": "named by prompts/versions.json; W1-MOVE moves it to scripts/evals/matter-eval.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/matter-fixtures/",
-    "reason": "read beside its root reader; W1-MOVE moves it to scripts/evals/matter-fixtures"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/model-replay.test.ts",
-    "reason": "named by apps/server/src/core/names.ts, apps/server/src/desk/runtimes/claude/claude-sessions.ts; W1-MOVE moves it to scripts/evals/model-replay.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/model-replay.ts",
-    "reason": "named by apps/server/src/core/names.ts, apps/server/src/desk/runtimes/claude/claude-sessions.ts; W1-MOVE moves it to scripts/evals/model-replay.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/ota-server.ts",
-    "reason": "named by apps/server/src/core/clock.test.ts; W1-MOVE moves it to scripts/release/ota-server.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/prompts-doc.test.ts",
-    "reason": "named by AGENTS.md; W1-MOVE moves it to scripts/gen/prompts-doc.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/prompts-doc.ts",
-    "reason": "named by AGENTS.md; W1-MOVE moves it to scripts/gen/prompts-doc.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/question-cases.test.ts",
-    "reason": "named by apps/server/src/desk/ask-in-copy.ts, apps/server/src/host/http/mcp-tool.ts; W1-MOVE moves it to scripts/evals/question-cases.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/question-cases.ts",
-    "reason": "named by apps/server/src/desk/ask-in-copy.ts, apps/server/src/host/http/mcp-tool.ts; W1-MOVE moves it to scripts/evals/question-cases.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/replay-life.ts",
-    "reason": "named by apps/server/src/desk/replay-desk.ts; W1-MOVE moves it to scripts/evals/replay-life.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/replay.test.ts",
-    "reason": "named by apps/server/src/core/clock.ts, apps/server/src/core/replay.ts; W1-MOVE moves it to scripts/evals/replay.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/replay.ts",
-    "reason": "named by apps/server/src/core/clock.ts, apps/server/src/core/replay.ts; W1-MOVE moves it to scripts/evals/replay.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.json",
-    "reason": "named by apps/voice/apps/server/src/intelligence/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.json with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.test.ts",
-    "reason": "named by apps/voice/apps/server/src/intelligence/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/retiring.ts",
-    "reason": "named by apps/voice/apps/server/src/intelligence/old-chapters.ts; W1-MOVE moves it to scripts/gates/retiring.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/run-step.test.ts",
-    "reason": "named by apps/server/src/core/clock.test.ts; W1-MOVE moves it to scripts/gates/run-step.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/run-step.ts",
-    "reason": "named by apps/server/src/core/clock.test.ts; W1-MOVE moves it to scripts/gates/run-step.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/script-cli.test.ts",
-    "reason": "named by apps/voice/scripts/install-phone.ts; W1-MOVE moves it to scripts/shared/script-cli.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/script-cli.ts",
-    "reason": "named by apps/voice/scripts/install-phone.ts; W1-MOVE moves it to scripts/shared/script-cli.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/scrub-check.test.ts",
-    "reason": "named by apps/voice/AGENTS.md; W1-MOVE moves it to scripts/gates/scrub-check.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/scrub-check.ts",
-    "reason": "named by apps/voice/AGENTS.md; W1-MOVE moves it to scripts/gates/scrub-check.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/settings-complete.test.ts",
-    "reason": "named by apps/server/src/core/setting-definitions.ts; W1-MOVE moves it to scripts/gates/settings-complete.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/test-workspace.ts",
-    "reason": "named by apps/server/src/desk/runtimes/pi/pi-extension.test.ts; W1-MOVE moves it to scripts/shared/test-workspace.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/testflight.ts",
-    "reason": "named by package.json; W1-MOVE moves it to scripts/release/testflight.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/thread-covers.test.ts",
-    "reason": "named by apps/voice/apps/ios/Life/Root/OutsideThread.swift; W1-MOVE moves it to scripts/gates/thread-covers.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/ui-copy-repeats.json",
-    "reason": "read beside its root reader; W1-MOVE moves it to scripts/gates/ui-copy-repeats.json"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/ui-copy.test.ts",
-    "reason": "named by apps/voice/apps/ios/LifeUI/PhoneCopy.swift; W1-MOVE moves it to scripts/gates/ui-copy.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/what-leaves.test.ts",
-    "reason": "named by AGENTS.md; W1-MOVE moves it to scripts/gates/what-leaves.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/windows.test.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/core/platform.ts; W1-MOVE moves it to scripts/build/windows.test.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/windows.ts",
-    "reason": "named by .work-on-code.json, apps/server/src/core/pinned.ts, apps/server/src/core/platform.ts; W1-MOVE moves it to scripts/build/windows.ts with those lines"
-  },
-  {
-    "due": "2026-12-17",
-    "gate": "script-folders",
-    "issue": 3005,
-    "path": "scripts/wire-fixtures.test.ts",
-    "reason": "named by apps/server/src/test-data/connector/wire-fixture.ts, apps/voice/apps/ios/AGENTS.md; W1-MOVE moves it to scripts/gates/wire-fixtures.test.ts with those lines"
-  },
-  {
     "due": "2026-12-31",
     "gate": "bounded-caches",
     "issue": 2881,
@@ -459,7 +25,7 @@
     "gate": "test-only-schema",
     "issue": 3005,
     "match": "messages_by_at on messages (at)",
-    "path": "apps/server/src/memory/source-query-plans.test.ts",
+    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
   },
   {
@@ -467,7 +33,7 @@
     "gate": "test-only-schema",
     "issue": 3005,
     "match": "calls_by_at on calls (at)",
-    "path": "apps/server/src/memory/source-query-plans.test.ts",
+    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
   },
   {
@@ -475,7 +41,7 @@
     "gate": "test-only-schema",
     "issue": 3005,
     "match": "events_by_at on events (at)",
-    "path": "apps/server/src/memory/source-query-plans.test.ts",
+    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
   },
   {
@@ -483,7 +49,7 @@
     "gate": "test-only-schema",
     "issue": 3005,
     "match": "versions_by_at on versions (at)",
-    "path": "apps/server/src/memory/source-query-plans.test.ts",
+    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
   },
   {
@@ -491,7 +57,7 @@
     "gate": "test-only-schema",
     "issue": 3005,
     "match": "versions_by_seenAt on versions (seenAt)",
-    "path": "apps/server/src/memory/source-query-plans.test.ts",
+    "path": "apps/server/src/memory/units/source-query-plans.test.ts",
     "reason": "the archive (at) indexes owner-approved (A1) for the final migration, applied by the test before production DDL holds them; B-CAPTURE lands them in the openers"
   },
   {
@@ -512,7 +78,7 @@
     "due": "2026-12-24",
     "gate": "slow-tests",
     "issue": 3004,
-    "path": "apps/server/src/host/backup.test.ts",
+    "path": "apps/server/src/host/backups/backup.test.ts",
     "reason": "7.2 s alone (W1-GATES M0, 10 Dec): its owning batch deletes or splits it, case re-homed (rule 13)"
   },
   {
@@ -563,5 +129,265 @@
     "issue": 3004,
     "path": "apps/voice/apps/server/src/reads/feed.test.ts",
     "reason": "5.2 s alone (pre-existing voice test, 10 Dec): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/agent-question-lines\"",
+    "path": "apps/server/src/memory/refs/refs.ts",
+    "reason": "wrong-way import from memory/refs/ into memory/decisions/ (zone memory-allow-refs); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/changes\"",
+    "path": "apps/server/src/memory/runs/run-log.ts",
+    "reason": "wrong-way import from memory/runs/ into memory/reads/ (zone memory-allow-runs); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../ledger/read-ledger\"",
+    "path": "apps/server/src/memory/units/agent-source.ts",
+    "reason": "wrong-way import from memory/units/ into memory/ledger/ (zone memory-allow-units); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../people/read-people\"",
+    "path": "apps/server/src/memory/units/unit-lines.ts",
+    "reason": "wrong-way import from memory/units/ into memory/people/ (zone memory-allow-units); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../episodes/read-episodes\"",
+    "path": "apps/server/src/memory/index/memory-reads.ts",
+    "reason": "wrong-way import from memory/index/ into memory/episodes/, memory/observations/, memory/people/ (zone memory-allow-index); W1-ENGINE then B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../observations/observation-status\"",
+    "path": "apps/server/src/memory/people/naming-day.ts",
+    "reason": "wrong-way import from memory/people/ into memory/observations/ (zone memory-allow-people); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../episodes/episode-span\"",
+    "path": "apps/server/src/memory/people/voice-guesses.ts",
+    "reason": "wrong-way import from memory/people/ into memory/episodes/ (zone memory-allow-people); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/voice-decisions\"",
+    "path": "apps/server/src/memory/people/voice-naming.ts",
+    "reason": "wrong-way import from memory/people/ into memory/decisions/ (zone memory-allow-people); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../pages/page-format\"",
+    "path": "apps/server/src/memory/episodes/episode-people.ts",
+    "reason": "wrong-way import from memory/episodes/ into memory/pages/ (zone memory-allow-episodes); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-controls\"",
+    "path": "apps/server/src/memory/observations/extract.ts",
+    "reason": "wrong-way import from memory/observations/ into memory/matters/ (zone memory-allow-observations); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-catch\"",
+    "path": "apps/server/src/memory/ledger/apply-instruction.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-observer\"",
+    "path": "apps/server/src/memory/ledger/complaint-record.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/life-decisions\"",
+    "path": "apps/server/src/memory/ledger/icon-picks.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/decisions/, memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-index-reads\"",
+    "path": "apps/server/src/memory/ledger/instructions-view.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-index-reads\"",
+    "path": "apps/server/src/memory/ledger/instructions.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-controls\"",
+    "path": "apps/server/src/memory/ledger/rule-matches.ts",
+    "reason": "wrong-way import from memory/ledger/ into memory/matters/ (zone memory-allow-ledger); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matter-events\"",
+    "path": "apps/server/src/memory/pages/project-situations.ts",
+    "reason": "wrong-way import from memory/pages/ into memory/matters/ (zone memory-allow-pages); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../matters/matters\"",
+    "path": "apps/server/src/memory/pages/situation-parts.ts",
+    "reason": "wrong-way import from memory/pages/ into memory/matters/ (zone memory-allow-pages); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/agent-questions\"",
+    "path": "apps/server/src/memory/communication-styles/communication-styles.ts",
+    "reason": "wrong-way import from memory/communication-styles/ into memory/decisions/ (zone memory-allow-communication-styles); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/agent-question-lines\"",
+    "path": "apps/server/src/memory/communication-styles/style-samples.ts",
+    "reason": "wrong-way import from memory/communication-styles/ into memory/decisions/ (zone memory-allow-communication-styles); B-MEMORY retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../decisions/agent-questions\"",
+    "path": "apps/server/src/memory/matters/matter-list.ts",
+    "reason": "wrong-way import from memory/matters/ into memory/decisions/, memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/find-refs\"",
+    "path": "apps/server/src/memory/matters/matter-reread.ts",
+    "reason": "wrong-way import from memory/matters/ into memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/payments\"",
+    "path": "apps/server/src/memory/matters/matter-thread.ts",
+    "reason": "wrong-way import from memory/matters/ into memory/reads/ (zone memory-allow-matters); B-MATTERS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/find-refs\"",
+    "path": "apps/server/src/memory/decisions/agent-questions.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/your-move\"",
+    "path": "apps/server/src/memory/decisions/decision-context.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/your-move\"",
+    "path": "apps/server/src/memory/decisions/decision-poll-slices.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/find-refs\"",
+    "path": "apps/server/src/memory/decisions/decision-quotes.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/opening-part\"",
+    "path": "apps/server/src/memory/decisions/decisions.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow-memory-zones",
+    "issue": 3005,
+    "match": "\"../reads/opening-part\"",
+    "path": "apps/server/src/memory/decisions/life-decisions.ts",
+    "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/wakes/wait-contract.test.ts",
+    "reason": "14.1 s alone (pre-existing desk test, 10 Dec): B-DESK deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/mac/mac-llm.test.ts",
+    "reason": "5.1 s alone (pre-existing voice test, W1-MOVE landing push, 10 Dec, Mac at load 26; 4.4 to 6.3 s alone): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "scripts/gates/heavy-lane-slots.test.ts",
+    "reason": "6.1 s under landing load (bash subshells, 2.9 s quiet): B-TOOLS-DOCS speeds up or splits it (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "scripts/gates/heavy-lane.test.ts",
+    "reason": "borderline under landing load (bash subshells, 2.4 s quiet): B-TOOLS-DOCS speeds up or splits it (rule 13)"
   }
 ]

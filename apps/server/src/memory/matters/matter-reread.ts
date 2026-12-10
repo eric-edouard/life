@@ -5,21 +5,18 @@ import { EpisodeId, UnitId } from "../../records/fields";
 import type { RawRef } from "../../records/matter-event";
 import { ObservationId } from "../../records/observation";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
-import { sourceRefOf } from "../deletions";
-import { findIndexedObservation, findUnit } from "../find-refs";
-import {
-  episodesNow,
-  hiding,
-  readCorrections,
-  readEpisodeFiles,
-} from "../memory-files";
-import { findMessage } from "../message-by-id";
-import { parseRef } from "../refs";
-import { outdatedBy } from "../retirements";
-import { kindOf } from "../sources";
-import { spokenLines } from "../unit-words";
-import { readPeople } from "../who";
-import { fetchOf, unitLines } from "../words";
+import { hiding, readCorrections } from "../corrections/corrections";
+import { sourceRefOf } from "../corrections/deletions";
+import { episodesNow, readEpisodeFiles } from "../episodes/read-episodes";
+import { outdatedBy } from "../index/retirements";
+import { readPeople } from "../people/read-people";
+import { findIndexedObservation, findUnit } from "../reads/find-refs";
+import { fetchOf } from "../reads/words";
+import { parseRef } from "../refs/refs";
+import { findMessage } from "../units/message-by-id";
+import { kindOf } from "../units/sources";
+import { unitLines } from "../units/unit-lines";
+import { spokenLines } from "../units/unit-words";
 import { type FreshRead, isQuoteFound, isQuoteIn } from "./matter-support";
 
 // What the observer reads again before a write rests on it (`observer-cites-what-it-searched`): a unit it opens, and

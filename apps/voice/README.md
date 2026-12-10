@@ -95,17 +95,17 @@ bun install
 
 **The Mac: Life.app.**
 
-Build it with `bun scripts/app.ts`:
+Build it with `bun scripts/packaging/app.ts`:
 
 ```sh
-bun scripts/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
+bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
 ```
 
 Move it to Applications and open it. Its setup turns voice on: paste your ElevenLabs key, then **Start fresh** or
 **Import an export…**. There is no reach to choose: the phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
 `bun life connect`. Life.app then keeps the voice server and the Mac
-helper running as launchd jobs (`apps/server/src/host/voice.ts`), even while Life is closed. Under **Settings ›
+helper running as launchd jobs (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
 Voice**, sign the Mac helper in to your subscription: ChatGPT in the browser (Life carries its own Codex), or Claude
 by pasting the token `claude setup-token` prints. Turn on the daily backup and keep its password somewhere safe.
 

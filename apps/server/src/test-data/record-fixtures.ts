@@ -1,4 +1,4 @@
-import { type Verdicts, verdictKey } from "../memory/memory-files";
+import { type Verdicts, verdictKey } from "../memory/units/unit-verdicts";
 import type { LedgerEntry } from "../records/ledger-entry";
 import type { Correction, InferredPerson } from "../records/observation";
 import { Person } from "../records/truth";

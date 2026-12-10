@@ -7,8 +7,8 @@ import {
   instructionsNow,
   matterOverridesNow,
   recordInstruction,
-} from "../instructions";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
+} from "../ledger/instructions";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
   askLookAtOf,
   matterRecheckOf,

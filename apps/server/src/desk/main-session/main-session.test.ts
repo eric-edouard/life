@@ -16,10 +16,10 @@ import {
   openTurn,
 } from "../../desk-store/desk-read";
 import { MOVE_REASONS } from "../../desk-store/move-read";
-import { ask } from "../../host/asks";
-import { requested } from "../../host/change-todo-item";
-import { MAIN_SESSION_PATH } from "../../host/connector-http";
-import { localKey } from "../../host/local-key";
+import { requested } from "../../host/acts/change-todo-item";
+import { ask } from "../../host/cards/asks";
+import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
+import { localKey } from "../../host/connector/local-key";
 import {
   agentQuestionsNow,
   requestDecision,
@@ -28,13 +28,14 @@ import {
   askPageOf,
   RECIPIENT_RULE,
 } from "../../memory/decisions/decision-request";
+import { readLedger } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-import { LEDGER, readLedger } from "../../memory/memory-files";
-import { readToldLife } from "../../memory/told-life";
+import { LEDGER } from "../../memory/store/memory-paths";
+import { readToldLife } from "../../memory/units/told-life";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
-import type { MainSessionLine } from "../../records/main-session-wire";
 import type { AgentChange } from "../../records/registered-agent";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";

@@ -5,11 +5,11 @@ import {
   line,
   nameRow,
 } from "../../test-data/decisions-test-inputs";
+import type { People } from "../people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as files from "../memory-files";
-import type { People } from "../who";
+import * as files from "../units/read-units";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as words from "../words";
+import * as words from "../units/unit-lines";
 import type { DecisionInputs } from "./decision-context";
 import { readSentences } from "./decision-sentences";
 import { decisionsOf } from "./decisions";

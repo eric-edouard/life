@@ -72,7 +72,7 @@ export const FILE_TOOLS = new Set([
   "write",
 ]);
 
-/** His Claude app's sidebar section his agents' sessions sit in (`host/claude-app-listing.ts` reads it). */
+/** His Claude app's sidebar section his agents' sessions sit in (`host/agents/claude-app-listing.ts` reads it). */
 export const AGENTS_SECTION = "Life Agents";
 
 /** How the desk titles an agent's session (`settle-agent-turn.ts`): the sidebar files every such session. */

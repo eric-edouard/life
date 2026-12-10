@@ -5,8 +5,8 @@ import {
   sourcesOfMatter,
   titleOfMatter,
 } from "../../records/matter-event";
-import { sourceRefOf } from "../deletions";
-import { embedderNow } from "../vectors";
+import { sourceRefOf } from "../corrections/deletions";
+import { embedderNow } from "../search/vectors";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
 
 /** One new or changed record entering Stage 1 / Stage 2. */

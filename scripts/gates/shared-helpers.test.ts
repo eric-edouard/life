@@ -5,8 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // One hash helper and one day constant: a hex SHA-256 is `digest` (`core/hash.ts`), a day `DAY` (`core/clock.ts`). Tests,
-// their support and data are exempt. So are the base64url hashes (`host/sign-in.ts`, one in `host/http/oauth.ts`), the
-// row digest that feeds one hash several parts (`host/restore.ts`), and the SQL in `desk-store/desk-turn-reads.ts`,
+// their support and data are exempt. So are the base64url hashes (`host/messaging/sign-in.ts`, one in `host/http/oauth.ts`), the
+// row digest that feeds one hash several parts (`host/backups/restore.ts`), and the SQL in `desk-store/desk-turn-reads.ts`,
 // which cannot name a constant.
 
 const SCOPE = ["apps/server/src", "scripts"];
@@ -14,8 +14,8 @@ const SHA256_CALL = /createHash\("sha256"\)/;
 const SHA256_HOMES = [
   "apps/server/src/core/hash.ts",
   "apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/restore.ts",
-  "apps/server/src/host/sign-in.ts",
+  "apps/server/src/host/backups/restore.ts",
+  "apps/server/src/host/messaging/sign-in.ts",
 ];
 const DAY_LITERAL =
   /86_400_000|86400000|24 \* 60 \* 60 \* 1000|24 \* 3600 \* 1000/;

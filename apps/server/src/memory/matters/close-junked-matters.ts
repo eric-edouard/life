@@ -1,7 +1,7 @@
 import type { MatterNow, RawRef } from "../../records/matter-event";
 import { mailIdOfMessage } from "../../sources/mail-lookup";
-import type { Deletions } from "../deletions";
-import { isDerivedRefOf, parseRef } from "../refs";
+import type { Deletions } from "../corrections/deletions";
+import { isDerivedRefOf, parseRef } from "../refs/refs";
 import {
   appendMatterEvent,
   isClosingMatter,

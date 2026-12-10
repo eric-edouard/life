@@ -22,8 +22,8 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
 | `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
 | `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/truth.ts` | the desk's agents, chat marks, source events, truth/ |
-| `records/fields.ts`, `records/answer-icon.ts`, `records/life-icon.ts` | parts the records share: field shapes, answer icons, Life's icons |
-| `records/main-session-wire.ts` | the main session's wire; never stored, it moves to `wire/` once matters' records do |
+| `records/fields.ts`, `records/icon-pick.ts` | parts the records share (field shapes); Life's icon picks (`icon-picks.jsonl`) |
+| `wire/answer-icon.ts`, `wire/life-icons.ts`, `wire/matter-id.ts`, `wire/main-session-wire.ts` | never stored: the answer icons, Life's icon set, a matter's id shape, the main session's wire |
 
 The raw material stays in its own app (the voice server, Messages, Mail). These files hold ids, refs, hashes,
 metadata, the voice server's own chapter summaries (on the chapter units stored before conversation-days), short model verdicts and, in observations, short verbatim quotes; never
@@ -78,7 +78,7 @@ conversation's turns) and checked by the nightly.
 | `title` | The conversation label (a chapter: its chapter title), chat name, mail subject, or note title (`(shared)` after a shared note's) |
 | `summary` | A chapter's: the voice server's own summary (written by its model, not by Life), which marks the unit as a chapter; a repo-day's: below. Never on a conversation-day |
 | `marked` | His words to Life, to keep, in it: the refs of the lines he gave Life to keep (a "hey Life" span or an ask's, a message to himself, a told line); it moves the hash, so the unit is read again, at importance 2 at least, and its text then ends with `MARKED` |
-| `people` | Kept unresolved, as each source names them: `unknown:<name>` for each name the voice server gives someone who speaks in it (a name given to one turn names that turn only), `person:me` when the owner speaks (not on a chapter), `unknown:<sender>` for each sender of a chat or a mail, `person:me` for the owner. Readers map them as of their day (`unitNow`, `memory/who.ts`); older units may still hold `person:<id>`, which maps the same |
+| `people` | Kept unresolved, as each source names them: `unknown:<name>` for each name the voice server gives someone who speaks in it (a name given to one turn names that turn only), `person:me` when the owner speaks (not on a chapter), `unknown:<sender>` for each sender of a chat or a mail, `person:me` for the owner. Readers map them as of their day (`unitNow`, `memory/people/who.ts`); older units may still hold `person:<id>`, which maps the same |
 | `quotes` | Optional source message ids quoted by reactions in this unit, so deleting a target reaches later reaction days. Prospective only: reaction units are new; no old unit needs a backfill. |
 | `refs` | Where to find the raw material. A conversation-day: its first and last turn, `<jobId>:<turnIndex>@<turn start>`; its turns are the conversation's in [`start`, `end`). A chapter: `<conversation id>#<chapter id>` and its first turn. Chats: first and last message id (`whatsapp:<chat>/<message>`, `line:<room>/<message>`, `imessage:<guid>`, `phone:<chat>/<ZUNIQUE_ID>`), notes the first and last version (`notes:<note>/<version>`, the archive's rowid). Mail: every message id (`mail:<Message-ID header>`). |
 | `stats` | `items` (messages, turns, or commits), `fromMe` (messages the owner sent, his turns, or his commits), `chars` (0 on a conversation-day: Life holds no words). Git only: `added` and `removed` (lines, without lockfiles, binaries and single-file changes over 3,000 lines) and `others` (author name -> commits; in a repo of one of the owner's projects every author's commits count, elsewhere only the owner's). A git unit's `summary` is the day's commit subjects, which makes them searchable; its refs are the first and last `git:<repo>/<sha>` |
@@ -108,7 +108,7 @@ new person named in Photos moves it.
 
 ## truth/me.md: What Life may keep
 
-An optional section `## What Life may keep` in `truth/me.md`, parsed like `## Goals` (`readMe`, `memory/read-truth.ts`): free text in his own words on what Life may and may not keep ("nothing about my health"). Absent or empty, there is no limit. It governs what the models write from now on, not the sources, units, archive or search index. Only he writes it. A call of a prompt that holds the `mayKeep` part gets the text as `mayKeep` in its context and is stamped `<prompt>-with-mayKeep`.
+An optional section `## What Life may keep` in `truth/me.md`, parsed like `## Goals` (`readMe`, `memory/identity/read-truth.ts`): free text in his own words on what Life may and may not keep ("nothing about my health"). Absent or empty, there is no limit. It governs what the models write from now on, not the sources, units, archive or search index. Only he writes it. A call of a prompt that holds the `mayKeep` part gets the text as `mayKeep` in its context and is stamped `<prompt>-with-mayKeep`.
 
 ## verdicts.jsonl
 
@@ -128,7 +128,7 @@ not judged yet; a dropped unit's lines are ignored.
 ## files.jsonl
 
 What Life read off the files messages carry, append-only, one line per file and reading, written by the processing runs
-(`describeFiles`, `apps/server/src/memory/message-files.ts`): `{schemaVersion: 1, ref, hash, description?, text?, madeBy?}`. `ref` is where the file
+(`describeFiles`, `apps/server/src/memory/units/message-files.ts`): `{schemaVersion: 1, ref, hash, description?, text?, madeBy?}`. `ref` is where the file
 was met (`imessage:<attachment guid>`, `whatsapp:<chat>/<message>`, `line:<mxc url>`, `mail:<Message-ID>#<MIME part>`, `notes:<attachment id>`);
 `hash`: 16 hex of SHA-256 over its bytes. `description`: the model's one sentence on what it is and shows (`madeBy` as for
 verdicts, prompt `message-file-description.v3`); `text`: the words on it, on one line, at most 1,000 characters (a photo's from the model,
@@ -225,7 +225,7 @@ could not place is no longer asked about (the episodes call asks about the day's
 ## people-contacts.jsonl
 
 Who his Contacts name among the handles his messages hold, written by the night (`writeContactPeople`,
-`memory/contact-people.ts`; by hand `bun life memory contact-people`), by code, append-only:
+`memory/people/contact-people.ts`; by hand `bun life memory contact-people`), by code, append-only:
 `{schemaVersion: 1, card, name, birthday?, handles, at}`. `card` is the Contacts card's own id; the person's id is `con_` and a
 digest of it (`contactIdOf`), never a name (truth ids never start with `con_`). A card's latest line gives its name,
 its birthday (`--MM-DD` or `YYYY-MM-DD`, when Contacts held one: a line without it is a card whose birthday Life did not hold, and the next night appends one that has it) and its handles (phones and emails, as written) only grow; a card deleted from Contacts appends nothing and keeps its
@@ -294,7 +294,7 @@ outside the lock, schemaVersion 3, by `kind`:
   `agent` (`agt_…`, a registered agent's, optional), `assignment` (the desk's `asg_…` that asked it, which owns it when
   the desk's `decision_owner` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
   optional), `matter` (the matter it was asked on, as the ask resolved it: the finder's pick on a tie among the
-  matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/draft.ts`. What the
+  matters its subject step rides on, which the inbox and his answer take; optional, cards before it have none), `project` (on cards from 4 to 8 Dec 2026 only: the asking agent's project, whose instructions the gate and the push still read on them; no new card carries it), `title` (one line, 80 chars), `question` (one line, 120 chars), `draft` (optional, `memory/asks/draft.ts`. What the
   agent gives: `channel`, the source it goes through; `to`, the chat's name once stored; `text`, `files` (1 to 10
   absolute paths, sent in order; since 4 Dec 2026, a single `file` before, rewritten by the app's migration), or `reaction` (an emoji, with `onMessage` and nothing else); `onMessage`, a message's id as `read_chats`
   gives it (replied to, or reacted to); `mentions` (`[{name, sender}]`, each an `@name` of `text`, in order); for mail,
@@ -305,15 +305,15 @@ outside the lock, schemaVersion 3, by `kind`:
   (redacted; a mail's: the one message it replies to, its first body line, since Mail's thread key can mix threads; empty for a new chat or mail; cards asked
   before 21 Nov 2026 have none, which is true of them); `people`, how many people a group chat holds, him included, as its
   network keeps them (absent for a 1:1 chat, one its network can't count, and cards asked before 21 Nov 2026). A mail draft has no `chat`: `from`, `to`, `cc` and `subject` as given are what it sends. `sendBlocked` (since 4 Dec 2026): why Life couldn't send into the chat when asked (its bridge isn't on this Mac); a draft that has it is his to copy, never sent. Life sends exactly
-  what is stored), `options` (2 to 4 `{id, label, icon?, outgoing?, ends?, looks?, adds?, takes?}`, 3 at most since 22 Nov 2026 (`answersProblemOf`), 4 on a card with `multiSelect: true` (8 Dec 2026: he ticks several, sent together), `icon` an answer icon (`records/answer-icon.ts`), labels one line, the
+  what is stored), `options` (2 to 4 `{id, label, icon?, outgoing?, ends?, looks?, adds?, takes?}`, 3 at most since 22 Nov 2026 (`answersProblemOf`), 4 on a card with `multiSelect: true` (8 Dec 2026: he ticks several, sent together), `icon` an answer icon (`wire/answer-icon.ts`), labels one line, the
   recommended one first; `outgoing: true` when it acts outside Life (sends, pays, books, deletes or changes something);
   `ends` (`step` or `matter`, never with `outgoing`) when his pick of it alone is his word that the subject step, or
   its whole matter, is done (on a matter's id, stored as its newest open step); lines before it have none), `context` (4,000 chars), `links`, `deadline` (1 hour to 14
   days after `at`, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
-  the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/draft-contest.ts`),
+  the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/decisions/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
   `plan` and `gathered` (on any card, optional: the steps after his yes, each `{text, by, when?, channel?}`, and `{text}`, the line its source chip shows; plan cards before 25 Nov 2026 have options `start` and `decline`). `ask`, `recommended` (every agent's card since 25 Nov 2026: its imperative line, the recommended option's id; cards before 3 Dec 2026 may also hold `follow`, suggested next asks never shown, ignored), `edits` (a draft's quick changes), `changed` (what changed on a subject asked again unanswered), `instructions` (the ids of his instructions in force when asked), `sourceVersions` (the desk's fingerprint of its matter's cited sources when asked, since 3 Dec 2026); cards before them have none, which is true of them. `origin: "typed"` (Life's stamp, since 9 Dec 2026): his typed card, typed in Messaging on his phone, written only when the connector's `typed` part came from his phone's token (`isHisPhone`), never from an asker's field; it decides that only his phone answers the card, that it is never pushed nor in any inbox (delivered silently in its ask's own append), and that it preempts an agent's draft only at his Send. A `draft` needs
-  exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/needs.ts`; one is an
+  exactly one outgoing option; a draft with `sendBlocked` none, alone on its card. A payment card adds `needs` (typed facts he needs in hand, `memory/asks/needs.ts`; one is an
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
 - `answered` (`answerAgentQuestion`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`
@@ -442,7 +442,7 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl`, which holds `goal`, `ne
 
 ## icon-picks.jsonl
 
-Life's icon picks (`memory/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
+Life's icon picks (`memory/ledger/icon-picks.ts`, its only writer, `pickIcons`: the night and the watcher for open matters and
 asks with none), one line per text, append-only: `inputs` (the 16-hex `iconInputsOf`: a matter's name and goal, or an
 ask's words, the keys' lines shown and the prompt version, never the words), `icon` (a key of `LIFE_ICONS`, or null when
 none fits), `line` (a your move card's only, optional: its step as a short to-do, its title), `at`, `madeBy`,
@@ -456,8 +456,8 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl` delivery/evidence/impact
 
 ## read-replies/<YYYY-MM>.jsonl
 
-What a model answered when it read exchanges of a one-to-one chat (`memory/read-replies.ts`), one line per call,
-append-only, in the file of the month of its first message (`messages[0]`'s instant, UTC, so a file never moves and old history is never touched again), not of `at` (when it was made): `read` (`mentions`, `conversation_summary`, `voice_naming`, `arrival_trigger`, `arrival_confirm`, `arrival_appointment` or `day_record`; `connection` and `conflict`, the retired reads deleted 6 Dec 2026, on older lines that still parse and that nothing reads; a day record (`memory/day-records.ts`) also stores `day` and `inputs` (the 16-hex digest of that day's evidence, refs only, never names), its `messages` are the day's episode ids, it is filed at the day's start, its `reply` checked before storing (`DayRecord`: `headline`, `summary`, `people` `{name, ref?, role}`, `projects` `{project, what, matters}` by project name, `places` `{place, from, to}`, `links` `{day, what}`), and the newest line of the current prompt for a day is that day's record; the arrival reads also store `unit`, the unit their lines are of, and the trigger's `madeBy` is `{model: "apple-on-device", os, prompt, run}`, its `reply` `{author, event?, needs?, quote?}` (`event` yes or no, from trigger v3; `needs` yes or no from trigger v4, the mail sieve, which no longer quotes) or `{refused}`, the confirm's `{left: [{kind, what, priority}], inProgress, event}` (from confirm v3; `{isActionable}` before) with `people`, who wrote the lines read, as read, never him, the appointment's, stored after its check, `{agreed: true, quote, title, start, end, allDay, zone, place, link, people}` (`link` https only, copied exactly) or `{agreed: false, refused?}`), `reply` (the object
+What a model answered when it read exchanges of a one-to-one chat (`memory/people/read-replies.ts`), one line per call,
+append-only, in the file of the month of its first message (`messages[0]`'s instant, UTC, so a file never moves and old history is never touched again), not of `at` (when it was made): `read` (`mentions`, `conversation_summary`, `voice_naming`, `arrival_trigger`, `arrival_confirm`, `arrival_appointment` or `day_record`; `connection` and `conflict`, the retired reads deleted 6 Dec 2026, on older lines that still parse and that nothing reads; a day record (`memory/reads/day-records.ts`) also stores `day` and `inputs` (the 16-hex digest of that day's evidence, refs only, never names), its `messages` are the day's episode ids, it is filed at the day's start, its `reply` checked before storing (`DayRecord`: `headline`, `summary`, `people` `{name, ref?, role}`, `projects` `{project, what, matters}` by project name, `places` `{place, from, to}`, `links` `{day, what}`), and the newest line of the current prompt for a day is that day's record; the arrival reads also store `unit`, the unit their lines are of, and the trigger's `madeBy` is `{model: "apple-on-device", os, prompt, run}`, its `reply` `{author, event?, needs?, quote?}` (`event` yes or no, from trigger v3; `needs` yes or no from trigger v4, the mail sieve, which no longer quotes) or `{refused}`, the confirm's `{left: [{kind, what, priority}], inProgress, event}` (from confirm v3; `{isActionable}` before) with `people`, who wrote the lines read, as read, never him, the appointment's, stored after its check, `{agreed: true, quote, title, start, end, allDay, zone, place, link, people}` (`link` https only, copied exactly) or `{agreed: false, refused?}`), `reply` (the object
 the model gave, as given (except `voice_naming`, stored after `checkedVoices`): only its `exchanges` list is required, the rest is checked when read; for `conversation_summary`, `summary` is required and `subjects` (`label`, `line`), `quotes` (`line`, `quote`) and `doubts` are checked when read: a subject whose line is not one of the lines read and a quote not on its line are dropped; for `voice_naming`, `voices` is required, a list of `{voice, person, lines, confidence}` kept only after it was checked against the call's input, so a stored entry names an offered ref, `me`, `media`, `stranger`, or `unknown`, and cites lines of that voice), `messages` (the
 `eventKey` of every message the call showed, in order; for a conversation summary the key of each turn it read, `<turn ref> <owner or author>`, so a voice given to someone else changes it; for a voice naming, a turn nobody named is `<turn ref> voice:<label>`, `unnamedTurnKey`), `starts` (where each exchange begins in them), `madeBy` (its
 `prompt` is the prompt's versioned name), `promptDigest` (a 16-hex digest of the prompt's text, kept beside the name and
@@ -476,14 +476,14 @@ line.
 
 ## told-life.jsonl
 
-What he told Life in a chat, append-only, one synchronous line each outside the lock (`recordToldLife`, `memory/told-life.ts`, from
+What he told Life in a chat, append-only, one synchronous line each outside the lock (`recordToldLife`, `memory/units/told-life.ts`, from
 the connector's `tell_life`): `{schemaVersion: 1, at, said, asked?}`. `said` is his words verbatim; `asked` is the question
 he answered, if any. Read back as the source `told-life`: his lines are marked, the question reads as the assistant's line,
 never his.
 
 ## instructions.jsonl
 
-What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/instructions.ts`,
+What he wants of Life, append-only, one synchronous line each outside the lock (`recordInstruction`, `memory/ledger/instructions.ts`,
 called only by `applyInstruction`): `{schemaVersion: 1, id: "ins_…", at, scope, text, said, effect?, until?, replaces?, via?}`;
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is `all`, `person:<id>`,
 `project:<id>`, `matter:<id>` or `channel:<source or chat key>`; `effect` one of the closed list code enforces; `said` his
@@ -517,7 +517,7 @@ something in conversation (`bun life memory correct '<json>'`, which checks and 
 | `observations-restored` | `observations` (observation ids only), `note` | Lifts earlier outdated observations after his Reopen or Undo. No matter state; `outdatedBy` remains pure over corrections |
 | `matter-direction`, `matter-important` (retired) | legacy step-pinned fields | Retired (Life picks goal, next step, importance, icon and projects itself): kept parse-only so historical lines still read, ignored by every reader, refused by writers (`RETIRED_MATTER_CORRECTION_KINDS`) |
 | `closeness` | `person`, `personal` and/or `work` (a level) | The owner's word on how close someone is: wins over the judged level (`closeness.jsonl`) |
-| `deleted` | `refs: [unit_…, obs_…, ep_…, msg:<source>\|<id>, a turn's ref, file:<ref>, a matter, a card]`, `cuts: [{ref, from, to, digest}]`, `oldHashes: [hash]`, `shown: [<read key>]`, `keptMatterVersions: [{key, dropped}]` (optional), `withSources`, `said` (a digest of his words, never them: they could quote what he deleted; at most 300 characters) | His word that they go from his memory (`memory/deletions.ts`): a ref's line is gone whole and a cut's places are blanked when the digest is the words at them (`deletedWordsOf`), so nothing of the words is stored; `oldHashes` are the hashes of the units it changed, whose facts are gone, never replaced; `shown` are the derived reads (`persona:<ref>`, `history:<ref>:<month>`, `situation:<ref>`, `project-situation:<project>`, `matter-situation:<matter>`) it was shown, hidden until redone; `keptMatterVersions` historical version fragments, parsed but unused; new deletions emit none and use matter log event ids among `refs`; `withSources`: his word covers the apps' copies too (the raw text stays there until code can purge it). Written by `deleteFromMemory` only, on the preview's `confirm` |
+| `deleted` | `refs: [unit_…, obs_…, ep_…, msg:<source>\|<id>, a turn's ref, file:<ref>, a matter, a card]`, `cuts: [{ref, from, to, digest}]`, `oldHashes: [hash]`, `shown: [<read key>]`, `keptMatterVersions: [{key, dropped}]` (optional), `withSources`, `said` (a digest of his words, never them: they could quote what he deleted; at most 300 characters) | His word that they go from his memory (`memory/corrections/deletions.ts`): a ref's line is gone whole and a cut's places are blanked when the digest is the words at them (`deletedWordsOf`), so nothing of the words is stored; `oldHashes` are the hashes of the units it changed, whose facts are gone, never replaced; `shown` are the derived reads (`persona:<ref>`, `history:<ref>:<month>`, `situation:<ref>`, `project-situation:<project>`, `matter-situation:<matter>`) it was shown, hidden until redone; `keptMatterVersions` historical version fragments, parsed but unused; new deletions emit none and use matter log event ids among `refs`; `withSources`: his word covers the apps' copies too (the raw text stays there until code can purge it). Written by `deleteFromMemory` only, on the preview's `confirm` |
 
 ## pages/people/<id>.md and pages/areas/<slug>.md (layer L3)
 
@@ -555,7 +555,7 @@ Sections, in order:
 
 To-dos stay observations (their `type`): Reminders are written only by actions on the owner's clear request (`ledger.jsonl`).
 `read_day` lists as due the open matters (`matterOf`: a promise, a wait or a to-do is open until its newest has an ending; a lone promise or to-do the owner said, at any importance, or a lone importance-3 wait, is a matter of one) whose `when` is that day or up to a week before
-(`dueOf`, then `openItems` in `apps/server/src/memory/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
+(`dueOf`, then `openItems` in `apps/server/src/memory/reads/open-items.ts`; the owner's choice of 20 Oct: what the owner said, not what a mail asks of the owner), with
 the owner's to-do items, waiting items and the replies the owner owes; an undated one shows the day after it was said and 3 days
 after, then is stale, never due. It is the one place code checks `speaker`, against the rule above,
 because it only narrows a list the owner reads: the owner's to-do in a voice that the voice server left unnamed is missed. Rules code enforces:
@@ -639,12 +639,12 @@ repo's history. A file is never removed. Nothing is read on a night a source can
 
 ## communication-styles/<id>.json
 
-How each person with a page (`pagedNow`) writes to the owner and he to them, written by `memory/communication-styles.ts` from their
+How each person with a page (`pagedNow`) writes to the owner and he to them, written by `memory/communication-styles/communication-styles.ts` from their
 newest 120 1:1 chat messages and 30 mails, both ways (`directChats`; Life's own output, the agent's reports and the drafts
 Life sent that are not his words left out: `sentDraftsOf`, per bubble). Beside them, by the same writer under the lock: `chat-<sha8>.json`,
 a chat style (a group, or a 1:1 with no paged person; the chat's newest 120 messages, his and others'), and `mail-<sha8>.json`,
 a mail address with no page (the mails with it since the oldest of his newest 30 to it); each made by its style want
-(`host/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
+(`host/watcher/style-refresh.ts`) and only with at least 5 of his messages, drafts Life sent left out (a person's made there reads
 their own sample, as the night does, never the one chat that wanted it). `page` (`person:<id>`, `chat:<source>|<key>` or `mail:<address>`), `lines` (each `writer` `owner` or `them`, `kind` null across channels, `chat` or `mail`, `source` when one app
 differs, `text`, `quotes`, each `at` and `text`, words found in a chat message that writer sent, never in mail), `inputs` (a hash of
 the prompt version and the messages shown, not the date), `built`, `madeBy`, `schemaVersion` 2. Rewritten whole when its inputs
@@ -673,8 +673,8 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 
 ## ledger.jsonl
 
-What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/inbound.ts`), and the owner's asks of his agents (`apps/server/src/host/asks.ts`):
+What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/inbound.ts`), and the owner's asks of his agents (`apps/server/src/host/cards/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -713,7 +713,7 @@ Reminders by hand (read back by the watcher, `apps/server/src/host/inbound.ts`),
 ## complaints.jsonl
 
 The complaint record: one row per complaint (his words through Ask Life, an ask in `ledger.jsonl`), appended only by `recordComplaints`
-(`memory/complaint-record.ts`), run by the desk as it receives a complaint, before its receipt, in ledger order: `{schemaVersion: 1, ask, at, kind, stage, prompt}`. `kind`: the
+(`memory/ledger/complaint-record.ts`), run by the desk as it receives a complaint, before its receipt, in ledger order: `{schemaVersion: 1, ask, at, kind, stage, prompt}`. `kind`: the
 card's group, `unknown` when it had left; `stage` the step that makes that kind of card (`links`, `episodes`, `names`,
 `contacts`, `matters`, `voice naming`, else `unknown`) and `prompt` its prompt version when he complained (null when none; a
 guessed person's, the prompt its guess was made with, else `unknown`), as the ask froze them (`stageOf`). No words, no card. A last line cut short is dropped, finished when it is a whole row;
@@ -739,7 +739,7 @@ episode it changes nothing. A skipped fact check is not asked again.
 
 ## scores.jsonl
 
-How the memory scored against the owner's fact-check answers, one line per run of `bun scripts/eval.ts --fact-check-answers` with something to judge,
+How the memory scored against the owner's fact-check answers, one line per run of `bun scripts/evals/fact-eval.ts --fact-check-answers` with something to judge,
 append-only: `{schemaVersion: 1, run, at, answered, trues, held, missed, contradicted, restated, both, ungraded, outdated, gone}`: of `answered`
 fact checks judged (`trues` of them true), each as of its own day (against the memory lines said by then), `held` true ones the memory still states, `missed` true ones it no longer states, `contradicted` true ones it
 contradicts, `restated` false ones it says again, `both` ones it states and contradicts (kept both: counted apart since 28 Oct 2026, before in
@@ -817,7 +817,7 @@ text, nor the project `lifelog`; a voice unit's id keeps its recipe. "Memory: be
 
 ## The search index (not in memory/)
 
-`derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/index-writer.ts`) and synced on demand by raw-table readers (`memory/memory-store.ts`, `memory/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
+`derived/memory/index.sqlite` (`PRAGMA user_version = 2`, WAL, rebuildable, never exported) is maintained incrementally by `reindex` (`memory/search/index-writer.ts`) and synced on demand by raw-table readers (`memory/index/memory-store.ts`, `memory/ledger/ledger-store.ts`, `memory/decisions/decision-store.ts`). Any schema version mismatch or corrupt file deletes (`""`, `-wal`, `-shm`) and rebuilds cleanly. It holds:
 - **Cursor & stamp tables:** `file_cursors` (`path`, `ino`, `birthtime_ms`, `mtime_ms`, `size`, `offset`, `tail_digest`) and `state_stamps` (`name`, `value`) storing keys `db_id`, `people_stamp`, `frozen_stamp`, `summaries_stamp`, `truth_mtime`, `ledger_epoch`, `decisions_epoch`.
 - **Raw JSONL mirror tables (stored as stored; deletions and corrections applied at read time):** `episode_lines`, `episode_units`, `episode_people_raw`; `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`; `unit_lines`, `unit_people_raw`, `unit_quotes`; `ledger_lines`; `decision_lines`, `decision_cards`, `decision_refs`.
 - **Projected search tables:** `observations` (with `superseded_by` and its end date in `valid_to` for retired ones, its `home` page and the
@@ -874,14 +874,14 @@ its own `<log>.sqlite`; an explicit cache path wins.
 ## The Mac's access statuses (not in memory/)
 
 `LIFE_STATE_DIR/access-statuses.json`: `{statuses: {accessibility, calendars, contacts, full_disk_access, photos}, freeGb}`,
-each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/mac-access.ts`'s `readAccessNow`,
+each status `done`, `missing` or `refused`, as the permissions helper last read them (`host/setup/mac-access.ts`'s `readAccessNow`,
 on the watcher's minute while an access card is open, and on his "I'm at my Mac"). Rewritten whole when it changes, never
-migrated: machine state, from which an access card's steps are worked out when read (`memory/access.ts`).
+migrated: machine state, from which an access card's steps are worked out when read (`memory/asks/access.ts`).
 
 ## Mac steps opened (not in memory/)
 
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacStep`,
-`host/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
+`host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
 
 ## Why the desk parked (not in memory/)
@@ -907,16 +907,16 @@ paired apps or the repos his agents may post to:
 `ref` the setting's key, the file of `truth/` written, the chat marks' scopes, the revoked app's OAuth client id or
 `desk.agentPostRepos`, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
-door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings-gate.ts`),
-`designCatalogAt().change` (`host/design-catalog-store.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`), `revokePairedApp`
-(`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agent-post-repos.ts`) and, for his phone's
+door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
+`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeChatMarks` (`host/messaging/chat-marks.ts`), `revokePairedApp`
+(`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
-`recordOwnerChange` (`host/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
 
-`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/chat-marks.ts`; schema
+`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/messaging/chat-marks.ts`; schema
 `records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
 markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
 order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read
@@ -932,7 +932,7 @@ hand or exported away.
 on his tap only) and his off (`life imessage-automation off`: `acts` and `provenFor` emptied, `testRows` kept); schema `core/imessage-automation.ts`: `{provenFor, acts, testRows}`. `provenFor` is the
 `<imessage-cli version> <macOS build>` the test ran on; `acts` what it proved (`reaction`, `reply`, `edit`, `unsend`,
 `read`, `typing`), read as none on another build; `testRows` every row the test made, as `imessage:<guid>`, only
-growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/chat-leases.ts`, the
+growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-leases.json` (`host/messaging/chat-leases.ts`, the
 gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
 
 ## The connector's sign-ins (not in memory/)

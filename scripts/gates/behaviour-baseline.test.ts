@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { isProductionFile } from "../check-scope";
+import { isProductionFile } from "./check-scope";
 import {
   isNode,
   nameOf,

@@ -1,8 +1,8 @@
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/files";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/names";
-import { openAgentQuestionOf } from "../hand-edit";
 import { DECISIONS, DECISIONS_VERSION, Line } from "./agent-question-lines";
+import { openAgentQuestionOf } from "./hand-edit";
 
 // His "Change something…" on a draft card (his ruling of 4 Dec 2026): his words go to the agent that asked it, never
 // to Ask Life, and the card stays where it is, being redone, until its asker's card `revises` it in its place

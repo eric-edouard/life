@@ -1,15 +1,14 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { readThread } from "../../host/life-thread";
-import { readPeopleAndOrganizations } from "../../host/matter-rows";
+import { readThread } from "../../host/cards/life-thread";
+import { readPeopleAndOrganizations } from "../../host/matters/matter-rows";
 import {
   readsOnce,
   refsProblemOf,
   type SharedReads,
-} from "../../memory/find-refs";
-import { openById } from "../../memory/open-by-id";
-import { lifeRefsOf, parseRef } from "../../memory/refs";
-import type { MainSessionLine } from "../../records/main-session-wire";
+} from "../../memory/reads/find-refs";
+import { openById } from "../../memory/reads/open-by-id";
+import { lifeRefsOf, parseRef } from "../../memory/refs/refs";
 import {
   type AnswerBlock,
   blockRefsOf,
@@ -19,6 +18,7 @@ import {
   parseBlock,
   valueProblemOf,
 } from "../../wire/answer-blocks";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../runtimes/contract";
 import type { Desk } from "../store/desk-writes";
 

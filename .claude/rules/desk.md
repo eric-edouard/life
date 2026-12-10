@@ -50,7 +50,7 @@ The dated rulings below say what each step may and may not do.
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
     hand-out. None once he wrote in its chat after another person's lines, while he
     holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
-- His spoken ask (`wakeOf` high, `host/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
+- His spoken ask (`wakeOf` high, `host/watcher/hear.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`desk/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `tell_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
   wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
@@ -192,7 +192,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   his words verbatim (`said`); it never writes `truth/` and starts no agent.
 - One wake loop (#2060): a matter whose lease is live is heard by the desk's own polls, its worker's wait plus its
   watch's triggers and, handled directly, its people (`readMatterWakeFilters`, `wakeFiltersOf` in `desk-store/matter-wake-reads.ts`, also read by `wakesOn` and
-  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matter-waits.ts` tests every open matter's watch: a narrow ending match closes by
+  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matters/matter-waits.ts` tests every open matter's watch: a narrow ending match closes by
   code; any other match emits one facts-only `matter.woke`, dropped for a leased matter (its poll heard it) and offered
   otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
   its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an

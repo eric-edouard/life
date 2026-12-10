@@ -3,7 +3,7 @@ import { REPLY_REACTED } from "../../events/events";
 import type {
   MainSessionAsk,
   MainSessionScreen,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { type Desk, queue } from "../store/desk-writes";
 import {
   insertLateReplyEntry,

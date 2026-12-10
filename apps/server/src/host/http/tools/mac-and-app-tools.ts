@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { openMacStep } from "../../mac-steps";
-import { revokePairedApp } from "../../oauth-store";
+import { revokePairedApp } from "../../connector/oauth-store";
+import { openMacStep } from "../../setup/mac-steps";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
 // The Settings screen's two writes outside the gate, his token only (his yes of 9 Dec 2026): a Mac step opened on his

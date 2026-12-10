@@ -37,7 +37,7 @@ const PUBLIC_SOURCE = new RegExp(
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
 const CAPS: Record<string, number> = {
   // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
-  "apps/server/src/host/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
+  "apps/server/src/host/night/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
   "apps/server/src/memory/matters/close-junked-matters.ts -> apps/server/src/sources/mail-lookup": 1,
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
@@ -46,11 +46,6 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     layer: "desk",
     reason:
       "The desk records agent exchanges; scripts/replay-log reads them back, and scripts may not import the desk.",
-  },
-  "apps/server/src/core/setting-editor": {
-    layer: "core",
-    reason:
-      "The setting editor's value rules are read only by core setting definitions, which every layer uses.",
   },
 };
 
@@ -71,7 +66,7 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
     .filter(
       (target) =>
         !file.startsWith(`${ROOT}sources/`) &&
-        file !== `${ROOT}memory/sources.ts` &&
+        file !== `${ROOT}memory/units/sources.ts` &&
         target.startsWith(`${ROOT}sources/`) &&
         !PUBLIC_SOURCE.test(target)
     );
@@ -115,7 +110,7 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
   expect(
     surfaceImportsOf(
-      `${ROOT}memory/sources.ts`,
+      `${ROOT}memory/units/sources.ts`,
       nodesOf('export * from "../sources/private"')
     )
   ).toEqual([]);
@@ -188,23 +183,52 @@ test("source internals, runtime details and Swift stores stay behind their publi
   expect(directLookups).toEqual([]);
 });
 
-test("a core helper with importers in only one production layer has a recorded reason", () => {
+/**
+ * Each core module whose importers sit in one production layer, with that layer. An importer inside `core/` does not
+ * count: a core file read only by core and one layer is that layer's. Pure over `edges` (importer, imported).
+ */
+export function singleLayerCoreOf(edges: [string, string][]) {
   const importers = new Map<string, Set<string>>();
-  for (const { file, nodes } of sources) {
-    for (const spec of importsOf(nodes)) {
-      const target = targetOf(file, spec);
-      if (!target.startsWith(`${ROOT}core/`) || target.endsWith(".json")) {
-        continue;
-      }
-      const layers = importers.get(target) ?? new Set<string>();
-      layers.add(layerOf(file) as string);
-      importers.set(target, layers);
+  for (const [file, target] of edges) {
+    const layer = layerOf(file);
+    if (
+      !target.startsWith(`${ROOT}core/`) ||
+      target.endsWith(".json") ||
+      layer === "core"
+    ) {
+      continue;
     }
+    importers.set(
+      target,
+      (importers.get(target) ?? new Set<string>()).add(layer as string)
+    );
   }
-  const found = Object.fromEntries(
+  return Object.fromEntries(
     [...importers]
       .filter(([, layers]) => layers.size === 1)
       .map(([file, layers]) => [file, [...layers][0]])
+  );
+}
+
+test("single-layer core: an importer inside core does not make a helper shared", () => {
+  expect(
+    singleLayerCoreOf([
+      [`${ROOT}core/y.ts`, `${ROOT}core/x`],
+      [`${ROOT}host/z.ts`, `${ROOT}core/x`],
+      [`${ROOT}host/z.ts`, `${ROOT}core/w`],
+      [`${ROOT}memory/v.ts`, `${ROOT}core/w`],
+    ])
+  ).toEqual({ [`${ROOT}core/x`]: "host" });
+});
+
+test("a core helper with importers in only one production layer has a recorded reason", () => {
+  const found = singleLayerCoreOf(
+    sources.flatMap(({ file, nodes }) =>
+      importsOf(nodes).map((spec): [string, string] => [
+        file,
+        targetOf(file, spec),
+      ])
+    )
   );
   expect(found).toEqual(
     Object.fromEntries(

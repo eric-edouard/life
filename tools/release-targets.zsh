@@ -2,7 +2,7 @@
 # touches, and the PRs its merges name. Both read stdin, so the caller pipes git's output in.
 
 # touches <target>: whether the file names on stdin need <target> released. Each relay's image is its own folder, less
-# its tests (its Dockerfile copies nothing else; scripts/imports.test.ts keeps it self-contained), and .dockerignore,
+# its tests (its Dockerfile copies nothing else; scripts/gates/imports.test.ts keeps it self-contained), and .dockerignore,
 # which feeds both. The Mac app reads the push relay's wire (push.ts), never the web relay.
 touches() {
   case $1 in

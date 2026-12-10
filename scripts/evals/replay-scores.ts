@@ -2,7 +2,7 @@
 // first step by hand (`scoresOf`), and its work on the rows he labelled `handle` (`handleReportOf`). Pure; counts only.
 
 import type { Intent } from "@life/server/src/core/replay";
-import type { Row } from "../replay";
+import type { Row } from "./replay";
 import { columnOf, LIFE_COLUMN } from "./replay-log";
 
 /** How soon after a withdrawal the same agent's next card counts it as given up for that one (live, 28 Nov: 5 s). */

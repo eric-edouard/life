@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DAY } from "../../core/clock";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
-import { MatterId, NextStep } from "../../records/matter";
+import { NextStep } from "../../records/matter";
 import {
   MaterialChange,
   MatterDelivery,
@@ -16,6 +16,7 @@ import {
   RawRef,
   sourcesOfMatter,
 } from "../../records/matter-event";
+import { MatterId } from "../../wire/matter-id";
 import { isActiveMatter, type MatterBatchItem } from "./matter-candidates";
 import {
   isOpenMatter,

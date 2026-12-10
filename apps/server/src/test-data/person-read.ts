@@ -1,5 +1,5 @@
 import "./only-in-tests";
-import type { PartInputs } from "../memory/read-person-page";
+import type { PartInputs } from "../memory/reads/read-person-page";
 
 // The made-up person read the part tests share (memory/ and personal/): a few years of months, each with three days of
 // evidence and a held line, about 300 characters an entry, so a part has to be paged.

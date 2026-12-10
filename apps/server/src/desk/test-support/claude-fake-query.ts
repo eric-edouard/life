@@ -1,7 +1,7 @@
 import "../../test-data/only-in-tests";
 import type { ClaudeSdkDeps } from "../runtimes/claude/claude-sdk-runtime";
 
-// The SDK's own types, through the runtime's: only the runtimes name the SDK (`scripts/imports.test.ts`).
+// The SDK's own types, through the runtime's: only the runtimes name the SDK (`scripts/gates/imports.test.ts`).
 type QueryOf = NonNullable<ClaudeSdkDeps["query"]>;
 type Options = NonNullable<Parameters<QueryOf>[0]["options"]>;
 type Query = ReturnType<QueryOf>;

@@ -1,10 +1,10 @@
 import { digest } from "../../core/hash";
 import { LIFE_ASKER } from "../../core/names";
 import { complaintOf } from "../../records/ledger-entry";
-import { askOf } from "../memory-files";
+import { askOf } from "../ledger/read-ledger";
 import type { BeingFixed, Decision } from "./life-decisions";
 
-// What his complaints (his words through Ask Life, `host/complaints.ts`) need of the checks: the cause a card rests on,
+// What his complaints (his words through Ask Life, `host/cards/complaints.ts`) need of the checks: the cause a card rests on,
 // and which cards the caretaker is at work on (`decisions.ts` attaches them).
 
 /**

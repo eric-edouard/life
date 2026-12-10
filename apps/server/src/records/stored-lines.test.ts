@@ -11,8 +11,8 @@ import { EvalScore } from "./eval-score";
 import { FactCheck, FactCheckAnswer } from "./fact-check";
 import { FileEntry } from "./file-entry";
 import { History } from "./history";
+import { IconPick } from "./icon-pick";
 import { LedgerEntry } from "./ledger-entry";
-import { IconPick } from "./life-icon";
 import { MemoryLabel } from "./memory-label";
 import { OwnerChange } from "./owner-change";
 import { Persona } from "./persona";
@@ -350,8 +350,6 @@ export const SKIPPED_FILES: Record<string, string> = {
 export const NOT_STORED: Record<string, string> = {
   AgentChange: "a change asked of the desk's store, never a line",
   AgentWait: "the desk store's wait, not a file's line",
-  AgentWaitAsk: "a wait asked through the connector",
-  AnswerIcon: "an enum of icons",
   Appointment: "a part of Appointments",
   AppointmentId: "an id inside Appointments and its events",
   AppointmentOccurrence: "a part of AppointmentEvent",
@@ -362,7 +360,6 @@ export const NOT_STORED: Record<string, string> = {
   Bcp47: "a language tag inside a person",
   Chat: "an entry of ChatsFile",
   ChatMarks: "the marks of one chat, inside ChatMarksFile",
-  ChatMarksChange: "a change asked of changeChatMarks",
   ChatNotify: "an enum inside chat marks",
   CommunicationStyleLine: "a part of CommunicationStyle",
   DayRecord: "the reply inside a DayRecordReply, one case of ReadReply",
@@ -371,7 +368,6 @@ export const NOT_STORED: Record<string, string> = {
   HistoryPart: "a part of History",
   LeftForHim: "a part of a LeftReply",
   LeftReply: "a reply inside a ReadReply",
-  LifeIconKey: "an enum of icons",
   LocalTime: "a time inside Episode and appointments",
   MemoryType: "an enum inside Unit, Verdict and MemoryLabel",
   MoveReply: "one case of ReadReply",

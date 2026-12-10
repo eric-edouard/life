@@ -5,15 +5,15 @@ import { clock, DAY } from "../../core/clock";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
-// biome-ignore lint/performance/noNamespaceImport: suppress the real Mac pane in this protocol integration test.
-import * as macSteps from "../mac-steps";
 import {
   hasPairedPhone,
   isPairedClient,
   isPairedPhone,
   readPairedApps,
   revokePairedApp,
-} from "../oauth-store";
+} from "../connector/oauth-store";
+// biome-ignore lint/performance/noNamespaceImport: suppress the real Mac pane in this protocol integration test.
+import * as macSteps from "../setup/mac-steps";
 import { ownerTokens } from "./auth";
 import { createMcp } from "./mcp";
 import {

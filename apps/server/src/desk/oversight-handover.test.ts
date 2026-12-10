@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { clock } from "../core/clock";
 import { agentOf, currentAssignmentOf } from "../desk-store/desk-read";
-import { agentsNow } from "../host/agents-now";
+import { agentsNow } from "../host/agents/agents-now";
 import type { AgentChange } from "../records/registered-agent";
 import { register } from "./assignments/assignment-writes";
 import { writeQuietLine } from "./store/desk-writes";

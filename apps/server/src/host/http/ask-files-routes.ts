@@ -6,16 +6,16 @@ import {
   storeAskFile,
 } from "../../desk-store/ask-files";
 import { readDesk } from "../../desk-store/desk-read";
+import { MAX_FILES } from "../../memory/asks/draft";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { AgentQuestionId } from "../../memory/decisions/agent-question-lines";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/decisions/agent-question-state";
-import { MAX_FILES } from "../../memory/draft";
-import { readVerifiedFile } from "../../memory/draft-send-parts";
-import { deletionsNow } from "../../memory/memory-files";
-import { text } from "../connector-http";
-import { isGoneOf } from "../life-thread";
+import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
+import { isGoneOf } from "../cards/life-thread";
+import { text } from "../connector/connector-http";
 import { admitted, type Verify } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`

@@ -8,26 +8,26 @@ import { join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import {
-  parseRetiringList,
-  patternOf,
-  type RetiringEntry,
-  runGitGrep,
-} from "../retiring";
-import { execSyncResult, parseScriptArgs } from "../script-cli";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import {
   type Exemption,
   laterDuesOf,
   overdueOf,
   parseExemptions,
 } from "./exemptions";
+import {
+  parseRetiringList,
+  patternOf,
+  type RetiringEntry,
+  runGitGrep,
+} from "./retiring";
 
 /** In-code ratchet tables: `file` holds `const NAME … = <literal>`. */
 export const CODE_TABLES: [file: string, name: string][] = [
-  ["scripts/design-system.test.ts", "CAPS"],
-  ["scripts/design-system.test.ts", "SYSTEM_CAPS"],
-  ["scripts/design-system.test.ts", "EXEMPT_FILES"],
-  ["scripts/design-system.test.ts", "EXEMPT_DIRS"],
+  ["scripts/gates/design-system.test.ts", "CAPS"],
+  ["scripts/gates/design-system.test.ts", "SYSTEM_CAPS"],
+  ["scripts/gates/design-system.test.ts", "EXEMPT_FILES"],
+  ["scripts/gates/design-system.test.ts", "EXEMPT_DIRS"],
   ["scripts/gates/bounded-caches.test.ts", "BOUNDED_BY_CONSTRUCTION"],
   ["scripts/gates/bounded-caches.test.ts", "MEMORY_JSONL_CAPS"],
   ["scripts/gates/door-policy.test.ts", "UNTYPED_REFUSALS"],
@@ -49,11 +49,11 @@ export const CODE_TABLES: [file: string, name: string][] = [
   ["scripts/gates/whole-reads.test.ts", "EPOCH_BASELINE"],
   ["scripts/gates/zones-and-cycles.test.ts", "HTTP_IMPORTERS"],
   ["scripts/gates/zones-and-cycles.test.ts", "VOICE_CYCLES"],
-  ["scripts/imports.test.ts", "CAPS"],
-  ["scripts/imports.test.ts", "INSTANTS_AT"],
-  ["scripts/imports.test.ts", "LONG_LINES"],
-  ["scripts/imports.test.ts", "TOTAL_LINE_CAPS"],
-  ["scripts/imports.test.ts", "UNGUARDED"],
+  ["scripts/gates/imports.test.ts", "CAPS"],
+  ["scripts/gates/imports.test.ts", "INSTANTS_AT"],
+  ["scripts/gates/imports.test.ts", "LONG_LINES"],
+  ["scripts/gates/imports.test.ts", "TOTAL_LINE_CAPS"],
+  ["scripts/gates/imports.test.ts", "UNGUARDED"],
 ];
 
 /** Ratchet-named constants that are not ratchets, each with why. */
@@ -66,11 +66,11 @@ export const NOT_RATCHETS: Record<string, string> = {
 export const JSON_TABLES = [
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
-  "scripts/ui-copy-repeats.json",
+  "scripts/gates/ui-copy-repeats.json",
 ];
 
 const LINE_CAPS = "scripts/gates/line-caps.json";
-const RETIRING = "scripts/retiring.json";
+const RETIRING = "scripts/gates/retiring.json";
 const EXEMPTIONS = "scripts/gates/exemptions.json";
 const DRIFT = "scripts/gates/approved-drift.json";
 export const UNAUDITED = "round-1-unaudited";

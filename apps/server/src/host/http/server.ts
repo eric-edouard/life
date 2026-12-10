@@ -13,9 +13,9 @@ import {
   LOCAL_PORT,
   PUBLIC_PORT,
   WEB_PORT,
-} from "../connector-http";
-import { keyRefusal } from "../local-key";
-import { isPairedClient } from "../oauth-store";
+} from "../connector/connector-http";
+import { keyRefusal } from "../connector/local-key";
+import { isPairedClient } from "../connector/oauth-store";
 import { askFileRoutes } from "./ask-files-routes";
 import { ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";

@@ -1,8 +1,8 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { parseChatFileToken } from "../../../core/chat-file-token";
-import { indexChatsOnce } from "../../../memory/chat-search-index";
-import { NO_DELETIONS } from "../../../memory/deletions";
-import { chatRefOf } from "../../../memory/refs";
+import { NO_DELETIONS } from "../../../memory/corrections/deletions";
+import { chatRefOf } from "../../../memory/refs/refs";
+import { indexChatsOnce } from "../../../memory/search/chat-search-index";
 import { NO_MESSAGE_ACTS } from "../../../sources/chat-takes";
 import type { ChatTakes, SendPath } from "../../../sources/contract";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
@@ -28,7 +28,7 @@ import {
   useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
-import type { ChatReadDeps, MessagingSource } from "../../chat-fold";
+import type { ChatReadDeps, MessagingSource } from "../../messaging/chat-fold";
 import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();

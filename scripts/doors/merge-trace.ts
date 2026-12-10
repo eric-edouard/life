@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { parseScriptArgs } from "../script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 
 export interface MainCommit {
   body: string;

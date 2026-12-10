@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isOn } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
-import { readObservation } from "../../../memory/changes";
+import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
 import { ObservationId } from "../../../records/observation";
@@ -12,7 +12,7 @@ import {
   AutoAdded,
   autoAddTodoItem,
   changeAskedTodoItem,
-} from "../../change-todo-item";
+} from "../../acts/change-todo-item";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

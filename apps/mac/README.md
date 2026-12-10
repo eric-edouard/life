@@ -30,6 +30,6 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 - `Sources/LifeEventKit`: `life-eventkit`, the permissions helper: one-shot commands for an access card (`access status|ask`) and the Past calendar through EventKit.
 - The app never reads Life's files: it asks the helper (`life app`, `life settings`, …).
 
-Build it from the repository root with `bun scripts/app.ts [out]` (it fetches the pinned Sparkle, compiles the helper
+Build it from the repository root with `bun scripts/packaging/app.ts [out]` (it fetches the pinned Sparkle, compiles the helper
 and signs with `LIFE_SIGN_IDENTITY`, else ad hoc). Releases: `docs/releasing.md`.
 Downloads and the built git are kept in `~/Library/Caches/app.life.build`; deleting it makes the next build fetch them again.

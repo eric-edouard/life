@@ -7,7 +7,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { OwnerChange } from "../../records/owner-change";
-import { OWNER_CHANGES } from "../owner-changes";
+import { OWNER_CHANGES } from "../settings/owner-changes";
 import { connect } from "./tailscale";
 
 const before = readSettings();

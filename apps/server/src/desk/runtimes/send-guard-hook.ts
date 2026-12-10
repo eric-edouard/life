@@ -10,7 +10,7 @@ import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 
 // The send guard's hook (`SEND_GUARD_HOOK`): reads the tool call on stdin and the row's facts from `SEND_FACTS_ENV`;
 // exits 2 with the refusal on stderr, which both runtimes show the agent. Any failure refuses (fails closed). Kept apart
-// from Life's command line so a tool call waits for this file alone (`scripts/helper.ts` bundles it). A Codex helper's
+// from Life's command line so a tool call waits for this file alone (`scripts/packaging/helper.ts` bundles it). A Codex helper's
 // call is told by its session file (`transcript_path`), whose first line (`session_meta`) names its parent thread. A Codex
 // turn past its spending stop (`turn_id` marked by `markTurnStopped`) has every call but the door's refused with its line.
 // Run again after the call (`PostToolUse`), it never fails it: it records the call as an agent's act

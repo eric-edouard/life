@@ -418,7 +418,7 @@
       "angle": "gating",
       "question": "Do checks hold foundation placement, the voice-shared list and stored-record compatibility?",
       "anchors": {
-        "A": "`bun run check` runs fallow's zones and scripts/imports.test.ts over all of core/ and records/ (layer order, the voice-shared list, no production import of test-data/), plus old-line fixtures for every stored record, each with a rejection case",
+        "A": "`bun run check` runs fallow's zones and scripts/gates/imports.test.ts over all of core/ and records/ (layer order, the voice-shared list, no production import of test-data/), plus old-line fixtures for every stored record, each with a rejection case",
         "B": "Passing checks cover layer order, the voice-shared list and test-data isolation for every foundation file",
         "C": "Layer order is checked, but the voice-shared list or record compatibility is not",
         "D": "Only a global import check exists; nothing is specific to foundations",
@@ -530,7 +530,7 @@
       "angle": "gating",
       "question": "Do checks hold the prompt and model-call rules?",
       "anchors": {
-        "A": "`bun run check` runs scripts/gates/prompts-in-code.test.ts, scripts/prompts-doc.test.ts and the model-replay tests over every prompt and provider, with rejection cases for inline prompts, pronouns for the owner and a stale prompts doc",
+        "A": "`bun run check` runs scripts/gates/prompts-in-code.test.ts, scripts/gen/prompts-doc.test.ts and the model-replay tests over every prompt and provider, with rejection cases for inline prompts, pronouns for the owner and a stale prompts doc",
         "B": "Passing checks cover no-inline-prompts and the generated prompts doc for every prompt file",
         "C": "Checks cover prompt files but not provider isolation or the doc",
         "D": "One narrow check exists",
@@ -932,7 +932,7 @@
       "angle": "gating",
       "question": "Do voice guards stop scale and obsolete-protocol regressions?",
       "anchors": {
-        "A": "`bun run check` runs query-plan and whole-read guards and dated scripts/retiring.json entries over search, queues, backup and every legacy path, each with a rejection test",
+        "A": "`bun run check` runs query-plan and whole-read guards and dated scripts/gates/retiring.json entries over search, queues, backup and every legacy path, each with a rejection test",
         "B": "Search, queues, backup and active retirement conditions have passing guards",
         "C": "Guards cover some queues and aliases but omit backup or retention",
         "D": "One known search or compatibility path is guarded",
@@ -1348,7 +1348,7 @@
       "angle": "gating",
       "question": "Do checks pin the send path and the card contract?",
       "anchors": {
-        "A": "`bun run check` pins the send path's importers in scripts/imports.test.ts, runs scripts/decision-preview-parity.test.ts and scripts/gates/answer-taps.test.ts, and rejects a fixture that sends outside the door or drifts shown text from sent text",
+        "A": "`bun run check` pins the send path's importers in scripts/gates/imports.test.ts, runs scripts/gates/decision-preview-parity.test.ts and scripts/gates/answer-taps.test.ts, and rejects a fixture that sends outside the door or drifts shown text from sent text",
         "B": "Passing checks pin who may import a send and that shown text equals sent text",
         "C": "The import pin exists, but shown-versus-sent parity is unchecked",
         "D": "Only happy-path send tests exist",
@@ -1516,7 +1516,7 @@
       "angle": "gating",
       "question": "Do guards enforce indexed readers and the legacy removal conditions?",
       "anchors": {
-        "A": "`bun run check` runs scripts/gates/whole-reads.test.ts and scripts/retiring.test.ts over every matter consumer, rejecting whole-fold and expired-legacy fixtures, with the exemption list counting down",
+        "A": "`bun run check` runs scripts/gates/whole-reads.test.ts and scripts/gates/retiring.test.ts over every matter consumer, rejecting whole-fold and expired-legacy fixtures, with the exemption list counting down",
         "B": "All public readers and active retirement conditions have passing checks",
         "C": "Some consumers can still bypass indexed reads or retirement rules",
         "D": "One matter read is guarded",
@@ -1792,7 +1792,7 @@
       "angle": "gating",
       "question": "Do executable checks enforce desk SQL ownership and the dependency zones?",
       "anchors": {
-        "A": "`bun run check` runs fallow's desk zones and the desk-SQL scan in scripts/imports.test.ts over every desk module, rejecting an SQL bypass and a wrong-way import",
+        "A": "`bun run check` runs fallow's desk zones and the desk-SQL scan in scripts/gates/imports.test.ts over every desk module, rejecting an SQL bypass and a wrong-way import",
         "B": "Desk zones and all writable SQL owners have passing checks",
         "C": "Zones are covered, but some writer locations escape the scan",
         "D": "Only top-level import direction is checked",
@@ -2418,7 +2418,7 @@
       "angle": "gating",
       "question": "Do contract and state tests cover cross-client action behaviour?",
       "anchors": {
-        "A": "`bun run check` runs Kit's wire and state suites and scripts/wire-fixtures.test.ts over the inventory of client paths, rejecting wire drift and invalid transitions",
+        "A": "`bun run check` runs Kit's wire and state suites and scripts/gates/wire-fixtures.test.ts over the inventory of client paths, rejecting wire drift and invalid transitions",
         "B": "Wire semantics, action sequencing and reconnect have deterministic passing tests",
         "C": "Some payload fixtures pass, but sequencing and reconnect are covered only end to end",
         "D": "Happy-path decoding only",
@@ -2638,7 +2638,7 @@
       "angle": "gating",
       "question": "Do visual checks cover tokens and component boundaries across the phone targets?",
       "anchors": {
-        "A": "`bun run check` runs scripts/design-system.test.ts over screens, primitives and the accessory targets (Widgets, Watch, notifications), with documented exceptions, caps that only go down and rejecting fixtures for raw styles and wrong imports",
+        "A": "`bun run check` runs scripts/gates/design-system.test.ts over screens, primitives and the accessory targets (Widgets, Watch, notifications), with documented exceptions, caps that only go down and rejecting fixtures for raw styles and wrong imports",
         "B": "Screens, primitives and accessory targets have passing visual guards",
         "C": "Screens are checked, but the design-system folder or accessory targets escape",
         "D": "Only selected phone screens are scanned",
@@ -2652,7 +2652,7 @@
       "angle": "gating",
       "question": "Do checks hold the app's screen rules (what may draw over the thread, shown kinds, shown copy)?",
       "anchors": {
-        "A": "`bun run check` runs scripts/gates/surfaces.test.ts, scripts/gen/shown-kinds.test.ts and scripts/ui-copy.test.ts over every screen, each rejecting a violating fixture",
+        "A": "`bun run check` runs scripts/gates/surfaces.test.ts, scripts/gen/shown-kinds.test.ts and scripts/gates/ui-copy.test.ts over every screen, each rejecting a violating fixture",
         "B": "Each screen rule has a passing check that inventories all screens",
         "C": "Some rules are checked; others are held by review",
         "D": "One rule has a check",
@@ -2778,7 +2778,7 @@
       "angle": "gating",
       "question": "Do checks cover the Mac targets' logic, their design rules and the setup page catalog?",
       "anchors": {
-        "A": "`bun run check` runs the Mac app's and the quiet helper's Swift tests, includes the Mac sources in scripts/design-system.test.ts and pins the setup pages in scripts/gates/setup-pages.test.ts, each with a rejecting case",
+        "A": "`bun run check` runs the Mac app's and the quiet helper's Swift tests, includes the Mac sources in scripts/gates/design-system.test.ts and pins the setup pages in scripts/gates/setup-pages.test.ts, each with a rejecting case",
         "B": "The Mac targets' Swift tests and the setup-page pin run in the check and cover the supervisor and the helper's state machine",
         "C": "Tests run, but the supervisor or the helper's state machine is untested, or the Mac escapes the design scan",
         "D": "A few wire-decoding tests only",
@@ -3212,7 +3212,7 @@
       "angle": "gating",
       "question": "Do checks stop personal data and undeclared outbound hosts from entering the repo?",
       "anchors": {
-        "A": "`bun run check` runs the scrub over every diff against the owner's own names and handles, scripts/what-leaves.test.ts fails on any host the security doc does not name, and tests use only made-up people",
+        "A": "`bun run check` runs the scrub over every diff against the owner's own names and handles, scripts/gates/what-leaves.test.ts fails on any host the security doc does not name, and tests use only made-up people",
         "B": "The scrub and the outbound-host test run on every push and cover all tracked text",
         "C": "Both exist, but miss a file kind or a way of reaching a host",
         "D": "One of the two exists",
@@ -3252,7 +3252,7 @@
       "id": "repo.structure.size-cap",
       "area": "repo",
       "angle": "structure",
-      "question": "How many files are over the 800-line cap, as the size gate (scripts/imports.test.ts) lists them?",
+      "question": "How many files are over the 800-line cap, as the size gate (scripts/gates/imports.test.ts) lists them?",
       "anchors": {
         "A": "No files over the 800-line cap",
         "B": "1 to 2 files over the 800-line cap",
@@ -3262,7 +3262,7 @@
         "F": "More than 40 files over the 800-line cap"
       },
       "measured": {
-        "command": "bun -e 'const t=await Bun.file(\"scripts/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(new Set([...Object.keys(lit(\"CAPS\")),...Object.keys(lit(\"TOTAL_LINE_CAPS\"))]).size)'",
+        "command": "bun -e 'const t=await Bun.file(\"scripts/gates/imports.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(new Set([...Object.keys(lit(\"CAPS\")),...Object.keys(lit(\"TOTAL_LINE_CAPS\"))]).size)'",
         "max": {
           "A": 0,
           "B": 2,
@@ -3276,8 +3276,8 @@
   "hubs": [
     "docs/glossary.md",
     ".fallowrc.json",
-    "scripts/imports.test.ts",
-    "scripts/retiring.json",
+    "scripts/gates/imports.test.ts",
+    "scripts/gates/retiring.json",
     "biome.json"
   ]
 }

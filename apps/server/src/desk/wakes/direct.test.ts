@@ -2,21 +2,21 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { matchesOf, openWatchesOf } from "../../host/matter-waits";
+import { matchesOf, openWatchesOf } from "../../host/matters/matter-waits";
 import {
   effectOf,
   INSTRUCTIONS,
   instructionsOn,
   isDirectOn,
   recordInstruction,
-} from "../../memory/instructions";
+} from "../../memory/ledger/instructions";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
-import { MATTER_LOG } from "../../memory/memory-files";
-import { readPeople } from "../../memory/who";
+import { readPeople } from "../../memory/people/read-people";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import { queue } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";

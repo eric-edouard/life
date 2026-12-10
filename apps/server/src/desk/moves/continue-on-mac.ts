@@ -15,7 +15,7 @@ import {
   sessionOpenInOf,
   TERMINAL_ENTRYPOINT,
   TERMINAL_SESSIONS,
-} from "../../host/open-session-records";
+} from "../../host/agents/open-session-records";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { isSessionHolder } from "../runtimes/host-sessions";
 import { runtimeFor } from "../runtimes/runtime-fallback";

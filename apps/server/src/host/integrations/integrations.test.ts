@@ -1,0 +1,549 @@
+import { expect, spyOn, test } from "bun:test";
+import { Engine } from "../../core/names";
+import { appHere, SOURCES } from "../../memory/units/sources";
+import { providerOf } from "../../models/llm";
+import type { Descriptor } from "../../sources/contract";
+import { NETWORKS } from "../../sources/networks";
+import { expectWire } from "../../test-data/connector/wire-fixture";
+import type { IntegrationTerms } from "../../wire/integration";
+import type { HoldingSource } from "../night/backfill";
+import { integrationHealthOf } from "./integration-health";
+import {
+  aiFactsOf,
+  backfillLineOf,
+  holdsLineOf,
+  howFarBackOf,
+  type IntegrationReads,
+  integrationFactsOf,
+  integrationOf,
+  isDoneOf,
+  isHiddenInSetupOf,
+  networkIntegrationsOf,
+  requirementsOf,
+  sourceIntegrationsOf,
+} from "./integrations";
+
+// The integration read's own rules, on made-up data: no network call, no read of this Mac.
+
+/** Made-up reads: Telegram on, nothing read, nobody signed in to Google, nothing failing, no permission given. */
+const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
+  accountsShortOfGrant: [],
+  bridges: new Map(),
+  failingStores: new Map(),
+  fullDiskAccess: "missing",
+  google: [],
+  life: { error: "lifelog not set up", ok: false as const },
+  missing: new Map(),
+  newest: new Map(),
+  now: new Date("2026-11-28T09:00:00.000Z"),
+  on: new Set(["telegram"]),
+  t: Date.parse("2026-11-28T09:00:00.000Z"),
+  turn: { ok: true, value: null },
+  ...over,
+});
+
+const sourceOf = (name: string) => {
+  const d = SOURCES.find((s) => s.name === name);
+  if (!d) {
+    throw new Error(`no source ${name}`);
+  }
+  return d;
+};
+
+test("every source but Told Life and Agents carries its terms, a bridged one's its network's, each with a privacy line", () => {
+  const terms: IntegrationTerms[] = [];
+  const needsNothing = new Set(["told-life", "agent"]);
+  for (const d of SOURCES) {
+    if (needsNothing.has(d.name)) {
+      expect(d.integration).toBeUndefined();
+      continue;
+    }
+    if (!d.integration) {
+      throw new Error(`${d.name} has no integration`);
+    }
+    if (d.bridge) {
+      expect(d.integration).toBe(d.bridge.integration);
+    }
+    terms.push(d.integration);
+  }
+  // Every network is one source's bridge.
+  expect(SOURCES.filter((d) => d.bridge).map((d) => d.bridge)).toEqual(
+    expect.arrayContaining([...NETWORKS])
+  );
+  for (const engine of Engine.options) {
+    terms.push(providerOf(engine).integration);
+  }
+  for (const t of terms) {
+    expect(t.privacy.length).toBeGreaterThan(0);
+    expect(t.value.ask.length).toBeGreaterThan(0);
+    expect(t.value.answer.length).toBeGreaterThan(0);
+  }
+});
+
+test("each network is one messaging row, in NETWORKS order, with its network's terms", () => {
+  const rows = networkIntegrationsOf(reads());
+  const here = NETWORKS.filter((n) =>
+    appHere(SOURCES.find((d) => d.name === n.name) as Descriptor)
+  );
+  expect(rows.map((r) => r.id)).toEqual(here.map((n) => `network:${n.name}`));
+  expect(rows.map((r) => r.privacy)).toEqual(
+    here.map((n) => n.integration.privacy)
+  );
+});
+
+test("a network's requirements: its app keys first, then signing in on the Mac", () => {
+  const telegram = sourceOf("telegram");
+  expect(requirementsOf(telegram)).toEqual([
+    { kind: "key", name: "telegram", opens: "https://my.telegram.org" },
+    { kind: "sign_in", with: "network" },
+  ]);
+  // WhatsApp's bridge only sends: its app is what Life reads, so it never asks him to sign in.
+  expect(requirementsOf(sourceOf("whatsapp"))).toEqual([
+    { check: "full_disk_access", kind: "permission" },
+  ]);
+  // A source with terms of its own keeps them.
+  expect(requirementsOf(sourceOf("git"))).toEqual([]);
+});
+
+test("Telegram with no keys yet waits on him, with the key's words; signed in with its bridge down, broken with the bridge's", () => {
+  const telegram = sourceOf("telegram");
+  const bridge = (check: {
+    needsKeys?: true;
+    ok: boolean;
+    signedIn?: boolean;
+    text: string;
+  }) =>
+    reads({
+      bridges: new Map([["telegram", check]]),
+      newest: new Map([["telegram", { ok: true, value: { at: null } }]]),
+    });
+  const needingKeys = integrationFactsOf(
+    telegram,
+    bridge({
+      needsKeys: true,
+      ok: false,
+      signedIn: false,
+      text: "needs your app keys",
+    })
+  );
+  expect(needingKeys.requirements).toEqual([
+    {
+      done: false,
+      kind: "key",
+      name: "telegram",
+      opens: "https://my.telegram.org",
+    },
+    { done: false, kind: "sign_in", with: "network" },
+  ]);
+  expect(integrationHealthOf(needingKeys)).toMatchObject({
+    state: "waiting_on_user",
+    why: "Add your key from my.telegram.org.",
+  });
+  // Signed in, so nothing waits on him: what is down is the bridge, in the bridge check's words.
+  const bridgeDown = integrationFactsOf(
+    telegram,
+    bridge({ ok: false, signedIn: true, text: "bridge not running" })
+  );
+  expect(integrationHealthOf(bridgeDown)).toMatchObject({
+    state: "broken",
+    why: "bridge not running",
+  });
+  const [key] = requirementsOf(telegram);
+  expect(key && isDoneOf(key, "telegram", reads())).toBe(true);
+});
+
+test("Google's sign-in is done only once one of his accounts still works", () => {
+  const signIn = { kind: "sign_in", with: "google" } as const;
+  expect(isDoneOf(signIn, "google", reads())).toBe(false);
+  expect(
+    isDoneOf(
+      signIn,
+      "google",
+      reads({
+        google: [
+          {
+            address: "ana@example.test",
+            scopes: [],
+            valid: false,
+          },
+        ],
+      })
+    )
+  ).toBe(false);
+  expect(
+    isDoneOf(
+      signIn,
+      "google",
+      reads({
+        google: [
+          {
+            address: "ana@example.test",
+            scopes: [],
+            valid: true,
+          },
+        ],
+      })
+    )
+  ).toBe(true);
+});
+
+/** A made-up holding, as a source's own read gives it. */
+const holding = (count: number, earliest: string, noun = "messages") => ({
+  count,
+  earliest,
+  noun,
+});
+
+test("a source's holds line: its count in thousands, its noun, and the year its earliest came", () => {
+  expect(holdsLineOf(holding(48_000, "2014-05-02T10:00:00.000Z"))).toBe(
+    "48,000 messages since 2014"
+  );
+  // A count of one drops the noun's final s.
+  expect(holdsLineOf(holding(1, "2024-01-02T00:00:00.000Z", "notes"))).toBe(
+    "1 note since 2024"
+  );
+  expect(holdsLineOf(null)).toBeUndefined();
+  expect(holdsLineOf(holding(0, "2020-01-01T00:00:00.000Z"))).toBeUndefined();
+});
+
+/** A backfill line's shape: its year and its hours. */
+const READING = /^reading \d{4}, about \d+ hours? left$/;
+
+test("a source's backfill line: the year it reads and its hours left, the estimate's before a week is done; nothing once done", () => {
+  const from = "2026-11-01";
+  const today = "2026-11-28";
+  const line = (state: Parameters<typeof backfillLineOf>[0]["state"]) =>
+    backfillLineOf({
+      engine: "claude",
+      from,
+      holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
+      name: "whatsapp",
+      on: true,
+      paused: false,
+      state,
+      today,
+    });
+  // No week done yet: the estimate's hours, on the year the backfill is reading.
+  expect(line({ weeks: {} })).toMatch(READING);
+  // A week done: its mean per week, for the weeks left.
+  expect(line({ weeks: { "2026-11-01": 7200 } })).toMatch(READING);
+  // Every week done and the matters and summaries read: nothing.
+  expect(
+    line({
+      phaseB: "done",
+      weeks: { "2026-11-01": 60, "2026-11-08": 60, "2026-11-15": 60 },
+    })
+  ).toBeUndefined();
+  // The backfill off, or nothing holding: no line.
+  expect(
+    backfillLineOf({
+      engine: "claude",
+      from: undefined,
+      holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
+      name: "whatsapp",
+      on: true,
+      paused: false,
+      state: { weeks: {} },
+      today,
+    })
+  ).toBeUndefined();
+  expect(
+    backfillLineOf({
+      engine: "claude",
+      from,
+      holding: null,
+      name: "whatsapp",
+      on: true,
+      paused: false,
+      state: { weeks: {} },
+      today,
+    })
+  ).toBeUndefined();
+});
+
+test("a paused import's line wins over the backfill's, and stands with the backfill off", () => {
+  const paused = backfillLineOf({
+    engine: "claude",
+    from: "2026-11-01",
+    holding: holding(12_000, "2019-03-04T00:00:00.000Z"),
+    name: "whatsapp",
+    on: true,
+    paused: true,
+    state: { weeks: {} },
+    today: "2026-11-28",
+  });
+  expect(paused).toBe(
+    "Import paused: Life is learning this format. It resumes by itself after an update"
+  );
+  expect(
+    backfillLineOf({
+      engine: "claude",
+      from: undefined,
+      holding: null,
+      name: "whatsapp",
+      on: false,
+      paused: true,
+      state: undefined,
+      today: "2026-11-28",
+    })
+  ).toBe(paused);
+});
+
+test("how far back: three ranges, priced on what the ready sources hold, the earliest as Everything, and the pick", () => {
+  const sources: HoldingSource[] = [
+    { holding: holding(48_000, "2014-05-02T00:00:00.000Z"), name: "whatsapp" },
+    {
+      holding: holding(300, "2019-03-04T00:00:00.000Z", "photos"),
+      name: "photos",
+    },
+    { holding: null, name: "git" },
+  ];
+  const howFarBack = howFarBackOf({
+    engine: "claude",
+    picked: "2025-11-28",
+    sources,
+    today: "2026-11-28",
+  });
+  expect(howFarBack.choices.map((c) => [c.label, c.from])).toEqual([
+    ["The last 3 months", "2026-08-29"],
+    ["The last year", "2025-11-28"],
+    ["Everything", "2014-05-02"],
+  ]);
+  for (const choice of howFarBack.choices) {
+    expect(choice.hours).toBeGreaterThan(0);
+    expect(choice.tokens).toBeGreaterThan(0);
+    // A subscription engine: no dollars.
+    expect(choice.usd).toBeUndefined();
+  }
+  expect(howFarBack.picked).toBe("2025-11-28");
+  // The server marks Life's recommended range (`pick: true`) on "The last year".
+  expect(howFarBack.choices.map((c) => c.pick ?? false)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  // Nothing picked: no picked field.
+  expect(
+    howFarBackOf({
+      engine: "claude",
+      picked: undefined,
+      sources,
+      today: "2026-11-28",
+    }).picked
+  ).toBeUndefined();
+});
+
+test("the Pendant before the phone's first heartbeat is not red: the voice server answers, it just has none yet", () => {
+  const facts = integrationFactsOf(
+    sourceOf("voice"),
+    reads({
+      life: {
+        ok: true,
+        value: { pendant: null } as unknown as Extract<
+          IntegrationReads["life"],
+          { ok: true }
+        >["value"],
+      },
+      on: new Set(["voice"]),
+    })
+  );
+  expect(integrationHealthOf(facts).tone).not.toBe("bad");
+});
+
+test("the AI on OpenRouter alone is working: allmodels' key is an optional fallback, listed but never waited on", () => {
+  const facts = aiFactsOf(
+    {
+      claudeFound: true,
+      claudeSignedIn: true,
+      credits: 5,
+      host: "openrouter.ai",
+      keys: [
+        {
+          name: "OPENROUTER_API_KEY",
+          opens: "https://openrouter.ai",
+          set: true,
+        },
+        {
+          name: "ALLMODELS_API_KEY",
+          opens: "https://allmodels.io",
+          optional: true,
+          set: false,
+        },
+      ],
+      online: true,
+    },
+    providerOf("openrouter").integration
+  );
+  expect(facts.requirements).toContainEqual(
+    expect.objectContaining({
+      done: false,
+      name: "ALLMODELS_API_KEY",
+      optional: true,
+    })
+  );
+  expect(integrationHealthOf(facts).state).toBe("working");
+});
+
+test("retired sources (git, github) are marked retired so new installs never see them in setup", () => {
+  expect(sourceOf("git").retired).toBe(true);
+  expect(sourceOf("github").retired).toBe(true);
+  expect(sourceOf("imessage").retired).toBeUndefined();
+});
+
+test("setup leaves out Gmail, Apple Health and an export not imported; the server says so, never a client's list", () => {
+  const hidden = (name: string, on: string[] = []) =>
+    isHiddenInSetupOf(
+      sourceOf(name),
+      reads({ on: new Set(on) as IntegrationReads["on"] })
+    );
+  expect(hidden("gmail")).toBe(true);
+  expect(hidden("apple-health")).toBe(true);
+  expect(hidden("claude")).toBe(true);
+  expect(hidden("claude", ["claude"])).toBe(false);
+  expect(hidden("notes")).toBe(false);
+});
+
+test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no source has an earliest date yet", () => {
+  const howFarBack = howFarBackOf({
+    engine: "openrouter",
+    picked: undefined,
+    sources: [{ holding: null, name: "gmail" }],
+    today: "2026-12-06",
+  });
+  expect(howFarBack.choices.map((c) => c.label)).toEqual([
+    "The last 3 months",
+    "The last year",
+  ]);
+  expect(howFarBack.choices.some((c) => c.from === "2026-12-06")).toBe(false);
+});
+
+test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while offline with key set stays done", () => {
+  const openrouterKey = (set: boolean) => [
+    {
+      name: "OPENROUTER_API_KEY",
+      opens: "https://openrouter.ai",
+      set,
+    },
+  ];
+  const check = (o: {
+    credits: number | null;
+    keySet: boolean;
+    online: boolean;
+  }) =>
+    aiFactsOf(
+      {
+        claudeFound: true,
+        claudeSignedIn: true,
+        credits: o.credits,
+        host: "openrouter.ai",
+        keys: openrouterKey(o.keySet),
+        online: o.online,
+      },
+      providerOf("openrouter").integration
+    ).requirements.find((r) => r.kind === "credits")?.done;
+
+  expect(check({ credits: null, keySet: false, online: true })).toBe(false);
+  expect(check({ credits: 0, keySet: true, online: true })).toBe(false);
+  expect(check({ credits: null, keySet: true, online: true })).toBe(false);
+  expect(check({ credits: null, keySet: true, online: false })).toBe(true);
+  expect(check({ credits: 10, keySet: true, online: true })).toBe(true);
+});
+
+test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
+  const { readBridgeCheck } = await import("../messaging/bridge-check");
+  const { matrixService } = await import("../../sources/matrix-service");
+  const wa = NETWORKS.find((n) => n.name === "whatsapp");
+  if (!wa) {
+    throw new Error("missing whatsapp network");
+  }
+  const addedSpy = spyOn(matrixService, "isBridgeAdded").mockReturnValue(true);
+  const linkedSpy = spyOn(matrixService, "isBridgeLinked").mockReturnValue(
+    false
+  );
+  const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([]);
+  try {
+    expect(await readBridgeCheck(wa)).toBeUndefined();
+    // Once a login exists and is signed out, it IS reported broken.
+    loginsSpy.mockResolvedValue([
+      { state: { message: "logged out", state_event: "LOGGED_OUT" } },
+    ]);
+    expect(await readBridgeCheck(wa)).toMatchObject({
+      needsSignIn: true,
+      ok: false,
+    });
+  } finally {
+    addedSpy.mockRestore();
+    linkedSpy.mockRestore();
+    loginsSpy.mockRestore();
+  }
+});
+
+test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app decodes them (its LifeAppWireTests read this fixture)", () => {
+  const terms = providerOf("openrouter").integration;
+  const ai = integrationOf({
+    facts: aiFactsOf(
+      {
+        claudeFound: true,
+        claudeSignedIn: true,
+        credits: 5,
+        host: "openrouter.ai",
+        keys: [
+          {
+            name: "OPENROUTER_API_KEY",
+            opens: "https://openrouter.ai",
+            set: true,
+          },
+        ],
+        online: true,
+      },
+      terms
+    ),
+    group: "ai",
+    howFarBack: howFarBackOf({
+      engine: "openrouter",
+      picked: "2025-11-28",
+      sources: [
+        {
+          holding: holding(48_000, "2014-05-02T00:00:00.000Z"),
+          name: "whatsapp",
+        },
+      ],
+      today: "2026-11-28",
+    }),
+    icon: "openrouter",
+    id: "ai",
+    name: "OpenRouter",
+    terms,
+  });
+  const source = (name: string) =>
+    sourceIntegrationsOf(reads()).filter((i) => i.icon === name);
+  const telegram = networkIntegrationsOf(
+    reads({
+      bridges: new Map([
+        [
+          "telegram",
+          {
+            needsKeys: true,
+            needsSignIn: true,
+            ok: false,
+            signedIn: false,
+            text: "needs your app keys",
+          },
+        ],
+      ]),
+    }),
+    () => ({
+      backfill: "reading 2019, about 3 hours left",
+      holds: "48,000 messages since 2014",
+    })
+  ).filter((i) => i.id === "network:telegram");
+  expectWire("status_integrations", [
+    ai,
+    ...source("notes"),
+    ...source("gmail"),
+    ...telegram,
+    // Every group of the union, so the app's strict `Integration.Group` decodes each one.
+    ...source("voice"),
+    ...source("apple-health"),
+  ]);
+});

@@ -1,11 +1,11 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rm } from "node:fs/promises";
-import { inputsOf } from "../run";
 import {
   matterSituationPath,
   readMatterSituationNow,
-} from "../situation-parts";
-import type { People } from "../who";
+} from "../pages/situation-parts";
+import type { People } from "../people/read-people";
+import { inputsOf } from "../runs/run";
 import { matterSituationInputOf, matterSituations } from "./matter-situations";
 import type { MatterView } from "./matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

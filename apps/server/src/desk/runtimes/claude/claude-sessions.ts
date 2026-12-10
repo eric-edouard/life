@@ -10,7 +10,7 @@ import {
   isDeskInHisClaudeApp,
   settings,
 } from "../../../core/settings";
-import { readOpenSessionRecords } from "../../../host/open-session-records";
+import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import type { Agent } from "../contract";
 import {
   cwdOf,
@@ -129,7 +129,7 @@ export async function readClaudeSessionState(
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "[::1]"];
 
 /**
- * Where a frozen copy's Claude turns go (a question case's replay, `scripts/model-replay.ts`): `ANTHROPIC_BASE_URL` when
+ * Where a frozen copy's Claude turns go (a question case's replay, `scripts/evals/model-replay.ts`): `ANTHROPIC_BASE_URL` when
  * it is on this Mac's loopback, else none: a remote gateway would get the turns and what the reads answered.
  */
 export const replayProxyOf = () => {

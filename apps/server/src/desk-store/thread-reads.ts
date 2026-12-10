@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { deletionsNow } from "../memory/memory-files";
+import { deletionsNow } from "../memory/corrections/corrections";
 import { hasTable } from "./desk-shape";
 import { HANDED_END, type HandedKind } from "./desk-turn-reads";
 
 // The desk store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
-// callers (`host/life-thread.ts`).
+// callers (`host/cards/life-thread.ts`).
 
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {

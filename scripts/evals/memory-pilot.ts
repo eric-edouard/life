@@ -1,7 +1,7 @@
 // `bun scripts/evals/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--label <label>] [--model <model>]
 // [--effort <effort>]`: the memory rework's pilot (docs/operations.md, "Measuring"): the mentions read, its one exchange read, tried on a saved test set
 // (`pilot-set.ts`, `pilot-voice-set.ts`), its replies kept in a trial folder of their own by read, label and prompt digest,
-// never in `memory/`. Calls, storing and "already read" are the exchange reads' (`memory/exchange-reads.ts`). Without
+// never in `memory/`. Calls, storing and "already read" are the exchange reads' (`memory/people/exchange-reads.ts`). Without
 // `--run` it only counts what it would ask. Prints counts, never a word or a name.
 
 import { join } from "node:path";
@@ -9,9 +9,12 @@ import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
 import { CHARS_PER_TOKEN, Engine } from "@life/server/src/core/names";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
-import { spendGuard } from "@life/server/src/host/spending";
-import { callOf, type With } from "@life/server/src/memory/exchange-reads";
-import { checkedOf } from "@life/server/src/memory/moves";
+import { spendGuard } from "@life/server/src/host/outputs/spending";
+import {
+  callOf,
+  type With,
+} from "@life/server/src/memory/people/exchange-reads";
+import { checkedOf } from "@life/server/src/memory/people/moves";
 import {
   type Asked,
   makeReplies,
@@ -20,8 +23,8 @@ import {
   readReplies,
   readReplyIndex,
   replyOf,
-} from "@life/server/src/memory/read-replies";
-import { begin } from "@life/server/src/memory/run";
+} from "@life/server/src/memory/people/read-replies";
+import { begin } from "@life/server/src/memory/runs/run";
 import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import { MENTIONS_READ } from "@life/server/src/records/read-reply";

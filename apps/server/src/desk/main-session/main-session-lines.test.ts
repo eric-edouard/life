@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { MainSessionLine } from "../../records/main-session-wire";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Desk } from "../store/desk-writes";
 import { checkedBlockOf, hearAnswer, stepOf } from "./main-session-lines";
 

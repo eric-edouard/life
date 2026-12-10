@@ -9,16 +9,25 @@ import { parseArgs } from "node:util";
 import { writeJson } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
 import { packed } from "@life/server/src/core/lists";
-import { directChats, readWithPeople } from "@life/server/src/memory/closeness";
-import { withOf } from "@life/server/src/memory/exchange-reads";
+import {
+  directChats,
+  readWithPeople,
+} from "@life/server/src/memory/people/closeness";
+import { withOf } from "@life/server/src/memory/people/exchange-reads";
 import {
   batchesOf,
   exchangesOf,
   isTwoWay,
-} from "@life/server/src/memory/exchanges";
-import { type CheckedExchange, checkedOf } from "@life/server/src/memory/moves";
-import { READS, readReplies } from "@life/server/src/memory/read-replies";
-import { readPeople } from "@life/server/src/memory/who";
+} from "@life/server/src/memory/people/exchanges";
+import {
+  type CheckedExchange,
+  checkedOf,
+} from "@life/server/src/memory/people/moves";
+import { readPeople } from "@life/server/src/memory/people/read-people";
+import {
+  READS,
+  readReplies,
+} from "@life/server/src/memory/people/read-replies";
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import {
   chatGroups,

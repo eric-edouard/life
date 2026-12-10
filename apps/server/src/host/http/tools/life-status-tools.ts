@@ -1,15 +1,15 @@
 import { z } from "zod";
-import { changeFeed, MAX_PAGE } from "../../../memory/changes";
-import { readResourceSamples, runs } from "../../../memory/run-log";
+import { changeFeed, MAX_PAGE } from "../../../memory/reads/changes";
+import { readResourceSamples, runs } from "../../../memory/runs/run-log";
 import { isoDateTime } from "../../../records/fields";
-import { readActionLog } from "../../action-log";
-import { integrationsNow } from "../../integrations";
+import { readActionLog } from "../../agents/action-log";
+import { integrationsNow } from "../../integrations/integrations";
 import { lifeStatus } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
 // The connector's reads of Life itself: its status, its runs and memory changes, what it did on his word
-// (`read_action_log`, `host/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
-// and, his token only, his Mac's setup (`read_integrations`, `host/integrations.ts`, the same read Life.app's menu and
+// (`read_action_log`, `host/agents/action-log.ts`, each act with the words of his that allowed it), and the design catalog;
+// and, his token only, his Mac's setup (`read_integrations`, `host/integrations/integrations.ts`, the same read Life.app's menu and
 // setup and `bun life bridge` use) and what loads it (`read_resource_samples`). Nothing stored.
 
 const page = {

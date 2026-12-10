@@ -8,14 +8,18 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
-import { SETUP_CATALOG } from "../../core/mac-step-catalog";
 import { settings } from "../../core/settings";
-import { appAnswer } from "../app-answer";
-import { connectorOrigin, phonePairProblemOf, text } from "../connector-http";
-import { integrationsNow } from "../integrations";
-import { keyRefusal, localKey } from "../local-key";
-import { SETUP_SETTINGS } from "../settings-command";
-import { parseSetupLanguages } from "../setup-languages";
+import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
+import { SETUP_SETTINGS } from "../commands/settings-command";
+import {
+  connectorOrigin,
+  phonePairProblemOf,
+  text,
+} from "../connector/connector-http";
+import { keyRefusal, localKey } from "../connector/local-key";
+import { integrationsNow } from "../integrations/integrations";
+import { parseSetupLanguages } from "../setup/setup-languages";
+import { appAnswer } from "../status/app-answer";
 import {
   openInBrowser,
   runHelper,

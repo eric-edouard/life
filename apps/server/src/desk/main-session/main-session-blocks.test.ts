@@ -2,14 +2,14 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as lifeThread from "../../host/life-thread";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as findRefs from "../../memory/find-refs";
+import * as lifeThread from "../../host/cards/life-thread";
+import { readCorrections } from "../../memory/corrections/corrections";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
-import { readCorrections } from "../../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as openByIdModule from "../../memory/open-by-id";
+import * as findRefs from "../../memory/reads/find-refs";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as openByIdModule from "../../memory/reads/open-by-id";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";

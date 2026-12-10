@@ -5,7 +5,7 @@ import {
 } from "../../desk-store/desk-read";
 import { isOnOrAfter } from "../../events/event-channels";
 import { type Matchable, matcherOf } from "../../events/event-match";
-import type { People } from "../../memory/who";
+import type { People } from "../../memory/people/read-people";
 import {
   type EventFilter,
   eventFilterOf,

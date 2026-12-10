@@ -15,10 +15,10 @@ import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
-import { addSub, type ExitSlot } from "../cli-output";
-import { LOCAL_PORT, text } from "../connector-http";
-import { localKey } from "../local-key";
-import { recordOwnerChange } from "../owner-changes";
+import { addSub, type ExitSlot } from "../commands/cli-output";
+import { LOCAL_PORT, text } from "../connector/connector-http";
+import { localKey } from "../connector/local-key";
+import { recordOwnerChange } from "../settings/owner-changes";
 import { admitted, type Verify } from "./auth";
 import {
   acmeAnswers,

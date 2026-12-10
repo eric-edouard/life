@@ -31,7 +31,7 @@ import {
 } from "./messages-app-automation";
 
 // The one iMessage send: Messages.app does it, told by osascript (the only place Life names that app,
-// `scripts/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
+// `scripts/gates/imports.test.ts`), and Life reads chat.db to see that it went. One macOS grant: Automation, Life →
 // Messages, asked at the first send. Accessibility acts live in `messages-app-automation.ts`.
 
 /**

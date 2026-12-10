@@ -5,7 +5,7 @@ import { isoDateTime } from "./fields";
 
 // Chat marks (glossary): Life-only state of a chat, a person or a network, "Only in Life", never the network's own marks
 // and never memory. `chat-marks.json` and `chat-read-through.json` in the state folder, both written whole by their one
-// writer, `changeChatMarks` (`host/chat-marks.ts`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
+// writer, `changeChatMarks` (`host/messaging/chat-marks.ts`). Keys are chat refs as written (`chat:<source>|<chat key>`), folded
 // through their source's `readChatKeyOf` when read.
 
 /** How many messages one chat may hide (delete for me). */
@@ -54,34 +54,3 @@ export const ChatReadThroughFile = z
   })
   .strict();
 export type ChatReadThroughFile = z.infer<typeof ChatReadThroughFile>;
-
-/**
- * One change of chat marks (`change_chat_marks`): exactly one scope, `chats`, `person` or `source`. Each field applies to
- * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin, a mute or a
- * notify (back to the default: a chat's person's, then its network's, then `on`).
- */
-export const ChatMarksChange = z
-  .object({
-    archived: z.boolean().optional(),
-    chats: z
-      .array(
-        z
-          .object({
-            chat: z.string().startsWith("chat:"),
-            readInLifeThrough: z.string().startsWith("msg:").nullish(),
-          })
-          .strict()
-      )
-      .min(1)
-      .nullish(),
-    hide: z.array(z.string().startsWith("msg:")).optional(),
-    markedUnread: z.boolean().optional(),
-    mutedUntil: z.union([isoDateTime, z.literal("always")]).nullish(),
-    notify: ChatNotify.nullish(),
-    person: z.string().startsWith("person:").nullish(),
-    pinned: z.int().min(1).nullish(),
-    source: SourceName.nullish(),
-    unhide: z.array(z.string().startsWith("msg:")).optional(),
-  })
-  .strict();
-export type ChatMarksChange = z.infer<typeof ChatMarksChange>;

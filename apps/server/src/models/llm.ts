@@ -34,7 +34,7 @@ export const readEngine = ({ engine } = settings()): Engine =>
 
 /**
  * `LIFE_LLM=engine/model[/effort]`: one process's model for every tier, set by the bench for a candidate and for its
- * judge (`scripts/bench.ts`), never by launchd. Refused on his own data: what is written there comes from his engine.
+ * judge (`scripts/bench/bench.ts`), never by launchd. Refused on his own data: what is written there comes from his engine.
  */
 export function llmOverride(
   set = process.env.LIFE_LLM,

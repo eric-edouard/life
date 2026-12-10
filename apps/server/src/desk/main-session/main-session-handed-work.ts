@@ -9,14 +9,14 @@ import {
 } from "../../desk-store/desk-read";
 import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { shortNameOf } from "../../desk-store/move-read";
-import { conversationAroundOf } from "../../host/life-thread";
+import { conversationAroundOf } from "../../host/cards/life-thread";
 import { requestDecision } from "../../memory/decisions/agent-questions";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import type {
   MainSessionAnswer,
   MainSessionAsk,
   MainSessionLine,
-} from "../../records/main-session-wire";
+} from "../../wire/main-session-wire";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingDecisionsOf } from "../decisions/decision-asks";

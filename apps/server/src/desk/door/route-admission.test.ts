@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
 import { doorUrlsOf } from "../../../../claude-plugin/door-wire";
-import { LOCAL_PORT, MAIN_SESSION_PATH } from "../../host/connector-http";
+import {
+  LOCAL_PORT,
+  MAIN_SESSION_PATH,
+} from "../../host/connector/connector-http";
+import { keyRefusal } from "../../host/connector/local-key";
 import { publicPortRoutes } from "../../host/http/server";
 import { createStatusReads } from "../../host/http/status-reads";
-import { keyRefusal } from "../../host/local-key";
 import { register } from "../assignments/assignment-writes";
 import { type Desk, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";

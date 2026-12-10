@@ -1,5 +1,5 @@
 import "./only-in-tests";
-import type { Party } from "../memory/party";
+import type { Party } from "../memory/identity/party";
 import { pageOf } from "../sources/chat-reads";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { ChatTakes, MessagingReads } from "../sources/contract";

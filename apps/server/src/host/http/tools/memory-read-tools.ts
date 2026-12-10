@@ -1,22 +1,22 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { readObservation } from "../../../memory/changes";
-import { readsOnce } from "../../../memory/find-refs";
-import { openById } from "../../../memory/open-by-id";
-import { PERSON_PICTURES, pictureFileOf } from "../../../memory/party";
-import { placesOf } from "../../../memory/places";
-import { area } from "../../../memory/read-area-page";
-import { day } from "../../../memory/read-day";
-import { offersOf } from "../../../memory/read-person-page";
-import { deepLinkOf } from "../../../memory/refs";
-import { chatsOf } from "../../../memory/words";
+import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
+import { placesOf } from "../../../memory/people/places";
+import { readObservation } from "../../../memory/reads/changes";
+import { readsOnce } from "../../../memory/reads/find-refs";
+import { openById } from "../../../memory/reads/open-by-id";
+import { area } from "../../../memory/reads/read-area-page";
+import { day } from "../../../memory/reads/read-day";
+import { offersOf } from "../../../memory/reads/read-person-page";
+import { chatsOf } from "../../../memory/reads/words";
+import { deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
-import { readPublishedMeeting } from "../../appointments-calendar";
-import { readPeopleAndOrganizations } from "../../matter-rows";
-import { searchInWorker } from "../../search-in-worker";
+import { readPeopleAndOrganizations } from "../../matters/matter-rows";
+import { readPublishedMeeting } from "../../outputs/appointments-calendar";
+import { searchInWorker } from "../../search/search-in-worker";
 import { connectorTool, Day, type LifeServer } from "../mcp-tool";
 
 // The connector's reads of his memory: search, open by id, a day, people and organizations, an area, chats, places,

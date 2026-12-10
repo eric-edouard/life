@@ -5,26 +5,26 @@ import { setSettings } from "../core/settings";
 import { openTurn } from "../desk-store/desk-read";
 import { toldOnMatterOf } from "../desk-store/thread-reads";
 import { ENDS_WORK } from "../host/http/tools/shared-write";
-import { withdrawDraftsAnsweredInChat } from "../memory/answered-himself";
+import { type Cursor, cursorAt } from "../memory/asks/draft";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
   requestDecision,
 } from "../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../memory/decisions/answer-agent-question";
+import { withdrawDraftsAnsweredInChat } from "../memory/decisions/answered-himself";
 import { deliveryOf } from "../memory/decisions/decision-delivery";
-import { type Cursor, cursorAt } from "../memory/draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as draftAsk from "../memory/draft-ask";
+import * as draftAsk from "../memory/decisions/draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
-import * as draftSend from "../memory/draft-send";
-import { EDITED_BY_HAND, editDraftByHand } from "../memory/hand-edit";
+import * as draftSend from "../memory/decisions/draft-send";
+import { EDITED_BY_HAND, editDraftByHand } from "../memory/decisions/hand-edit";
 import { readMatterByIdIndexed } from "../memory/matters/matter-index-reads";
-import { MATTER_LOG } from "../memory/memory-files";
-import type { MainSessionLine } from "../records/main-session-wire";
+import { MATTER_LOG } from "../memory/store/memory-paths";
 import { NO_MESSAGE_ACTS } from "../sources/chat-takes";
 import type { Descriptor } from "../sources/contract";
 import { type MatterSeed, seedMatterEvents } from "../test-data/test-matters";
+import type { MainSessionLine } from "../wire/main-session-wire";
 import { hisDraftChangesOf } from "./assignments/packet-records";
 import { askDecision } from "./decisions/decision-asks";
 import { refusalOf } from "./door/turn-refusal";

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { testWorkspace } from "../test-workspace";
+import { testWorkspace } from "../shared/test-workspace";
 
 test("memory-guard-shared-thresholds: Bash and zsh share boundaries and unavailable-reading defaults", () => {
   using dir = testWorkspace();

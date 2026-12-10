@@ -13,7 +13,7 @@ import { parseTurnRef } from "./voice-turns";
 // page's `cursor`. Life folds every page into a small local store (derived/watch/voice.sqlite: the conversations, and
 // for every turn only who spoke, when, and when the feed brought it, never its text; plus the hearing's marks) and builds
 // units from that store.
-// Only the watcher (apps/server/src/host/watch.ts) calls `poll`: a page folded in anywhere else would never be heard (eric-edouard/life#5).
+// Only the watcher (apps/server/src/host/watcher/watch.ts) calls `poll`: a page folded in anywhere else would never be heard (eric-edouard/life#5).
 
 const WAIT_MARGIN_S = 30;
 
@@ -245,7 +245,7 @@ export async function poll(store: Store, wait: number) {
     })
   );
   // Before the page is folded in. A turn the voice server re-sends is not news; one it only now marks as his (it identifies the
-  // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/hear.ts).
+  // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/watcher/hear.ts).
   const stored = ownerRow(store);
   const owner = page.turns.filter((t) => {
     const row = stored.get(t.jobId, t.turnIndex);
@@ -275,7 +275,7 @@ export async function poll(store: Store, wait: number) {
   };
 }
 
-/** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watch.ts). */
+/** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (store: Store, seconds: number) =>
   store.db
     .query<{ at: string; conversation: string }, [string]>(

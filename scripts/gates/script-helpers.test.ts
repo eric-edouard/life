@@ -4,10 +4,13 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-const ARGV_EXEMPT = new Set(["scripts/heavy-lane.ts", "scripts/script-cli.ts"]);
+const ARGV_EXEMPT = new Set([
+  "scripts/gates/heavy-lane.ts",
+  "scripts/shared/script-cli.ts",
+]);
 const SPAWN_SYNC_EXEMPT = new Set([
-  "scripts/run-step.ts",
-  "scripts/script-cli.ts",
+  "scripts/gates/run-step.ts",
+  "scripts/shared/script-cli.ts",
 ]);
 const BUN_SHELL =
   /\bBun\.\$|import\s*\{[^}]*[\s{,]\$(?=[\s,}])[^}]*\}\s*from\s*["']bun["']/;
@@ -85,8 +88,8 @@ test("script-helpers-gates: scripts use parseArgs/parseScriptArgs, execOk/exec/g
 test("phone-release-one-way: every phone release script archives dSYMs and every install:phone* script is documented in docs/releasing.md", () => {
   for (const rel of [
     "apps/voice/scripts/install-phone.ts",
-    "scripts/install-phone-ota.ts",
-    "scripts/testflight.ts",
+    "scripts/release/install-phone-ota.ts",
+    "scripts/release/testflight.ts",
   ]) {
     const text = readFileSync(join(LIFE_CODE_DIR, rel), "utf8");
     expect(text, `${rel} imports dsyms archive`).toMatch(DSYMS_IMPORT);

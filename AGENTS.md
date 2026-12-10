@@ -6,7 +6,7 @@ always-on archive of deleted messages and old note versions. Shipped as Life.app
 
 Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
 `apps/voice`, with its own `AGENTS.md`. Life.app runs the voice server and the Mac helper as launchd jobs
-(`apps/server/src/host/voice.ts`). The voice server runs as its own process; Life reads it only through its
+(`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice/apps/server/openapi.json`), never its code or its database; the voice server may use
 Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
@@ -16,7 +16,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 | For | Read |
 |---|---|
 | Every concept's name | `docs/glossary.md` |
-| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/prompts-doc.ts`) |
+| Every prompt: when it runs, what a call shows, its latest text | `docs/prompts.md` (generated: `bun scripts/gen/prompts-doc.ts`) |
 | The shape and its reasons, the code's layers, pages | `docs/architecture.md` |
 | Every stored record | `docs/SCHEMA.md` |
 | Sources; the agent, the connector, actions and sends | `docs/sources.md`, `docs/tasks.md` |
@@ -37,13 +37,13 @@ bun run check                    # the gate for strict production code: lint, ty
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a production landing push runs it whole, Swift when the diff touches it (--full: always)
                                  # on a landing, a new test file runs 10x and an edited one 3x; a failure that passes alone twice is filed as flaky, not blocking
-bun test apps/server/src/memory/units.test.ts   # one test file
+bun test apps/server/src/memory/units/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
 bun run fix                      # format and lint fixes
 bun run design                   # the designs app (apps/design) over docs/design
 bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
 bun life validate                # check truth/ (from the live checkout only, never a worktree)
-bun scripts/app.ts [out]         # build Life.app (LIFE_SIGN_IDENTITY to sign, else ad hoc)
+bun scripts/packaging/app.ts [out]         # build Life.app (LIFE_SIGN_IDENTITY to sign, else ad hoc)
 ```
 
 ## Working with the owner
@@ -119,11 +119,11 @@ doc named.
   answered by his Send; his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
   iMessage automation's test only on his tap. `acts-and-sends.md`.
 - **Quick suggestions are words, never acts:** Life's model may write reply suggestions for an unanswered chat
-  (derived, no tools); they are never a card, never sent, and push ids only. `host/quick-suggestions.ts`.
+  (derived, no tools); they are never a card, never sent, and push ids only. `host/messaging/quick-suggestions.ts`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it (`scripts/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
+  it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
   users (the relay, push) can't read their data: end-to-end encrypted, ids only.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
@@ -134,7 +134,7 @@ doc named.
 - **Prompts name the owner (`{{owner}}`), never a pronoun.** Model calls go only through the provider he chose.
   `models-and-prompts.md`.
 - **Dependencies point one way** between the server's layers (`docs/architecture.md`, "The code"); fallow and
-  `scripts/imports.test.ts` fail on a wrong import. Never suppress one: move the code.
+  `scripts/gates/imports.test.ts` fail on a wrong import. Never suppress one: move the code.
 
 ## Names
 
@@ -194,13 +194,13 @@ message or another agent quoting him.
   code — workflows, merging, gating, agent/workflow/merging/gating rules & prompts (`AGENTS.md`, `CLAUDE.md`, `.claude/**`),
   hooks (`.githooks/**`), GitHub workflows (`.github/**`), `tools/**`, `docs/**`, `.work-on-code.json`, lint/gate configs
   (`biome.json`, `.fallowrc.json`), `apps/design/**`, `assets/brand/**`, `assets/readme/**`, and dev/gating `scripts/**`
-  (everything in `scripts/` except `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
+  (everything in `scripts/` except `scripts/packaging/`'s `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
   test suites, heavy-lane queueing, PRs, debt plans, and debt reviews, and is cleared to commit and push directly to
   `main` (pre-push runs only the fast `scrub` privacy check on changed files, plus design tests when `docs/design/**` or
   `assets/brand/**` changed; `tools/merge-pr.sh` also skips verdict/base checks if opened as a PR). Strict production
-  code (`isProductionFile` in `scripts/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
+  code (`isProductionFile` in `scripts/gates/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
   `apps/design/`), `prompts/`, `packages/`, `patches/`, `assets/{fonts,icon,marks}/`, `package.json`, `bun.lock`,
-  `tsconfig.json`, `bunfig.toml`, and `scripts/{app,bundled-tools,helper,windows}.ts`.
+  `tsconfig.json`, `bunfig.toml`, and `scripts/packaging/{app,bundled-tools,helper,windows}.ts`.
 - For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
   do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every production PR follows the `golden-rule` skill where available: a debt plan before code, the debt verdict before
@@ -211,8 +211,8 @@ message or another agent quoting him.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
 - **Strict paths** (never fast, always plan review): `apps/server/src/desk/`,
-  `apps/server/src/host/http/`, the send paths (`memory/draft-send.ts`, `memory/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
-  `host/report.ts`), writers of `memory/` and the ledger, `host/chat-marks.ts`, `host/chat-sync.ts`, `host/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/chat-acts.ts`, `host/draft-files.ts`, `host/quick-suggestions.ts`, `host/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
+  `apps/server/src/host/http/`, the send paths (`memory/decisions/draft-send.ts`, `memory/decisions/draft-send-parts.ts`, `memory/decisions/answer-agent-question.ts`, `memory/decisions/agent-questions.ts`, each source's `send`,
+  `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/cards/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`desk-store/desk-shape.ts`, `desk/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
 - A bug fix merges with its regression case (`docs/operations.md`, "Regression cases"). Every PR's `## Debt plan` ends
   with `Regression case: <id>` (its test names it) or `Regression case: none: <why>`; the debt verdict's reviewer

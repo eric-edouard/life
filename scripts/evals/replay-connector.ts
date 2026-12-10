@@ -1,4 +1,4 @@
-// `bun scripts/evals/replay-connector.ts`, run by `scripts/replay.ts` in a replayed copy's environment: the copy's connector
+// `bun scripts/evals/replay-connector.ts`, run by `scripts/evals/replay.ts` in a replayed copy's environment: the copy's connector
 // (`createMcp`, the same tools Life serves) on a loopback port of its own, for outside agents (docs/operations.md, "The
 // replay"). It takes only the run's tokens (`LIFE_REPLAY_TOKENS`: `{token: agent}`), each call carrying its agent's
 // claim, so `tool()` keeps every write as that agent's intent. Prints its port on its first line.

@@ -371,7 +371,7 @@ export async function matrixCall<T = Record<string, unknown>>(
 
 /**
  * Joins `room` as him (his `token` on the homeserver at `homeserver`): he is only invited to most rooms the bridges
- * made, and joining is the same call whether or not he is in. The one join (`scripts/imports.test.ts`).
+ * made, and joining is the same call whether or not he is in. The one join (`scripts/gates/imports.test.ts`).
  */
 export const joinRoom = (
   room: string,
@@ -414,7 +414,7 @@ export const SYNC_HOLD_MS = 30_000;
 
 /**
  * One `/sync` long poll as him, from `since` (none: an initial sync), held up to `SYNC_HOLD_MS`. The one `/sync`
- * (`scripts/imports.test.ts`); `chat-sync` alone calls it.
+ * (`scripts/gates/imports.test.ts`); `chat-sync` alone calls it.
  */
 export const readSync = (
   since: string | undefined,

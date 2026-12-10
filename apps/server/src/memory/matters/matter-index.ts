@@ -24,8 +24,8 @@ import {
   isGone,
   NO_DELETIONS,
   refKeyOf,
-} from "../deletions";
-import { MATTER_LOG, OUT } from "../memory-files";
+} from "../corrections/deletions";
+import { MATTER_LOG, OUT } from "../store/memory-paths";
 import {
   type AcceptedMatterEvent,
   emptyMatterFold,

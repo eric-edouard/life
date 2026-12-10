@@ -5,20 +5,26 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import type { ChatReadDeps, MessagingSource } from "../host/chat-fold";
-import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/chat-marks";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
 import {
   changeChatMarksOver,
   messagingToolsOf,
 } from "../host/http/tools/messaging-tools";
 import { connectorWriteOf } from "../host/http/tools/shared-write";
-import { OWNER_CHANGES } from "../host/owner-changes";
-import type { SuggestionChat, SuggestionDeps } from "../host/quick-suggestions";
-import type { TranslateDeps } from "../host/translate-text";
-import { CHAT_SEARCH } from "../memory/chat-search-index";
-import { type Deletions, NO_DELETIONS } from "../memory/deletions";
-import { chatRefOf } from "../memory/refs";
+import type {
+  ChatReadDeps,
+  MessagingSource,
+} from "../host/messaging/chat-fold";
+import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/messaging/chat-marks";
+import type {
+  SuggestionChat,
+  SuggestionDeps,
+} from "../host/messaging/quick-suggestions";
+import type { TranslateDeps } from "../host/messaging/translate-text";
+import { OWNER_CHANGES } from "../host/settings/owner-changes";
+import { type Deletions, NO_DELETIONS } from "../memory/corrections/deletions";
+import { chatRefOf } from "../memory/refs/refs";
+import { CHAT_SEARCH } from "../memory/search/chat-search-index";
 import type { ChatTakes, SendPath } from "../sources/contract";
 import { whatsappSource } from "../sources/whatsapp-source";
 import { fakeMessaging, fakePeople } from "./messaging-fake";

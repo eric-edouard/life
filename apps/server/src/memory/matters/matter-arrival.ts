@@ -10,26 +10,27 @@ import type { MatterNow } from "../../records/matter-event";
 import { ARRIVAL_APPOINTMENT_READ } from "../../records/read-reply";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
-import { checkedAppointmentReply } from "../arrival-appointments";
-import { arrivalsDue } from "../arrival-gate";
+import { checkedAppointmentReply } from "../appointments/arrival-appointments";
+import { deletionsNow } from "../corrections/corrections";
+import { sourceRefOf } from "../corrections/deletions";
+import { OWNER, type Truth } from "../identity/read-truth";
+import { arrivalsDue } from "../intake/arrival-gate";
 import {
   ownerNamesOf,
   type RecentVoice,
   readableVoiceOf,
-} from "../arrival-intake";
-import { sourceRefOf } from "../deletions";
-import type { Evidence } from "../gather";
-import { matterRulesNow } from "../instructions";
-import { deletionsNow, MATTER_LOG, READ_REPLIES } from "../memory-files";
-import { filesDueOnArrival, readFiles } from "../message-files";
-import type { SourceLine } from "../quote-check";
-import { type Asked, makeReplies } from "../read-replies";
-import { OWNER, type Truth } from "../read-truth";
-import { begin, readsOf } from "../run";
-import { chatLines, turnLines } from "../unit-words";
-import type { Built, Resolve } from "../units";
-import { messageLine } from "../words";
-import { dayNow, localDate, time, zoneNow } from "../zones";
+} from "../intake/arrival-intake";
+import { matterRulesNow } from "../ledger/instructions";
+import { type Asked, makeReplies } from "../people/read-replies";
+import { begin, readsOf } from "../runs/run";
+import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
+import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
+import type { Evidence } from "../units/gather";
+import { filesDueOnArrival, readFiles } from "../units/message-files";
+import type { SourceLine } from "../units/quote-check";
+import { messageLine } from "../units/unit-lines";
+import { chatLines, turnLines } from "../units/unit-words";
+import type { Built, Resolve } from "../units/units";
 import { type MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
 import { appendMatterEvents } from "./matter-events";
 import {
@@ -45,7 +46,7 @@ import {
 import { type ObserverAsk, observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
-// Real-time arrival entry point for `host/watch.ts`, `host/nightly.ts`, and `desk/replay-desk.ts`:
+// Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // chunks through Stage 1 (`filterMatterBatch`) + Stage 2 (`observeMatter`) directly onto `MatterNow`.
 

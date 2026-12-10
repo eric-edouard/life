@@ -9,7 +9,7 @@ import {
   modelOf,
 } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
-import { inForceOf } from "../../memory/instructions";
+import { inForceOf } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";

@@ -18,7 +18,7 @@ const FROZEN = process.env.LIFE_NOW
   : null;
 /**
  * A replayed copy's clock (`LIFE_REPLAY_CLOCK`, a file holding an ISO instant): the replay's driver moves it through the
- * arrivals (`scripts/replay.ts`), and every process of the copy reads it at each `clock()`. Never with his own data.
+ * arrivals (`scripts/evals/replay.ts`), and every process of the copy reads it at each `clock()`. Never with his own data.
  */
 if (FROZEN !== null && process.env.LIFE_REPLAY_CLOCK) {
   throw new Error("LIFE_NOW and LIFE_REPLAY_CLOCK: one clock at a time");

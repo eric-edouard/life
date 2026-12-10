@@ -1,6 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
-import { isLoopbackOrigin, phonePairProblemOf } from "../connector-http";
-import { localKey } from "../local-key";
+import {
+  isLoopbackOrigin,
+  phonePairProblemOf,
+} from "../connector/connector-http";
+import { localKey } from "../connector/local-key";
 import { openInBrowser, type SetupRunner } from "./children";
 import { isSetupCommand, serveSetup } from "./setup-server";
 

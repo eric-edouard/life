@@ -8,10 +8,10 @@ import {
   type RawRef,
   writtenLinesOfMatter,
 } from "../../records/matter-event";
-import { sourceRefOf } from "../deletions";
-import { messageSenderOf } from "../message-by-id";
-import { locate, unsupportedNumbersOf } from "../quote-check";
-import { isDerivedRefOf } from "../refs";
+import { sourceRefOf } from "../corrections/deletions";
+import { isDerivedRefOf } from "../refs/refs";
+import { messageSenderOf } from "../units/message-by-id";
+import { locate, unsupportedNumbersOf } from "../units/quote-check";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {

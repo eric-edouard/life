@@ -6,7 +6,7 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { openReadOnly, openWritable } from "../core/sqlite";
 
 // Life's reading of each photo, one or two sentences (the glossary's description): written by the describer on the
-// Mac (`host/describe-photos.ts`) or imported from the one-off cloud run, read back into the photo-days (`readPhotos`).
+// Mac (`host/watcher/describe-photos.ts`) or imported from the one-off cloud run, read back into the photo-days (`readPhotos`).
 // Derived state, rebuildable at the cost of a model run, so not memory: a pass writes for hours outside the memory lock.
 // The prompt is part of a row's key; a row of any version holds its photo, so a new version describes new photos only.
 

@@ -13,19 +13,21 @@ import {
 import type { ListenedSource } from "../../events/events";
 import { ENDS_WORK, type TurnRules } from "../../host/http/tools/shared-write";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
+import { OWNER } from "../../memory/identity/read-truth";
 // biome-ignore lint/performance/noNamespaceImport: a helper spies on its functions
-import * as memoryFiles from "../../memory/memory-files";
-import { CORRECTIONS, MATTER_LOG } from "../../memory/memory-files";
-import { OWNER } from "../../memory/read-truth";
-import { dayNow } from "../../memory/zones";
-import type {
-  MainSessionAsk,
-  MainSessionLine,
-} from "../../records/main-session-wire";
+import * as observationStatusModule from "../../memory/observations/observation-status";
+import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
+import { dayNow } from "../../memory/time/zone-store";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as readUnitsModule from "../../memory/units/read-units";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { TOP_AT } from "../../records/unit";
 import { seedMatterEvents } from "../../test-data/test-matters";
+import type {
+  MainSessionAsk,
+  MainSessionLine,
+} from "../../wire/main-session-wire";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { finish, register, setWait } from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";
@@ -379,10 +381,11 @@ export async function withBook(
       title: "Pay the plumber",
     }))
   );
-  const read = spyOn(memoryFiles, "readObservations").mockResolvedValue(
-    observations
-  );
-  const live = spyOn(memoryFiles, "readLiveUnits").mockResolvedValue(
+  const read = spyOn(
+    observationStatusModule,
+    "readObservations"
+  ).mockResolvedValue(observations);
+  const live = spyOn(readUnitsModule, "readLiveUnits").mockResolvedValue(
     new Set(observations.map((o) => o.unit))
   );
   try {

@@ -1,8 +1,8 @@
 import type { Database } from "bun:sqlite";
-import type { TurnSpent } from "../memory/spends";
+import type { TurnSpent } from "../memory/runs/spends";
 import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
-// The desk store's turns as spending reads them (`host/spending.ts`, the nightly's token rows), and how long handed work
+// The desk store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `desk-read.ts`, read-only. A turn's matter is its assignment's (`matter_id`).
 
 /** The turn columns needed for spend accounting, plus `session` for optional legacy (`model is null`) runtime lookup. */

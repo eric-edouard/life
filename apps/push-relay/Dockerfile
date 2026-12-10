@@ -9,7 +9,7 @@ FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1
 WORKDIR /src
 COPY . /src
 # Its sources alone, outside the workspace, whose `catalog:` versions need the root manifest. A wider import fails here,
-# not on Fly: the folder imports nothing outside itself (`scripts/imports.test.ts`).
+# not on Fly: the folder imports nothing outside itself (`scripts/gates/imports.test.ts`).
 RUN mkdir /build && cp apps/push-relay/*.ts apps/push-relay/image/package.json apps/push-relay/image/bun.lock /build/ \
     && cd /build && bun install --frozen-lockfile --production \
     && bun build relay.ts --target=bun --outfile /app/relay.js

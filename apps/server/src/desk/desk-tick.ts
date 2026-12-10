@@ -7,13 +7,13 @@ import { isOn } from "../core/outputs";
 import { sweepAskFiles } from "../desk-store/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
-import { INSTRUCTIONS } from "../memory/instructions";
+import { INSTRUCTIONS } from "../memory/ledger/instructions";
 import {
   CORRECTIONS,
   LEDGER,
   MATTER_LOG,
   MEMORY,
-} from "../memory/memory-files";
+} from "../memory/store/memory-paths";
 import {
   endLostTurns,
   endUnbegunTurns,

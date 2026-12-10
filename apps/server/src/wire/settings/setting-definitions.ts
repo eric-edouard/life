@@ -1,0 +1,425 @@
+import { z } from "zod";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import {
+  isObject,
+  isServiceOn,
+  SERVICE_DEFAULTS,
+  Settings,
+} from "../../core/settings";
+import { FIXED_MAC_STEPS } from "./mac-step-catalog";
+import { editorOf } from "./setting-editor";
+import ROWS from "./setting-rows.json";
+import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
+
+// Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
+// default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
+// `changeSetting` (`host/settings/settings-gate.ts`); a key not on it is refused. The words (label, caption, info) are
+// written by Gemini (`.claude/rules/one-way.md`) into `setting-rows.json`, one row per setting; a configurable stored
+// elsewhere and not a setting is on `NOT_SETTINGS` (`scripts/gates/settings-complete.test.ts`). Pure: core and zod.
+
+/** One change: a setting's key and its new value; `null` puts its default back. */
+export const SettingChange = z
+  .object({ key: z.string().min(1), value: z.unknown() })
+  .strict();
+export type SettingChange = z.infer<typeof SettingChange>;
+
+/**
+ * How a change is let through (`changeSetting`): `typed`, never on words spoken to Life; `confirm`, only with his "Are
+ * you sure?" (the screen's tap, a card's answer, `--yes`); `disable`, `confirm` when turning the service off
+ * (`false`/`null`/`"off"`); `leaves`, `typed`, and `confirm` when it widens what leaves the Mac or changes a path Life
+ * runs (`isWideningOf`); `developer`, shown under For the developer; `phone`, only from his phone's own app, never
+ * another door.
+ */
+export type SettingRule =
+  | "confirm"
+  | "developer"
+  | "disable"
+  | "leaves"
+  | "phone"
+  | "typed";
+
+/** What the row's "i" says, and Ask Life and `bun life settings get` with it. */
+export interface SettingInfo {
+  default: string;
+  effect: string;
+  note?: string;
+  title: string;
+  what: string;
+}
+
+/**
+ * A switch over a part of settings.json whose presence is the setting (the desk, an add-on, mail): `isOn` reads it,
+ * `of` gives what is stored for `on` given what is stored now (undefined: the part goes). `keepsEmpty`: the part stays
+ * when its last child setting is reset (the desk on, with nothing else set).
+ */
+export interface Kept {
+  isOn: (stored: unknown) => boolean;
+  keepsEmpty?: boolean;
+  of: (on: boolean, stored: unknown) => unknown;
+}
+
+export interface SettingDefinition {
+  caption?: string;
+  choices?: readonly { label: string; value: unknown }[];
+  /** Its value when nothing is stored; `null`: not set. */
+  default: unknown;
+  /** Unset runs a default Life works out (a provider, a path, a chain), not off: its reset can widen what leaves. */
+  hasLiveDefault?: boolean;
+  info: SettingInfo;
+  kept?: Kept;
+  /** Its settings.json path; also its screen link, `settings/<key>`. */
+  key: string;
+  label: string;
+  /** The Mac step that sets it up (`wire/settings/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
+  macStep?: string;
+  needs?: "pendant" | "pendantLight";
+  rules: readonly SettingRule[];
+  section: SettingSection;
+  /**
+   * Where its value lives: settings.json (`setSettings`), the ledger (`setAutoAdd`), or the voice server (`PUT /switches`
+   * by its last key part, `vocabulary` by `PUT /vocabulary`).
+   */
+  store: SettingStore;
+  /** The word shown with a number he sets, or a list's count: after it ("3 days", "11 sources"), or before it when `isBefore` ("$ 20"). */
+  unit?: { isBefore: boolean; word: string };
+  /** The one validator of a value he sets; `null` puts the default back. */
+  value: z.ZodType;
+}
+
+export type SettingStore = "ledger" | "settings" | "voice";
+
+const WORDS = /\s+/;
+
+/**
+ * The voice server's settings, by key, as its REST contract takes them (`apps/voice/apps/server/openapi.json`,
+ * `Switches`, `Vocabulary`; `scripts/gates/settings-complete.test.ts` keeps them the same).
+ */
+export const VOICE_VALUES: Record<string, z.ZodType> = {
+  dictationHeard: z.enum(["mac", "instant"]),
+  openAppAfterMinutes: z.number().int().min(0).max(1440),
+  transcription: z.boolean(),
+  vocabulary: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(49)
+        .regex(/^[^<>{}[\]\\]+$/)
+        .refine((s) => s.trim().split(WORDS).length <= 5, "at most 5 words")
+    )
+    .max(100),
+  "voice.ai": z.boolean(),
+};
+
+/** A part whose presence is the switch: `on` is stored when it is turned on. */
+const presenceOf = (on: unknown): Kept => ({
+  isOn: (stored) => stored !== undefined,
+  keepsEmpty: isObject(on),
+  of: (isOn, stored) => (isOn ? (stored ?? on) : undefined),
+});
+
+/** One service object: pausing keeps every field; enabling removes only its pause marker. */
+const objectKept = (defaultOn: boolean, refusal?: string): Kept => ({
+  isOn: (stored) => isServiceOn(stored, defaultOn),
+  keepsEmpty: true,
+  of: (on, stored) => {
+    const object = isObject(stored) ? stored : {};
+    if (refusal && !isObject(stored)) {
+      if (on) {
+        throw new Error(`Not done: ${refusal}`);
+      }
+      return;
+    }
+    const { off: _off, ...rest } = object;
+    return on ? rest : { ...rest, off: true };
+  },
+});
+
+/** `t` without its optional, default, prefault and nullable wrappers: the value he sets. */
+export const unwrapOf = (t: z.ZodType): z.ZodType => {
+  if (
+    t instanceof z.ZodOptional ||
+    t instanceof z.ZodDefault ||
+    t instanceof z.ZodPrefault ||
+    t instanceof z.ZodNullable
+  ) {
+    return unwrapOf(t.unwrap() as z.ZodType);
+  }
+  if (t instanceof z.ZodPipe) {
+    return unwrapOf(t.out as z.ZodType);
+  }
+  return t;
+};
+
+/** `t` unwrapped; an object branch of a union, to walk a path into. */
+function bareOf(schema: z.ZodType): z.ZodType {
+  const t = unwrapOf(schema);
+  if (t instanceof z.ZodUnion && !(t instanceof z.ZodDiscriminatedUnion)) {
+    return (
+      (t.options as z.ZodType[]).find(
+        (o) => bareOf(o) instanceof z.ZodObject
+      ) ?? t
+    );
+  }
+  return t;
+}
+
+/** The stored schema at `key`, a settings.json path. */
+export const storedSchemaAt = (key: string) =>
+  key.split(".").reduce<z.ZodType | undefined>((t, part) => {
+    const bare = t && bareOf(t);
+    return bare instanceof z.ZodObject
+      ? (bare.shape[part] as z.ZodType | undefined)
+      : undefined;
+  }, Settings);
+
+/** A row of `setting-rows.json`: a definition as written, its words verbatim; a switch's part named by its kind. */
+const Row = z
+  .object({
+    caption: z.string().min(1).optional(),
+    choices: z
+      .array(
+        z.object({ label: z.string().min(1), value: z.unknown() }).strict()
+      )
+      .optional(),
+    default: z.unknown().optional(),
+    hasLiveDefault: z.literal(true).optional(),
+    info: z
+      .object({
+        default: z.string().min(1),
+        effect: z.string().min(1),
+        note: z.string().min(1).optional(),
+        title: z.string().min(1),
+        what: z.string().min(1),
+      })
+      .strict(),
+    kept: z
+      .union([
+        z
+          .object({
+            object: z.enum(["backup", "connector", "desk"]),
+            whenSetUp: z.string().min(1).optional(),
+          })
+          .strict(),
+        z.object({ presence: z.unknown() }).strict(),
+      ])
+      .optional(),
+    key: z.string().min(1),
+    label: z.string().min(1),
+    macStep: z
+      .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
+      .optional(),
+    needs: z.enum(["pendant", "pendantLight"]).optional(),
+    rules: z
+      .array(
+        z.enum(["confirm", "developer", "disable", "leaves", "phone", "typed"])
+      )
+      .default([]),
+    section: z.enum(SETTING_SECTIONS.map((s) => s.id) as [SettingSection]),
+    store: z.enum(["ledger", "settings", "voice"]).default("settings"),
+    unit: z
+      .object({ isBefore: z.boolean(), word: z.string().min(1) })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
+  if (kept === undefined) {
+    return undefined;
+  }
+  if ("object" in kept) {
+    return objectKept(SERVICE_DEFAULTS[kept.object], kept.whenSetUp);
+  }
+  return presenceOf(kept.presence);
+};
+
+/**
+ * A row made whole: its validator from the stored shape (a switch's: a boolean), its default from what absent reads (a
+ * preference's: `PREFERENCE_DEFAULTS`; else the schema's own default, `core/settings.ts`).
+ */
+function definitionOf(raw: unknown): SettingDefinition {
+  const { kept: keptRow, ...row } = Row.parse(raw);
+  const kept = keptOf(keptRow);
+  const stored =
+    row.store === "settings" ? storedSchemaAt(row.key) : VOICE_VALUES[row.key];
+  if (row.store !== "ledger" && !stored) {
+    throw new Error(`no ${row.store} key ${row.key}`);
+  }
+  const [parent, child] = row.key.split(".");
+  const preference =
+    parent === "preferences"
+      ? PREFERENCE_DEFAULTS[child as keyof typeof PREFERENCE_DEFAULTS]
+      : undefined;
+  return {
+    ...row,
+    ...(kept && { kept }),
+    default:
+      row.default ??
+      preference ??
+      stored?.safeParse(undefined).data ??
+      (kept ? kept.isOn(undefined) : null),
+    value: kept || !stored ? z.boolean() : unwrapOf(stored),
+  };
+}
+
+/** Every setting, in the screen's order, from `setting-rows.json`. */
+export const SETTING_DEFINITIONS: readonly SettingDefinition[] =
+  ROWS.map(definitionOf);
+
+/** Its definition, if `key` is a setting. */
+export const settingDefinitionOf = (key: string) =>
+  SETTING_DEFINITIONS.find((d) => d.key === key);
+
+/** What settings.json holds at `key`. Pure. */
+export const storedAt = (settings: unknown, key: string) =>
+  key
+    .split(".")
+    .reduce<unknown>(
+      (v, part) => (isObject(v) ? v[part] : undefined),
+      settings
+    );
+
+/** A setting's value as he reads it from what settings.json holds. Pure. */
+export function settingValueOf(def: SettingDefinition, settings: unknown) {
+  const stored = storedAt(settings, def.key);
+  if (def.kept) {
+    return def.kept.isOn(stored);
+  }
+  return stored ?? def.default;
+}
+
+/**
+ * `settings` with `value` set at `def`'s key (`null`: its default, the key removed); a parent left empty goes, unless it
+ * is a switch that keeps it (`keepsEmpty`). Pure; the caller parses the whole.
+ */
+export function settingsWithOf(
+  settings: Record<string, unknown>,
+  def: SettingDefinition,
+  value: unknown
+) {
+  let stored: unknown = value === null ? undefined : value;
+  if (def.kept) {
+    stored = def.kept.of(
+      (value === null ? def.default : value) as boolean,
+      storedAt(settings, def.key)
+    );
+  }
+  const put = (
+    at: Record<string, unknown>,
+    [part, ...rest]: string[],
+    path: string
+  ): Record<string, unknown> => {
+    const here = path ? `${path}.${part}` : (part as string);
+    const parent = rest.length > 0 ? settingDefinitionOf(here) : undefined;
+    if (parent?.kept && !parent.kept.isOn(at[part as string])) {
+      throw new Error(
+        `Not done: \`${here}\` is off; turn \`${here}\` on first.`
+      );
+    }
+    const next =
+      rest.length === 0
+        ? stored
+        : put(
+            isObject(at[part as string])
+              ? (at[part as string] as Record<string, unknown>)
+              : {},
+            rest,
+            here
+          );
+    const isGone =
+      next === undefined ||
+      (rest.length > 0 &&
+        isObject(next) &&
+        Object.keys(next).length === 0 &&
+        !settingDefinitionOf(here)?.kept?.keepsEmpty);
+    const { [part as string]: _, ...others } = at;
+    return isGone ? others : { ...others, [part as string]: next };
+  };
+  return put(settings, def.key.split("."), "");
+}
+
+/**
+ * Whether a change of a `leaves` setting widens what leaves the Mac or changes a path Life runs, so it needs his
+ * confirm: anything but turning it off or narrowing a list. Pure.
+ */
+export function isWideningOf(before: unknown, after: unknown) {
+  if (after === null || after === undefined || after === false) {
+    return false;
+  }
+  if (Array.isArray(after) && Array.isArray(before)) {
+    return after.some((v) => !before.includes(v));
+  }
+  return JSON.stringify(after) !== JSON.stringify(before);
+}
+
+const isDisabledValue = (v: unknown) =>
+  v === null || v === undefined || v === false || v === "off";
+
+/**
+ * The rules a change of `def` from `before` to `value` (`null`: its reset) must pass: `disable` adds `confirm` when
+ * turning a live service off; `leaves` reads as `typed`, plus `confirm` when it widens, a reset of a set
+ * `hasLiveDefault` setting included. Pure.
+ */
+export function changeRulesOf(
+  def: SettingDefinition,
+  before: unknown,
+  value: unknown
+) {
+  const rules = new Set(def.rules);
+  const after = value === null ? def.default : value;
+  if (
+    rules.has("disable") &&
+    !isDisabledValue(before) &&
+    isDisabledValue(after)
+  ) {
+    rules.add("confirm");
+  }
+  if (rules.has("leaves")) {
+    rules.add("typed");
+    const isLiveReset =
+      value === null && def.hasLiveDefault === true && before !== null;
+    if (isLiveReset || isWideningOf(before, value ?? def.default)) {
+      rules.add("confirm");
+    }
+  }
+  return rules;
+}
+
+/**
+ * How the screen draws a setting, from its definition alone (no key in the app): `pills` over its choices, a `switch`,
+ * a `stepper` (whole numbers) or `number` within bounds, `text`, a `date`, a `list` of free values, `multi` (some of
+ * `options`, in order, each shown by its choice's label), or its own `page` for a value with parts. Pure.
+ */
+export function controlOf(def: SettingDefinition) {
+  const v = def.value;
+  if (v instanceof z.ZodArray && v.element instanceof z.ZodEnum) {
+    return { kind: "multi", options: v.element.options } as const;
+  }
+  if (def.choices) {
+    return { kind: "pills" } as const;
+  }
+  if (v instanceof z.ZodBoolean) {
+    return { kind: "switch" } as const;
+  }
+  if (v instanceof z.ZodNumber) {
+    return {
+      kind: v.isInt ? "stepper" : "number",
+      max: v.maxValue ?? undefined,
+      min: v.minValue ?? undefined,
+    } as const;
+  }
+  if (v instanceof z.ZodStringFormat) {
+    return { kind: v.format === "date" ? "date" : "text" } as const;
+  }
+  if (v instanceof z.ZodString) {
+    return { kind: "text" } as const;
+  }
+  if (v instanceof z.ZodArray) {
+    const item = v.element;
+    if (item instanceof z.ZodString || item instanceof z.ZodStringFormat) {
+      return { kind: "list" } as const;
+    }
+  }
+  return { editor: editorOf(v), kind: "page" } as const;
+}

@@ -1,5 +1,5 @@
 import { isReadableHandle } from "../../core/names";
-import { relationWordOf } from "../relation-words";
+import { relationWordOf } from "../identity/relation-words";
 import { literalOf } from "./decision-quotes";
 
 // The words of a person check's ask: its question, and its context, why Life asks (a Contacts card's too), its recorded

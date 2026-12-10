@@ -1,13 +1,13 @@
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
-import { openAppointment, readsOnce } from "../../../memory/find-refs";
-import { deepLinkOf } from "../../../memory/refs";
+import { openAppointment, readsOnce } from "../../../memory/reads/find-refs";
+import { deepLinkOf } from "../../../memory/refs/refs";
 import { AppointmentId } from "../../../records/appointment";
 import {
   readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
-} from "../../appointments-calendar";
+} from "../../outputs/appointments-calendar";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 

@@ -72,7 +72,7 @@ const normSql = (text: string) =>
     .replace(/ ?, ?/g, ", ");
 
 const DDL =
-  /create\s+(?:unique\s+)?(index|table)\s+(?:if\s+not\s+exists\s+)?(\w+)(\s+on\s+\w+\s*\([^)]*\))?/gi;
+  /create\s+(?:unique\s+)?(index|table)\s+(?:if\s+not\s+exists\s+)?(?!if\s+not\s)(\w+)(\s+on\s+\w+\s*\([^)]*\))?/gi;
 
 /** Each `create index|table` in `text` that the production code (`prodText`, normalized) does not define. Pure. */
 const testOnlySchemaOf = (text: string, prodText: string) =>
@@ -123,6 +123,10 @@ test("exemptions: a test-only index or table in a shape gate is listed or fails"
   expect(testOnlySchemaOf('db.run("create table t (a text)")', prod)).toEqual(
     []
   );
+  // A pattern that reads DDL (`create table if not exists (\w+)`) defines no table named `if`.
+  expect(
+    testOnlySchemaOf(String.raw`/create table if not exists (\w+)/gi`, prod)
+  ).toEqual([]);
 
   const prodText = normSql(
     repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".swift", ".sql"])
