@@ -353,7 +353,8 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
 
 /// Case `read-receipt-only-when-switched-on` (switched on): with his switch on and the chat taking one, read on open,
 /// the Read swipe and "Mark read" each send one `act_in_chat {read}` on the newest message from someone else; a merged
-/// page only for each member whose own switch and chat both say yes.
+/// page only for each member whose own switch and chat both say yes. Regression case `messaging-phone-speed`: opening
+/// with receipts sends only the server's read act, no mark change.
 @Test @MainActor func aReadReceiptGoesOnlyWhereSwitchedOnAndTaken() async throws {
     let life = FakeLife()
     life.paged = { _ in try pageText([1, 2, 3], fromMe: [3], receipts: true) }
@@ -405,20 +406,6 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         life.markChanges.withLock { $0 } == [
             ChatMarksChange(.chats([.init(telegram, readInLifeThrough: member.last.id)]), markedUnread: false)
         ])
-}
-
-/// Regression case `messaging-phone-speed`: opening with receipts uses only the server's read act.
-@Test @MainActor func openingWithReceiptsSendsOneReadRequest() async throws {
-    let life = FakeLife()
-    life.paged = { _ in try pageText([1, 2], receipts: true) }
-    let store = quietMessaging(life)
-    store.follow(isActive: true, tab: .messaging)
-    defer { store.follow(isActive: false, tab: .messaging) }
-    let page = store.page(.chat(ben))
-    await page.open()
-    await showsNewest(page)
-    #expect(life.chatActs.withLock { $0 } == [ChatAct(chat: ben, act: .read, message: msg(2))])
-    #expect(life.markChanges.withLock { $0.isEmpty })
 }
 
 // MARK: The held poll's facts

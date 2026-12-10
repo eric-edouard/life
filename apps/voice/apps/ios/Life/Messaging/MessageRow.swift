@@ -22,27 +22,17 @@ struct MessageRow: View {
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     /// Where it is drawn in the page, for the focus to lift it in place.
     @State private var frame = CGRect.zero
-    /// Each photo, video and preview image's thumb, by token; a token that failed holds empty bytes.
-    @State private var thumbs: [String: Data] = [:]
-    /// A GIF's loop on the phone, by token.
-    @State private var files: [String: URL] = [:]
-    /// The GIFs whose loop could not be read, by token: their failure shows, not a spinner.
-    @State private var unreadFiles: Set<String> = []
-    /// His reaction on its way: drawn at half strength until it went, then solid until the page reads it.
-    @State private var reacting: ReactionChange?
-    /// Why his last act on it didn't go ("Reaction not sent: …"), under it until his next.
-    @State private var actFailure: String?
     /// Translate on: its words or transcript in his language under it.
     @State private var translationVisibility = MessageTranslationVisibility.automatic
-    /// His Unsend: true while it goes, false once gone; drawn at once, before the page reads it again.
-    @State private var unsending: Bool?
     /// "+" on the reaction bar: the emoji keyboard, for any emoji.
     @State private var isPickingEmoji = false
 
-    private enum ReactionChange: Equatable {
-        case adding(String, isSent: Bool)
-        case removing(isSent: Bool)
-    }
+    /// His reaction on its way (`ChatPageStore.reacting`).
+    private var reacting: ChatPageStore.ReactionChange? { page.reacting[message.id] }
+    /// Why his last act on it didn't go (`ChatPageStore.actFailures`).
+    private var actFailure: String? { page.actFailures[message.id] }
+    /// His Unsend (`ChatPageStore.unsending`).
+    private var unsending: Bool? { page.unsending[message.id] }
 
     private var message: ChatMessage { item.message }
     /// His edit of it on its way (`ChatSends.edits`): its new words drawn here, pending until it went.
@@ -78,7 +68,7 @@ struct MessageRow: View {
             }
         }
         .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.xs / 2)
-        .task(id: message.id) { await readThumbs() }
+        .task(id: message.id) { await page.readThumbs(of: message) }
     }
 
     // MARK: Kinds
@@ -132,7 +122,7 @@ struct MessageRow: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
-                        form in try await life.messaging.readChatFile(token: sticker.token, form: form)
+                        form in try await page.readFile(token: sticker.token, form: form)
                     }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
@@ -161,17 +151,15 @@ struct MessageRow: View {
                 }
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {
                     LinkCard(
-                        url: url, line: link.description, title: link.title, image: link.image.flatMap { thumbs[$0] },
-                        time: time, delivery: page.delivery(of: message)
+                        url: url, line: link.description, title: link.title,
+                        image: link.image.flatMap { page.thumbs[$0] }, time: time, delivery: page.delivery(of: message)
                     )
                     .messageSide(isMine: isMine)
                 }
             }
             .reactions(reactions, isOnMine: isMine)
             .background { if isPickingEmoji { EmojiKeyboard(picked: react, ended: { isPickingEmoji = false }) } }
-            .onChange(of: message.reactions) {
-                if reacting == .removing(isSent: true) || isSentAdding { reacting = nil }
-            }
+            .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
                     text: words, languages: life.messaging.list.read.value?.owner?.languages,
@@ -185,8 +173,6 @@ struct MessageRow: View {
             }
         }
     }
-
-    private var isSentAdding: Bool { if case .adding(_, isSent: true) = reacting { true } else { false } }
 
     /// Its reactions as the page read them, his own as he just changed it.
     private var reactions: [ReactionPills.Reaction] {
@@ -239,11 +225,11 @@ struct MessageRow: View {
     @ViewBuilder private func file(_ file: ChatFile, isCaptioned: Bool = false) -> some View {
         if file.kind == .gif, file.present {
             Group {
-                if let url = files[file.token] {
+                if let pageID, let url = page.loop(of: file.token, on: pageID) {
                     LoopingVideo(
                         url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
                         radius: look.radius, time: time)
-                } else if unreadFiles.contains(file.token) {
+                } else if let pageID, page.isLoopUnread(file.token, on: pageID) {
                     FileBubble(
                         kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
                         failedWords: "Couldn’t load this GIF", open: chat.open, time: time)
@@ -254,15 +240,18 @@ struct MessageRow: View {
             }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .accessibilityLabel("GIF")
-            .task(id: file.token) { await keep(file, form: .playable, named: "loop.mp4") }
+            .task(id: file.token) {
+                guard let pageID else { return }
+                await page.keepLoop(file, form: .playable, named: "loop.mp4", on: pageID)
+            }
         } else if file.kind == .voice, file.present {
             VoiceNoteBubble(
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine,
-                read: { try await life.messaging.readChatFile(token: $0, form: .playable) },
+                read: { try await page.readFile(token: $0, form: .playable) },
                 loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
         } else {
-            let thumb = thumbs[file.token]
+            let thumb = page.thumbs[file.token]
             Button {
                 openFile(file)
             } label: {
@@ -284,30 +273,6 @@ struct MessageRow: View {
         let preview =
             reply.gone ? "Deleted" : reply.preview ?? reply.kind.map { ChatPage.word(of: Self.fileKind(of: $0)) } ?? ""
         return MessageQuote(sender: reply.senderName, preview: preview) { jump(reply.id, message.chat) }
-    }
-
-    // MARK: Reads
-
-    /// Every photo's and video's thumb and the link's image, in memory, once per message.
-    private func readThumbs() async {
-        let tokens =
-            message.files.filter { $0.present && ($0.kind == .photo || $0.kind == .video) }.map(\.token)
-            + [message.link?.image].compactMap(\.self)
-        for token in tokens where thumbs[token] == nil {
-            thumbs[token] = (try? await life.messaging.readChatFile(token: token, form: .thumb)) ?? Data()
-        }
-    }
-
-    /// A file that needs a URL (a GIF's loop), into its page's own temp files.
-    private func keep(_ file: ChatFile, form: ChatFileForm, named name: String) async {
-        guard file.present, files[file.token] == nil, !unreadFiles.contains(file.token), let pageID else { return }
-        do {
-            files[file.token] = try await PageTempFiles.shared.file(
-                "\(file.token)-\(form)", named: name, page: pageID
-            ) { try await life.messaging.readChatFile(token: file.token, form: form) }
-        } catch {
-            if !Task.isCancelled { unreadFiles.insert(file.token) }  // a page left mid-read tries again next time
-        }
     }
 
     // MARK: Long press
@@ -432,28 +397,16 @@ struct MessageRow: View {
 
     /// His reaction `key`: a typed card in its own chat, at half strength until it went; Life's refusal under it.
     private func react(_ key: String) {
-        actFailure = nil
-        reacting = .adding(key, isSent: false)
-        Task {
-            let why = await life.messaging.react(key, on: message, in: page.target).whyNotSent
-            Motion.animate(Motion.react) {
-                reacting = why == nil ? .adding(key, isSent: true) : nil
-                actFailure = why.map { "Reaction not sent: \($0)" }
-            }
+        page.react(key, on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message, page] in
+            await life.messaging.react(key, on: message, in: page.target).whyNotSent.map { "Reaction not sent: \($0)" }
         }
     }
 
     /// His reaction taken back (`act_in_chat` unreact).
     private func unreact() {
         guard let key = mine else { return }
-        actFailure = nil
-        reacting = .removing(isSent: false)
-        Task {
-            let why = Self.why(await life.messaging.act(.unreact(key, on: message)))
-            Motion.animate(Motion.react) {
-                reacting = why == nil ? .removing(isSent: true) : nil
-                actFailure = why.map { "Reaction not removed: \($0)" }
-            }
+        page.unreact(on: message.id, animate: { Motion.animate(Motion.react, $0) }) { [life, message] in
+            Self.why(await life.messaging.act(.unreact(key, on: message))).map { "Reaction not removed: \($0)" }
         }
     }
 
@@ -472,15 +425,9 @@ struct MessageRow: View {
                     message: "It disappears from \(app) for everyone in this chat.\(allowed ?? "")", action: "Unsend",
                     isDestructive: true
                 ) {
-                    actFailure = nil
-                    Motion.animate(Motion.standard) { unsending = true }
-                    Task {
-                        let why = Self.why(await life.messaging.act(.unsend(message)))
-                        // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
-                        Motion.animate(Motion.standard) {
-                            unsending = why == nil ? false : nil
-                            actFailure = why.map { "Not unsent: \($0)" }
-                        }
+                    // Gone: it stays "You unsent this message"; refused, it comes back with Life's reason.
+                    page.unsend(message.id, animate: { Motion.animate(Motion.standard, $0) }) { [life, message] in
+                        Self.why(await life.messaging.act(.unsend(message))).map { "Not unsent: \($0)" }
                     }
                 }))
     }
@@ -500,7 +447,7 @@ struct MessageRow: View {
         Task {
             var images: [UIImage] = []
             for token in photos {
-                if let data = try? await life.messaging.readChatFile(token: token, form: .full),
+                if let data = try? await page.readFile(token: token, form: .full),
                     let image = UIImage(data: data)
                 {
                     images.append(image)

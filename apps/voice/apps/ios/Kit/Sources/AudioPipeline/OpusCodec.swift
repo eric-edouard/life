@@ -1,10 +1,11 @@
 import AVFoundation
+import PendantProtocol
 
 /// Pendant audio: Opus, 16 kHz mono, one 20 ms packet per chunk (research/pendant.md §2.5–2.6).
 public enum PendantAudio {
     public static let sampleRate = 16_000
     public static let samplesPerMilli = 16
-    public static let samplesPerPacket = 320
+    public static let samplesPerPacket = samplesPerMilli * Int(DeviceKind.packetMillis)
 
     static func pcmFormat() throws(AudioPipelineError) -> AVAudioFormat {
         guard
@@ -85,15 +86,18 @@ final class OpusPacketDecoder {
         case unexpectedLength(Int)
     }
 
+    /// Room for one packet's samples: an Opus packet holds at most 120 ms (6 packets' worth), with the converter's
+    /// slack threefold.
+    static let outputCapacity = AVAudioFrameCount(6 * PendantAudio.samplesPerPacket * 3)
+
     private let converter: AVAudioConverter
     private let output: AVAudioPCMBuffer
     private let channel: UnsafeMutablePointer<Float>
     private var started = false
 
     init() throws(AudioPipelineError) {
-        // One Opus packet holds at most 120 ms.
         guard let converter = AVAudioConverter(from: try PendantAudio.opusFormat(), to: try PendantAudio.pcmFormat()),
-            let output = AVAudioPCMBuffer(pcmFormat: try PendantAudio.pcmFormat(), frameCapacity: 6 * 320 * 3),
+            let output = AVAudioPCMBuffer(pcmFormat: try PendantAudio.pcmFormat(), frameCapacity: Self.outputCapacity),
             let channel = output.floatChannelData?[0]
         else { throw .codecUnavailable }
         self.converter = converter

@@ -14,6 +14,13 @@ public enum ActivityAnalysis {
 public enum EnergyDetector {
     public static let analyzer = "energy-vad 2"
 
+    /// Below this level (dBFS) a window is surely silence; below `quietDecibels`, likely.
+    static let silentDecibels = -60.0
+    static let quietDecibels = -50.0
+    /// Speech's zero-crossing rate per sample, and how far (dB) its 20 ms levels spread at least.
+    static let speechCrossingRate = 0.01...0.3
+    static let speechSpreadDecibels = 6.0
+
     /// Labels consecutive 1 s windows of `samples` (16 kHz), the first starting at `start`. A short tail gets a
     /// shorter window.
     public static func windows(_ samples: [Float], start: CaptureInstant) -> [ActivityWindow] {
@@ -30,8 +37,8 @@ public enum EnergyDetector {
 
     static func label(_ window: ArraySlice<Float>) -> (Activity, Double) {
         let level = decibels(window)
-        if level < -60 { return (.silence, 0.95) }
-        if level < -50 { return (.silence, 0.6) }
+        if level < silentDecibels { return (.silence, 0.95) }
+        if level < quietDecibels { return (.silence, 0.6) }
         var crossings = 0
         for (a, b) in zip(window, window.dropFirst()) where (a < 0) != (b < 0) { crossings += 1 }
         let rate = Double(crossings) / Double(max(window.count, 1))
@@ -41,7 +48,7 @@ public enum EnergyDetector {
         }
         let mean = frames.reduce(0, +) / Double(max(frames.count, 1))
         let spread = (frames.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(max(frames.count, 1))).squareRoot()
-        return (0.01...0.3).contains(rate) && spread >= 6 ? (.speech, 0.6) : (.sound, 0.6)
+        return speechCrossingRate.contains(rate) && spread >= speechSpreadDecibels ? (.speech, 0.6) : (.sound, 0.6)
     }
 
     private static func decibels(_ samples: ArraySlice<Float>) -> Double {
@@ -55,6 +62,12 @@ public enum EnergyDetector {
 /// recognized" is read as silence, with low confidence.
 public enum SoundClassifier {
     public static let analyzer = "sound-classifier 2"
+
+    /// A voice label this confident is speech; else any label this confident is sound; a voice label under
+    /// `silenceBelow` is silence; the rest is uncertain.
+    static let speechAt = 0.3
+    static let soundAt = 0.5
+    static let silenceBelow = 0.1
     /// Voices worth transcribing. A room's chatter, babble or crowd is background, not speech.
     static let voiceLabels: Set = ["speech", "whispering", "shout", "yell", "laughter", "singing"]
 
@@ -74,9 +87,9 @@ public enum SoundClassifier {
     static func label(_ result: SNClassificationResult) -> (Activity, Double) {
         let voice = result.classifications.filter { voiceLabels.contains($0.identifier) }.map(\.confidence).max() ?? 0
         let top = result.classifications.map(\.confidence).max() ?? 0
-        if voice >= 0.3 { return (.speech, voice) }
-        if top >= 0.5 { return (.sound, top) }
-        if voice < 0.1 { return (.silence, 1 - top) }
+        if voice >= speechAt { return (.speech, voice) }
+        if top >= soundAt { return (.sound, top) }
+        if voice < silenceBelow { return (.silence, 1 - top) }
         return (.uncertain, 0.5)
     }
 

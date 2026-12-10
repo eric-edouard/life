@@ -402,13 +402,6 @@ final class LifeStore {
         }
     }
 
-    /// An appointment Life added to his calendar (`read_appointments`): read when its sheet opens, kept by the sheet.
-    func readAppointment(_ key: AppointmentKey, _ update: @escaping (ReadState<Appointment>.Event) -> Void) async {
-        await load(update, key: "read_appointments-\(key.id)") {
-            try await $0.readAppointment(key, for: nil)
-        }
-    }
-
     /// The read `key`, one pass at a time (`ReadFlights`): its value applies as of when its pass began, and its text is
     /// kept for a cold start by `keep`, if any. A read of the Life paired before this one applies nothing, not even its
     /// failure (`PairingGeneration`). Every caller of one key writes the same slot, so each waiting view gets the result.

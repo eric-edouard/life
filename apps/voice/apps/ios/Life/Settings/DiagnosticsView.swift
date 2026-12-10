@@ -64,11 +64,7 @@ struct DiagnosticsView: View {
             .buttonStyle(.pill(.quiet))
             Text(version).font(.line).foregroundStyle(Palette.muted)
             #if DEBUG
-                NavigationLink {
-                    CaptureDump()
-                } label: {
-                    TextLink.label("Capture dump")
-                }
+                NavigationLink(value: SettingsPath.captureDump) { TextLink.label("Capture dump") }
             #endif
         }
     }
@@ -91,7 +87,7 @@ struct DiagnosticsView: View {
 
 #if DEBUG
     /// Debug-only wiring check: raw capture status, the intents, and the simulated Pendant; no styling on purpose.
-    private struct CaptureDump: View {
+    struct CaptureDump: View {
         var body: some View {
             List {
                 StatusSection()

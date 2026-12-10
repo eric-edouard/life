@@ -121,11 +121,17 @@ enum MacLinkExchange {
         body: (Data) -> Void
     ) async throws {
         guard let url = request.url else { throw URLError(.badURL) }
-        let payload = request.httpBody ?? request.httpBodyStream.map(readAll) ?? Data()
+        let upload = Self.body(of: request)
         var head: Data
         var rest = Data()
         do {
-            try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
+            switch upload {
+            case .whole(let payload):
+                try await stream.write(Self.head(of: request, url: url, length: payload.count) + payload)
+            case .streamed(let source, let length):
+                try await stream.write(Self.head(of: request, url: url, length: length))
+                try await Self.pipe(source, length: length, to: stream)
+            }
             try await stream.finish()
             head = Data()
             while true {
@@ -190,11 +196,45 @@ enum MacLinkExchange {
         return answer
     }
 
-    /// An upload's body, whole: its length goes in the head.
-    // ponytail: the body is held in memory (a 50 MB speech upload at most); stream it with its length once one is larger.
+    /// An upload's body is read and written in pieces of this size, never held whole.
+    static let chunkSize = 64 * 1024
+
+    /// A request's body as the exchange sends it: in memory already, or a stream to pipe whose length the head needs.
+    enum Body {
+        case whole(Data)
+        case streamed(InputStream, length: Int)
+    }
+
+    /// `URLSession` hands an upload's body to a `URLProtocol` as a stream with its `Content-Length` (from data and from
+    /// a file alike): that length goes in the head and the stream is piped. A stream with no length is read whole first.
+    static func body(of request: URLRequest) -> Body {
+        if let data = request.httpBody { return .whole(data) }
+        guard let source = request.httpBodyStream else { return .whole(Data()) }
+        if let length = request.value(forHTTPHeaderField: "Content-Length").flatMap({ Int($0) }), length >= 0 {
+            return .streamed(source, length: length)
+        }
+        return .whole(readAll(source))
+    }
+
+    /// Writes exactly `length` bytes of `source` to `stream`, a chunk at a time; a body shorter than its length is a
+    /// failed upload.
+    private static func pipe(_ source: InputStream, length: Int, to stream: some MacLinkStream) async throws {
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
+        source.open()
+        defer { source.close() }
+        var left = length
+        while left > 0 {
+            let count = source.read(&chunk, maxLength: min(chunk.count, left))
+            guard count > 0 else { throw URLError(.cannotDecodeRawData) }
+            try await stream.write(Data(chunk[..<count]))
+            left -= count
+        }
+    }
+
+    /// A body stream with no length, whole: its length goes in the head.
     private static func readAll(_ stream: InputStream) -> Data {
         var data = Data()
-        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        var chunk = [UInt8](repeating: 0, count: chunkSize)
         stream.open()
         defer { stream.close() }
         while case let count = stream.read(&chunk, maxLength: chunk.count), count > 0 {
