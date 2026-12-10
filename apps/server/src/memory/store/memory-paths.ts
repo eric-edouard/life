@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { filesIn } from "../../core/files";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 
 // Where memory lives: every path inside `memory/` and the derived folder, as constants and `xPath` functions.
@@ -81,12 +80,6 @@ export const FACT_CHECKS = join(MEMORY, "fact-checks.jsonl");
 export const FACT_CHECK_ANSWERS = join(MEMORY, "fact-check-answers.jsonl");
 
 export const SCORES = join(MEMORY, "scores.jsonl");
-
-/** Everyone whose page is written, by ref (the inverse of `pagePath`). */
-export const writtenPeople = async () =>
-  (await filesIn(join(PAGES, "people"), ".md")).map(
-    (f) => `person:${f.slice(0, -3)}`
-  );
 
 /** The search index (`buildIndex`, index-writer.ts). */
 export const INDEX = join(OUT, "index.sqlite");

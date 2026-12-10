@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DAY, daysBefore } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { join } from "node:path";
+import { appendJsonl, filesIn } from "../../core/files";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { MadeBy } from "../../records/fields";
 import { Closeness, ClosenessLevel } from "../../records/observation";
@@ -14,13 +15,19 @@ import { OWNER, type Truth } from "../identity/read-truth";
 import { readCloseness } from "../refs/ref-kinds";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
-import { CLOSENESS, writtenPeople } from "../store/memory-paths";
+import { CLOSENESS, PAGES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
 import { isAnsweredCall } from "../units/call-line";
 import { kindOf, listening, safely, tables } from "../units/sources";
 import { chatPerson, isLifeOutput } from "../units/units";
 import { meant, type People, readPeople } from "./read-people";
 import { voicePersonOf } from "./who";
+
+/** Everyone whose page is written, by ref (the inverse of `pagePath`). */
+const writtenPeople = async () =>
+  (await filesIn(join(PAGES, "people"), ".md")).map(
+    (f) => `person:${f.slice(0, -3)}`
+  );
 
 /** Who a ref is now, whether it is an organization, and his corrections, read once by the caller (`readPeople`). */
 type Folds = Pick<People, "canon" | "corrections" | "isOrganization">;
