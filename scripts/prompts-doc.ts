@@ -9,7 +9,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import { PROCESSING_STEPS } from "@life/server/src/host/processing-steps";
 import { partsIn } from "@life/server/src/models/prompt-parts";
-import { readPromptVersions } from "./prompt-versions";
+import { readPromptVersions, SUITES } from "./prompt-versions";
 
 export const PROMPTS_DOC = "docs/prompts.md";
 
@@ -698,6 +698,7 @@ export const promptsDoc = (
         params,
         parts: partsIn(text),
         recorded,
+        suite: SUITES[name],
         text,
       };
     })
@@ -723,7 +724,7 @@ export const promptsDoc = (
     "|---|---|",
     `| File | ${link(`prompts/${p.latest.file}`)}, v${p.latest.version}${p.older.length ? ` (older on disk: ${p.older.map((o) => `v${o.version}`).join(", ")})` : ""} |`,
     `| Used when | ${cell(p.when)} |`,
-    `| Re-checked | ${cell(p.recorded?.rechecked ?? "not recorded")}${p.recorded?.suite ? ` (cases: ${link(p.recorded.suite)})` : ""} |`,
+    `| Re-checked | ${cell(p.recorded?.rechecked ?? "not recorded")}${p.suite ? ` (cases: ${link(p.suite)})` : ""} |`,
     `| Called from | ${p.calledFrom.map((f) => link(f)).join(", ")} |`,
     `| Frame | [${FRAMES[p.frame].title.split(" (")[0]}](#${p.frame}-frame) |`,
     ...(p.input ? [`| Shown | ${cell(p.input)} |`] : []),

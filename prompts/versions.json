@@ -33,8 +33,7 @@
   },
   "eval-judge.v4.md": {
     "sha256": "ef3984a3aec661ecca38ac42fc9ed914ee0eeae087b13ed90c7295f6c1dcfc94",
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "suite": "scripts/eval.ts"
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
   "first-turn.v2.md": {
     "sha256": "5f249cf877ab464ad897cfbfa885bb938cdd2dae80ebbfdeed17839b568d1cdc",
@@ -62,8 +61,7 @@
   },
   "main-session.v2.md": {
     "sha256": "eedde19733cc509ba2c50f209b510658b1750a8781f01e5eb048cc1ef2dac188",
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "suite": "scripts/question-cases.ts"
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
   "matter-words.v1.md": {
     "sha256": "b91b49866a3544b259ab011d2284595c287a9594b5c4eb4fa022c2aa8fc99191",
@@ -99,13 +97,11 @@
   },
   "memory-episodes.v11.md": {
     "sha256": "8b6e3b610bb23bcc490d9f4fe76873596e81132e76cbf8d753013de5e6d0d8c4",
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "suite": "scripts/eval.ts"
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
   "memory-extract.v11.md": {
     "sha256": "a714207fe7b5bd84208d418046cd26da85ef3ff51c453b821fe90a23b0925bad",
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "suite": "scripts/eval.ts"
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
   "memory-history-month.v1.md": {
     "sha256": "71c000e60abb7257c62e0d2488686540563af5e5816297e25ae43e7c3b6a560b",
@@ -161,8 +157,7 @@
   },
   "memory-voice-naming.v4.md": {
     "sha256": "0adc3ca6c559b5571e7e244d93c92d40c7ba93e7411753184f06040d8b7149f7",
-    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
-    "suite": "scripts/voice-naming-score.ts"
+    "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR"
   },
   "message-file-description.v3.md": {
     "sha256": "028b55364c595f366abf2f90c723db50b97acb8f51616569ce46eece36796563",

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
   DESIGN_TESTS,
   isNonProductionOnly,
@@ -7,6 +10,7 @@ import {
   STATIC_TESTS,
   scopedSteps,
   scopeOf,
+  WIRE_STATIC_TESTS,
 } from "./check-scope";
 import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 
@@ -256,4 +260,28 @@ test("Swift target names stay complete and contract reads reach every serial tar
   expect(targets["swift test mac"]("apps/voice/apps/ios/Main.swift")).toBe(
     false
   );
+});
+
+const HAS_TESTS = /^test\(/m;
+
+/** A static scanner: a script test that reads the repo by path (its files, its prompts) rather than importing code. */
+const SCANS_REPO =
+  /repoFiles\(|from "\.\/gate-source\.test"|from "\.\/prompts-doc"|from "\.\/prompt-versions"/;
+
+// Review of #2988 (10 Dec 2026): two new gates were left out of every push's scanners; a new one now fails here.
+test("every static scanner among the script tests runs on a push: listed in STATIC_TESTS, DESIGN_TESTS or WIRE_STATIC_TESTS", () => {
+  const listed = new Set([
+    ...STATIC_TESTS,
+    ...DESIGN_TESTS,
+    ...WIRE_STATIC_TESTS,
+  ]);
+  const unlisted = readdirSync(join(LIFE_CODE_DIR, "scripts"))
+    .filter((f) => f.endsWith(".test.ts"))
+    .filter((f) => {
+      const text = readFileSync(join(LIFE_CODE_DIR, "scripts", f), "utf8");
+      return HAS_TESTS.test(text) && SCANS_REPO.test(text);
+    })
+    .filter((f) => !listed.has(`./scripts/${f}`));
+  expect(unlisted).toEqual([]);
+  expect(SCANS_REPO.test(["repo", "Files(dirs)"].join(""))).toBe(true);
 });

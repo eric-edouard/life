@@ -90,7 +90,7 @@ const deniedOf = ({ refusal }: Refused & { token: string }) =>
  * The public port's one admission: every protected route (`/mcp`, `/files`, `/chat-files`, `/web-address/proof`) runs
  * behind it. The Bearer token verified before the route, its `AuthInfo` (with the token) put on the context; a refused
  * one answered by `deny` (401 or 403); `isHisAppOnly`, an agent's token refused too (his own app's routes).
- * `scripts/route-admission.test.ts` proves no route of the port answers without it.
+ * `apps/server/src/desk/door/route-admission.test.ts` proves no route of the port answers without it.
  */
 export function admitted(
   verify: Verify,

@@ -51,14 +51,11 @@ test("an edit in place, a missing entry or re-check, a stale entry and a suite w
           sha256: digestOf("old words"),
         },
         "c.v1.md": { sha256: digestOf("c") },
-        "d.v1.md": {
-          rechecked: "none: no time",
-          sha256: digestOf("d"),
-          suite: "scripts/gone.ts",
-        },
+        "d.v1.md": { rechecked: "none: no time", sha256: digestOf("d") },
         "gone.v1.md": { rechecked: "x", sha256: "0" },
       },
-      () => false
+      () => false,
+      { d: "scripts/gone.ts" }
     )
   ).toEqual([
     "a.v1.md: edited in place (make a new version file)",

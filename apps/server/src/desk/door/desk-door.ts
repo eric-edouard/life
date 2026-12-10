@@ -196,7 +196,8 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
 
 /**
  * One MCP request served by `server`, built for it (its tools read live settings), as `clientId` with `extra`; the
- * server closed once the response's body ends, so no request leaves one behind.
+ * server closed once the response's body ends, its reader goes (Bun calls no `flush` on a cancel) or the handler
+ * throws, so no request leaves one behind.
  */
 async function servedOnce(
   server: LifeServer,
@@ -204,17 +205,25 @@ async function servedOnce(
   clientId: string,
   extra: Record<string, string>
 ) {
-  const res = await createMcpHandler(() => server.mcp, {}).fetch(req, {
-    authInfo: { clientId, extra, scopes: [], token: "" },
-  });
   const close = () => server.mcp.close().catch(() => undefined);
+  let res: Response;
+  try {
+    res = await createMcpHandler(() => server.mcp, {}).fetch(req, {
+      authInfo: { clientId, extra, scopes: [], token: "" },
+    });
+  } catch (e) {
+    await close();
+    throw e;
+  }
   if (!res.body) {
     await close();
     return res;
   }
-  const body = res.body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({ flush: close })
-  );
+  // A transformer's `cancel` (Streams spec, called by Bun) is not in TypeScript's lib yet.
+  const closing: Transformer<Uint8Array, Uint8Array> & {
+    cancel: () => unknown;
+  } = { cancel: close, flush: close };
+  const body = res.body.pipeThrough(new TransformStream(closing));
   return new Response(body, res);
 }
 
