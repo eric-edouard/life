@@ -266,7 +266,7 @@ function call(name: string, args: Record<string, unknown>) {
   return tool.run(args as never, {} as never) as Promise<any>;
 }
 
-// Owner, 10 Dec 2026: accept the 4 ms warm list target; cold budgets stay as measured.
+// The 4 ms warm list target is the plan’s (docs/plans/2026-12-10-chat-10x/plan.md); cold budgets stay as measured.
 const list = await timed(
   "read_chat_list, 50 rows",
   () => call("read_chat_list", { limit: 50 }),

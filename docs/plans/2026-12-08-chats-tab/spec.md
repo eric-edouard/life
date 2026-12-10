@@ -216,8 +216,8 @@ At 10 years, plan for about 600k messages and 4k chats. A bench in PR A (`script
 
 | Read | p95 warm | Cold |
 |---|---|---|
-| `read_chat_list`, 50 rows | 20 ms (cache) | 250 ms |
-| `read_chat_page`, 50 messages | 15 ms | 40 ms |
+| `read_chat_list`, 50 rows | 4 ms (10 Dec 2026) | 250 ms |
+| `read_chat_page`, 50 messages | 2 ms (10 Dec 2026) | 40 ms |
 | Merged person (up to 4 chats) | 40 ms | 100 ms |
 | `search_chat_messages`, 30 hits | 50 ms | |
 | `chat.changed` latency, bridged typing or receipt | < 1 s | |
