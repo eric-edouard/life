@@ -316,7 +316,9 @@
           "personal",
           "records",
           "events",
-          "desk-store"
+          "desk-store",
+          "wire",
+          "push-relay"
         ]
       },
       {
@@ -720,7 +722,9 @@
           "desk-store",
           "host",
           "host-http",
-          "host-entry"
+          "host-entry",
+          "wire",
+          "push-relay"
         ]
       },
       {
