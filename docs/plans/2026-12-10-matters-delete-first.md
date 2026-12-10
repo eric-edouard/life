@@ -69,7 +69,7 @@ cannot close until PR 3–4 replace them with real producer tests:
 | Inline cases: `matter-versions-never-written`, `ending-check-unchanged-on-matter-now`, `matter-writer-number-check-ignores-quotes`, `matter-wait-checks-current-state`, `matter-log-*`, `undo-*retick*`, `step-ending-written-same-minute`, `done-on-a-line-of-its-day`, `quiet-step-never-looked-at` | Kept/re-homed in PR 1 (`matter-events`, `matter-controls`, `matter-gate-now`, `matter-delivery`, `matter-versions-never-written`) | No | `matter-wait-checks-current-state` expanded PR 4 (`matter-sweep.test.ts`) |
 | Inline producer/eval cases: `observer-null-waits-on`, `observer-steps-owed-only`, `matter-people-refof-index`, `attention-eval-stops-only-on-decided-failure`, `matter-eval-*`, `reply-owed-admission`, `paid-invoice-closes`, `upsert-policy-hash-unchanged`, `observer-wait-only-due`, `sweep-update-on-stored-raw`, `close-after-reopen-reads-like-log` | Re-pointed directly to their owning PRs | No | PR 2a (`close-after-reopen-reads-like-log`→fold), PR 3 (observer/candidates/eval), PR 4 (sweep/wait) |
 
-**Obsolete list (exact 5; owner yes requested):** `matter-event-legacy-adapter-reads-as-old-reader`,
+**Retired cases (exact 5; owner yes recorded 10 Dec 2026; every other case keeps a home):** `matter-event-legacy-adapter-reads-as-old-reader`,
 `matter-event-legacy-reopen-opens-what-reads-closed`, `matter-log-carry`, `matter-delivery-notified-bytes-identical`,
 `stale-next-step-old-prompt-dormant`.
 
@@ -125,5 +125,4 @@ places where plumbing cleanup touches a visible or stored behaviour need the own
    `move-ended` lines (dropping only pre-rebuild `deferred` Laters & `matter-*` overrides), or drop `move-ended` too?
 5. **10 owner-opened & 43 code-opened matters in the final migration (§4):** Confirm whether the final archive
    migration should carry open owner-opened (`origin: "ask"`) and still-valid open code-opened (`origin: "agent"`)
-   matters from `matter-log.pre-rebuild.jsonl`, or recompute strictly from 60-day raw sources alone (and whether the 5
-   obsolete inline cases in §3 are approved to retire).
+   matters from `matter-log.pre-rebuild.jsonl`, or recompute strictly from 60-day raw sources alone.
