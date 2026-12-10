@@ -440,8 +440,22 @@ if (full && repeatedTests.length > 0) {
 if (movedTests.size > 0) {
   console.log(`- ${movedTests.size} moved test files run once`);
 }
-// Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts; never on landing.
-if (!landing && files.some((f) => MATTER_EVAL_READS.test(f))) {
+// Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts
+// beyond import-only edits (e.g. folder moves); never on landing.
+const isImportOnlyVsBase = (file: string) => {
+  if (!(baseRef && existsSync(file))) {
+    return false;
+  }
+  const prev = git(".", ["show", `${baseRef}:${file}`]);
+  return (
+    prev.exitCode === 0 &&
+    isPureMoveOf(0, prev.stdout.toString(), readFileSync(file, "utf8"))
+  );
+};
+if (
+  !landing &&
+  files.some((f) => MATTER_EVAL_READS.test(f) && !isImportOnlyVsBase(f))
+) {
   steps["attention eval"] = ["bun", "scripts/matter-eval.ts", "--check"];
 }
 const why = swiftSkipReason({
