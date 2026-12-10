@@ -404,6 +404,8 @@ first.
 
 ## Measuring
 
+- **Messaging bench:** `bun scripts/bench-messaging.ts` on a data copy checks warm list reads at 4 ms and chat pages at 2 ms (owner, 10 Dec 2026: “2 ms chat page is OK”), with cold budgets unchanged and a two-character Thai search.
+
 - **Events eval:** `bun scripts/eval.ts <facts.json>` grades a week of extraction against hand-checked facts (kept in
   the data repo's `docs/evals/`). Run it after a change to episodes or extraction.
 - **Timeline score:** `bun scripts/timeline.ts <truth.json>` scores the episodes memory holds for a truth file's days
