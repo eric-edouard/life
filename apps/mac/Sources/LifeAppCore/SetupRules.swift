@@ -1,7 +1,7 @@
 import Foundation
 import LifeAppWire
 
-/// Setup's steps, each drawn by its own view (`SetupSteps.swift`) and skipped once its answer is known. Their order, and
+/// Setup's steps, each drawn by its own view (`SetupSteps/`) and skipped once its answer is known. Their order, and
 /// which a link opens, are the setup catalog's (`SetupCatalog`, the server's `SETUP_CATALOG`).
 public enum SetupStep: String, Sendable {
     case computer

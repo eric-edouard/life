@@ -81,20 +81,28 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
     sleep: 1,
   },
+  "apps/mac/Sources/LifeApp/QR.swift": {
+    height: 1,
+    padding: 1,
+    width: 1,
+  },
   "apps/mac/Sources/LifeApp/SetupParts.swift": {
     animation: 1,
     capsule: 5,
     font: 2,
-    height: 18,
+    height: 17,
     opacity: 1,
-    padding: 26,
+    padding: 25,
     radius: 3,
-    width: 14,
+    width: 13,
   },
-  "apps/mac/Sources/LifeApp/SetupSteps.swift": {
-    padding: 5,
+  "apps/mac/Sources/LifeApp/SetupSteps/MessagingStep.swift": {
+    padding: 2,
   },
-  "apps/mac/Sources/LifeApp/SetupWindow.swift": {
+  "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift": {
+    padding: 3,
+  },
+  "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
     height: 1,
   },
   "E2E/E2ELife.swift": {

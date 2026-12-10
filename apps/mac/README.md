@@ -5,8 +5,9 @@ The macOS menu-bar app (SwiftUI, macOS 14+) that installs and runs Life.
 - `Sources/LifeApp`: the app, one line each:
   - `LifeApp.swift`: the app and its one scene (the menu bar item), Sparkle's updater, and setup's first opening.
   - `SetupWindow.swift`: the setup window, and the ports its model runs on this Mac (`SetupHost.mac`).
-  - `SetupSteps.swift`: one view per setup step, from this Mac to his phone.
-  - `SetupParts.swift`: the pieces the steps are drawn from (the page, its parts, the question, the cards, the rows).
+  - `SetupSteps/`: one view per setup step, from this Mac to his phone, and `SetupView` (the step shown).
+  - `SetupParts.swift`: the pieces the steps are drawn from (the page, its parts, the question, the cards, the rows);
+    `Browser.swift` (his browsers for a page) and `QR.swift` (the pairing QR).
   - `MenuBar.swift`: the menu-bar window (one row per integration that is on, the Voice export and import, setup and Quit)
     and the L in the menu bar, with the flag's dot while something is broken.
   - `IntegrationIcon.swift`: an integration's icon.

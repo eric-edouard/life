@@ -362,47 +362,6 @@ struct GroupHeading: View {
     }
 }
 
-/// A flow's lines (the design's `.steps`): a numbered circle per line, ticked once it ran, ink while it runs, the flag when
-/// it failed with its why and the one fix offered.
-/// His browsers: the default one opens a sign-in or a payment, where his passwords are; Safari and Chrome, when installed
-/// and not the default, are offered for the same page.
-enum Browser {
-    static func open(_ page: URL) { NSWorkspace.shared.open(page) }
-
-    /// Safari and Chrome as this Mac has them, without the one that opens pages already.
-    static func others(for page: URL) -> [(name: String, app: URL)] {
-        let usual = NSWorkspace.shared.urlForApplication(toOpen: page)?.standardizedFileURL
-        return [("Safari", "com.apple.Safari"), ("Chrome", "com.google.Chrome")].compactMap { name, id in
-            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
-                app.standardizedFileURL != usual
-            else { return nil }
-            return (name, app)
-        }
-    }
-
-    static func open(_ page: URL, in app: URL) {
-        NSWorkspace.shared.open([page], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-    }
-}
-
-/// "Opened in your browser.", and a small link per other browser for the same page.
-struct OpenedInBrowser: View {
-    let page: URL
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("Opened in your browser.").foregroundStyle(Brand.muted)
-            ForEach(Browser.others(for: page), id: \.name) { other in
-                Button("Open in \(other.name) instead") { Browser.open(page, in: other.app) }
-                    .buttonStyle(.plain)
-                    .underline()
-                    .foregroundStyle(Brand.fg)
-            }
-        }
-        .font(Brand.sans(13))
-    }
-}
-
 struct FlowLinesView: View {
     let flow: Flow
     let retry: () -> Void
@@ -544,21 +503,6 @@ struct NumberedStep: View {
     }
 }
 
-/// The pairing code (the design's `.qr`): its squares crisp on the cream card, the quiet zone a camera needs.
-struct QRCode: View {
-    let image: CGImage
-
-    var body: some View {
-        Image(nsImage: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)))
-            .interpolation(.none)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 148, height: 148)
-            .padding(10)
-            .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
-    }
-}
-
 /// The TestFlight invite as it lands in his mail (the design's `.mail`): a light card on Life's dark page, in the light theme's tokens.
 struct MailMock: View {
     var body: some View {
@@ -604,24 +548,5 @@ struct KeyBlock: View {
             .frame(maxWidth: .infinity)
             .padding(18)
             .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block))
-    }
-}
-
-/// The pairing link as a QR code: the system's generator, its squares dark, so the page's cream shows between them (and
-/// stays the quiet zone a camera needs).
-enum QR {
-    static func image(_ text: String) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let code = filter.outputImage,
-            // The generator draws black squares on white; the white becomes nothing, so the page's cream shows between them.
-            let drawn = CIContext().createCGImage(
-                code.applyingFilter(
-                    "CIFalseColor",
-                    parameters: ["inputColor0": CIColor.black, "inputColor1": CIColor.clear]),
-                from: code.extent)
-        else { return nil }
-        return drawn
     }
 }
