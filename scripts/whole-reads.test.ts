@@ -188,7 +188,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/memory/decisions:agentQuestionsNow": {
     "apps/server/src/memory/decisions/agent-questions.ts": 5,
     "apps/server/src/memory/decisions/answer-agent-question.ts": 2,
-    "apps/server/src/memory/decisions/decisions.ts": 1,
   },
   "apps/server/src/personal:readUnits": {
     "apps/server/src/personal/personas.ts": 1,

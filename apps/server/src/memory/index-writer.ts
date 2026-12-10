@@ -472,7 +472,10 @@ async function prepareProjectedObservations(
   full: boolean,
   obsSync: { obsIds: Set<string>; unitIds: Set<string> },
   unitsSync: { unitIds: Set<string> }
-) {
+): Promise<
+  | { full: true; shown: Observation[] }
+  | { dirty: string[]; full: false; shown: Observation[] }
+> {
   if (full) {
     const rawObs = db
       .query<{ raw_json: string }, []>(

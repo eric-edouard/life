@@ -562,20 +562,28 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
     writeFileSync(day, "");
     await decisionsNow(null);
     expect(reads).toHaveBeenCalledTimes(1);
-    // What agents hold keys on its stamp alone: the facts are read only when the list is.
+    // What agents hold keys on its stamp alone: the inbox rebuilds (`held.read`), while the base slice (`readPeople`) stays cached.
+    let heldReads = 0;
     const held = (stamp: string) => ({
-      read: () => heldOn("matter_000000000001"),
+      read: () => {
+        heldReads += 1;
+        return heldOn("matter_000000000001");
+      },
       stamp,
     });
     await decisionsNow(held("1"));
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(1);
     await decisionsNow(held("1"));
-    expect(reads).toHaveBeenCalledTimes(2);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(1);
     await decisionsNow(held("2"));
-    expect(reads).toHaveBeenCalledTimes(3);
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(heldReads).toBe(2);
     setSystemTime(new Date(clock().getTime() + DAY));
     await decisionsNow(held("2"));
-    expect(reads).toHaveBeenCalledTimes(4);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(heldReads).toBe(3);
   } finally {
     setSystemTime();
     reads.mockRestore();

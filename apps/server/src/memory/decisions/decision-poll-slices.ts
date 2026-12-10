@@ -1,0 +1,224 @@
+import { BoundedCache } from "../../core/cached";
+import { readChangeStamp } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { isOn } from "../../core/outputs";
+import { SETTINGS } from "../../core/settings";
+import { KEEP_AT } from "../../records/unit";
+import type { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
+import { storeFiles } from "../../sources/voice-server/voice-store";
+import { ACCESS_STATUSES } from "../access";
+import { readAtOrganizationPairs } from "../at-organization";
+import { pagedNow } from "../closeness";
+import { ICON_PICKS } from "../icon-picks";
+import { INSTRUCTIONS } from "../instructions";
+import { readGateMatters } from "../matters/matter-delivery";
+import {
+  isOneOfHis,
+  isParkedMatterOf,
+  ownerHeldIdsOf,
+} from "../matters/matter-list";
+import {
+  liveMatterBook,
+  matterBookStampOf,
+  ownerStepsAgain,
+  readMatterRecords,
+} from "../matters/matters";
+import {
+  APPOINTMENTS,
+  CLOSENESS,
+  deletionsNow,
+  EPISODES,
+  PAGES,
+  READ_REPLIES,
+  readUnitsWithHisWords,
+  ZONES,
+} from "../memory-files";
+import { peopleStampOf } from "../people-stamp";
+import { samePersonPairsOf } from "../same-person";
+import { PROJECT_SITUATIONS } from "../situation-parts";
+import { withConversations, withVoiceGuesses } from "../voice-guesses";
+import { readPeople, readUnresolvedPeople } from "../who";
+import { moveGateNow, readPlaces, yourMoveStepsOf } from "../your-move";
+import { DECISIONS } from "./agent-question-lines";
+import type { DecisionInputs, Where } from "./decision-context";
+import {
+  nameGroupsOf,
+  readSentences,
+  shownStepsOf,
+} from "./decision-sentences";
+
+/**
+ * Declared input paths per poll slice (verified by the key-completeness test in `decisions-key.test.ts`).
+ * Exemption (`units/`): `memory/units/` is intentionally excluded from poll keys because the watcher rewrites today's
+ * units every few minutes; checks read units only for inferred-person evidence / sentences, which refresh on any
+ * observation, episode, people, or day change.
+ */
+export const POLL_SLICE_INPUTS = {
+  base: [APPOINTMENTS, CLOSENESS, INSTRUCTIONS, PAGES, ZONES],
+  exempt: ["memory/units/"],
+  inbox: [ACCESS_STATUSES, DECISIONS, ICON_PICKS, PROJECT_SITUATIONS, SETTINGS],
+  voices: [EPISODES, READ_REPLIES],
+} as const;
+
+export const CHECKS_READ = [
+  ...POLL_SLICE_INPUTS.base,
+  ...POLL_SLICE_INPUTS.inbox,
+];
+
+export type BaseProjection = Awaited<ReturnType<typeof buildBaseProjection>>;
+
+const voicesCache = new BoundedCache<string, Promise<DecisionInputs["voices"]>>(
+  8
+);
+const baseCache = new BoundedCache<string, Promise<BaseProjection>>(4);
+const contactsCache = new BoundedCache<
+  string,
+  ReturnType<typeof readAtOrganizationPairs>
+>(4);
+
+const voicesKeyOf = (queue: Awaited<ReturnType<typeof readNamingQueue>>) =>
+  JSON.stringify([
+    queue,
+    peopleStampOf(),
+    readChangeStamp([...POLL_SLICE_INPUTS.voices, storeFiles().file]),
+  ]);
+
+/** Scoped `voices` projection: skips `readPeople`, `withVoiceGuesses` and `withConversations` on unchanged polls. */
+export function readVoicesScoped(
+  queue: Awaited<ReturnType<typeof readNamingQueue>>
+) {
+  if (queue.length === 0) {
+    return Promise.resolve([] as DecisionInputs["voices"]);
+  }
+  const key = voicesKeyOf(queue);
+  const hit = voicesCache.get(key);
+  if (hit) {
+    return hit;
+  }
+  const task = (async () => {
+    const guessed = await readPeople()
+      .then((p) => withVoiceGuesses(queue, undefined, undefined, undefined, p))
+      .catch((e) => {
+        log("run.error", { ...errorOf(e), step: "voice.guesses" });
+        return queue;
+      });
+    return withConversations(guessed).catch((e) => {
+      log("run.error", { ...errorOf(e), step: "voice.conversations" });
+      return guessed;
+    });
+  })();
+  voicesCache.set(key, task);
+  task.catch(() => {
+    if (voicesCache.get(key) === task) {
+      voicesCache.delete(key);
+    }
+  });
+  return task;
+}
+
+/** Scoped `base` projection (people, matter book, owner steps, name groups, sentences): reused across card-only / fix-only / contact-only changes. */
+export function readBaseScoped(today: string) {
+  const key = JSON.stringify([
+    matterBookStampOf(POLL_SLICE_INPUTS.base),
+    today,
+    isOn("desk"),
+  ]);
+  const hit = baseCache.get(key);
+  if (hit) {
+    return hit;
+  }
+  const task = buildBaseProjection(today);
+  baseCache.set(key, task);
+  task.catch(() => {
+    if (baseCache.get(key) === task) {
+      baseCache.delete(key);
+    }
+  });
+  return task;
+}
+
+async function buildBaseProjection(today: string) {
+  const people = await readPeople();
+  const [records, unresolved, paged] = await Promise.all([
+    readMatterRecords(people),
+    readUnresolvedPeople(),
+    pagedNow(people),
+  ]);
+  const storedMatters = readGateMatters(deletionsNow(), people.refOf);
+  const matters = liveMatterBook(records, today);
+  const ownerSteps = ownerStepsAgain(records, matters, today);
+  const isParked = isParkedMatterOf(people.truth);
+  const parked = new Set(matters.filter(isParked).map((v) => v.id));
+  const owned = ownerHeldIdsOf(storedMatters);
+  const forHandOut = new Set(
+    isOn("desk")
+      ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
+      : []
+  );
+  const lines = records.observations;
+  const kept = new Set(
+    lines
+      .filter((o) => o.importance >= KEEP_AT && !records.retired.has(o.id))
+      .map((o) => o.id)
+  );
+  const nameGroups = nameGroupsOf({
+    hisUnitsOf: readUnitsWithHisWords,
+    kept,
+    lines,
+    people,
+    unresolved,
+  });
+  const ask = moveGateNow(storedMatters, today);
+  const { nameContexts, titles, where } = await readSentences({
+    lines,
+    names: nameGroups,
+    people,
+    steps: new Set([
+      ...shownStepsOf({ matters, today }),
+      ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
+    ]),
+  });
+  return {
+    ask,
+    forHandOut,
+    kept,
+    lines,
+    matters,
+    nameContexts,
+    nameGroups,
+    owned,
+    ownerSteps,
+    paged,
+    parked,
+    people,
+    places: readPlaces(),
+    records,
+    samePersons: samePersonPairsOf(people),
+    storedMatters,
+    titles,
+    today,
+    where: new Map([
+      ...where,
+      ...records.episodes.map((m): [string, Where] => [
+        m.id,
+        { at: m.day, channel: "an episode", isHeard: false },
+      ]),
+    ]),
+  };
+}
+
+/** Scoped `contacts` projection (`readAtOrganizationPairs`): keyed strictly on people stamp + AddressBook SQLite stores. */
+export function readContactsScoped(
+  people: BaseProjection["people"],
+  contactStores: readonly string[]
+) {
+  const key = JSON.stringify([peopleStampOf(), readChangeStamp(contactStores)]);
+  const hit = contactsCache.get(key);
+  if (hit) {
+    return hit;
+  }
+  const pairs = readAtOrganizationPairs(people);
+  contactsCache.set(key, pairs);
+  return pairs;
+}

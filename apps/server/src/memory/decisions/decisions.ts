@@ -1,80 +1,37 @@
-import { clock, realTime } from "../../core/clock";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
+import { BoundedCache } from "../../core/cached";
+import { clock } from "../../core/clock";
 import { LIFE_ASKER } from "../../core/names";
-import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
-import { SETTINGS, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
-import { KEEP_AT } from "../../records/unit";
 import { readContactStores } from "../../sources/contacts";
 import { readNamingQueue } from "../../sources/voice-server/voice-server-speakers";
-import { ACCESS_STATUSES, readAccessStatuses } from "../access";
-import {
-  atOrganizationAsksOf,
-  atOrganizationPairOf,
-  readAtOrganizationPairs,
-} from "../at-organization";
-import { pagedNow } from "../closeness";
+import { readAccessStatuses } from "../access";
+import { atOrganizationAsksOf, atOrganizationPairOf } from "../at-organization";
 import { guessedOf, plain } from "../doubts";
 import { withDraftConfirms } from "../draft-ask";
-import { ICON_PICKS, readIconPicks, withIconPicks } from "../icon-picks";
-import { INSTRUCTIONS } from "../instructions";
-import { readGateMatters } from "../matters/matter-delivery";
+import { readIconPicks, withIconPicks } from "../icon-picks";
 import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
-import {
-  isOneOfHis,
-  isParkedMatterOf,
-  ownerHeldIdsOf,
-  waitingIdsOf,
-} from "../matters/matter-list";
+import { waitingIdsOf } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
-import {
-  liveMatterBook,
-  matterBookStampOf,
-  ownerStepsAgain,
-  readMatterRecords,
-} from "../matters/matters";
-import {
-  APPOINTMENTS,
-  CLOSENESS,
-  deletionsNow,
-  PAGES,
-  readCorrections,
-  readUnitsWithHisWords,
-  ZONES,
-} from "../memory-files";
-import { isLocked } from "../memory-lock";
+import { matterBookStampOf } from "../matters/matters";
+import { deletionsNow, readCorrections } from "../memory-files";
 import { needsShownOf } from "../needs";
 import { withNetworkIdentities } from "../network-identity";
 import { inboxOrderOf, type OpeningPart, openingPartOf } from "../opening-part";
 import { rankContextOf, rankedMattersOf } from "../read-open-items";
 import { shownCardOf } from "../refs";
-import {
-  samePersonAsksOf,
-  samePersonPairOf,
-  samePersonPairsOf,
-} from "../same-person";
-import { PROJECT_SITUATIONS, projectOf } from "../situation-parts";
-import {
-  decisionSubjectOf,
-  withConversations,
-  withVoiceGuesses,
-} from "../voice-guesses";
-import { readPeople, readUnresolvedPeople } from "../who";
-import {
-  moveGateNow,
-  readPlaces,
-  yourMoveDecisionsOf,
-  yourMoveStepsOf,
-} from "../your-move";
+import { samePersonAsksOf, samePersonPairOf } from "../same-person";
+import { projectOf } from "../situation-parts";
+import { decisionSubjectOf } from "../voice-guesses";
+import { yourMoveDecisionsOf } from "../your-move";
 import { dayNow, localDate } from "../zones";
 import { agentQuestionCheckOf } from "./agent-question-card";
-import { type AgentQuestion, DECISIONS } from "./agent-question-lines";
+import type { AgentQuestion } from "./agent-question-lines";
 import { isHiddenByDeletion } from "./agent-question-state";
-import { agentQuestionsNow, isOnMatter } from "./agent-questions";
+import { isOnMatter, readOpenAgentQuestions } from "./agent-questions";
 import { fixingOf, withComplaintFields } from "./complaint-decisions";
 import {
   type Ctx,
@@ -87,16 +44,19 @@ import {
   ranked,
   ridesOn,
   ridingOf,
-  type Where,
 } from "./decision-context";
+import {
+  type BaseProjection,
+  CHECKS_READ,
+  readBaseScoped,
+  readContactsScoped,
+  readVoicesScoped,
+} from "./decision-poll-slices";
 import { literalOf, withQuoteOf } from "./decision-quotes";
 import {
   lineQuoteOf,
-  nameGroupsOf,
-  readSentences,
   saidOfLine,
   saidOfQuote,
-  shownStepsOf,
   stepQuoteOf,
 } from "./decision-sentences";
 import { type Fix, fixesNow, type MonthBudget } from "./fix-decisions";
@@ -487,109 +447,77 @@ export type InboxDecision = Decision & {
   pushId: string;
 };
 
-/** The last list `decisionsNow` read, what it was read from (`checksKeyOf`) and the key it gave; `lockedAt`, a read while locked. */
-let last:
-  | {
-      from: string;
-      key: string;
-      list: Promise<InboxDecision[]>;
-      lockedAt?: number;
-    }
-  | undefined;
-/** How long readers share one read while a run holds the lock: a read costs seconds then, and his phone and Ask Life read at once. */
-const LOCKED_READ_MS = 5000;
+const inboxCache = new BoundedCache<
+  string,
+  { list: Promise<InboxDecision[]>; waitingKey: string }
+>(4);
 
-/** Every file the checks read as stored beside the matter book's (`matterBookStampOf`: who people are, the pictures' index and the lid map too; the project situations: a project head's answer is kept under this key), never units or their publications: the watcher's syncs write those every few minutes, and the checks don't read them but for an inferred person's evidence. */
-const CHECKS_READ = [
-  ACCESS_STATUSES,
-  APPOINTMENTS,
-  CLOSENESS,
-  DECISIONS,
-  INSTRUCTIONS,
-  ICON_PICKS,
-  PAGES,
-  PROJECT_SITUATIONS,
-  // His preferences (`askWithinDays`, `minInterruptImpact`): a change shows in his inbox at once.
-  SETTINGS,
-  ZONES,
-];
-
-/** What the checks are read from, cheaply: the files they read (`matterBookStampOf`: stats, no read), his day, the open decisions (one lapses), the stamp of what agents hold and the voices the voice server queues. The same key, the same list. */
 const checksKeyOf = (
   held: HeldRead | null,
   voices: DecisionInputs["voices"],
   decisions: readonly AgentQuestion[],
   holders: DecisionHolders,
-  fixes: readonly Fix[]
+  fixes: readonly Fix[],
+  contactStores: readonly string[]
 ) =>
   JSON.stringify([
-    // The question too: a PIN Life got for a sign-in changes it under the same ref.
     fixes.map((f) => [f.ref, f.question]),
-    // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
-    matterBookStampOf([...CHECKS_READ, ...readContactStores()]),
+    matterBookStampOf([...CHECKS_READ, ...contactStores]),
     dayNow(),
-    decisions.map((d) => d.id),
+    decisions.map((d) => [d.id, d.revision?.at ?? "", d.draft?.text ?? ""]),
     held && [held.stamp, holders],
     voices,
   ]);
 
-/** What waits on his word now, over what is stored today and `held` (`DecisionInputs`; host's `openDecisionsNow` reads it from the desk), and its `key` (`checksKeyOf`): read-only, no model call. Read again when the key changed, and while a run holds the lock also every `LOCKED_READ_MS`, under a key never given twice (its list may change under the same files' stamp): every reader of the inbox shares one read per change, and never mutates the list. */
+/** What waits on his word now, over scoped projections (`voices`, `base`, `contacts`, `inbox`), and its deterministic `key`. */
 export async function decisionsAndKeyNow(
   held: HeldRead | null,
   budget?: MonthBudget
 ) {
-  const fixes = fixesNow(budget, dayNow());
-  const queue = await readNamingQueue();
-  // Guesses that cannot be read leave the cards as the voice server suggests; the answer reads them again and refuses then.
-  const guessed = await (queue.length > 0
-    ? readPeople().then((p) =>
-        withVoiceGuesses(queue, undefined, undefined, undefined, p)
-      )
-    : Promise.resolve(queue)
-  ).catch((e) => {
-    log("run.error", { ...errorOf(e), step: "voice.guesses" });
-    return queue;
-  });
-  // Conversations that cannot be read leave the clips unnamed, never the guesses.
-  const voices = await withConversations(guessed).catch((e) => {
-    log("run.error", { ...errorOf(e), step: "voice.conversations" });
-    return guessed;
-  });
-  const all = agentQuestionsNow();
-  const decisions = all.filter((d) => d.state === "open");
+  const today = dayNow();
+  const fixes = fixesNow(budget, today);
+  const voices = await readVoicesScoped(await readNamingQueue());
+  const decisions = readOpenAgentQuestions();
   const holders = held?.cardHolders?.(decisions) ?? {};
-  const key = checksKeyOf(held, voices, decisions, holders, fixes);
-  const isLockedNow = isLocked();
-  if (
-    !last ||
-    last.from !== key ||
-    (isLockedNow
-      ? realTime() - (last.lockedAt ?? 0) >= LOCKED_READ_MS
-      : last.lockedAt !== undefined)
-  ) {
-    const list = readChecks(
-      held,
-      voices,
-      decisions.map((d) => ({ ...d, ...holders[d.id] })),
-      all,
-      fixes
-    );
-    last = isLockedNow
-      ? {
-          from: key,
-          key: `${key} ${crypto.randomUUID()}`,
-          list,
-          lockedAt: realTime(),
-        }
-      : { from: key, key, list };
-    list.catch(() => {
-      if (last?.list === list) {
-        last = undefined;
-      }
-    });
+  const contactStores = readContactStores();
+  const key = checksKeyOf(
+    held,
+    voices,
+    decisions,
+    holders,
+    fixes,
+    contactStores
+  );
+  const base = await readBaseScoped(today);
+  const waiting = waitingIdsOf(base.storedMatters, clock());
+  const waitingKey = [...waiting].sort().join(",");
+  const hit = inboxCache.get(key);
+  if (hit && hit.waitingKey === waitingKey) {
+    return {
+      checks: await hit.list,
+      key: waitingKey ? `${key}#${waitingKey}` : key,
+    };
   }
-  const read = last;
-  return { checks: await read.list, key: read.key };
+  const list = readChecks(
+    base,
+    waiting,
+    held,
+    voices,
+    decisions.map((d) => ({ ...d, ...holders[d.id] })),
+    decisions,
+    fixes,
+    contactStores
+  );
+  inboxCache.set(key, { list, waitingKey });
+  list.catch(() => {
+    if (inboxCache.get(key)?.list === list) {
+      inboxCache.delete(key);
+    }
+  });
+  return {
+    checks: await list,
+    key: waitingKey ? `${key}#${waitingKey}` : key,
+  };
 }
 
 /** What waits on his word now (`decisionsAndKeyNow`), without its key. */
@@ -599,64 +527,45 @@ export const decisionsNow = async (
 ) => (await decisionsAndKeyNow(held, budget)).checks;
 
 async function readChecks(
+  base: BaseProjection,
+  waiting: ReadonlySet<string>,
   held: HeldRead | null,
   voices: DecisionInputs["voices"],
   decisions: DecisionInputs["decisions"],
-  all: AgentQuestion[],
-  fixes: readonly Fix[]
+  openCards: AgentQuestion[],
+  fixes: readonly Fix[],
+  contactStores: readonly string[]
 ): Promise<InboxDecision[]> {
-  const people = await readPeople();
-  const [records, unresolved, paged] = await Promise.all([
-    readMatterRecords(people),
-    readUnresolvedPeople(),
-    pagedNow(people),
-  ]);
-  const today = dayNow();
-  const storedMatters = readGateMatters(deletionsNow(), people.refOf);
-  const matters = liveMatterBook(records, today);
-  const ownerSteps = ownerStepsAgain(records, matters, today);
-  const isParked = isParkedMatterOf(people.truth);
-  const parked = new Set(matters.filter(isParked).map((v) => v.id));
-  const waiting = waitingIdsOf(storedMatters, clock());
-  const owned = ownerHeldIdsOf(storedMatters);
-  const forHandOut = new Set(
-    isOn("desk")
-      ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
-      : []
-  );
-  const lines = records.observations;
-  const kept = new Set(
-    lines
-      .filter((o) => o.importance >= KEEP_AT && !records.retired.has(o.id))
-      .map((o) => o.id)
-  );
-  const nameGroups = nameGroupsOf({
-    hisUnitsOf: readUnitsWithHisWords,
+  const {
+    ask,
+    forHandOut,
     kept,
     lines,
+    matters,
+    nameContexts,
+    nameGroups,
+    owned,
+    ownerSteps,
+    paged,
+    parked,
     people,
-    unresolved,
-  });
-  const ask = moveGateNow(storedMatters, today);
-  const { nameContexts, titles, where } = await readSentences({
-    lines,
-    names: nameGroups,
-    people,
-    steps: new Set([
-      ...shownStepsOf({ matters, today }),
-      ...yourMoveStepsOf([...matters, ...ownerSteps], ask),
-    ]),
-  });
+    places,
+    samePersons,
+    storedMatters,
+    titles,
+    today,
+    where,
+  } = base;
   const key = secretIn("pushIdKey");
   const checks = decisionsOf({
     ...ask,
-    atOrganizations: readAtOrganizationPairs(people),
+    atOrganizations: readContactsScoped(people, contactStores),
     decisions,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterIds(),
     dismissedChecks: readDismissedChecks(),
     fixes,
-    fixing: fixingOf(held?.complaints?.(all) ?? []),
+    fixing: fixingOf(held?.complaints?.(openCards) ?? []),
     heldByAgents: held?.read() ?? null,
     heldMatter: storedMatters.filter(
       (m) =>
@@ -668,7 +577,6 @@ async function readChecks(
     isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),
     isWaiting: (id) => waiting.has(id),
-    // Kept: shown, not retired, at or above KEEP_AT (what `observationStatusOf` calls active).
     kept,
     lines,
     matterRank: new Map(
@@ -689,17 +597,11 @@ async function readChecks(
     },
     payWith: settings().payments?.payWith,
     people,
-    places: readPlaces(),
-    samePersons: samePersonPairsOf(people),
+    places,
+    samePersons,
     titles,
     voices,
-    where: new Map([
-      ...where,
-      ...records.episodes.map((m): [string, Where] => [
-        m.id,
-        { at: m.day, channel: "an episode", isHeard: false },
-      ]),
-    ]),
+    where,
   });
   return inboxDecisionsOf(
     await withNetworkIdentities(withIconPicks(checks, readIconPicks()), people),
