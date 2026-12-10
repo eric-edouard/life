@@ -2,7 +2,7 @@ import "../only-in-tests";
 /** Every connector tool as `name(its arguments, sorted)`, sorted: what `tools/list` offers his token (`mcp.test.ts`). */
 export const CONNECTOR_TOOL_SIGNATURES = [
   "act_in_chat(act,chat,confirmed,key,message,typing)",
-  "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
+  "answer_decision(cardVersion,edit,name,note,options,person,rate,ref,revise,undo,until)",
   "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
   "change_appointment(action,appointment)",
   "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",

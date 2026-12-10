@@ -110,6 +110,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -133,7 +134,7 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   const { id } = await ask();
   const r = await answerWithResult(
     id,
-    { options: ["mac"] },
+    { cardVersion: "0000000000000000", options: ["mac"] },
     {
       answerKey: "tap-1",
       reader: { clientId: "test", kind: "app" as const },

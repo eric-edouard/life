@@ -179,7 +179,7 @@ struct ChatPageSends: View {
                         life.asks.beginDraftEdit(
                             .init(
                                 ref: draft.decision, title: chat.name, matter: draft.matter,
-                                kind: .byHand(original: draft.bubbles)),
+                                kind: .byHand(original: draft.bubbles), cardVersion: draft.cardVersion),
                             in: target)
                     } label: {
                         VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
@@ -231,7 +231,8 @@ struct ChatPageSends: View {
         EditChips(edits: []) {
             ForEach(draft.options ?? [], id: \.id) { option in
                 let isOutgoing = option.outgoing == true
-                let request = AnswerRequest(ref: draft.decision, options: [option.id])
+                let request = AnswerRequest(
+                    ref: draft.decision, options: [option.id], cardVersion: draft.cardVersion)
                 QuietChip(option.label, isMuted: !isOutgoing, isPrimary: isOutgoing) {
                     Task {
                         _ = await sends.answerDraft(

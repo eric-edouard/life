@@ -51,6 +51,7 @@ public final class ChatSends {
         public var card: TypedCard
         /// The card it answers: the typed card once asked, a stopped run's remainder after a Try again.
         public var ref: String?
+        public var cardVersion: String?
         public var askedAt: Date?
         public var phase: Phase
     }
@@ -90,9 +91,9 @@ public final class ChatSends {
     /// A typed card lapses 1 h after its ask (`onSilence: drop`): a later Try again asks it anew.
     public static let lapse: TimeInterval = 3600
 
-    /// One answer through `MessagingStore.answerSend`, told the typed card's ref as soon as it is asked.
+    /// One answer through `MessagingStore.answerSend`, told the typed card's ref and `cardVersion` as soon as it is asked.
     typealias AnswerSend =
-        @MainActor (ChatAnswer, _ asked: @escaping @MainActor (String) -> Void) async -> ChatAnswerEnd
+        @MainActor (ChatAnswer, _ asked: @escaping @MainActor (String, String) -> Void) async -> ChatAnswerEnd
 
     private let answerSend: AnswerSend
     private let now: @Sendable () -> Date
@@ -145,7 +146,7 @@ public final class ChatSends {
     /// Life, which his sent edit had kept his (§10.5 "Thread moved").
     public func answerDraft(_ answer: ChatAnswer, ref: String) async -> ChatAnswerEnd {
         (refusal, movedBy, redrafting) = (nil, nil, nil)
-        let end = await answerSend(answer) { _ in }
+        let end = await answerSend(answer) { _, _ in }
         switch end {
         case .answered(_, .failed(let failure, _)) where failure.isWroteSince:
             (movedBy, redrafting) = (failure.wrote?.by, ref)
@@ -193,7 +194,7 @@ public final class ChatSends {
     /// Sends, never drawn as a new message. If it did not go, his words go back to the composer, editing it again.
     private func edit(_ message: MessageRef, _ card: TypedCard) async {
         edits[message] = Edit(words: card.words.first ?? "", isSent: false)
-        let end = await answerSend(.typed(card)) { _ in }
+        let end = await answerSend(.typed(card)) { _, _ in }
         guard let why = end.whyNotSent else {
             edits[message]?.isSent = true
             return dropShown()
@@ -214,7 +215,7 @@ public final class ChatSends {
         let answer: ChatAnswer
         if let ref = outgoing[at].ref, !isLapsed(outgoing[at]) {
             answer = .card(
-                AnswerRequest(ref: ref, options: [TypedCard.send])
+                AnswerRequest(ref: ref, options: [TypedCard.send], cardVersion: outgoing[at].cardVersion)
                     .retried(after: failure.map { .failed($0, steps: []) } ?? .idle))
         } else {
             // Never asked, or past its lapse: the same words asked anew, seen up to the newest now (§5.1 "Outcomes").
@@ -223,9 +224,11 @@ public final class ChatSends {
             }
             answer = .typed(outgoing[at].card)
         }
-        let end = await answerSend(answer) { [weak self, now] ref in
+        let end = await answerSend(answer) { [weak self, now] ref, cardVersion in
             guard let self, let at = self.outgoing.firstIndex(where: { $0.id == id }) else { return }
-            (self.outgoing[at].ref, self.outgoing[at].askedAt) = (ref, now())
+            (self.outgoing[at].ref, self.outgoing[at].cardVersion, self.outgoing[at].askedAt) = (
+                ref, cardVersion, now()
+            )
         }
         guard let at = outgoing.firstIndex(where: { $0.id == id }) else { return }
         switch end {

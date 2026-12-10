@@ -62,7 +62,8 @@
             "kind": "message",
             "ref": "msg:mail|mail:parcel-1@example.com"
           }
-        ]
+        ],
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

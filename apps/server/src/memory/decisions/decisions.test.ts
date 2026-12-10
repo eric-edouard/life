@@ -26,7 +26,7 @@ import type { DecisionInputs } from "./decision-context";
 import { shownStepsOf } from "./decision-sentences";
 import { decisionsNow, decisionsOf, decisionsOnMatterOf } from "./decisions";
 import { decisionsText } from "./decisions-text";
-import type { Decision } from "./life-decisions";
+import { CARD_VERSION, type Decision } from "./life-decisions";
 
 /** One registered agent on matter `matterId`, active unless `over` says otherwise (`heldByAgents`' facts). */
 const heldOn = (matterId: string, over: Partial<AgentHold> = {}) => [
@@ -119,6 +119,7 @@ test("a guess is asked only while an open matter rides on it; three lines on one
   expect(printed).toContain(
     `1. [guessed person] ${REF}: Is +33600000001 the plumber?`
   );
+  expect(printed).toContain(`version: ${check?.cardVersion}`);
   expect(printed).toContain("about: +33600000001");
 });
 
@@ -420,6 +421,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       about: [],
       asker: "life",
       at: null,
+      cardVersion: expect.stringMatching(CARD_VERSION),
       clips: [],
       confirm: [],
       context: expect.stringMatching(ASKED_UNTIL_22_NOV),

@@ -9,7 +9,10 @@ import {
 import { decisionAnswerEventIdOf } from "../events/events";
 import { readAccessStatuses } from "../memory/access";
 import { atOrganizationPairOf } from "../memory/at-organization";
-import { agentQuestionCheckOf } from "../memory/decisions/agent-question-card";
+import {
+  agentQuestionCheckOf,
+  agentQuestionVersionOf,
+} from "../memory/decisions/agent-question-card";
 import {
   type AgentQuestion,
   doneSeenShownOf,
@@ -36,9 +39,14 @@ import {
 } from "../memory/decisions/answer-decision";
 import { ADD_LIMIT_MS, RUN_LIMIT_MS } from "../memory/decisions/decision-add";
 import { notSentOf } from "../memory/decisions/decision-after-answer";
-import type { Decision } from "../memory/decisions/life-decisions";
+import { closingStepsForVersion } from "../memory/decisions/decision-context";
+import {
+  type Decision,
+  STALE_DECISION,
+} from "../memory/decisions/life-decisions";
 import { type StoredDraft, shownRecipientOf } from "../memory/draft";
 import { sendLimitMs, sendStepsOf } from "../memory/draft-send-parts";
+import { type BubbleEdit, editDraftByHand } from "../memory/hand-edit";
 import {
   isAwaitingHisWord,
   type MatterStepNow,
@@ -154,7 +162,7 @@ function tapOf(d: AgentQuestion, key?: string) {
 }
 
 /** What a tap's send did, as the app shows it: none when it sends nothing. */
-function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
+async function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   if (tap.notSent) {
     return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
   }
@@ -164,7 +172,7 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
   return {
     send: draftSentOf(d.draft, tap.send),
     ...(tap.send?.kind === "send-failed" && tap.send.stopped
-      ? { stopped: stoppedOf(d.id, tap.send.stopped) }
+      ? { stopped: await stoppedOf(d.id, tap.send.stopped) }
       : {}),
   };
 }
@@ -173,13 +181,47 @@ function sendResultOf(d: AgentQuestion, tap: ReturnType<typeof tapOf>) {
  * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
  * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
  */
-function stoppedOf(
+async function stoppedOf(
   ref: string,
   { of, sent, why }: NonNullable<SendFailed["stopped"]>
 ) {
   const remainder = [...readAll().values()].find((x) => x.remainderOf === ref);
-  return { of, remainder: remainder?.id ?? null, sent, why };
+  return {
+    of,
+    remainder: remainder?.id ?? null,
+    remainderCardVersion: remainder
+      ? await cardVersionOfQuestion(remainder)
+      : null,
+    sent,
+    why,
+  };
 }
+
+/** `cardVersion` of an open `AgentQuestion` (reads matters only when an option has `ends: "matter"`). */
+async function cardVersionOfQuestion(d: Omit<AgentQuestion, "state">) {
+  let closingSteps: string[] | undefined;
+  if (d.options.some((o) => o.ends === "matter")) {
+    const { book, ownerSteps } = await readMatterBookAndRecords(
+      await readPeople(),
+      dayNow()
+    );
+    closingSteps = closingStepsForVersion(
+      {
+        group: "agent question",
+        matter: d.matter,
+        options: d.options,
+        subject: d.subject,
+      },
+      book,
+      ownerSteps
+    );
+  }
+  return agentQuestionVersionOf(d, closingSteps);
+}
+
+/** One decision card by `ref` from the live list (including typed cards). */
+const questionOf = (ref: string) =>
+  agentQuestionsNow(clock(), { withTyped: true }).find((x) => x.id === ref);
 
 /** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
 function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
@@ -206,17 +248,13 @@ function draftSentOf(draft: StoredDraft, line?: AgentQuestion["send"]) {
 
 /** The answer's proof for a decision, composed from what is stored. */
 async function decisionResult(ref: string, key?: string) {
-  let d = agentQuestionsNow(clock(), { withTyped: true }).find(
-    (x) => x.id === ref
-  ) as AgentQuestion;
+  let d = questionOf(ref) as AgentQuestion;
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
   // its outcome, never send. The read times it (`withOutcomeOf`: from its `send-started`, or the sends ahead of it).
   while (actDueOf(d) === "send" && !actOutcomeOf(d, "send")) {
     // biome-ignore lint/performance/noAwaitInLoops: polling the decisions' lines
     await Bun.sleep(POLL_MS);
-    d = agentQuestionsNow(clock(), { withTyped: true }).find(
-      (x) => x.id === ref
-    ) as AgentQuestion;
+    d = questionOf(ref) as AgentQuestion;
   }
   const tap = tapOf(d, key);
   // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
@@ -245,7 +283,7 @@ async function decisionResult(ref: string, key?: string) {
     doneSeen: doneSeenShownOf(tap.doneSeen, d.needs),
     kind: "agent question",
     ref,
-    ...sendResultOf(d, tap),
+    ...(await sendResultOf(d, tap)),
     start: null,
   };
 }
@@ -499,8 +537,8 @@ const saidOf = (a: DecisionAnswer) =>
     a.until ?? null,
   ]);
 
-/** The open check `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
-const openCheckOf = (ref: string, known?: AgentQuestion) =>
+/** The open decision `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+const openCardOf = (ref: string, known?: AgentQuestion) =>
   known && isTypedCard(known) && known.state === "open"
     ? {
         ...agentQuestionCheckOf(known, readAccessStatuses()),
@@ -528,9 +566,7 @@ function repeatOf(
 
 async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   const { answerKey, report } = call;
-  const known = agentQuestionsNow(clock(), { withTyped: true }).find(
-    (x) => x.id === ref
-  );
+  const known = questionOf(ref);
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
     return repeated;
@@ -543,7 +579,7 @@ async function answer(ref: string, a: DecisionAnswer, call: AnswerCall) {
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = at();
-  const open = await openCheckOf(ref, known);
+  const open = await openCardOf(ref, known);
   const { act, closing, end, limitMs } = await decisionActOf(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
@@ -726,3 +762,27 @@ export const answerWithResult = (
   a: DecisionAnswer,
   call: AnswerCall
 ) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
+
+/**
+ * Hand edit of card `ref`'s draft inside `oneAnswerAtATime`: verifies `cardVersion` against the re-read open card
+ * before replacing it, and returns the new card's `ref` and `cardVersion`.
+ */
+export const editDraftWithVersion = (
+  ref: string,
+  edit: { bubbles: readonly BubbleEdit[] },
+  cardVersion: string | undefined
+) =>
+  oneAnswerAtATime(ref, JSON.stringify(["edit", edit]), async () => {
+    const known = questionOf(ref);
+    const open = await openCardOf(ref, known);
+    if (!cardVersion || cardVersion !== open.cardVersion) {
+      throw new Error(STALE_DECISION);
+    }
+    const next = editDraftByHand(ref, edit);
+    const created = readAll().get(next);
+    return {
+      cardVersion: created ? await cardVersionOfQuestion(created) : "",
+      kind: "edited",
+      ref: next,
+    };
+  });

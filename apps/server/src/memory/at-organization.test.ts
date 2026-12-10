@@ -126,6 +126,7 @@ test("the card: asked while the person matters, with the role it writes; one of 
 const shown = (role: string) =>
   ({
     about: [],
+    cardVersion: "0000000000000000",
     group: "at organization",
     kind: "person",
     ref: atOrganizationRefOf({
@@ -149,17 +150,30 @@ afterEach(() => rmSync(CORRECTIONS, { force: true }));
 
 test("Yes adds the link through his directory's door, only on his own answer_decision; No is kept, so the pair is never asked again", async () => {
   await expect(
-    answerDecision(asked, { options: ["yes"] }, "session")
+    answerDecision(
+      asked,
+      { cardVersion: asked.cardVersion, options: ["yes"] },
+      "session"
+    )
   ).rejects.toThrow("only through his own answer_decision");
   const added: string[][] = [];
-  await answerDecision(asked, { options: ["yes"] }, "connector", {
-    addOrganizationPerson: (...a) => {
-      added.push(a);
-      return Promise.resolve("Done");
-    },
-  });
+  await answerDecision(
+    asked,
+    { cardVersion: asked.cardVersion, options: ["yes"] },
+    "connector",
+    {
+      addOrganizationPerson: (...a) => {
+        added.push(a);
+        return Promise.resolve("Done");
+      },
+    }
+  );
   expect(added).toEqual([["person:test-bakery", "person:me", "Owner"]]);
-  await answerDecision(asked, { options: ["not-at-organization"] }, "session");
+  await answerDecision(
+    asked,
+    { cardVersion: asked.cardVersion, options: ["not-at-organization"] },
+    "session"
+  );
   expect(
     readCorrections().map(({ at: _a, schemaVersion: _v, ...c }) => c)
   ).toEqual([
@@ -170,19 +184,29 @@ test("Yes adds the link through his directory's door, only on his own answer_dec
     },
   ]);
   await expect(
-    answerDecision(asked, { options: ["not-at-organization"] }, "session")
+    answerDecision(
+      asked,
+      { cardVersion: asked.cardVersion, options: ["not-at-organization"] },
+      "session"
+    )
   ).rejects.toThrow("no longer open");
 });
 
 test("a Yes on a role he did not see (the card changed since it was shown) is refused, writing nothing", async () => {
   const added: string[][] = [];
+  const other = shown("Baker");
   await expect(
-    answerDecision(shown("Baker"), { options: ["yes"] }, "connector", {
-      addOrganizationPerson: (...a) => {
-        added.push(a);
-        return Promise.resolve("Done");
-      },
-    })
+    answerDecision(
+      other,
+      { cardVersion: other.cardVersion, options: ["yes"] },
+      "connector",
+      {
+        addOrganizationPerson: (...a) => {
+          added.push(a);
+          return Promise.resolve("Done");
+        },
+      }
+    )
   ).rejects.toThrow("no longer open");
   expect(added).toEqual([]);
 });

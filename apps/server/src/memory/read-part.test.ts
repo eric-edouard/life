@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { openById } from "./open-by-id";
 import {
-  ADD_ON_PARTS,
+  CORE_READ_PARTS,
   nextReads,
   PART_CHARS,
   parseReadPartRef,
@@ -227,5 +227,5 @@ test("a part whose add-on is off is no part, and the parts are listed in the gra
   const error = partErrorOf({ part: "persona" }, offered);
   expect(error).toStartWith('no part "persona"');
   expect(error).toContain(`parts: ${offered.join(", ")}`);
-  expect(ADD_ON_PARTS.every((p) => READ_PARTS.includes(p as never))).toBe(true);
+  expect(CORE_READ_PARTS.every((p) => READ_PARTS.includes(p))).toBe(true);
 });

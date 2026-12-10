@@ -63,6 +63,7 @@
         },
         "subject": null,
         "title": "Book the plumber",
+        "cardVersion": "0000000000000001",
         "confirm": [],
         "networkIdentity": null,
         "lifeLinks": [],

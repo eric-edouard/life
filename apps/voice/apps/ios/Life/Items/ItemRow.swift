@@ -51,7 +51,9 @@ struct ItemRow: View {
                 Button(o.label) {
                     let target = life.pairedLife
                     Task {
-                        await life.answerTapped(AnswerRequest(ref: ask.ref, options: [o.id]), on: decision, for: target)
+                        await life.answerTapped(
+                            AnswerRequest(ref: ask.ref, options: [o.id], cardVersion: decision.cardVersion),
+                            on: decision, for: target)
                     }
                 }
             }

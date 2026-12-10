@@ -10,9 +10,9 @@ import {
   TYPED_ANSWER_REFUSAL,
 } from "../../../memory/decisions/decision-request";
 import { askRevision } from "../../../memory/decisions/decision-revision";
-import { editDraftByHand } from "../../../memory/hand-edit";
+import { AnswerDecisionFields } from "../../../memory/decisions/life-decisions";
 import { isoDateTime } from "../../../records/fields";
-import { answerWithResult } from "../../answer-result";
+import { answerWithResult, editDraftWithVersion } from "../../answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../answer-undo";
 import { ConnectorDraft } from "../../draft-files";
 import { readInbox } from "../../inbox";
@@ -136,26 +136,8 @@ export const DECISION_TOOLS = [
     access: "write",
     input: z
       .object({
-        name: z
-          .string()
-          .min(1)
-          .max(200)
-          .optional()
-          .describe(
-            "A new person's (or organization's) name, where the option takes a name"
-          ),
-        note: z.string().min(1).max(4000).optional(),
-        options: z.array(z.string()).default([]),
-        person: z
-          .string()
-          .min(1)
-          .max(200)
-          .optional()
-          .describe("person:<id>, or a name Life knows"),
+        ...AnswerDecisionFields,
         ref: z.string().describe("The decision's `ref`"),
-        until: isoDateTime
-          .optional()
-          .describe("With `later`: his own time, in the future"),
         ...AFTER_ANSWER,
         edit: z
           .object({
@@ -200,14 +182,13 @@ export const DECISION_TOOLS = [
         ) {
           throw notDone("`edit` or `revise` comes alone.");
         }
-        return Promise.try(() =>
-          revise
-            ? askRevision(ref, revise)
-            : {
-                kind: "edited",
-                ref: editDraftByHand(ref, edit as NonNullable<typeof edit>),
-              }
-        );
+        return revise
+          ? Promise.try(() => askRevision(ref, revise))
+          : editDraftWithVersion(
+              ref,
+              edit as NonNullable<typeof edit>,
+              a.cardVersion
+            );
       }
       if (undo || rate !== undefined) {
         return afterAnswer(ref, { rate, undo });

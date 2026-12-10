@@ -70,6 +70,7 @@ beforeEach(() => {
           ({
             about: [],
             asker: d.asker,
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             kind: "agent question",
@@ -334,7 +335,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       });
       await answerWithResult(
         id,
-        { options: ["done"] },
+        { cardVersion: "0000000000000000", options: ["done"] },
         {
           reader: { clientId: "test", kind: "app" as const },
           report: () => undefined,
@@ -398,7 +399,7 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
       const { id: own } = await card(holder, "The holder's own");
       await answerWithResult(
         id,
-        { options: ["yes"] },
+        { cardVersion: "0000000000000000", options: ["yes"] },
         {
           reader: { clientId: "test", kind: "app" as const },
           report: () => undefined,
@@ -450,7 +451,7 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
       });
       await answerWithResult(
         id,
-        { options: ["done"] },
+        { cardVersion: "0000000000000000", options: ["done"] },
         {
           reader: { clientId: "test", kind: "app" as const },
           report: () => undefined,

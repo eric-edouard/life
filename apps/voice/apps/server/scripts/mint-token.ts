@@ -1,6 +1,7 @@
 // Mints a token; only its hash goes into the server env. Rotate by minting again.
 //   bun run mint-token              the phone's device token, DEVICE_TOKEN_HASH, and its pairing link
 //                                   (PUBLIC_BASE_URL) to open on the iPhone or show as a QR code
+//   bun run mint-token life         Life's own token (its secrets.json), LIFE_TOKEN_HASH: only the routes Life calls
 //   bun run mint-token mac          the Mac helper's token (its secrets.json), MAC_TOKEN_HASH; it
 //                                   opens only the socket (GET /quiet-ranges/socket)
 //   bun run mint-token read         a reader's token, READ_TOKEN_HASH: the contract's reads
@@ -13,6 +14,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 const KINDS = {
   corrections: ["the reader's settings", "CORRECTIONS_TOKEN_HASH"],
   device: ["the pairing link below", "DEVICE_TOKEN_HASH"],
+  life: ["Life's secrets.json", "LIFE_TOKEN_HASH"],
   mac: ["the Mac helper's secrets.json", "MAC_TOKEN_HASH"],
   map: ["the voice map URL fragment", "MAP_TOKEN_HASH"],
   read: ["the reader's settings", "READ_TOKEN_HASH"],

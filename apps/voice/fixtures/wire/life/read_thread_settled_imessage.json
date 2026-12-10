@@ -82,6 +82,7 @@
         },
         "subject": null,
         "title": "Ask Kit",
+        "cardVersion": "0000000000000001",
         "confirm": [],
         "head": {
           "name": "Kit Moreau",
@@ -107,10 +108,10 @@
           "note": null,
           "options": ["send"]
         },
+        "ran": null,
         "rate": {
           "mark": null
         },
-        "ran": null,
         "sent": {
           "at": "2026-11-18T10:00:00.000Z"
         },

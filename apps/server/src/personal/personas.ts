@@ -1,4 +1,6 @@
+import { join } from "node:path";
 import { z } from "zod";
+import { hasAddOn } from "../core/add-ons";
 import { DAY, daysBefore } from "../core/clock";
 import { readJson } from "../core/files";
 import { endingAtNewest } from "../core/lists";
@@ -16,9 +18,8 @@ import {
 } from "../memory/exchange-counts";
 import {
   deletionsNow,
-  PERSONAS,
+  MEMORY,
   pagePath,
-  personaPath,
   readUnits,
 } from "../memory/memory-files";
 import { meContext } from "../memory/model-context";
@@ -58,6 +59,11 @@ import { openStore } from "../sources/voice-server/voice-store";
 // (`sampleOf`), with their page and code's counts over those 1:1 messages (`exchange-counts.ts`), and writes the
 // persona whole when something new was said, at most once a week (a rate cap beside the rule). Every quote is checked
 // against what was shown. Nothing is sent.
+
+/** What each person with a page is like, wants and can give, and what keeps happening between them and him, one file per person. */
+export const PERSONAS = join(MEMORY, "personas");
+export const personaPath = (ref: string) =>
+  join(PERSONAS, `${ref.slice("person:".length)}.json`);
 
 const PERSONA_PROMPT = "memory-persona.v3";
 /** Characters of their page shown (Life's own text). */
@@ -99,13 +105,15 @@ const quoted = (quotes: FoundQuote[]) =>
 export const readingsOf = (lines: PersonaLine[]) =>
   lines.flatMap((l) => (l.facet === "writes" ? [] : [l]));
 
-/** What the situation's call is shown of a person's persona: its readings, each with its backing. */
+/** What the situation's call is shown of a person's persona: its readings, each with its backing; undefined while the add-on is off. */
 export const personaReadingsOf = (ref: string, today: string) =>
-  readingsOf(readPersona(ref)?.lines ?? []).map((l) => ({
-    backing: backingOf(l.quotes, today),
-    facet: l.facet,
-    text: l.text,
-  }));
+  hasAddOn("personas")
+    ? readingsOf(readPersona(ref)?.lines ?? []).map((l) => ({
+        backing: backingOf(l.quotes, today),
+        facet: l.facet,
+        text: l.text,
+      }))
+    : undefined;
 
 /**
  * A persona as a reader shows it: its gist, then the readings under Persona, each with its backing; its writing lines are
@@ -471,7 +479,18 @@ const readPage = async (ref: string) =>
     PAGE_MAX
   );
 
-export async function personas({ events, failed }: WithPeople) {
+export async function personas(
+  withPeople: WithPeople | (() => Promise<WithPeople>),
+  o: { refuseWhenOff?: boolean } = {}
+) {
+  if (!hasAddOn("personas")) {
+    if (o.refuseWhenOff) {
+      throw new Error("the `personas` add-on is off");
+    }
+    return { failed: 0, personas: 0, removed: 0, unchanged: 0, written: 0 };
+  }
+  const { events, failed } =
+    typeof withPeople === "function" ? await withPeople() : withPeople;
   const step = await begin("persona", "main", { prompt: PERSONA_PROMPT });
   // His own writing, over the same years, for his own persona.
   const unread = [...failed];

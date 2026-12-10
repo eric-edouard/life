@@ -16,6 +16,7 @@ import {
   sessionOf,
 } from "./decision-context";
 import { planRoleOf } from "./decision-problems";
+import { type CardVersionAct, cardVersionOf } from "./life-decisions";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
 
@@ -23,7 +24,7 @@ import { planRoleOf } from "./decision-problems";
  * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
  * answered (`revised`). */
 export const decisionOfAgentQuestion = (
-  d: AgentQuestion,
+  d: Omit<AgentQuestion, "state">,
   access: AccessStatuses = { statuses: {} },
   payWith: PayWith = []
 ) => ({
@@ -61,18 +62,59 @@ export const decisionOfAgentQuestion = (
     : null,
 });
 
+/** Act-relevant `doneSeen` fields for `cardVersionOf` (mirrors `decisionOfAgentQuestion`'s payment suppression). */
+export function doneSeenVersionOf(
+  d: Omit<AgentQuestion, "state">
+): CardVersionAct["doneSeen"] {
+  if (
+    !d.doneSeen ||
+    (d.doneSeen.state === "maybe" && doneSeenByOf(d) === "tap")
+  ) {
+    return undefined;
+  }
+  return {
+    ...(d.doneSeen.eventId ? { eventId: d.doneSeen.eventId } : {}),
+    state: d.doneSeen.state,
+  };
+}
+
+/** `cardVersion` of a stored `AgentQuestion` (shared by `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
+export const agentQuestionVersionOf = (
+  d: Omit<AgentQuestion, "state">,
+  closingSteps?: readonly string[]
+) => {
+  const doneSeen = doneSeenVersionOf(d);
+  return cardVersionOf(
+    {
+      about: [],
+      draft: d.draft ?? null,
+      goal: null,
+      group: "agent question",
+      options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
+      ref: d.id,
+      subject: d.subject ?? null,
+    },
+    {
+      ...(closingSteps === undefined ? {} : { closingSteps }),
+      ...(doneSeen ? { doneSeen } : {}),
+    }
+  );
+};
+
 /** An agent's card as he is asked it, open or answered (the thread's closed card is this card plus its state): its `riding`, the matters its step rides on. */
 export const agentQuestionCheckOf = (
-  d: AgentQuestion,
+  d: Omit<AgentQuestion, "state">,
   access: AccessStatuses,
   payWith: PayWith = [],
-  riding: Iterable<MatterId> = []
+  riding: Iterable<MatterId> = [],
+  closingSteps?: readonly string[]
 ) => ({
   ...NO_SAID,
   about: [],
   agent: d.agent ?? null,
   asker: d.asker,
   at: d.at,
+  cardVersion: agentQuestionVersionOf(d, closingSteps),
   clips: [],
   context: d.context || null,
   deadline: d.deadline,

@@ -11,7 +11,10 @@ import {
 import { rmSync } from "node:fs";
 import { DAY } from "../core/clock";
 import { setSettings } from "../core/settings";
-import { decisionOfAgentQuestion } from "../memory/decisions/agent-question-card";
+import {
+  agentQuestionCheckOf,
+  decisionOfAgentQuestion,
+} from "../memory/decisions/agent-question-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import {
   agentQuestionsNow,
@@ -254,6 +257,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       agent: null,
       asker: d.asker,
       at: d.at,
+      cardVersion: agentQuestionCheckOf(d, { statuses: {} }).cardVersion,
       clips: [],
       context: d.context || null,
       deadline: d.deadline,

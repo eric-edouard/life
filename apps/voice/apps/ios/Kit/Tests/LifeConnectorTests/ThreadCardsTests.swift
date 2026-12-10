@@ -667,7 +667,7 @@ private func cache() -> ReadCache {
 private func matterCheckJSON(_ ref: String, draft: String? = nil) -> String {
     let drafted = draft.map { #","draft":{"to":"Nora","text":"\#($0)"}"# } ?? ""
     return #"{"ref":""# + ref
-        + #"","group":"agent question","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
+        + #"","cardVersion":"0000000000000000","group":"agent question","title":"Is it done?","question":"Is the lease renewed?","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[]"#
         + drafted + "}"
 }
 

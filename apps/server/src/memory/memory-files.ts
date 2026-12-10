@@ -75,18 +75,10 @@ export const pagePath = (ref: string) =>
 export const SITUATIONS = join(MEMORY, "situations");
 export const situationPath = (ref: string) =>
   join(SITUATIONS, `${ref.slice("person:".length)}.json`);
-/** What each person with a page is like, wants and can give, and what keeps happening between them and him (`personal/personas.ts`), one file per person. */
-export const PERSONAS = join(MEMORY, "personas");
-export const personaPath = (ref: string) =>
-  join(PERSONAS, `${ref.slice("person:".length)}.json`);
 /** How he writes with each person with a page, chat and mail address (`memory/communication-style-read.ts`), one file each. */
 export const COMMUNICATION_STYLES = join(MEMORY, "communication-styles");
 /** The matters as versions (`matters/matter-store.ts`, latest live per id wins) and as events (`matters/matter-events.ts`, #2443). */
 export const MATTER_LOG = join(MEMORY, "matter-log.jsonl");
-/** Each person's past months with him, summarised once, and their story (`personal/histories.ts`), one file per person. */
-export const HISTORIES = join(MEMORY, "histories");
-export const historyPath = (ref: string) =>
-  join(HISTORIES, `${ref.slice("person:".length)}.json`);
 /**
  * What each read of an exchange answered (`memory/read-replies.ts`), append-only, one file per month of the batch's
  * first message, read as an instant (UTC on purpose: a file's name never moves), so old history is never touched again.

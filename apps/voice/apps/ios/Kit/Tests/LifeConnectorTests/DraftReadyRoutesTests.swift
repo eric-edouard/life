@@ -20,7 +20,7 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
         #"[{"id":"send","label":"Send","outgoing":true},{"id":"drop","label":"Don't send","plainNo":true},"#
         + #"{"id":"later","label":"Later"}]"#
     let json =
-        #"{"ref":"dec_1","pushId":"push_1","group":"agent question","title":"Reply","question":"Send this?","#
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","pushId":"push_1","group":"agent question","title":"Reply","question":"Send this?","#
         + #""asker":"desk","options":\#(options),"clips":[],"likelyPeople":[],"links":[],"recommended":"send","#
         + #""networkIdentity":{"chat":"166@s.whatsapp.net","network":"WhatsApp"},"draft":\#(draft)}"#
     return try JSONDecoder.wire.decode(Decision.self, from: Data(json.utf8))

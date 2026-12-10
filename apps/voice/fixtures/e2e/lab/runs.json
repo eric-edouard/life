@@ -59,7 +59,8 @@
         "question": "Run the search?",
         "ref": "dec_000000000002",
         "title": "Look up the physios near home?",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,

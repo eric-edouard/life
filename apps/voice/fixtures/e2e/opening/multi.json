@@ -61,7 +61,8 @@
         "ref": "dec_000000000001",
         "title": "Plan the party",
         "openingPart": "now",
-        "multiSelect": true
+        "multiSelect": true,
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

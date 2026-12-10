@@ -1,19 +1,30 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
+import { appendJsonl, writeJson } from "../core/files";
 import { newestWithin } from "../core/lists";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import type { HeldSummary } from "../memory/conversation-summaries";
-import { historyPath } from "../memory/memory-files";
+import { shownKeyOf } from "../memory/deletions";
+import { CORRECTIONS } from "../memory/memory-files";
 import { OWNER } from "../memory/read-truth";
 import { inputsOf } from "../memory/run";
 import { readPeople } from "../memory/who";
 import { localDate, time } from "../memory/zones";
 import { IN_PERSON } from "../models/prompt-parts";
 import type { History } from "../records/history";
+import { Correction } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import {
+  hasStoryNow,
+  historyPath,
   isStoryDue,
   type MonthCalls,
   monthCallsOf,
@@ -130,33 +141,44 @@ test("a conversation in person sits among the exchanges by time and switches on 
 });
 
 test("a conversation in person goes to each person heard in it, never to him", async () => {
-  const people = await readPeople();
-  const resolve = (s: string) =>
-    ({ Ann: "person:test-ann", "p-me": OWNER })[s] ?? null;
-  const talk = {
-    at: "2026-09-05T11:00:00.000Z",
-    // A voice wrongly named after him is never his own history.
-    speakers: [
-      { id: null, name: "Ann" },
-      { id: "p-me", name: null },
-    ],
-    summary: "They talked about the move.",
-  } as HeldSummary;
-  const work = await readHistoryWork(
-    { events: [], failed: [] },
-    {
-      ...people,
-      resolve,
-      truth: { ...people.truth, people: [{ id: "test-ann" }, { id: "bo" }] },
-    } as never,
-    span,
-    () => Promise.resolve([talk])
-  );
-  const monthsOf = (ref: string) =>
-    work?.work.find((w) => w.ref === ref)?.months.map((m) => m.month);
-  expect(monthsOf("person:test-ann")).toEqual(["2026-09"]);
-  expect(monthsOf("person:bo")).toEqual([]);
-  expect(monthsOf(OWNER)).toEqual([]);
+  const was = settings().personal;
+  setSettings({ personal: { histories: { from: "2026-01" } } });
+  try {
+    const people = await readPeople();
+    const resolve = (s: string) =>
+      ({ Ann: "person:test-ann", "p-me": OWNER })[s] ?? null;
+    const talk = {
+      at: "2026-09-05T11:00:00.000Z",
+      // A voice wrongly named after him is never his own history.
+      speakers: [
+        { id: null, name: "Ann" },
+        { id: "p-me", name: null },
+      ],
+      summary: "They talked about the move.",
+    } as HeldSummary;
+    const work = await readHistoryWork(
+      {
+        people: {
+          ...people,
+          resolve,
+          truth: {
+            ...people.truth,
+            people: [{ id: "test-ann" }, { id: "bo" }],
+          },
+        } as never,
+        withPeople: { events: [], failed: [] },
+      },
+      span,
+      () => Promise.resolve([talk])
+    );
+    const monthsOf = (ref: string) =>
+      work?.work.find((w) => w.ref === ref)?.months.map((m) => m.month);
+    expect(monthsOf("person:test-ann")).toEqual(["2026-09"]);
+    expect(monthsOf("person:bo")).toEqual([]);
+    expect(monthsOf(OWNER)).toEqual([]);
+  } finally {
+    setSettings({ personal: was ?? null });
+  }
 });
 
 test("a part keeps only quotes found in a message shown, with time and writer; quotation marks in a summary fail the call", () => {
@@ -276,8 +298,10 @@ test("a night takes the newest months first, within its calls; a failed source r
   // A month must never be summarised without one of its sources.
   expect(
     await readHistoryWork(
-      { events: [], failed: ["mail"] },
-      await readPeople(),
+      {
+        people: await readPeople(),
+        withPeople: { events: [], failed: ["mail"] },
+      },
       span
     )
   ).toBeNull();
@@ -411,11 +435,24 @@ test("a history in a shape the code does not know is an error naming the file an
   const was = settings().personal;
   setSettings({ personal: { histories: { from: "2026-01" } } });
   let said = "";
+  let work: Awaited<ReturnType<typeof readHistoryWork>> = null;
   try {
     said = JSON.stringify(
       await readPerson("test-unknown-shape", { part: "story" }, () =>
         Promise.resolve({ decisions: [], matters: [] })
       )
+    );
+    // The night leaves that person out of its work: one error, no story call to fail again.
+    const people = await readPeople();
+    work = await readHistoryWork(
+      {
+        people: {
+          ...people,
+          truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
+        } as never,
+        withPeople: { events: [], failed: [] },
+      },
+      span
     );
   } finally {
     setSettings({ personal: was ?? null });
@@ -423,16 +460,63 @@ test("a history in a shape the code does not know is an error naming the file an
   expect(said).toContain("memory/histories/test-unknown-shape.json");
   expect(said).toContain("2026-09");
   expect(said).not.toContain(OWNER_DATA_DIR);
-  // The night leaves that person out of its work: one error, no story call to fail again.
-  const people = await readPeople();
-  const work = await readHistoryWork(
-    { events: [], failed: [] },
-    {
-      ...people,
-      truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
-    } as never,
-    span
-  );
   expect(work?.work.map((w) => w.ref)).not.toContain(ref);
   expect(readFileSync(path, "utf8")).toBe(stored);
+});
+
+test("hasStoryNow reflects a real written story file, add-on switch, and a deletion hiding it until redone", () => {
+  const ref = "person:test-story-now";
+  const path = historyPath(ref);
+  const was = settings().personal;
+  const savedCorrections = existsSync(CORRECTIONS)
+    ? readFileSync(CORRECTIONS, "utf8")
+    : null;
+  try {
+    rmSync(path, { force: true });
+    setSettings({ personal: { histories: { from: "2024-01" } } });
+    expect(hasStoryNow(ref)).toBe(false);
+
+    writeJson(path, {
+      months: [],
+      schemaVersion: 1,
+      story: {
+        built: "2026-11-01T00:00:00.000Z",
+        inputs: "abc",
+        madeBy,
+        text: "Met in 2019.",
+        through: "2025",
+      },
+    });
+    expect(hasStoryNow(ref)).toBe(true);
+
+    // Turning histories off hides the story immediately without deleting its file.
+    setSettings({ personal: null });
+    expect(hasStoryNow(ref)).toBe(false);
+    setSettings({ personal: { histories: { from: "2024-01" } } });
+    expect(hasStoryNow(ref)).toBe(true);
+
+    // Deleting words shown to that story hides it until rebuilt.
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-02T00:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: ["msg:whatsapp|m1"],
+        said: "0123456789abcdef",
+        schemaVersion: 1,
+        shown: [shownKeyOf.history(ref, "story:2025")],
+        withSources: false,
+      },
+    ]);
+    expect(hasStoryNow(ref)).toBe(false);
+  } finally {
+    if (savedCorrections === null) {
+      rmSync(CORRECTIONS, { force: true });
+    } else {
+      writeFileSync(CORRECTIONS, savedCorrections);
+    }
+    rmSync(path, { force: true });
+    setSettings({ personal: was ?? null });
+  }
 });

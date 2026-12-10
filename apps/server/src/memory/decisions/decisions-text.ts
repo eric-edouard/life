@@ -20,6 +20,7 @@ export function decisionsText(list: Decision[]) {
     "",
     ...list.flatMap((c, i) => [
       `${i + 1}. [${c.group}] ${c.ref}: ${c.question}`,
+      `   version: ${c.cardVersion}`,
       ...(c.about.length > 0 ? [`   about: ${c.about.join(", ")}`] : []),
       ...(c.goal ? [`   goal: ${c.goal}`] : []),
       ...(c.said ? [`   ${c.said.by ?? "?"}: "${c.said.text}"`] : []),

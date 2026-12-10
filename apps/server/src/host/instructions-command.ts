@@ -9,6 +9,7 @@ import {
   refusingCommand,
 } from "./cli-output";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
+import { hostObserverReaders } from "./observer-readers";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
 // desk agent (`host/cli.ts` refuses the writes under `LIFE_DESK_AGENT`).
@@ -63,7 +64,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               until: v.until,
             },
             {},
-            true
+            true,
+            hostObserverReaders()
           )
         )
       ),
@@ -98,7 +100,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               until: v.until,
             },
             {},
-            true
+            true,
+            hostObserverReaders()
           )
         );
       }),
@@ -125,7 +128,8 @@ export function buildInstructionsCommand(slot: ExitSlot): Command {
               until: "now",
             },
             {},
-            true
+            true,
+            hostObserverReaders()
           )
         );
       }),

@@ -5,7 +5,8 @@ import Testing
 
 private func card(_ needs: String, options: String = "[]", doneSeenBy: String = "payment") throws -> Decision {
     let json =
-        #"{"ref":"dec_1","group":"agent question","title":"t","question":"q","asker":"a","options":"# + options
+        #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":"#
+        + options
         + #","clips":[],"likelyPeople":[],"links":[],"doneSeenBy":""# + doneSeenBy + #"","needs":"# + needs + "}"
     return try JSONDecoder().decode(Decision.self, from: Data(json.utf8))
 }

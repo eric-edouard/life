@@ -93,7 +93,12 @@ private final class Box<T>: @unchecked Sendable {
     #expect(card.draft.onMessage == photo.id.id)
     #expect(card.chat == ben)
     #expect(card.draft.text == nil && card.draft.bubbles == nil && card.seenUpTo == nil)
-    #expect(answered.value == [AnswerRequest(ref: "dec_000000000001", options: [TypedCard.send])])
+    let askedCard = try JSONDecoder.wire.decode(
+        TypedCardAsked.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+    #expect(
+        answered.value == [
+            AnswerRequest(ref: "dec_000000000001", options: [TypedCard.send], cardVersion: askedCard.cardVersion)
+        ])
     guard case .answered(let ref, _) = end else {
         Issue.record("\(end)")
         return
