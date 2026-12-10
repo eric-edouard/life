@@ -2,8 +2,7 @@
 // handler), and the door files it reads (the module's `$.fs.read`). The desk decides everything: which session is an agent's, what its door does, what the send guard refuses.
 // Nothing here holds a rule of Life's but which turns are his.
 
-import type { Door } from "../door-wire";
-import { doorUrlsOf, parseDoor, SESSION_ID } from "../door-wire";
+import { type Door, doorUrlsOf, parseDoor, SESSION_ID } from "../door-wire";
 
 /** A fetch as the module's `$.http.fetch` answers: the status and the body read as text. */
 export type Fetch = (

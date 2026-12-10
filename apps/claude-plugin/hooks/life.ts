@@ -1,10 +1,9 @@
 import type { EngineInterface, Register } from "claude-code";
-import type { Door } from "../door-wire";
-import { doorsDirOf, FILE_TOOLS } from "../door-wire";
-import type { Fetch } from "./door";
+import { type Door, doorsDirOf, FILE_TOOLS } from "../door-wire";
 import {
   callDoor,
   doorTools,
+  type Fetch,
   guardRefusalOf,
   isGuarded,
   isHisTurn,

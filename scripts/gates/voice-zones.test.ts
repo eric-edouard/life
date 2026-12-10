@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 // The voice server's src root holds only wiring and shared plumbing; every stage lives in its folder.
 const ROOT = ["app.ts", "index.ts", "services.ts", "worker-urls.ts"];
@@ -98,6 +98,11 @@ test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import
     );
     writeFileSync(join(root, "package.json"), "{}");
     const config = JSON.parse(readFileSync(".fallowrc.json", "utf8"));
+    for (const pack of config.rulePacks ?? []) {
+      const target = join(root, pack);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, readFileSync(pack));
+    }
     writeFileSync(
       join(root, ".fallowrc.json"),
       JSON.stringify({ ...config, entry: [`${folder}shared/fixture.ts`] })
