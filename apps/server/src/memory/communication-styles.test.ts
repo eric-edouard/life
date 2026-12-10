@@ -205,7 +205,7 @@ test("a person who lost their page keeps their file: a night never removes one",
   }
 });
 
-test("communication-style-pending-head: each person has a style block or an explicit pending head", async () => {
+test("communication-style-none-head: each person has a style block or an explicit pending head", async () => {
   const ref = "person:style-of";
   const path = communicationStylePath(ref);
   try {

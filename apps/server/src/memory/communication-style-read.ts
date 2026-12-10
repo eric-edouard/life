@@ -197,7 +197,7 @@ export const styleHeadOf = (s: StyleNow) =>
     ? "(its communication style is being made: read again in a minute before drafting)"
     : `(styleDigest: ${s.digest}: a draft here carries it)`;
 
-/** The communication styles of people `refs`, including the named pending head when a style is not ready. */
+/** The communication styles of people `refs`, each headed by the person's name and its digest (`none` with no writing), or that it is being made. */
 export const communicationStylesOf = (
   refs: readonly string[],
   nameOf: (ref: string) => string
