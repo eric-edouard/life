@@ -43,6 +43,12 @@
   },
   {
     "after": null,
+    "before": ["\"/SQLITE_NOTADB|SQLITE_CORRUPT|not a database|malformed/i\""],
+    "key": "const:CORRUPT_SQLITE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into core/projection.ts"
+  },
+  {
+    "after": null,
     "before": ["86400000"],
     "key": "const:DAY_MS",
     "ruling": "round-1-unaudited: Wave 4 audit"
@@ -87,7 +93,7 @@
     ],
     "before": ["[\"agents\",\"notifications\",\"aura\"]"],
     "key": "const:GONE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": ["\"/^[@+_\\\\d]|@/\""],
@@ -96,10 +102,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["13", "2"],
+    "after": ["14", "2"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into core/projection.ts"
   },
   {
     "after": null,
@@ -176,19 +182,19 @@
     "after": ["20"],
     "before": ["25"],
     "key": "const:MAX_CATCH_CHUNKS",
-    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": ["4"],
     "key": "const:MAX_CHUNKS_PER_TICK",
-    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["24000"],
     "before": ["48000"],
     "key": "const:MAX_CHUNK_CHARS",
-    "ruling": "§4.5 row 1 (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["150"],
@@ -226,19 +232,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -272,18 +278,25 @@
   {
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
+      "sha256:33738f6e657b0bb2",
       "sha256:4c163d1570fb58a7",
-      "sha256:9239aac97283bc8a",
       "sha256:a1471035450eaf69",
       "sha256:c493a52ca47eb540",
       "sha256:d3347f579133daa8"
     ],
     "before": [
       "\"create table if not exists quotes (\\n  ref text, unit text, date text, primary key(ref, unit));\\ncreate index if not exists quotes_date on quotes(date);\"",
-      "sha256:863a33d17147413a"
+      "sha256:863a33d17147413a",
+      "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into core/projection.ts"
+  },
+  {
+    "after": null,
+    "before": ["\"/no such (table|column)|has no column named/i\""],
+    "key": "const:SCHEMA_SQLITE",
+    "ruling": "W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into core/projection.ts"
   },
   {
     "after": null,
@@ -339,12 +352,12 @@
     "after": ["\"/^(?:all|area|project|matter):/\""],
     "before": ["\"/^(project|matter):/\""],
     "key": "const:UNIT_BLIND",
-    "ruling": "§4.5 row 11b (B-MATTERS restores it)"
+    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"

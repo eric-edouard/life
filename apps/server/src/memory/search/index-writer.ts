@@ -532,7 +532,7 @@ async function prepareProjectedObservations(
 
 /**
  * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): syncs changed raw JSONL files via
- * `file_cursors` (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
+ * engine cursors (`unit_lines` + `unit_quotes`, `episode_lines`, `observation_lines` + `extracted_lines` +
  * `supersession_lines`) and refreshes only the projected search rows affected by file deltas or non-log inputs
  * (`peopleStampOf`, `verdicts.jsonl`, `corrections.jsonl`, frozen add-on state, conversation summaries).
  */

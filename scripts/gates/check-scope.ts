@@ -229,6 +229,7 @@ export const STATIC_TESTS = [
   "./scripts/gates/line-caps.test.ts",
   "./scripts/gates/inline-regression-cases.test.ts",
   "./scripts/release/swap-wait.test.ts",
+  "./scripts/gates/projection-engines.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [
