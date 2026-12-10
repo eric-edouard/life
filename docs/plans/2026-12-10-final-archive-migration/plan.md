@@ -9,23 +9,17 @@ No compatibility reader, alias, old prompt fallback or migration-on-read remains
 
 ## Sources and boundary
 
-The inventory is the union of `docs/plans/2026-12-10-rebuild-data-changes.md` at these exact refs, including shared
-lines once, not merely the changes relative to a branch's merge base:
+The inventory is `docs/plans/2026-12-10-rebuild-data-changes/` (a folder) on `origin/main` at
+`cd2f2e7ec`, after every rebuild PR (H1–H9, Matters #2993) merged: `00-initial.md` and the correcting
+`01-voice-store-v3.md`. One row (machine marks) is not in that list: it is derived from the retired steps at
+`fd16cd81f^:apps/server/src/host/migrate.ts:212-327`, whose new names main still reads
+(`host/decision-push.ts:46`, `memory/matters/matter-arrival.ts:53`).
 
-| Source | Commit |
-|---|---|
-| `origin/main` (M) | `c917eae65335d0178c1f773c57b8f95985c9368e` |
-| `origin/t3/batch-h9-foundations-relay-tooling` (H9) | `cd2a22d6cce0589a5d0b05962b91e65786e2a5ce` |
-| `origin/t3/incremental-ledger-reader` (I) | `b5910dd20453772adb9c7e6a31328cc3f8233bfb` |
-| `origin/h1/relay-signup-proof` (H1) | `06509d3cfbaacf2848f289021cd33a20d88a9bbc` |
-| `origin/t3/batch-h8-kit-phone-mac` (H8) | `b4797783c8b443b7aca0d44f29aab7b06e14571f` |
-
-Also read: `docs/plans/2026-12-09-matters-full-migration/{plan,why-it-stopped-short}.md` on M, and the final
-`docs/plans/2026-12-10-matters-delete-first.md` at `bf2cd1a96fc50c4a411ebbdbc11c03fdcb88e47b` (PR #2978).
-The 10 December delete-first rulings supersede the older plan's pin migration, notified no-op reader, and old-model
-compatibility. Counts below are quoted from those documents, **not newly verified owner counts**. Approval uses
-fresh aggregate counts from the later copy proof. Implementation must reconcile the final merged schema with this
-inventory before release; the voice-store discrepancy below is already identified.
+Also read: `docs/plans/2026-12-09-matters-full-migration/{plan,why-it-stopped-short}.md`. The 10 December
+delete-first rulings (PR #2978; its plan doc is not on main) supersede that plan in three ways this plan relies on:
+pins are dropped, not migrated; there is no notified no-op reader; there is no old-model compatibility. Counts below
+are quoted from those documents, **not newly verified owner counts**. Approval uses fresh aggregate counts from the
+later copy proof.
 
 Paths beginning `derived/` in the change list mean `LIFE_STATE_DIR/`, not necessarily the checkout's derived folder.
 Memory and capture archives are under `LIFE_OWNER_DATA_DIR`; phone and voice-server stores belong to those apps.
@@ -49,11 +43,11 @@ branch supplying the new reader, even where that branch's change-list repeats a 
 | M, historical draft files | `memory/decisions.jsonl` | Asked/revised draft's `file` object → `files: [file]`; preserve existing array; refuse conflicting dual fields rather than discard one; attachment bytes, paths and hashes unchanged | Map; already reported run | M `memory/decisions/agent-questions.ts`, `memory/draft-send.ts` |
 | M, historical cited senders | Old `memory/matter-log.jsonl` | Backfill cited-message senders from the cited raw record only when absent; never guess from summary text; preserve old log bytes in pre-rebuild file, normalize its staged input for clean carry instead | Map only in staging/carry; already reported run | M `records/matter-event.ts`, `memory/matters/matter-reread.ts` |
 | M, pending calendar tags | Configured Life Google calendar | Private `lifeOutput=card` → `lifeOutput=decision`, `lifeDecision` gets old `lifeCard`; empty `lifeCard` because gog cannot remove the property; every other event field unchanged | Must-map external metadata; never proven run | M `host/decision-event-calendar.ts` |
-| M, quick suggestions | State `quick-suggestions/*.json` | Old cache key → `messaging-quick-suggestions.v2`; delete this cache only, regenerate on next open | Rebuild; no send or push | M `host/quick-suggestions.ts` |
-| M, derived voice | State `watch/voice.sqlite` and its `cursor.json` | Listed v1 removes `conversations.title`, empty `chapters`/`jobs`, adds `conversations.closed` and job `state, source_id, first_page, last_page, capture_start, capture_end`; retain marks and `turns.seen_at` | Mixed: must-map marks/seen state; feed rows rebuildable, see discrepancy below | M `sources/voice-server/{voice-store,voice-server-feed,voice-server-speech}.ts` |
-| M, voice queue/search indexes | Voice server SQLite | Apply `queue_and_search_indexes`: `transcripts_excerpts_due`, `conversations_live_started`, `events_name_at`, `transcription_jobs_state_created` replacing `transcription_jobs_state`; no row edits | Index rebuild | M `apps/voice/packages/db/src/migrations/20261210033714_queue_and_search_indexes.sql`, schema and server queue/search readers |
-| M, voice clusters | Voice server SQLite | Add `search_clusters`, nullable `search_passages.cluster`, and `search_passages_cluster` index from same SQL; old passages retain embeddings, null cluster until ordinary search sweep | Additive derived schema; no model training during conversion | M `apps/voice/packages/db/src/schema/conversations-and-runs.ts`, server search |
-| M, unused voice data | Voice server SQLite | `quick_transcriptions` (reported 22), `subscription_usage` (2), `transcripts.scribe_words_at` (343 set), `speaker_assignments.rechecked` (154 set) → **keep whole** | Keep; no DROP, no reader is not permission to erase | M schema/history; no current consumer per change list |
+| M, quick suggestions | State `quick-suggestions/*.json` | Old cache key → `messaging-quick-suggestions.v2`; delete this cache only, regenerate on next open | Automatic, verify only: the 14-day sweep clears old files; deleting the folder is optional | M `host/quick-suggestions.ts` |
+| M, derived voice | State `watch/voice.sqlite` and its `cursor.json` | Version 3 (`voice-store.ts:18`, #2958): the opener drops `chapters`, `jobs` and the feed tables on its first writable open, keeps `marks`, stages `turns.seen_at` in `refold_turn_seen`, resets the cursor and sets `feed_state.refolding`; the feed refolds from an empty cursor | Automatic, verify only: back up before any open; accept a store already at 3; prove every stored turn's `seen_at` survives | M `sources/voice-server/{voice-store,voice-server-feed,voice-server-speech}.ts` |
+| M, voice queue/search indexes | Voice server SQLite | Apply `queue_and_search_indexes`: `transcripts_excerpts_due`, `conversations_live_started`, `events_name_at`, `transcription_jobs_state_created` replacing `transcription_jobs_state`; no row edits | Automatic, verify only (voice server's own SQL migrations) | M `apps/voice/packages/db/src/migrations/20261210033714_queue_and_search_indexes.sql`, schema and server queue/search readers |
+| M, voice clusters | Voice server SQLite | Add `search_clusters`, nullable `search_passages.cluster`, and `search_passages_cluster` index from same SQL; old passages retain embeddings, null cluster until ordinary search sweep | Automatic, verify only (same SQL migration); no model training during conversion | M `apps/voice/packages/db/src/schema/conversations-and-runs.ts`, server search |
+| M, unused voice data | Voice server SQLite | `quick_transcriptions` (reported 22), `subscription_usage` (2), `transcripts.scribe_words_at` (343 set), `speaker_assignments.rechecked` (154 set) → **keep whole** | Keep (an owner choice in the OK list); no DROP | M schema/history; no current consumer per change list |
 | M, old naming output | Voice `intelligence_runs` before prompt v6 | Keep `speakerKinds` and all reported 581 runs unchanged; no prompt bump or re-hearing | Must preserve | M `apps/voice/apps/server/src/naming/naming-queue.ts`, `heardOf` |
 | M, H5 WhatsApp index | `archive/whatsapp.sqlite` | `CREATE INDEX IF NOT EXISTS messages_by_at ON messages(at)` | Index only; same file and rows | M `sources/whatsapp-window.ts` |
 | M, H5 bridged index | `archive/{line,instagram,messenger,telegram,linkedin,github}.sqlite` if present | Same `messages_by_at` statement for every listed bridged store, including retired GitHub; never create an absent archive | Index only | M `sources/archived.ts` `LATEST_VERSIONS`, ended bridged-call reader |
@@ -62,45 +56,64 @@ branch supplying the new reader, even where that branch's change-list repeats a 
 | M, H5 Notes seenAt | `archive/notes.sqlite` | `CREATE INDEX IF NOT EXISTS versions_by_seenAt ON versions(seenAt)` | Index only | M Apple Notes deletion/restore reader |
 | M, H5 phone index | `archive/phone.sqlite` | `CREATE INDEX IF NOT EXISTS calls_by_at ON calls(at)` | Index only | M phone and ended-call readers |
 | M, H5 screen index | `archive/screen.sqlite` | `CREATE INDEX IF NOT EXISTS events_by_at ON events(at)` | Index only | M screen window reader |
-| I, unified index | State `memory/index.sqlite` | Version 2: add `file_cursors`, `state_stamps`, `episode_lines`, `episode_units`, `episode_people_raw`, `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_people_raw`, `unit_quotes`, `ledger_lines`, `decision_lines`, `decision_cards`, `decision_refs`; retain projected search tables; remove `rebuilt` | Rebuild whole disposable index on version mismatch/corruption; never delete source JSONL | I `memory/{memory-store,chat-search-index}.ts` |
-| I, old quote index | State `memory/unit-quotes.sqlite*` | Unit quotes now in unified `unit_quotes`; remove exactly old DB and its WAL/SHM sidecars with connections closed | Rebuild | I `memory/memory-store.ts` |
-| I, add-on cursors | State `memory/addon-cursors.json` | New schemaVersion 1: messaging cursors, mail stamps, reply/correction FileCursors, pending-month backlog and opaque person-month digests; no writing text | Rebuild from sources; preserve summaries; no automatic paid replay on missing cursor | I `personal/{addon-cursors,histories}.ts` |
-| H1, voice authentication | State `voice-quiet/secrets.json` | Add random `lifeToken` only if absent, retain existing secrets; host passes hash as `LIFE_TOKEN_HASH`; Life stops authenticating with `deviceToken` | Map/add secret atomically; never print or regenerate on retry | H1 `host/voice.ts:mintVoiceSecrets`, `sources/voice-server/voice-server-call.ts` |
-| H8, phone library | Phone `library.sqlite` | Drop `feed_text` virtual search table and `feed_rows_conversation` index using existing library migration; retain feed rows, cursor, outbox and download state | Drop only unused derived search structures | H8 `apps/voice/apps/ios/Kit/Sources/Library/LibraryStore.swift`; `LibraryCacheTests.swift` |
+| I, unified index | State `memory/index.sqlite` | Version 2: add `file_cursors`, `state_stamps`, `episode_lines`, `episode_units`, `episode_people_raw`, `observation_lines`, `obs_subjects_raw`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_people_raw`, `unit_quotes`, `ledger_lines`, `decision_lines`, `decision_cards`, `decision_refs`; retain projected search tables; remove `rebuilt` | Automatic, verify only (`memory/memory-store.ts:215-223` rebuilds on version mismatch); never delete source JSONL | I `memory/{memory-store,chat-search-index}.ts` |
+| I, old quote index | State `memory/unit-quotes.sqlite*` | Unit quotes now in unified `unit_quotes`; remove exactly old DB and its WAL/SHM sidecars with connections closed | Automatic, verify only (`memory-store.ts:221`) | I `memory/memory-store.ts` |
+| I, add-on cursors | State `memory/addon-cursors.json` | New schemaVersion 1: messaging cursors, mail stamps, reply/correction FileCursors, pending-month backlog and opaque person-month digests; no writing text | Rebuild from sources; preserve summaries; no paid replay on a reset cursor: proven by the zero-model-call check below, not assumed | I `personal/{addon-cursors,histories}.ts` |
+| H1, voice authentication | State `voice-quiet/secrets.json` | Add random `lifeToken` only if absent, retain existing secrets; host passes hash as `LIFE_TOKEN_HASH`; Life stops authenticating with `deviceToken` | Automatic, verify only (`host/voice.ts:66` `mintVoiceSecrets`); no second minter; never print | H1 `host/voice.ts:mintVoiceSecrets`, `sources/voice-server/voice-server-call.ts` |
+| H8, phone library | Phone `library.sqlite` | Drop `feed_text` virtual search table and `feed_rows_conversation` index using existing library migration; retain feed rows, cursor, outbox and download state | Automatic, verify only (the library migrator) | H8 `apps/voice/apps/ios/Kit/Sources/Library/LibraryStore.swift`; `LibraryCacheTests.swift` |
 | M, matters set-aside | `memory/matter-log.jsonl` | Preserve whole old log as `memory/matter-log.pre-rebuild.jsonl`; refuse pre-existing destination on first run; clean new log from last 60 days' raw sources via `screenChunks` | Preserve original; recompute agreed derived readings | M `memory/matters/{matter-catch,matter-observer,matter-events}.ts`; temporary recompute runner proposed |
 | M, matters delivery | State `memory/matter-deliveries.json` | `notified` log events → explicit delivered-at-baseline mark for every recomputed/carried open matter; missing file also reads delivered now | Rebuild baseline, not migrate notification events | M `memory/matters/matter-delivery.ts`, gate readers |
 | M, retired matter events | New `memory/matter-log.jsonl` | No `notified`, `legacy`, `pin` or `legacy` closure proof; retain those bytes only in pre-rebuild input | Fresh event format, no compatibility parser | M `records/matter-event.ts`, `memory/matters/matter-events.ts` after final removal |
 | M, new matter fields | New `memory/matter-log.jsonl` | Fresh `closed.why: quiet`, `closing.ask`, `closing.nextLook`, extraction-produced `step_ended`; use current writers and raw evidence, not guessed backfills | Recompute under unchanged 7-day quiet and held-ending rules | M `memory/{extract,matters/matter-events,matters/matter-sweep}.ts` |
-| M, non-observer matters | Pre-rebuild → new log | Carry every still-open `origin: ask` (reported 10) and `origin: agent` (43); deterministic `matterIdOf`, preserve owner/agent words and evidence, no retired event kinds; closed remain retired | Must-map, not replace with model guesses; deduplicate against recompute by explicit old→new id map | M `records/matter-event.ts`, index and `desk/door/open-matter.ts` |
-| M, old matter controls | `memory/corrections.jsonl` | Keep historical `move-ended` and all unrelated corrections, especially deletions/instructions; drop only pre-rebuild matter `deferred` Laters and `matter-*` overrides, never non-matter Later cards | Explicit approved exception to line-count preservation; report counts by kind and exact predicate | M `memory/matters/{move-ended,held-matters}.ts`, decision Later readers |
-| M, desk assignments | State `desk/desk.sqlite` | Reported 6 open matter assignments: close 4 desk-opened; rebind or recreate 2 owner-opened to carried matters, preserving owner words/history and one live assignment | Must-map via desk store step; not raw SQL from migration script | M `desk/store/store-step.ts`, `desk-store/agent-reads.ts`, `desk/wakes/matter-net.ts` |
-| M, matter wire/index | State `memory/matter-index.sqlite`, wire | `probably_done` → `closing`, `sourceRef` → `ref`, `ownerHoldsSince` → `control` + `heldSince`, add `reopenedAt`; current `INDEX_VERSION` | Rebuild index from clean log; wire has no historical file to rewrite | M `memory/matters/matter-index*.ts`, `host/matter-talk-read.ts`, iOS `Models/Matter.swift` |
+| M, non-observer matters | Pre-rebuild → new log | Carry every still-open `origin: ask` (reported 10) and `origin: agent` (43); deterministic `matterIdOf`, preserve owner/agent words and evidence, no retired event kinds; closed remain retired | Must-map, not replace with model guesses; ids unchanged; deduplicate against the recompute by id | M `records/matter-event.ts`, index and `desk/door/open-matter.ts` |
+| M, old matter controls | `memory/corrections.jsonl` | Keep historical `move-ended` and all unrelated corrections, especially deletions/instructions; drop only pre-rebuild matter `deferred` Laters and `matter-*` overrides, never non-matter Later cards | Explicit approved exception to line-count preservation; report counts by kind and exact predicate. `writeWhole` changes the file's inode and offsets, resetting the corrections FileCursor in `addon-cursors.json` (`personal/addon-cursors.ts:34-41`) and the memory index's file cursors: the migration seeds those cursors at the new end, and the proof asserts zero model calls on the first histories pass | M `memory/matters/{move-ended,held-matters}.ts`, decision Later readers |
+| M, desk assignments | State `desk/desk.sqlite` | Reported 6 open matter assignments: 2 owner-opened keep their carried matter (ids unchanged); 4 desk-opened close via the desk's own missing-matter rule unless the recompute reproduces their matter | No store step, no raw SQL; verify on the copy | M `desk/wakes/matter-net.ts`, `records/matter-event.ts:50` |
+| M, matter wire/index | State `memory/matter-index.sqlite`, wire | `probably_done` → `closing`, `sourceRef` → `ref`, `ownerHoldsSince` → `control` + `heldSince`, add `reopenedAt`; current `INDEX_VERSION` | Automatic, verify only (rebuilds on `INDEX_VERSION`); wire has no historical file to rewrite | M `memory/matters/matter-index*.ts`, `host/matter-talk-read.ts`, iOS `Models/Matter.swift` |
 
-### Known schema discrepancy to resolve in implementation
+### Voice store: version 3 (resolved)
 
-The shared change-list's derived voice entry says version 1 and refusal of unversioned stores. At M,
-`sources/voice-server/voice-store.ts` actually uses **STORE_VERSION = 3**, preserves `marks` and stages `seen_at` in
-`refold_turn_seen`, resets the cursor, refolds feed tables, and blocks memory reads with `requireCaughtUp` while
-`feed_state.refolding` is true. **Do not stamp 1 into a version-3 store or pretend the list describes the final DDL.**
-Use the final merged opener's schema and refold protocol, preserving all marks/seen state, then prove full feed
-catch-up and row identity before resuming readers. Preserve any nonempty supposedly unwritten `chapters`/`jobs`
-in backup and stop for reconciliation rather than silently discard them. Copy proof must use the voice server's
-recorded/local feed only, never the stopped production server. No changes to frozen voice chapter units in memory.
+`00-initial.md` says version 1; main is version 3 (`sources/voice-server/voice-store.ts:18`, #2958, which added no
+data-changes line; corrected in `01-voice-store-v3.md`). **Never stamp 1.** The opener drops `chapters` and `jobs`
+unconditionally on the first writable open by any process (`voice-store.ts:52-56`), including a `bun life` read from
+a worktree, so it may already have happened; "stop for reconciliation" cannot be honoured. Instead:
+
+1. Back up `watch/voice.sqlite` (SQLite backup API) before anything opens it writable.
+2. Preflight with the read-only `readStore` (`voice-store.ts:121`); a store already at version 3 is accepted.
+3. The backup is the preservation of any `chapters`/`jobs` rows.
+4. Order inside the barrier: mint the voice token (automatic, `host/voice.ts:66`), start the voice server (its own
+   SQL migrations run), fold until `feed_state.refolding = 0` (`voice-server-feed.ts:258-265`), then matters.
+5. A turn the replay does not return loses its `seen_at` (`refold_turn_seen` is cleared at the end,
+   `voice-server-feed.ts:260`). The proof counts seen turns before and after and requires the replay to cover every
+   stored turn.
+
+Copy proof uses the voice server's recorded/local feed only, never the stopped production server. No changes to
+frozen voice chapter units in memory.
 
 ## One conversion in code
 
-Implement one dated coordinator in `apps/server/src/host/migrate.ts` with narrowly owned component functions.
+Implement one dated coordinator in `apps/server/src/host/final-migration.ts` (not `host/migrate.ts`: the ratchet in
+`scripts/migrations.test.ts:7-11` keeps that file retired) with narrowly owned component functions, deleted with the step.
 The installed app runs it before starting any watcher, desk, archive copier, connector or lock-free appender.
-Use positive live guard `!isCheckout && isOwnLife(dir)`; a checkout can target **only an explicitly marked copy**.
+Use the positive live guard from `core/platform.ts`: `isAppState(LIFE_STATE_DIR) && isAppArchive(archive) && isOwnLife(dir)`; a checkout can target **only an explicitly marked copy**.
 The migration is not a CLI task for the owner. A diagnostic dry-run and copy harness call the same implementation;
 commands below are proposed interfaces, not features that exist today.
 
-The coordinator holds `memory-lock.ts:locked` for memory conversion and publication (no `unlockedFor`), and startup
-remains parked throughout all components. The desk changes only through a dated `STORE_STEPS` step, behind its
-SQLite backup and transaction; the desk does not acquire memory's lock itself. The voice server uses its own DB
+The coordinator holds, for the whole run, the four service locks in `MACHINE_DIR` (`archive`, `gateway`, `watcher`,
+`desk`: `hold`, `core/lock.ts`; `docs/operations.md:82`) and `memory-lock.ts:locked` (no `unlockedFor`); preflight
+refuses if any is held. Every worktree shares the live data, so a narrower lock is not enough. Startup remains parked
+throughout all components. No desk store step is needed: matters are carried with their ids unchanged (`matterIdOf` is a pure function of key
+and primary source, `records/matter-event.ts:50`), so owner-opened assignments keep their matter. The desk closes an
+assignment whose matter is gone by itself (`matterEndOutcomeOf`, `desk/wakes/matter-net.ts`: a missing matter closes
+with `MATTER_MISSING_OUTCOME`), so a desk-opened assignment whose matter the recompute does not reproduce closes on
+the desk's first tick; one it reproduces (same key and source, same id) stays, as before. (`runStoreSteps` takes no
+input, `desk/store/store-step.ts:179-216`, so it could not receive an id map anyway.) The voice server uses its own DB
 migration runner; the phone uses its library migrator. Never import voice DB code into Life to bypass REST.
 Capture archive files remain at their original paths: only the approved index DDL runs in place, transactionally,
-with no table/row migration, move or wipe. The additive voice search table needs explicit approval below.
+with no table/row migration, move or wipe. Today these statements exist only inline in
+`memory/source-query-plans.test.ts:172-328`, and the openers omit them, so a new install never gets them. The
+implementing PR adds one exported statement list to the openers' schema (the existing pattern: `reactions_by_at` in
+`sources/archived.ts:449`), used by the openers, this step and the test alike; only Gmail's
+`DROP INDEX IF EXISTS messages_at` is a one-time step. The additive voice search table needs explicit approval below.
 
 1. **Preflight, no writes:** validate final reader schemas, expected old shapes, space for backup + staging + WAL,
    stopped writer barrier and data repo without a remote. Count proposed changes, unexpected kinds and unresolved
@@ -113,27 +126,33 @@ with no table/row migration, move or wipe. The additive voice search table needs
 3. **Stage deterministic maps:** apply historical shape conversions conditionally, settings removals and secret
    addition, with `writeWhole`/atomic replacements. Preserve each JSONL's count and order except the specifically
    approved correction drops and fresh matter log. Detect malformed records and torn UTF-8 tails by bytes; fail
-   without dropping data, preserve original bytes for diagnosis. No migration means reparsing and pretty-printing
-   every unchanged line. Frozen units, source exports, original attachments and send history stay unchanged.
+   without dropping data, preserve original bytes for diagnosis. Unchanged files are not rewritten: no reparsing or
+   pretty-printing of unchanged lines. Frozen units, source exports, original attachments and send history stay unchanged.
 4. **Component stores:** apply capture index DDL and voice additive migration through their owners; perform voice
    projection catch-up. Apply the phone migration on its own local store when that app starts, as a recorded
    component of this release; do not claim phone completion from Mac success. Build fresh derived indexes only
    after authoritative files are published. No background model sweep is launched by the conversion.
-5. **Matters:** first time one day-chunk, report cost/ETA, then prove three days on a copy before the approved 60-day
+5. **Matters:** the 60-day recompute is a resumable step after Life restarts, not inside the barrier: Life starts on an
+   empty matter log (a missing deliveries file already reads "delivered now") with carried matters published, so a
+   quota stop never leaves Life down. First time one day-chunk, report cost/ETA, then prove three days on a copy before the approved 60-day
    run. Use frozen bounds and clock, raw source deletions applied, `screenChunks`, the selected model, checkpointed
    outputs and deterministic ids. Keep the pre-rebuild log untouched; stage the fresh log beside it. Carry still-open
-   owner/agent matters through a deterministic old→new id manifest, verify all references and assignments, preserve
+   owner/agent matters with ids unchanged, verify all references and assignments, preserve
    settled `move-ended` rows, drop only approved controls. No closes based solely on Life's summaries. Stop on
    unmapped owner work, collisions, quota ceiling or failed behaviour checks. Never mark a failed chunk complete.
 6. **Publish and baseline:** after validation, set aside old matter log exactly once; if destination exists with no
    matching migration journal, refuse. On an interrupted run, verify the journal's hashes and resume, never rename
-   over it. Publish staged files atomically; run the desk step against the validated id map; baseline delivery marks
+   over it. Publish staged files atomically; baseline delivery marks
    for **all** open matters including carried ones at the frozen cutover time, and rebuild affected indexes/cursors.
    Until all phases validate, ordinary helpers remain parked. Commit converted memory locally after validation.
-7. **Calendar:** separate external checkpoint within this one conversion, under appointments sync's lock, only
+7. **Calendar:** the adapter still exists (`googleCalendar(...).retag`, `retagArgsOf`, `host/google-calendar.ts:59,137`);
+   only the selection step is gone. The PR re-adds it from `fd16cd81f^:apps/server/src/host/migrate.ts:410-443`
+   (`migrateDecisionEventTags`) and deletes it with the step; no new call, so `SECURITY.md` is unchanged. A separate
+   external checkpoint within this one conversion, under appointments sync's lock, only
    after explicit approval. Query the configured calendar for private `lifeOutput=card`, paginate fully over the
    old migrator's 2000–2100 interval and document its bounds; retag only matches, preserve event IDs/content/times/
-   guests/reminders. Refuse missing or conflicting `lifeCard`/`lifeDecision`, never invent an id. Requery after writes;
+   guests/reminders. Refuse missing or conflicting `lifeCard`/`lifeDecision`, never invent an id (deliberate: the old step wrote an empty
+   `lifeDecision` when `lifeCard` was missing). Requery after writes;
    failures remain pending. The 9 Dec keyring timeout is **not proof of completion**. Copy proof uses a fake calendar
    adapter, never Google. Local success and external completion have separate status; no final done marker until
    both and required component proofs pass. No event create/delete/send occurs.
@@ -204,17 +223,16 @@ home-directory scan. Keep Life and all writers stopped for a consistent multi-st
    `bun life memory day <fixture-day>`, `observation <fixture-obs-id>`, `fetch <fixture-unit-id>`, `decisions`,
    and bounded `search <fixture-word> --from <fixture-day> --to <fixture-day>`. Assert expected content/refs and
    deletions, not merely exit codes; do not run `episodes`, `extract`, `--force` or any model backfill for these reads.
-8. Apply again and compare hashes/counts: zero second-run changes and zero second-run model calls. Inject crashes
+8. Voice: seen-turn count before = after, and the replay covers every stored turn. Add-ons: zero model calls on the
+   first histories pass after the corrections conversion.
+9. Apply again and compare hashes/counts: zero second-run changes and zero second-run model calls. Inject crashes
    before/after every publish and journal write, rerun and prove same output; test lock contention, pre-existing
    pre-rebuild destination, unexpected schema, nonempty legacy voice tables, disk full, corrupt/truncated JSONL,
    unresolved carried matter and calendar partial failure. Read original copies again to prove they were untouched.
 
-Required synthetic regression cases in the implementation: `final-migration-dry-run-no-writes`,
-`final-migration-idempotent-resume`, `final-migration-preserves-jsonl-positions`,
-`final-migration-preserves-archive-rows`, `final-migration-preserves-voice-marks`,
-`final-migration-carries-owner-and-agent-matters`, `final-migration-preserves-move-ended`,
-`final-migration-rebinds-owner-assignments`, `final-migration-no-startup-pushes`,
-`final-migration-calendar-retag-pending`, and `final-migration-refuses-live-checkout`.
+Required synthetic regression cases in the implementation, one per risk: `final-migration-dry-run-no-writes`,
+`final-migration-idempotent-resume`, `final-migration-preserves-archive-rows`, `final-migration-preserves-voice-seen`,
+`final-migration-carries-owner-and-agent-matters`, and `final-migration-refuses-live-checkout`.
 Keep existing matter cases from #2978, especially reopen/deletion/held-ending, incoming-only watches, raw proof and
 7-day quiet behaviour. Do not remove cases beyond the five already approved there. Report the existing producer
 cases and bounded replay results, not a claimed new full-history proof.
@@ -225,10 +243,13 @@ This draft is **not permission to run**. Present these together with measured co
 is allowed to execute; the owner answers in conversation, never a review queue:
 
 - Back up the stores and convert the listed settings, old record names and draft attachments without changing their content.
-- Add the listed archive indexes in place and the voice search table/column; keep unused voice data and old naming runs.
+- Add the listed archive indexes in place and the voice search table/column; keep old naming runs.
+- Choice: keep the unused voice tables (`quick_transcriptions`, `subscription_usage`, two columns) whole, or drop them.
 - Preserve voice marks and seen history while refolding its feed; remove only the listed disposable indexes and caches.
-- Preserve the old matters log, recompute 60 days within the quoted quota, and carry every still-open matter from the owner and his agents.
-- Remove only old matter Later/override corrections, keep settled thread rows, close desk-created assignments and retain/rebind owner-created work; show the exact counts first.
+- Preserve the old matters log and carry every still-open matter from the owner and his agents; restart Life on that
+  log, then recompute 60 days as a resumable step after restart (measured ETA and quota from the one-day trial shown
+  here first). Until it finishes, matters show only the carried ones.
+- Remove only old matter Later/override corrections, keep settled thread rows, let the desk close desk-created assignments whose matter is gone and keep owner-created work on its carried matter; show the exact counts first.
 - Baseline open matters as already delivered, add the voice token, and let the phone drop its unused search structures without re-downloading its library.
 - Retag only the matching Life calendar events; this part remains pending until Google confirms the result.
 
@@ -248,16 +269,15 @@ has completed its own migration is tracked separately, not rolled back by swappi
 
 External calendar changes cannot roll back with local files. Keep private per-event prior properties/etag and
 outcomes; re-query before any recovery edit, and stop on concurrent user changes. Never delete/recreate events.
-No success claim is made from missing logs, an empty local marker, or a process exit code. The voice version/list
-mismatch, quota estimate, final component availability and owner approval must be resolved before execution.
+No success claim is made from missing logs, an empty local marker, or a process exit code. The quota estimate, final component availability and owner approval must be resolved before execution.
 
 ## Debt plan
 
 Track: strict (migration).
-Inventory: union of five pinned change-list refs above; `git show` each whole file, `git grep` branch readers,
+Inventory: `docs/plans/2026-12-10-rebuild-data-changes/` on main at `cd2f2e7ec`; `git show` each whole file, `git grep` branch readers,
 `rg` migration/schema/calendar paths; both 9 December matter documents and final #2978 plan read.
 Shape: one app-owned conversion with component-owned SQLite steps, one startup barrier and no compatibility readers.
-State: proposed local phase journal, approval digest, preserved backups and old→new matter id map; no new memory facts.
+State: proposed local phase journal, approval digest and preserved backups; no new memory facts.
 Deletes: implementation removes only listed rebuildable caches, obsolete schema structures, approved old matter controls,
 and temporary migration/recompute code after proven completion; this PR deletes no data or code.
 Behavior: preserve source meaning, owner work, settled rows, deletion semantics, send outcomes and existing product cases;
