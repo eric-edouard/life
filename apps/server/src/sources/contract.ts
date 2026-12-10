@@ -3,6 +3,7 @@ import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
 import type { ShapeReport } from "../core/shape-report";
+import type { SourceEvent, SourceFile } from "../records/source";
 import type {
   ChangeCursor,
   ChatCursor,
@@ -10,8 +11,8 @@ import type {
   ChatMessage,
   ChatSummary,
   ReadThrough,
-} from "../records/chat-message";
-import type { IntegrationTerms } from "../records/integration";
+} from "../wire/chat-message";
+import type { IntegrationTerms } from "../wire/integration";
 import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ChatMessage } from "../records/chat-message";
+import type { ChatMessage } from "../wire/chat-message";
 import {
   chatMessagesShownOf,
   chatVersionsShownOf,

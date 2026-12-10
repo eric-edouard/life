@@ -3,7 +3,6 @@ import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
 import { hasAskFiles } from "../../../desk-store/ask-files";
-import { BLOCKS } from "../../../records/answer-blocks";
 import {
   isAskOf,
   type MainSessionAnswer,
@@ -11,6 +10,7 @@ import {
   MainSessionAskFields,
   type MainSessionLine,
 } from "../../../records/main-session-wire";
+import { BLOCKS } from "../../../wire/answer-blocks";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,

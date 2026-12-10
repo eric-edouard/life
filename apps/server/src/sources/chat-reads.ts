@@ -7,7 +7,7 @@ import type {
   ChatFile,
   ChatMessage,
   ChatSummary,
-} from "../records/chat-message";
+} from "../wire/chat-message";
 
 // What every chat reader (`bridged-chats.ts`, `whatsapp-chats.ts`, `imessage-chats.ts`) shares: paging one chat by its
 // `(at, id)` keyset in either direction or around a message, a message's versions, a file's kind, a fingerprint, a

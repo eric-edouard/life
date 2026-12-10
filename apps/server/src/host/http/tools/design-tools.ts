@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DesignChange } from "../../../records/design-basics";
+import { DesignChange } from "../../design/design-basics";
 import { designCatalogAt } from "../../design-catalog-store";
 import { unchangedOf } from "../../inbox";
 import { connectorTool, IfNot } from "../mcp-tool";

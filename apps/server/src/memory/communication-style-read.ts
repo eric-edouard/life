@@ -6,7 +6,6 @@ import { digest } from "../core/hash";
 import { oneAtATimeAcross } from "../core/lock";
 import { AGENT_WORD } from "../core/names";
 import { LIFE_STATE_DIR } from "../core/paths";
-import type { ChatMessage } from "../records/chat-message";
 import {
   CommunicationStyle,
   type CommunicationStyleLine,
@@ -14,6 +13,7 @@ import {
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import type { MessagingReads } from "../sources/contract";
+import type { ChatMessage } from "../wire/chat-message";
 import { pagedNow } from "./closeness";
 import {
   type AgentQuestion,

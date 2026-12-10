@@ -13,7 +13,7 @@ import {
   NO_NETWORK_MARKS,
   type ReadThrough,
   stickerFormatOf,
-} from "../records/chat-message";
+} from "../wire/chat-message";
 import {
   CHANGED_SLICE,
   changedMessagesOf,

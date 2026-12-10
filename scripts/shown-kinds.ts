@@ -18,12 +18,12 @@ import {
 } from "@life/server/src/memory/decisions/decision-request";
 import { MessageDraft } from "@life/server/src/memory/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/needs";
-import { BLOCKS } from "@life/server/src/records/answer-blocks";
 import {
   MAIN_SESSION_ACT_KINDS,
   MAIN_SESSION_LINE_KINDS,
   PHONE_CHANGE_KEYS,
 } from "@life/server/src/records/main-session-wire";
+import { BLOCKS } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../apps/design/src/catalog";
 import shownKindsFile from "../docs/design/shown-kinds.json";

@@ -5,7 +5,9 @@ import { isThere } from "../core/files";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { ChatReaction } from "../records/chat-message";
+import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
+import type { ChatReaction } from "../wire/chat-message";
 import { handleKey, readContacts } from "./contacts";
 import {
   APPLE_EPOCH_S,

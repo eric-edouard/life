@@ -12,7 +12,6 @@ import {
   type Unresolved,
   unfoldedOf,
 } from "../records/observation";
-import { namesOne, relationWordOf } from "../records/relation-words";
 import { type DirectoryParty, firstNameOf, ME } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { contactKeyOf } from "../sources/contacts";
@@ -48,6 +47,8 @@ import {
   organizationTestOf,
 } from "./ref-kinds";
 import { enabledSources, kindOf, sourceOf } from "./sources";
+import { namesOne, relationWordOf } from "./relation-words";
+import { isSourceOn, kindOf, sourceOf } from "./sources";
 import type { Tie } from "./ties";
 import { dayUnitId } from "./unit-ids";
 import {

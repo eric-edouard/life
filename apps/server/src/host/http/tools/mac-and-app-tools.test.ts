@@ -10,7 +10,6 @@ import {
   writeSettings,
 } from "../../../core/settings";
 import { LEDGER, readLedger } from "../../../memory/memory-files";
-import { designBasics } from "../../../records/design-basics";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
@@ -19,6 +18,8 @@ import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
 } from "../../grants-command";
+import { designBasics } from "../../design/design-basics";
+import { agentsCommand, pairedAppsCommand } from "../../grants-command";
 import { readPairedApps } from "../../oauth-store";
 import { OWNER_CHANGES } from "../../owner-changes";
 import { readPairedApps } from "../oauth";

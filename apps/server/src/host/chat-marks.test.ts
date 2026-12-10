@@ -3,10 +3,10 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { rowsOf } from "../core/files";
 import { SECRETS, writeSecret } from "../core/secret";
 import { HIDDEN_MAX } from "../records/chat-mark";
-import type { ChatCursor, ReadThrough } from "../records/chat-message";
-import { NO_NETWORK_MARKS } from "../records/chat-message";
 import { OwnerChange } from "../records/owner-change";
 import type { MessagingReads } from "../sources/contract";
+import type { ChatCursor, ReadThrough } from "../wire/chat-message";
+import { NO_NETWORK_MARKS } from "../wire/chat-message";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,

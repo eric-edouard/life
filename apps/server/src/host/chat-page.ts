@@ -12,14 +12,14 @@ import {
 import { messageRefOf } from "../memory/deletions";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
+import type { SourceEvent } from "../records/source";
+import { writtenContactKeyOf } from "../sources/contacts";
+import type { Descriptor, MessagingReads } from "../sources/contract";
 import {
   ChatCursor,
   type ChatMessage,
   voiceNoteOf,
-} from "../records/chat-message";
-import type { SourceEvent } from "../records/source";
-import { writtenContactKeyOf } from "../sources/contacts";
-import type { Descriptor, MessagingReads } from "../sources/contract";
+} from "../wire/chat-message";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
   chatOpenLinkOf,

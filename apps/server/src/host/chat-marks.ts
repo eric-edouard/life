@@ -14,9 +14,9 @@ import {
   ChatReadThroughFile,
   HIDDEN_MAX,
 } from "../records/chat-mark";
-import type { ChatCursor } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
 import { clientNameOf } from "./oauth-store";
+import type { ChatCursor } from "../wire/chat-message";
 import { clientNameOf } from "./http/oauth";
 import { recordOwnerChange } from "./owner-changes";
 

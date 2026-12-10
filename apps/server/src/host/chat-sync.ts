@@ -18,6 +18,7 @@ import { deletionsNow } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
 import { enabledSources, SOURCES } from "../memory/sources";
 import type { ReadThrough } from "../records/chat-message";
+import { enabledSources } from "../memory/sources";
 import {
   CHATS_CHANGED,
   COPY_NOW_DIR,
@@ -30,6 +31,8 @@ import {
   readMatrixSync,
   type MatrixSyncAnswer as SyncAnswer,
 } from "../sources/matrix-service";
+import { imessageSource, readImessageTyping } from "../sources/messages-app";
+import type { ReadThrough } from "../wire/chat-message";
 import {
   CHANGES_FILE_ID,
   CHAT_CHANGES_SCHEMA,

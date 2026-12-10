@@ -10,13 +10,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { defaultBasics } from "../records/design-basics";
+import { OwnerChange } from "../records/owner-change";
+import { defaultBasics } from "./design/design-basics";
 import {
   BLOCKS_VERSION,
   bundledCatalog,
   type CatalogEntry,
   type Components,
-} from "../records/design-catalog";
+} from "./design/design-catalog";
 import { runCommander } from "./cli-output";
 import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
 import { OwnerChange } from "../records/owner-change";

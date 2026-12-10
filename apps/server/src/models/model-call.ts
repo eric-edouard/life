@@ -2,7 +2,7 @@
 // and the shape of a provider's entry.
 import { MIN } from "../core/clock";
 import type { Engine, SourceName } from "../core/names";
-import type { IntegrationTerms } from "../records/integration";
+import type { IntegrationTerms } from "../wire/integration";
 import type { Quota } from "./quota";
 
 const FENCED = /```(?:json)?\s*\n(\{[\s\S]*?\})\s*\n```/g;

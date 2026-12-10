@@ -4,19 +4,20 @@ import { Command } from "commander";
 import { linesOf, writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
+import type { OwnerChangeFrom } from "../records/owner-change";
 import {
   checkDesignBasic,
   type DesignChange,
   DesignRevision,
   defaultBasics,
   designBasics,
-} from "../records/design-basics";
+} from "./design/design-basics";
 import {
   BLOCKS_VERSION,
   bundledCatalog,
   type Components,
   DesignCatalog,
-} from "../records/design-catalog";
+} from "./design/design-catalog";
 import {
   addSub,
   type ExitSlot,

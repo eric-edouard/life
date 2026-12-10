@@ -16,6 +16,7 @@ import {
   type MainSessionAsk,
   type MainSessionScreen,
 } from "../../records/main-session-wire";
+import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import type { Desk } from "../store/desk-writes";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.

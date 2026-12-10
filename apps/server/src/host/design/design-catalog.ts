@@ -1,7 +1,7 @@
 import { z } from "zod";
-import bundled from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json";
-import lifeCatalog from "../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
-import { BLOCKS } from "./answer-blocks";
+import bundled from "../../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/design-catalog.json";
+import lifeCatalog from "../../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
+import { BLOCKS } from "../../wire/answer-blocks";
 
 // The design catalog: what the phone draws, as standard A2UI v1.0 templates (`docs/glossary.md`, "design catalog").
 // `life-catalog.json` is the single canonical schema for allowed components, semantic tokens (`role`, `gap`, `tone`),

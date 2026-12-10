@@ -22,6 +22,8 @@ import { chatFileShownOf } from "../../memory/chat-deletions";
 import { toJpeg } from "../../memory/message-files";
 import type { ChatFile } from "../../records/chat-message";
 import { ffmpegInto } from "../../sources/voice-server/voice-notes";
+import { ffmpegInto } from "../../sources/chat-voice-notes";
+import type { ChatFile } from "../../wire/chat-message";
 import { chatReadDepsNow } from "../chat-fold";
 import { text } from "../connector-http";
 import { admitted, type Verify } from "./auth";

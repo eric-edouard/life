@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Currency, PayerRef, type PayWith } from "../core/settings";
 import { isoDateTime } from "../records/fields";
-import { ACCESS_CHECKS } from "../records/integration";
+import { ACCESS_CHECKS } from "../wire/integration";
 import { type AccessStatuses, accessLineOf, accessStepsOf } from "./access";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";

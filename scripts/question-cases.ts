@@ -52,13 +52,13 @@ import { parseReadPartRef } from "@life/server/src/memory/read-part";
 import { ended, metered } from "@life/server/src/memory/run";
 import { judge, judgedBy, tally } from "@life/server/src/memory/tally";
 import { dayNow } from "@life/server/src/memory/zones";
+import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
+import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
 import {
   BLOCKS,
   type BlockKind,
   blockSplitter,
-} from "@life/server/src/records/answer-blocks";
-import type { MainSessionAnswer } from "@life/server/src/records/main-session-wire";
-import { readVoiceServerConfig } from "@life/server/src/sources/voice-server/voice-server-call";
+} from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
 import {
   isTranscriptFolderNamedInFull,

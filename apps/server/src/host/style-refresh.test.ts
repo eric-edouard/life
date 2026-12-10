@@ -14,8 +14,8 @@ import {
 import type { StyleMade } from "../memory/communication-styles";
 import { COMMUNICATION_STYLES } from "../memory/memory-files";
 import { chatRefOf } from "../memory/refs";
-import type { ChatMessage, ChatSummary } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
+import type { ChatMessage, ChatSummary } from "../wire/chat-message";
 import { CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { type StyleRefreshDeps, styleRefresher } from "./style-refresh";
 

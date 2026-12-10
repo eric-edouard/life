@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BLOCKS } from "../apps/server/src/records/answer-blocks";
+import { BLOCKS } from "../apps/server/src/wire/answer-blocks";
 
 const NUMBERED_SOURCE = /\.(?:ts|swift|js|md)(?::\d+|#L\d+)/;
 const HEADING_PREFIX = /^#+ /;

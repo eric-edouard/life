@@ -24,11 +24,11 @@ import {
 import { localDate } from "../memory/zones";
 import { providerOf, readEngine, readEngineCheck } from "../models/llm";
 import { payments } from "../payments/backend";
-import type { IntegrationTerms, Requirement } from "../records/integration";
 import type { Descriptor, Holding, Newest } from "../sources/contract";
 import { NETWORKS, type Network } from "../sources/networks";
 import { readVoiceServerStatus } from "../sources/voice-server/voice-server-status";
 import { newestTurn } from "../sources/voice-server/voice-store";
+import type { IntegrationTerms, Requirement } from "../wire/integration";
 import { archiveFailing } from "./archive";
 import {
   type BackfillState,

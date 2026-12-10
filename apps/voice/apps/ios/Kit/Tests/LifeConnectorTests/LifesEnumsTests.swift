@@ -170,18 +170,18 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     let prompt = try source("desk/main-session/main-session-prompt.ts")
     let interview = try #require(prompt.firstMatch(of: /SETUP_INTERVIEW = "([^"]*)"/))
     #expect(String(interview.output.1) == Onboarding.setupInterviewTab)
-    let catalog = try #require(try source("records/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))
+    let catalog = try #require(try source("wire/answer-blocks.ts").firstMatch(of: /const CATALOG = (\d+)/))
     #expect(String(catalog.output.1) == String(LifeBlock.catalog))
     // The Messaging tab's wire (spec §4).
     #expect(
-        try quoted("records/chat-message.ts", /(?s)ChatMessageKind = z\.enum\(\[(.*?)\]/)
+        try quoted("wire/chat-message.ts", /(?s)ChatMessageKind = z\.enum\(\[(.*?)\]/)
             == client(ChatMessage.Kind.self))
     #expect(
-        try quoted("records/chat-message.ts", /StickerFormat = z\.enum\(\[([^\]]*)\]/).subtracting(["unknown"])
+        try quoted("wire/chat-message.ts", /StickerFormat = z\.enum\(\[([^\]]*)\]/).subtracting(["unknown"])
             == client(Sticker.Format.self))
-    #expect(try quoted("records/chat-message.ts", /kind: z\.enum\(\[([^\]]*)\]/) == client(ChatFile.Kind.self))
+    #expect(try quoted("wire/chat-message.ts", /kind: z\.enum\(\[([^\]]*)\]/) == client(ChatFile.Kind.self))
     #expect(
-        try quoted("records/chat-message.ts", /delivery: z\.enum\(\[([^\]]*)\]/) == client(ChatMessage.Delivery.self))
+        try quoted("wire/chat-message.ts", /delivery: z\.enum\(\[([^\]]*)\]/) == client(ChatMessage.Delivery.self))
     #expect(try quoted("host/network-reach.ts", /state: ([^;]*);/) == client(NetworkReach.State.self))
     #expect(try quoted("host/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
     #expect(try quoted("records/chat-mark.ts", /ChatNotify = z\.enum\(\[([^\]]*)\]/) == client(ChatNotify.self))

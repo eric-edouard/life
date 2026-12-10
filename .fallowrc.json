@@ -42,6 +42,10 @@
         "patterns": ["apps/server/src/records/**"]
       },
       {
+        "name": "wire",
+        "patterns": ["apps/server/src/wire/**"]
+      },
+      {
         "name": "models",
         "patterns": ["apps/server/src/models/**"]
       },
@@ -204,24 +208,28 @@
         "allow": []
       },
       {
-        "from": "records",
+        "from": "wire",
         "allow": ["core"]
       },
       {
+        "from": "records",
+        "allow": ["core", "wire"]
+      },
+      {
         "from": "models",
-        "allow": ["core", "records"]
+        "allow": ["core", "records", "wire"]
       },
       {
         "from": "sources",
-        "allow": ["core", "records"]
+        "allow": ["core", "records", "wire"]
       },
       {
         "from": "todo-list",
-        "allow": ["core", "records"]
+        "allow": ["core", "records", "wire"]
       },
       {
         "from": "payments",
-        "allow": ["core", "records"]
+        "allow": ["core", "records", "wire"]
       },
       {
         "from": "web-search",
@@ -240,7 +248,8 @@
           "todo-list",
           "payments",
           "apify",
-          "records"
+          "records",
+          "wire"
         ]
       },
       {
@@ -253,12 +262,21 @@
           "payments",
           "apify",
           "memory",
-          "records"
+          "records",
+          "wire"
         ]
       },
       {
         "from": "events",
-        "allow": ["core", "models", "sources", "payments", "memory", "records"]
+        "allow": [
+          "core",
+          "models",
+          "sources",
+          "payments",
+          "memory",
+          "records",
+          "wire"
+        ]
       },
       {
         "from": "desk-store",
@@ -272,7 +290,8 @@
           "memory",
           "personal",
           "records",
-          "events"
+          "events",
+          "wire"
         ]
       },
       {
@@ -306,7 +325,8 @@
           "events",
           "desk-store",
           "host",
-          "host-http"
+          "host-http",
+          "wire"
         ]
       },
       {
@@ -321,7 +341,8 @@
           "memory",
           "events",
           "desk-store",
-          "runtime-contract"
+          "runtime-contract",
+          "wire"
         ]
       },
       {
@@ -332,7 +353,8 @@
           "memory",
           "events",
           "desk-store",
-          "desk-store-writes"
+          "desk-store-writes",
+          "wire"
         ]
       },
       {
@@ -354,7 +376,8 @@
           "runtime-contract",
           "desk-store-writes",
           "wake-rule",
-          "host-http"
+          "host-http",
+          "wire"
         ]
       },
       {
@@ -376,7 +399,8 @@
           "runtime-contract",
           "desk-store-writes",
           "wake-rule",
-          "desk-runtimes"
+          "desk-runtimes",
+          "wire"
         ]
       },
       {
@@ -399,7 +423,8 @@
           "desk-store-writes",
           "wake-rule",
           "desk-runtimes",
-          "desk-t3"
+          "desk-t3",
+          "wire"
         ]
       },
       {
@@ -423,7 +448,8 @@
           "wake-rule",
           "desk-runtimes",
           "desk-t3",
-          "desk-decisions"
+          "desk-decisions",
+          "wire"
         ]
       },
       {
@@ -448,7 +474,8 @@
           "desk-runtimes",
           "desk-t3",
           "desk-decisions",
-          "desk-assignments"
+          "desk-assignments",
+          "wire"
         ]
       },
       {
@@ -474,7 +501,8 @@
           "desk-t3",
           "desk-decisions",
           "desk-assignments",
-          "desk-agent-turns"
+          "desk-agent-turns",
+          "wire"
         ]
       },
       {
@@ -501,7 +529,8 @@
           "desk-decisions",
           "desk-assignments",
           "desk-agent-turns",
-          "desk-moves"
+          "desk-moves",
+          "wire"
         ]
       },
       {
@@ -529,7 +558,8 @@
           "desk-assignments",
           "desk-agent-turns",
           "desk-moves",
-          "desk-wakes"
+          "desk-wakes",
+          "wire"
         ]
       },
       {
@@ -558,7 +588,8 @@
           "desk-agent-turns",
           "desk-moves",
           "desk-wakes",
-          "desk-caretaker"
+          "desk-caretaker",
+          "wire"
         ]
       },
       {
@@ -589,7 +620,8 @@
           "desk-wakes",
           "desk-caretaker",
           "desk-main-session",
-          "host-http"
+          "host-http",
+          "wire"
         ]
       },
       {
@@ -622,7 +654,8 @@
           "desk-main-session",
           "desk-door",
           "host-entry",
-          "host-http"
+          "host-http",
+          "wire"
         ]
       },
       {
@@ -656,7 +689,8 @@
           "desk-door",
           "desk",
           "host-entry",
-          "host-http"
+          "host-http",
+          "wire"
         ]
       },
       {
@@ -693,7 +727,8 @@
           "events",
           "desk-store",
           "host-http",
-          "host"
+          "host",
+          "wire"
         ]
       },
       {
