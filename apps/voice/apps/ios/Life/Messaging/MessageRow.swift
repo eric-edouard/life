@@ -324,7 +324,7 @@ struct MessageRow: View {
         }
         if life.messaging.isUnpairedToSend {
             acts.insert(
-                .init(title: "Pair again to send from Messaging") { door.open(.settings(.phone(.pair))) }, at: 0)
+                .init(title: PhoneCopy.pairAgainToSend) { door.open(.settings(.phone(.pair))) }, at: 0)
         }
         if !message.text.isEmpty {
             acts.append(.init(title: "Copy", mark: .copy) { UIPasteboard.general.string = message.text })
@@ -336,7 +336,7 @@ struct MessageRow: View {
             item.look.body == .hidden
                 ? .init(title: "Unhide", isEnabled: !isOff) { hide(false) }
                 : .init(
-                    title: "Delete for me", subtitle: "Only in Life", mark: .trash, isDestructive: true,
+                    title: "Delete for me", subtitle: PhoneCopy.onlyInLife, mark: .trash, isDestructive: true,
                     isEnabled: !isOff
                 ) { hide(true) })
         if let open = chat.open,

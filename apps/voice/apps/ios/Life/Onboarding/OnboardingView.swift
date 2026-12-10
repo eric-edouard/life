@@ -333,7 +333,7 @@ struct OnboardingView: View {
 
     private func approvedLine(for access: PhoneAccess) -> String {
         switch access {
-        case .pendant: "Paired"
+        case .pendant: PhoneCopy.paired
         case .location: "Always on"
         default: "Allowed"
         }

@@ -52,7 +52,7 @@ struct BackupView: View {
                 Spinner(size: .small).foregroundStyle(Palette.fg)
                 Text(label)
             }
-            Button("Cancel", role: .cancel) { store.cancel() }
+            Button(PhoneCopy.cancel, role: .cancel) { store.cancel() }
         case .backedUp(let zip):
             ShareLink("Share backup", item: zip).buttonStyle(.pill(.filled))
         case .restored(let report):

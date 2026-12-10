@@ -250,7 +250,7 @@ struct PairingCard: View {
         switch phase {
         case _ where life.pairOffer == nil, .confirming: "Pair with your computer"
         case .pairing: "Pairing"
-        case .done: isAllKept ? "Paired" : "Not paired"
+        case .done: isAllKept ? PhoneCopy.paired : PhoneCopy.notPaired
         }
     }
 
@@ -292,20 +292,22 @@ struct PairingCard: View {
     @ViewBuilder private func buttons(_ offer: PairOffer) -> some View {
         switch phase {
         case .confirming:
-            Button("Pair this phone") { offer.start(life: life, sync: sync, onboarding: onboarding) }
+            Button(PhoneCopy.pairThisPhone) { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairConfirm)
-            Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
+            Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet))
         case .pairing:
-            Button("Pairing…") {}.buttonStyle(.pill(.filled, isBusy: true))
-            Button("Cancel") { offer.cancel() }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(AID.pairCancel)
+            Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button(PhoneCopy.cancel) { offer.cancel() }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
+                AID.pairCancel)
         case .done where isAllKept:
-            Button("Done") { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(AID.pairDone)
+            Button(PhoneCopy.done) { life.pairOffer = nil }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
+                AID.pairDone)
         case .done:
-            Button("Try again") { offer.start(life: life, sync: sync, onboarding: onboarding) }
+            Button(PhoneCopy.tryAgain) { offer.start(life: life, sync: sync, onboarding: onboarding) }
                 .buttonStyle(.pill(.filled))
                 .accessibilityIdentifier(AID.pairRetry)
-            Button("Cancel") { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
+            Button(PhoneCopy.cancel) { life.pairOffer = nil }.buttonStyle(.pill(.quiet)).accessibilityIdentifier(
                 AID.pairCancel)
         }
     }

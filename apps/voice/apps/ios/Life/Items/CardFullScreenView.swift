@@ -214,7 +214,7 @@ struct CardFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { dismiss() }
+                    Button(PhoneCopy.backToChat) { dismiss() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)
@@ -237,7 +237,7 @@ struct CardFullScreenView: View {
                         isSettled: true,
                         mark: .tick
                     )
-                    Button("Back to chat") { dismiss() }
+                    Button(PhoneCopy.backToChat) { dismiss() }
                         .buttonStyle(.pill(.quiet))
                 }
                 .padding(.top, Metrics.Spacing.xl)

@@ -146,7 +146,7 @@ struct PageLoadNotice: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             NoticeBlock(title: title, message: message)
-            Button("Try again", action: retry)
+            Button(PhoneCopy.tryAgain, action: retry)
                 .buttonStyle(.pill(.quiet))
                 .disabled(isDisabled)
         }

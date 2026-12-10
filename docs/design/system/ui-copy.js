@@ -18,4 +18,6 @@ export const uiCopy = {
   pickTime: "Pick a time…",
   total: "Total",
   undoing: "Undoing…",
+  markAsRead: "Mark as read",
+  markAsUnread: "Mark as unread",
 };

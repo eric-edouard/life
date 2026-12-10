@@ -216,7 +216,7 @@ private struct ChatRowCell: View {
                     }
                 }
             }
-            Section("Only in Life") {
+            Section(PhoneCopy.onlyInLife) {
                 ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
                     act($0, isInMenu: true).disabled(!acts.isEnabled)
                 }
@@ -253,13 +253,12 @@ private struct ChatRowCell: View {
         switch act {
         case .mute where acts.isEnabled:
             Menu {
-                Button("For 1 hour") { tap(.mute(.hour)) }
-                Button("For 8 hours") { tap(.mute(.eightHours)) }
-                Button("For 1 week") { tap(.mute(.week)) }
-                Button("Always") { tap(.mute(.always)) }
+                ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
+                    Button(PhoneCopy.mute(mute)) { tap(.mute(mute)) }
+                }
             } label: {
                 Label {
-                    Text("Mute")
+                    Text(PhoneCopy.mute)
                 } icon: {
                     Glyph.image(.muted)
                 }
@@ -268,7 +267,7 @@ private struct ChatRowCell: View {
             Button {
             } label: {
                 Label {
-                    Text("Mute")
+                    Text(PhoneCopy.mute)
                 } icon: {
                     Glyph.image(.muted)
                 }
@@ -290,13 +289,13 @@ private struct ChatRowCell: View {
     /// Its words and Life's mark (`Glyph`, drawn for a system menu or swipe by `Glyph.image`), never a system symbol.
     private static func words(of mark: ChatMarkTap, isInMenu: Bool) -> (String, Glyph.Mark) {
         switch mark {
-        case .read: (isInMenu ? "Mark read" : "Read", .tick)
-        case .unread: (isInMenu ? "Mark unread" : "Unread", .bubble)
-        case .pin: ("Pin", .pinned)
+        case .read: (isInMenu ? UICopy.markAsRead : "Read", .tick)
+        case .unread: (isInMenu ? UICopy.markAsUnread : "Unread", .bubble)
+        case .pin: (PhoneCopy.pin, .pinned)
         case .unpin: ("Unpin", .pinned)
-        case .mute: ("Mute", .muted)
-        case .unmute: ("Unmute", .bell)
-        case .archive: ("Archive", .archive)
+        case .mute: (PhoneCopy.mute, .muted)
+        case .unmute: (PhoneCopy.unmute, .bell)
+        case .archive: (PhoneCopy.archive, .archive)
         case .unarchive: ("Unarchive", .unarchive)
         case .notify: ("Notifications", .bell)
         }
@@ -336,7 +335,7 @@ private struct ChatRowCell: View {
 
 /// The marks belong to Life; TipKit keeps this explanation to one display across launches and rows.
 private struct ChatMarksTip: Tip {
-    var title: Text { Text("Only in Life") }
+    var title: Text { Text(PhoneCopy.onlyInLife) }
     var message: Text? { Text("Pinning, muting, and archiving stay in Life, not your chat apps.") }
     var options: [any TipOption] { [MaxDisplayCount(1)] }
 }

@@ -112,7 +112,7 @@ private struct GoalsEditor: View {
                                 guard !text.isEmpty else { return }
                                 write(.editGoal(number: goal.number, text: text)) { editing = nil }
                             }
-                            RowButton(title: "Cancel") { editing = nil }
+                            RowButton(title: PhoneCopy.cancel) { editing = nil }
                         }
                     }
                 }
