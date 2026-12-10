@@ -39,13 +39,13 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 | 8 | `connector` | 16,955 | 17,233 | +278 | 7,749 | 7,684 | -65 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
 | 9 | `host` | 63,248 | 65,261 | +2,013 | 32,793 | 34,172 | +1,379 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
 | 10 | `models` | 4,698 | 5,069 | +371 | 3,578 | 3,942 | +364 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
-| 11 | `kit` | 59,911 | 59,799 | -112 | 34,242 | 34,126 | -116 | 🔄 in progress | pending | pending | — |
-| 12 | `phone` | 37,338 | 37,262 | -76 | 35,340 | 35,264 | -76 | ⏳ pending | pending | pending | — |
-| 13 | `mac` | 8,106 | 8,577 | +471 | 6,892 | 7,126 | +234 | ⏳ pending | pending | pending | — |
-| 14 | `relay` | 2,265 | 3,474 | +1,209 | 1,315 | 2,069 | +754 | ⏳ pending | pending | pending | — |
-| 15 | `foundations` | 20,836 | 20,623 | -213 | 13,276 | 12,564 | -712 | ⏳ pending | pending | pending | — |
-| 16 | `tooling` | 33,601 | 38,404 | +4,803 | 20,903 | 22,829 | +1,926 | ⏳ pending | pending | pending | — |
-| 17 | `repo` + `_unmapped` | 118,877 | 120,220 | +1,343 | 90,666 | 91,394 | +728 | ⏳ pending | pending | pending | — |
+| 11 | `kit` | 59,911 | 59,799 | -112 | 34,242 | 34,126 | -116 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 12 | `phone` | 37,338 | 37,262 | -76 | 35,340 | 35,264 | -76 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 13 | `mac` | 8,106 | 8,577 | +471 | 6,892 | 7,126 | +234 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 14 | `relay` | 2,265 | 3,474 | +1,209 | 1,315 | 2,069 | +754 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 15 | `foundations` | 20,836 | 20,623 | -213 | 13,276 | 12,564 | -712 | 🔄 Gemini done | ⚠️ MIGRATION DEP | pending | pending Opus |
+| 16 | `tooling` | 33,601 | 38,404 | +4,803 | 20,903 | 22,829 | +1,926 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 17 | `repo` + `_unmapped` | 118,877 | 120,220 | +1,343 | 90,666 | 91,394 | +728 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
 | — | `android` (parked) | 4,132 | 4,132 | +0 | 3,465 | 3,465 | +0 | ⏭ skipped | unchanged | unchanged | none |
 | | **TOTAL** | **703,017** | **717,954** | **+14,937** | **459,519** | **471,587** | **+12,068** | | | | |
 
@@ -199,6 +199,93 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 *(Pending Opus independent audit.)*
 
 #### Discrepancies — Area 10
+*(Pending merge with Opus.)*
+
+### 11. `kit` (`-112` total / `-116` prod, 93 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- `LifeAPI.swift`, `LifeActions.swift`, `ChatSends.swift`, `AnswerResult.swift`, `Decision.swift`: `cardVersion` cleanly threaded across acting answers, `edit`, `tryAgain` (`remainderCardVersion`), and typed chat cards.
+- `ChatPageStore.swift` / `MessagingStore.swift` / `LatestRead.swift`: optimistic message acts moved to store with latest-act guard; superseded Messaging reads cancelled without hurting reachability (approved in H8).
+- `PictureCache.swift` bounded (256 shown / 4096 asked); Mac link uploads stream in 64 KB chunks; dead `TranscriptBlock`, dead Inbox guess types, and `feed_text` FTS index deleted (`LibraryCache.swift`, recorded in data-changes); `LifeThread.swift` dropped bare-array legacy cache fallback (note: cold start with a very old bare-array cache drops pending queue cleanly without crash).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 11
+*(Pending merge with Opus.)*
+
+### 12. `phone` (`-76` total / `-76` prod, 96 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- `LifeStore+Actions.swift`, `DraftChangeSection.swift`, `ChatComposer.swift`, `ChatPageSends.swift`: `cardVersion` wired on hand edits and answers (`editedCard` returned from `commitDraftEdit`); `"Mark as read"` / `"Mark as unread"` unified via `UICopy`/`PhoneCopy` (approved in H8).
+- `Pieces.swift` split into 27 one-job files; files organized into `Root/`, `Messaging/`, `Onboarding/`, `Dictation/`; dead components deleted (`BadgedIcon`, `SegmentedChoice`, `paperBox`, `OfferBlock`, `DecorativeIconLabelStyle`, `washed`, `lit`). No live screen behaviour altered.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 12
+*(Pending merge with Opus.)*
+
+### 13. `mac` (`+471` total / `+234` prod, 64 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- `LifeAppWire` (`SetupAnswers.swift`), `LifeAppCore` (`Setup.swift`, `Flow.swift`, `WebAddressPicker.swift`), and `SetupSteps/` cleanly separate decoding, flow logic, and views; setup lists read from server's `core/mac-step-catalog.ts`; `life backup check` (`isBackupReady`) replaces local `verifyBackup`.
+- `Supervisor.swift`: fixes relaunch-failure wedge (`supervisor-relaunch-failure`).
+- `LifeEventKit`: converted from Swift 5 + `DispatchSemaphore` to Swift 6 async `@main` (`LifeEventKit.swift` + `Access.swift`) with identical CLI flags and JSON output.
+- `mac-quiet`: split into `Commands.swift`, `StayAwake.swift`, `main.swift` preserving behaviour.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 13
+*(Pending merge with Opus.)*
+
+### 14. `relay` (`+1,209` total / `+754` prod, 21 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- `apps/web-relay/`: durable SQLite weekly signup cap (`store.countCreatedSince(since) >= NEW_PER_WEEK`), empty-name apex refusal (`isNameShape` guard in `dns.ts` + `statusOf` in `signup.ts`), `WIRE.md` added (all approved in H1/H9).
+- `apps/push-relay/`: extracted from `apps/voice/apps/server/` into its own self-contained app with bounded separate IP/token counters (`push-relay-token-flood-keeps-ip-limit`), `fly.toml` rollback notes, and `WIRE.md`.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 14
+*(Pending merge with Opus.)*
+
+### 15. `foundations` (`-213` total / `-712` prod, 58 files)
+
+#### Gemini (`google/gemini-4-neon`) — **MIGRATION DEPENDENCY (NO UNINTENDED REGRESSION)**
+- Single-layer modules moved out of `core/` (`bplist`, `protobuf`, `push`, `service`, `owner-changes`, `web-fetch`) and `records/` (`design-*`, `relation-words`, `wire/` split); `BoundedCache`, `FileCursor`/`readLogSince`/`readFolderSince`, `cloneFileAtomically`, `envSecret`, `core/git.ts`, `core/refused.ts`, `core/runtimes.ts`, `core/write-allowlists.ts` cleanly added.
+- **Migration dependency (`core/settings.ts:352-354`):** `withoutRetiredOf` was intentionally removed per the no-compat rebuild ruling. `Settings.parse(raw)` now throws on retired keys (`desk.handOut`, `desk.asksAnsweredBy`, `personal.relationshipReads`, `voice.backups`) and `githubRepos` (`settings.test.ts`). **Must be stripped by the one-shot rebuild migration before Life restarts** (already logged in `rebuild-data-changes`).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 15
+*(Pending merge with Opus.)*
+
+### 16. `tooling` (`+4,803` total / `+1,926` prod, 141 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- Production packaging scripts (`scripts/app.ts`, `scripts/bundled-tools.ts`, `scripts/helper.ts`, `scripts/windows.ts`): switched argument parsing to `parseScriptArgs` (same defaults/positionals) and updated `search-worker.ts` path from `memory/` to `host/`.
+- Added static/contract gates (`bounded-caches`, `cli-commands`, `door-policy`, `inline-regression-cases`, `instructions-paths`, `layer-homes`, `line-caps`, `phone-views-render`, `processing-steps`, `prompt-versions`, `provider-imports`, `swift-toolchain`, `test-only-exports`, `voice-zones`), renamed `eval-matters.ts` → `matter-eval.ts`, and added per-run temp dir + 3-slot heavy lane.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 16
+*(Pending merge with Opus.)*
+
+### 17. `repo` + `_unmapped` (`+1,343` total / `+728` prod, 135 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- `AGENTS.md`, `SECURITY.md`, `.claude/rules/*`, `apps/voice/SECURITY.md`: updated for owner gate-override rule (#3002), non-production straight-to-main rule, `lifeToken` scope, and retired matters/memory paths.
+- `_unmapped` (70 files): all docs, wire/e2e fixtures (updated for `cardVersion` + new Mac setup/backup fixtures), `docs/design/system/ui-copy.js`, `bun.lock`, and deleted stray files (`-`, `.claude/workflows/life-architecture-audit.js`, `packages/config/`). No hidden production code regressions.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies — Area 17
 *(Pending merge with Opus.)*
 
 <!-- NEXT_AREA_ANCHOR -->
