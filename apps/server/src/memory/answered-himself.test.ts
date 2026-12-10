@@ -4,7 +4,7 @@ import { DAY, MIN } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import type { Descriptor } from "../sources/contract";
 import { TAKES_ALL } from "../test-data/messaging-fake";
-import { seedMatters } from "../test-data/test-matters";
+import { seedMatterEvents } from "../test-data/test-matters";
 import { withdrawDraftsAnsweredInChat } from "./answered-himself";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { settledBetween } from "./decisions/agent-question-state";
@@ -16,7 +16,7 @@ import { answerAgentQuestion } from "./decisions/answer-agent-question";
 import { cursorAt } from "./draft";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
-import { findMatter } from "./matters/matter-store";
+import { readMatterByIdIndexed } from "./matters/matter-index-reads";
 import { MATTER_LOG } from "./memory-files";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
@@ -292,34 +292,14 @@ test("a card with no draft is untouched, and the same asker's second draft into 
 
 test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {
   const matterId = "matter_00000000a601";
-  seedMatters([
+  seedMatterEvents([
     {
-      areas: [],
       at: NOW.toISOString(),
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "The boiler is fixed",
       id: matterId,
-      impact: "medium",
-      materialChange: "none",
       matterKey: matterId,
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [{ at: NOW.toISOString(), sourceRef: "msg:gmail|a601" }],
-      state: "open",
-      steps: [],
+      primary: { at: NOW.toISOString(), ref: "msg:gmail|a601" },
       title: "Boiler",
-      unknowns: [],
     },
   ]);
   const { id } = await mailCard({ subject: matterId });
@@ -342,7 +322,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
-  expect(findMatter(matterId)?.ownerHoldsSince).toBe(
+  expect(readMatterByIdIndexed(matterId)?.heldSince).toBe(
     later(6 * MIN).toISOString()
   );
 });

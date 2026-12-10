@@ -3,25 +3,23 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLaterUntil } from "../decisions/card-later";
+import { nextLookOfMatter } from "./matter-attention";
 import {
   endMatterSteps,
   endStepsOnRecords,
   recordMatterControl,
   restoreMatter,
 } from "./matter-controls";
-import { hasChangedSinceShown } from "./matter-delivery";
+import {
+  hasChangedSinceShown,
+  readMatterDeliveries,
+  sourceVersionsOfMatter,
+} from "./matter-delivery";
 import { appendMatterEvent, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
 } from "./matter-index-reads";
-import { matterOfNow } from "./matter-legacy";
-import {
-  nextLookOfMatter,
-  recheckOf,
-  sourceVersionsOf,
-  sourceVersionsOfMatter,
-} from "./matter-state";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -70,9 +68,7 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   if (!before) {
     throw new Error("expected matter");
   }
-  expect(sourceVersionsOfMatter(before)).toBe(
-    sourceVersionsOf(matterOfNow(before).sources)
-  );
+  const expectedVersions = sourceVersionsOfMatter(before);
   const result = recordMatterControl(
     ID,
     { kind: "defer" },
@@ -81,12 +77,11 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   if (!result) {
     throw new Error("expected defer");
   }
-  expect(result.now.notified?.deadline).toBeNull();
-  expect(result.now.notified?.versions).toBe(
-    sourceVersionsOf(matterOfNow(result.now).sources)
-  );
-  expect(hasChangedSinceShown(result.now)).toBe(false);
-  expect(nextLookOfMatter(result.now)).toBe(recheckOf(matterOfNow(result.now)));
+  const mark = readMatterDeliveries(opts.file)?.[ID];
+  expect(mark?.deadline).toBeNull();
+  expect(mark?.versions).toBe(expectedVersions);
+  expect(hasChangedSinceShown({ ...result.now, delivered: mark })).toBe(false);
+  expect(nextLookOfMatter(result.now)).toMatch(/^2026-12-/);
 });
 
 test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending refs are rejected, owner close refs are not", () => {

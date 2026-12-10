@@ -9,8 +9,8 @@ import { applyRuleToOpenMatters } from "../rule-matches";
 import { recordMatterControl } from "./matter-controls";
 import { readGateMatters } from "./matter-delivery";
 import { appendMatterEvent, readMatterLog } from "./matter-events";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
-import { readMattersNow } from "./matter-store";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
@@ -106,44 +106,37 @@ function openDeposit(log: string) {
   write({ action: "take", at: at(13), by: "owner", kind: "control" });
 }
 
-test("matter-readers-on-log: readMattersNow serves the whole matter from the log, with no legacy store", () => {
+test("matter-readers-on-log: readUnmergedMattersIndexed serves the whole matter from the log, with no legacy store", () => {
   const { file, log } = store();
   openDeposit(log);
-  const [m] = readMattersNow(NO_DELETIONS, undefined, log);
+  const [m] = readUnmergedMattersIndexed(NO_DELETIONS, log);
   expect(existsSync(file)).toBe(false);
   expect(m).toMatchObject({
     areas: ["finance"],
+    control: "owner",
     deadline: "2026-12-12T18:00:00.000Z",
     delivery: "offer",
     evidence: "strong",
     goal: "Get the deposit back from Ana",
+    heldSince: "2026-12-02T13:00:00.000Z",
     id: ID,
     impact: "high",
-    nextLook: "2026-12-12T09:00:00.000Z",
+    lifecycle: "open",
     nextStep: { kind: "wait_event", text: "Ana sends it", waitsOn: "Ana" },
-    ownerHoldsSince: "2026-12-02T13:00:00.000Z",
     people: [ANA],
-    primarySource: ASKED.ref,
-    state: "open",
-    steps: [{ due: "2026-12-10", kind: "promise", ref: LATER.ref }],
+    primary: ASKED,
     title: "Deposit back from Ana",
     unknowns: ["Which account it goes to"],
-    wait: { expects: "Ana's transfer", since: "2026-12-02T12:00:00.000Z" },
+    watch: {
+      expects: "Ana's transfer",
+      since: "2026-12-02T12:00:00.000Z",
+      until: "2026-12-12T09:00:00.000Z",
+    },
   });
-  expect(m?.sources).toEqual([
-    {
-      at: ASKED.at,
-      channel: "whatsapp",
-      quote: ASKED.quote,
-      sourceRef: ASKED.ref,
-    },
-    {
-      at: LATER.at,
-      channel: "whatsapp",
-      quote: LATER.quote,
-      sourceRef: LATER.ref,
-    },
+  expect(m?.steps).toMatchObject([
+    { due: "2026-12-10", kind: "promise", refs: [LATER] },
   ]);
+  expect(m?.sources).toEqual([ASKED, LATER]);
 });
 
 test("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
@@ -159,7 +152,7 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
     todoItems: [],
   };
   const [v] = matterBookOf(
-    readMattersNow(NO_DELETIONS, undefined, log),
+    readUnmergedMattersIndexed(NO_DELETIONS, log),
     records,
     "2026-12-03"
   );

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  checkLineCapsMerge,
   checkPrForMerge,
   isOpenIssueJson,
   type PrMergeInput,
@@ -252,4 +253,20 @@ test("a board.madworks.ai debt item counts as a tracking issue", () => {
       )
     )[0]
   ).toContain("must cite an open tracking issue");
+});
+
+test("checkLineCapsMerge refuses raised ceilings or removed entries and allows equal or lowered caps", () => {
+  expect(
+    checkLineCapsMerge((side) =>
+      side === "base" ? { a: 6800, b: 560 } : { a: 6200, b: 560 }
+    )
+  ).toEqual([]);
+  expect(
+    checkLineCapsMerge((side) =>
+      side === "base" ? { a: 6800, b: 560 } : { a: 6801 }
+    )
+  ).toEqual([
+    'scripts/line-caps.json raised cap for "a" (6800 -> 6801)',
+    'scripts/line-caps.json removed cap for "b"',
+  ]);
 });

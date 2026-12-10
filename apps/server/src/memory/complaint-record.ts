@@ -13,8 +13,9 @@ import { appendJsonl, readAppended } from "../core/files";
 import { DecisionGroup } from "../core/names";
 import { isoDateTime } from "../records/fields";
 import { complaintOf, type LedgerEntry } from "../records/ledger-entry";
-import { MATTER_OBSERVER_PROMPT } from "./matters/matter-observer";
 import { MEMORY, readInferred } from "./memory-files";
+
+const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v11";
 
 // The complaint record (`memory/complaints.jsonl`): one row per complaint (his words through Ask Life, an ask in the ledger), what
 // the caretaker's later work and the developer's counts start from. It holds no words of his and no card: the ask's id,

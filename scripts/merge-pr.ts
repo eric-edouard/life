@@ -239,6 +239,42 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   return errors;
 }
 
+/** Reads `scripts/line-caps.json` at git `ref`, or `{}` when absent on `ref`. */
+function readLineCapsAt(ref: string): Record<string, number> {
+  const res = Bun.spawnSync(
+    ["git", "show", `${ref}:scripts/line-caps.json`],
+    PIPE
+  );
+  if (res.exitCode !== 0) {
+    return {};
+  }
+  const raw = JSON.parse(res.stdout.toString()) as unknown;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error(`scripts/line-caps.json at ${ref} is not a JSON object`);
+  }
+  return raw as Record<string, number>;
+}
+
+/** Refuses any PR that raises a ceiling or removes an entry in `scripts/line-caps.json`. Pure. */
+export function checkLineCapsMerge(
+  readAt: (side: "base" | "merged") => Record<string, number>
+): string[] {
+  const base = readAt("base");
+  const merged = readAt("merged");
+  const errors: string[] = [];
+  for (const [key, before] of Object.entries(base)) {
+    const after = merged[key];
+    if (after === undefined) {
+      errors.push(`scripts/line-caps.json removed cap for "${key}"`);
+    } else if (after > before) {
+      errors.push(
+        `scripts/line-caps.json raised cap for "${key}" (${before} -> ${after})`
+      );
+    }
+  }
+  return errors;
+}
+
 function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
   try {
     const d = JSON.parse(raw) as {
@@ -398,6 +434,11 @@ function main() {
     );
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
+    errors.push(
+      ...checkLineCapsMerge((side) =>
+        readLineCapsAt(side === "base" ? baseOid : tree)
+      )
+    );
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
   }

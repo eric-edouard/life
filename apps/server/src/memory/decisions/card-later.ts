@@ -2,11 +2,16 @@ import { clock } from "../../core/clock";
 import { readAppended } from "../../core/files";
 import { Correction } from "../../records/observation";
 import { readHomeArrival } from "../arrival-home";
+import { nextLookOfMatter } from "../matters/matter-attention";
+import {
+  baselineMarkOf,
+  deliveredHoldsOf,
+  readMatterDeliveries,
+} from "../matters/matter-delivery";
 import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "../matters/matter-index-reads";
-import { nextLookOfMatter } from "../matters/matter-state";
 import { CORRECTIONS, deletionsNow } from "../memory-files";
 
 // His Later on cards and questions (`deferred` in `corrections.jsonl`, `home` included): one cached fold, outside
@@ -110,7 +115,8 @@ export const laterUntilOf = (ref: string, now = clock()) =>
 
 /**
  * His Later as it stands at `now`, read once: until when it holds a check (`laterUntilOf`), for a reader that asks of
- * many checks (his thread asks hundreds). Reads card `deferred` corrections and open matters' log holds (`snoozedUntil` / `deferredAt`).
+ * many checks (his thread asks hundreds). Reads card `deferred` corrections and open matters' log holds (`snoozedUntil` / `deferredAt`, as
+ * their delivery marks spend them: `deliveredHoldsOf`).
  */
 export function readLaterUntil(now = clock()) {
   const matterNow = readMergedInto();
@@ -119,6 +125,7 @@ export function readLaterUntil(now = clock()) {
   const openMatters = new Map(
     readOpenMattersIndexed(deletionsNow()).map((m) => [m.id, m])
   );
+  const marks = readMatterDeliveries();
   return (ref: string) => {
     const key = laterKeyOf(ref, matterNow);
     const until = cards.deferred.get(key);
@@ -133,10 +140,12 @@ export function readLaterUntil(now = clock()) {
     if (!m) {
       return;
     }
-    if (m.snoozedUntil && Date.parse(m.snoozedUntil) > now.getTime()) {
-      return m.snoozedUntil;
+    const mark = marks === undefined ? baselineMarkOf(m, now) : marks[m.id];
+    const holds = deliveredHoldsOf(m, mark);
+    if (holds.snoozedUntil && Date.parse(holds.snoozedUntil) > now.getTime()) {
+      return holds.snoozedUntil;
     }
-    if (m.deferredAt) {
+    if (holds.deferredAt) {
       const deferUntil = nextLookOfMatter(m);
       if (Date.parse(deferUntil) > now.getTime()) {
         return deferUntil;

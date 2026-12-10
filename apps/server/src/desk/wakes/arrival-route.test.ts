@@ -11,16 +11,23 @@ import { MATTER_WOKE, type MatterWake } from "../../host/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/deletions";
 import { INSTRUCTIONS, recordInstruction } from "../../memory/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
+import {
+  deliveriesFileOf,
+  readMatterDeliveries,
+} from "../../memory/matters/matter-delivery";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
+import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
-import { readMattersNow } from "../../memory/matters/matter-store";
 import { MATTER_LOG, UNITS } from "../../memory/memory-files";
 import { localDate } from "../../memory/zones";
-import type { Matter } from "../../records/matter-version";
 import { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/contract";
-import { matterNowOfFixture, seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  matterNowFixture,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import { type Desk, parkAgentMatterWork, queue } from "../store/desk-writes";
@@ -51,44 +58,30 @@ const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
 afterEach(() => {
   setSystemTime();
   rmSync(ARRIVAL_FILE, { force: true });
+  rmSync(`${ARRIVAL_FILE}.sqlite`, { force: true });
+  rmSync(deliveriesFileOf(ARRIVAL_FILE), { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
+  rmSync(deliveriesFileOf(MATTER_LOG), { force: true });
 });
 
-const LEGACY_ARRIVAL_BASE: Matter = {
-  areas: [],
+const ARRIVAL_BASE: MatterSeed = {
   at: "2026-12-02T10:00:00.000Z",
-  deadline: null,
   delivery: "offer",
   evidence: "strong",
-  feedback: null,
   goal: "Reply to P One",
   id: "matter_111111111111",
   impact: "high",
-  materialChange: "none",
   matterKey: "reply:p-one",
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
   people: ["person:p-one"],
-  policyHash: "0000000000000000",
-  projects: [],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [
-    {
-      at: "2026-12-02T09:50:00.000Z",
-      channel: "whatsapp",
-      quote: "Need confirmation",
-      sourceRef: "msg:whatsapp|whatsapp:9",
-    },
-  ],
-  state: "open",
+  primary: {
+    at: "2026-12-02T09:50:00.000Z",
+    channel: "whatsapp",
+    quote: "Need confirmation",
+    ref: "msg:whatsapp|whatsapp:9",
+  },
   steps: [{ kind: "to_do", ref: "msg:whatsapp|whatsapp:9" }],
   title: "Confirmation",
-  unknowns: [],
 };
 
 const arrivalMatterOf = (
@@ -97,19 +90,17 @@ const arrivalMatterOf = (
   at: string,
   n: number,
   id?: string
-): Matter => ({
-  ...LEGACY_ARRIVAL_BASE,
+): MatterSeed => ({
+  ...ARRIVAL_BASE,
   at,
   id: id ?? `matter_${n.toString(16).padStart(12, "0")}`,
   people,
-  sources: [
-    {
-      at,
-      channel: msg.slice(0, msg.indexOf("|")),
-      quote: "A line",
-      sourceRef: `msg:${msg}`,
-    },
-  ],
+  primary: {
+    at,
+    channel: msg.slice(0, msg.indexOf("|")),
+    quote: "A line",
+    ref: `msg:${msg}`,
+  },
   steps: [{ kind: "to_do", ref: `msg:${msg}` }],
 });
 
@@ -155,7 +146,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
     return `person:${ref}`;
   };
   const got = matterArrivalFactsOf(
-    matterNowOfFixture({ ...LEGACY_ARRIVAL_BASE, people: ["ana", "bo"] }),
+    { ...matterNowFixture(ARRIVAL_BASE), people: ["ana", "bo"] },
     [],
     refOf
   );
@@ -319,8 +310,8 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+    storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
+      (m) => ({ ...m, delivered: undefined })
     ),
   });
   const woken = queuedEvents(s.desk.db, leasedAsg);
@@ -339,8 +330,8 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   });
   expect(agentIdsOf(s.desk)).toEqual([worker]);
   expect(
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
-  ).toEqual(["offered", "offered"]);
+    Object.keys(readMatterDeliveries(ARRIVAL_FILE) ?? {}).toSorted()
+  ).toEqual([leasedId, unleasedId].toSorted());
 });
 
 test("a mark of a matter he moved since the poll read it is dropped: his Dismiss stands", async () => {
@@ -351,18 +342,23 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
     [["whatsapp|whatsapp:9", ["person:ana"], clock().toISOString()]],
     [unitOf()]
   );
-  const [m] = seedMatters(arrivals.storedMatters, ARRIVAL_FILE) as [Matter];
-  const seeded = { ...arrivals, storedMatters: [matterNowOfFixture(m)] };
+  const [m] = seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE);
+  if (!m) {
+    throw new Error("expected seeded matter");
+  }
+  const seeded = {
+    ...arrivals,
+    storedMatters: [{ ...m, delivered: undefined }],
+  };
   queue(s.desk.db, "message.received", [
     { assignment: asgOf(s.desk, agent), eventId: "whatsapp:9", payload: {} },
   ]);
-  const states = () =>
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state);
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  expect(states()).toEqual(["offered"]);
+  expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeDefined();
   recordMatterControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  expect(states()).toEqual(["dismissed"]);
+  expect(readOpenMattersIndexed(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
+  expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
 
 test("an arrival about someone under his out mode wakes no worker and is marked offered", async () => {
@@ -387,14 +383,12 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+    storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
+      (m) => ({ ...m, delivered: undefined })
     ),
   });
   expect(queuedEvents(s.desk.db, kitAsg)).toEqual([]);
-  expect(
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
-  ).toEqual(["offered"]);
+  expect(readMatterDeliveries(ARRIVAL_FILE)?.[kitId]).toBeDefined();
 });
 
 // Regression case: out-mode-arrival-chat-key (#2303): his out mode on a chat (`channel:<chat key>`, as `matter-catch.ts`
@@ -417,14 +411,12 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   );
   await pollMatterWakes(s.desk, readPeopleOnce(), {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
+    storedMatters: seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE).map(
+      (m) => ({ ...m, delivered: undefined })
     ),
   });
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
-  expect(
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
-  ).toEqual(["offered"]);
+  expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
 });
 
 // Regression case: arrival-out-on-his-project-pin (#2303, rewritten #2905 on an `opened` project): a matter's project
@@ -445,7 +437,7 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
     [["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id]],
     [unitOf()]
   );
-  seedMatters(
+  seedMatterEvents(
     arrivals.storedMatters.map((m) =>
       m.id === id ? { ...m, projects: ["test-boat"] } : m
     ),
@@ -456,21 +448,22 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
     storedMatters: undefined,
   });
   expect(queuedEvents(s.desk.db, asg)).toEqual([]);
-  expect(
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((x) => x.state)
-  ).toEqual(["offered"]);
+  expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
 });
 
 // Regression case: out-mode-holds-chat-key (#2752): the hand-out and `readMatterHolds` checked his out mode without the
 // matter's chat key, so `channel:<chat key>` held on arrival wakes only.
 test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
   const id = "matter_00000000c403";
-  const [m] = seedMatters(
+  const [m] = seedMatterEvents(
     arrivalsOf([
       ["whatsapp|whatsapp:13", ["person:ana"], clock().toISOString(), id],
     ]).storedMatters,
     ARRIVAL_FILE
-  ) as [Matter];
+  );
+  if (!m) {
+    throw new Error("expected seeded matter");
+  }
   const index = `${ARRIVAL_FILE}.index`;
   const unitFile = join(UNITS, `${localDate(clock().toISOString())}.jsonl`);
   appendJsonl(unitFile, Unit, [
@@ -496,7 +489,7 @@ test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that c
 test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignment wakes only on his words; one he started still wakes (#2302)", () => {
   const s = setup();
   const kitId = "matter_00000000c402";
-  seedMatters([
+  seedMatterEvents([
     arrivalMatterOf(
       "whatsapp|whatsapp:12",
       ["person:test-kit"],
@@ -584,7 +577,13 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
         [["whatsapp|whatsapp:1", ["person:ana"], now.toISOString(), matterId]],
         [unitOf()]
       );
-      return { ...a, storedMatters: a.storedMatters.map(matterNowOfFixture) };
+      return {
+        ...a,
+        storedMatters: a.storedMatters.map((m) => ({
+          ...matterNowFixture(m),
+          delivered: undefined,
+        })),
+      };
     })(),
     sources: [chat],
   });
@@ -592,7 +591,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
 });
 
 test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
-  const base = matterNowOfFixture(LEGACY_ARRIVAL_BASE);
+  const base = matterNowFixture(ARRIVAL_BASE);
   const resolvedFacts = matterArrivalFactsOf(base, [unitOf()], (r) =>
     r === "unknown:Ana" ? "person:p-one" : r
   );
@@ -643,7 +642,7 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
   for (const id of ["whatsapp:3EB0AA", "gmail:thread-1|msg-2"]) {
     const got = matterArrivalFactsOf(
       {
-        ...matterNowOfFixture(LEGACY_ARRIVAL_BASE),
+        ...matterNowFixture(ARRIVAL_BASE),
         sources: [
           {
             at: "2026-12-02T10:00:00.000Z",
@@ -674,18 +673,17 @@ test("a stopped agent holds no news: unleased news queues nothing, its matter of
     [unitOf()]
   );
   rmSync(ARRIVAL_FILE, { force: true });
+  const seededMatters = seedMatterEvents(arrivals.storedMatters, ARRIVAL_FILE);
   const seeded = {
     ...arrivals,
-    storedMatters: seedMatters(arrivals.storedMatters, ARRIVAL_FILE).map(
-      matterNowOfFixture
-    ),
+    storedMatters: seededMatters.map((m) => ({ ...m, delivered: undefined })),
   };
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
   expect(s.desk.db.query("select 1 from event").all()).toEqual([]);
   expect(
-    readMattersNow(NO_DELETIONS, undefined, ARRIVAL_FILE).map((m) => m.state)
-  ).toEqual(["offered"]);
+    readMatterDeliveries(ARRIVAL_FILE)?.[seededMatters[0]?.id ?? ""]
+  ).toBeDefined();
 });
 
 test("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {

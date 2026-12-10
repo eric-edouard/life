@@ -6,7 +6,7 @@ import { openStepsOf } from "../memory/matters/matter-steps";
 import * as matters from "../memory/matters/matters";
 import { CORRECTIONS, readCorrections } from "../memory/memory-files";
 import { correct } from "../test-data/connector/correct-at-connector";
-import { seedMatters } from "../test-data/test-matters";
+import { seedMatterEvents } from "../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as todo from "./change-todo-item";
 import { closedStepOf, correctByHisWord, endByHisWord } from "./correct-matter";
@@ -372,39 +372,21 @@ test("a closed matter reopened by its id: unticks its items, writes events and a
 // Who moves next (plan step 6, 3 Dec 2026): his "I'm handling it" holds an open matter of the matter store, his
 // hand-back frees it; the same word twice writes nothing more; a bad holder, an agent or a closed matter is refused.
 test("his matter-holder word holds and hands back a matter Life works on; nothing is written twice; a bad holder, an agent or a closed matter is refused", async () => {
-  const { findMatter } = await import("../memory/matters/matter-store");
+  const { readMatterByIdIndexed } = await import(
+    "../memory/matters/matter-index-reads"
+  );
   const { MATTER_LOG } = await import("../memory/memory-files");
   const { readFileSync } = await import("node:fs");
   rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  seedMatters([
+  seedMatterEvents([
     {
-      areas: [],
       at,
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "The boiler works",
       id: matter.id,
-      impact: "medium",
-      materialChange: "none",
       matterKey: matter.id,
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [{ at, sourceRef: "msg:gmail|c002" }],
-      state: "open",
-      steps: [],
+      primary: { at, ref: "msg:gmail|c002" },
       title: "Boiler",
-      unknowns: [],
     },
   ]);
   const word = (holder: string) => ({
@@ -416,12 +398,12 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
   const seeded = lines();
   try {
     expect(await correct(word("owner"))).toMatchObject({ done: [{}] });
-    expect(findMatter(matter.id)?.ownerHoldsSince).toBeDefined();
+    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeDefined();
     // Already his: nothing written, and the answer says so (his app's edit field hands back only what it took).
     expect(await correct(word("owner"))).toEqual({ done: [] });
     expect(lines()).toBe(seeded + 1);
     await correct(word("life"));
-    expect(findMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
+    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeUndefined();
     expect(lines()).toBe(seeded + 2);
     await expect(correct(word("someone"))).rejects.toThrow("`owner` or `life`");
     await expect(correct(word("owner"), "agt_000000000001")).rejects.toThrow(
@@ -438,51 +420,41 @@ test("his matter-holder word holds and hands back a matter Life works on; nothin
 // His Later on a whole matter (4 Dec 2026): with a time, off his list until then; without, until something changes;
 // its your move card hidden meanwhile. A past time, an agent or a closed matter is refused.
 test("his matter-later word snoozes a matter to his time or defers it until something changes, hiding its move; a past or unreadable time, an agent or a closed matter is refused", async () => {
-  const { findMatter } = await import("../memory/matters/matter-store");
-  const { snapshotIsMatterMoveHidden: isMatterMoveHidden } = await import(
-    "../memory/matters/matter-snapshot-attention"
+  const { readMatterByIdIndexed } = await import(
+    "../memory/matters/matter-index-reads"
+  );
+  const { matterGateOf, readMatterDeliveries } = await import(
+    "../memory/matters/matter-delivery"
   );
   const { MATTER_LOG } = await import("../memory/memory-files");
   rmSync(MATTER_LOG, { force: true });
   const at = "2026-11-18T10:00:00.000Z";
-  seedMatters([
+  seedMatterEvents([
     {
-      areas: [],
       at,
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "The boiler works",
       id: matter.id,
-      impact: "medium",
-      materialChange: "none",
       matterKey: matter.id,
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [{ at, sourceRef: "msg:gmail|c002" }],
-      state: "open",
-      steps: [],
+      primary: { at, ref: "msg:gmail|c002" },
       title: "Boiler",
-      unknowns: [],
     },
   ]);
   const later = (until?: string) => ({
     correction: { kind: "matter-later", matter: matter.id, until },
     kind: "memory" as const,
   });
-  const now = () => findMatter(matter.id);
+  const now = () => readMatterByIdIndexed(matter.id);
   const hidden = () => {
     const m = now();
-    return m ? isMatterMoveHidden(m, new Date()) : false;
+    if (!m) {
+      return false;
+    }
+    return (
+      matterGateOf(
+        { ...m, delivered: readMatterDeliveries()?.[m.id] },
+        new Date()
+      ) === "hidden"
+    );
   };
   try {
     expect(hidden()).toBe(false);
@@ -492,7 +464,7 @@ test("his matter-later word snoozes a matter to his time or defers it until some
     expect(hidden()).toBe(true);
     await correct(later());
     expect(now()?.deferredAt).toBeDefined();
-    expect(now()?.snoozedUntil).toBeNull();
+    expect(now()?.snoozedUntil).toBeUndefined();
     expect(hidden()).toBe(true);
     await expect(correct(later("2020-01-01T00:00:00.000Z"))).rejects.toThrow(
       "a time to come"
@@ -511,7 +483,9 @@ test("his matter-later word snoozes a matter to his time or defers it until some
 // his-control-in-the-log (#2443, D2): his word on a matter through `correct_memory` is one event of the matter log
 // (`appendMatterEvent`), its one store since E2b-2.
 test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a matter the log holds are owner events there; his take of what he holds writes nothing", async () => {
-  const { findMatter } = await import("../memory/matters/matter-store");
+  const { readMatterByIdIndexed } = await import(
+    "../memory/matters/matter-index-reads"
+  );
   const { readMatterLog } = await import("../memory/matters/matter-events");
   const { MATTER_LOG } = await import("../memory/memory-files");
   const clear = () => rmSync(MATTER_LOG, { force: true });
@@ -545,21 +519,19 @@ test("his-control-in-the-log: his take, hand-back, Later and Mark as done on a m
     expect(
       await correct(word({ holder: "owner", kind: "matter-holder" }))
     ).toMatchObject({ done: [{ control: "owner", lifecycle: "open" }] });
-    expect(findMatter(matter.id)?.ownerHoldsSince).toBeDefined();
+    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeDefined();
     expect(
       await correct(word({ holder: "owner", kind: "matter-holder" }))
     ).toEqual({ done: [] });
     await correct(word({ holder: "life", kind: "matter-holder" }));
-    expect(findMatter(matter.id)?.ownerHoldsSince).toBeUndefined();
+    expect(readMatterByIdIndexed(matter.id)?.heldSince).toBeUndefined();
     await correct(word({ kind: "matter-later" }));
-    expect(findMatter(matter.id)?.deferredAt).toBeDefined();
+    expect(readMatterByIdIndexed(matter.id)?.deferredAt).toBeDefined();
     await correct(word({ kind: "outdated" }));
-    expect(findMatter(matter.id)?.state).toBe("done");
+    expect(readMatterByIdIndexed(matter.id)?.closed?.ending).toBe("done");
     expect(events()).toEqual([
       { action: "take", by: "owner", kind: "control" },
       { action: "hand_back", by: "owner", kind: "control" },
-      // His Later marks what he was shown, so a change since brings it back.
-      { by: "code", kind: "notified" },
       { action: "defer", by: "owner", kind: "control" },
       { by: "owner", ending: "done", kind: "closed" },
     ]);

@@ -13,13 +13,13 @@ import {
   readLedger,
 } from "../memory-files";
 import { reopenedAtOf } from "../retirements";
+import { recordMatterDelivered } from "./matter-delivery";
 import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { sourceVersionsOfMatter } from "./matter-state";
 import { isActionable } from "./matter-steps";
 import {
   type IsMoveEndBack,
@@ -77,15 +77,7 @@ function appendHis(
   return { eventId, isWritten, matter };
 }
 
-/** The shown sources and deadline shared by his defer and a delivery mark. */
-export const notifiedEventOf = (m: MatterNow) => ({
-  by: "code" as const,
-  deadline: m.deadline ?? null,
-  kind: "notified" as const,
-  versions: sourceVersionsOfMatter(m),
-});
-
-/** His control on `current` as his events: his Later also marks what he was shown, his reopen rejects its closure. */
+/** His control on `current` as his events: his reopen rejects its closure. */
 function eventsOfControl(
   current: MatterNow,
   control: MatterControl,
@@ -105,8 +97,7 @@ function eventsOfControl(
     case "snooze":
       return [{ action: "snooze", kind: "control", until: control.until }];
     case "defer":
-      // The deadline and sources as he deferred it: one moved earlier, or new evidence, brings it back.
-      return [notifiedEventOf(current), { action: "defer", kind: "control" }];
+      return [{ action: "defer", kind: "control" }];
     case "take":
     case "hand_back":
       return [{ action: control.kind, kind: "control" }];
@@ -189,6 +180,10 @@ export function recordMatterControl(
     { at, file, said: opts.said }
   );
   const after = done.matter ?? now;
+  if (control.kind === "defer" && done.isWritten) {
+    // His Later marks what he was shown: a deadline moved earlier, or new evidence, brings it back.
+    recordMatterDelivered([now], at, file);
+  }
   return { eventId: done.eventId, isWritten: done.isWritten, now: after };
 }
 

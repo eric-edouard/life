@@ -22,7 +22,7 @@ import { CORRECTIONS, MATTER_LOG } from "../memory/memory-files";
 import * as memoryLock from "../memory/memory-lock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as voiceServerPush from "../sources/voice-server/voice-server-push";
-import { seedMatters } from "../test-data/test-matters";
+import { seedMatterEvents } from "../test-data/test-matters";
 import { CHAT_MARKS } from "./chat-marks";
 import {
   DECISIONS_TRIGGER,
@@ -415,34 +415,15 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
   open = cards(1);
   await pushNewDecisions();
   const now = clock().toISOString();
-  seedMatters([
+  seedMatterEvents([
     {
-      areas: [],
       at: now,
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "The made-up deposit is returned",
       id: "matter_00000000c701",
-      impact: "medium",
-      materialChange: "none",
       matterKey: "matter_00000000c701",
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      people: [],
-      policyHash: "0123456789abcdef",
+      primary: { at: now, ref: "msg:gmail|c701" },
       projects: ["made-up-flat"],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [{ at: now, sourceRef: "msg:gmail|c701" }],
-      state: "open",
-      steps: [],
       title: "Deposit",
-      unknowns: [],
     },
   ]);
   recordInstruction({

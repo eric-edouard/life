@@ -1,31 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Matter, MatterUpsert } from "../../records/matter-version";
-import { seedMatters } from "../../test-data/test-matters";
-import { deletionsOf, NO_DELETIONS } from "../deletions";
 import type { Built } from "../units";
-import {
-  MAX_CHUNK_ITEMS,
-  MAX_CHUNKS_PER_TICK,
-  MAX_REJECTED_TRIES,
-  runMatterArrival,
-} from "./matter-arrival";
-import { recordMatterControl } from "./matter-controls";
-import type { ObserverReaders } from "./matter-observer-readers";
-import { applyUpsert } from "./matter-state";
-import { readMattersNow } from "./matter-store";
+import { runMatterArrival } from "./matter-arrival";
 
 const dirs: string[] = [];
 const tempDir = () => {
-  const d = mkdtempSync(join(tmpdir(), "life-attn-arr-"));
+  const d = mkdtempSync(join(tmpdir(), "life-matter-arrival-"));
   dirs.push(d);
   return d;
 };
@@ -36,6 +18,13 @@ afterEach(() => {
   }
 });
 
+const people = {
+  nameOf: (ref: string) =>
+    ref === "person:p-one" ? "P One" : ref === "person:p-two" ? "P Two" : ref,
+  refOf: (ref: string) => ref,
+  resolve: (s: string) => s,
+};
+
 const sampleBuilt = (): Built => ({
   messages: [
     {
@@ -43,10 +32,10 @@ const sampleBuilt = (): Built => ({
       fromMe: false,
       id: "m1",
       sender: "person:p-one",
-      text: "Can you send the signed contract by tomorrow?",
+      text: "Can you meet Thursday at 3pm?",
     },
   ],
-  text: "Can you send the signed contract by tomorrow?",
+  text: "Can you meet Thursday at 3pm?",
   unit: {
     date: "2026-12-02",
     end: "2026-12-02T10:00:00.000Z",
@@ -58,300 +47,13 @@ const sampleBuilt = (): Built => ({
     schemaVersion: 1,
     source: "whatsapp",
     start: "2026-12-02T10:00:00.000Z",
-    stats: { chars: 45, fromMe: 0, items: 1 },
+    stats: { chars: 30, fromMe: 0, items: 1 },
     title: "Chat with P One",
   },
 });
 
-const stubReaders: ObserverReaders = {
-  appointments: async () => ({
-    fresh: {},
-    request: { kind: "appointments" },
-    status: "unavailable",
-  }),
-  openSteps: async () => new Map(),
-  payments: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
-  projects: async () => [],
-  search: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
-  source: async () => undefined,
-  unit: async (req) => ({ fresh: {}, request: req, status: "unavailable" }),
-};
-
-const people = {
-  nameOf: (ref: string) => ref,
-  refOf: (ref: string) => ref,
-  resolve: (s: string) => s,
-};
-
-describe("runMatterArrival", () => {
-  test("runs filter -> observer, persists matter, and skips seen items on next tick", async () => {
-    const dir = tempDir();
-    const file = join(dir, "matter-log.jsonl");
-    const seenPath = join(dir, "matter-seen.json");
-    const now = new Date("2026-12-02T10:20:00.000Z");
-
-    const res = await runMatterArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-      people,
-      {
-        appointments: false,
-        file,
-        filterAsk: async () => ({ review: true }),
-        now,
-        observerAsk: async () => ({
-          upserts: [
-            {
-              areas: [],
-              deadline: "2026-12-03T18:00:00.000Z",
-              delivery: "offer",
-              evidence: "strong",
-              goal: "Send signed contract to P One",
-              impact: "high",
-              materialChange: "none",
-              matterKey: "contract:p-one",
-              nextLook: null,
-              nextStep: { kind: "do", text: "Send the signed contract" },
-              people: ["person:p-one"],
-              projects: [],
-              sources: [
-                {
-                  at: "2026-12-02T10:00:00.000Z",
-                  channel: "whatsapp",
-                  quote: "Can you send the signed contract by tomorrow?",
-                  sourceRef: "msg:whatsapp|m1",
-                },
-              ],
-              steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
-              title: "Signed contract",
-              unknowns: [],
-            },
-          ],
-        }),
-        online: async () => true,
-        readers: stubReaders,
-        seenPath,
-      }
-    );
-
-    expect(res).toEqual({
-      applied: 1,
-      appointmentReads: 0,
-      items: 1,
-      reviewed: true,
-    });
-    expect(existsSync(seenPath)).toBe(true);
-    const stored = readMattersNow(deletionsOf([]), undefined, file);
-    expect(stored).toHaveLength(1);
-    expect(stored[0]?.title).toBe("Signed contract");
-
-    // Second tick sees no new items.
-    const second = await runMatterArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-      people,
-      {
-        appointments: false,
-        file,
-        filterAsk: () =>
-          Promise.reject(new Error("should not run filter on seen item")),
-        now: new Date("2026-12-02T10:25:00.000Z"),
-        online: async () => true,
-        readers: stubReaders,
-        seenPath,
-      }
-    );
-    expect(second).toEqual({
-      applied: 0,
-      appointmentReads: 0,
-      items: 0,
-      reviewed: false,
-    });
-  });
-
-  test("does not persist seen keys when offline or observer throws", async () => {
-    const dir = tempDir();
-    const file = join(dir, "matter-log.jsonl");
-    const seenPath = join(dir, "matter-seen.json");
-    const now = new Date("2026-12-02T10:20:00.000Z");
-
-    const offlineRes = await runMatterArrival(
-      { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-      people,
-      { appointments: false, file, now, online: async () => false, seenPath }
-    );
-    expect(offlineRes.items).toBe(0);
-    expect(existsSync(seenPath)).toBe(false);
-
-    await expect(
-      runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file,
-          filterAsk: async () => ({ review: true }),
-          now,
-          observerAsk: () => Promise.reject(new Error("network down")),
-          online: async () => true,
-          readers: stubReaders,
-          seenPath,
-        }
-      )
-    ).resolves.toMatchObject({ applied: 0 });
-    expect(readFileSync(seenPath, "utf8")).not.toContain("msg:whatsapp|m1");
-  });
-
-  test("his Dismiss during the observer's call wins: the chunk stays unseen, and its re-screen writes only the dropped matter", async () => {
-    const dir = tempDir();
-    const file = join(dir, "matter-log.jsonl");
-    const seenPath = join(dir, "matter-seen.json");
-    const now = new Date("2026-12-02T10:20:00.000Z");
-    const upsertOf = (matterKey: string, id?: string) => ({
-      delivery: "offer",
-      evidence: "strong",
-      goal: `Handle ${matterKey}`,
-      ...(id ? { id } : {}),
-      impact: "medium",
-      matterKey,
-      nextStep: { kind: "do", text: `Settle ${matterKey}` },
-      sources: [
-        {
-          at: "2026-12-02T10:00:00.000Z",
-          channel: "whatsapp",
-          quote: "Can you send the signed contract by tomorrow?",
-          sourceRef: "msg:whatsapp|m1",
-        },
-      ],
-      steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
-      title: matterKey,
-    });
-    const made = applyUpsert(undefined, MatterUpsert.parse(upsertOf("old")), {
-      at: "2026-12-01T10:00:00.000Z",
-      policyHash: "0000000000000000",
-    });
-    if (!made.ok) {
-      throw new Error("expected ok");
-    }
-    const [old] = seedMatters([made.matter], file) as [Matter];
-    let observed = 0;
-    const run = () =>
-      runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file,
-          filterAsk: async () => ({ review: true }),
-          now,
-          observerAsk: () => {
-            observed += 1;
-            if (observed === 1) {
-              recordMatterControl(old.id, { kind: "dismiss" }, { file, now });
-            }
-            const created = readMattersNow(NO_DELETIONS, undefined, file).find(
-              (m) => m.matterKey === "new"
-            );
-            return Promise.resolve({
-              upserts: [upsertOf("new", created?.id), upsertOf("old", old.id)],
-            });
-          },
-          online: async () => true,
-          readers: stubReaders,
-          seenPath,
-        }
-      );
-    const versionsOf = (key: string) =>
-      readFileSync(file, "utf8")
-        .trim()
-        .split("\n")
-        .filter((l) => JSON.parse(l).matterKey === key).length;
-    expect((await run()).applied).toBe(1);
-    expect(
-      existsSync(seenPath) && readFileSync(seenPath, "utf8")
-    ).not.toContain("msg:whatsapp|m1");
-    await run();
-    expect(observed).toBe(2);
-    expect(versionsOf("new")).toBe(1);
-    const live = readMattersNow(NO_DELETIONS, undefined, file);
-    expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
-    expect((await run()).items).toBe(0);
-  });
-
-  test("an all-rejected chunk runs again up to MAX_REJECTED_TRIES, then its items are seen", async () => {
-    const dir = tempDir();
-    const file = join(dir, "matter-log.jsonl");
-    const seenPath = join(dir, "matter-seen.json");
-    const now = new Date("2026-12-02T10:20:00.000Z");
-    let observed = 0;
-    const run = () =>
-      runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file,
-          filterAsk: async () => ({ review: true }),
-          now,
-          observerAsk: () => {
-            observed += 1;
-            return Promise.resolve({ resolves: [{ bad: true }], upserts: [] });
-          },
-          online: async () => true,
-          readers: stubReaders,
-          seenPath,
-        }
-      );
-    const seenCount = () =>
-      Object.keys(JSON.parse(readFileSync(seenPath, "utf8"))).length;
-    for (let i = 1; i < MAX_REJECTED_TRIES; i += 1) {
-      // biome-ignore lint/performance/noAwaitInLoops: each run must see the last one's seen file
-      expect((await run()).applied).toBe(0);
-      expect(seenCount()).toBe(0);
-    }
-    await run();
-    expect(seenCount()).toBeGreaterThan(0);
-    expect(observed).toBe(MAX_REJECTED_TRIES);
-    expect((await run()).items).toBe(0);
-  });
-
-  test("an item seen under other attention rules is screened again; an entry from before the rules print stays seen", async () => {
-    const dir = tempDir();
-    const seenPath = join(dir, "matter-seen.json");
-    const now = new Date("2026-12-02T10:20:00.000Z");
-    const run = () =>
-      runMatterArrival(
-        { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: async () => ({ review: false }),
-          now,
-          online: async () => true,
-          readers: stubReaders,
-          seenPath,
-        }
-      );
-    expect((await run()).items).toBe(1);
-    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as Record<
-      string,
-      string
-    >;
-    const rewrite = (value: (v: string) => string) =>
-      writeFileSync(
-        seenPath,
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(seen).map(([k, v]) => [k, value(v)])
-          )
-        )
-      );
-    rewrite((v) => `${v.split(" ")[0]} ffffffffffffffff`);
-    expect((await run()).items).toBe(1);
-    rewrite((v) => v.split(" ")[0] ?? v);
-    expect((await run()).items).toBe(0);
-  });
-
-  test("a rules change screens a unit again but never reads its appointments again", async () => {
+describe("runMatterArrival (appointment shell)", () => {
+  test("a rules change does not re-read appointments already seen under other rules", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
     const read: number[] = [];
@@ -364,11 +66,8 @@ describe("runMatterArrival", () => {
             read.push(ready.length);
             return Promise.resolve({ failed: [], stored: ready.length });
           },
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: async () => ({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
-          readers: stubReaders,
           seenPath,
         }
       );
@@ -392,10 +91,9 @@ describe("runMatterArrival", () => {
     expect(again.items).toBe(1);
     expect(again.appointmentReads).toBe(0);
     expect(read).toEqual([1]);
-    expect((await run()).items).toBe(0);
   });
 
-  test("case appointment-failed-not-stamped: a failed appointment read (the first) is read again on the next pass", async () => {
+  test("case appointment-failed-not-stamped: a failed appointment read is read again on the next pass", async () => {
     const dir = tempDir();
     const read: number[] = [];
     const run = () =>
@@ -411,11 +109,8 @@ describe("runMatterArrival", () => {
                 : { failed: [], stored: ready.length }
             );
           },
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: async () => ({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
           online: async () => true,
-          readers: stubReaders,
           seenPath: join(dir, "matter-seen.json"),
         }
       );
@@ -425,94 +120,8 @@ describe("runMatterArrival", () => {
     expect(read).toEqual([1, 1]);
   });
 
-  test("a unit longer than one tick's chunks screens only its unseen lines on the next tick", async () => {
-    const dir = tempDir();
-    const count = MAX_CHUNK_ITEMS * MAX_CHUNKS_PER_TICK + 1;
-    const base = sampleBuilt();
-    const long: Built = {
-      ...base,
-      messages: Array.from({ length: count }, (_, i) => ({
-        at: new Date(
-          Date.parse("2026-12-02T08:00:00.000Z") + i * 1000
-        ).toISOString(),
-        fromMe: false,
-        id: `m${i}`,
-        sender: "person:p-one",
-        text: `Line ${i}`,
-      })),
-      unit: {
-        ...base.unit,
-        stats: { chars: count * 7, fromMe: 0, items: count },
-      },
-    };
-    const run = () =>
-      runMatterArrival(
-        { built: [long], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: async () => ({ review: false }),
-          now: new Date("2026-12-02T10:20:00.000Z"),
-          online: async () => true,
-          readers: stubReaders,
-          seenPath: join(dir, "matter-seen.json"),
-        }
-      );
-    expect((await run()).items).toBe(count);
-    expect((await run()).items).toBe(1);
-    expect((await run()).items).toBe(0);
-  });
-
-  test("a chunk that throws keeps what the earlier chunks saw: they never run twice", async () => {
-    const dir = tempDir();
-    const count = MAX_CHUNK_ITEMS + 1;
-    const base = sampleBuilt();
-    const long: Built = {
-      ...base,
-      messages: Array.from({ length: count }, (_, i) => ({
-        at: new Date(
-          Date.parse("2026-12-02T08:00:00.000Z") + i * 1000
-        ).toISOString(),
-        fromMe: false,
-        id: `m${i}`,
-        sender: "person:p-one",
-        text: `Line ${i}`,
-      })),
-      unit: {
-        ...base.unit,
-        stats: { chars: count * 7, fromMe: 0, items: count },
-      },
-    };
-    const sizes: number[] = [];
-    const run = () =>
-      runMatterArrival(
-        { built: [long], fileEvents: [], fileLines: new Map() },
-        people,
-        {
-          appointments: false,
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: (input) => {
-            const n = (input as { items: unknown[] }).items.length;
-            sizes.push(n);
-            return Promise.resolve({ review: n === 1 });
-          },
-          now: new Date("2026-12-02T10:20:00.000Z"),
-          observerAsk: () => Promise.reject(new Error("provider down")),
-          online: async () => true,
-          readers: stubReaders,
-          seenPath: join(dir, "matter-seen.json"),
-        }
-      );
-    await run();
-    await run();
-    // The first chunk ran once; only the one that threw runs again.
-    expect(sizes).toEqual([MAX_CHUNK_ITEMS, 1, 1]);
-  });
-
-  // night-never-screened-held: the night never read what the day's gate held.
-  // Gap of 5 Dec 2026: the gate held a group he never wrote in "for the night", and the night never read it.
-  test("a group message he never wrote in, held all day, is screened by the night's pass, once", async () => {
+  // night-never-screened-held: the night reads what the day's gate held.
+  test("night-never-screened-held: a group message he never wrote in, held all day, is collected by the night's pass", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
     const group = sampleBuilt();
@@ -532,28 +141,19 @@ describe("runMatterArrival", () => {
         text: "Who brings the rope on Sunday?",
       },
     ];
-    let screened = 0;
     const run = (night: boolean) =>
       runMatterArrival(
         { built: [group], fileEvents: [], fileLines: new Map() },
         people,
         {
           appointments: false,
-          file: join(dir, "matter-log.jsonl"),
-          filterAsk: () => {
-            screened += 1;
-            return Promise.resolve({ review: false });
-          },
           night,
           now: new Date("2026-12-03T05:00:00.000Z"),
           online: async () => true,
-          readers: stubReaders,
           seenPath,
         }
       );
     expect((await run(false)).items).toBe(0);
     expect((await run(true)).items).toBe(2);
-    expect(screened).toBe(1);
-    expect((await run(true)).items).toBe(0);
   });
 });

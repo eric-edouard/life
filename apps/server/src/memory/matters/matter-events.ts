@@ -180,19 +180,8 @@ const APPLY: {
     lifecycle: "closed",
     mergedInto: e.into,
   }),
-  // Shown to him: his snooze that ended and his Later from before it are spent.
-  notified: (m, e) => ({
-    ...without(
-      m,
-      ...(Date.parse(m.snoozedUntil ?? e.at) <= Date.parse(e.at)
-        ? (["snoozedUntil"] as const)
-        : []),
-      ...(Date.parse(m.deferredAt ?? e.at) < Date.parse(e.at)
-        ? (["deferredAt"] as const)
-        : [])
-    ),
-    notified: { at: e.at, deadline: e.deadline, versions: e.versions },
-  }),
+  // Retired: delivery marks are derived state (`matter-delivery.ts`); an old line changes nothing.
+  notified: (m) => m,
   pin: (m, { pin }, d) => {
     if (pin.field === "feedback") {
       return { ...m, feedback: pin.value };
@@ -211,10 +200,11 @@ const APPLY: {
     // Legacy `pin: goal` lines stay parseable and reachable by deletion (`wordsOf`), but are ignored at fold.
     return m;
   },
-  // Reopened, it is new to him again: shown afresh.
-  reopened: (m) => ({
-    ...without(m, "closed", "closingRefs", "notified"),
+  // Reopened, it is new to him again: a delivery mark older than this counts as none.
+  reopened: (m, e) => ({
+    ...without(m, "closed", "closingRefs"),
     lifecycle: "open",
+    reopenedAt: e.at,
   }),
   revised: (
     m,
@@ -723,28 +713,4 @@ export function appendMatterEvent(
     isWritten: true,
     matter: after.matters.find((m) => m.id === event.matterId) as MatterNow,
   };
-}
-
-/**
- * Appends the events of one matter its legacy writer worked out (`legacyEventsOf`, `matter-carry.ts`), each only when
- * the log's own fold of that matter (`existing`, its kept events) accepts it: the legacy writers checked their words
- * against their sources already (`unsupportedOf`), so no run's evidence is asked again. `instants` is the caller's
- * `recordInstantsNow`, the one its own fold of `existing` read. The events written.
- */
-export function appendCarriedEvents(
-  existing: readonly MatterEvent[],
-  events: readonly MatterEvent[],
-  instants: InstantOf,
-  d: Deletions,
-  file = MATTER_LOG
-) {
-  const fold = foldMatterEvents(emptyMatterFold(), existing, instants, d);
-  const accepted = events.filter((e) => {
-    foldMatterEvents(fold, [e], instants, d);
-    return !fold.refused.includes(e.id);
-  });
-  if (accepted.length > 0) {
-    appendJsonl(file, MatterEvent, accepted);
-  }
-  return accepted;
 }

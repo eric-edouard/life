@@ -1,12 +1,13 @@
 import { clock, daysBefore } from "../../core/clock";
 import { readChangeStamp } from "../../core/files";
 import type { NextStep } from "../../records/matter";
-import type { MatterNow } from "../../records/matter-event";
-import type {
-  Matter,
-  MatterStep,
-  StoredMatterSource,
-} from "../../records/matter-version";
+import {
+  type MatterNow,
+  type MatterNowStep,
+  type RawRef,
+  sourcesOfMatter,
+  titleOfMatter,
+} from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { matterOverridesNow } from "../instructions";
 import {
@@ -36,8 +37,17 @@ import {
 import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
 import { observationsNow, type People } from "../who";
 import { localDate } from "../zones";
-import { type MatterOverrides, matterGateOf } from "./matter-delivery";
-import { snapshotWithOverridesOf } from "./matter-snapshot-attention";
+import {
+  type GateMatter,
+  type MatterOverrides,
+  matterGateOf,
+  withOverridesOf,
+} from "./matter-delivery";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+import {
+  readUnmergedMattersIndexed,
+  resolveMatterPeople,
+} from "./matter-index-reads";
 import {
   episodeAt,
   type FoundMatter,
@@ -51,15 +61,14 @@ import {
   rolesOf,
   statusOf,
 } from "./matter-steps";
-import { readMattersNow } from "./matter-store";
 
-// The one matter book (`matterBookOf`): the matter log (`readMattersNow`) read through the records as they stand
-// (`matter-steps.ts`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread views). The
-// steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
+// The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMattersIndexed`) read through the records
+// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread
+// views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
 /** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
 export interface MatterView extends MatterReading {
-  /** When a matter closed (its stored `closedAt`): its end when no step is left to tell it (`matterEndOf`). */
+  /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
   closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
   endingRecords?: readonly string[];
@@ -223,10 +232,12 @@ const matterRecordsStampOf = (extra: readonly string[] = []) =>
 export const matterBookStampOf = (extra: readonly string[] = []) =>
   matterRecordsStampOf([MATTER_LOG, ...extra]);
 
-/** The live matter book: the matter log (`readMattersNow`) projected with his instructions and the records. */
+/** The live matter book: the indexed matter log projected with his instructions and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>
   matterBookOf(
-    readMattersNow(deletionsNow(), records.refOf),
+    readUnmergedMattersIndexed(deletionsNow()).map((m) =>
+      resolveMatterPeople(m, records.refOf)
+    ),
     records,
     today,
     matterOverridesNow(clock())
@@ -234,7 +245,7 @@ export const liveMatterBook = (records: MatterRecords, today: string) =>
 
 /** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
-  matters: readonly MatterNow[],
+  matters: readonly GateMatter[],
   now: Date,
   minImpact?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)
@@ -246,37 +257,66 @@ export function matterGatesOf(
   };
 }
 
+const stepRefOf = (s: MatterNowStep) => s.refs[0]?.ref ?? s.id;
+
+const isLifeClosed = (m: MatterNow) =>
+  Boolean(
+    m.closed && m.closed.proof !== "owner" && m.closed.proof !== "legacy"
+  );
+
 function stepEndingFromMatter(
-  m: Matter,
-  step?: MatterStep
+  m: MatterNow,
+  step?: MatterNowStep
 ): MatterStepNow["ending"] {
-  const state =
-    step?.ending ??
-    (m.state === "open" || m.state === "offered" ? undefined : m.state);
-  if (!state) {
+  const at = m.closed?.at ?? m.lastEventAt;
+  if (step?.isClosing) {
+    return {
+      at: m.lastEventAt,
+      by: "link",
+      quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
+    };
+  }
+  if (step?.ending) {
+    const dropped =
+      step.ending === "dropped" &&
+      (step.endedBy === "owner" ||
+        step.endedBy === "legacy" ||
+        !isLifeClosed(m));
+    return {
+      at,
+      by: "record",
+      ...(dropped ? { dropped: true as const } : {}),
+      why: step.ending === "dropped" ? "Dismissed." : "Done.",
+    };
+  }
+  if (isOpenMatter(m)) {
     return undefined;
   }
-  const at = m.closedAt ?? m.at;
-  if (state === "ending_unconfirmed") {
-    return { at, by: "link", quote: m.sources.at(-1)?.quote ?? m.title };
+  if (isClosingMatter(m)) {
+    return {
+      at: m.lastEventAt,
+      by: "link",
+      quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
+    };
   }
-  // His Drop only: Life's own dismissal (`closedBy`) is no word of his (case life-dismissal-read-as-his-drop).
+  // His Drop only: Life's own dismissal (`closed.proof !== "owner"`) is no word of his (case life-dismissal-read-as-his-drop).
+  const isDrop = m.closed?.ending === "dropped";
   return {
     at,
     by: "record",
-    ...(state === "dismissed" && !m.closedBy ? { dropped: true as const } : {}),
-    why: state === "dismissed" ? "Dismissed." : "Done.",
+    ...(isDrop && !isLifeClosed(m) ? { dropped: true as const } : {}),
+    why: isDrop ? "Dismissed." : "Done.",
   };
 }
 
 function synthesizeStep(
-  m: Matter,
+  m: MatterNow,
   ref: string,
   kind: MatterStepNow["kind"],
-  source: StoredMatterSource | undefined,
-  step?: MatterStep
+  source: RawRef | undefined,
+  step?: MatterNowStep
 ): MatterStepNow {
-  const at = source?.at ?? m.at;
+  const at = source?.at ?? m.lastEventAt;
   return {
     at,
     by: source?.by,
@@ -284,7 +324,7 @@ function synthesizeStep(
     day: localDate(at),
     ending: stepEndingFromMatter(m, step),
     kind,
-    quote: source?.quote ?? m.title,
+    quote: source?.quote ?? titleOfMatter(m),
     ref,
     text: m.goal,
     when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
@@ -296,11 +336,11 @@ function synthesizeStep(
 const isObservationRef = (ref: string) => ref.startsWith("obs_");
 
 function resolveSteps(
-  m: Matter,
+  m: MatterNow,
   resolved: MatterReading | null
 ): MatterStepNow[] {
   const byRef = new Map<string, MatterStepNow>();
-  const stored = new Map(m.steps.map((s) => [s.ref, s]));
+  const stored = new Map(m.steps.map((s) => [stepRefOf(s), s]));
   for (const s of resolved?.steps ?? []) {
     byRef.set(s.ref, {
       ...s,
@@ -308,29 +348,31 @@ function resolveSteps(
       ending: s.ending ?? stepEndingFromMatter(m, stored.get(s.ref)),
     });
   }
-  const sourceByRef = new Map(m.sources.map((s) => [s.sourceRef, s]));
+  const sources = sourcesOfMatter(m);
+  const sourceByRef = new Map(sources.map((s) => [s.ref, s]));
   const hasResolved = (resolved?.steps.length ?? 0) > 0;
   for (const step of m.steps) {
-    if (byRef.has(step.ref)) {
+    const ref = stepRefOf(step);
+    if (byRef.has(ref)) {
       continue;
     }
     // Migrated `unit_...` container anchors resolve to episodes/observations in `resolved`: never synthesize a fake step when resolved already holds them.
-    if (step.ref.startsWith("unit_") && hasResolved) {
+    if (ref.startsWith("unit_") && hasResolved) {
       continue;
     }
     // A step with no record and no source of its own is not made up from another source's words and day: that read a
     // September fact as a December step due in September (#2120). Nor is an observation with no record now: it stands
     // only as itself, and absent it was read again away (replaced: its successor is its step; gone) or deleted. Made up
     // from its own source it read as one more copy of the goal that nothing could end (stale-7).
-    const source = sourceByRef.get(step.ref);
-    if (!source || isObservationRef(step.ref)) {
+    const source = sourceByRef.get(ref);
+    if (!source || isObservationRef(ref)) {
       continue;
     }
-    byRef.set(step.ref, synthesizeStep(m, step.ref, step.kind, source, step));
+    byRef.set(ref, synthesizeStep(m, ref, step.kind ?? "to_do", source, step));
   }
   if (byRef.size === 0) {
-    for (const s of m.sources.filter((x) => !isObservationRef(x.sourceRef))) {
-      byRef.set(s.sourceRef, synthesizeStep(m, s.sourceRef, "to_do", s));
+    for (const s of sources.filter((x) => !isObservationRef(x.ref))) {
+      byRef.set(s.ref, synthesizeStep(m, s.ref, "to_do", s));
     }
   }
   return [...byRef.values()].toSorted(
@@ -339,14 +381,12 @@ function resolveSteps(
 }
 
 /**
- * Where a stored matter stands now (docs/glossary.md, "matter phase"): closed by its stored state (`done` and
- * `dismissed` read done, `ending_unconfirmed` probably done); else closed once every to-do, promise, wait and to-do
- * item has ended (probably done while a link alone ended one: his word still closes it), though the log reads it open
- * until the night writes its close (`closeRetiredMatters`, the one place that decides it; case matter-open-after-steps-ended);
- * else open, where `statusOf` says. Pure.
+ * Where a stored matter stands now (docs/glossary.md, "matter phase"): closed by its stored lifecycle; else closed
+ * once every to-do, promise, wait and to-do item has ended (probably done while a link alone ended one: his word still
+ * closes it); else open, where `statusOf` says. Pure.
  */
 export function matterPhaseOf(
-  m: Pick<Matter, "at" | "deadline" | "state">,
+  m: Pick<MatterNow, "deadline" | "lastEventAt" | "lifecycle">,
   steps: readonly MatterStepNow[],
   today: string
 ): { open: boolean; openSteps: MatterStepNow[]; status: MatterView["status"] } {
@@ -356,11 +396,11 @@ export function matterPhaseOf(
     openSteps,
     status,
   });
-  if (m.state === "done" || m.state === "dismissed") {
-    return closed("done");
-  }
-  if (m.state === "ending_unconfirmed") {
+  if (isClosingMatter(m)) {
     return closed("probably_done");
+  }
+  if (!isOpenMatter(m)) {
+    return closed("done");
   }
   const actionable = steps.filter((s) => isActionable(s.kind));
   if (actionable.length > 0 && openSteps.length === 0) {
@@ -373,7 +413,13 @@ export function matterPhaseOf(
     open: true,
     openSteps,
     status: statusOf(
-      { deadline, open: true, openSteps, since: localDate(m.at), steps },
+      {
+        deadline,
+        open: true,
+        openSteps,
+        since: localDate(m.lastEventAt),
+        steps,
+      },
       today
     ),
   };
@@ -386,7 +432,7 @@ const isHisOwnRecordRef = (ref: string) => {
 };
 
 function projectMatter(
-  m: Matter,
+  m: MatterNow,
   resolved: MatterReading | null,
   rec: Pick<MatterRecords, "refOf"> & { speakerOf: Map<string, string> },
   today: string,
@@ -394,7 +440,7 @@ function projectMatter(
 ): MatterView {
   const steps = resolveSteps(m, resolved);
   const { open, openSteps, status } = matterPhaseOf(m, steps, today);
-  const effective = snapshotWithOverridesOf(m, overrides);
+  const effective = withOverridesOf(m, overrides);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
   // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice
@@ -409,19 +455,21 @@ function projectMatter(
   const extraWith = m.people.filter(
     (p) => !(roles.owedTo.includes(p) || roles.waitingOn.includes(p))
   );
+  const sources = sourcesOfMatter(m);
   const contentAt =
-    m.sources.reduce((best, s) => (s.at > best ? s.at : best), "") || m.at;
+    sources.reduce((best, s) => (s.at > best ? s.at : best), "") ||
+    m.lastEventAt;
   return {
-    areas: uniq([...m.areas, ...(resolved?.areas ?? [])]),
-    ...(open ? {} : { closedAt: m.closedAt ?? m.at }),
-    ...(m.state === "ending_unconfirmed" && m.closingRefs?.length
-      ? { endingRecords: m.closingRefs }
+    areas: uniq([...(m.areas ?? []), ...(resolved?.areas ?? [])]),
+    ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
+    ...(isClosingMatter(m) && m.closingRefs?.length
+      ? { endingRecords: m.closingRefs.map((r) => r.ref) }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },
     hasOwnOpenStep: roles.hasOwnOpenStep,
     id: m.id,
-    important: open && effective.impact === "high",
-    name: m.title,
+    important: open && (effective.impact ?? "medium") === "high",
+    name: titleOfMatter(m),
     newestOpenStep: openSteps.at(-1),
     ...(m.nextStep
       ? { nextStep: { ...m.nextStep, at: contentAt, by: "life" as const } }
@@ -442,18 +490,18 @@ function projectMatter(
  * impact for `important`. The newest step first. Pure.
  */
 export function matterBookOf(
-  storedMatters: readonly Matter[],
+  storedMatters: readonly MatterNow[],
   rec: MatterRecords,
   today: string,
   overrides: MatterOverrides = []
 ): MatterView[] {
   const views = matterReadingsOf(
     storedMatters.map((m) => ({
-      areas: m.areas,
+      areas: m.areas ?? [],
       id: m.id,
-      name: m.title,
+      name: titleOfMatter(m),
       projects: m.projects,
-      steps: m.steps.map((s) => ({ ref: s.ref })),
+      steps: m.steps.map((s) => ({ ref: stepRefOf(s) })),
     })),
     rec,
     today

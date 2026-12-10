@@ -373,13 +373,12 @@ test("now is read only through clock()", () => {
 // other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
 // Each fold's instants argument, by position; `appendMatterEvent` takes them as `opts.instantOf`, for tests alone.
 const INSTANTS_AT: Record<string, number> = {
-  appendCarriedEvents: 2,
   foldMatterEvents: 2,
   projectMatterEvents: 1,
   projectMatterLog: 1,
 };
 const MATTER_FOLD_CALL =
-  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendCarriedEvents|appendMatterEvent)\(/g;
+  /(?<!function )\b(projectMatterLog|projectMatterEvents|foldMatterEvents|appendMatterEvent)\(/g;
 const INSTANT_OF = /\binstantOf\b/;
 // What an instants argument may be: left out, or the one source passed on.
 const RECORD_INSTANTS = new Set([
@@ -762,15 +761,7 @@ const SUMMARY_READERS = [
   "situation-parts",
   "situations",
 ];
-const DAY_WRITERS = [
-  "matter-arrival",
-  "matter-catch",
-  "matter-filter",
-  "matter-candidates",
-  "matter-observer",
-  "matter-reread",
-  "matter-sweep",
-];
+const DAY_WRITERS = ["matter-arrival", "matter-filter"];
 test("case observer-reads-project-entry: no day-time matter writer imports a reader of the night's summaries", () => {
   const all = texts();
   expect(
@@ -785,4 +776,28 @@ test("case observer-reads-project-entry: no day-time matter writer imports a rea
         .map((to) => `${w} imports ${to}`);
     })
   ).toEqual([]);
+});
+
+test("scripts/line-caps.json ceilings hold for non-test production TypeScript files", () => {
+  const caps = JSON.parse(
+    readFileSync(join(LIFE_CODE_DIR, "scripts/line-caps.json"), "utf8")
+  ) as Record<string, number>;
+  const all = [...texts().entries()].filter(
+    ([file]) => !file.endsWith(".test.ts") && file.endsWith(".ts")
+  );
+  const over = Object.entries(caps).flatMap(([prefix, cap]) => {
+    const matches = all.filter(
+      ([file]) =>
+        file === prefix ||
+        file.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`) ||
+        (!prefix.endsWith(".ts") && file.startsWith(prefix))
+    );
+    const total = matches.reduce(
+      (sum, [, text]) =>
+        sum + (text.length === 0 ? 0 : text.trimEnd().split(LINE_BREAK).length),
+      0
+    );
+    return total > cap ? [`${prefix}: ${total} > ${cap}`] : [];
+  });
+  expect(over).toEqual([]);
 });

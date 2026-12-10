@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MatterNow } from "../../records/matter-event";
-import { MatterUpsert } from "../../records/matter-version";
 import { unit } from "../../test-data/record-fixtures";
-import { seedMatters } from "../../test-data/test-matters";
+import {
+  type MatterSeed,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { laterMatterOf, laterUntilOf } from "../decisions/card-later";
 import { deletionsOf, NO_DELETIONS } from "../deletions";
 import { matterConfirmedUnitIds } from "../extract";
@@ -23,9 +25,8 @@ import {
   readMattersSinceIndexed,
   readMergedInto,
   readOpenMattersIndexed,
+  readUnmergedMattersIndexed,
 } from "./matter-index-reads";
-import { applyUpsert } from "./matter-state";
-import { readMattersNow } from "./matter-store";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -45,30 +46,19 @@ const POLICY = "abcdef0123456789";
 const FOLD_AT = "2026-12-04T09:00:00.000Z";
 
 /** A made-up open matter: one source, one step, its own person. */
-const matterOf = (
-  n: number,
-  extra: Partial<typeof MatterUpsert._input> = {}
-) => {
-  const r = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      evidence: "strong",
-      goal: `Service ${n} is paid`,
-      impact: n === 2 ? "high" : "low",
-      matterKey: `service-${n}`,
-      people: [`person:p${n}`],
-      sources: [{ at: `2026-12-0${n}T08:00:00Z`, sourceRef: `msg:mail|m${n}` }],
-      steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
-      title: `Pay service ${n}`,
-      ...extra,
-    }),
-    { at: `2026-12-0${n}T09:00:00Z`, policyHash: POLICY }
-  );
-  if (!r.ok) {
-    throw new Error("expected a matter");
-  }
-  return r.matter;
-};
+const matterOf = (n: number, extra: Partial<MatterSeed> = {}): MatterSeed => ({
+  at: `2026-12-0${n}T09:00:00Z`,
+  goal: `Service ${n} is paid`,
+  id: `matter_${n.toString(16).padStart(12, "0")}`,
+  impact: n === 2 ? "high" : "low",
+  matterKey: `service-${n}`,
+  people: [`person:p${n}`],
+  policyHash: POLICY,
+  primary: { at: `2026-12-0${n}T08:00:00Z`, ref: `msg:mail|m${n}` },
+  steps: [{ kind: "to_do", ref: `obs_00000000000${n}` }],
+  title: `Pay service ${n}`,
+  ...extra,
+});
 
 const deleted = (refs: string[]) =>
   deletionsOf([
@@ -88,7 +78,7 @@ const deleted = (refs: string[]) =>
 /** Three matters, the second merged into the first, in the log at `file`. */
 function folded(file: string) {
   const [a, b, c] = [matterOf(1), matterOf(2), matterOf(3)];
-  seedMatters([a, b, c], file);
+  seedMatterEvents([a, b, c], file);
   appendMatterEvent(
     {
       at: FOLD_AT,
@@ -105,7 +95,7 @@ function folded(file: string) {
 test("a merged matter reads as gone, and its id as the matter it went into", () => {
   const file = tempFile();
   const { a, b, c } = folded(file);
-  const live = readMattersNow(NO_DELETIONS, undefined, file);
+  const live = readUnmergedMattersIndexed(NO_DELETIONS, file);
   expect(live.map((m) => m.id)).toEqual([a.id, c.id]);
   expect(readMergedInto(NO_DELETIONS, file)(b.id)).toBe(a.id);
   expect(readMergedInto(NO_DELETIONS, file)(c.id)).toBe(c.id);
@@ -114,7 +104,7 @@ test("a merged matter reads as gone, and its id as the matter it went into", () 
 test("deleting the survivor hides what went into it", () => {
   const file = tempFile();
   const { a, b } = folded(file);
-  const gone = readMattersNow(deleted([a.id]), undefined, file);
+  const gone = readUnmergedMattersIndexed(deleted([a.id]), file);
   expect(gone.some((m) => m.id === a.id || m.id === b.id)).toBe(false);
 });
 
@@ -155,7 +145,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
     matterOf(3),
     matterOf(4),
   ];
-  seedMatters([openM, closingM, closedM, mergedM], file);
+  seedMatterEvents([openM, closingM, closedM, mergedM], file);
   appendMatterEvent(
     {
       action: "take",

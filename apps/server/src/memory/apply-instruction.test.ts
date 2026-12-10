@@ -2,13 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MatterUpsert } from "../records/matter-version";
-import { seedMatters } from "../test-data/test-matters";
+import { type MatterSeed, seedMatterEvents } from "../test-data/test-matters";
 import { applyInstruction } from "./apply-instruction";
 import { NO_DELETIONS } from "./deletions";
 import { INSTRUCTIONS, instructionsNow } from "./instructions";
-import { applyUpsert } from "./matters/matter-state";
-import { readMattersNow } from "./matters/matter-store";
+import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
 
 // The one way an instruction comes in: kept, then applied to the open work at once. Made-up shops and suppliers.
 
@@ -24,25 +22,18 @@ const openMatterIn = (title: string) => {
   const dir = mkdtempSync(join(tmpdir(), "life-apply-instruction-"));
   dirs.push(dir);
   const file = join(dir, "matter-log.jsonl");
-  const r = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      evidence: "strong",
-      goal: `${title} is done`,
-      impact: "low",
-      matterKey: "m-1",
-      people: [],
-      sources: [{ at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" }],
-      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
-      title,
-    }),
-    { at: "2026-12-01T09:00:00Z", policyHash: "abcdef0123456789" }
-  );
-  if (!r.ok) {
-    throw new Error("expected a matter");
-  }
-  seedMatters([r.matter], file);
-  return { file, id: r.matter.id };
+  const seed: MatterSeed = {
+    at: "2026-12-01T09:00:00Z",
+    goal: `${title} is done`,
+    id: "matter_000000002001",
+    impact: "low",
+    matterKey: "m-1",
+    primary: { at: "2026-12-01T08:00:00Z", ref: "msg:mail|m1" },
+    steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+    title,
+  };
+  seedMatterEvents([seed], file);
+  return { file, id: seed.id };
 };
 
 const said = "Do nothing about the supplier's orders";
@@ -56,9 +47,9 @@ test("case instruction-out-reaches-open-matters-from-every-door: an `out` line i
   expect(done.closed.map((c) => c.id)).toEqual([id]);
   expect(instructionsNow().map((i) => i.id)).toEqual([done.line.id]);
   expect(
-    readMattersNow(NO_DELETIONS, undefined, file).find((m) => m.id === id)
-      ?.state
-  ).toBe("dismissed");
+    readUnmergedMattersIndexed(NO_DELETIONS, file).find((m) => m.id === id)
+      ?.closed?.ending
+  ).toBe("dropped");
 });
 
 test("no model runs on save for an effect that closes nothing, nor for a line already ended", async () => {
@@ -93,7 +84,7 @@ test("no model runs on save for an effect that closes nothing, nor for a line al
   expect([ended.closed, calls]).toEqual([[], 0]);
   expect(instructionsNow()).toEqual([]);
   expect(
-    readMattersNow(NO_DELETIONS, undefined, file).find((m) => m.id === id)
-      ?.state
+    readUnmergedMattersIndexed(NO_DELETIONS, file).find((m) => m.id === id)
+      ?.lifecycle
   ).toBe("open");
 });

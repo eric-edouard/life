@@ -1,7 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
-import type { MatterNow } from "../../records/matter-event";
 import { Correction } from "../../records/observation";
 import {
   INSTRUCTIONS,
@@ -11,6 +10,12 @@ import {
 } from "../instructions";
 import { CORRECTIONS, MATTER_LOG } from "../memory-files";
 import {
+  askLookAtOf,
+  matterRecheckOf,
+  nextLookOfMatter,
+} from "./matter-attention";
+import {
+  type GateMatter,
   type MatterOverrides,
   matterGateOf,
   shouldInterrupt,
@@ -58,14 +63,14 @@ const quietOne = {
   people: ["person:kit"],
   projects: [],
 } as Parameters<typeof matterGateOf>[0];
-const live = (): MatterNow =>
+const live = (): GateMatter =>
   ({
     ...(quietOne as object),
     control: "life",
     deferredAt: undefined,
+    delivered: undefined,
     lifecycle: "open",
-    notified: undefined,
-  }) as unknown as MatterNow;
+  }) as unknown as GateMatter;
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -199,4 +204,34 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
   expect(existsSync(MATTER_LOG) ? readFileSync(MATTER_LOG, "utf8") : null).toBe(
     logBefore
   );
+});
+
+// Re-homed: held-check-from-new-source & quiet-step-never-looked-at (live recheck/nextLook); look-1-asked-before-looked (placeholder-case-2881, expanded in PR 4).
+test("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-before-looked: recheck spread and askLookAtOf", () => {
+  const quiet = {
+    id: "matter_0000000000q1",
+    lastEventAt: "2026-12-10T09:00:00Z",
+    sources: [{ at: "2026-08-01T09:00:00Z" }],
+    steps: [{ kind: "to_do" }],
+  };
+  const days =
+    (Date.parse(matterRecheckOf(quiet)) - Date.parse(quiet.lastEventAt)) /
+    86_400_000;
+  expect(days).toBeGreaterThanOrEqual(1);
+  expect(days).toBeLessThanOrEqual(14);
+  expect(
+    nextLookOfMatter({
+      ...live(),
+      lastEventAt: "2026-12-10T09:00:00Z",
+      nextLook: "2026-12-15T09:00:00Z",
+      steps: [],
+    })
+  ).toBe("2026-12-15T09:00:00Z");
+  const look = askLookAtOf(
+    ["2026-12-20T09:00:00Z"],
+    "2026-12-10T09:00:00Z",
+    3,
+    () => false
+  );
+  expect(look).toBe(Date.parse("2026-12-16T09:00:00Z"));
 });

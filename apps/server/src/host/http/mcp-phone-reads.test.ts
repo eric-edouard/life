@@ -24,7 +24,7 @@ import {
 } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { seedMatters } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import type { WakeLine } from "../registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
@@ -539,40 +539,20 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       subject: "matter_aaaaaaaaaaaa",
     });
     // Stored, so its read carries the v2 fields too (#2443: `lifecycle`, `control`, `mode`, `watch`, `work`, `history`).
-    seedMatters([
+    seedMatterEvents([
       {
-        areas: [],
         at: "2026-10-12T10:00:00.000Z",
-        deadline: null,
-        delivery: "offer",
-        evidence: "strong",
-        feedback: null,
         goal: "Gran has her watch back",
         id: "matter_aaaaaaaaaaaa",
-        impact: "medium",
-        materialChange: "none",
         matterKey: "matter_aaaaaaaaaaaa",
         nextLook: "2026-10-17T09:00:00.000Z",
-        notifiedAt: null,
-        notifiedDeadline: null,
-        notifiedVersions: null,
-        people: [],
-        policyHash: "0123456789abcdef",
-        projects: [],
-        rev: 1,
-        schemaVersion: 1,
-        snoozedUntil: null,
-        sources: [
-          { at: "2026-10-02T10:00:00.000Z", sourceRef: "msg:whatsapp|g1" },
-        ],
-        state: "open",
-        steps: [],
+        primary: { at: "2026-10-02T10:00:00.000Z", ref: "msg:whatsapp|g1" },
         title: "Mend Gran's watch",
-        unknowns: [],
-        wait: {
-          events: [{ from_me: false, person: "person:test-shop" }],
+        watch: {
+          ends: false,
           expects: "The shop's quote",
           since: "2026-10-12T10:00:00.000Z",
+          triggers: [{ from_me: false, person: "person:test-shop" }],
         },
       },
     ]);

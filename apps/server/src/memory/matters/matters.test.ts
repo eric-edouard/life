@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { appendJsonl } from "../../core/files";
-import type { Matter } from "../../records/matter-version";
+import type { MatterNow } from "../../records/matter-event";
 import { Correction, type Observation } from "../../records/observation";
-import { matterNowOfFixture } from "../../test-data/test-matters";
+import {
+  gateMatterFixture,
+  type MatterSeed,
+  matterNowFixture,
+} from "../../test-data/test-matters";
 import { CORRECTIONS, MATTER_LOG, readCorrections } from "../memory-files";
 import { OWNER } from "../read-truth";
+import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
-import { snapshotIsMatterMoveHidden as isMatterMoveHidden } from "./matter-snapshot-attention";
-import { sourceVersionsOf } from "./matter-state";
 import {
   isRunning,
   type MatterRecords,
@@ -28,42 +31,32 @@ const baseRecords = (): MatterRecords => ({
   todoItems: [],
 });
 
-const baseMatter = (over: Partial<Matter> = {}): Matter => ({
+const BASE_SOURCE = {
+  at: "2026-12-01T09:00:00.000Z",
+  channel: "whatsapp",
+  quote: "Please pay the electricity bill by Friday",
+  ref: "msg:whatsapp|m1",
+};
+
+const baseSeed = (over: Partial<MatterSeed> = {}): MatterSeed => ({
   areas: ["finance"],
   at: "2026-12-01T10:00:00.000Z",
-  deadline: null,
   delivery: "offer",
   evidence: "strong",
-  feedback: null,
   goal: "Pay the electricity invoice",
   id: "matter_111111111111",
   impact: "medium",
-  materialChange: "none",
   matterKey: "invoice:electric",
-  nextLook: null,
-  notifiedAt: null,
-  notifiedDeadline: null,
-  notifiedVersions: null,
   people: ["person:p-one"],
-  policyHash: "0000000000000000",
+  primary: BASE_SOURCE,
   projects: ["home"],
-  rev: 1,
-  schemaVersion: 1,
-  snoozedUntil: null,
-  sources: [
-    {
-      at: "2026-12-01T09:00:00.000Z",
-      channel: "whatsapp",
-      quote: "Please pay the electricity bill by Friday",
-      sourceRef: "msg:whatsapp|m1",
-    },
-  ],
-  state: "open",
   steps: [{ due: "2026-12-04", kind: "to_do", ref: "msg:whatsapp|m1" }],
   title: "Electricity bill",
-  unknowns: [],
   ...over,
 });
+
+const baseMatter = (over: Partial<MatterSeed> = {}): MatterNow =>
+  matterNowFixture(baseSeed(over));
 
 describe("matterBookOf", () => {
   test("projects synthetic event-key steps and preserves open/status", () => {
@@ -106,10 +99,7 @@ describe("matterBookOf", () => {
       quote: "Can you post the forms by Friday?",
     };
     const m = baseMatter({
-      sources: [
-        ...baseMatter().sources,
-        { ...read, sourceRef: "obs_00000000aaaa" },
-      ],
+      sources: [BASE_SOURCE, { ...read, ref: "obs_00000000aaaa" }],
       steps: [
         { due: "2026-12-04", kind: "to_do", ref: "msg:whatsapp|m1" },
         { due: "2026-11-06", kind: "to_do", ref: "obs_00000000aaaa" },
@@ -120,7 +110,8 @@ describe("matterBookOf", () => {
 
     // Its only source an observation read away: no step at all, never the goal made a to-do.
     const only = baseMatter({
-      sources: [{ ...read, sourceRef: "obs_00000000aaaa" }],
+      primary: { ...read, ref: "obs_00000000aaaa" },
+      sources: [{ ...read, ref: "obs_00000000aaaa" }],
       steps: [{ due: "2026-11-06", kind: "to_do", ref: "obs_00000000aaaa" }],
     });
     const [w] = matterBookOf([only], baseRecords(), "2026-12-02");
@@ -223,24 +214,25 @@ describe("matterBookOf", () => {
 
   // Regression case: made-up-step-has-no-owner-speaker
   test("made-up-step-has-no-owner-speaker: a step Life made from a message is not his own; one made from his own record is (#2276)", () => {
-    const fromMessage = baseMatter({
+    const fromMessage = {
+      ...baseMatter(),
       people: ["unknown:stranger@example.test"],
-    });
+    };
     const [stranger] = matterBookOf([fromMessage], baseRecords(), "2026-12-02");
     expect(stranger?.openSteps).toHaveLength(1);
     expect(stranger?.hasOwnOpenStep).toBe(false);
     const turn = "job_1:7@2026-12-01T09:00:00Z";
     const fromVoice = baseMatter({
-      sources: [{ at: "2026-12-01T09:00:00.000Z", sourceRef: turn }],
+      primary: { at: "2026-12-01T09:00:00.000Z", ref: turn },
+      sources: [{ at: "2026-12-01T09:00:00.000Z", ref: turn }],
       steps: [{ due: "2026-12-04", kind: "to_do", ref: turn }],
     });
     const [spoken] = matterBookOf([fromVoice], baseRecords(), "2026-12-02");
     expect(spoken?.openSteps).toHaveLength(1);
     expect(spoken?.hasOwnOpenStep).toBe(false);
     const fromHisAsk = baseMatter({
-      sources: [
-        { at: "2026-12-01T09:00:00.000Z", sourceRef: "ask_000000000001" },
-      ],
+      primary: { at: "2026-12-01T09:00:00.000Z", ref: "ask_000000000001" },
+      sources: [{ at: "2026-12-01T09:00:00.000Z", ref: "ask_000000000001" }],
       steps: [{ due: "2026-12-04", kind: "to_do", ref: "ask_000000000001" }],
     });
     const [his] = matterBookOf([fromHisAsk], baseRecords(), "2026-12-02");
@@ -249,29 +241,28 @@ describe("matterBookOf", () => {
 
   test("maps done, dismissed, probably_done and every step ended cleanly (case matter-open-after-steps-ended)", () => {
     const done = baseMatter({
-      closedAt: "2026-12-02T08:00:00.000Z",
+      closed: { at: "2026-12-02T08:00:00.000Z", ending: "done" },
       id: "matter_222222222222",
-      state: "done",
     });
     const prob = baseMatter({
-      closedAt: "2026-12-02T09:00:00.000Z",
-      closingRefs: ["msg:whatsapp|m2"],
+      closingRefs: [{ at: "2026-12-02T09:00:00.000Z", ref: "msg:whatsapp|m2" }],
       id: "matter_333333333333",
-      state: "ending_unconfirmed",
     });
     // matter-open-after-steps-ended: a matter whose every step ended reads closed before its next look.
-    const stepsEnded = (id: string, ending: "done" | "ending_unconfirmed") =>
-      baseMatter({
-        id,
-        steps: [{ ending, kind: "to_do", ref: "msg:whatsapp|m1" }],
-      });
+    const stepsEndedDone = baseMatter({
+      id: "matter_444444444444",
+      steps: [{ ending: "done", kind: "to_do", ref: "msg:whatsapp|m1" }],
+    });
+    const baseClosingStep = baseMatter({
+      id: "matter_666666666666",
+      steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+    });
+    const stepsEndedClosing: MatterNow = {
+      ...baseClosingStep,
+      steps: baseClosingStep.steps.map((s) => ({ ...s, isClosing: true })),
+    };
     const book = matterBookOf(
-      [
-        done,
-        prob,
-        stepsEnded("matter_444444444444", "done"),
-        stepsEnded("matter_666666666666", "ending_unconfirmed"),
-      ],
+      [done, prob, stepsEndedDone, stepsEndedClosing],
       baseRecords(),
       "2026-12-02"
     );
@@ -294,25 +285,28 @@ describe("matterBookOf", () => {
   });
 
   test("life-dismissal-read-as-his-drop: only his dismissal reads as his Drop", () => {
-    const closed = {
-      closedAt: "2026-12-02T08:00:00.000Z",
-      state: "dismissed" as const,
-    };
-    const his = baseMatter(closed);
+    const closedAt = "2026-12-02T08:00:00.000Z";
+    const his = baseMatter({
+      closed: { at: closedAt, by: "owner", ending: "dropped" },
+    });
     const life = baseMatter({
-      ...closed,
-      closedBy: "life",
+      closed: {
+        at: closedAt,
+        by: "model",
+        ending: "dropped",
+        refs: [{ at: closedAt, ref: "msg:whatsapp|m2" }],
+      },
       id: "matter_555555555555",
     });
     const book = matterBookOf([his, life], baseRecords(), "2026-12-02");
     expect(book.map((v) => [v.id, v.steps[0]?.ending])).toEqual([
       [
         "matter_111111111111",
-        { at: closed.closedAt, by: "record", dropped: true, why: "Dismissed." },
+        { at: closedAt, by: "record", dropped: true, why: "Dismissed." },
       ],
       [
         "matter_555555555555",
-        { at: closed.closedAt, by: "record", why: "Dismissed." },
+        { at: closedAt, by: "record", why: "Dismissed." },
       ],
     ]);
   });
@@ -323,9 +317,9 @@ describe("matterBookOf", () => {
     const high = baseMatter({ impact: "high" });
     const med = baseMatter({ id: "matter_222222222222", impact: "medium" });
     const closed = baseMatter({
+      closed: { ending: "done" },
       id: "matter_333333333333",
       impact: "high",
-      state: "done",
     });
     const book = matterBookOf([high, med, closed], baseRecords(), "2026-12-02");
     expect(book.find((v) => v.id === high.id)?.important).toBe(true);
@@ -351,11 +345,11 @@ describe("matterBookOf", () => {
     // Dormant is never running, even when high-impact.
     const [dormant] = matterBookOf(
       [
-        {
-          ...high,
+        baseMatter({
           deadline: null,
+          impact: "high",
           steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
-        },
+        }),
       ],
       baseRecords(),
       "2027-02-01"
@@ -381,59 +375,70 @@ describe("matterGatesOf", () => {
   const now = new Date("2026-12-02T12:00:00.000Z");
 
   test("quiet: private, uncertain, low impact; hidden: an active snooze; none: offered strong medium", () => {
-    const visible = baseMatter({
-      id: "matter_111111111111",
-      notifiedAt: "2026-12-02T10:00:00.000Z",
-      state: "offered",
-    });
-    const priv = baseMatter({
-      delivery: "private",
-      id: "matter_222222222222",
-    });
-    const uncertain = baseMatter({
-      evidence: "uncertain",
-      id: "matter_333333333333",
-    });
-    const low = baseMatter({ id: "matter_444444444444", impact: "low" });
-    const snoozed = baseMatter({
-      id: "matter_555555555555",
-      snoozedUntil: "2026-12-03T09:00:00.000Z",
-    });
-
-    expect(isMatterMoveHidden(visible, now)).toBe(false);
-    const gateOf = matterGatesOf(
-      [visible, priv, uncertain, low, snoozed].map(matterNowOfFixture),
-      now
+    const visible = gateMatterFixture(
+      baseSeed({
+        delivered: {
+          at: "2026-12-02T10:00:00.000Z",
+          deadline: null,
+          versions: "0000000000000000",
+        },
+        id: "matter_111111111111",
+      })
     );
+    const priv = gateMatterFixture(
+      baseSeed({ delivery: "private", id: "matter_222222222222" })
+    );
+    const uncertain = gateMatterFixture(
+      baseSeed({ evidence: "uncertain", id: "matter_333333333333" })
+    );
+    const low = gateMatterFixture(
+      baseSeed({ id: "matter_444444444444", impact: "low" })
+    );
+    const snoozed = gateMatterFixture(
+      baseSeed({
+        id: "matter_555555555555",
+        snoozedUntil: "2026-12-03T09:00:00.000Z",
+      })
+    );
+
+    expect(matterGateOf(visible, now)).toBeUndefined();
+    const gateOf = matterGatesOf([visible, priv, uncertain, low, snoozed], now);
     expect(
       [1, 2, 3, 4, 5, 9].map((n) => gateOf(`matter_${String(n).repeat(12)}`))
     ).toEqual([undefined, "quiet", "quiet", "quiet", "hidden", undefined]);
   });
 
   test("his Later with no time hides the move until something material changes", () => {
-    const { sources } = baseMatter();
-    const deferred = baseMatter({
-      deferredAt: "2026-12-02T09:00:00.000Z",
-      materialChange: "condition_changed",
-      notifiedVersions: sourceVersionsOf(sources),
-    });
-    expect(isMatterMoveHidden(deferred, now)).toBe(true);
+    const initial = baseMatter();
+    const mark = {
+      at: "2026-12-02T09:00:00.000Z",
+      deadline: null,
+      versions: sourceVersionsOfMatter(initial),
+    };
+    const deferred = gateMatterFixture(
+      baseSeed({
+        deferredAt: "2026-12-02T09:00:00.000Z",
+        delivered: mark,
+        materialChange: "condition_changed",
+      })
+    );
+    expect(matterGateOf(deferred, now)).toBe("hidden");
     const changed = {
       ...deferred,
       sources: [
-        ...sources,
+        BASE_SOURCE,
         {
           at: "2026-12-02T11:00:00.000Z",
-          channel: "whatsapp" as const,
+          channel: "whatsapp",
           quote: "The bill went up, pay by tomorrow",
-          sourceRef: "msg:whatsapp|m2",
+          ref: "msg:whatsapp|m2",
         },
       ],
     };
-    expect(isMatterMoveHidden(changed, now)).toBe(false);
-    expect(
-      isMatterMoveHidden({ ...changed, materialChange: "none" }, now)
-    ).toBe(true);
+    expect(matterGateOf(changed, now)).toBeUndefined();
+    expect(matterGateOf({ ...changed, materialChange: "none" }, now)).toBe(
+      "hidden"
+    );
   });
 });
 
@@ -441,9 +446,9 @@ describe("matterGatesOf", () => {
 // again) kept no instant, and `read_matters` closed failed whole with "Invalid Date". It ends when it closed.
 test("closed-matters-invalid-date: a closed matter with no step left ends when it closed", () => {
   const m = baseMatter({
-    closedAt: "2026-12-03T08:00:00.000Z",
-    sources: [],
-    state: "done",
+    closed: { at: "2026-12-03T08:00:00.000Z", ending: "done" },
+    primary: { at: "2026-12-01T09:00:00.000Z", ref: "obs_00000000bbbb" },
+    sources: [{ at: "2026-12-01T09:00:00.000Z", ref: "obs_00000000bbbb" }],
     steps: [{ kind: "to_do", ref: "obs_00000000bbbb" }],
   });
   const [v] = matterBookOf([m], baseRecords(), "2026-12-05");

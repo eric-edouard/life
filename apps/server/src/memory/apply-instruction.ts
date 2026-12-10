@@ -5,7 +5,6 @@ import {
   isLiveOf,
   recordInstruction,
 } from "./instructions";
-import { startCatchUp } from "./matters/matter-catch";
 import { applyRuleToOpenMatters } from "./rule-matches";
 
 // The one way an instruction of his comes in, whatever the door (the connector's and the main session's
@@ -21,16 +20,12 @@ import { applyRuleToOpenMatters } from "./rule-matches";
 export async function applyInstruction(
   r: z.input<typeof InstructionRequest>,
   apply: Parameters<typeof applyRuleToOpenMatters>[1] = {},
-  isCatchUpAwaited = false
+  _isCatchUpAwaited = false
 ) {
   const line = recordInstruction(r);
   if (!isLiveOf(line, new Set(), clock())) {
     return { closed: [], line };
   }
-  const catchUp = startCatchUp(line);
   const closed = await applyRuleToOpenMatters(line, apply);
-  if (isCatchUpAwaited) {
-    await catchUp;
-  }
   return { closed, line };
 }

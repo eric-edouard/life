@@ -6,8 +6,8 @@ import type { RawRef } from "../../records/matter-event";
 import { NO_DELETIONS } from "../deletions";
 import { closeRetiredMatters } from "./close-retired-matters";
 import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { readUnmergedMattersIndexed } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
-import { readMattersNow } from "./matter-store";
 import { matterBookOf } from "./matters";
 
 // matter-log-closes-when-steps-retire: a matter whose every step ended at read (here his to-do item, ticked) closes in
@@ -87,7 +87,7 @@ test("matter-log-closes-when-steps-retire: a ticked to-do item closes the log's 
   const run = (completed: boolean) =>
     closeRetiredMatters(
       matterBookOf(
-        readMattersNow(NO_DELETIONS, undefined, log),
+        readUnmergedMattersIndexed(NO_DELETIONS, log),
         recordsOf(completed),
         "2026-12-03"
       ),
@@ -103,7 +103,7 @@ test("matter-log-closes-when-steps-retire: a ticked to-do item closes the log's 
   expect(m?.closed).toMatchObject({ ending: "done", proof: "code" });
   expect(m?.watch).toBeUndefined();
   const [v] = matterBookOf(
-    readMattersNow(NO_DELETIONS, undefined, log),
+    readUnmergedMattersIndexed(NO_DELETIONS, log),
     recordsOf(true),
     "2026-12-03"
   );
@@ -194,7 +194,7 @@ test("close-after-reopen-reads-like-log: after his reopen, a close resting on a 
   expect(
     closeRetiredMatters(
       matterBookOf(
-        readMattersNow(NO_DELETIONS, undefined, log),
+        readUnmergedMattersIndexed(NO_DELETIONS, log),
         records,
         "2026-12-03"
       ),

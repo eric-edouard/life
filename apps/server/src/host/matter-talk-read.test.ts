@@ -7,7 +7,7 @@ import { recordMatterControl } from "../memory/matters/matter-controls";
 import { appendMatterEvent } from "../memory/matters/matter-events";
 import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { MATTER_LOG } from "../memory/memory-files";
-import { seedMatters } from "../test-data/test-matters";
+import { type MatterSeed, seedMatterEvents } from "../test-data/test-matters";
 import { readMatterTalk } from "./matter-talk-read";
 
 afterEach(() => {
@@ -16,46 +16,28 @@ afterEach(() => {
 
 test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unknowns when stored, never the retired holder, wait, next look or hold", () => {
   const id = "matter_00000000aa01";
-  seedMatters([
+  seedMatterEvents([
     {
-      areas: [],
       at: "2026-12-03T10:00:00Z",
       deadline: "2026-12-06T18:00:00Z",
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "Watch serviced and picked up",
+      heldSince: "2026-12-03T12:00:00Z",
       id,
-      impact: "medium",
-      materialChange: "none",
       matterKey: id,
       nextLook: "2026-12-05T09:00:00Z",
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      ownerHoldsSince: "2026-12-03T12:00:00Z",
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [
-        {
-          at: "2026-12-03T09:30:00Z",
-          channel: "whatsapp",
-          quote: "Service takes 5 days.",
-          sourceRef: "msg:whatsapp|1",
-        },
-      ],
-      state: "open",
-      steps: [],
+      primary: {
+        at: "2026-12-03T09:30:00Z",
+        channel: "whatsapp",
+        quote: "Service takes 5 days.",
+        ref: "msg:whatsapp|1",
+      },
       title: "Watch repair",
       unknowns: ["Whether the original crystal is still sealed"],
-      wait: {
-        events: [{ from_me: false, person: "person:test-sam" }],
+      watch: {
+        ends: false,
         expects: "Quote and pickup day from the shop",
         since: "2026-12-03T10:00:00Z",
+        triggers: [{ from_me: false, person: "person:test-sam" }],
       },
     },
   ]);
@@ -97,50 +79,31 @@ test("readMatterTalk omits optional attention fields for unknown matters", () =>
 
 // matter-wire-v2 (#2443, D2): `read_matter` gives the matter as `MatterNow` reads it: lifecycle, control, mode, watch,
 // work and history.
-const storedMatter = (id: string, over: Record<string, unknown> = {}) =>
-  seedMatters([
+const storedMatter = (id: string, over: Partial<MatterSeed> = {}) =>
+  seedMatterEvents([
     {
-      areas: [],
       at: "2026-12-03T10:00:00Z",
-      deadline: null,
-      delivery: "offer",
-      evidence: "strong",
-      feedback: null,
       goal: "Watch serviced and picked up",
+      heldSince: "2026-12-03T12:00:00Z",
       id,
-      impact: "medium",
-      materialChange: "none",
       matterKey: id,
       nextLook: "2026-12-05T09:00:00Z",
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
-      ownerHoldsSince: "2026-12-03T12:00:00Z",
-      people: [],
-      policyHash: "0123456789abcdef",
-      projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [
-        {
-          at: "2026-12-03T09:30:00Z",
-          channel: "whatsapp",
-          quote: "Service takes 5 days.",
-          sourceRef: "msg:whatsapp|1",
-        },
-      ],
-      state: "open",
-      steps: [],
+      primary: {
+        at: "2026-12-03T09:30:00Z",
+        channel: "whatsapp",
+        quote: "Service takes 5 days.",
+        ref: "msg:whatsapp|1",
+      },
       title: "Watch repair",
-      unknowns: [],
-      wait: {
-        events: [{ from_me: false, person: "person:test-sam" }],
+      watch: {
+        ends: false,
         expects: "Quote and pickup day from the shop",
         since: "2026-12-03T10:00:00Z",
+        triggers: [{ from_me: false, person: "person:test-sam" }],
+        until: "2026-12-05T09:00:00Z",
       },
       ...over,
-    } as never,
+    },
   ]);
 
 test("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work and history", () => {
@@ -175,7 +138,7 @@ test("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work
 
 test("matter-wire-v2: a closed matter reads closed, with its ending and its proof", () => {
   const id = "matter_00000000aa03";
-  storedMatter(id, { ownerHoldsSince: undefined, wait: undefined });
+  storedMatter(id, { heldSince: undefined, watch: undefined });
   recordMatterControl(
     id,
     { kind: "dismiss" },
@@ -201,7 +164,7 @@ test("matter-wire-v2: a closed matter reads closed, with its ending and its proo
 
 test("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
   const id = "matter_00000000aa09";
-  storedMatter(id, { ownerHoldsSince: undefined, wait: undefined });
+  storedMatter(id, { heldSince: undefined, watch: undefined });
   appendMatterEvent({
     at: "2026-12-04T05:00:00.000Z",
     by: "code",

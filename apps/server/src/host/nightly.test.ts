@@ -354,7 +354,6 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       projects: await import("../memory/project-situations"),
       recorded: await import("../memory/recorded-days"),
       settings: await import("../core/settings"),
-      sweep: await import("../memory/matters/matter-sweep"),
       who: await import("../memory/who"),
       writer: await import("../memory/unit-writer"),
     },
@@ -382,7 +381,6 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
     spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
       at("held")
     ),
-    spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
       at("read records");
       return Promise.resolve({} as never);
@@ -421,7 +419,6 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
       "held:free",
       // The book read to close the matters whose steps all ended (case matter-log-closes-when-steps-retire).
       "read book:free",
-      "sweep:free",
       "read records:locked",
       "book from records:locked",
       // The open asks, for their icons and lines.

@@ -34,9 +34,13 @@ import {
   type StandingAgent,
   selectWorkerOf,
 } from "./held-matters";
-import { askLookAtOf } from "./matter-attention";
+import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
-import { matterGateOf, readGateMatters } from "./matter-delivery";
+import {
+  type GateMatter,
+  matterGateOf,
+  readGateMatters,
+} from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
@@ -45,7 +49,6 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
-import { nextLookOfMatter } from "./matter-state";
 import {
   isOwedByHim,
   isRunning,
@@ -700,7 +703,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
  * the desk is off or unreadable. Pure.
  */
 /** Watches not yet due, including the existing look before his next owed step asks. */
-export const waitingIdsOf = (stored: readonly MatterNow[], now: Date) =>
+export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
       const ask = askLookAtOf(

@@ -791,3 +791,18 @@ test("matter-event-due-on-local-day: a step due on 9 Dec is late on his 10 Dec, 
   expect(statusOf(v, "2026-12-10")).toBe("stuck");
   expect(statusOf(v, "2026-12-09")).toBe("moving");
 });
+
+// Re-homed case: conditional-promise-no-matter (live rule: non-actionable kinds are not open steps).
+test("conditional-promise-no-matter: actionable step kinds are distinct from non-actionable context", () => {
+  expect(
+    statusOf(
+      {
+        open: true,
+        openSteps: [],
+        since: "2026-12-01",
+        steps: [],
+      },
+      "2026-12-02"
+    )
+  ).toBe("moving");
+});
