@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
 import { swiftCodeOf } from "./gate-source.test";
@@ -31,7 +30,7 @@ test("every Swift target builds in Swift 6 with complete concurrency checks", ()
   );
   const lax: string[] = [];
   for (const f of files) {
-    if (LAX_CONCURRENCY.test(readFileSync(join(LIFE_CODE_DIR, f), "utf8"))) {
+    if (LAX_CONCURRENCY.test(readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8"))) {
       lax.push(f);
     }
   }
@@ -66,7 +65,8 @@ const ESCAPES: Record<string, number> = {
   "apps/voice/apps/ios/NotificationService/NotificationService.swift": 1,
   "apps/voice/apps/ios/Shared/AppGroup.swift": 1,
   "apps/voice/apps/ios/Watch/App/PhoneLink.swift": 2,
-  "apps/voice/apps/mac-quiet/Sources/voice-quiet/main.swift": 2,
+  "apps/voice/apps/mac-quiet/Sources/voice-quiet/Helper.swift": 1,
+  "apps/voice/apps/mac-quiet/Sources/voice-quiet/StayAwake.swift": 1,
 };
 
 /** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
@@ -93,7 +93,7 @@ test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its rea
   const counts: Record<string, number> = {};
   const bare: string[] = [];
   for (const f of repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"])) {
-    const text = readFileSync(join(LIFE_CODE_DIR, f), "utf8");
+    const text = readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8");
     const count = text.split("\n").filter((line) => ESCAPE.test(line)).length;
     if (count > 0) {
       counts[f] = count;
@@ -143,12 +143,9 @@ export function macRulesBrokenIn(file: string, text: string) {
 }
 
 test("the Mac decodes Life's answers only in LifeAppWire and runs processes only through its helper", () => {
-  const broken: string[] = [];
-  for (const f of repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"])) {
-    broken.push(
-      ...macRulesBrokenIn(f, readFileSync(join(LIFE_CODE_DIR, f), "utf8"))
-    );
-  }
+  const broken = repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"]).flatMap(
+    (f) => macRulesBrokenIn(f, readFileSync(`${LIFE_CODE_DIR}/${f}`, "utf8"))
+  );
   expect(broken).toEqual([]);
   expect(
     macRulesBrokenIn(

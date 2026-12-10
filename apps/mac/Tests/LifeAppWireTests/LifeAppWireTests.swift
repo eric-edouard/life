@@ -30,7 +30,7 @@ func statusIntegrationsDecode() throws {
     #expect(ai.howFarBack?.choice(for: "1999-01-01")?.label == "The last year")
     let notes = rows[1]
     #expect(notes.isMissingFullDiskAccess)
-    #expect(!notes.isOn)
+    #expect(!notes.isSwitchedOn)
     #expect(rows[2].isHiddenInSetup == true)
     let telegram = rows[3]
     #expect(telegram.network == "telegram")
@@ -52,6 +52,8 @@ func appAnswerDecodes() throws {
     #expect(info.status.key == "local-key")
     #expect(info.updateChecks)
     #expect(info.openAtLogin)
+    // What setup draws before the helper's first answer is the server's catalog, word for word.
+    #expect(info.setup == .builtIn)
 }
 
 @Test("the helper's `life computer` answer decodes")

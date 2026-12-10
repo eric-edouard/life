@@ -1,0 +1,152 @@
+import Foundation
+import LifeAppWire
+import Observation
+
+/// The last step's state: his Life's web address on hostedbyme.app (design `docs/design/2026-12-09-web-address`). The
+/// name the gateway keeps for this Mac is the default; "Pick my own" makes the name a field, each name he stops on checked
+/// by the relay, then Continue takes it, each stage ticking as it passes. Every answer is the gateway's
+/// (`/web-address`): the app only filters what he types.
+@MainActor @Observable
+public final class WebAddressPicker {
+    /// Where the name he typed stands.
+    public enum Check: Equatable {
+        case none
+        case checking
+        case answered(WebAddressCheck)
+        /// The gateway or the relay didn't answer: he can try again or keep the shown name.
+        case unreachable
+    }
+
+    /// Where the step is after Continue.
+    public enum Phase: Equatable {
+        case picking
+        case making
+        case ready(address: String)
+        /// The address comes once the phone proves the install: the gateway signs up by itself.
+        case waiting
+        /// Not finished now, whatever the cause (offline, no answer, no certificate yet): Life finishes it by itself.
+        case later
+    }
+
+    private let supervisor: Supervisor
+    /// The name the gateway keeps for this Mac (the random one, or a pick waiting on the phone), without its domain; nil
+    /// once this Mac has its address, or while the gateway doesn't say: then there is nothing to pick and the step is skipped.
+    public var shown: String?
+    /// His own name rather than the shown one.
+    public var isOwn = false
+    public var name = ""
+    public var check = Check.none
+    public var phase = Phase.picking
+    /// The stages a pick has passed, ticked as they come.
+    public var passed: Set<WebAddressPickLine.Stage> = []
+    /// The relay's refusal of the name he picked, at Continue: he picks another.
+    public var refused: String?
+    private var checking: Task<Void, Never>?
+
+    public init(supervisor: Supervisor, gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil) {
+        self.supervisor = supervisor
+        self.gateway = gateway ?? { supervisor.info?.status }
+    }
+
+    /// The gateway's web address asks: the status reads' own (`Status`), a fake in tests.
+    private let gateway: @MainActor () -> (any WebAddressGateway)?
+    private var status: (any WebAddressGateway)? { gateway() }
+
+    /// The domain every web address ends in (the setup catalog's).
+    public var suffix: String { (supervisor.info?.setup ?? .builtIn).addressSuffix }
+
+    /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
+    public func read() async {
+        let answer = await status?.webAddress()
+        shown = answer?.name.map { $0.replacing(suffix, with: "") }
+        if let address = answer?.readyAddress, phase != .picking { phase = .ready(address: address) }
+    }
+
+    /// He tapped "Pick my own": the name becomes the field, empty.
+    public func pickOwn() {
+        isOwn = true
+        refused = nil
+        type("")
+    }
+
+    /// Back to the shown name.
+    public func keepShown() {
+        stop()
+        isOwn = false
+        name = ""
+        check = .none
+        refused = nil
+    }
+
+    /// A keystroke: the name as a name can be typed, then checked once he stops for 450 ms (the relay takes 60 checks a
+    /// minute from a Mac). An answer for a name he has since changed is dropped with its task.
+    public func type(_ raw: String) {
+        let typed = WebAddressName.typed(raw)
+        guard typed != name || check == .none || check == .unreachable else { return }
+        name = typed
+        refused = nil
+        checking?.cancel()
+        guard !typed.isEmpty else {
+            check = .none
+            return
+        }
+        check = .checking
+        checking = Task {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            let answer = await status?.checkWebAddress(typed)
+            guard !Task.isCancelled else { return }
+            check = answer.map(Check.answered) ?? .unreachable
+        }
+    }
+
+    /// "Try again" after the relay didn't answer.
+    public func retry() {
+        check = .none
+        type(name)
+    }
+
+    /// The window closed or the step left: no check runs for it.
+    public func stop() { checking?.cancel() }
+
+    /// Continue goes: the shown name, an empty field, or a name the relay said is free.
+    public var canContinue: Bool { !isOwn || name.isEmpty || check == .answered(.free) }
+
+    /// The name Continue takes, as the plate shows it.
+    public var picked: String? { isOwn && !name.isEmpty ? name : shown }
+
+    /// Continue: the gateway takes the name (none: the shown one), each stage ticking as it passes, then its answer: the
+    /// address, a wait for the phone's proof, or a refusal, which brings him back to pick another.
+    public func pick() async {
+        stop()
+        passed = []
+        phase = .making
+        guard let status else {
+            phase = .later
+            return
+        }
+        await status.pickWebAddress(isOwn && !name.isEmpty ? name : nil) { [self] line in
+            switch line {
+            case .stage(let s): passed.insert(s)
+            case .done(let address): phase = .ready(address: address)
+            case .waiting: phase = .waiting
+            case .refused(let why):
+                refused = why
+                check = .none
+                phase = .picking
+            case .error: phase = .later
+            }
+        }
+        // The gateway may have made it anyway (a sign-up the phone's proof started): its status says.
+        if phase == .later { await read() }
+    }
+}
+
+/// The gateway's three web address asks (`/web-address`): what the picker reads, checks and picks through.
+public protocol WebAddressGateway: Sendable {
+    func webAddress() async -> WebAddressStatus?
+    func checkWebAddress(_ name: String) async -> WebAddressCheck?
+    func pickWebAddress(_ name: String?, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async
+}
+
+extension Status: WebAddressGateway {}

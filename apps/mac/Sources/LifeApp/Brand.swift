@@ -38,6 +38,19 @@ enum Brand {
     static let control: CGFloat = 12
     /// A block in a screen.
     static let block: CGFloat = 18
+    /// A sheet, a panel.
+    static let panel: CGFloat = 22
+
+    /// The brand's type steps (`--text-*`), by their token's name.
+    enum TextSize {
+        static let onboardingTitle: CGFloat = 30
+        static let profile: CGFloat = 26
+        static let title: CGFloat = 16
+        static let body: CGFloat = 15
+        static let line: CGFloat = 13.5
+        static let heading: CGFloat = 13
+        static let meta: CGFloat = 11.5
+    }
 
     /// SF Pro for legible reading/UI text (`< 24 pt`); DM Sans (`assets/fonts`, the helper's resources, `ATSApplicationFontsPath`) for large
     /// display titles (`>= 24 pt`) with real `wght` and `opsz` axes.

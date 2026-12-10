@@ -14,7 +14,7 @@ struct MenuBar: View {
                 HStack(spacing: 10) {
                     Spinner()
                     Text(supervisor.info == nil ? "Starting Life…" : "Checking connections…")
-                        .font(Brand.sans(13))
+                        .font(Brand.sans(Brand.TextSize.heading))
                         .foregroundStyle(Brand.muted)
                 }
                 .menuRow()
@@ -45,7 +45,7 @@ struct MenuBar: View {
         }
         .padding(6)
         .frame(width: 300)
-        .font(Brand.sans(13.5))
+        .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
         .task { await supervisor.refreshIntegrations() }
@@ -59,7 +59,7 @@ struct MenuBar: View {
     /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.
     private var rows: [Integration] {
         guard supervisor.info?.started == true else { return [] }
-        let on = supervisor.integrations.filter(\.isOn)
+        let on = supervisor.integrations.filter(\.isSwitchedOn)
         return on.filter(needsHim) + on.filter { !needsHim($0) }
     }
 
@@ -97,7 +97,7 @@ struct MenuBar: View {
             .buttonStyle(.plain)
             .menuRow()
         }
-        .font(Brand.sans(13.5, 600))
+        .font(Brand.sans(Brand.TextSize.line, 600))
     }
 
     /// Recordings out, or a Life export in, as the helper makes them (`life voice export|import`): a folder, chosen in

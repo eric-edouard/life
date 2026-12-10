@@ -1,6 +1,7 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
 import LifeAppWire
+import LifeAppCore
 import SwiftUI
 
 /// One step's page (the design's `.page`): padding 8/56/28, a scrolling body whose parts rise in one after another, and the
@@ -110,7 +111,7 @@ struct CreamButton: ButtonStyle {
 
         var body: some View {
             label
-                .font(Brand.sans(15, 650))
+                .font(Brand.sans(Brand.TextSize.body, 650))
                 .foregroundStyle(isEnabled ? Brand.on : Brand.muted)
                 .padding(.horizontal, 24)
                 .frame(minWidth: 150, minHeight: 44)
@@ -139,7 +140,7 @@ struct Mark: View {
 struct Question: View {
     let words: String
     init(_ words: String) { self.words = words }
-    var body: some View { Text(words).font(Brand.sans(26, 650)).tracking(-0.4).padding(.top, 6) }
+    var body: some View { Text(words).font(Brand.sans(Brand.TextSize.profile, 650)).tracking(-0.4).padding(.top, 6) }
 }
 
 /// A step's line under its question (the design's `.lead`), never wider than a sentence reads well.
@@ -148,7 +149,7 @@ struct Lead: View {
     init(_ words: String) { self.words = words }
     var body: some View {
         Text(words)
-            .font(Brand.sans(15))
+            .font(Brand.sans(Brand.TextSize.body))
             .foregroundStyle(Brand.muted)
             .lineSpacing(3)
             .frame(maxWidth: 560, alignment: .leading)
@@ -190,7 +191,7 @@ struct Sentence: View {
     init(_ text: Text) { self.text = text }
 
     var body: some View {
-        text.font(Brand.sans(15)).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+        text.font(Brand.sans(Brand.TextSize.body)).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -202,7 +203,7 @@ struct Field: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(Brand.sans(13, 600)).foregroundStyle(Brand.muted)
+            Text(label).font(Brand.sans(Brand.TextSize.heading, 600)).foregroundStyle(Brand.muted)
             Group {
                 if secure {
                     SecureField("", text: $text)
@@ -211,7 +212,7 @@ struct Field: View {
                 }
             }
             .textFieldStyle(.plain)
-            .font(Brand.sans(16))
+            .font(Brand.sans(Brand.TextSize.title))
             .padding(.horizontal, 14)
             .frame(height: 46)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.control))
@@ -296,18 +297,18 @@ struct OptionCard: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(title).font(Brand.sans(16, 650))
+                        Text(title).font(Brand.sans(Brand.TextSize.title, 650))
                         if pick { Text("Life's pick").font(Brand.sans(12, 650)).foregroundStyle(Brand.ai) }
                     }
                     if let small {
-                        Text(small).font(Brand.sans(13.5)).foregroundStyle(Brand.muted).lineSpacing(2)
+                        Text(small).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted).lineSpacing(2)
                     }
                 }
                 Spacer(minLength: 0)
                 if let fig {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(fig).font(Brand.sans(14, 650))
-                        if let figSmall { Text(figSmall).font(Brand.sans(13.5)) }
+                        if let figSmall { Text(figSmall).font(Brand.sans(Brand.TextSize.line)) }
                     }
                 }
             }
@@ -352,53 +353,12 @@ struct GroupHeading: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(words).font(Brand.sans(13, 650))
-            if let note { Text(note).font(Brand.sans(13)) }
+            Text(words).font(Brand.sans(Brand.TextSize.heading, 650))
+            if let note { Text(note).font(Brand.sans(Brand.TextSize.heading)) }
         }
         .foregroundStyle(Brand.muted)
         .padding(.top, 8)
         .padding(.bottom, -4)
-    }
-}
-
-/// A flow's lines (the design's `.steps`): a numbered circle per line, ticked once it ran, ink while it runs, the flag when
-/// it failed with its why and the one fix offered.
-/// His browsers: the default one opens a sign-in or a payment, where his passwords are; Safari and Chrome, when installed
-/// and not the default, are offered for the same page.
-enum Browser {
-    static func open(_ page: URL) { NSWorkspace.shared.open(page) }
-
-    /// Safari and Chrome as this Mac has them, without the one that opens pages already.
-    static func others(for page: URL) -> [(name: String, app: URL)] {
-        let usual = NSWorkspace.shared.urlForApplication(toOpen: page)?.standardizedFileURL
-        return [("Safari", "com.apple.Safari"), ("Chrome", "com.google.Chrome")].compactMap { name, id in
-            guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
-                app.standardizedFileURL != usual
-            else { return nil }
-            return (name, app)
-        }
-    }
-
-    static func open(_ page: URL, in app: URL) {
-        NSWorkspace.shared.open([page], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
-    }
-}
-
-/// "Opened in your browser.", and a small link per other browser for the same page.
-struct OpenedInBrowser: View {
-    let page: URL
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Text("Opened in your browser.").foregroundStyle(Brand.muted)
-            ForEach(Browser.others(for: page), id: \.name) { other in
-                Button("Open in \(other.name) instead") { Browser.open(page, in: other.app) }
-                    .buttonStyle(.plain)
-                    .underline()
-                    .foregroundStyle(Brand.fg)
-            }
-        }
-        .font(Brand.sans(13))
     }
 }
 
@@ -416,7 +376,7 @@ struct FlowLinesView: View {
                     }
                     if index == flow.at, let why = flow.why {
                         HStack(spacing: 10) {
-                            Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                            Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                             Chip(words: line.fix, small: true, act: retry)
                         }
                         .padding(.leading, 36)
@@ -452,12 +412,12 @@ struct StepLine: View {
                         .font(Brand.sans(12.5, 650))
                         .foregroundStyle(state == .later ? Brand.fg : Brand.on)
                 }
-            Text(words).font(Brand.sans(15)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
+            Text(words).font(Brand.sans(Brand.TextSize.body)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
             Spacer(minLength: 0)
             if state == .now {
                 HStack(spacing: 6) {
                     Spinner()
-                    if let wait { Text(wait).font(Brand.sans(13)).foregroundStyle(Brand.muted) }
+                    if let wait { Text(wait).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.muted) }
                 }
             }
         }
@@ -487,12 +447,12 @@ struct SourceRow: View {
                 .padding(.top, 8)
             Integration.icon(integration.icon, size: 32)
             VStack(alignment: .leading, spacing: 3) {
-                Text(integration.name).font(Brand.sans(16, 650))
-                Text("“\(integration.value.ask)” ").font(Brand.sans(13.5))
-                    + Text(integration.value.answer).font(Brand.sans(13.5)).foregroundColor(Brand.muted)
+                Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+                Text("“\(integration.value.ask)” ").font(Brand.sans(Brand.TextSize.line))
+                    + Text(integration.value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
                 if let told = why ?? (integration.state == .broken ? integration.why : nil) {
                     HStack(alignment: .top, spacing: 10) {
-                        Text(told).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                        Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                         if integration.needsFullDiskAccess {
                             Chip(words: "Open System Settings", small: true) { fix?() }
                         }
@@ -520,7 +480,7 @@ struct SourceRow: View {
             default: Text("")
             }
         }
-        .font(Brand.sans(13.5, 650))
+        .font(Brand.sans(Brand.TextSize.line, 650))
         .frame(minHeight: 22)
     }
 }
@@ -537,24 +497,9 @@ struct NumberedStep: View {
                 .foregroundStyle(Brand.fg)
                 .frame(width: 22, height: 22)
                 .background(Brand.glass, in: Circle())
-            Text(words).font(Brand.sans(13.5)).fixedSize(horizontal: false, vertical: true)
+            Text(words).font(Brand.sans(Brand.TextSize.line)).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Brand.muted)
-    }
-}
-
-/// The pairing code (the design's `.qr`): its squares crisp on the cream card, the quiet zone a camera needs.
-struct QRCode: View {
-    let image: NSImage
-
-    var body: some View {
-        Image(nsImage: image)
-            .interpolation(.none)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 148, height: 148)
-            .padding(10)
-            .background(Brand.fg, in: RoundedRectangle(cornerRadius: Brand.block))
     }
 }
 
@@ -562,8 +507,9 @@ struct QRCode: View {
 struct MailMock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("From TestFlight · now").font(Brand.sans(11.5)).foregroundStyle(Brand.Light.muted)
-            Text("You're invited to test Life").font(Brand.sans(13, 650)).foregroundStyle(Brand.Light.fg)
+            Text("From TestFlight · now").font(Brand.sans(Brand.TextSize.meta)).foregroundStyle(Brand.Light.muted)
+            Text("You're invited to test Life").font(Brand.sans(Brand.TextSize.heading, 650)).foregroundStyle(
+                Brand.Light.fg)
             HStack(spacing: 10) {
                 Image(nsImage: Brand.lifeL)
                     .renderingMode(.template)
@@ -574,8 +520,8 @@ struct MailMock: View {
                     .frame(width: 34, height: 34)
                     .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Life").font(Brand.sans(13, 650))
-                    Text("for iPhone").font(Brand.sans(11.5))
+                    Text("Life").font(Brand.sans(Brand.TextSize.heading, 650))
+                    Text("for iPhone").font(Brand.sans(Brand.TextSize.meta))
                 }
                 .foregroundStyle(Brand.Light.fg)
             }
@@ -603,104 +549,5 @@ struct KeyBlock: View {
             .frame(maxWidth: .infinity)
             .padding(18)
             .background(Brand.paper, in: RoundedRectangle(cornerRadius: Brand.block))
-    }
-}
-
-/// Step 3's three answers (`init --engine`'s own names): where his words go, and what each costs.
-enum AIPick: String, CaseIterable, Identifiable {
-    case claude
-    case openrouter
-    case both
-
-    var id: String { rawValue }
-
-    /// The card's name: the plan he is on, not the company's model.
-    var name: String {
-        switch self {
-        case .claude: "Claude"
-        case .openrouter: "DeepSeek"
-        case .both: "Both"
-        }
-    }
-
-    /// Where his words go, in one line, as the design says it.
-    var line: String {
-        switch self {
-        case .claude:
-            "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers."
-        case .openrouter:
-            "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing."
-        case .both:
-            "Your memory on DeepSeek, Life's agents on Claude. Your words go to both."
-        }
-    }
-
-    /// What it costs, at the card's right.
-    var fig: String {
-        switch self {
-        case .claude: "in your plan"
-        case .openrouter: "$5–20"
-        case .both: ""
-        }
-    }
-
-    var figSmall: String? { self == .openrouter ? "a month, by use" : nil }
-}
-
-/// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
-struct FlowLine {
-    var text: String
-    var wait = ""
-    /// What to say when it fails without words of its own, and the one chip that runs it again.
-    var why = ""
-    var fix = ""
-    /// Runs it, and how it ended.
-    var run: @MainActor () async -> Outcome = { .done }
-
-    /// How a line ended: done, or failed with the words to show (`nil` when the line's own `why` says it).
-    enum Outcome {
-        case done
-        case failed(String?)
-    }
-}
-
-/// A flow's progress: its lines in order, the one running, and, when one failed, his why until its fix runs it again.
-@MainActor @Observable
-final class Flow {
-    var lines: [FlowLine]
-    var at: Int
-    var why: String?
-    var running = false
-    /// The page the running line opened in his browser: the step offers his other browsers for it.
-    var opened: URL?
-
-    init(lines: [FlowLine], at: Int = 0) {
-        self.lines = lines
-        self.at = at
-    }
-
-    /// Whether every line has run: the flow's answer is there.
-    var done: Bool { at >= lines.count }
-
-    /// Whether the line now showing failed: the flow stopped on it.
-    var failed: Bool { why != nil }
-}
-
-/// The pairing link as a QR code: the system's generator, its squares dark, so the page's cream shows between them (and
-/// stays the quiet zone a camera needs).
-enum QR {
-    static func image(_ text: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let code = filter.outputImage,
-            // The generator draws black squares on white; the white becomes nothing, so the page's cream shows between them.
-            let drawn = CIContext().createCGImage(
-                code.applyingFilter(
-                    "CIFalseColor",
-                    parameters: ["inputColor0": CIColor.black, "inputColor1": CIColor.clear]),
-                from: code.extent)
-        else { return nil }
-        return NSImage(cgImage: drawn, size: NSSize(width: drawn.width, height: drawn.height))
     }
 }

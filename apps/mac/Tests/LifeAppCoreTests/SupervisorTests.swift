@@ -19,7 +19,7 @@ import Testing
     func advance() { pending.removeFirst().finish() }
 }
 
-@MainActor private func eventually(_ condition: () -> Bool) async throws {
+@MainActor func eventually(_ condition: () -> Bool) async throws {
     for _ in 0..<1000 {
         if condition() { return }
         await Task.yield()
@@ -27,11 +27,12 @@ import Testing
     #expect(condition())
 }
 
-private func answer(
+func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, wanted: [[String]] = [["archive"]],
     fingerprint: String = "initial", gateway: String = "initial"
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
+    let setup = String(decoding: try JSONEncoder().encode(SetupCatalog.builtIn), as: UTF8.self)
     return
         try JSONDecoder().decode(
             Info.self,
@@ -39,7 +40,8 @@ private func answer(
                 """
                 {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
-                 "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)"}
+                 "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "setup":\(setup)}
                 """.utf8))
 }
 

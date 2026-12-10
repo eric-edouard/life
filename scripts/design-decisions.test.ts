@@ -360,7 +360,9 @@ const checks: Record<string, () => void> = {
     const { label } = steps.pair;
     expect(label).toBe("Pair an app");
     const macMenu = read("apps/mac/Sources/LifeApp/MenuBar.swift");
-    const macSetup = read("apps/mac/Sources/LifeApp/SetupSteps.swift");
+    const macSetup = read(
+      "apps/mac/Sources/LifeApp/SetupSteps/PhoneStep.swift"
+    );
     const iosOnboarding = app(
       "DesignSystem/Onboarding/OnboardingFlowPrimitives"
     );

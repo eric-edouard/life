@@ -1,29 +1,26 @@
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Under the iMessage source: "Let Life react, reply and edit in Messages". Accessibility first (its pane opens on this
 /// Mac), Automation (Life → Messages, explicitly asked before the live test), then the live test with a check per act.
 struct MessagesAutomationTile: View {
     let automation: AutomationCheck
+    /// Each act the live test proves, in his words (the setup catalog's).
+    let acts: [SetupCatalog.Act]
     let check: () -> Void
     let turnOff: () -> Void
     @Environment(\.accessibilityReduceMotion) private var still
-
-    /// Each act the live test proves, in his words.
-    private static let allActs: [(id: String, words: String)] = [
-        ("reaction", "React"), ("reply", "Reply"), ("edit", "Edit"), ("unsend", "Unsend"), ("read", "Mark read"),
-        ("typing", "See typing"),
-    ]
 
     var body: some View {
         Tile {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Let Life react, reply and edit in Messages").font(Brand.sans(16, 650))
+                    Text("Let Life react, reply and edit in Messages").font(Brand.sans(Brand.TextSize.title, 650))
                     Text(
                         "Life uses Messages on this Mac to react, reply, edit and mark read when you tap. Nothing leaves your Mac except what you send."
                     )
-                    .font(Brand.sans(13.5))
+                    .font(Brand.sans(Brand.TextSize.line))
                     .foregroundStyle(Brand.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -59,10 +56,10 @@ struct MessagesAutomationTile: View {
         switch automation {
         case .unread, .checking:
             Spinner()
-        case .proven(let acts, _) where acts.count == Self.allActs.count:
-            Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
+        case .proven(let acts, _) where acts.count == self.acts.count:
+            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
         case .checked(let proof) where proof.allSatisfy({ $0.why == nil }):
-            Text("✓").font(Brand.sans(13.5, 650)).foregroundStyle(Brand.ok)
+            Text("✓").font(Brand.sans(Brand.TextSize.line, 650)).foregroundStyle(Brand.ok)
         case .proven(let acts, let isStale):
             Chip(words: isStale || !acts.isEmpty ? "Check again" : "Check now", small: true) { check() }
         case .askedAccessibility, .askedAutomation, .permissions, .checked, .failed:
@@ -79,30 +76,30 @@ struct MessagesAutomationTile: View {
             EmptyView()
         case .proven(_, true):
             Text("macOS changed since the last check. Until you check again, Life only sends texts and files.")
-                .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
         case .checking:
             Text("Checking in your chat with yourself. Keep Messages in the background.")
-                .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                 .transition(.opacity)
         case .permissions(let accessibility, let automation):
             Text(
                 "Accessibility: \(AutomationCheck.statusName(accessibility)) · Automation for Messages: \(AutomationCheck.statusName(automation))"
             )
-            .font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+            .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
         case .askedAutomation:
             Text("Allow Life to use Messages when asked, or switch it on under Automation, then check again.")
-                .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
         case .askedAccessibility:
             Text("System Settings opened beside this window. Switch Life on under Accessibility, then check again.")
-                .font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 .transition(.opacity)
         case .failed(let why):
-            Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag).transition(.opacity)
+            Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag).transition(.opacity)
         case .proven(let acts, false):
-            actRows(Self.allActs.map { ($0.words, acts.contains($0.id) ? nil : "Not checked yet") })
+            actRows(self.acts.map { ($0.words, acts.contains($0.id) ? nil : "Not checked yet") })
         case .checked(let proof):
             actRows(
-                Self.allActs.map { act in
+                self.acts.map { act in
                     (act.words, proof.first { $0.act == act.id }.map { $0.why } ?? "Not checked")
                 })
         }
@@ -114,10 +111,10 @@ struct MessagesAutomationTile: View {
             ForEach(rows, id: \.words) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(row.why == nil ? "✓" : "·")
-                        .font(Brand.sans(13.5, 650))
+                        .font(Brand.sans(Brand.TextSize.line, 650))
                         .foregroundStyle(row.why == nil ? Brand.ok : Brand.muted)
                         .frame(width: 12)
-                    Text(row.words).font(Brand.sans(13.5, 600))
+                    Text(row.words).font(Brand.sans(Brand.TextSize.line, 600))
                     if let why = row.why {
                         Text(why).font(Brand.sans(12.5)).foregroundStyle(Brand.muted).lineLimit(2)
                     }
@@ -147,7 +144,8 @@ struct MessagesAutomationTile: View {
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(states.indices, id: \.self) { i in
-                        MessagesAutomationTile(automation: states[i], check: {}, turnOff: {})
+                        MessagesAutomationTile(
+                            automation: states[i], acts: SetupCatalog.builtIn.automationActs, check: {}, turnOff: {})
                     }
                 }
                 .padding(24)

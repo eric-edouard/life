@@ -231,11 +231,15 @@ private actor Gateway {
 // MARK: - Setup's rules
 
 @Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() {
-    let all = SetupStep.allCases
-    #expect(SetupStep.shown(reached: .ai, live: all) == .ai)
-    #expect(SetupStep.shown(reached: .ai, live: all.filter { $0 != .ai }) == .langs)
-    #expect(SetupStep.shown(reached: .phone, live: [.computer, .sources]) == .computer)
-    #expect(SetupStep.shown(reached: .you, live: []) == .phone)
+    let all = SetupStep.ordered(.builtIn)
+    #expect(SetupStep.shown(reached: .ai, order: all, live: all) == .ai)
+    #expect(SetupStep.shown(reached: .ai, order: all, live: all.filter { $0 != .ai }) == .langs)
+    #expect(SetupStep.shown(reached: .phone, order: all, live: [.computer, .sources]) == .computer)
+    #expect(SetupStep.shown(reached: .you, order: all, live: []) == .phone)
+    // The catalog decides which steps a link opens: setup's first two never do.
+    #expect(SetupStep.opened("phone", .builtIn) == .phone)
+    #expect(SetupStep.opened("computer", .builtIn) == nil)
+    #expect(SetupStep.opened(nil, .builtIn) == nil)
 }
 
 @Test func movingStaysWithinTheLiveSteps() {
@@ -283,13 +287,14 @@ private actor Gateway {
 
 @Test("setup-explicit-known-step: configured steps reopen exactly where requested") func setupExplicitKnownStep() {
     // setup-explicit-known-step: done and broken previously configured steps can be reopened.
+    let all = SetupStep.ordered(.builtIn)
     for target in [SetupStep.ai, .backup, .address] {
-        let live = SetupStep.live(explicit: target, isKnown: { _ in true })
+        let live = SetupStep.live(order: all, explicit: target, isKnown: { _ in true })
         #expect(live == [target])
-        #expect(SetupStep.shown(reached: target, live: live) == target)
+        #expect(SetupStep.shown(reached: target, order: all, live: live) == target)
     }
-    #expect(SetupStep.live(explicit: nil, isKnown: { _ in true }).isEmpty)
-    #expect(SetupStep.live(explicit: .ai, isKnown: { _ in false }) == SetupStep.allCases)
+    #expect(SetupStep.live(order: all, explicit: nil, isKnown: { _ in true }).isEmpty)
+    #expect(SetupStep.live(order: all, explicit: .ai, isKnown: { _ in false }) == all)
 }
 
 @Test("imessage-automation-check-wire") func messagesAutomationDecodesStatusAndCheck() throws {

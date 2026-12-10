@@ -215,7 +215,7 @@ struct NetworkSignInView: View {
                 Text(
                     "Sign in below. Password autofill and passkeys don't work in this window: use your password, or a code sent to your phone. Life reads the session in memory only and closes this window automatically once \(title) connects."
                 )
-                .font(Brand.sans(13.5))
+                .font(Brand.sans(Brand.TextSize.line))
                 .foregroundStyle(Brand.muted)
                 MacSignInWebView(step: cookies) { answers in
                     flow.submit(answers)
@@ -274,7 +274,8 @@ struct NetworkSignInView: View {
                 }
                 HStack(spacing: 8) {
                     Spinner()
-                    Text("Waiting for you in \(title)…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                    Text("Waiting for you in \(title)…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                        Brand.muted)
                 }
                 if let fallback = step.fallbackFlow {
                     Chip(words: fallback == "phone" ? "Use phone number instead" : "Try another way", small: true) {
@@ -284,8 +285,8 @@ struct NetworkSignInView: View {
             }
         case .done:
             HStack(spacing: 8) {
-                Text("✓").font(Brand.sans(16, 650)).foregroundStyle(Brand.ok)
-                Text("\(title) connected.").font(Brand.sans(15, 600))
+                Text("✓").font(Brand.sans(Brand.TextSize.title, 650)).foregroundStyle(Brand.ok)
+                Text("\(title) connected.").font(Brand.sans(Brand.TextSize.body, 600))
             }
             .padding(.top, 12)
         case .failed(let why):
