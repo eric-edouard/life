@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closureEvidenceOf, evidenceReaderOf } from "./closure-evidence";
-import { baseFetchOf, isBaseInHead } from "./door-helpers";
+import { baseFetchOf } from "./door-helpers";
 import { checkPrForMerge } from "./merge-pr";
 import {
   checkRetiring,
@@ -442,6 +442,63 @@ test("merge-door-retirement-tree: merge command refuses a moved base and writes 
   }
 }, 30_000);
 
+// Regression case: door-base-in-head
+test("door-base-in-head: the door refuses a head without the current base and keeps the verdict across a clean rebase", async () => {
+  const f = commandFixture();
+  const base = f.git("rev-parse", "main");
+  const commitOn = (branch: string, path: string, content: string) => {
+    f.git("checkout", "-q", branch);
+    f.write(path, content);
+    f.git("add", path);
+    f.git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "c"
+    );
+    return f.git("rev-parse", "HEAD");
+  };
+  const asHead = (sha: string) => {
+    f.git("update-ref", "refs/pull/7/head", sha);
+    f.config.pr.headRefOid = sha;
+  };
+  const merged = () =>
+    f.calls().some((args) => args[1] === "pr" && args[2] === "merge");
+  try {
+    f.config.baseOid = commitOn("main", "apps/b.ts", "moved\n");
+    // One at a time: both fetch into the same fixture repo.
+    const checkOnly = await f.run("merge-pr.ts", ["7", "--check-only"]);
+    const merge = await f.run("merge-pr.ts", ["7"]);
+    for (const result of [checkOnly, merge]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("lacks main");
+    }
+    expect(merged()).toBe(false);
+    f.git("checkout", "-q", "-B", "rebased", f.config.baseOid);
+    f.git("cherry-pick", "--allow-empty", f.head);
+    const rebased = f.git("rev-parse", "HEAD");
+    asHead(rebased);
+    expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
+    expect(merged()).toBe(true);
+    asHead(commitOn("rebased", "apps/c.ts", "unreviewed\n"));
+    const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("Debt verdict Head");
+  } finally {
+    f.git("checkout", "-qf", "main");
+    f.git("update-ref", "refs/heads/main", base);
+    f.git("branch", "-qD", "rebased");
+    f.config.baseOid = base;
+    f.config.pr.headRefOid = f.head;
+    f.cleanup();
+  }
+}, 30_000);
+
 test("close command rejects unknown flags and --no-fetch", async () => {
   const f = commandFixture();
   try {
@@ -540,24 +597,6 @@ test("door-fetch-keeps-base: the doors' base fetch keeps and updates origin/<bas
     ).toBe(rebased);
   } finally {
     rmSync(dir, { force: true, recursive: true });
-    remote.cleanup();
-  }
-});
-
-// Regression case: door-base-in-head
-test("door-base-in-head: a head merges only when it already holds the current base", () => {
-  const remote = fixture();
-  try {
-    remote.write("a", "1\n");
-    const base = remote.commit();
-    remote.write("b", "1\n");
-    const head = remote.commit();
-    expect(isBaseInHead(base, head, remote.dir)).toBe(true);
-    remote.git("reset", "-q", "--hard", base);
-    remote.write("c", "1\n");
-    const moved = remote.commit();
-    expect(isBaseInHead(moved, head, remote.dir)).toBe(false);
-  } finally {
     remote.cleanup();
   }
 });

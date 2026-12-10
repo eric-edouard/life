@@ -117,8 +117,11 @@ function checkVerdict(
   } else if (!input.headRefOid.toLowerCase().startsWith(head.toLowerCase())) {
     // Fix commits pushed after the review need no re-review, once listed under `Fixes after review:`.
     const later = input.commitsAfter?.(head);
+    // [] = the head is the reviewed head rebased onto the base, nothing after it.
     const onlyFixes =
-      !!later?.length && later.every((m) => FIX_STEP.test(m)) && hasFixes;
+      !!later &&
+      later.every((m) => FIX_STEP.test(m)) &&
+      (later.length === 0 || hasFixes);
     if (!onlyFixes) {
       errors.push(
         `## Debt verdict Head (${head}) != PR head (${input.headRefOid.slice(0, 12)}); only fix commits (Agent-Step: fix-N or review-fix) listed under \`Fixes after review:\` may follow it`
@@ -278,6 +281,49 @@ function issueReaderOf() {
   };
 }
 
+/** The commit in base..head whose tree is `reviewed` merged onto `base`: the reviewed head after a clean rebase. */
+export function rebasedReviewOf(
+  base: string,
+  reviewed: string,
+  head: string,
+  cwd?: string
+): string | null {
+  const git = (...args: string[]) => {
+    const res = Bun.spawnSync(["git", ...args], { ...PIPE, cwd });
+    return res.exitCode === 0 ? res.stdout.toString().trim() : null;
+  };
+  if (git("merge-base", "--is-ancestor", reviewed, head) !== null) {
+    return null;
+  }
+  let tree: string;
+  try {
+    tree = mergedTreeOf(base, reviewed, cwd);
+  } catch {
+    return null;
+  }
+  const commits = git(
+    "rev-list",
+    "--format=%H %T",
+    "--no-commit-header",
+    `${base}..${head}`
+  );
+  const line = commits?.split("\n").find((l) => l.endsWith(` ${tree}`));
+  return line ? (line.split(" ")[0] ?? null) : null;
+}
+
+/** Each commit's message after `from`, up to `to`. */
+function messagesBetween(from: string, to: string): string[] {
+  const res = Bun.spawnSync(
+    ["git", "log", "--format=%B%x00", `${from}..${to}`],
+    PIPE
+  );
+  return res.stdout
+    .toString()
+    .split("\0")
+    .map((m) => m.trim())
+    .filter(Boolean);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const checkOnly = args.includes("--check-only");
@@ -329,7 +375,7 @@ function main() {
   // PRs, each green on an older main, broke main together).
   if (!isBaseInHead(baseOid, headRefOid)) {
     errors.push(
-      `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again`
+      `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again (a clean rebase keeps the verdict)`
     );
   }
   let retiringIssues = new Set<number>();
@@ -351,6 +397,12 @@ function main() {
       body,
       closingIssues,
       commitsAfter: (head) => {
+        // Rebased onto the base after review: the commit whose tree is the reviewed head merged onto the base stands
+        // for it, so a clean rebase needs no re-review while any extra edit still does.
+        const rebased = rebasedReviewOf(baseOid, head, headRefOid);
+        if (rebased) {
+          return messagesBetween(rebased, headRefOid);
+        }
         const res = Bun.spawnSync(
           ["gh", "api", `repos/{owner}/{repo}/compare/${head}...${headRefOid}`],
           PIPE
