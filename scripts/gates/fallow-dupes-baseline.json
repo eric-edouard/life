@@ -1,5 +1,4 @@
 {
-  "apps/server/src/core/log-line.ts:dup:152ca72e": 1,
   "apps/server/src/core/log.ts:dup:724ef957": 1,
   "apps/server/src/core/paths.ts:dup:78fd7b7c": 1,
   "apps/server/src/core/preferences.ts:dup:3b882b7a": 2,
@@ -202,7 +201,6 @@
   "scripts/evals/model-replay.ts:dup:8c6fbb75": 1,
   "scripts/evals/pilot-set.ts:dup:44b3b8c8": 1,
   "scripts/evals/replay.ts:dup:0db0a95d": 1,
-  "scripts/gates/baselines.ts:dup:152ca72e": 1,
   "scripts/gates/check-scope.ts:dup:289787a6": 1,
   "scripts/gates/check-scope.ts:dup:724ef957": 1,
   "scripts/gates/check-scope.ts:dup:8a9fccf9": 1,

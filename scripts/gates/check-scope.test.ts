@@ -11,8 +11,8 @@ import {
   isVendoredSkill,
   NON_IMPORT_EDGES,
   nonProductionStepsOf,
+  PRODUCTION_STATIC_TESTS,
   renamesOf,
-  STATIC_TESTS,
   scopedSteps,
   scopeOf,
   WIRE_STATIC_TESTS,
@@ -112,23 +112,23 @@ test("a push scopes TS tests via --changed plus explicit non-import edges, and f
   // Server files use Bun's import graph (--changed) plus fast static scanners; core also scopes voice tests.
   expect(scopeOf(["apps/server/src/host/http/server.ts"])).toEqual({
     changed: true,
-    extra: STATIC_TESTS,
+    extra: PRODUCTION_STATIC_TESTS,
     voice: false,
   });
   expect(scopeOf(["apps/server/src/core/clock.ts"])).toEqual({
     changed: true,
-    extra: STATIC_TESTS,
+    extra: PRODUCTION_STATIC_TESTS,
     voice: true,
   });
   expect(scopeOf(["apps/voice-server/src/a.ts"])).toEqual({
     changed: true,
-    extra: STATIC_TESTS,
+    extra: PRODUCTION_STATIC_TESTS,
     voice: true,
   });
   // Production packaging scripts keep their normal TS test scope.
   expect(scopeOf(["scripts/packaging/helper.ts"])).toEqual({
     changed: true,
-    extra: STATIC_TESTS,
+    extra: PRODUCTION_STATIC_TESTS,
     voice: false,
   });
 
@@ -245,7 +245,7 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
     "./apps/server/src/",
     "./scripts/",
   ]);
-  expect(server["static tests"]).toEqual(["test", ...STATIC_TESTS]);
+  expect(server["static tests"]).toEqual(["test", ...PRODUCTION_STATIC_TESTS]);
   expect(
     run(["apps/server/src/desk/a.ts", "apps/design/src/a.tsx"])["design types"]
   ).toEqual(["design types"]);
@@ -276,7 +276,7 @@ const SCANS_REPO =
 // Review of #2988 (10 Dec 2026): two new gates were left out of every push's scanners; a new one now fails here.
 test("every static scanner among the script tests runs on a push: listed in STATIC_TESTS, DESIGN_TESTS or WIRE_STATIC_TESTS", () => {
   const listed = new Set([
-    ...STATIC_TESTS,
+    ...PRODUCTION_STATIC_TESTS,
     ...DESIGN_TESTS,
     ...WIRE_STATIC_TESTS,
     // Its own step on every push (check.ts "what leaves").

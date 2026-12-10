@@ -259,10 +259,20 @@ export const WIRE_STATIC_TESTS = [
   "./scripts/gates/tool-names.test.ts",
   "./scripts/gates/retiring.test.ts",
   "./scripts/gates/wire-fixtures.test.ts",
+  "./scripts/gates/swift-ref-kinds.test.ts",
+];
+
+/** The connector's static gates, run beside `STATIC_TESTS` on a production change. */
+export const CONNECTOR_STATIC_TESTS = [
   "./scripts/gates/tool-files.test.ts",
   "./scripts/gates/write-list-doc.test.ts",
   "./scripts/gates/plugin-boundary.test.ts",
-  "./scripts/gates/swift-ref-kinds.test.ts",
+];
+
+/** Every static gate a production change runs. */
+export const PRODUCTION_STATIC_TESTS = [
+  ...STATIC_TESTS,
+  ...CONNECTOR_STATIC_TESTS,
 ];
 
 export interface TestScope {
@@ -298,12 +308,12 @@ function scopeOfFile(f: string): TestScope | null {
     return { changed: false, extra: ["./scripts/"], voice: false };
   }
   if (VOICE_TS.test(f)) {
-    return { changed: true, extra: STATIC_TESTS, voice: true };
+    return { changed: true, extra: PRODUCTION_STATIC_TESTS, voice: true };
   }
   const changed = CODE_FILE.test(f);
   return {
     changed,
-    extra: STATIC_TESTS,
+    extra: PRODUCTION_STATIC_TESTS,
     voice: changed && f.startsWith("apps/server/src/core/"),
   };
 }

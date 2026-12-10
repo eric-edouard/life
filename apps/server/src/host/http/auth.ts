@@ -187,7 +187,8 @@ export const admittedPort = (
   for (const path of table.token) {
     app.use(path, admitted(verify, tokenDeniedOf, { isHisAppOnly: false }));
   }
-  for (const path of table["his-app"]) {
+  const hisAppOnly = table["his-app"];
+  for (const path of hisAppOnly) {
     app.use(path, admitted(verify, deniedOf, { isHisAppOnly: true }));
   }
   return app.route("/", routes);
