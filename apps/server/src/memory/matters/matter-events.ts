@@ -1,5 +1,4 @@
-import { newId } from "../../core/hash";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { readAppended } from "../../core/jsonl";
 import type {
   MatterClosureProof,
   MatterNow,
@@ -9,20 +8,14 @@ import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
-import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
+import { isCut, isGone } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
-import type { FreshRead } from "./matter-support";
-import {
-  citedOfEvent,
-  unsupportedEventOf,
-  withSendersOf,
-  wordsOfEvent,
-} from "./matter-support";
+import { citedOfEvent, wordsOfEvent } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
-// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
+// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`) and its read; its writer is `matter-writer.ts`. The log is the
 // matters' one live store; deletion previews match its events, and matter readers use its SQLite index.
 
 type Kind = MatterEvent["kind"];
@@ -580,174 +573,3 @@ export const matterEventsReachedOf = (
       );
     })
     .map((e) => e.id);
-
-export type MatterEventDraft = MatterEvent extends infer E
-  ? E extends MatterEvent
-    ? Omit<E, "id">
-    : never
-  : never;
-
-/** Why the writer refused an event. */
-export type MatterEventRefusal =
-  | "derived_only"
-  | "no_such_matter"
-  | "not_accepted"
-  | "number_not_in_source"
-  | "stale"
-  | "uncarried"
-  | "unverified";
-
-export interface AppendEventsOptions {
-  d?: Deletions;
-  /** What the run read: a model's event is refused without it. */
-  evidence?: ReadonlyMap<string, FreshRead>;
-  /** Expected revision per matterId before this batch; mismatches refuse as `stale`. */
-  expectedRevisions?: ReadonlyMap<string, number>;
-  file?: string;
-  /** When supplied, checks that every touched open matter has a carrier (`uncarriedOpenMattersOf`). */
-  hasLiveLease?: (matterId: string) => boolean;
-  /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
-  instantOf?: InstantOf;
-}
-
-/** Folds candidate `drafts` onto `existing` in memory without writing disk, returning the projected `MatterNow`. */
-export function projectMatterDrafts(
-  existing: MatterNow | undefined,
-  drafts: readonly MatterEventDraft[],
-  instants: InstantOf = recordInstantsNow()
-): MatterNow | undefined {
-  const fold = emptyMatterFold();
-  if (existing) {
-    fold.byId.set(existing.id, existing);
-  }
-  const events = drafts.map((d, i) =>
-    MatterEvent.parse({
-      ...d,
-      id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
-    })
-  );
-  foldMatterEvents(fold, events, instants, NO_DELETIONS);
-  const id = drafts[0]?.matterId ?? existing?.id;
-  return id ? fold.byId.get(id) : undefined;
-}
-
-function tryMatterGroup(
-  matterId: string,
-  group: readonly MatterEventDraft[],
-  state: MatterFold,
-  instants: InstantOf,
-  d: Deletions,
-  opts: AppendEventsOptions
-) {
-  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
-  const expected = opts.expectedRevisions?.get(matterId);
-  if (
-    expected !== undefined &&
-    state.byId.get(matterId)?.revision !== expected
-  ) {
-    return {
-      pending: [] as MatterEvent[],
-      refused: group.map((draft) => ({ draft, reason: "stale" as const })),
-    };
-  }
-  const trial: MatterFold = {
-    accepted: new Map(state.accepted),
-    byId: new Map(state.byId),
-    holds: new Map(state.holds),
-    refused: [],
-  };
-  const pending: MatterEvent[] = [];
-  for (const draft of group) {
-    const event = withSendersOf(
-      MatterEvent.parse({ ...draft, id: newId("mev") })
-    );
-    const before = trial.byId.get(matterId);
-    const bad =
-      !before && event.kind !== "opened"
-        ? ("no_such_matter" as const)
-        : unsupportedEventOf(event, before, opts.evidence);
-    if (bad) {
-      refused.push({ draft, reason: bad });
-      continue;
-    }
-    const n = trial.refused.length;
-    foldMatterEvents(trial, [event], instants, d);
-    if (trial.refused.length > n) {
-      refused.push({ draft, reason: "not_accepted" });
-    } else {
-      pending.push(event);
-    }
-  }
-  const after = trial.byId.get(matterId);
-  if (
-    pending.length > 0 &&
-    after &&
-    !pending.every((e) => e.by === "owner") &&
-    opts.hasLiveLease &&
-    uncarriedOpenMattersOf([after], opts.hasLiveLease).length > 0
-  ) {
-    return {
-      pending: [] as MatterEvent[],
-      refused: [
-        ...refused,
-        ...group.map((draft) => ({ draft, reason: "uncarried" as const })),
-      ],
-    };
-  }
-  return { after, pending, refused };
-}
-
-/**
- * Appends a batch of events in one fold and one atomic JSONL write (`batch-folds-once`): checks `expectedRevisions`,
- * `unsupportedEventOf`, fold acceptance, and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`).
- */
-export function appendMatterEvents(
-  drafts: readonly MatterEventDraft[],
-  opts: AppendEventsOptions = {}
-) {
-  const events: MatterEvent[] = [];
-  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
-  const matters = new Map<string, MatterNow>();
-  if (drafts.length === 0) {
-    return { events, matters, refused };
-  }
-  const { file = MATTER_LOG } = opts;
-  const d = opts.d ?? deletionsNow();
-  const instants = opts.instantOf ?? recordInstantsNow();
-  const state = foldMatterEvents(
-    emptyMatterFold(),
-    readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    instants,
-    d
-  );
-  for (const [matterId, group] of Map.groupBy(drafts, (x) => x.matterId)) {
-    const res = tryMatterGroup(matterId, group, state, instants, d, opts);
-    refused.push(...res.refused);
-    if (res.pending.length > 0 && res.after) {
-      events.push(...res.pending);
-      matters.set(matterId, res.after);
-      state.byId.set(matterId, res.after);
-    }
-  }
-  if (events.length > 0) {
-    appendJsonl(file, MatterEvent, events);
-  }
-  return { events, matters, refused };
-}
-
-/** Appends one event to the matter log via `appendMatterEvents`. */
-export function appendMatterEvent(
-  draft: MatterEventDraft,
-  opts: AppendEventsOptions = {}
-) {
-  const { events, matters, refused } = appendMatterEvents([draft], opts);
-  const [event] = events;
-  if (!event) {
-    return { refused: refused[0]?.reason ?? ("not_accepted" as const) };
-  }
-  return {
-    event,
-    isWritten: true,
-    matter: matters.get(event.matterId) as MatterNow,
-  };
-}

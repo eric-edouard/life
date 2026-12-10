@@ -20,11 +20,9 @@ import {
   readIsDirect,
   watchTriggersOf,
 } from "../../memory/matters/matter-direct";
-import {
-  appendMatterEvent,
-  isOpenMatter,
-} from "../../memory/matters/matter-events";
+import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";

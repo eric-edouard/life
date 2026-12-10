@@ -12,9 +12,9 @@ import {
 import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
 import { readIsDirect } from "../../memory/matters/matter-direct";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";

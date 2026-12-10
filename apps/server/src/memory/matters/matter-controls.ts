@@ -12,12 +12,13 @@ import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterDelivered } from "./matter-delivery";
-import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
+import { isOpenMatter, stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
+import { appendMatterEvent } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
 import { itemsToReopenOf } from "./move-ended";
 

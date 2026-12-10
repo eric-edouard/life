@@ -19,8 +19,7 @@ import {
   inReachOf,
   isActiveMatter,
 } from "./matter-candidates";
-import type { MatterEventDraft } from "./matter-events";
-import { isClosingMatter, projectMatterDrafts } from "./matter-events";
+import { isClosingMatter } from "./matter-events";
 import { matterSubjectOf, sourceOfChannel } from "./matter-filter";
 import type {
   BuildContext,
@@ -37,6 +36,8 @@ import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";
 import type { FreshRead } from "./matter-support";
+import type { MatterEventDraft } from "./matter-writer";
+import { projectMatterDrafts } from "./matter-writer";
 
 // Stage 2 Bounded Read-Request Matter Observer (v12):
 // Zero native tools, hard cap 3 rounds / 12 reads, emits `MatterEventDraft` directly onto `MatterNow`.

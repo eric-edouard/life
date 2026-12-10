@@ -21,11 +21,11 @@ import { matterWorkOf } from "../../desk-store/move-read";
 import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/cards/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   readMatterByIdIndexed,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";

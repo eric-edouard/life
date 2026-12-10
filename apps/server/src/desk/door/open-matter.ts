@@ -6,8 +6,8 @@ import type { AssignmentRow, TurnRow } from "../../desk-store/desk-read";
 import { agentOf } from "../../desk-store/desk-read";
 import { shownEntryOf } from "../../host/cards/life-thread";
 import { loadTruth } from "../../memory/identity/read-truth";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readMatterByKeyIndexed } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
 import {
   askLifeRefOf,

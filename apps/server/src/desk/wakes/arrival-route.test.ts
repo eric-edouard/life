@@ -18,10 +18,10 @@ import {
   deliveriesFileOf,
   readMatterDeliveries,
 } from "../../memory/matters/matter-delivery";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { Unit } from "../../records/unit";

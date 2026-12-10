@@ -17,11 +17,11 @@ import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/decisions/decisions";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
   handOutGateOf,
   readHandOutMatters,
 } from "../../memory/matters/matter-list";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/reads/find-refs";
 import { MATTER_LOG } from "../../memory/store/memory-paths";

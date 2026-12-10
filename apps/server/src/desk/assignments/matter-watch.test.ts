@@ -1,10 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import {
-  appendMatterEvent,
-  projectMatterLog,
-} from "../../memory/matters/matter-events";
+import { projectMatterLog } from "../../memory/matters/matter-events";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { on, setup } from "../test-support/test-desk";
 import { finish, register, setWait } from "./assignment-writes";

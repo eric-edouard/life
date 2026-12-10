@@ -8,8 +8,6 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { recordMatterControl } from "./matter-controls";
 import {
-  appendMatterEvent,
-  appendMatterEvents,
   isClosingMatter,
   isEventDeleted,
   isOpenMatter,
@@ -17,6 +15,7 @@ import {
   projectMatterLog,
   uncarriedOpenMattersOf,
 } from "./matter-events";
+import { appendMatterEvent, appendMatterEvents } from "./matter-writer";
 
 const ID = "matter_00000000000a";
 const RAW = "msg:whatsapp|w1";

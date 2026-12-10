@@ -153,7 +153,9 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     });
     expect(all[1]?.people?.waitingOn).toStrictEqual([party("person:shop")]);
     const page = await openMatters({ project: "Shop fit-out" });
-    expect(page.matters.map((m) => m.id)).toStrictEqual(["matter_aaaaaaaaaaaa"]);
+    expect(page.matters.map((m) => m.id)).toStrictEqual([
+      "matter_aaaaaaaaaaaa",
+    ]);
     // Its page's head: the first of his goals naming it, in his words; underway, no parked count.
     expect(JSON.parse(JSON.stringify(page.project))).toStrictEqual({
       goal: "Open the shop by May.",
@@ -180,13 +182,17 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     });
     // A step's id opens the matter holding it; anchors find it by the first that still names a step.
     expect(await oneMatter(["obs_000000000005"])).toStrictEqual(one);
-    expect(await oneMatter(["obs_gone", "obs_000000000005"])).toStrictEqual(one);
+    expect(await oneMatter(["obs_gone", "obs_000000000005"])).toStrictEqual(
+      one
+    );
     expect(await oneMatter(["matter_zzzzzzzzzzzz"])).toBeUndefined();
     // The packet reads the matter's projects by id (the row names them).
     expect(await readMatterProjectIds(["obs_000000000005"])).toStrictEqual([
       "shop-fit-out",
     ]);
-    expect(await readMatterProjectIds(["matter_zzzzzzzzzzzz"])).toStrictEqual([]);
+    expect(await readMatterProjectIds(["matter_zzzzzzzzzzzz"])).toStrictEqual(
+      []
+    );
     // Host's agents on it, given the matter's id.
     expect(
       (
@@ -236,7 +242,9 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       )
     ).toStrictEqual([giftIcon, { by: "life", key: "home" }]);
     expect(picks).toHaveBeenCalledTimes(1);
-    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toStrictEqual(giftIcon);
+    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toStrictEqual(
+      giftIcon
+    );
     expect(picks).toHaveBeenCalledTimes(2);
     picks.mockRestore();
   } finally {

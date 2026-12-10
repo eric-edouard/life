@@ -22,7 +22,6 @@ import {
 } from "./matter-controls";
 import { readGateMatters } from "./matter-delivery";
 import {
-  appendMatterEvent,
   matterEventsReachedOf,
   projectMatterLog,
   readMatterLog,
@@ -33,6 +32,7 @@ import {
 } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
+import { appendMatterEvent } from "./matter-writer";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:

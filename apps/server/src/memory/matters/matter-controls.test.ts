@@ -15,11 +15,12 @@ import {
   readMatterDeliveries,
   sourceVersionsOfMatter,
 } from "./matter-delivery";
-import { appendMatterEvent, stepOfRef } from "./matter-events";
+import { stepOfRef } from "./matter-events";
 import {
   readMatterByIdIndexed,
   readMatterWithEventsIndexed,
 } from "./matter-index-reads";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -244,7 +245,10 @@ test("step-owner-ref-only: endings and Undo match the owning step, never a sibli
     );
   }
   const ended = endMatterSteps(ID, [REF.ref], false, opts);
-  expect(ended?.now.steps.map((s) => s.ending)).toStrictEqual([undefined, "done"]);
+  expect(ended?.now.steps.map((s) => s.ending)).toStrictEqual([
+    undefined,
+    "done",
+  ]);
   const anchor = ended?.eventId ?? "";
   expect(
     restoreMatter(ID, anchor, [REF.ref], opts)?.steps.every((s) => !s.ending)

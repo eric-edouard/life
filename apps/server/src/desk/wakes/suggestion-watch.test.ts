@@ -18,8 +18,8 @@ import {
 import type { SuggestionChat } from "../../host/messaging/quick-suggestions";
 import { probeOf } from "../../host/messaging/quick-suggestions";
 import { isWakeFor } from "../../host/messaging/suggestion-sync";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { SourceEvent } from "../../records/source";

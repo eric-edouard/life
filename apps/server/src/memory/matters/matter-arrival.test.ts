@@ -376,8 +376,10 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
   it("matter-agent-report-ending-closes: his agents' report never reaches the observer, so no log step rests on one (row 5 of the ending table is unreachable; the book retires such observations at read)", async () => {
     const b = sampleBuilt();
     const report = {
-      ...b.messages[0],
+      at: b.unit.end,
+      fromMe: false,
       id: "m-report",
+      text: "Done: the transcript",
       sender: "alerts@agents.example.test",
     };
     const res = await runMatterArrival(

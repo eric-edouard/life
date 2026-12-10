@@ -14,7 +14,6 @@ import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
 import type { Built } from "../units/units";
 import {
-  appendMatterEvent,
   isClosingMatter,
   isOpenMatter,
   projectMatterEvents,
@@ -28,6 +27,7 @@ import {
   readOpenMattersIndexed,
   readUnmergedMattersIndexed,
 } from "./matter-index-reads";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 const tempFile = () => {

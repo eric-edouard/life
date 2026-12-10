@@ -10,8 +10,9 @@ import {
   readMatterDeliveries,
   shouldInterrupt,
 } from "../matters/matter-delivery";
-import { appendMatterEvent, readMatterLog } from "../matters/matter-events";
+import { readMatterLog } from "../matters/matter-events";
 import { readMatterByIdIndexed } from "../matters/matter-index-reads";
+import { appendMatterEvent } from "../matters/matter-writer";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { answerDecision, liftLaterOf } from "./answer-decision";
 import { laterUntilOf } from "./card-later";

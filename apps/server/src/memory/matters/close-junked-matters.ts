@@ -2,11 +2,8 @@ import type { MatterNow, RawRef } from "../../records/matter-event";
 import type { Deletions } from "../corrections/deletions";
 import { isDerivedRefOf, parseRef } from "../refs/refs";
 import { sourceOf } from "../units/sources";
-import {
-  appendMatterEvent,
-  isClosingMatter,
-  isOpenMatter,
-} from "./matter-events";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+import { appendMatterEvent } from "./matter-writer";
 
 // Closes open/closing matters whose every raw record is a mail Mail.app since moved to junk or trash.
 

@@ -34,7 +34,6 @@ import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
 import { openIndexOfMatters } from "./matter-candidates";
-import { appendMatterEvents } from "./matter-events";
 import type { FilterAsk } from "./matter-filter";
 import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
@@ -45,6 +44,7 @@ import {
 import type { ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
+import { appendMatterEvents } from "./matter-writer";
 
 // Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens

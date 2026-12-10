@@ -29,12 +29,13 @@ import {
   dependentsOf,
   shownKeyOf,
 } from "./corrections/deletions";
-import { appendMatterEvent, projectMatterLog } from "./matters/matter-events";
+import { projectMatterLog } from "./matters/matter-events";
 import { MATTER_INDEX } from "./matters/matter-index";
 import {
   readMatterByIdIndexed,
   readOpenMattersIndexed,
 } from "./matters/matter-index-reads";
+import { appendMatterEvent } from "./matters/matter-writer";
 import {
   matterSituationPath,
   readShownSituations,

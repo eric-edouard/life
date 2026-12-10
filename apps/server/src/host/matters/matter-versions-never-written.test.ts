@@ -7,9 +7,9 @@ import {
   deliveriesFileOf,
   recordInboxDelivered,
 } from "../../memory/matters/matter-delivery";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { readMatterTalk } from "./matter-talk-read";
 import { openWatchesOf, recordWaitMatches } from "./matter-waits";

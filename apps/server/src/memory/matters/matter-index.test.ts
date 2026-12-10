@@ -11,10 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { projectMatterLog } from "./matter-events";
 import {
   readDueWatchesIndexed,
   readMatterByIdIndexed,
@@ -24,6 +25,9 @@ import {
   readMergedInto,
   readOpenMattersIndexed,
 } from "./matter-index-reads";
+import { indexFileOf } from "./matter-index";
+import { INDEX_VERSION } from "./matter-index-schema";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -35,7 +39,7 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-index-"));
   dirs.push(dir);
   const file = join(dir, "matter-log.jsonl");
-  const index = join(dir, "matter-index.sqlite");
+  const index = indexFileOf(file);
   const open = (
     id: string,
     at = "2026-12-01T09:00:00Z",
@@ -127,16 +131,20 @@ function setup() {
 const A = "matter_00000000001a";
 const B = "matter_00000000001b";
 const C = "matter_00000000001c";
-test("matter-index-incremental: a read folds only the lines appended since, and reads as the whole log does", () => {
+test("matter-index-incremental & matter-append-reads-index-not-log: each write folds only its own lines, and reads as the whole log does", () => {
   const s = setup();
   s.open(A);
   expect(s.read().map((m) => m.id)).toEqual([A]);
   const firstEnd = s.storedOffset();
-  s.open(B);
-  s.owner({ action: "take", kind: "control", matterId: A });
-  // The index never re-reads what it already folded: only the two appended lines are parsed.
+  // The writer validates on the index rows and grows the index by its own line: three parses per write (its draft, the
+  // append's check, the grow), never an earlier line of the log.
+  const writes = s.parsesDuring(() => {
+    s.open(B);
+    s.owner({ action: "take", kind: "control", matterId: A });
+  });
+  expect(writes.parses).toBe(6);
   const { out: read, parses } = s.parsesDuring(() => s.read());
-  expect(parses).toBe(2);
+  expect(parses).toBe(0);
   expect(read.map((m) => [m.id, m.control])).toEqual([
     [A, "owner"],
     [B, "life"],
@@ -171,9 +179,12 @@ test("matter-index-open-only: closed matters stay indexed by status; a reopen fo
   expect(s.read().map((m) => m.id)).toEqual([B]);
   expect(s.storedRow(C)?.status).toBe("closed");
   // A reopen line for A folds incrementally (only it is parsed), moving A back to status='open' while keeping C closed.
-  s.owner({ kind: "reopened", matterId: A, refs: [] });
+  const reopenWrite = s.parsesDuring(() =>
+    s.owner({ kind: "reopened", matterId: A, refs: [] })
+  );
+  expect(reopenWrite.parses).toBe(3);
   const reopened = s.parsesDuring(() => s.read());
-  expect(reopened.parses).toBe(1);
+  expect(reopened.parses).toBe(0);
   expect(reopened.out.map((m) => m.id).sort()).toEqual([A, B]);
   expect(s.storedRow(A)?.status).toBe("open");
   expect(s.storedRow(C)?.status).toBe("closed");
@@ -380,7 +391,7 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
   expect(
     readMatterByIdIndexed(B, NO_DELETIONS, s.file, s.index)?.revision
   ).toBe(1);
-  // Newer build's user_version (> INDEX_VERSION): leaves tables untouched and answers from a full fold.
+  // Newer build's user_version (> INDEX_VERSION): rebuilt at ours, never refused, never a whole-log fold.
   const newer = new Database(s.index);
   newer.run("pragma user_version = 99");
   newer.close();
@@ -393,7 +404,7 @@ test("matter-index-recovers: a missing, corrupt or other-version index, or repla
         q.query<{ user_version: number }, []>("pragma user_version").get()
           ?.user_version
     )
-  ).toBe(99);
+  ).toBe(INDEX_VERSION);
   const restoreVersion = new Database(s.index);
   restoreVersion.run("pragma user_version = 6");
   restoreVersion.close();
@@ -424,7 +435,17 @@ test("matter-index-concurrent-grow: a missing matter during grow forces a full r
   const db = new Database(s.index);
   db.run("delete from matters where id = ?", [A]);
   db.close();
-  s.owner({ kind: "reopened", matterId: A, refs: [] });
+  // Another process's line (written past this index): the next read's grow meets a matter it lacks and rebuilds.
+  appendJsonl(s.file, MatterEvent, [
+    MatterEvent.parse({
+      at: "2026-12-02T09:00:00Z",
+      by: "owner",
+      id: "mev_0000000000f1",
+      kind: "reopened",
+      matterId: A,
+      refs: [],
+    }),
+  ]);
   expect(s.read().map((m) => m.id)).toEqual([A]);
   expect(readMatterByIdIndexed(A, NO_DELETIONS, s.file, s.index)).toMatchObject(
     { lifecycle: "open" }
@@ -552,9 +573,10 @@ test("matter-index-corrupt-recovery-lock: a competing process protects corrupt d
     expect(new TextDecoder().decode((await ready.read()).value)).toContain(
       "locked"
     );
+    // matter-index-busy-reads-snapshot: a held lock answers from the last committed index; a corrupt one answers none.
     expect(
       readOpenMattersIndexed(NO_DELETIONS, s.file, s.index, 25).map((m) => m.id)
-    ).toEqual([A]);
+    ).toEqual([]);
     expect(readFileSync(s.index, "utf8")).toBe(corrupt);
   } finally {
     holder.stdin.write("x");
@@ -712,9 +734,10 @@ test("matter-index-log-vanished-under-lock: a log lost while acquiring the lock 
     lock.mockRestore();
   }
 });
-test("matter-index-typed-lock-timeout: fallback depends on the error type, never its message", async () => {
+test("matter-index-typed-lock-timeout & matter-index-busy-reads-snapshot: a lock timeout answers from the last snapshot by its type, never its message", async () => {
   const s = setup();
   s.open(A);
+  s.read();
   const locks = await import("../../core/lock");
   const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
     throw new locks.SyncLockTimeout("unrelated timeout wording");

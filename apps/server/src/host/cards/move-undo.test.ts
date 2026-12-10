@@ -19,7 +19,6 @@ import {
   recordMatterControl,
 } from "../../memory/matters/matter-controls";
 import {
-  appendMatterEvent,
   projectMatterLog,
   readMatterLog,
 } from "../../memory/matters/matter-events";
@@ -27,6 +26,7 @@ import {
 import * as matterIndex from "../../memory/matters/matter-index-reads";
 import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { matterBookOf } from "../../memory/matters/matters";
 import { moveEndToUndoOf } from "../../memory/matters/move-ended";
 import {

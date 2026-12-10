@@ -25,12 +25,7 @@ import {
   readGateMatters,
   shouldInterrupt,
 } from "./matter-delivery";
-import type { MatterEventDraft } from "./matter-events";
-import {
-  appendMatterEvents,
-  isClosingMatter,
-  isOpenMatter,
-} from "./matter-events";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
   readMatterByIdIndexed,
@@ -46,6 +41,8 @@ import {
   isActiveWithinQuietDays,
   isOwedByHim,
 } from "./matter-steps";
+import type { MatterEventDraft } from "./matter-writer";
+import { appendMatterEvents } from "./matter-writer";
 
 // Nightly / periodic matter sweep directly on `MatterNow` + `appendMatterEvents`.
 // Selects open then closing matters due (`dueAtOf`) or policy-stale, plus 7-day `QUIET_DAYS`

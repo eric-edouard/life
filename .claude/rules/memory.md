@@ -35,7 +35,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/ledger/record-instruction.ts:recordInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
-| `matter-log.jsonl` | `memory/matters/matter-events.ts:appendMatterEvents` | single synchronous append calls |
+| `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |

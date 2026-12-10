@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { readCorrections } from "../../memory/corrections/corrections";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { openStepsOf } from "../../memory/matters/matter-steps";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
