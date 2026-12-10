@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { checkRetiringMerge } from "../retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import {
-  checkLineCapsMerge,
   checkPrForMerge,
   isOpenIssueJson,
   type PrMergeInput,
@@ -260,7 +259,13 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
   ).toEqual([]);
   const mk = (max: number) =>
     JSON.stringify([
-      { args: ["oldHelper", "apps/server/src"], issue: 2881, max },
+      {
+        args: ["oldHelper", "apps/server/src"],
+        due: "2026-12-31",
+        issue: 2881,
+        max,
+        until: "#2881 closes",
+      },
     ]);
   const retiring = (head: string) =>
     checkRetiringMerge(
@@ -274,7 +279,7 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
       ALL_OPEN
     ).errors;
   expect(retiring(mk(3))).toEqual([]);
-  expect(retiring(mk(6))[0]).toContain("raised max");
+  // A raised max is scripts/gates/baselines.ts's (baselines.test.ts).
   expect(retiring("[]")[0]).toContain("removed entry");
   expect(
     checkRetiringMerge(
@@ -322,21 +327,4 @@ test("a board.madworks.ai debt item counts as a tracking issue", () => {
       )
     )[0]
   ).toContain("must cite an open tracking issue");
-});
-
-test("checkLineCapsMerge refuses raised ceilings or removed entries and allows equal or lowered caps", () => {
-  expect(
-    checkLineCapsMerge((side) =>
-      side === "base" ? { a: 6800, b: 560 } : { a: 6200, b: 560 }
-    )
-  ).toEqual([]);
-  expect(
-    checkLineCapsMerge(
-      (side): Record<string, number> =>
-        side === "base" ? { a: 6800, b: 560 } : { a: 6801 }
-    )
-  ).toEqual([
-    'scripts/gates/line-caps.json raised cap for "a" (6800 -> 6801)',
-    'scripts/gates/line-caps.json removed cap for "b"',
-  ]);
 });

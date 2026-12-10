@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { biomeOffsOf, fallowAllowancesOf } from "./baselines";
 import {
   type Exemption,
   isExempt,
@@ -132,7 +133,7 @@ test("exemptions: a test-only index or table in a shape gate is listed or fails"
   const list = readExemptions();
   const unlisted = SHAPE_GATES().flatMap((file) =>
     testOnlySchemaOf(readFileSync(join(LIFE_CODE_DIR, file), "utf8"), prodText)
-      .filter((sig) => !(sig.split(" ")[0] in FOREIGN_SCHEMA))
+      .filter((sig) => !(sig.split(" ", 1).join("") in FOREIGN_SCHEMA))
       .filter(
         (sig) =>
           !list.some(
@@ -168,8 +169,35 @@ test("exemptions: every row is still used (its path exists, its gate reads it, i
     if (!existsSync(at)) {
       return true;
     }
+    if (r.path.endsWith("/")) {
+      const gateFile = join(
+        LIFE_CODE_DIR,
+        "scripts/gates",
+        `${r.gate}.test.ts`
+      );
+      return !(
+        existsSync(gateFile) &&
+        readFileSync(gateFile, "utf8").includes(`isExempt("${r.gate}"`)
+      );
+    }
+    const text = readFileSync(at, "utf8");
+    if (r.gate === "fallow") {
+      const config = fallowAllowancesOf(text);
+      const held = [
+        ...config.ignoreDependencies,
+        ...config.ignorePatterns,
+        ...config.ignoreUnresolvedImports,
+        ...Object.entries(config.boundaries).flatMap(([from, allow]) =>
+          allow.map((to) => `${from}->${to}`)
+        ),
+      ];
+      return !held.includes(r.match ?? "");
+    }
+    if (r.gate === "biome") {
+      return !biomeOffsOf(text).includes(r.match ?? "");
+    }
     if (r.match) {
-      return !normSql(readFileSync(at, "utf8")).includes(normSql(r.match));
+      return !normSql(text).includes(normSql(r.match));
     }
     const gateFile = join(LIFE_CODE_DIR, "scripts/gates", `${r.gate}.test.ts`);
     return !(

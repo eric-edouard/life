@@ -104,6 +104,7 @@ export const STATIC_TESTS = [
   "./scripts/gates/behaviour-baseline.test.ts",
   "./scripts/gates/exemptions.test.ts",
   "./scripts/gates/script-folders.test.ts",
+  "./scripts/gates/baselines.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [

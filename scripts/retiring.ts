@@ -2,11 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { git } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { parseDated } from "./gates/exemptions";
 
 export interface RetiringEntry {
+  /** An owner ruling's reference, required for a `due` past `REBUILD_END`. */
+  approved?: string;
   args: string[];
+  /** The day the path must be gone; the check fails once it passes with uses left. */
+  due: string;
   issue: number;
   max: number;
+  /** The removal condition, in words. */
+  until: string;
 }
 
 export interface GrepResult {
@@ -19,7 +26,7 @@ export function parseRetiringList(raw: string, src = "scripts/retiring.json") {
   if (!Array.isArray(parsed)) {
     throw new Error(`${src}: expected a JSON array`);
   }
-  return parsed.map((item, i): RetiringEntry => {
+  const entries = parsed.map((item, i): RetiringEntry => {
     const { args, issue, max } = (item ?? {}) as Record<string, unknown>;
     if (!(typeof issue === "number" && Number.isInteger(issue) && issue > 0)) {
       throw new Error(`${src}[${i}]: issue must be a positive integer`);
@@ -37,8 +44,14 @@ export function parseRetiringList(raw: string, src = "scripts/retiring.json") {
     if (!(typeof max === "number" && Number.isInteger(max) && max >= 0)) {
       throw new Error(`${src}[${i}]: max must be a non-negative integer`);
     }
-    return { args, issue, max };
+    return { ...(item as RetiringEntry), args, issue, max };
   });
+  return parseDated<RetiringEntry>(
+    entries,
+    src,
+    (entry) => JSON.stringify([entry.issue, entry.args]),
+    ["due", "until"]
+  );
 }
 
 export const readRetiringList = (
@@ -129,6 +142,7 @@ export function mergedTreeOf(
   return merged.stdout.toString().trim();
 }
 
+/** A removed entry and a lowered `max` are checked here; a raised one is `scripts/gates/baselines.ts`'s. */
 export function checkRetiringMerge(
   read: (side: "base" | "head") => string,
   search: (args: string[], side: "base" | "head") => GrepResult,
@@ -157,10 +171,6 @@ export function checkRetiringMerge(
       if (old.max > 0 || isOpenIssue(String(old.issue))) {
         errors.push(`scripts/retiring.json removed entry ${label}`);
       }
-    } else if (next.max > old.max) {
-      errors.push(
-        `scripts/retiring.json raised max for ${label} from ${old.max} to ${next.max}`
-      );
     } else if (next.max < old.max) {
       errors.push(...checkRetiringDrop(old, next.max, search));
     }

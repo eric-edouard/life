@@ -157,10 +157,22 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
   const f = fixture();
   try {
     const old = [
-      { args: ["retiredToken", "apps", ":!*.test.ts"], issue: 7000, max: 1 },
+      {
+        args: ["retiredToken", "apps", ":!*.test.ts"],
+        due: "2026-12-31",
+        issue: 7000,
+        max: 1,
+        until: "#7000 closes",
+      },
     ];
     const next = [
-      { args: ["retiredToken", "apps", ":!*.test.ts"], issue: 7000, max: 0 },
+      {
+        args: ["retiredToken", "apps", ":!*.test.ts"],
+        due: "2026-12-31",
+        issue: 7000,
+        max: 0,
+        until: "#7000 closes",
+      },
     ];
     f.write("scripts/retiring.json", JSON.stringify(old));
     f.write("apps/a.ts", "retiredToken\n");
@@ -197,7 +209,13 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     f.write("packages/ignored.test.ts", "retiredToken\n");
     tree = mergedTreeOf(base, f.commit(), f.dir);
     expect(broad()).toEqual([]);
-    const docsOnly = { args: ["retiredToken", "docs"], issue: 7001, max: 1 };
+    const docsOnly = {
+      args: ["retiredToken", "docs"],
+      due: "2026-12-31",
+      issue: 7001,
+      max: 1,
+      until: "#7001 closes",
+    };
     expect(
       checkRetiringMerge(
         (side) =>

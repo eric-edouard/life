@@ -44,20 +44,7 @@ test("each design component has its own reachable gallery sample", () => {
   );
 });
 
-test("the named gallery exceptions only shrink", () => {
-  const previous = Bun.spawnSync(
-    ["git", "show", "origin/main:scripts/gates/gallery-exceptions.json"],
-    { cwd: import.meta.dir }
-  );
-  // Freeze the initial list too, before its first landing on the default branch.
-  const baseline = previous.success
-    ? Object.keys(JSON.parse(previous.stdout.toString()))
-    : ["CatalogGallery", "CatalogView", "ComponentLinkView"];
-  expect(
-    Object.keys(exceptions).filter((name) => !baseline.includes(name))
-  ).toEqual([]);
-});
-
+// The exceptions only shrink: scripts/gates/baselines.ts (JSON_TABLES) checks it against the base, never origin/.
 test("every answer block has exactly one indexed gallery page", () => {
   expect(entries.flatMap((entry) => entry[2] ?? []).sort()).toEqual(
     Object.keys(BLOCKS).sort()

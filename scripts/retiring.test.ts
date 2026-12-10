@@ -1,10 +1,14 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
   checkRetiring,
   parseRetiringList,
+  patternOf,
+  type RetiringEntry,
   readRetiringList,
   runGitGrep,
 } from "./retiring";
@@ -15,7 +19,13 @@ test("retiring.json counts match max in the working tree", () => {
 });
 
 test("checkRetiring requires exact equality and fails on rise, drop, or grep error", () => {
-  const entry = { args: ["oldHelper", "apps/server/src"], issue: 2881, max: 2 };
+  const entry = {
+    args: ["oldHelper", "apps/server/src"],
+    due: "2026-12-31",
+    issue: 2881,
+    max: 2,
+    until: "#2881 closes",
+  };
   expect(checkRetiring([entry], () => ({ matches: ["a:1", "b:2"] }))).toEqual(
     []
   );
@@ -69,4 +79,82 @@ test("runGitGrep counts only git-tracked files", () => {
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+// Compatibility inventory (`repo.simplicity.compatibility-inventory`): every legacy or compatibility identifier in
+// production code (TypeScript and Swift; comments, tests and fixtures aside) is matched by a dated entry here, or is
+// in NOT_COMPAT with why. Shrink-only.
+const COMPAT_ID =
+  /\b\w*(?:[Ll]egacy|LEGACY|[Cc]ompat|COMPAT)\w*\b|\b(?:old|Old)[A-Z]\w*\b|\bpre-?v\d\w*/g;
+const NOT_PRODUCTION =
+  /\.test\.tsx?$|Tests?\/|test-data\/|test-support\/|testing\.ts$|^apps\/design\//;
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:"'`\w])\/\/.*$/gm;
+
+const NOT_COMPAT: Record<string, string> = {
+  compat:
+    "pi's model option name (`model.compat.openRouterRouting`), a third party's API field",
+  compatibleWith: "SwiftUI's font API",
+  oldGuessesIn: "people guesses older than a cutoff: age, not a legacy path",
+  oldHashes: "a deletion's before-hashes in its preview digest",
+  oldId: "an imported recording's id from its source app",
+  oldIds: "a day's previous rows, replaced in the same write",
+  oldValue: "Swift's didSet parameter",
+};
+
+/** Each `id file` hit in `files` not matched by an entry or NOT_COMPAT. Pure over `read`. */
+function compatHitsOf(
+  files: string[],
+  read: (file: string) => string,
+  entries: RetiringEntry[]
+) {
+  const covers = (entry: RetiringEntry, id: string, file: string) => {
+    const specs = entry.args.slice(
+      entry.args.indexOf(patternOf(entry.args)) + 1
+    );
+    const inSpec = specs
+      .filter((s) => !s.startsWith(":"))
+      .some(
+        (s) => file === s || file.startsWith(s.endsWith("/") ? s : `${s}/`)
+      );
+    return inSpec && new RegExp(patternOf(entry.args)).test(id);
+  };
+  return files
+    .filter((f) => !NOT_PRODUCTION.test(f))
+    .flatMap((file) =>
+      [...new Set(read(file).replace(COMMENT, "").match(COMPAT_ID) ?? [])]
+        .filter((id) => !(id in NOT_COMPAT))
+        .filter((id) => !entries.some((e) => covers(e, id, file)))
+        .map((id) => `${id} ${file}`)
+    );
+}
+
+test("compat scan: an unlisted legacy identifier fails; a listed or reasoned one passes", () => {
+  // regression case: compat-scan-unlisted-legacy-fails
+  const entry = {
+    args: ["\\breadLegacyFoo\\b", "apps/x"],
+    due: "2026-12-24",
+    issue: 2872,
+    max: 1,
+    until: "#2872 closes",
+  };
+  const read = () =>
+    "function readLegacyFoo() {}\nconst oldValue = 1; // legacyComment\n";
+  expect(compatHitsOf(["apps/x/a.ts"], read, [])).toEqual([
+    "readLegacyFoo apps/x/a.ts",
+  ]);
+  expect(compatHitsOf(["apps/x/a.ts"], read, [entry])).toEqual([]);
+  expect(compatHitsOf(["apps/y/a.ts"], read, [entry])).toEqual([
+    "readLegacyFoo apps/y/a.ts",
+  ]);
+  expect(compatHitsOf(["apps/x/a.test.ts"], read, [])).toEqual([]);
+});
+
+test("compat scan: every legacy path in production code has its dated entry", () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps", "packages"],
+    [".ts", ".tsx", ".swift"]
+  );
+  const read = (f: string) => readFileSync(join(LIFE_CODE_DIR, f), "utf8");
+  expect(compatHitsOf(files, read, readRetiringList())).toEqual([]);
 });

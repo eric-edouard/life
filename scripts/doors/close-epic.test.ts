@@ -31,9 +31,27 @@ test("checkEpicForClose refuses unticked checkboxes, retiring hits, and grep err
     body: "- [x] Done\n- [ ] Delete old store\n",
     issueNumber: 2881,
     retiringEntries: [
-      { args: ["oldHelper", "apps/server/src"], issue: 2881, max: 2 },
-      { args: ["badPattern", "apps/server/src"], issue: 2881, max: 1 },
-      { args: ["otherEpic", "apps/server/src"], issue: 9999, max: 5 },
+      {
+        args: ["oldHelper", "apps/server/src"],
+        due: "2026-12-31",
+        issue: 2881,
+        max: 2,
+        until: "closes",
+      },
+      {
+        args: ["badPattern", "apps/server/src"],
+        due: "2026-12-31",
+        issue: 2881,
+        max: 1,
+        until: "closes",
+      },
+      {
+        args: ["otherEpic", "apps/server/src"],
+        due: "2026-12-31",
+        issue: 9999,
+        max: 5,
+        until: "closes",
+      },
     ],
     search: (args) =>
       args[0] === "oldHelper"
@@ -52,8 +70,20 @@ test("checkEpicForClose passes when boxes are ticked and all issue entries are e
       body: "- [x] Done\n",
       issueNumber: 2881,
       retiringEntries: [
-        { args: ["oldHelper", "apps/server/src"], issue: 2881, max: 1 },
-        { args: ["otherEpic", "apps/server/src"], issue: 9999, max: 5 },
+        {
+          args: ["oldHelper", "apps/server/src"],
+          due: "2026-12-31",
+          issue: 2881,
+          max: 1,
+          until: "closes",
+        },
+        {
+          args: ["otherEpic", "apps/server/src"],
+          due: "2026-12-31",
+          issue: 9999,
+          max: 5,
+          until: "closes",
+        },
       ],
       search: () => ({ matches: [] }),
     })

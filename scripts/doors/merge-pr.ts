@@ -1,6 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { isNonProductionOnly } from "../check-scope";
+import { checkBaselinesMerge } from "../gates/baselines";
 import { hasPassedWhole } from "../gates/check-trees";
 import {
   checkRetiringMerge,
@@ -243,41 +244,6 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   return errors;
 }
 
-/** Reads `scripts/gates/line-caps.json` at git `ref`, or `{}` when absent on `ref`. */
-function readLineCapsAt(ref: string): Record<string, number> {
-  const res = runGitProc(".", ["show", `${ref}:scripts/gates/line-caps.json`]);
-  if (res.exitCode !== 0) {
-    return {};
-  }
-  const raw = JSON.parse(res.stdout.toString()) as unknown;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error(
-      `scripts/gates/line-caps.json at ${ref} is not a JSON object`
-    );
-  }
-  return raw as Record<string, number>;
-}
-
-/** Refuses any PR that raises a ceiling or removes an entry in `scripts/gates/line-caps.json`. Pure. */
-export function checkLineCapsMerge(
-  readAt: (side: "base" | "merged") => Record<string, number>
-): string[] {
-  const base = readAt("base");
-  const merged = readAt("merged");
-  const errors: string[] = [];
-  for (const [key, before] of Object.entries(base)) {
-    const after = merged[key];
-    if (after === undefined) {
-      errors.push(`scripts/gates/line-caps.json removed cap for "${key}"`);
-    } else if (after > before) {
-      errors.push(
-        `scripts/gates/line-caps.json raised cap for "${key}" (${before} -> ${after})`
-      );
-    }
-  }
-  return errors;
-}
-
 function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
   try {
     const d = JSON.parse(raw) as {
@@ -512,11 +478,7 @@ function main() {
     );
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
-    errors.push(
-      ...checkLineCapsMerge((side) =>
-        readLineCapsAt(side === "base" ? baseOid : tree)
-      )
-    );
+    errors.push(...checkBaselinesMerge(baseOid, tree));
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
   }

@@ -25,7 +25,7 @@ const KINDS = [
 const layoutProblemsOf = (files: string[], rows: Exemption[]) => {
   const problems: string[] = [];
   for (const file of files) {
-    const [, kind] = file.split("/");
+    const [, kind = ""] = file.split("/");
     if (!(KINDS.includes(kind) || isExempt("script-folders", file, rows))) {
       problems.push(`${file}: not in a kind folder (${KINDS.join(", ")})`);
     }
