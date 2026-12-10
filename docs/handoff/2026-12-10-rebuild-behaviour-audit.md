@@ -29,11 +29,11 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 
 | # | Area | Total Before | Total After | Total Δ | Prod Before | Prod After | Prod Δ | Audit Status | Gemini | Opus | Discrepancies |
 |---|---|---:|---:|---:|---:|---:|---:|---|---|---|---|
-| 1 | `decisions` | 17,168 | 18,339 | +1,171 | 9,039 | 10,074 | +1,035 | 🔄 in progress | pending | pending | — |
-| 2 | `matters` | 23,451 | 16,695 | -6,756 | 10,508 | 8,923 | -1,585 | ⏳ pending | pending | pending | — |
-| 3 | `memory` | 75,064 | 77,990 | +2,926 | 38,183 | 40,344 | +2,161 | ⏳ pending | pending | pending | — |
-| 4 | `addons` | 2,531 | 3,406 | +875 | 1,359 | 1,898 | +539 | ⏳ pending | pending | pending | — |
-| 5 | `capture` | 28,908 | 31,068 | +2,160 | 17,741 | 19,002 | +1,261 | ⏳ pending | pending | pending | — |
+| 1 | `decisions` | 17,168 | 18,339 | +1,171 | 9,039 | 10,074 | +1,035 | 🔄 Gemini done | ❌ REGRESSION (1) | pending | pending Opus |
+| 2 | `matters` | 23,451 | 16,695 | -6,756 | 10,508 | 8,923 | -1,585 | 🔄 Gemini done | ❌ REGRESSION (2) | pending | pending Opus |
+| 3 | `memory` | 75,064 | 77,990 | +2,926 | 38,183 | 40,344 | +2,161 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 4 | `addons` | 2,531 | 3,406 | +875 | 1,359 | 1,898 | +539 | 🔄 Gemini done | ✅ CLEAN | pending | pending Opus |
+| 5 | `capture` | 28,908 | 31,068 | +2,160 | 17,741 | 19,002 | +1,261 | 🔄 in progress | pending | pending | — |
 | 6 | `voice` | 132,301 | 135,130 | +2,829 | 109,124 | 112,197 | +3,073 | ⏳ pending | pending | pending | — |
 | 7 | `desk` | 53,627 | 55,272 | +1,645 | 23,346 | 24,514 | +1,168 | ⏳ pending | pending | pending | — |
 | 8 | `connector` | 16,955 | 17,233 | +278 | 7,749 | 7,684 | -65 | ⏳ pending | pending | pending | — |
@@ -53,4 +53,111 @@ Non-overlapping assignment (`decisions` and `matters` split out from `memory`, m
 
 ## Area-by-Area Findings
 
-*(Populated one by one as each area is audited, then merged with Opus's independent findings keeping every discrepancy.)*
+### 1. `decisions` (`+1,171` total / `+1,035` prod, 36 files)
+
+#### Gemini (`google/gemini-4-neon`) — **REGRESSION (1)**
+- **Approved / intended changes verified:**
+  - `cardVersion` computed via `cardVersionOf` on act-relevant fields (`about`, `draft` minus display-only fields, `goal`, `group`, `options`, `ref`, `subject`, `budgetMonthly`, `closingSteps`, `doneSeen`, `endingBasis`) and enforced in `answerDecision` with `STALE_DECISION`, exempting `later` and `your move` `not-now` (`answer-decision.ts:713-718`).
+  - Fixed pre-existing bug in `fix:budget` `raise` writer (`answer-decision.ts:533-538`): now returns the result of `x.changeSetting(...)` instead of `[]`.
+  - Scoped poll cache (`decision-poll-slices.ts`, `decisions.ts` `inboxCache` bounded to 4, monotonic `#lock-N` locked-refresh keys preserving 5s locked reuse + release refresh).
+  - `card-later.ts` now honors matter delivery marks (`deliveredHoldsOf`) when computing active snooze/defer holds, consistent with Matters #2993.
+  - `decision-request.ts` loads `ask-pages.v1` from `prompts/ask-pages.v1.md` instead of inline strings (same headings/placeholders).
+- **REGRESSION FOUND (MEDIUM — WhatsApp `@lid` / canonical chat key mismatch in SQLite decision closure):**
+  - **Where:** `apps/server/src/memory/decisions/decision-store.ts:49-56` (`decisionChatKeyOf`) vs `apps/server/src/memory/draft-contest.ts:69-104` (`chatKeyOf`).
+  - **Before (`0d69a96ff`):** `agentQuestionsNow()` loaded all cards and settled contests, send-ahead (`sendsAheadEndOf`), `ownIdsOf`, and `withdrawDraftsAnsweredInChat` using `chatKeyOf`, which folds WhatsApp `@lid` handles to phone JIDs via `canonicalOf` (explicitly documented at `draft-contest.ts:94`: *"never `draft.chat` raw"*).
+  - **After (`27b2fa5d4`, H2):** `decision-store.ts` indexes `decision_cards.chat_key` as raw `${channel}|${d.chat}` without `canonicalOf`. In `readDecisionClosureLines` / `expandDecisionClosure`, cards targeting the same WhatsApp chat under `@lid` vs phone JID do not match `chat_key = ?`, breaking cross-card closure for `readAgentQuestionById` / `readOpenAgentQuestionsWithClosure` (contests, send-ahead serialization, and `ownIdsOf` filtering).
+  - **Fix:** Either canonicalize or expand closure by both raw and canonical chat keys (or fall back to scanning/canonicalizing open-chat cards when WhatsApp `@lid` mapping applies).
+- **Tests:** `decisions-key.test.ts` replaced the old random-UUID locked-key test with `h2-decisions-locked-reuse` + scoped poll slice + key-completeness gate; `answer-decision-defer.test.ts` / `decision-delivery.test.ts` / `one-send-per-chat.test.ts` updated field names (`snoozedUntil` undefined vs null, `heldSince` vs `ownerHoldsSince`) matching Matters #2993. No live behaviour coverage dropped.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 3. `memory` (`+2,926` total / `+2,161` prod, 122 non-decision/non-matter files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Unified `index.sqlite` (`memory-store.ts`, `memory-reads.ts`, `ledger-store.ts`, `index-writer.ts`, `user_version = 2`): raw JSONL mirrors synced via `file_cursors`; deletions and corrections still applied strictly at read/projection time (`deletionsNow()`, `deleted.refs`); `unit-quotes.sqlite` folded into `unit_quotes` table with `quote-day-index` preserved.
+  - `delete-from-memory.ts`: decoupled from `personal/` via required `addOnShownDerivedOf` (`DeletionHostReads`), preserving deletion of derived files even when an add-on is currently off (`addons-delete-while-off`). `search-worker.ts`/`search-in-worker.ts` moved cleanly to `host/` with `host/deletion-door.ts` passing `searchInWorker`.
+  - `sources.ts`: `CUT_ORDER` matches BEFORE's `LISTED` order identically (`voice`, `imessage`, `whatsapp`, `phone`, `...bridgedSources`, `github`, `mail`, `gmail`, `notes`, `...assistantSources`, `told-life`, `agent`, `git`, `screen`, `apple-health`, `photos`) and adds runtime completeness assertion against `SOURCE_NAMES`.
+  - `extract.ts`: `matterConfirmedUnitIds` moved to `memory/matter-confirmed-units.ts` with identical matching semantics; `readEpisodeLinesForUnits` replaces full episode scan.
+  - `readUnit(id)` now reads via `readUnitsFor([id])` over cursor-indexed `unit_lines` (broader than old `.slice(-14)` fallback).
+- **Tests:** 3 obsolete pre-v2 index-staleness tests removed in `index-writer.test.ts` / `historical-collection-search.test.ts` (superseded by `user_version = 2` rebuild + `memory-store.test.ts` parity suite). No live behaviour coverage dropped.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 4. `addons` (`+875` total / `+539` prod, 8 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - `personal-add-ons.ts`: single `PERSONAL_ADD_ONS` inventory drives `personalParts()`, `histories` (`hasStoryNow`, `storyTextOf`, `readHistoryWork`), and `personas` (`personaReadingsOf`, `personas`) — enforcing `addons-off-means-off` (returns `null`/empty or throws when `refuseWhenOff: true`, while keeping `--estimate --from YYYY-MM` working before turning `histories` on).
+  - `addon-cursors.ts`: durable cursors + opaque per-`(person, month)` digests skip redundant `monthCallsOf` without storing raw writing (`h2-addons-unchanged-cursor`).
+  - `personas.ts`: skips `OWN_WRITING` and voice-unit reads when no paged person is past `REBUILD_AFTER`, while still pruning unpaged files safely (only after `withPeople.failed.length === 0`); replaces `new Date(0)` with `earliestOf(s)` / `YEARS * 366` day floor.
+- **No unintended behaviour changes or regressions found.**
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 2. `matters` (`-6,756` total / `-1,585` prod, 59 files)
+
+#### Gemini (`google/gemini-4-neon`) — **REGRESSION (2)**
+- **Approved / intended changes verified:**
+  - Delete-first rebuild (#2993): deleted `matter-carry.ts`, `matter-legacy.ts`, `matter-snapshot-attention.ts`, `matter-state.ts`, `matter-store.ts`, `close-retired-matters.ts` (all pre-listed in `scripts/retiring.json`). Live state reads exclusively from `matter-log.jsonl` + `matter-index.sqlite`; delivery marks moved out of memory to `derived/matter-deliveries.json` (`matter-delivery.ts`) with baseline-on-missing guard so a wiped `derived/` never mass-pushes.
+  - `endStepsOnRecords` + fold-close replaces `closeRetiredMatters` (`fold-close-respects-reopen`, `matter-log-closes-when-steps-retire`).
+  - `quietSteplessClosuresOf` in `matter-sweep.ts` closes quiet stepless matters (`!m.watch && m.control !== "owner"`).
+  - **Test purge check:** verified all 17 regression case IDs from the 11 deleted test files (`matter-candidates.test.ts`, `matter-ending.test.ts`, `matter-observer-admission.test.ts`, `matter-observer-ids.test.ts`, `matter-raw-support.test.ts`, `matter-wait.test.ts`, `matter-wait-checks.test.ts`, etc.) — **17/17 are re-homed** into surviving test files (`matter-observer.test.ts`, `matter-sweep.test.ts`, `matter-events.test.ts`, `matter-delivery.test.ts`, `matter-controls.test.ts`, `scripts/matter-eval.test.ts`).
+- **REGRESSION 1 (MEDIUM — per-tick chunk cap removed & chunk size halved in `matter-arrival.ts`):**
+  - **Where:** `apps/server/src/memory/matters/matter-arrival.ts:54,550-551`.
+  - **Before (`0d69a96ff`):** `MAX_CHUNK_CHARS = 48_000` and `MAX_CHUNKS_PER_TICK = 4` (`chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK)`), explicitly bounding each watcher tick so a backlog (e.g., offline catch-up) cannot monopolize a watch tick or burst unbounded LLM calls.
+  - **After (`27b2fa5d4`, #2993):** `MAX_CHUNKS_PER_TICK` was deleted (`chunksOf(items, chars)` runs unbounded in one tick) and `MAX_CHUNK_CHARS` was halved to `24_000` (doubling LLM chunk count on large batches), and its test (`matter-arrival.test.ts:430`) was dropped.
+- **REGRESSION 2 (MEDIUM — silent error swallowing in `screenChunks`):**
+  - **Where:** `apps/server/src/memory/matters/matter-arrival.ts:456-458`.
+  - **Before (`0d69a96ff`):** `screenChunks` caught chunk errors and logged `log("run.error", { ...errorOf(e), step: "matter.arrival" })`.
+  - **After (`27b2fa5d4`, #2993):** `catch { break; }` silently swallows exceptions with zero logging (`log`/`errorOf` imports deleted).
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 3. `memory` (`+2,926` total / `+2,161` prod, 122 non-decision/non-matter files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Verified behaviour preservation:**
+  - Unified `index.sqlite` (`memory-store.ts`, `memory-reads.ts`, `ledger-store.ts`, `index-writer.ts`, `user_version = 2`): raw JSONL mirrors synced via `file_cursors`; deletions and corrections still applied strictly at read/projection time (`deletionsNow()`, `deleted.refs`); `unit-quotes.sqlite` folded into `unit_quotes` table with `quote-day-index` preserved.
+  - `delete-from-memory.ts`: decoupled from `personal/` via required `addOnShownDerivedOf` (`DeletionHostReads`), preserving deletion of derived files even when an add-on is currently off (`addons-delete-while-off`). `search-worker.ts`/`search-in-worker.ts` moved cleanly to `host/` with `host/deletion-door.ts` passing `searchInWorker`.
+  - `sources.ts`: `CUT_ORDER` matches BEFORE's `LISTED` order identically (`voice`, `imessage`, `whatsapp`, `phone`, `...bridgedSources`, `github`, `mail`, `gmail`, `notes`, `...assistantSources`, `told-life`, `agent`, `git`, `screen`, `apple-health`, `photos`) and adds runtime completeness assertion against `SOURCE_NAMES`.
+  - `extract.ts`: `matterConfirmedUnitIds` moved to `memory/matter-confirmed-units.ts` with identical matching semantics; `readEpisodeLinesForUnits` replaces full episode scan.
+  - `readUnit(id)` now reads via `readUnitsFor([id])` over cursor-indexed `unit_lines` (broader than old `.slice(-14)` fallback).
+- **Tests:** 3 obsolete pre-v2 index-staleness tests removed in `index-writer.test.ts` / `historical-collection-search.test.ts` (superseded by `user_version = 2` rebuild + `memory-store.test.ts` parity suite). No live behaviour coverage dropped.
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
+
+### 4. `addons` (`+875` total / `+539` prod, 8 files)
+
+#### Gemini (`google/gemini-4-neon`) — **CLEAN**
+- **Approved / intended changes verified:**
+  - `personal-add-ons.ts`: single `PERSONAL_ADD_ONS` inventory drives `personalParts()`, `histories` (`hasStoryNow`, `storyTextOf`, `readHistoryWork`), and `personas` (`personaReadingsOf`, `personas`) — enforcing `addons-off-means-off` (returns `null`/empty or throws when `refuseWhenOff: true`, while keeping `--estimate --from YYYY-MM` working before turning `histories` on).
+  - `addon-cursors.ts`: durable cursors + opaque per-`(person, month)` digests skip redundant `monthCallsOf` without storing raw writing (`h2-addons-unchanged-cursor`).
+  - `personas.ts`: skips `OWN_WRITING` and voice-unit reads when no paged person is past `REBUILD_AFTER`, while still pruning unpaged files safely (only after `withPeople.failed.length === 0`); replaces `new Date(0)` with `earliestOf(s)` / `YEARS * 366` day floor.
+- **No unintended behaviour changes or regressions found.**
+
+#### Opus (`anthropic/claude-opus-5-5`)
+*(Pending Opus independent audit.)*
+
+#### Discrepancies (Gemini vs Opus)
+*(To be merged once Opus finishes.)*
