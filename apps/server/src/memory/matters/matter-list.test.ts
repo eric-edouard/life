@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { INFERRED_PREFIX } from "../../records/observation";
+import { INFERRED_PREFIX } from "../../records/inferred-person";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as icons from "../ledger/icon-picks";
 import { projectOf } from "../pages/situation-parts";

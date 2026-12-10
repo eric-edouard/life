@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
-import { ChatCursor } from "../wire/chat-message";
+import { SourceName } from "../core/source-name";
 import { isoDateTime } from "./fields";
 
 // Chat marks (glossary): Life-only state of a chat, a person or a network, "Only in Life", never the network's own marks
@@ -10,11 +9,13 @@ import { isoDateTime } from "./fields";
 
 /** How many messages one chat may hide (delete for me). */
 export const HIDDEN_MAX = 500;
+
 /** How many `changed` entries `chat-marks.json` keeps for the held poll. */
 export const CHANGED_KEPT = 200;
 
 /** How a chat, person or network notifies (§8 of the Messaging spec): every message, quietly, or not at all. */
 export const ChatNotify = z.enum(["on", "quiet", "off"]);
+
 export type ChatNotify = z.infer<typeof ChatNotify>;
 
 /** A chat's marks, each absent while unset: `pinned` is an order (1 the top), `mutedUntil` an instant or `"always"`. */
@@ -28,6 +29,7 @@ export const ChatMarks = z
     pinned: z.int().min(1).optional(),
   })
   .strict();
+
 export type ChatMarks = z.infer<typeof ChatMarks>;
 
 const NotifyOnly = z.object({ notify: ChatNotify }).strict();
@@ -44,13 +46,5 @@ export const ChatMarksFile = z
     sources: z.partialRecord(SourceName, NotifyOnly),
   })
   .strict();
-export type ChatMarksFile = z.infer<typeof ChatMarksFile>;
 
-/** `chat-read-through.json`: where Life read each chat through, kept only where that is past the network's own. */
-export const ChatReadThroughFile = z
-  .object({
-    chats: z.record(z.string(), ChatCursor),
-    seq: z.int().min(0),
-  })
-  .strict();
-export type ChatReadThroughFile = z.infer<typeof ChatReadThroughFile>;
+export type ChatMarksFile = z.infer<typeof ChatMarksFile>;

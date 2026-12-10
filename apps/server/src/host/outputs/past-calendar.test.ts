@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { buildIndex } from "../../memory/search/index-writer";
 import {
@@ -10,8 +10,8 @@ import {
   INDEX,
   UNITS,
 } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import { Correction } from "../../records/observation";
 import { Unit } from "../../records/unit";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import type { GoogleCalendar } from "./google-calendar";

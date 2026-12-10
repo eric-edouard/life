@@ -593,7 +593,7 @@ test("the desk's store syncs every commit to disk", () => {
 test("a card whose write fails leaves no owner, and the next ask on that step holds it", async () => {
   const { desk, id, onA, own } = await twoAssignments();
   const plans = desk.db.query("select * from decision_owner").all();
-  const files = await import("../core/files");
+  const files = await import("../core/jsonl");
   const write = spyOn(files, "appendJsonl").mockImplementationOnce(() => {
     throw new Error("test: disk full");
   });

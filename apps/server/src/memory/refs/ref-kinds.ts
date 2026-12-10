@@ -1,13 +1,13 @@
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
+import { Closeness } from "../../records/closeness-line";
+import type { Correction } from "../../records/correction";
 import {
-  Closeness,
-  type Correction,
   INFERRED_PREFIX,
   INFERRED_USE_AT,
   type InferredPerson,
   isSettledGuess,
-} from "../../records/observation";
-import type { Organization } from "../../records/truth";
+} from "../../records/inferred-person";
+import type { Organization } from "../../records/organizations";
 import { latestBy } from "../store/appended-reads";
 import { CLOSENESS } from "../store/memory-paths";
 

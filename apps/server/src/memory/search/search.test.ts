@@ -8,9 +8,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl, writeJson } from "../../core/files";
+import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { promptNameOf } from "../../models/prompt-parts";
-import { Correction, type Observation } from "../../records/observation";
+import { Correction } from "../../records/correction";
+import type { Observation } from "../../records/observation";
 import type { ReadReply } from "../../records/read-reply";
 import { SUMMARY_READ } from "../../records/read-reply";
 import type { Unit } from "../../records/unit";

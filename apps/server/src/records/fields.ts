@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Engine } from "../core/names";
+import { Engine } from "../core/engine";
 
 // The field shapes the records share: slugs, dates, ids, importance.
 

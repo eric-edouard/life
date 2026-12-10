@@ -4,7 +4,9 @@ import { clock, DAY } from "../../core/clock";
 import { onFileChange } from "../../core/file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as files from "../../core/files";
-import { OWNER_ASKER } from "../../core/names";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
+import * as jsonl from "../../core/jsonl";
+import { OWNER_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
@@ -292,7 +294,7 @@ test("typed-card-never-pushes: his typed card is asked and silently delivered in
   await pushNewDecisions();
   await forget();
   held.mockReturnValue(true);
-  using append = spyOn(files, "appendJsonl");
+  using append = spyOn(jsonl, "appendJsonl");
   const now = clock();
   const draft = { channel: "whatsapp", text: "On my way", to: "Mai" };
   const { id } = await requestDecision(

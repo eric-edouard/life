@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import {
-  IS_COMPILED_HELPER,
-  isToolsFirstOnPath,
-  LIFE_CODE_DIR,
-  selfCommandOf,
-} from "./paths";
+import { IS_COMPILED_HELPER, isToolsFirstOnPath } from "./helper-environment";
+import { LIFE_CODE_DIR, selfCommandOf } from "./paths";
 
 test("a starting PATH has the exe's tools first only when its first entry is that folder", () => {
   const tools = "C:\\Users\\someone\\AppData\\Local\\Life\\tools\\bin";

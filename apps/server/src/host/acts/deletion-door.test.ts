@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
 import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -38,8 +38,8 @@ import { PERSONAS, readPersona } from "../../personal/personas";
 import {
   type Correction,
   Correction as CorrectionSchema,
-  Observation,
-} from "../../records/observation";
+} from "../../records/correction";
+import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/contract";
 import { apply } from "../../sources/voice-server/voice-server-feed";

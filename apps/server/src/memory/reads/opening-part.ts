@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
-import type { DecisionGroup } from "../../core/names";
+import type { DecisionGroup } from "../../core/decision-group";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { wall, zoneNow } from "../time/zone-store";
 

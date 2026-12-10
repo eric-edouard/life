@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl, readAppended } from "../../core/files";
 import { digest, newId } from "../../core/hash";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { MatterMode } from "../../records/matter-event";

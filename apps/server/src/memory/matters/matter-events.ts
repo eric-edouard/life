@@ -1,5 +1,5 @@
-import { appendJsonl, readAppended } from "../../core/files";
 import { newId } from "../../core/hash";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import {
   type MatterClosureProof,
   MatterEvent,

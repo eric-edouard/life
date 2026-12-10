@@ -1,4 +1,4 @@
-import { LIFE_ASKER } from "../../core/names";
+import { LIFE_ASKER } from "../../core/life-names";
 import {
   type NamingQueueItem,
   namingQueueGuessesOf,

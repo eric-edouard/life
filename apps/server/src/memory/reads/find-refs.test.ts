@@ -9,12 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
-import { SourceName } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
+import { SourceName } from "../../core/source-name";
 import { openWritable } from "../../core/sqlite";
+import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
-import { Correction } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { matrixArchive } from "../../sources/archive-store";
 import { archiveDb, readArchivedMessageAt } from "../../sources/archived";

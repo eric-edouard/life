@@ -1,7 +1,8 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendJsonl, writeJson } from "../core/files";
+import { writeJson } from "../core/files";
+import { appendJsonl } from "../core/jsonl";
 import { releasePath, takeOwned } from "../core/lock";
 import { setSettings, settings } from "../core/settings";
 import { matterIdOf } from "../records/matter-event";

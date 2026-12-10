@@ -1,6 +1,6 @@
 import { newestDays } from "../../core/lists";
-import { SourceName } from "../../core/names";
 import { redact } from "../../core/redact";
+import { SourceName } from "../../core/source-name";
 import type { Appointment } from "../../records/appointment";
 import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";

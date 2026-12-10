@@ -99,7 +99,7 @@ function addProcessingStepCommand(
     slot,
     async (opts: ProcessingStepOptions) => {
       if (entry.spendsOnCli) {
-        await spendGuard();
+        await spendGuard(opts.engine);
       }
       if (entry.cliSilent) {
         await entry.run(stepContext());

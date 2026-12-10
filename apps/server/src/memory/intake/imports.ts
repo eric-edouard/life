@@ -2,15 +2,15 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import type { Engine } from "../../core/engine";
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { hold, release } from "../../core/lock";
-import type { Engine } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { readBackfillEngine } from "../../core/settings";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { MadeBy } from "../../records/fields";
-import { Imported } from "../../records/observation";
+import { Imported } from "../../records/imported";
 import type {
   Descriptor,
   ExportContext,
@@ -231,8 +231,9 @@ async function importJudged(
   const context = meContext(await loadTruth());
   let invalid = 0;
   // One bad call costs only its conversations: they are asked again on the next run.
-  await inBatches(chunks(due, PER_CALL), step, (batch, dir) =>
-    step.attempt(async () => {
+  await inBatches(chunks(due, PER_CALL), step, async (batch, dir) => {
+    await guard(engine);
+    await step.attempt(async () => {
       const json = await step.ask({
         context,
         dir,
@@ -263,8 +264,8 @@ async function importJudged(
       // Written as each call ends: a stopped run resumes from them.
       appendJsonl(IMPORTED, Imported, checked.records);
       invalid += checked.invalid;
-    })
-  );
+    });
+  });
   // Model eligibility counts kept conversations; search collects every pruned owner message.
   const keptKeys = keptConversations();
   const days = [

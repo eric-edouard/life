@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Push } from "@life/push-relay/push";
-import { DecisionGroup } from "@life/server/src/core/names";
 import { ITEM_STATES } from "@life/server/src/host/cards/life-thread";
 import { MessageDraft } from "@life/server/src/memory/asks/draft";
 import { NEED_KINDS, Need } from "@life/server/src/memory/asks/needs";
@@ -26,6 +25,7 @@ import {
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
+import { DecisionGroup } from "../../apps/server/src/core/decision-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the

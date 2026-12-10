@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl, readAppended } from "../../core/files";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, Holding, Newest } from "../../sources/contract";

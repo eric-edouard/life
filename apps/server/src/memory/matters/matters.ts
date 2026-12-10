@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
-import { readChangeStamp } from "../../core/files";
+import { readChangeStamp } from "../../core/file-stamp";
 import type { NextStep } from "../../records/matter";
 import {
   type MatterNow,

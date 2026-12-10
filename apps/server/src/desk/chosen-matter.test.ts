@@ -1,7 +1,7 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { DESK_AGENT } from "../core/names";
+import { DESK_AGENT } from "../core/life-names";
 import { DESK_STORE } from "../core/paths";
 import { setSettings } from "../core/settings";
 import { agentOf, openAssignmentOfMatter } from "../desk-store/desk-read";

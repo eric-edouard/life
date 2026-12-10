@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl, readAppended } from "../../core/files";
-import { DecisionGroup } from "../../core/names";
+import { DecisionGroup } from "../../core/decision-group";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isoDateTime } from "../../records/fields";
 import { complaintOf, type LedgerEntry } from "../../records/ledger-entry";
 import { MATTER_OBSERVER_PROMPT } from "../matters/matter-observer";

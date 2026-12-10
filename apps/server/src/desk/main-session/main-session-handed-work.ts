@@ -1,4 +1,4 @@
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import {
   type AssignmentRow,
   agentOf,

@@ -2,16 +2,10 @@
 // lists the keys that are right, none for a vague one. `LIFE_OWNER_DATA_DIR=<a copy> bun scripts/evals/icon-cases.ts` asks
 // the model (`pickIcons`, which appends to the copy's memory) and prints right, wrong (a wrong icon is worse than none)
 // and none, then each step's line, to read: key words first, at most 60 characters, the step's language.
-import {
-  type IconItem,
-  iconNow,
-  matterItemOf,
-  pickIcons,
-  pickOf,
-  readIconPicks,
-} from "../../apps/server/src/memory/ledger/icon-picks";
+import type { IconItem } from "../../apps/server/src/memory/ledger/icon-picks";
 import type { MatterView } from "../../apps/server/src/memory/matters/matters";
-import type { LifeIconKey } from "../../apps/server/src/wire/life-icons";
+import { LifeIconKey } from "../../apps/server/src/wire/life-icons";
+import { parseScriptArgs } from "../shared/script-cli";
 
 type Case = [name: string, goal: string | undefined, right: LifeIconKey[]];
 
@@ -125,6 +119,26 @@ export function gradeOf(
 }
 
 if (import.meta.main) {
+  const { values } = parseScriptArgs({
+    options: { check: { type: "boolean" } },
+    usage: "Usage: bun scripts/evals/icon-cases.ts [--check]",
+  });
+  if (values.check) {
+    for (const keys of [
+      ...CASES.map((c) => c[2]),
+      ...STEP_CASES.map((c) => c[1]),
+    ]) {
+      for (const key of keys) {
+        LifeIconKey.parse(key);
+      }
+    }
+    console.log(`icon fixtures valid: ${CASES.length + STEP_CASES.length}`);
+    process.exit(0);
+  }
+  const { spendGuard } = await import("@life/server/src/host/outputs/spending");
+  await spendGuard();
+  const { iconNow, matterItemOf, pickIcons, pickOf, readIconPicks } =
+    await import("../../apps/server/src/memory/ledger/icon-picks");
   const views = CASES.map(
     ([name, goal], i) =>
       ({

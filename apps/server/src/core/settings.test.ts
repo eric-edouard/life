@@ -29,17 +29,22 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
 // asks-answerer-retired (9 Dec 2026; rebuild, 10 Dec): the retired keys (the asks answerer, the hand-out pace, the
 // relationship reads, voice's own backup switch) are no longer read; the strict schema refuses a file still holding one,
 // and the rebuild's one migration drops them (docs/plans/2026-12-10-rebuild-data-changes.md).
-test("asks-answerer-retired: a settings file holding a retired key is refused, never half read", () => {
+test("settings-refuses-retired-keys / asks-answerer-retired: a retired key refuses the whole settings file", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
   for (const [i, retired] of [
     { desk: { asksAnsweredBy: "t3-test", runtimes: {} } },
     { desk: { handOut: { aDay: 3, cardsWaiting: 5 } } },
     { personal: { personas: {}, relationshipReads: {} } },
     { voice: { backups: true, speakers: false } },
+    { agents: {} },
+    { notifications: {} },
+    { aura: {} },
   ].entries()) {
     const path = join(dir, `${i}.json`);
-    writeFileSync(path, JSON.stringify(retired));
+    const text = JSON.stringify({ engine: "codex", ...retired });
+    writeFileSync(path, text);
     expect(() => readSettings(path)).toThrow();
+    expect(Bun.file(path).size).toBe(Buffer.byteLength(text));
   }
 });
 

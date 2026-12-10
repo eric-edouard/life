@@ -122,7 +122,7 @@ flowchart LR
 - **The passages** (`LIFE_STATE_DIR/memory/passages.sqlite`): rebuildable source-backed search text, separate from the index. The first message's unit owns a passage, identified by source and first-message id. Reconciliation follows complete grouping runs across midnight and month boundaries; search and embeddings use these same rows, including imported assistant messages excluded from model reading. Ordinary reindex reads metadata only.
 - **The vectors** (`LIFE_STATE_DIR/memory/vectors.sqlite`): normalized float32 vectors addressed by text hash, in partitions of at most 4,096 rows. Exact scans retain bounded best candidates per partition; an index rebuild never re-embeds. Each watcher embedding pass selects at most 256 missing hashes in SQLite, newest first, before loading their texts; arrivals precede historical backlog. Pruning compares stored hashes in SQLite, without loading the corpus. Episode search text lives in the rebuildable index.
 
-Model output is cached by unit hash and prompt version, so a night re-reads only what changed.
+Stages keep their outputs with prompt-version and input stamps, so a night re-reads only changed work. `askOnce` does not cache or deduplicate model requests; retries and forced reads remain individual logged calls.
 
 **Prompt parts.** A paragraph of a prompt that judges a person, a relationship or his own life sits between `<!-- part:<add-on> -->` and `<!-- /part -->` (inline, no nesting; `models/prompt-parts.ts`; the prompts that hold one: `partsIn` of each file). A call is shown the file with the parts of add-ons that are off cut out and the markers of the rest removed, after the owner rule, with `{{owner}}` and `{{language}}` filled; a prompt's name, not its text, keys its outputs. An output is stamped `<prompt>-without-<off parts, sorted>` when a part was off, and `isPromptVersion` counts any variant as the same version, so switching an add-on re-runs nothing. Two call parts no add-on switches: a call turns one on (`callParts`, `step.ask`), stamped `-with-<its on call parts, sorted>`, and absent it the part is cut out. `mayKeep` is on when his words on what Life may keep (`truth/me.md`) are given in the call's context; `inPerson` when a history month's call shows a conversation in person. The close flag of the context is sent only with `relationships` on (`refContext`), and a page's frozen sections (Between us, Views, Health, while their add-on is off) are neither offered to the model nor aged: their lines stay, hidden by the readers. A desk brief is a prompt file too, read by `briefText`: its parts are picked by its caller, not by add-ons (`.claude/rules/models-and-prompts.md`).
 
@@ -208,7 +208,7 @@ someone else is capped at 0.6 confidence.
 
 | Part | What it is |
 |---|---|
-| Reading | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in five tiers: fast, instant, main, deep and judge. Outputs are cached by input and prompt, so a night re-reads only what changed. |
+| Reading | The owner's Claude or ChatGPT subscription (Life runs `claude` or `codex`, with no tools), or an OpenRouter or allmodels.io key, each in five tiers: fast, instant, main, deep and judge. Stages retain stamped outputs by input and prompt, so a night re-reads only changed work. The model entry does not cache requests. |
 | Search by meaning | [EmbeddingGemma 300M](https://huggingface.co/google/embeddinggemma-300m), run by llama.cpp in voice's `embedder` job, for voice and memory alike (`core/embedder.ts`). No text leaves the Mac to be embedded; without it, search is by words only. |
 | Transcription | The voice server's: ElevenLabs Scribe by default, paid by the hour of speech; or its speech service on the Mac (Nemotron 3 for who speaks when, VoxLingua107 for the language, Parakeet Ultra for the words), with Scribe only for Thai ([the voice server's processing](../apps/voice/docs/processing.md)). |
 | Voices | The MECT-B2 model, on the Mac, learning only from the names the owner gives. |
@@ -232,9 +232,9 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | Folder | What it holds |
 |---|---|
 | `core/` | Clock (with calendar-day arithmetic, `daysBefore`), list cuts (`lists.ts`), paths and the platform, settings and Life's fixed names (`names.ts`), process, lock, log, secrets, redaction, hashing, small JSON files, which outputs are on |
-| `records/` | Stored records only: every record Life writes, as zod schemas, one file per record (`unit.ts`, `episode.ts`, `observation.ts`, `fact-check.ts`, `ledger-entry.ts`, `source.ts`), plus `truth.ts` and the fields they share (`fields.ts`); each file names its store (`docs/SCHEMA.md`, the `layer-homes` gate). A schema nothing stores lives in `wire/` or with its one user |
+| `records/` | Stored records only: every record Life writes, as zod schemas, one file per record (`unit.ts`, `episode.ts`, `observation.ts`, `fact-check.ts`, `ledger-entry.ts`, `source.ts`), plus the directory documents (`people-file.ts`, `organizations.ts`, `chats.ts`, `areas.ts`, `project.ts`, `owner-text.ts`) and the fields they share (`fields.ts`); each file names its store (`docs/SCHEMA.md`, the `layer-homes` gate). A schema nothing stores lives in `wire/` or with its one user |
 | `wire/` | What crosses a boundary and is never stored: the contracts and vocabulary the phone, the connector and the main session read (`answer-blocks.ts`, `chat-message.ts`, `main-session-wire.ts`, `matter-id.ts`, the icons in `answer-icon.ts` and `life-icons.ts`) and the Settings screen's catalog (`settings/`). Imports only `core/`; `records/` may import it |
-| `models/` | The call and its cache (`llm.ts`, the one entry: `askOnce`, `PROVIDERS`), each provider in `providers/` (`claude.ts`, `codex.ts`, `api-engines.ts` through `routers.ts`), his Codex quota (`quota.ts`) |
+| `models/` | The model call (`llm.ts`, the one entry: `askOnce`, `PROVIDERS`), each provider in `providers/` (`claude.ts`, `codex.ts`, `api-engines.ts` through `api-routes.ts`), provider-local quota readers |
 | `sources/` | One reader per outside store, and the source contract (`contract.ts`) |
 | `todo-list/` | The to-do list contract (`TodoListBackend`), its two backends |
 | `payments/` | The payments contract (`PaymentsBackend`: its payments, its last sync, its terms) and its one backend, his `money` CLI |
@@ -253,8 +253,7 @@ fail any that does, and `scripts/gates/zones-and-cycles.test.ts` fails any impor
 `contract.ts`. The layers are folders, not packages: a folder becomes a package only when a second app imports it.
 Voice's server keeps pure policy in `shared/`, table-family reads and transitions in `store/`, and orchestration in its stage folders. Routes validate and map responses without SQL or provider fetches. `services.ts` composes the stages. Root wiring passes worker entry URLs into the stages because the compiled executable resolves every bundled module from that directory. Fallow checks the stage boundaries; the cycle gate checks actual imports, including types. Search's derived people links are maintained with its passages, and paid-job changes use one send compare-and-set in the job store.
 
-`core/` is shared with the voice server: the core files it imports are listed in `scripts/gates/imports.test.ts`
-(`CORE_USED_BY_VOICE`), so a change to one is a change to voice too.
+`core/` is shared with the voice server: `CORE_USED_BY_VOICE` in `scripts/gates/layer-homes.test.ts` lists its transitive runtime imports. Development scripts have a separate inventory and cannot widen that runtime surface. The shared runtime core imports no Life paths, settings or startup code.
 The reasons are in the [architecture plan](plans/2026-10-22-architecture.md).
 
 The bridge family stays flat in `sources/` (`matrix-homeserver.ts`, `matrix-login.ts`, `matrix-send.ts`, the

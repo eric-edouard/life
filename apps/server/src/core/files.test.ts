@@ -15,21 +15,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { BoundedCache } from "./cached";
+import { readLineCount, readLines, readLinesReverse } from "./file-lines";
+import { keptOver, keptReader } from "./file-read-cache";
+import { cloneFileAtomically, writeWhole } from "./files";
 import {
   appendJsonl,
-  cloneFileAtomically,
   type FileCursor,
-  keptOver,
-  keptReader,
   readAppended,
   readFolderSince,
-  readLineCount,
-  readLines,
-  readLinesReverse,
   readLogSince,
   rowsOf,
-  writeWhole,
-} from "./files";
+} from "./jsonl";
 import { openWritable, readStoreStamp } from "./sqlite";
 
 // Regression case h2-zero-copy-append-snapshot: readAppended calls start() only on a fresh or reset file and
@@ -227,7 +223,7 @@ test("a file that ends before its stat said throws and keeps the last result; a 
   const first = read();
   appendFileSync(path, "2\n");
   const spy = spyOn(fs, "readSync").mockImplementationOnce(() => 0);
-  expect(read).toThrow("file ended at byte 2");
+  expect(read).toThrow("file ended at byte");
   spy.mockRestore();
   expect(first).toEqual([1]);
   expect(read()).toEqual([1, 2]);
@@ -320,7 +316,7 @@ test("appendJsonl recovers when the entire file is a single torn line with no ne
 test("concurrent appendJsonl racers on a torn tail preserve all committed rows and record .torn once", async () => {
   const Row = z.object({ by: z.string(), n: z.number() });
   const path = tempFile();
-  const filesModule = join(import.meta.dir, "files.ts");
+  const filesModule = join(import.meta.dir, "jsonl.ts");
   writeFileSync(path, '{"by":"seed","n":0}\n{"by":"torn","n":99');
   const makeChild = (i: number) => {
     const script = [

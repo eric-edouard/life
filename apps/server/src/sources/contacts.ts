@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { isThere, keptOver } from "../core/files";
+import { keptOver } from "../core/file-read-cache";
+import { isThere } from "../core/files";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
+import { digitsOf } from "../core/phone-digits";
 import { APP_DATA } from "../core/platform";
 import {
   openNativeStore,
@@ -15,7 +17,6 @@ import { Birthday } from "../records/fields";
 import { readGoogleContacts } from "./google-contacts";
 import {
   type Contact,
-  digitsOf,
   fromAppleS,
   isMailAddress,
   PHONE_WRITTEN,

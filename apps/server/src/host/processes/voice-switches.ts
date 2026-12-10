@@ -1,6 +1,7 @@
 import { isMeasuredCopy } from "../../core/clock";
 import { type Settings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
+import { readEngine } from "../../models/llm";
 import {
   voiceServerMissing,
   writeVoiceServer,
@@ -48,7 +49,7 @@ export async function reconcileVoiceSwitches(
   if (voiceServerMissing()) {
     return false;
   }
-  const engine = current.engine ?? "claude";
+  const engine = readEngine(current);
   const languages = readOwnerLanguages();
   const transcriber =
     current.voice?.transcriber ??

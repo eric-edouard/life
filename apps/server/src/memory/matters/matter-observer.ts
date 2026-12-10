@@ -1,14 +1,15 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import type { Engine, SourceName } from "../../core/names";
+import type { Engine } from "../../core/engine";
+import type { SourceName } from "../../core/source-name";
 import {
   type MatterNow,
   matterKeyOf,
   sourcesOfMatter,
   titleOfMatter,
 } from "../../records/matter-event";
-import type { ProjectShown } from "../../records/truth";
+import type { ProjectShown } from "../../records/project";
 import { sourceRefOf } from "../corrections/deletions";
 import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";

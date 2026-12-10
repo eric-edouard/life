@@ -1,6 +1,6 @@
 import { Command } from "commander";
 import { clock } from "../../core/clock";
-import { SourceName } from "../../core/names";
+import { SourceName } from "../../core/source-name";
 import { healBridges } from "../messaging/bridges";
 import {
   account,

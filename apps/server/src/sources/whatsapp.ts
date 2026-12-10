@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../core/clock";
+import { digitsOf } from "../core/phone-digits";
 import {
   openNativeStore,
   type StoreShape,

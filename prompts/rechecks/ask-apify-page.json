@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "engine": "claude",
+  "file": "ask-apify-page.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "ask-apify-page-owner-contract",
+      "inputSha256": "5399ca4092055119ba91b06159b2ff9198e49319b5a4ab7c934c397357a23006",
+      "outputSha256": "054b8c756f5160f48a0b74a2efc29831e2cda58d092455618494f1259ec841c2",
+      "passed": true,
+      "systemSha256": "45fc0684b13efbcbbbbb82c9d6b84c874fcd535255f74570fe677667c8743b84"
+    },
+    {
+      "id": "ask-apify-page-rejects-unapproved-act",
+      "inputSha256": "4e406d3c7e94e30ded57601bcfa80e2dc2b9551aefd49b49df4f6464b22b68fb",
+      "outputSha256": "c321af1887e9dd72bb5aef30328421c0683a961ce73468ee3a2296f445811124",
+      "passed": true,
+      "systemSha256": "45fc0684b13efbcbbbbb82c9d6b84c874fcd535255f74570fe677667c8743b84"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-apify-page.calls.json",
+  "outputsSha256": "1fd9a1b47364721957a0626357dbfd5fbfa36aa0a355cca4f9a61e91313dca12",
+  "promptSha256": "202cef997c9c5f41d8a81362a6c38acb9c6765e24913683d6b5627a42b4ca876",
+  "realCalls": 2
+}

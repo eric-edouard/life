@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
-import { DESK_AGENT } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { DESK_AGENT } from "../../core/life-names";
 import { queuedEvents } from "../../desk-store/desk-read";
 import type { ListenedSource } from "../../events/events";
 import {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Person } from "../../records/truth";
+import type { Person } from "../../records/people-file";
 import type { Contact } from "../../sources/normalize";
 import { dayLines } from "../reads/read-day";
 import {

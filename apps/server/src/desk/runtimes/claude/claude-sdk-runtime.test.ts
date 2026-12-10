@@ -13,7 +13,7 @@ import type {
   Options,
   SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { RULES_HEADING } from "../../../core/names";
+import { RULES_HEADING } from "../../../core/life-names";
 import { AGENT_ACTS } from "../../../core/paths";
 import { readSettings, setSettings } from "../../../core/settings";
 import { readIsLifePluginOn } from "../../../host/agents/claude-app-listing";

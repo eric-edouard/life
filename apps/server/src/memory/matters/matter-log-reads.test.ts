@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";

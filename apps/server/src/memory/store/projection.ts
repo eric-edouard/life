@@ -6,7 +6,7 @@ import {
   type FileCursor,
   readFolderSince,
   readLogSince,
-} from "../../core/files";
+} from "../../core/jsonl";
 import { withSyncLock } from "../../core/lock";
 import { openWritable } from "../../core/sqlite";
 

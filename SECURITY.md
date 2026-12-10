@@ -224,6 +224,9 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
   is its own, in his browser. Not choosing Claude sends nothing.
+  For its quota reserve, Life asks Claude Code's `/usage` command: the program reads subscription usage from
+  Anthropic with its own login, with no model call or memory text. Life never reads its sign-in token or keeps the
+  command's session analytics. Choosing another engine stops these usage reads.
 - Anonymous diagnostics to Life's developer: proposed, not built (issue #1599, his ask of 28 Nov 2026); nothing leaves
   until it ships with its fields listed here and a way to turn it off.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a

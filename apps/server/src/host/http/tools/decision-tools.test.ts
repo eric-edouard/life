@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as clocks from "../../../core/clock";
 import { DAY, HOUR } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
-import { OWNER_ASKER } from "../../../core/names";
+import { OWNER_ASKER } from "../../../core/life-names";
 import { QUICK_SUGGESTIONS } from "../../../core/paths";
 import { mayHaveGone } from "../../../core/refused";
 import { cursorAt, type MessageDraft } from "../../../memory/asks/draft";

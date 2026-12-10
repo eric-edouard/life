@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import { DESK_AGENT } from "../../core/names";
+import { DESK_AGENT } from "../../core/life-names";
 import { transcripts } from "../../memory/units/unit-words";
 import { isSettledAfter } from "../../sources/voice-server/voice-server-speech";
 import type { Store } from "../../sources/voice-server/voice-store";

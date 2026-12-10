@@ -1,5 +1,5 @@
 import { HOUR } from "../core/clock";
-import { FULL_DISK, unreadable } from "../core/files";
+import { FULL_DISK, unreadable } from "../core/file-access";
 import type { Descriptor } from "./contract";
 import {
   DB,

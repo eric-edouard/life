@@ -1,4 +1,4 @@
-import { cached, safe } from "../../core/cached";
+import { cached } from "../../core/cached";
 import { clock, DAY, MIN } from "../../core/clock";
 import { type LogEvent, recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
@@ -32,6 +32,7 @@ import { crashCard } from "./crash-card";
 import { deskCard } from "./desk-card";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";
+import { safe } from "./safe-read";
 
 // The status snapshot: each part of Life that can break as a card, its state now, read from Life's own records and stores,
 // nothing written. Only the nightly report reads it: it mails the cards in red (`redCards`). A card's colour is

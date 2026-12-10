@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Command } from "commander";
+import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
-import { cliEnv, WINDOWS } from "../../core/platform";
+import { WINDOWS } from "../../core/platform";
 import { exec, readProgram } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";

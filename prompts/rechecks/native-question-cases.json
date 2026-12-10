@@ -1,0 +1,66 @@
+{
+  "fixture": "fabricated isolated owner/state/snapshot; no user accounts or sources",
+  "suite": "scripts/evals/question-cases.ts",
+  "runs": [
+    {
+      "mode": "fresh",
+      "run": "2026-12-10T16-10-01.222Z",
+      "providerRequests": 1,
+      "replayedRequests": 0,
+      "voiceRequests": 0,
+      "cases": [
+        {
+          "id": "B-block-none",
+          "ms": 3081,
+          "passed": true,
+          "points": [
+            {
+              "fact": "shows none, shown none",
+              "id": "b0",
+              "mark": "ok",
+              "true": true
+            }
+          ],
+          "reply": "# 42 days\n\nFrom March 3 there are 28 days to the end of March, then 14 more to April 14. Leap years don't change this, since February isn't in the range.\n\n```life:question\n{\"answers\":[\"How many weeks is that?\",\"Count both days too\",\"What day of the week is April 14?\"]}\n```",
+          "acts": [],
+          "asker": "made-up",
+          "calls": [],
+          "chars": 0,
+          "refs": [],
+          "snapshot": "fabricated",
+          "tools": []
+        }
+      ]
+    },
+    {
+      "mode": "fresh",
+      "run": "2026-12-10T16-10-29.921Z",
+      "providerRequests": 1,
+      "replayedRequests": 0,
+      "voiceRequests": 0,
+      "cases": [
+        {
+          "id": "B-block-phrase",
+          "ms": 2920,
+          "passed": true,
+          "points": [
+            {
+              "fact": "shows phrase, shown phrase",
+              "id": "b0",
+              "mark": "ok",
+              "true": true
+            }
+          ],
+          "reply": "Here's how to say it to the driver. Add \"khrap\" if you're a man or \"kha\" if you're a woman, to sound polite.\n\n```life:phrase\n{\"lang\":\"th\",\"mine\":\"Thank you\",\"text\":\"ขอบคุณครับ\",\"to\":\"the driver\"}\n```\n\n```life:question\n{\"answers\":[\"How do I say \\\"keep the change\\\"?\",\"How do I say \\\"stop here, please\\\"?\"]}\n```",
+          "acts": [],
+          "asker": "made-up",
+          "calls": [],
+          "chars": 0,
+          "refs": [],
+          "snapshot": "fabricated",
+          "tools": []
+        }
+      ]
+    }
+  ]
+}

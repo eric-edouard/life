@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMeasuredCopy } from "../../../core/clock";
-import { linesOf } from "../../../core/files";
+import { linesOf } from "../../../core/file-lines";
 import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
 import { claudeExchangesOf } from "../../../core/session-exchanges";

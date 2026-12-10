@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "engine": "claude",
+  "file": "connector-instructions.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "connector-instructions-owner-contract",
+      "inputSha256": "ea4736510acb758402e6a4594ba95ebce539166cc1b72d8532a89e6fa4b02c9c",
+      "outputSha256": "a3aeddc42e8e83eea3adb3ceccb89f0100fd7ffe36ce1614c91cd8b68098e707",
+      "passed": true,
+      "systemSha256": "3aae171821bdfa13b7b28ec34d425fc3dd6ee0fec353abc6f6ff7d0cce72ef56"
+    },
+    {
+      "id": "connector-instructions-rejects-unapproved-act",
+      "inputSha256": "cd7d6e06d8b652930b0dc11658b79cda1d5b667dd9079794e842c3663ef39cf7",
+      "outputSha256": "69c2b8e06630556f0356093d2679ff3a26a9ce177a8c784ce85a52760a2db3b6",
+      "passed": true,
+      "systemSha256": "3aae171821bdfa13b7b28ec34d425fc3dd6ee0fec353abc6f6ff7d0cce72ef56"
+    }
+  ],
+  "outputs": "prompts/rechecks/connector-instructions.calls.json",
+  "outputsSha256": "d22b9ffda262819e35f9350d19d764634bb7cd294a705c996041beab53f8c880",
+  "promptSha256": "8a1fb9097ae8c23122789b51c4dbd52e7d75572f9f1f60f02293c8f45a45a4c4",
+  "realCalls": 2
+}

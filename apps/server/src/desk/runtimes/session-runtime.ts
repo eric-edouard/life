@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
+import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import { cliEnv } from "../../core/platform";
 import {
   type Agent,
   PrePromptCancelled,

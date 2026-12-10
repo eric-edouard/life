@@ -1,4 +1,4 @@
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
 import { readAppendedLatest } from "../store/appended-reads";

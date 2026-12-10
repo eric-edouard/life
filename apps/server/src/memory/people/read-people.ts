@@ -1,11 +1,11 @@
 import {
   type InferredPerson,
-  type Observation,
   peopleOutsideDirectoryOf,
-  type Unresolved,
   unfoldedOf,
-} from "../../records/observation";
-import { type DirectoryParty, ME } from "../../records/truth";
+} from "../../records/inferred-person";
+import type { Observation } from "../../records/observation";
+import { type DirectoryParty, ME } from "../../records/people-file";
+import type { Unresolved } from "../../records/unresolved";
 import { readCorrections } from "../corrections/corrections";
 import {
   type PictureIndex,

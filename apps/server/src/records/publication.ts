@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import { isoDateTime } from "./fields";
 
 // Memory's record of what it read (memory/publications.jsonl, docs/SCHEMA.md).

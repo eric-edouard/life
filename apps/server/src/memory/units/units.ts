@@ -1,9 +1,9 @@
 import { DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readImessageAutomation } from "../../core/imessage-automation";
-import type { SourceName } from "../../core/names";
 import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
+import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import { messageIdOfMail } from "../../sources/normalize";

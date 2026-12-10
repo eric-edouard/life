@@ -20,7 +20,7 @@ import {
   loadTruth,
   readOwner,
 } from "../../memory/identity/read-truth";
-import { ownerIn } from "../../records/truth";
+import { ownerIn } from "../../records/people-file";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { changeSetting } from "../settings/settings-gate";
 import {

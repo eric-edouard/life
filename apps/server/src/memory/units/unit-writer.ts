@@ -1,8 +1,8 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
-import { SourceName } from "../../core/names";
+import { appendJsonl } from "../../core/jsonl";
+import { SourceName } from "../../core/source-name";
 import { Published } from "../../records/publication";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../sources/voice-server/voice-store";

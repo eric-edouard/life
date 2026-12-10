@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import { ContentHash, isoDate, isoDateTime, UnitId } from "./fields";
 
 // Memory's units (memory/units/, docs/SCHEMA.md); each record is one file (`verdict.ts`, `file-entry.ts`, `zone.ts`,

@@ -3,15 +3,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { z } from "zod";
 import { clock, daysBefore, MIN } from "../../core/clock";
-import {
-  appendJsonl,
-  isSameStamp,
-  readAppended,
-  readFileStamp,
-} from "../../core/files";
+import type { Engine } from "../../core/engine";
+import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import { log } from "../../core/log";
-import type { Engine } from "../../core/names";
 import { exec } from "../../core/proc";
 import { isOnline } from "../../models/llm";
 import { isPromptFamily } from "../../models/prompt-parts";

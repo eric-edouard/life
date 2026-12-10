@@ -1,0 +1,23 @@
+{
+  "kind": "cli-only-receipt-reattestation",
+  "reason": "Approved parseScriptArgs substitution only; paid outputs, cases, evaluation functions and provider logs unchanged. No paid rerun.",
+  "beforeCodeSha256": "73440159e20fc672b8260718d83350c15d7c23b62683dbae31622fc2e6cc30aa",
+  "afterCodeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "beforeRunnerSha256": "bffb845f26f7be5472cc2462daf31ae06f616746946738b8e2193e5dfd1bd7f9",
+  "afterRunnerSha256": "2dd6a1691b1355d1feb14f958f8073eb5dadb749b1a9e6ba824e6cad09b3ee9d",
+  "receipts": [
+    "prompts/rechecks/answer-first.json",
+    "prompts/rechecks/ask-access-page.json",
+    "prompts/rechecks/ask-account-page.json",
+    "prompts/rechecks/ask-apify-page.json",
+    "prompts/rechecks/ask-pages.json",
+    "prompts/rechecks/ask-qr-page.json",
+    "prompts/rechecks/connector-instructions.json",
+    "prompts/rechecks/decision-rules.json",
+    "prompts/rechecks/decision-self-check.json",
+    "prompts/rechecks/event-message.json",
+    "prompts/rechecks/event-revision-asked.json",
+    "prompts/rechecks/matter-words.json"
+  ],
+  "diff": "--- runner-before-cli-cleanup\n+++ runner-after-cli-cleanup\n@@ -7,6 +7,7 @@\n import { askOnce, llmFor } from \"@life/server/src/models/llm\";\n import { z } from \"zod\";\n import stageData from \"../../apps/server/src/test-data/model-stage-fixtures.json\";\n+import { parseScriptArgs } from \"../shared/script-cli\";\n \n /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made\n  * (or `none: <why>`). */\n@@ -502,11 +503,10 @@\n }\n \n if (import.meta.main) {\n-  const { parseArgs } = await import(\"node:util\");\n-  const { values } = parseArgs({\n-    args: process.argv.slice(2),\n+  const { values } = parseScriptArgs({\n     options: { \"run-cases\": { type: \"boolean\" }, stage: { type: \"string\" } },\n-    strict: true,\n+    usage:\n+      \"Usage: bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>\",\n   });\n   if (!(values[\"run-cases\"] && values.stage)) {\n     throw new Error(\n"
+}

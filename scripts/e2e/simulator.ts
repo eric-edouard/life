@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
 import project from "../../apps/voice/apps/ios/project.yml";
 
@@ -106,7 +107,7 @@ export async function sourceStamp() {
   )
     .split("\0")
     .filter(Boolean);
-  const hash = new Bun.CryptoHasher("sha256")
+  const hash = sha256Hasher()
     .update(await git(["ls-files", "--stage"]))
     .update("\0")
     .update(await git(["diff", "--binary"]))

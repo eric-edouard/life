@@ -3,12 +3,14 @@
 // allmodels); and how full his Codex quota is.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { CHARS_PER_TOKEN, Engine } from "../core/engine";
 import { log } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
-import { CHARS_PER_TOKEN, Engine } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
+import { BUILT_IN_RUNTIME, type RuntimeName } from "../core/runtimes";
 import { settings } from "../core/settings";
+import type { Quota } from "./model-call";
 import {
   type Answer,
   type AskOnceOptions,
@@ -20,10 +22,9 @@ import {
 } from "./model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
+import { MAX_TOKENS } from "./providers/api-routes";
 import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
-import type { Quota } from "./quota";
-import { MAX_TOKENS } from "./routers";
 
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
@@ -84,7 +85,7 @@ export const stamp = (
 });
 
 /** Every model provider, one entry each. */
-const PROVIDERS: Record<Engine, Provider> = {
+export const PROVIDERS: Record<Engine, Provider> = {
   allmodels,
   claude,
   codex,
@@ -92,8 +93,8 @@ const PROVIDERS: Record<Engine, Provider> = {
 };
 
 /**
- * His Codex plan's usage, read from Codex's app-server (no model call, no quota spent) and logged, unread too, so the
- * last line is the last reading: undefined when this process's calls (on `engine`, his setting unless a bench says) don't go to Codex, Codex doesn't answer, or the
+ * His selected subscription plan's usage, read by its provider (no model call, no quota spent) and logged, unread too, so the
+ * last line is the last reading: undefined when this process's calls (on `engine`, his setting unless a bench says) have no subscription quota reader, its program does not answer, or the
  * engine setting is corrupt (the night's own calls fail on it, loudly). Never throws.
  */
 export async function quota(engine?: Engine) {
@@ -118,6 +119,25 @@ export const providerOf = (engine: Engine) => {
   const { integration, label, pricedAs } = PROVIDERS[engine];
   return { integration, label, pricedAs };
 };
+
+/** The provider sharing a desk runtime's sign-in, when its own terms need checking. */
+export const engineOfRuntime = (runtime?: string) =>
+  (Object.entries(PROVIDERS) as [Engine, Provider][]).find(
+    ([, p]) =>
+      !!runtime &&
+      p.runtime === runtime &&
+      p.integration.requirements.length > 0
+  )?.[0];
+
+/** A model engine's billing basis; an unknown log provider is not a model engine. */
+export const billingBasisOf = (name: string) => {
+  const parsed = Engine.safeParse(name);
+  return parsed.success ? PROVIDERS[parsed.data].basis : undefined;
+};
+
+/** The runtime sharing an explicitly selected engine's login, else Life's built-in runtime. */
+export const runtimeOfEngine = (engine?: Engine): RuntimeName =>
+  (engine && PROVIDERS[engine].runtime) || BUILT_IN_RUNTIME;
 
 /**
  * Characters of input one call of `llm` can take: its context less room for the answer (the API engines' cap, taken
@@ -150,16 +170,16 @@ export async function readEngineCheck(engine = readEngine()) {
   const { check, host } = PROVIDERS[engine];
   const met = await check?.();
   return {
-    claudeFound: met?.claudeFound ?? true,
-    claudeSignedIn: met?.claudeSignedIn ?? true,
     credits: met?.credits ?? null,
     host,
+    installed: met?.installed ?? true,
     // Each key it takes, the page where it is made, and whether it is set.
     keys: PROVIDERS[engine].keys.map((k) => ({
       ...k,
       set: Boolean(process.env[k.name]),
     })),
     online: await isOnline(engine),
+    signedIn: met?.signedIn ?? true,
   };
 }
 
@@ -199,7 +219,12 @@ export async function askOnce(
     opts.context === undefined
       ? ""
       : `\n\n<context>\n${JSON.stringify(opts.context)}\n</context>\n`;
-  const system = `${promptText(opts.prompt, opts.callParts)}${context}`;
+  if (opts.system !== undefined && isOwnLife(OWNER_DATA_DIR)) {
+    throw new Error(
+      "composed evaluation instructions are for a copy, never his own data"
+    );
+  }
+  const system = `${opts.system ?? promptText(opts.prompt, opts.callParts)}${context}`;
   const made = {
     ...stamp(llm, opts.prompt, opts.run, opts.callParts),
     effort: llm.effort,

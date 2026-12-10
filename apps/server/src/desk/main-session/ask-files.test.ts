@@ -13,8 +13,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DAY } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { askFilePathOf, sweepAskFiles } from "../../desk-store/ask-files";
@@ -25,7 +25,7 @@ import {
   Line,
 } from "../../memory/decisions/agent-question-lines";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { Correction } from "../../records/observation";
+import { Correction } from "../../records/correction";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { MainSessionAsk } from "../../wire/main-session-wire";

@@ -1,5 +1,5 @@
 import { clock } from "../../core/clock";
-import type { DecisionGroup } from "../../core/names";
+import type { DecisionGroup } from "../../core/decision-group";
 import { notDone } from "../../core/refused";
 import {
   deletionsNow,
@@ -29,12 +29,12 @@ import {
 } from "../../memory/matters/move-ended";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
-import { isoDateTime } from "../../records/fields";
-import type { MatterControl, MatterNow } from "../../records/matter-event";
 import {
   Correction,
   RETIRED_MATTER_CORRECTION_KINDS,
-} from "../../records/observation";
+} from "../../records/correction";
+import { isoDateTime } from "../../records/fields";
+import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
 import { changeMatterTodoItems, TICK_LIMIT_MS } from "../acts/change-todo-item";

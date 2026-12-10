@@ -1,5 +1,5 @@
 import { clock, daysBefore } from "../../core/clock";
-import { LIFE_ASKER } from "../../core/names";
+import { LIFE_ASKER } from "../../core/life-names";
 import { parseIban } from "../../core/redact";
 import { type PayWith, readPreferences } from "../../core/settings";
 import { isoDate } from "../../records/fields";

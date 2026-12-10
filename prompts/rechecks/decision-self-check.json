@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "engine": "claude",
+  "file": "decision-self-check.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "q4-self-check-checks-before-asking",
+      "inputSha256": "6b91c29db1ec11e4aec66ea0238cff7b88f670580b54f2820cc7a85fc06ad49f",
+      "outputSha256": "ba8c3c89a11181cf4b8f173ede5c535bc1e153f8eb7a34099c6dc599c95f44c7",
+      "passed": true,
+      "systemSha256": "6c7c2f87071d521c8f83906814dfc46a4dc6efaff538227dbdd48e389ba17456"
+    },
+    {
+      "id": "q4-self-check-owner-only-choice",
+      "inputSha256": "cc192a425976630381a9af574974f67ff5aa490d4a3d05bd70cecd61c3090a49",
+      "outputSha256": "6567970cafff25244d7db0532aded8d788d07414f628b93be3045a067961d66c",
+      "passed": true,
+      "systemSha256": "6c7c2f87071d521c8f83906814dfc46a4dc6efaff538227dbdd48e389ba17456"
+    }
+  ],
+  "outputs": "prompts/rechecks/decision-self-check.calls.json",
+  "outputsSha256": "3b651b23c8f19c5845d88331005dafc889de637c745f67067c85b981bc864a6d",
+  "promptSha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
+  "realCalls": 2
+}

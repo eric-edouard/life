@@ -1,5 +1,5 @@
 import { daysBefore } from "../../core/clock";
-import { firstNameOf, ownerIn } from "../../records/truth";
+import { firstNameOf, ownerIn } from "../../records/people-file";
 import { readStore, withStore } from "../../sources/voice-server/voice-store";
 import type { VoiceTurn } from "../../sources/voice-server/voice-turns";
 import type { Truth } from "../identity/read-truth";

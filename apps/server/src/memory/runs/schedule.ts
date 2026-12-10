@@ -1,10 +1,10 @@
 import { join } from "node:path";
 import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
-import type { Engine } from "../../core/names";
 import { systemZone } from "../../core/platform";
-import { quota } from "../../models/llm";
-import type { Quota } from "../../models/quota";
+import { providerOf, quota, readEngine } from "../../models/llm";
+import type { Quota } from "../../models/model-call";
 import { OUT } from "../store/memory-paths";
 import { dayStart, localTime, wall } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
@@ -85,7 +85,7 @@ export const afterNightDue = (
   decide(tick, job) === "run";
 
 /**
- * Above this share of his Codex plan, the runs that can wait do (imports, evals), so the night keeps
+ * Above this share of his chosen subscription plan, the runs that can wait do (imports, evals), so the night keeps
  * the rest: a re-read night takes about 12 to 14% of a week (the 21 Oct review, gap 6).
  */
 const RESERVE = 75;
@@ -98,14 +98,18 @@ export const reserved = (
   (q?.used ?? 0) > RESERVE && !(q?.resetsAt && Date.parse(q.resetsAt) <= now);
 
 /** The nightly email's line on the quota. */
-export const quotaLine = (q: Quota | undefined, now = clock().getTime()) =>
-  `Codex quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evals wait` : ""}`;
+export const quotaLine = (
+  q: Quota | undefined,
+  now = clock().getTime(),
+  engine = readEngine()
+) =>
+  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evals wait` : ""}`;
 
 /** An eval or a bench run starts only under the reserve (his decision 12, 21 Oct: evals right after a reset). */
 export async function spareQuota(engine?: Engine) {
   const q = await quota(engine);
   if (reserved(q)) {
-    throw new Error(quotaLine(q));
+    throw new Error(quotaLine(q, clock().getTime(), engine));
   }
 }
 

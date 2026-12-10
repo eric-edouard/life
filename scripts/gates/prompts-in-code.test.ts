@@ -5,11 +5,14 @@ import { repoFiles } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { APIFY_RUN_MAX_USD } from "@life/server/src/memory/asks/needs";
-import { briefText } from "@life/server/src/models/prompt-parts";
+import { briefText, readOwnerName } from "@life/server/src/models/prompt-parts";
+import { STAGES } from "../evals/prompt-versions";
 import {
   codeChildrenOf,
   isNode,
   type SyntaxNode as Node,
+  nameOf,
+  nodesIn,
   parseCode,
   textOf,
 } from "./gate-source.test";
@@ -138,15 +141,41 @@ function textsIn(node: unknown, out: string[] = []) {
   return out;
 }
 
-/** How many long strings talking to their reader `source` holds (`file` names its syntax: `.tsx` reads JSX). */
+const SYSTEM_SLOT = /^(?:system|systemPrompt|SYSTEM_PROMPT)$/;
+const INSTRUCTION_SLOT =
+  /^(?:system|systemPrompt|SYSTEM_PROMPT|instructions?|INSTRUCTIONS?|brief|BRIEF)$/;
+const hasLongProse = (text: string) =>
+  text.length >= LONG &&
+  YOU.test(text) &&
+  (text.match(WORDS)?.length ?? 0) > 40;
+/** Named instruction inputs catch short and third-person instructions as well as long prose. */
 function proseIn(source: string, file = "a.ts") {
-  if (!YOU.test(source)) {
-    return 0;
-  }
   const ast = parseCode(source, file);
-  return textsIn(ast.program).filter(
-    (t) => t.length >= LONG && YOU.test(t) && (t.match(WORDS)?.length ?? 0) > 40
-  ).length;
+  const long = textsIn(ast.program).filter(hasLongProse).length;
+  const short = nodesIn(ast.program).flatMap((node) => {
+    let key: string | undefined;
+    if (node.type === "VariableDeclarator") {
+      key = nameOf(node.id);
+    }
+    if (
+      node.type === "ObjectProperty" &&
+      SYSTEM_SLOT.test(nameOf(node.key) ?? "")
+    ) {
+      key = nameOf(node.key);
+    }
+    if (!(key && INSTRUCTION_SLOT.test(key))) {
+      return [];
+    }
+    const value = node.type === "VariableDeclarator" ? node.init : node.value;
+    if (!isNode(value)) {
+      return [];
+    }
+    const text = chainTextOf(operandsOf(value));
+    return text && !hasLongProse(text) && text.trim().includes(" ")
+      ? [text]
+      : [];
+  });
+  return long + short.length;
 }
 
 const LINE = `You read this line and you follow it to the letter, as you would any line written for you alone. ${"word ".repeat(50)}`;
@@ -174,7 +203,12 @@ const proseFound = () =>
   Object.entries(
     Object.fromEntries(
       repoFiles(LIFE_CODE_DIR, SCANNED, SOURCE).flatMap((file) => {
-        if (file.endsWith(".test.ts") || file.includes("/node_modules/")) {
+        if (
+          file.endsWith(".test.ts") ||
+          file.includes("/node_modules/") ||
+          file.includes("/test-data/") ||
+          file.includes("/test-support/")
+        ) {
           return [];
         }
         const n = proseIn(
@@ -211,8 +245,23 @@ const MOVED_FROM_CODE: Record<string, string> = {
   "event-message.v1": "0e7d61a6d2d6aae9",
   "event-revision-asked.v1": "77e824307d0d4138",
 };
-const renderedOf = (name: string, maxUsd = String(APIFY_RUN_MAX_USD)) =>
-  briefText(name, [], { apifyRunMaxUsd: maxUsd });
+const renderedOf = (name: string, maxUsd = String(APIFY_RUN_MAX_USD)) => {
+  const old = STAGES[name.replace(VERSION_ONE, "")]?.previousText;
+  if (old === undefined) {
+    throw new Error(`no literal moved text: ${name}`);
+  }
+  return old.trimEnd().replaceAll("{{apifyRunMaxUsd}}", maxUsd);
+};
+const VERSION_ONE = /\.v1$/;
+const OWNER_PRONOUN = /\b(he|him|his)\b/gi;
+const REFLEXIVE = / himself\b/gi;
+const approvedOwnerText = (text: string) =>
+  text
+    .replace(OWNER_PRONOUN, (match) =>
+      match.toLowerCase() === "his" ? "{{owner}}'s" : "{{owner}}"
+    )
+    .replaceAll("the owner", "{{owner}}")
+    .replace(REFLEXIVE, "");
 const digestOf = (text: string) => sha256Hex(text).slice(0, 16);
 
 test("prompts moved out of code render byte for byte as the code said them", () => {
@@ -226,4 +275,53 @@ test("prompts moved out of code render byte for byte as the code said them", () 
   expect(digestOf(renderedOf("ask-apify-page.v1", "21"))).not.toBe(
     MOVED_FROM_CODE["ask-apify-page.v1"]
   );
+});
+
+test("Q4 changes only approved owner references, retaining the frozen moved-text baseline", () => {
+  for (const [stage, fixture] of Object.entries(STAGES)) {
+    if (fixture.previousText === undefined) {
+      continue;
+    }
+    const old = fixture.previousText;
+    expect(fixture.frozen[`${stage}.v1.md`]).toBe(sha256Hex(old));
+    const next = readFileSync(
+      join(LIFE_CODE_DIR, "prompts", `${stage}.v2.md`),
+      "utf8"
+    );
+    expect([stage, next]).toEqual([stage, approvedOwnerText(old)]);
+    const rendered = briefText(`${stage}.v2`, [], {
+      answerIcons: "yes",
+      apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
+      changes: "changes",
+      doneSeenBy: "tap",
+      lifeActIcons: "send",
+      needKinds: "needs",
+      owner: "Avery",
+      recipientRule: "recipient",
+      selfCheck: "check",
+    });
+    expect(rendered).not.toContain("{{owner}}");
+  }
+  expect(approvedOwnerText("He sends his words to him himself.")).toBe(
+    "{{owner}} sends {{owner}}'s words to {{owner}}."
+  );
+  expect(approvedOwnerText("He sends his words.")).not.toBe(
+    "{{owner}} deletes words."
+  );
+  expect(readOwnerName()).toBeTruthy();
+});
+
+test("short and third-person inline instruction inputs are rejected without treating prompt names or UI titles as prompts", () => {
+  expect(proseIn('const system = "Return only JSON.";')).toBe(1);
+  expect(
+    proseIn('const request = {system: "Life must cite every fact."};')
+  ).toBe(1);
+  expect(
+    proseIn('const systemPrompt = "Never send " + name + " without consent.";')
+  ).toBe(1);
+  expect(
+    proseIn(
+      'const prompt = "memory-episodes.v11"; const title = "A normal title";'
+    )
+  ).toBe(0);
 });

@@ -2,9 +2,9 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
+import { DESK_AGENT, OWNER_ASKER } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
-import { DESK_AGENT, OWNER_ASKER } from "../../core/names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import {
@@ -23,7 +23,7 @@ import { localKey } from "../../host/connector/local-key";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
-  askPageOf,
+  readAskPage as askPageOf,
   RECIPIENT_RULE,
 } from "../../memory/decisions/decision-request";
 import { readLedger } from "../../memory/ledger/read-ledger";

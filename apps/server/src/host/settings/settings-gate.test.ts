@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: test spies on readFileSync
 import * as fs from "node:fs";
 import { join } from "node:path";
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   isBackupOn,

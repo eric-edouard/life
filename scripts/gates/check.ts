@@ -446,7 +446,12 @@ const isImportOnlyVsBase = (file: string) => {
 };
 if (
   !landing &&
-  files.some((f) => MATTER_EVAL_READS.test(f) && !isImportOnlyVsBase(f))
+  files.some(
+    (f) =>
+      MATTER_EVAL_READS.test(f) &&
+      !(f.startsWith("prompts/") && !existsSync(f)) &&
+      !isImportOnlyVsBase(f)
+  )
 ) {
   steps["attention eval"] = ["bun", "scripts/evals/matter-eval.ts", "--check"];
 }

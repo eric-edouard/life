@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { clock, DAY } from "../core/clock";
+import { sha256Hex } from "../core/hash";
 import { DESK_STORE } from "../core/paths";
 import type { AskFile } from "../wire/main-session-wire";
 
@@ -39,7 +40,7 @@ export const askFilePathOf = (id: string) =>
 
 /** Keeps `bytes` once by their sha256: their id and size. The same bytes again keep the file and renew its upload time. */
 export async function storeAskFile(bytes: Uint8Array) {
-  const hex = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  const hex = sha256Hex(bytes);
   const id = `file_${hex}`;
   const path = askFilePathOf(id);
   if (existsSync(path)) {

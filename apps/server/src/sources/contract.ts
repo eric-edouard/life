@@ -1,6 +1,6 @@
 import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
-import type { SourceName } from "../core/names";
+import type { SourceName } from "../core/source-name";
 import type { ShapeReport } from "../core/shape-report";
 import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type {

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { keptOver } from "../core/files";
+import { keptOver } from "../core/file-read-cache";
 import { HOME } from "../core/platform";
 import {
   openNativeStore,

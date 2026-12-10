@@ -12,7 +12,7 @@ import { writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { SourceName } from "../../core/names";
+import type { SourceName } from "../../core/source-name";
 import {
   readContactPictures,
   readContactRecords,

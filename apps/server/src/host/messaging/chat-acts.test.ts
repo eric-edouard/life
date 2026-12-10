@@ -4,7 +4,7 @@ import {
   mayHaveHappened,
   mayNotBeDeleted,
 } from "@life/server/src/core/refused";
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { unsendDraft } from "../../memory/decisions/draft-unsend";

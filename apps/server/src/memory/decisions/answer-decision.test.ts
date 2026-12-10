@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import type { DecisionGroup } from "../../core/names";
+import type { DecisionGroup } from "../../core/decision-group";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { readCorrections } from "../corrections/corrections";
 import { appendMatterEvent, readMatterLog } from "../matters/matter-events";

@@ -1,7 +1,9 @@
 import { join } from "node:path";
-import { z } from "zod";
-import { filesIn, keptReader, rowsOf } from "../../core/files";
-import { type Extracted, Imported } from "../../records/observation";
+import { keptReader } from "../../core/file-read-cache";
+import { filesIn } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
+import type { Extracted } from "../../records/extracted";
+import { Imported } from "../../records/imported";
 import { Unit } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
@@ -77,7 +79,7 @@ export const liveUnits = (units: Pick<Unit, "drop" | "id">[]) =>
   new Set(units.flatMap((u) => (u.drop ? [] : [u.id])));
 
 /** A unit line as liveness reads it: its id and drop alone (the whole schema on every day's file was most of a read). */
-const UnitLiveness = z.object({ drop: Unit.shape.drop, id: Unit.shape.id });
+const UnitLiveness = Unit.pick({ drop: true, id: true }).strip();
 
 const liveIn = keptReader((path) => liveUnits(rowsOf(path, UnitLiveness)));
 

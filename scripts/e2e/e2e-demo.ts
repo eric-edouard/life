@@ -10,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cliEnv } from "@life/server/src/core/platform";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
+import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs } from "../shared/script-cli";

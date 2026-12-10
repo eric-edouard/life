@@ -3,10 +3,10 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { stamp } from "../../models/llm";
+import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
-import { Correction } from "../../records/observation";
 import {
   DAY_RECORD_READ,
   DayRecord,

@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { readJson, writeJson } from "../../core/files";
-import { SourceName } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { SourceName } from "../../core/source-name";
 import { isoDateTime } from "../../records/fields";
 
 // Portal joins (glossary): the gate on Life's own joins of the bridged rooms he is only invited to. `chat-sync` joins

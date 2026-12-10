@@ -667,6 +667,9 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | derived era | The days before his first zone record that has no `source` (`derivedEraEnd`, `historical-zones.ts`): the only days photo offsets and sent-mail Date headers may set, defer or gap. | |
 | boundary zone | One layer of the code in fallow's checks (`.fallowrc.json`). | |
 | observation restoration | His taking back of an observation's outdated status (`observations-restored`): observation ids only, read by `outdatedBy`; no matter state. | |
+| people file | The strict stored directory document `truth/people.yaml` (`records/people-file.ts`), including the owner’s entry and its canonical parser. | PeopleFile |
+| closeness line | One appended judgment in `memory/closeness.jsonl` (`records/closeness-line.ts`); its complete history is retained. | Closeness |
+| projected agent status | An agent’s activity as read now: its stored active lifecycle split into running or waiting; ended, stopped and handed over keep their stored labels (`wire/agent-status.ts`). | ProjectedAgentStatus |
 
 Next: the [architecture](architecture.md) and [every record](SCHEMA.md).
 

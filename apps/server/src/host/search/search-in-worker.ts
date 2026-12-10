@@ -1,5 +1,5 @@
 import { Worker } from "node:worker_threads";
-import { IS_COMPILED_HELPER } from "../../core/paths";
+import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import type { Reader } from "../../memory/corrections/visibility";
 import type { DayRange } from "../../memory/time/zone-time";
 

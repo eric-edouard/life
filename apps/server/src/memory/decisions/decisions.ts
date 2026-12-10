@@ -1,6 +1,6 @@
 import { BoundedCache } from "../../core/cached";
 import { clock, realTime } from "../../core/clock";
-import { LIFE_ASKER } from "../../core/names";
+import { LIFE_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
 import { settings } from "../../core/settings";

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { clock, isMeasuredCopy } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
+import type { SourceName } from "../core/source-name";
 import {
   type AgentQuestion,
   answerRevisionOf,
@@ -47,7 +47,7 @@ import {
   sourceOf,
 } from "../memory/units/sources";
 import { isLifeOutput, speakerOf } from "../memory/units/units";
-import { briefText } from "../models/prompt-parts";
+import { briefText, readOwnerName } from "../models/prompt-parts";
 import { EventFilter } from "../records/registered-agent";
 import { eventKey, type SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
@@ -159,7 +159,7 @@ const DECISION_EVENT_OF: Record<
     states: ["lapsed"],
   },
   [DECISION_REVISION_ASKED]: {
-    about: briefText("event-revision-asked.v1"),
+    about: briefText("event-revision-asked.v2", [], { owner: "{{owner}}" }),
     // Still open: the card waits for its revision in its place.
     states: ["open"],
   },
@@ -484,7 +484,7 @@ export function eventTypes() {
     events: [
       {
         delivery: DELIVERY,
-        description: briefText("event-message.v1"),
+        description: briefText("event-message.v2"),
         inputSchema: z.toJSONSchema(
           argumentsOf(channels).extend({
             account: EventFilter.shape.account.describe(
@@ -498,7 +498,9 @@ export function eventTypes() {
       },
       ...Object.entries(DECISION_EVENT_OF).map(([name, { about }]) => ({
         delivery: DELIVERY,
-        description: about,
+        description: about.includes("{{owner}}")
+          ? about.replaceAll("{{owner}}", readOwnerName())
+          : about,
         inputSchema: z.toJSONSchema(z.object({}).strict(), { io: "input" }),
         name,
         payloadSchema: z.toJSONSchema(DecisionPayload),

@@ -2,10 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { MODEL_ENV } from "../core/cli-env";
 import { repoFiles } from "../core/git";
 import { LOG_DIR, logEvents, logFileOf } from "../core/log";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { MACHINE_DIR, MODEL_ENV } from "../core/platform";
+import { MACHINE_DIR } from "../core/platform";
 import type { Settings } from "../core/settings";
 import {
   askOnce,
@@ -21,10 +22,9 @@ import {
 } from "./llm";
 import { type CallReads, extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
+import { routesOf } from "./providers/api-routes";
 import { claudeTokens } from "./providers/claude";
-import { codexTokens } from "./providers/codex";
-import { quotaOf } from "./quota";
-import { routesOf } from "./routers";
+import { codexTokens, quotaOf } from "./providers/codex";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
@@ -115,6 +115,15 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     init: RequestInit
   ) => {
     const body = JSON.parse(String(init.body));
+    for (const forbidden of [
+      "tools",
+      "tool_choice",
+      "functions",
+      "function_call",
+      "mcp_servers",
+    ]) {
+      expect(Object.hasOwn(body, forbidden)).toBe(false);
+    }
     asked.push({ body, url });
     const [host] = body.provider.only;
     // Each host serves its own reply, unless the test names another.
@@ -703,8 +712,8 @@ test("a route: its router (the engine's when left out), model, hosts and effort"
   );
 });
 
-test("only a provider with a quota reads one: a Claude run reads none, whatever his setting", async () => {
-  expect(await quota("claude")).toBeUndefined();
+test("subscription providers declare a quota reader; an API engine has none", async () => {
+  expect(hasQuota("claude")).toBe(true);
   expect(await quota("allmodels")).toBeUndefined();
   expect(hasQuota("codex")).toBe(true);
   expect(hasQuota("allmodels")).toBe(false);

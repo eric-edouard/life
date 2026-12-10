@@ -8,10 +8,10 @@
 import { Database } from "bun:sqlite";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { appendJsonl } from "@life/server/src/core/files";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
-import { WakePointer } from "@life/server/src/core/replay";
+import { appendJsonl } from "../../apps/server/src/core/jsonl";
+import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import type { ReplayEvent } from "./replay";
 import { LIFE_COLUMN } from "./replay-log";
 import { KEY_ITEM, spentOf } from "./replay-outside";

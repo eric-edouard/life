@@ -1,5 +1,5 @@
-import { readAppended } from "../../core/files";
 import { digest } from "../../core/hash";
+import { readAppended } from "../../core/jsonl";
 import { normalize } from "../../memory/identity/unit-names";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { LedgerEntry, stands } from "../../records/ledger-entry";

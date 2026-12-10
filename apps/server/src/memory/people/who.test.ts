@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { Person } from "../../records/truth";
+import { Person } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
 import { BRIDGES } from "../../sources/matrix-homeserver";
 import { readWhatsappLidPhones } from "../../sources/whatsapp-lids";

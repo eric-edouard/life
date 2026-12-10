@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cliEnv, HOME, isOwnLife } from "../../core/platform";
+import { cliEnv } from "../../core/cli-env";
+import { HOME, isOwnLife } from "../../core/platform";
 import { exec, execOk, readProgram } from "../../core/proc";
 import { settings } from "../../core/settings";
 

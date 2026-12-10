@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../core/clock";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import {
   ANA,
   BOT,

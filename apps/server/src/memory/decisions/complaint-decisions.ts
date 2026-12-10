@@ -1,5 +1,5 @@
 import { digest } from "../../core/hash";
-import { LIFE_ASKER } from "../../core/names";
+import { LIFE_ASKER } from "../../core/life-names";
 import { complaintOf } from "../../records/ledger-entry";
 import { askOf } from "../ledger/read-ledger";
 import type { BeingFixed, Decision } from "./life-decisions";

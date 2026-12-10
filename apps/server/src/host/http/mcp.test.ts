@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { SignJWT } from "jose";
 import { DAY } from "../../core/clock";
-import { linesOf } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
 import { LOG_DIR } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
@@ -363,7 +363,7 @@ test("the server is named Life, carries its icons, and its instructions fit in 5
   });
   expect(json.result.serverInfo).toMatchObject({ name: "Life", title: "Life" });
   const { instructions } = json.result;
-  expect(instructions).toStartWith("Life is the owner's memory");
+  expect(instructions).toStartWith("Life is Test's memory");
   expect(instructions.length).toBeLessThanOrEqual(512);
   expect(
     json.result.serverInfo.icons.map((i: { src: string }) => i.src)

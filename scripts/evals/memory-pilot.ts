@@ -7,7 +7,6 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
-import { CHARS_PER_TOKEN, Engine } from "@life/server/src/core/names";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
 import {
@@ -29,6 +28,7 @@ import { askOnce, llmFor, llmSpec } from "@life/server/src/models/llm";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import { MENTIONS_READ } from "@life/server/src/records/read-reply";
 import { eventKey, type SourceEvent } from "@life/server/src/records/source";
+import { CHARS_PER_TOKEN, Engine } from "../../apps/server/src/core/engine";
 
 /** Where the pilot keeps its files: his data, outside `memory/`, so no lock and no nightly step reads it. */
 export const KEPT = join(OWNER_DATA_DIR, "docs", "memory-rework", "pilot");

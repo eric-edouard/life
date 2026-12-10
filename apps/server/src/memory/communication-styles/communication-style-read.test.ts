@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/names";
+import { OWNER_ASKER } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as models from "../../models/llm";
 import type { SourceEvent } from "../../records/source";

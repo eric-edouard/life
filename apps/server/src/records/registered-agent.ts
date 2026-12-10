@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AgentRole } from "../core/names";
+import type { AgentRole } from "../core/agent-role";
 
 // The desk's shapes (apps/server/src/desk/, docs/glossary.md): a registered agent's wait and what its turns report.
 
@@ -191,7 +191,6 @@ export const QuietLine = z.object({
 export type QuietLine = z.infer<typeof QuietLine>;
 
 /** A registered agent's status: `active` (a turn running or waiting), `stopped` (restarts on his word only), or done with. */
-export type AgentStatus = "active" | "stopped" | "handed_over" | "ended";
 
 /** Whether an agent in `role` takes no subject but its own (no move to it, no re-point): the caretaker, the main session. */
 export const hasFixedSubject = (role: AgentRole | null) =>

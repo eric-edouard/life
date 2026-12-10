@@ -1,13 +1,13 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
-import { isUnderway, type Project } from "../../records/truth";
+import { goalsOf } from "../../records/owner-text";
+import { isUnderway, type Project } from "../../records/project";
 import type { LifeIconKey } from "../../wire/life-icons";
 import { communicationStylesOf } from "../communication-styles/communication-style-read";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import type { Party } from "../identity/party";
-import { goalsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import {

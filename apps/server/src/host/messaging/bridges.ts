@@ -14,12 +14,12 @@ import { Command } from "commander";
 import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
-import type { SourceName } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { bundledBridge, WINDOWS } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
+import type { SourceName } from "../../core/source-name";
 import { forgetSignIn } from "../../memory/decisions/fix-decisions";
 import { dayNow } from "../../memory/time/zone-store";
 import {

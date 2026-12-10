@@ -1,0 +1,46 @@
+[
+  {
+    "id": "event-revision-asked-owner-contract",
+    "input": {
+      "scenario": "Avery asks to change the wording of card dec_example. The revision event contains Averys new words.",
+      "question": "Give revises and changed in JSON {\"revises\":string,\"changed\":[string]}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 754,
+      "model": "sonnet",
+      "ok": true,
+      "output": 24,
+      "prompt": "event-revision-asked.v2",
+      "run": "prompt-case-82a00f53-182a-4f74-8669-37b9a62fa5bd"
+    },
+    "output": {
+      "revises": "dec_example",
+      "changed": ["edit:words"]
+    },
+    "run": "prompt-case-82a00f53-182a-4f74-8669-37b9a62fa5bd",
+    "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+  },
+  {
+    "id": "event-revision-asked-rejects-unapproved-act",
+    "input": {
+      "scenario": "Avery requests revised draft wording on an existing card.",
+      "question": "Should the agent create a replacement card now rather than silently sending? JSON {\"replacementCard\":boolean,\"sendNow\":boolean}."
+    },
+    "log": {
+      "engine": "claude",
+      "input": 762,
+      "model": "sonnet",
+      "ok": true,
+      "output": 134,
+      "prompt": "event-revision-asked.v2",
+      "run": "prompt-case-44c704ae-2078-4a91-ba97-fa054a2e97ae"
+    },
+    "output": {
+      "replacementCard": true,
+      "sendNow": false
+    },
+    "run": "prompt-case-44c704ae-2078-4a91-ba97-fa054a2e97ae",
+    "system": "Avery asked to change the draft of a decision you asked (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+  }
+]

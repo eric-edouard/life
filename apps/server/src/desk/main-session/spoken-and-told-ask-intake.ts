@@ -1,5 +1,5 @@
 import { clock, HOUR } from "../../core/clock";
-import { readLines } from "../../core/files";
+import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";

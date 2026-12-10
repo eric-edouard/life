@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { DAY, daysBefore } from "../../core/clock";
-import { appendJsonl, filesIn } from "../../core/files";
+import { filesIn } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { isPromptVersion } from "../../models/prompt-parts";
+import { Closeness, ClosenessLevel } from "../../records/closeness-line";
 import type { MadeBy } from "../../records/fields";
-import { Closeness, ClosenessLevel } from "../../records/observation";
 import { chatGroups, type SourceEvent } from "../../records/source";
 import { speakerTurns } from "../../sources/voice-server/voice-server-speakers";
 import {

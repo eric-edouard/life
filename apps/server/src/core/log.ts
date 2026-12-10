@@ -1,8 +1,9 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { filesIn, linesOf } from "./files";
+import { linesOf } from "./file-lines";
+import { filesIn } from "./files";
+import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
-import { ROLE_ASKERS } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):

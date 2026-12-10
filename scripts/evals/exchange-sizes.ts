@@ -3,7 +3,6 @@
 // for each one's one-to-one chats and mail, in the order given.
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
-import { CHARS_PER_TOKEN } from "@life/server/src/core/names";
 import {
   directOf,
   readWithPeople,
@@ -17,6 +16,7 @@ import {
 } from "@life/server/src/memory/people/exchanges";
 import { readPeople } from "@life/server/src/memory/people/read-people";
 import { chatGroups, type SourceEvent } from "@life/server/src/records/source";
+import { CHARS_PER_TOKEN } from "../../apps/server/src/core/engine";
 import { parseScriptArgs } from "../shared/script-cli";
 
 /** The quiet between two messages of a chat, by band: the upper bound of each. */

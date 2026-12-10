@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { answeredAlready, cardMoved, notDone } from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";

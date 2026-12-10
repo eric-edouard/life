@@ -1,10 +1,10 @@
 import { clock, readEndOf } from "../../core/clock";
-import { unreadable } from "../../core/files";
+import { unreadable } from "../../core/file-access";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { SOURCE_NAMES, type SourceName } from "../../core/names";
 import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { SOURCE_NAMES, type SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { archiveDb, readArchivedHolding } from "../../sources/archived";
 import type {

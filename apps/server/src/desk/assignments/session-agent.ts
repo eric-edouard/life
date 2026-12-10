@@ -1,6 +1,6 @@
 import { AGENT_TITLE } from "../../../../claude-plugin/door-wire";
+import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
-import type { AgentRole } from "../../core/names";
 import { isOwnLife } from "../../core/platform";
 import {
   type AgentRow,

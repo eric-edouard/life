@@ -1,9 +1,10 @@
-import { isReadableHandle, type SourceName } from "../../core/names";
 import { redact } from "../../core/redact";
+import type { SourceName } from "../../core/source-name";
 import type { Unit } from "../../records/unit";
 import { shownRecipientOf } from "../asks/draft";
 import type { Party } from "../identity/party";
 import { OWNER } from "../identity/read-truth";
+import { isReadableHandle } from "../identity/readable-handle";
 import { readUnitsFor } from "../units/read-units";
 import { isDirect, SOURCES, sourceOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";

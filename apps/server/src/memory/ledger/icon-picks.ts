@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { appendJsonl, readAppended } from "../../core/files";
+import { appendJsonl, readAppended } from "../../core/jsonl";
 import { isOnline } from "../../models/llm";
 import { IconPick } from "../../records/icon-pick";
 import { LIFE_ICONS, LifeIconKey } from "../../wire/life-icons";

@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "engine": "claude",
+  "file": "event-revision-asked.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "event-revision-asked-owner-contract",
+      "inputSha256": "bd9daa27949a96d8a56a1b809c1fec895d9fde9ccdb434d14593ef293ca8841b",
+      "outputSha256": "6f1f3a0f43e325bef12a463974ab5d2e4ded2c3912d76ef6cbeb24782d2aaed0",
+      "passed": true,
+      "systemSha256": "98504b9014ce91c37a3e8744ab27ff1dc04984c280b0e05b67c8f06f4f05d4cd"
+    },
+    {
+      "id": "event-revision-asked-rejects-unapproved-act",
+      "inputSha256": "5b29c054dbea78ee7e4e5cb59d6910a68a7dbe5f3c3116ce8ea696e96a9f4eba",
+      "outputSha256": "5ae81a488284ed8b6f21b1b873025617fa3468df048af96b9e05a965940034eb",
+      "passed": true,
+      "systemSha256": "98504b9014ce91c37a3e8744ab27ff1dc04984c280b0e05b67c8f06f4f05d4cd"
+    }
+  ],
+  "outputs": "prompts/rechecks/event-revision-asked.calls.json",
+  "outputsSha256": "f0d6fa776be365315dd3457297b3aa8e18261c7a6126d8e9832152a632225b76",
+  "promptSha256": "6e32fd841daba9c22e1150a4a11bb3ef0d220f4c736f1e696604c5c38c624c79",
+  "realCalls": 2
+}

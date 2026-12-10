@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rowsOf } from "../../core/files";
+import { rowsOf } from "../../core/jsonl";
 import { untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import {

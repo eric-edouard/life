@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { FilePart } from "../../core/chat-file-token";
 import { byInstant } from "../../core/clock";
-import type { SourceName } from "../../core/names";
 import { readMessagingSignals } from "../../core/settings";
+import type { SourceName } from "../../core/source-name";
 import {
   chatMessagesShownOf,
   isChatMessageCut,

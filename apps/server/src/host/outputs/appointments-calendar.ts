@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
 import { digest } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { isOn } from "../../core/outputs";
@@ -43,7 +43,7 @@ import {
   APPOINTMENTS,
 } from "../../memory/store/memory-paths";
 import { clip } from "../../memory/units/units";
-import { AppointmentEvent } from "../../records/appointment";
+import { AppointmentEvent } from "../../records/appointment-event";
 import type { CalendarEvent } from "../../sources/google-calendar-events";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { type GoogleCalendar, googleCalendar } from "./google-calendar";

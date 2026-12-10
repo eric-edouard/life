@@ -1,7 +1,7 @@
 import { type FSWatcher, readdirSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { realTime } from "./clock";
-import { isSameStamp, readFileStamp } from "./files";
+import { isSameStamp, readFileStamp } from "./file-stamp";
 import { log } from "./log";
 import { errorOf } from "./log-line";
 

@@ -1,5 +1,5 @@
 import { clock, MIN } from "../../core/clock";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
 import {
   type AgentQuestion,

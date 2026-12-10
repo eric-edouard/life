@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
-import { keptReader } from "../core/files";
+import { keptReader } from "../core/file-read-cache";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
 import { readOnlyNativeKept, type StoreShape } from "../core/sqlite";

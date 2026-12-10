@@ -9,7 +9,7 @@ import {
 import { appendFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/names";
+import { OWNER_ASKER } from "../../core/life-names";
 import { mayHaveGone, notDone, notSent } from "../../core/refused";
 import { cursorAt, isSendable, type StoredDraft } from "../asks/draft";
 import type { AgentQuestion } from "./agent-question-lines";

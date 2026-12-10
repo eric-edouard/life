@@ -2,17 +2,15 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { hasAddOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
-import { newestIn, readChangeStamp, readFileStamp } from "../../core/files";
+import { readChangeStamp, readFileStamp } from "../../core/file-stamp";
+import { newestIn } from "../../core/files";
 import type { Episode } from "../../records/episode";
-import type {
-  Extracted,
-  Observation,
-  Supersession,
-} from "../../records/observation";
+import type { Extracted } from "../../records/extracted";
+import type { Observation } from "../../records/observation";
+import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
 import { Verdict } from "../../records/verdict";
 import { deletionsNow } from "../corrections/corrections";
-import { deletionsOf } from "../corrections/deletions";
 import { episodesNow } from "../episodes/read-episodes";
 import { OWNER, TRUTH } from "../identity/read-truth";
 import {
@@ -24,11 +22,10 @@ import {
   syncUnitsInDb,
   withMemoryStore,
 } from "../index/memory-store";
-import { outdatedBy, retiredBy } from "../index/retirements";
 import {
   isCitedOnlyByFrozen,
-  isCurrent,
   type ObservationStatusInputs,
+  observationStatusInputsOf,
   observationStatusOf,
   shownOf,
 } from "../observations/observation-status";
@@ -60,7 +57,6 @@ import {
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readPassageTexts } from "../units/passages";
-import { standingReadings } from "../units/read-units";
 import { kindOf } from "../units/sources";
 import { readVerdicts, type Verdicts, verdictOf } from "../units/unit-verdicts";
 import {
@@ -440,7 +436,6 @@ function readStatusInputsFromDb(db: Database, people: People) {
     )
     .all()
     .map((r) => JSON.parse(r.raw_json) as Supersession);
-  const standing = standingReadings(extracted);
   const obsOrigins = db
     .query<
       { id: string; made_hash: string; made_run: string; unit: string },
@@ -452,16 +447,13 @@ function readStatusInputsFromDb(db: Database, people: People) {
       madeBy: { run: r.made_run, unitHash: r.made_hash },
       unit: r.unit,
     }));
-  const current = new Set(
-    obsOrigins.flatMap((o) => (isCurrent({ live, standing }, o) ? [o.id] : []))
-  );
-  const computed: ObservationStatusInputs = {
+  const computed = observationStatusInputsOf({
     corrections,
-    deleted: deletionsOf(corrections),
+    extracted,
     live,
-    retired: retiredBy([...supersessions, ...outdatedBy(corrections)], current),
-    standing,
-  };
+    observations: obsOrigins,
+    supersessions,
+  });
   return forReaders(computed);
 }
 

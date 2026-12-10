@@ -44,11 +44,17 @@ export const readPromptFiles = (): PromptFile[] =>
     return m ? [{ file, name: m[1] as string, version: Number(m[2]) }] : [];
   });
 
-/** Life's code: `apps/`, tests and dependencies left out. */
-const readCodeFiles = () =>
-  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts"]).filter(
-    (f) => !(f.endsWith(".test.ts") || f.includes("/node_modules/"))
+/** Production prompt references exclude historical test fixtures. */
+export const isPromptCodeFile = (file: string) =>
+  !(
+    file.endsWith(".test.ts") ||
+    file.includes("/node_modules/") ||
+    file.includes("/test-data/")
   );
+
+/** Life’s code: apps/, with tests, fixtures and dependencies left out. */
+const readCodeFiles = () =>
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts"]).filter(isPromptCodeFile);
 
 interface Call {
   /** What its line binds the name to, used elsewhere: an exported constant, or a map's key (`READS`'s read). */

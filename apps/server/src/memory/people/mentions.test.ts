@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { Episode } from "../../records/episode";
+import { Person } from "../../records/people-file";
 import { ReadReply } from "../../records/read-reply";
 import { eventKey, type SourceEvent } from "../../records/source";
-import { Person } from "../../records/truth";
 import { said } from "../../test-data/record-fixtures";
 import { OWNER } from "../identity/read-truth";
 import { tiesNow } from "../identity/ties";

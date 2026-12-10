@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import { z } from "zod";
 import { DAY } from "../../core/clock";
-import { linesOf, writeWhole } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
+import { writeWhole } from "../../core/files";
+import { parseLenientJsonlLines } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isoDateTime } from "../../records/fields";
@@ -27,15 +29,7 @@ export const inWantsTurn = oneAtATimeAcross(
 
 /** The wants as written, a torn line skipped. */
 export const readStyleWants = (path = STYLE_WANTS) =>
-  linesOf(path).flatMap((l) => {
-    try {
-      const w = StyleWant.safeParse(JSON.parse(l));
-      return w.success ? [w.data] : [];
-    } catch {
-      return [];
-    }
-  });
-
+  parseLenientJsonlLines(linesOf(path), StyleWant);
 /** The wants file without `made` (refs the maker settled), under the appenders' turn. */
 export const dropStyleWants = (made: ReadonlySet<string>, path = STYLE_WANTS) =>
   inWantsTurn(() => {

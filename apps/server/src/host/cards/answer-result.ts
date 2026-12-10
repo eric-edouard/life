@@ -1,5 +1,5 @@
 import { clock, MIN } from "../../core/clock";
-import { LIFE_ASKER, OWNER_ASKER } from "../../core/names";
+import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { cardMoved } from "../../core/refused";
 import {
   assignmentOf,

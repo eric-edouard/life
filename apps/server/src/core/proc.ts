@@ -2,8 +2,8 @@
 // Every child is spawned hidden (`windowsHide`): life.exe is a GUI-subsystem program on Windows, so a console child
 // would open its own visible window on his desktop; a no-op on every other system.
 
+import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
-import { cliEnv } from "./platform";
 
 /**
  * Ends this process within a second of its driver's end (`driver`, its parent's pid, which the parent passes: read at

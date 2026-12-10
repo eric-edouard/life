@@ -1,5 +1,5 @@
 import { apifyToken } from "../../apify/backend";
-import { AGENT_POST_SIGNATURE } from "../../core/names";
+import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -76,13 +76,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
 
 /**
  * The main session's brief (`prompts/main-session.v2.md`): what it is, how it answers and acts, read at each call so his
- * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v1.md`) is how
+ * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
   briefText("main-session.v2", [], {
-    answerFirst: briefText("answer-first.v1"),
+    answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
       argv: selfCommandOf(["design", "list"]),

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Correction } from "../../records/observation";
+import type { Correction } from "../../records/correction";
 import { hiding } from "./corrections";
 
 test("hiding gives each correction hiding an id once, in his order, from one index per list", () => {

@@ -37,6 +37,12 @@
   },
   {
     "after": null,
+    "before": ["[\"openrouter\",\"allmodels\"]"],
+    "key": "const:BILLED_ENGINES",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Provider.basis replaces the private model-provider list; billed/equivalent behavior unchanged."
+  },
+  {
+    "after": null,
     "before": ["{\"done\":\"strong\",\"ending_unconfirmed\":\"uncertain\"}"],
     "key": "const:CLOSING_EVIDENCE",
     "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
@@ -96,6 +102,30 @@
     ],
     "key": "const:FILE_INSERT",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": ["\"/^---\\\\n([\\\\s\\\\S]*?)\\\\n---\\\\n/\""],
+    "before": ["\"/^---\\\\n([\\\\s\\\\S]*?)\\\\n---\\\\n?/\""],
+    "key": "const:FRONT",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Reader and formatting-preserving writer compose the tested canonical Markdown frontmatter parser."
+  },
+  {
+    "after": ["\"/^---\\\\n([\\\\s\\\\S]*?)\\\\n---\\\\n?/\""],
+    "before": ["\"/^---\\\\n([\\\\s\\\\S]*?)\\\\n---\\\\n?([\\\\s\\\\S]*)$/\""],
+    "key": "const:FRONTMATTER",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): The canonical frontmatter matcher returns the untouched body by slice instead of another capture; reader/writer boundary fixtures pass."
+  },
+  {
+    "after": null,
+    "before": ["\"/^\\\\d+\\\\.\\\\s/\""],
+    "key": "const:GOAL",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): The writer uses canonical GOAL_START from records/owner-text.ts; goal ordering and formatting are preserved."
+  },
+  {
+    "after": null,
+    "before": ["\"/(?:^|\\\\n)## Goals\\\\n([\\\\s\\\\S]*?)(?=\\\\n## |$)/\""],
+    "key": "const:GOALS",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Canonical ownerSection parsing replaces the duplicate section regex; missing/empty/boundary fixtures preserve its outputs."
   },
   {
     "after": [
@@ -219,6 +249,14 @@
     "before": ["\"/^may have happened:/\""],
     "key": "const:MAY_HAVE_HAPPENED",
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
+  },
+  {
+    "after": ["\"mayKeep\""],
+    "before": [
+      "\"/(?:^|\\\\n)## What Life may keep\\\\n([\\\\s\\\\S]*?)(?=\\\\n## |$)/\""
+    ],
+    "key": "const:MAY_KEEP",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Canonical ownerSection parsing replaces the duplicate section regex; empty/missing semantics preserved. The unrelated prompt-part slot remains."
   },
   {
     "after": null,
@@ -356,6 +394,16 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": [
+      "[\"elevenlabs\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
+    ],
+    "before": [
+      "[\"openrouter\",\"allmodels\",\"elevenlabs\",\"claude\",\"codex\",\"describer\",\"apple\",\"speech\",\"apify\",\"web_search\"]"
+    ],
+    "key": "const:SPEND_PROVIDERS",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Model engines compose the canonical provider registry; non-model spend providers remain local. Runtime membership unchanged."
+  },
+  {
     "after": null,
     "before": ["sha256:3638d8768b34749e"],
     "key": "const:SPENT",
@@ -439,6 +487,18 @@
     "before": ["sha256:6a957852897ebefd"],
     "key": "prompt:prompts/life-voice.md",
     "ruling": "round-1-unaudited: Wave 4 audit"
+  },
+  {
+    "after": null,
+    "before": ["sha256:0466a875b6f3f886"],
+    "key": "prompt:prompts/memory-matter-observer.v10.md",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Retire an unused superseded prompt; v12 remains the only live selector. No live prompt text changes."
+  },
+  {
+    "after": null,
+    "before": ["sha256:585c0524bbe3421e"],
+    "key": "prompt:prompts/memory-matter-observer.v11.md",
+    "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Retire an unused superseded prompt; v12 remains the only live selector. No live prompt text changes."
   },
   {
     "after": null,

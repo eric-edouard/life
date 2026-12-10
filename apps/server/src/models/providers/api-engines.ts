@@ -4,7 +4,7 @@ import { z } from "zod";
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";
 import type { IntegrationTerms } from "../../wire/integration";
 import { AI_VALUE, type Provider, type Tier } from "../model-call";
-import { askRoutes, ROUTERS, type Router, routesOf } from "../routers";
+import { askRoutes, ROUTERS, type Router, routesOf } from "./api-routes";
 
 /**
  * allmodels' model for every tier, his choice of 28 Oct 2026: DeepSeek V4.1 Flash 1017 abliterated, on the hosts after
@@ -70,6 +70,7 @@ function apiEngine(
   ];
   return {
     ask: askRoutes,
+    basis: "billed",
     callsAtOnce: API_CALLS_AT_ONCE,
     contextTokens,
     host: new URL(ROUTERS[engine].url).host,
@@ -138,6 +139,8 @@ export async function creditsNow() {
 /** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
 export type RouteSpeed = "cheap" | "fast";
 
+const CHAT_COMPLETIONS = /\/chat\/completions$/;
+
 /**
  * What the desk's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
  * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
@@ -154,6 +157,7 @@ export function piRouteOf(speed: RouteSpeed = "cheap") {
     speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
   ).split(",");
   return {
+    baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
     contextTokens: openrouter.contextTokens,
     effort: base.effort,
     hosts,

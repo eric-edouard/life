@@ -2,9 +2,9 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { PUSH_ID } from "@life/push-relay/push";
 import { HOUR } from "../../core/clock";
+import { DESK_AGENT } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
-import { DESK_AGENT } from "../../core/names";
 import { setSettings } from "../../core/settings";
 import { agentInRole, agentOf } from "../../desk-store/desk-read";
 import { ASK_TOLD } from "../../events/events";

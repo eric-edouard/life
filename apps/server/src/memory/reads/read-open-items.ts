@@ -1,7 +1,7 @@
 import { clock, daysBefore } from "../../core/clock";
 import { type Call, isReviewCall, recentEvents } from "../../core/log";
-import { ClosenessLevel } from "../../records/observation";
-import { goalProjects } from "../identity/read-truth";
+import { ClosenessLevel } from "../../records/closeness-line";
+import { goalProjects } from "../../records/owner-text";
 import { isOpenMatter } from "../matters/matter-events";
 import {
   lastEndedStepOf,

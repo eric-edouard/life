@@ -82,9 +82,10 @@ import {
 } from "../../memory/units/sources";
 import type { Built } from "../../memory/units/units";
 import { hasQuota, isOnline, quota } from "../../models/llm";
-import type { Quota } from "../../models/quota";
+import type { Quota } from "../../models/model-call";
+import type { Extracted } from "../../records/extracted";
 import { isListed, type LedgerEntry } from "../../records/ledger-entry";
-import type { Extracted, Observation } from "../../records/observation";
+import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/desk-health";

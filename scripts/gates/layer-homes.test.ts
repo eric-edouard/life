@@ -3,7 +3,7 @@
 // unstored. core/'s single-layer gate is in surfaces.test.ts; wire/'s and records/' import rules are fallow zones.
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { type Exemption, readExemptions } from "./exemptions";
 import {
@@ -34,48 +34,91 @@ test("every records/ file is named in docs/SCHEMA.md", () => {
   ]);
 });
 
-// Core is shared with the voice server (docs/architecture.md): these are the core files it runs, imported directly or
-// through another listed one, so a change to one is a change to voice too. A new one fails here until it is listed.
+// Runtime and development imports have separate inventories; scripts never expand voice's shipped core surface.
 const CORE_USED_BY_VOICE = [
   "cached",
   "clock",
   "distance",
   "embedder",
   "fusion",
-  "git",
   "hash",
   "log-line",
-  "paths",
-  "platform",
   "prices",
-  "proc",
   "quiet",
   "restic",
   "sqlite",
   "thrown-error",
   "time-zone",
 ];
-const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
-const SIBLING_SPEC = /\bfrom\s+"\.\/([^"]+)"/g;
-test("the voice server runs only the core files listed as shared with it", () => {
-  const files = new Map(filesWithText(["apps"]));
+const CORE_USED_BY_VOICE_SCRIPTS = [
+  "cli-env",
+  "clock",
+  "git",
+  "hash",
+  "helper-environment",
+  "paths",
+  "platform",
+  "proc",
+];
+const VOICE = "apps/voice/";
+const SHARED = "apps/server/src/core/";
+const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
+  const dependencies = (file: string, text: string) => {
+    const nodes = nodesOf(text, file);
+    return [
+      ...importsOf(nodes),
+      ...nodes.flatMap((n) =>
+        n.type === "NewExpression" && nameOf(n.callee) === "URL"
+          ? [nameOf((n.arguments as SyntaxNode[])[0]) ?? ""]
+          : []
+      ),
+    ]
+      .map((spec) => targetOf(file, spec))
+      .filter((target) => target.startsWith("apps/server/"))
+      .map((target) => `${target}.ts`);
+  };
   const used = new Set(
-    [...files].flatMap(([f, text]) =>
-      f.startsWith("apps/voice/")
-        ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
+    [...files].flatMap(([file, text]) =>
+      file.startsWith(VOICE) && file.includes("/scripts/") === dev
+        ? dependencies(file, text)
         : []
     )
   );
-  // Each core file it reaches pulls in its own siblings; any other server file it imports (a model, a reader) fails too.
-  for (const served of used) {
-    const text = files.get(`apps/server/${served}.ts`) ?? "";
-    for (const [, sibling = ""] of text.matchAll(SIBLING_SPEC)) {
-      used.add(`${dirname(served)}/${sibling}`);
+  for (const file of used) {
+    for (const dependency of dependencies(file, files.get(file) ?? "")) {
+      used.add(dependency);
     }
   }
-  expect([...used].sort()).toEqual(
-    CORE_USED_BY_VOICE.map((f) => `src/core/${f}`)
+  return [...used].sort();
+};
+
+test("voice runtime and dev scripts each use only their declared shared core closure", () => {
+  const files = new Map(filesWithText(["apps"]));
+  expect(voiceSharedOf(files, false)).toEqual(
+    CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`)
   );
+  expect(voiceSharedOf(files, true)).toEqual(
+    CORE_USED_BY_VOICE_SCRIPTS.map((f) => `${SHARED}${f}.ts`)
+  );
+  const made = new Map([
+    [
+      "apps/voice/apps/server/src/made-up.ts",
+      'export {x} from "@life/server/src/core/made-up"',
+    ],
+    [
+      `${SHARED}made-up.ts`,
+      'const worker = new URL("../models/made-up.ts", import.meta.url)',
+    ],
+    [
+      "apps/voice/scripts/made-up.ts",
+      'import "@life/server/src/core/platform"',
+    ],
+  ]);
+  expect(voiceSharedOf(made, false)).toEqual([
+    `${SHARED}made-up.ts`,
+    "apps/server/src/models/made-up.ts",
+  ]);
+  expect(voiceSharedOf(made, true)).toEqual([`${SHARED}platform.ts`]);
 });
 
 // memory/'s stage folders, in their fallow zones' one-way order: each imports only the folders above it
@@ -321,30 +364,46 @@ test("memory/store/memory-paths.ts holds paths only: constants and xPath functio
 // records/ holds stored records only: each file and the store its records are written to (docs/SCHEMA.md names it).
 // A schema nothing stores lives in wire/ (crosses a boundary) or with its one user.
 const STORED_IN: Record<string, string> = {
-  "appointment.ts": "memory/appointments.json, appointment-events.jsonl",
+  "appointment-event.ts": "memory/appointment-events.jsonl",
+  "appointment.ts": "memory/appointments.json",
+  "areas.ts": "truth/areas.yaml",
   "chat-mark.ts": "state/chat-marks.json",
+  "chat-read-through.ts": "state/chat-read-through.json",
+  "chats.ts": "truth/chats.yaml",
+  "closeness-line.ts": "memory/closeness.jsonl",
   "communication-style.ts": "memory/communication-styles/",
+  "contact-person.ts": "memory/people-contacts.jsonl",
+  "correction.ts": "memory/corrections.jsonl",
   "episode.ts": "memory/episodes/",
   "eval-score.ts": "memory/scores.jsonl",
-  "fact-check.ts": "memory/fact-checks.jsonl, fact-check-answers.jsonl",
+  "extracted.ts": "memory/extracted.jsonl",
+  "fact-check-answer.ts": "memory/fact-check-answers.jsonl",
+  "fact-check.ts": "memory/fact-checks.jsonl",
   "fields.ts": "the fields every stored record above shares",
   "file-entry.ts": "memory/files.jsonl",
   "history.ts": "memory/histories/",
   "icon-pick.ts": "memory/icon-picks.jsonl",
+  "imported.ts": "memory/imported.jsonl",
+  "inferred-person.ts": "memory/people-inferred.jsonl",
   "ledger-entry.ts": "memory/ledger.jsonl",
   "matter-event.ts": "memory/matter-log.jsonl",
   "matter.ts": "memory/matter-log.jsonl (a matter as its events fold it)",
   "memory-label.ts": "memory/labels.jsonl",
   "observation.ts": "memory/observations/",
+  "organizations.ts": "truth/organizations.yaml",
   "owner-change.ts": "state/owner-changes.jsonl",
+  "owner-text.ts": "truth/me.md (text sections, no second owner record)",
+  "people-file.ts": "truth/people.yaml",
   "persona.ts": "memory/personas/",
+  "project.ts": "truth/projects/",
   "publication.ts": "memory/publications.jsonl",
   "read-reply.ts": "memory/read-replies/",
   "registered-agent.ts": "desk.sqlite (agents, waits, quiet lines)",
   "situation.ts": "memory/situations/",
   "source.ts": "the archive and imports' source events",
-  "truth.ts": "truth/",
+  "supersession.ts": "memory/supersessions.jsonl",
   "unit.ts": "memory/units/",
+  "unresolved.ts": "memory/unresolved.jsonl",
   "verdict.ts": "memory/verdicts.jsonl",
   "zone.ts": "memory/zones.jsonl",
 };

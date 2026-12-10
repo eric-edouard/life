@@ -7,8 +7,9 @@
 import { existsSync, readdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isReplayedCopy } from "@life/server/src/core/clock";
-import { linesOf, writeWhole } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { linesOf } from "../../apps/server/src/core/file-lines";
+import { writeWhole } from "../../apps/server/src/core/files";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";

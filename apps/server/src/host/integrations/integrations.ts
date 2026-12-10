@@ -5,14 +5,14 @@
 // `integrationHealthOf`'s. Nothing is stored here: every read is cached in process, and each holds what the snapshot
 // reads hold under the same keys.
 
-import { cached, safe } from "../../core/cached";
+import { cached } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
+import type { Engine } from "../../core/engine";
 import {
   readAccountsShortOfGrant,
   readGoogleAccounts,
   readGoogleConsentRevision,
 } from "../../core/gog";
-import type { Engine } from "../../core/names";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { localDate } from "../../memory/time/zone-store";
@@ -22,7 +22,12 @@ import {
   readySources,
   SOURCES,
 } from "../../memory/units/sources";
-import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
+import {
+  engineOfRuntime,
+  providerOf,
+  readEngine,
+  readEngineCheck,
+} from "../../models/llm";
 import { payments } from "../../payments/backend";
 import type { Descriptor, Holding, Newest } from "../../sources/contract";
 import { NETWORKS, type Network } from "../../sources/networks";
@@ -40,6 +45,7 @@ import {
 import { archiveFailing } from "../processes/archive";
 import { voiceStatus } from "../processes/voice";
 import { readFullDiskAccess } from "../setup/mac-access";
+import { safe } from "../status/safe-read";
 import {
   type IntegrationFacts,
   type IntegrationState,
@@ -146,9 +152,9 @@ function isEngineDoneOf(
 ) {
   switch (r.kind) {
     case "install":
-      return e.claudeFound;
+      return e.installed;
     case "sign_in":
-      return e.claudeSignedIn;
+      return e.signedIn;
     case "credits":
       return e.credits === null
         ? !e.online && e.keys.every((k) => k.set)
@@ -599,12 +605,12 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const needsDeskClaude =
-    engine !== "claude" && settings().desk?.defaultRuntime === "claude";
+  const deskEngine = engineOfRuntime(settings().desk?.defaultRuntime);
+  const needsDeskEngine = deskEngine && deskEngine !== engine;
   const [
     reads,
     engineCheck,
-    claudeCheck,
+    deskCheck,
     state,
     holdingSources,
     paused,
@@ -612,28 +618,31 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   ] = await Promise.all([
     readIntegrationReads(now),
     cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
-    needsDeskClaude
-      ? cached("engine check:claude", MIN, () => readEngineCheck("claude"))
+    needsDeskEngine
+      ? cached(`engine check:${deskEngine}`, MIN, () =>
+          readEngineCheck(deskEngine)
+        )
       : Promise.resolve(undefined),
     readBackfillState(),
     holdingSourcesOf(),
     pausedImportsNow(),
     readPayments(now),
   ]);
-  const combinedTerms = claudeCheck
-    ? {
-        ...aiTerms,
-        requirements: [
-          ...aiTerms.requirements,
-          ...providerOf("claude").integration.requirements,
-        ],
-      }
-    : aiTerms;
-  const combinedCheck = claudeCheck
+  const combinedTerms =
+    deskCheck && deskEngine
+      ? {
+          ...aiTerms,
+          requirements: [
+            ...aiTerms.requirements,
+            ...providerOf(deskEngine).integration.requirements,
+          ],
+        }
+      : aiTerms;
+  const combinedCheck = deskCheck
     ? {
         ...engineCheck,
-        claudeFound: claudeCheck.claudeFound,
-        claudeSignedIn: claudeCheck.claudeSignedIn,
+        installed: deskCheck.installed,
+        signedIn: deskCheck.signedIn,
       }
     : engineCheck;
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));

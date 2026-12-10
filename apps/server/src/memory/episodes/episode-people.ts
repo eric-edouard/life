@@ -5,7 +5,7 @@ import {
   INFERRED_PREFIX,
   type InferredPerson,
   isSettledGuess,
-} from "../../records/observation";
+} from "../../records/inferred-person";
 import { holdsName } from "../identity/unit-names";
 import { slugOf } from "../pages/page-format";
 import { keysOf } from "../people/name-reading";

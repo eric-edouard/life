@@ -1,11 +1,11 @@
 import { join } from "node:path";
-import { filesIn, keptReader, linesOf } from "../../core/files";
-import {
-  type Correction,
-  Extracted,
-  Observation,
-  Supersession,
-} from "../../records/observation";
+import { linesOf } from "../../core/file-lines";
+import { keptReader } from "../../core/file-read-cache";
+import { filesIn } from "../../core/files";
+import type { Correction } from "../../records/correction";
+import { Extracted } from "../../records/extracted";
+import { Observation } from "../../records/observation";
+import { Supersession } from "../../records/supersession";
 import { hiding } from "../corrections/corrections";
 import {
   type Deletions,
@@ -111,23 +111,41 @@ export async function readObservationStatusInputs(
     readLiveUnits(),
     read ?? readOrigins().then((months) => [...months.values()].flat()),
   ]);
-  // Append-only files, read once per process then their new lines: callers never mutate the rows.
-  const c = {
+  return observationStatusInputsOf({
+    corrections,
+    extracted: readAppendedList(EXTRACTED, Extracted),
     live,
-    standing: standingReadings(readAppendedList(EXTRACTED, Extracted)),
-  };
+    observations,
+    supersessions: readAppendedList(SUPERSESSIONS, Supersession),
+  });
+}
+
+/** One projection of the status ledgers, whether read from stored lines or the derived index. */
+export function observationStatusInputsOf({
+  corrections,
+  extracted,
+  live,
+  observations,
+  supersessions,
+}: {
+  corrections: Correction[];
+  extracted: Extracted[];
+  live: Set<string>;
+  observations: Pick<Origin, "id" | "madeBy" | "unit">[];
+  supersessions: Supersession[];
+}): ObservationStatusInputs {
+  const standing = standingReadings(extracted);
   const current = new Set(
-    observations.flatMap((o) => (isCurrent(c, o) ? [o.id] : []))
+    observations.flatMap((o) =>
+      isCurrent({ live, standing }, o) ? [o.id] : []
+    )
   );
-  const retirements = [
-    ...readAppendedList(SUPERSESSIONS, Supersession),
-    ...outdatedBy(corrections),
-  ];
   return {
     corrections,
     deleted: deletionsOf(corrections),
-    ...c,
-    retired: retiredBy(retirements, current),
+    live,
+    retired: retiredBy([...supersessions, ...outdatedBy(corrections)], current),
+    standing,
   };
 }
 

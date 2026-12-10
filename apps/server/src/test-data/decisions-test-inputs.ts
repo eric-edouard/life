@@ -8,7 +8,7 @@ import { partyOf } from "../memory/identity/party";
 import type { AgentHold } from "../memory/matters/held-matters";
 import type { GuessedQueueItem } from "../memory/people/voice-guesses";
 import { guessTestOf, latestInUseOf } from "../memory/refs/ref-kinds";
-import type { Correction } from "../records/observation";
+import type { Correction } from "../records/correction";
 
 type Input = Partial<Omit<DecisionInputs, "people">> & {
   corrections?: Correction[];

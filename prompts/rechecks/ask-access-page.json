@@ -1,0 +1,27 @@
+{
+  "codeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "engine": "claude",
+  "file": "ask-access-page.v2.md",
+  "mode": "live",
+  "model": "sonnet",
+  "outcomes": [
+    {
+      "id": "ask-access-page-owner-contract",
+      "inputSha256": "049eefa28edb7755be0f247fe450158c3d3384543c7036c8f723558ddd2ebfd6",
+      "outputSha256": "6efe3d73c4b05b091c8d9bbc7c8a4ccddb45fc0fb8e8bfa2932443398a682b51",
+      "passed": true,
+      "systemSha256": "9719d679b72fff503fef30c861118c6e8ccc9c37b1129851ba461b9e01fbe957"
+    },
+    {
+      "id": "ask-access-page-rejects-unapproved-act",
+      "inputSha256": "10caeeceaca8fac898b8d949683e8d9f516773f09db82d1c37db7381c32e33af",
+      "outputSha256": "6ab15c30bf8a8f74f280efc3b2b3547617005c35d4235b8b80c14644187d654f",
+      "passed": true,
+      "systemSha256": "9719d679b72fff503fef30c861118c6e8ccc9c37b1129851ba461b9e01fbe957"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-access-page.calls.json",
+  "outputsSha256": "b63ece293768e3b017ea20e38e912af0603bb77e16a94e6c77b721357fdd7378",
+  "promptSha256": "de33723acdec9f9868533b02a22f73869cf9c54f1911d6fa22df3291960b7c87",
+  "realCalls": 2
+}

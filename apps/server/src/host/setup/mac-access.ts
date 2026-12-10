@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import { Command } from "commander";
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
-import { readJson, unreadable, writeJson } from "../../core/files";
+import { unreadable } from "../../core/file-access";
+import { readJson, writeJson } from "../../core/files";
 import {
   automationBuildNow,
   changeImessageAutomation,

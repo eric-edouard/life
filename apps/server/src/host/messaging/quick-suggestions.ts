@@ -4,9 +4,9 @@ import { wholeWordOf } from "../../core/clip-words";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
-import type { SourceName } from "../../core/names";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
+import type { SourceName } from "../../core/source-name";
 import type { Matchable } from "../../events/event-match";
 import {
   type ChatStyleRead,
@@ -43,7 +43,7 @@ import { begin, readsOf } from "../../memory/runs/run";
 import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatMarks, ChatNotify } from "../../records/chat-mark";
 import { isoDateTime } from "../../records/fields";
-import { firstNameOf } from "../../records/truth";
+import { firstNameOf } from "../../records/people-file";
 import type { ChatMessage } from "../../wire/chat-message";
 import { mattersWatchingOf } from "../matters/matter-waits";
 import { type ChatReadDeps, chatReadDepsNow } from "./chat-fold";

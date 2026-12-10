@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
-import { SourceName } from "@life/server/src/core/names";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
+import { SourceName } from "../../apps/server/src/core/source-name";
 
 // The rules on what the server's code imports and how it reads now and importance, from one read of it.
 
@@ -77,9 +77,9 @@ const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/codex/codex-sessions.ts",
   "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
   "apps/server/src/models/describer.ts",
+  "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
-  "apps/server/src/models/routers.ts",
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
 const CAPS: Record<string, number> = {
@@ -686,10 +686,11 @@ test("every model call is made in a known file, and every memory call goes throu
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
     "scripts/evals/memory-pilot.ts",
+    "scripts/evals/prompt-versions.ts",
   ]);
-  expect(importers(["askRoutes", "ROUTERS"], "routers", withScripts())).toEqual(
-    ["apps/server/src/models/providers/api-engines.ts"]
-  );
+  expect(
+    importers(["askRoutes", "ROUTERS"], "api-routes", withScripts())
+  ).toEqual(["apps/server/src/models/providers/api-engines.ts"]);
   expect(importers(["startDescriber"], "describer", withScripts())).toEqual([
     "apps/server/src/host/watcher/describe-photos.ts",
   ]);

@@ -1,5 +1,5 @@
 import { digest } from "../../core/hash";
-import type { Correction, Cut } from "../../records/observation";
+import type { Correction, Cut } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 

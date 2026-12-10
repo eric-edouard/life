@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
-import { AGENT_WORD } from "../../core/names";
+import { AGENT_WORD } from "../../core/life-names";
 import { notifyArgs, WINDOWS } from "../../core/platform";
 import type { Decision } from "../../memory/decisions/life-decisions";
 import { entryLine, LedgerEntry } from "../../records/ledger-entry";

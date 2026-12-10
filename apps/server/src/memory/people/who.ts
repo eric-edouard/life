@@ -1,15 +1,15 @@
 import { wholeWordOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { CONTACT_PREFIX } from "../../records/contact-person";
+import type { Correction } from "../../records/correction";
 import { isSameBirthday } from "../../records/fields";
 import {
-  CONTACT_PREFIX,
-  type Correction,
   INFERRED_PREFIX,
   type InferredPerson,
-  type Observation,
-} from "../../records/observation";
-import { type DirectoryParty, firstNameOf } from "../../records/truth";
+} from "../../records/inferred-person";
+import type { Observation } from "../../records/observation";
+import { type DirectoryParty, firstNameOf } from "../../records/people-file";
 import type { Unit } from "../../records/unit";
 import { contactKeyOf } from "../../sources/contacts";
 import { OWNER, phonesAndEmailsOf } from "../identity/read-truth";

@@ -97,7 +97,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "One page for each heading: `draft`, `options`, `payment`, `plan`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`.",
     subgroup: "Cards",
-    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`askPageOf`, `memory/decisions/decision-request.ts`).',
+    when: 'An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/decisions/decision-request.ts`).',
   },
   "ask-qr-page": {
     frame: "brief",
