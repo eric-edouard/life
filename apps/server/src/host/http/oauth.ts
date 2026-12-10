@@ -10,6 +10,7 @@ import {
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "../connector-http";
 import {
@@ -19,11 +20,6 @@ import {
   updateOAuthState as update,
   withOAuthState as withState,
 } from "../oauth-store";
-import { digest } from "../../core/hash";
-import { withSyncLock } from "../../core/lock";
-import { SECRETS, same, writeSecret } from "../../core/secret";
-import type { OwnerChangeFrom } from "../../records/owner-change";
-import { recordOwnerChange } from "../owner-changes";
 import { SCOPE } from "./auth";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under

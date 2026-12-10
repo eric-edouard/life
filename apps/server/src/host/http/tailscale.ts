@@ -6,7 +6,6 @@ import { notDone } from "../../core/refused";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "../connector-http";
 import { recordOwnerChange } from "../owner-changes";
-import { OWN_PORT, PUBLIC_PORT } from "./http";
 import { originToWriteOf } from "./web-address";
 
 // How the connector is reached with no domain of his own: Tailscale. `serve` puts Life's server on his tailnet, for

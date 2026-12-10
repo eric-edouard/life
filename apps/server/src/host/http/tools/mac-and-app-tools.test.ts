@@ -22,7 +22,6 @@ import { designBasics } from "../../design/design-basics";
 import { agentsCommand, pairedAppsCommand } from "../../grants-command";
 import { readPairedApps } from "../../oauth-store";
 import { OWNER_CHANGES } from "../../owner-changes";
-import { readPairedApps } from "../oauth";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
 // Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.

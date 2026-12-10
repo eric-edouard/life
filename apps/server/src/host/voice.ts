@@ -36,8 +36,6 @@ import {
   connectorOrigin,
   type MacLinkAddress,
 } from "./connector-http";
-import { connector, connectorOrigin } from "./http/http";
-import type { MacLinkAddress } from "./http/mac-link";
 import {
   isKeptAs,
   isLoaded,

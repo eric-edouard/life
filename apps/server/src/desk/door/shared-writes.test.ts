@@ -18,6 +18,7 @@ import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import type { Caller } from "../../host/tool-call";
 import { OWNER_CHANGES } from "../../host/owner-changes";
+import type { Caller } from "../../host/tool-call";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
 import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";

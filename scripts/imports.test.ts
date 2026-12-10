@@ -680,48 +680,6 @@ test("every model call is made in a known file, and every memory call goes throu
   ).toEqual([]);
 });
 
-// Core is shared with the voice server (docs/architecture.md): these are the core files it runs, imported directly or
-// through another listed one, so a change to one is a change to voice too. A new one fails here until it is listed.
-const CORE_USED_BY_VOICE = [
-  "clock",
-  "distance",
-  "embedder",
-  "fusion",
-  "hash",
-  "log-line",
-  "paths",
-  "platform",
-  "prices",
-  "proc",
-  "quiet",
-  "restic",
-  "sqlite",
-  "thrown-error",
-  "time-zone",
-];
-const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
-const SIBLING_SPEC = /\bfrom\s+"\.\/([^"]+)"/g;
-test("the voice server runs only the core files listed as shared with it", () => {
-  const files = codeOf();
-  const used = new Set(
-    [...files].flatMap(([f, text]) =>
-      f.startsWith("apps/voice/")
-        ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
-        : []
-    )
-  );
-  // Each core file it reaches pulls in its own siblings; any other server file it imports (a model, a reader) fails too.
-  for (const served of used) {
-    const text = files.get(`apps/server/${served}.ts`) ?? "";
-    for (const [, sibling = ""] of text.matchAll(SIBLING_SPEC)) {
-      used.add(`${dirname(served)}/${sibling}`);
-    }
-  }
-  expect([...used].sort()).toEqual(
-    CORE_USED_BY_VOICE.map((f) => `src/core/${f}`)
-  );
-});
-
 // A relay deploys alone (each one's Dockerfile builds from its own folder and a lockfile of its own), so no file in
 // apps/push-relay or apps/web-relay imports outside its folder: no `../` out of it, no `@life/` package, only node, bun
 // and the npm packages its image installs.

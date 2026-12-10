@@ -15,9 +15,8 @@ import {
   HIDDEN_MAX,
 } from "../records/chat-mark";
 import type { MessagingReads } from "../sources/contract";
-import { clientNameOf } from "./oauth-store";
 import type { ChatCursor } from "../wire/chat-message";
-import { clientNameOf } from "./http/oauth";
+import { clientNameOf } from "./oauth-store";
 import { recordOwnerChange } from "./owner-changes";
 
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
