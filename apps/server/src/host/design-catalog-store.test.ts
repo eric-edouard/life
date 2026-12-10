@@ -9,7 +9,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { defaultBasics } from "../records/design-basics";
 import {
@@ -20,6 +19,9 @@ import {
 } from "../records/design-catalog";
 import { runCommander } from "./cli-output";
 import { buildDesignCommand, designCatalogAt } from "./design-catalog-store";
+import { OwnerChange } from "../records/owner-change";
+import { designCatalogAt, designCommand } from "./design-catalog-store";
+import { OWNER_CHANGES } from "./owner-changes";
 
 const defaultCatalog = (): { components: Components } => bundledCatalog;
 

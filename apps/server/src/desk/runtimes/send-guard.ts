@@ -14,7 +14,7 @@ import {
   CONNECTOR_WRITES,
   OWNER_WRITES,
 } from "../../core/names";
-import { changesOf } from "../../core/session-exchanges";
+import { changesOf } from "./session-exchanges";
 import { CONNECTOR_TOOL, DOOR_TOOL } from "./tool-results";
 
 /** A tool call as both runtimes hand it to a `PreToolUse` hook. */

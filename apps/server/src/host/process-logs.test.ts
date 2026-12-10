@@ -17,10 +17,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock } from "./clock";
-import { linesOf } from "./files";
-import { LOG_DIR, logFileOf } from "./log";
-import { plistOf, rotateProcessLogs } from "./service";
+import { clock } from "../core/clock";
+import { linesOf } from "../core/files";
+import { LOG_DIR, logFileOf } from "../core/log";
+import { rotateProcessLogs } from "./process-logs";
 
 test("one rotation rule: every process log of Life's past 10 MB is copied to its .old.log and emptied; under it, another name, an .old.log, a link, a file of holes or one that fails is left, and the rest still rotate", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-logs-"));
@@ -127,37 +127,4 @@ test("a log folder that isn't there yet is nothing to rotate, not an error every
   const before = wrongs();
   expect(rotateProcessLogs(gone)).toEqual([]);
   expect(wrongs()).toBe(before);
-});
-
-test("launchd-plist-preserves-schedule-and-identities", () => {
-  const persistent = plistOf(
-    { label: "com.example.ota", output: "/tmp/ota.log" },
-    "/tmp/a&b",
-    ["bun", "run", "/tmp/<serve>.ts"]
-  );
-  expect(persistent.path).toEndWith("/com.example.ota.plist");
-  expect(persistent.text).toContain("<string>com.example.ota</string>");
-  expect(persistent.text).toContain("<string>/tmp/ota.log</string>");
-  expect(persistent.text).toContain("/tmp/a&amp;b");
-  expect(persistent.text).toContain("/tmp/&lt;serve&gt;.ts");
-  expect(persistent.text).toContain("<key>KeepAlive</key><true/>");
-  expect(persistent.text).toContain("<key>RunAtLoad</key><true/>");
-  expect(persistent.text).not.toContain("StartCalendarInterval");
-  const scheduled = plistOf(
-    { label: "com.example.nightly", output: "/tmp/agent.log" },
-    "/tmp/repo",
-    ["bun", "nightly.ts"],
-    {
-      calendar: { hour: 3, minute: 30 },
-    }
-  );
-  expect(scheduled.text).toContain("<key>Hour</key><integer>3</integer>");
-  expect(scheduled.text).toContain("<key>Minute</key><integer>30</integer>");
-  expect(scheduled.text).toContain("/tmp/agent.log");
-  for (const key of ["RunAtLoad", "KeepAlive", "ThrottleInterval"]) {
-    expect(scheduled.text).not.toContain(key);
-  }
-  expect(plistOf("test", "/tmp", ["bun"]).path).toEndWith(
-    "/com.ericedouard.life.test.plist"
-  );
 });

@@ -6,8 +6,10 @@ import { cliEnv, HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";
+import { CODEX_HOME } from "../../../models/providers/codex";
 import { cwdOf, isMissing, type SessionState } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
+import { codexExchangesOf } from "../session-exchanges";
 
 // Codex's host sessions: its sign-in, the trust its app server gives Life's hooks, and its rollouts (state, folder,
 // exchanges). The runtime is `codex-app-runtime.ts`.

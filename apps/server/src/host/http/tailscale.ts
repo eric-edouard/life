@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
 import { isOn } from "../../core/outputs";
-import { recordOwnerChange } from "../../core/owner-changes";
 import { execOk } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "../connector-http";
+import { recordOwnerChange } from "../owner-changes";
+import { OWN_PORT, PUBLIC_PORT } from "./http";
 import { originToWriteOf } from "./web-address";
 
 // How the connector is reached with no domain of his own: Tailscale. `serve` puts Life's server on his tailnet, for

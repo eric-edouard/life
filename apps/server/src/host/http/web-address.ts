@@ -7,13 +7,14 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { clock } from "../../core/clock";
-import { recordOwnerChange } from "../../core/owner-changes";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
 import { addSub, type ExitSlot } from "../cli-output";
 import { LOCAL_PORT, text } from "../connector-http";
 import { localKey } from "../local-key";
 import { admitted, type Verify } from "./auth";
+import { recordOwnerChange } from "../owner-changes";
+import { isHis, type Verify } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,

@@ -42,38 +42,10 @@ const CAPS: Record<string, number> = {
 };
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
-  "apps/server/src/core/bplist": {
-    layer: "sources",
-    reason:
-      "Binary plist decoding is a format primitive used by capture readers.",
-  },
-  "apps/server/src/core/owner-changes": {
-    layer: "host",
-    reason:
-      "Owner-change ledger records platform actions; host currently owns its producers and reader.",
-  },
-  "apps/server/src/core/protobuf": {
-    layer: "sources",
-    reason: "Protobuf decoding is a format primitive used by capture readers.",
-  },
-  "apps/server/src/core/service": {
-    layer: "host",
-    reason: "launchd supervision is a platform primitive composed by the host.",
-  },
-  "apps/server/src/core/session-exchanges": {
-    layer: "desk",
-    reason:
-      "Runtime transcript parsing currently serves the desk; ownership move belongs to the host/core seam batch.",
-  },
   "apps/server/src/core/setting-editor": {
     layer: "core",
     reason:
       "The setting editor's value rules are read only by core setting definitions, which every layer uses.",
-  },
-  "apps/server/src/core/web-fetch": {
-    layer: "desk",
-    reason:
-      "Bounded public-page fetching is a network primitive currently used by desk tools.",
   },
 };
 

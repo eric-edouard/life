@@ -4,7 +4,6 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { rowsOf } from "../core/files";
 import type { MacStep, MacStepStatus } from "../core/mac-step-catalog";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import {
   changeRulesOf,
@@ -23,9 +22,11 @@ import {
   writeSettings,
 } from "../core/settings";
 import { TRUTH } from "../memory/read-truth";
+import { OwnerChange } from "../records/owner-change";
 import { expectWire } from "../test-data/connector/wire-fixture";
 import { voiceServer } from "../test-data/store-fixtures";
 import { automaticTranscriberOf } from "./computer";
+import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting, readSettingsView } from "./settings-gate";
 import { reconcileVoiceSwitches } from "./voice-switches";
 

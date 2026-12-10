@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { type Plist, readKeyedArchive } from "../core/bplist";
 import { HOUR, iso } from "../core/clock";
 import { FULL_DISK, unreadable } from "../core/files";
 import { HOME } from "../core/platform";
@@ -17,6 +16,10 @@ import {
   ocrText,
   toAppleS,
 } from "./contract";
+import { type Contact, readContactRecords } from "./contacts";
+import type { Descriptor, Holding, Newest } from "./contract";
+import { type Plist, readKeyedArchive } from "./formats/bplist";
+import { fromAppleS, toAppleS } from "./imessage";
 import {
   DESCRIPTIONS,
   PHOTO_DESCRIPTION_PROMPT,

@@ -76,7 +76,7 @@ enum Helper {
     }
 
     /// The helper's output: ~/Library/Logs/life-<name>.log, opened to append (`O_APPEND`), so the server's one
-    /// rotation rule (`rotateProcessLogs`, core/service.ts) can empty it while the helper writes.
+    /// rotation rule (`rotateProcessLogs`, host/process-logs.ts) can empty it while the helper writes.
     private static func log(_ name: String) -> FileHandle? {
         let path = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Logs/life-\(name.replacingOccurrences(of: " ", with: "-")).log").path

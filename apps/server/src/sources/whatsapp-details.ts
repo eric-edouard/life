@@ -7,6 +7,7 @@ import {
   backfilledTo,
   backfillRangeOf,
 } from "./archived";
+import { fieldsOf } from "./formats/protobuf";
 
 // WhatsApp's message details (docs/SCHEMA.md): a link's preview (type 7) and a reply's quoted message, read from the
 // app's store read-only and kept in the archive's `message_details`, keyed (chat, id). A sticker, GIF or voice note is

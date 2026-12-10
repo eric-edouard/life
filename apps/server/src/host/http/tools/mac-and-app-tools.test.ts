@@ -2,7 +2,6 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Command } from "commander";
 import { rowsOf } from "../../../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../../../core/owner-changes";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
   readSettings,
@@ -12,6 +11,7 @@ import {
 } from "../../../core/settings";
 import { LEDGER, readLedger } from "../../../memory/memory-files";
 import { designBasics } from "../../../records/design-basics";
+import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../cli-output";
@@ -20,6 +20,8 @@ import {
   buildAgentsCommand,
 } from "../../grants-command";
 import { readPairedApps } from "../../oauth-store";
+import { OWNER_CHANGES } from "../../owner-changes";
+import { readPairedApps } from "../oauth";
 
 // Settings' writes outside the gate through the connector (his token only) and the terminal: a paired app revoked, a
 // Mac step opened (refused here for a step off the list: no pane opens in a test), a design basic set. Made-up apps.

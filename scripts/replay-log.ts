@@ -11,7 +11,7 @@ import type { Intent, WakePointer } from "@life/server/src/core/replay";
 import {
   piExchangesOf,
   turnsOf,
-} from "@life/server/src/core/session-exchanges";
+} from "@life/server/src/desk/runtimes/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/memory-files";
 import type { Episode } from "@life/server/src/records/episode";
 import type { Row } from "./replay";

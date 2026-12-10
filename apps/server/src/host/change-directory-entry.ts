@@ -20,7 +20,6 @@ import {
 import { z } from "zod";
 import { writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
-import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
 import { commitMemory } from "../memory/memory-files";
@@ -44,6 +43,7 @@ import {
   Project,
 } from "../records/truth";
 import { listRow } from "./init";
+import { recordOwnerChange } from "./owner-changes";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // Changes his directory (docs/glossary.md: his people, organizations, projects, areas and goals, in truth/) by his own

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eachField, fieldsOf } from "./protobuf";
 
-// Protobuf wire reader (core/protobuf.ts): valid wire types and malformed/truncated inputs.
+// Protobuf wire reader (sources/formats/protobuf.ts): valid wire types and malformed/truncated inputs.
 
 test("reads varints, doubles, length-delimited slices and skips fixed32 in wire order", () => {
   const doubleBytes = new Uint8Array(8);

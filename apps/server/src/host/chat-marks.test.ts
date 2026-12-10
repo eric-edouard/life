@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { rowsOf } from "../core/files";
-import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { SECRETS, writeSecret } from "../core/secret";
 import { HIDDEN_MAX } from "../records/chat-mark";
 import type { ChatCursor, ReadThrough } from "../records/chat-message";
 import { NO_NETWORK_MARKS } from "../records/chat-message";
+import { OwnerChange } from "../records/owner-change";
 import type { MessagingReads } from "../sources/contract";
 import {
   CHAT_MARKS,
@@ -17,6 +17,7 @@ import {
   readChatMarks,
   readChatReadThrough,
 } from "./chat-marks";
+import { OWNER_CHANGES } from "./owner-changes";
 
 // chat-marks-one-writer (D8): Life-only chat marks, one writer under one lock. Made-up chats and people.
 

@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/files";
 import { digest } from "../../core/hash";
-import { OWNER_CHANGES, OwnerChange } from "../../core/owner-changes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { readMessagingSignals, setSettings } from "../../core/settings";
@@ -18,7 +17,9 @@ import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import type { Caller } from "../../host/tool-call";
+import { OWNER_CHANGES } from "../../host/owner-changes";
 import { TYPED_ONLY_REFUSAL } from "../../memory/decisions/decision-request";
+import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";

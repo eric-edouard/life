@@ -1,6 +1,5 @@
 import { existsSync, statSync } from "node:fs";
 import { asDataOf } from "../../core/data-tag";
-import type { Exchange } from "../../core/session-exchanges";
 import {
   type AgentRow,
   type AssignmentRow,
@@ -18,6 +17,7 @@ import {
 import { briefText } from "../../models/prompt-parts";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import type { Exchange } from "../runtimes/session-exchanges";
 import { keepOutAtOf } from "../runtimes/tool-results";
 import type { Desk } from "../store/desk-writes";
 

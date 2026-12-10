@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { clock } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
-import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { chatRefOf, parseRef } from "../memory/refs";
 import { enabledSources } from "../memory/sources";
@@ -18,6 +17,8 @@ import {
 import type { ChatCursor } from "../records/chat-message";
 import type { MessagingReads } from "../sources/contract";
 import { clientNameOf } from "./oauth-store";
+import { clientNameOf } from "./http/oauth";
+import { recordOwnerChange } from "./owner-changes";
 
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life

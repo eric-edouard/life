@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { linesOf, writeWhole } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
-import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import {
   checkDesignBasic,
@@ -24,6 +23,8 @@ import {
   printJson,
   refusingCommand,
 } from "./cli-output";
+import type { OwnerChangeFrom } from "../records/owner-change";
+import { recordOwnerChange } from "./owner-changes";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):
 //

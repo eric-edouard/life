@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { exec, execOk, git, gitOut } from "@life/server/src/core/proc";
 import { launchdDomain, plistOf } from "@life/server/src/core/service";
+import { launchdDomain, plistOf } from "@life/server/src/host/launchd";
+import { $ } from "bun";
 import project from "../apps/voice/apps/ios/project.yml";
 import { archive as archiveDsyms } from "../apps/voice/scripts/dsyms";
 import { inHeavyLane } from "./heavy-lane";

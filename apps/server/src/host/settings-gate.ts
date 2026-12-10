@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { MAC_STEP_WORDS } from "../core/mac-step-catalog";
 import { off } from "../core/outputs";
-import { type OwnerChangeFrom, recordOwnerChange } from "../core/owner-changes";
 import { WINDOWS } from "../core/platform";
 import {
   changeRulesOf,
@@ -19,6 +18,7 @@ import { readOwnerLanguages } from "../memory/languages";
 import { readLedger } from "../memory/memory-files";
 import { goalsOf, readMeSync, readOwnerEntry } from "../memory/read-truth";
 import { dayNow } from "../memory/zones";
+import type { OwnerChangeFrom } from "../records/owner-change";
 import { ownerNameOf } from "../records/truth";
 import {
   call,
@@ -29,6 +29,7 @@ import { autoAddOffOf, setAutoAdd } from "./change-todo-item";
 import { automaticTranscriberOf } from "./computer";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
 import { readPairedApps } from "./oauth-store";
+import { recordOwnerChange } from "./owner-changes";
 import { reconcileVoiceSwitches } from "./voice-switches";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
