@@ -5,7 +5,7 @@ import { unchangedOf } from "../../inbox";
 import { connectorTool, IfNot } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
-// His thread's design basics (`records/design-basics.ts`), changed by one writer (`designCatalogAt().change`): his tap
+// His thread's design basics (`host/design/design-basics.ts`), changed by one writer (`designCatalogAt().change`): his tap
 // in his app's Settings (the connector, his token only, his yes of 9 Dec 2026), or the main session on his words. The
 // catalog's read is `read_design_catalog`.
 

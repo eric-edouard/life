@@ -203,4 +203,4 @@ the Mac. The voice server signs nothing for Life.
 The actions backend is an interface: what is read back can take authority away or reorder, never add it. What is open
 is derived (`matterOf`), never stored (`docs/tasks.md`).
 
-`read_design_catalog` is a conditional read of the live design catalog (its basics and live components) and its draft components; the local `life design` CLI also reads them (`list`, `show`). `change_design` changes a basic: his token (his tap), or the main session on his words of the current ask; `life design save <file>` writes the one draft and `publish` makes it live (`records/design-catalog.ts`, the schema both sides read).
+`read_design_catalog` is a conditional read of the live design catalog (its basics and live components) and its draft components; the local `life design` CLI also reads them (`list`, `show`). `change_design` changes a basic: his token (his tap), or the main session on his words of the current ask; `life design save <file>` writes the one draft and `publish` makes it live (`host/design/design-catalog.ts`, the schema both sides read).

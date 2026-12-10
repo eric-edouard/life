@@ -662,7 +662,7 @@ export type Descriptor = {
   exports?: ExportDoor;
   /** Imported from exports: its conversations' units are read only once the import step kept them (the `not-kept` rule). */
   imported?: boolean;
-  /** Its terms as an integration (`records/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
+  /** Its terms as an integration (`wire/integration.ts`), a bridged source's its network's; none only for Told Life and Agents. */
   integration?: IntegrationTerms;
   /**
    * Its app exists only on the Mac (`platform.ts`): elsewhere it is never read, or, with a `store`, read from the

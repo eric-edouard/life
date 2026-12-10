@@ -761,7 +761,7 @@ export function personFor(
 /**
  * Who a mention means, with the proof: `name`, the person its whole `who` resolves to (`people.resolve`, so a fold or a
  * name given since moves it); else `relation_word`, when its `who` is a relation's word ("my father") and exactly one
- * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `records/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
+ * of its speaker's `ties` is that relation and the word names one person by its nature (`one`, `memory/relation-words.ts`; "my brother" or "my friend" never) (two fathers, or none, mean no one). Either way its words must be on its
  * line; else no one. "Paul's sister" is not "Paul": a part of a name never counts.
  */
 export function placementOf(

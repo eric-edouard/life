@@ -140,7 +140,7 @@ export interface Provider {
   effort?: Record<Tier, string>;
   /** Where its calls go first: `isOnline` asks it. */
   host: string;
-  /** Its terms as an integration (`records/integration.ts`): what leaves the computer and what it takes. */
+  /** Its terms as an integration (`wire/integration.ts`): what leaves the computer and what it takes. */
   integration: IntegrationTerms;
   /** The keys it takes, one per router of its routes, each with the page where it is made; a fallback router's is optional. */
   keys: { name: string; opens: string; optional?: true }[];

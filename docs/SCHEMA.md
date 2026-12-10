@@ -909,7 +909,7 @@ door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. W
 `designCatalogAt().change` (`host/design-catalog-store.ts`), `changeDirectoryEntry` (`host/change-directory-entry.ts`), `changeChatMarks` (`host/chat-marks.ts`), `revokePairedApp`
 (`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` door, through
-`recordOwnerChange` (`core/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
+`recordOwnerChange` (`host/owner-changes.ts`); read only by the action log (`host/action-log.ts`). Never rewritten or
 migrated.
 
 ## Chat marks (not in memory/)
