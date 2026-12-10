@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  ARCHIVE_INDEXES,
   openBridged,
   openGmail,
   openNotes,
@@ -50,6 +51,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       type: "index",
     },
     {
+      name: "messages_by_at",
+      sql: "CREATE INDEX messages_by_at on messages (at)",
+      tbl_name: "messages",
+      type: "index",
+    },
+    {
       name: "messages_by_chat_at",
       sql: "CREATE INDEX messages_by_chat_at on messages (chat, at)",
       tbl_name: "messages",
@@ -92,6 +99,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       name: "details_by_message",
       sql: "CREATE INDEX details_by_message on message_details (chat, eventId, stream)",
       tbl_name: "message_details",
+      type: "index",
+    },
+    {
+      name: "messages_by_at",
+      sql: "CREATE INDEX messages_by_at on messages (at)",
+      tbl_name: "messages",
       type: "index",
     },
     {
@@ -239,6 +252,18 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
       type: "index",
     },
     {
+      name: "versions_by_at",
+      sql: "CREATE INDEX versions_by_at on versions (at)",
+      tbl_name: "versions",
+      type: "index",
+    },
+    {
+      name: "versions_by_seenAt",
+      sql: "CREATE INDEX versions_by_seenAt on versions (seenAt)",
+      tbl_name: "versions",
+      type: "index",
+    },
+    {
       name: "versions",
       sql: "CREATE TABLE versions ( note text not null, title text, folder text, shared integer not null, at text not null, text text not null, files text not null, deleted integer not null, seenAt text not null)",
       tbl_name: "versions",
@@ -254,6 +279,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
 
   expect(schemaOf(openPhone)).toEqual([
     {
+      name: "calls_by_at",
+      sql: "CREATE INDEX calls_by_at on calls (at)",
+      tbl_name: "calls",
+      type: "index",
+    },
+    {
       name: "calls_id",
       sql: "CREATE INDEX calls_id on calls (id)",
       tbl_name: "calls",
@@ -268,6 +299,12 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
   ]);
 
   expect(schemaOf(openScreen)).toEqual([
+    {
+      name: "events_by_at",
+      sql: "CREATE INDEX events_by_at on events (at)",
+      tbl_name: "events",
+      type: "index",
+    },
     {
       name: "events",
       sql: "CREATE TABLE events (device text not null, stream text not null, at text not null, starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null, unique (device, stream, at, bundle, domain, starting))",
@@ -301,11 +338,14 @@ const MAIN_MESSAGE_DETAILS = (key: "id" | "eventId") => `
 
 const MAIN_SCHEMAS: {
   file: string;
+  /** The A1 index statements its opener adds to a store made before them (none for Gmail: `messages_at` exists). */
+  indexes: string;
   mainSql: string;
   open: (dir: string) => Database;
 }[] = [
   {
     file: "whatsapp.sqlite",
+    indexes: ARCHIVE_INDEXES.whatsapp,
     mainSql: `create table if not exists messages (
         id text not null, chat text, chatName text, sender text, senderName text, fromMe integer,
         at text not null, type integer not null, text text not null, media text not null, seenAt text not null);
@@ -323,6 +363,7 @@ const MAIN_SCHEMAS: {
   },
   {
     file: "line.sqlite",
+    indexes: ARCHIVE_INDEXES.bridged,
     mainSql: `${MAIN_MATRIX_ARCHIVE("")};
       create table if not exists reactions (
         chat text not null, eventId text not null, onEventId text not null, sender text not null,
@@ -342,6 +383,7 @@ const MAIN_SCHEMAS: {
   },
   {
     file: "gmail.sqlite",
+    indexes: "",
     mainSql: `${MAIN_MATRIX_ARCHIVE("account text not null, bulk integer not null default 0, recipients text,")};
       create table if not exists cursors (account text primary key, page text, done integer not null);
       create index if not exists messages_event on messages (eventId);
@@ -351,6 +393,7 @@ const MAIN_SCHEMAS: {
   },
   {
     file: "notes.sqlite",
+    indexes: ARCHIVE_INDEXES.notes,
     mainSql: `create table if not exists versions (
         note text not null, title text, folder text, shared integer not null, at text not null,
         text text not null, files text not null, deleted integer not null, seenAt text not null);
@@ -364,6 +407,7 @@ const MAIN_SCHEMAS: {
   },
   {
     file: "phone.sqlite",
+    indexes: ARCHIVE_INDEXES.phone,
     mainSql: `create table if not exists calls (
         id text not null, at text not null, payload text not null, seenAt text not null);
       create index if not exists calls_id on calls (id)`,
@@ -371,6 +415,7 @@ const MAIN_SCHEMAS: {
   },
   {
     file: "screen.sqlite",
+    indexes: ARCHIVE_INDEXES.screen,
     mainSql: `create table if not exists events (device text not null, stream text not null, at text not null,
         starting integer not null, bundle text not null, domain text not null, visit text not null, seenAt text not null,
         unique (device, stream, at, bundle, domain, starting))`,
@@ -378,8 +423,8 @@ const MAIN_SCHEMAS: {
   },
 ];
 
-test("capture-archive-opener-no-live-ddl-drift: opening an existing main-schema archive never alters sqlite_master", () => {
-  for (const { file, mainSql, open } of MAIN_SCHEMAS) {
+test("capture-archive-opener-no-live-ddl-drift: opening an existing main-schema archive adds only its A1 indexes", () => {
+  for (const { file, indexes, mainSql, open } of MAIN_SCHEMAS) {
     const dir = mkdtempSync(join(tmpdir(), "archive-no-drift-"));
     try {
       const seed = new Database(join(dir, file));
@@ -391,7 +436,18 @@ test("capture-archive-opener-no-live-ddl-drift: opening an existing main-schema 
       const after = masterOf(reopened);
       reopened.close();
 
-      expect(after, file).toEqual(before);
+      const isBefore = new Set(before.map((r) => `${r.type} ${r.name}`));
+      const added = after.filter((r) => !isBefore.has(`${r.type} ${r.name}`));
+      const named = [
+        ...indexes.matchAll(/create index if not exists (\w+)/g),
+      ].map((m) => m[1]);
+      expect(
+        after.filter((r) => isBefore.has(`${r.type} ${r.name}`)),
+        file
+      ).toEqual(before);
+      expect(added.map((r) => `${r.type} ${r.name}`).sort(), file).toEqual(
+        named.map((n) => `index ${n}`).sort()
+      );
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }

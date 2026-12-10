@@ -1,11 +1,11 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { readJson } from "../core/files";
-import { appendWhatsappDetails } from "./archive-store";
 import {
-  archiveCheckpointPath,
+  appendWhatsappDetails,
   backfilledTo,
   backfillRangeOf,
-} from "./archived";
+} from "./archive-store";
+import { archiveCheckpointPath } from "./archived";
 import { fieldsOf } from "./formats/protobuf";
 
 // WhatsApp's message details (docs/SCHEMA.md): a link's preview (type 7) and a reply's quoted message, read from the

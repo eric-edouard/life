@@ -3,16 +3,13 @@ import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import {
+  backfilledTo,
+  backfillRangeOf,
   commitBridgedPass,
   insertChatRows,
   openBridged,
 } from "./archive-store";
-import {
-  ARCHIVE,
-  archiveCheckpointPath,
-  backfilledTo,
-  backfillRangeOf,
-} from "./archived";
+import { ARCHIVE, archiveCheckpointPath } from "./archived";
 import {
   addChatRowOf,
   bridgedHandleOf,

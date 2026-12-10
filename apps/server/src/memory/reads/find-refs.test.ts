@@ -16,11 +16,8 @@ import { openWritable } from "../../core/sqlite";
 import type { Episode } from "../../records/episode";
 import { Correction } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
-import {
-  archiveDb,
-  matrixArchive,
-  readArchivedMessageAt,
-} from "../../sources/archived";
+import { matrixArchive } from "../../sources/archive-store";
+import { archiveDb, readArchivedMessageAt } from "../../sources/archived";
 import { bridgedMessaging } from "../../sources/bridged-chats";
 import { copyBridged } from "../../sources/bridged-copy";
 import { readBridged } from "../../sources/bridged-reads";

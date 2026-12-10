@@ -3,11 +3,11 @@ import { existsSync } from "node:fs";
 import { DAY, SECOND } from "../core/clock";
 import { withReadOnlyDb } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
+import { BRIDGED_CHAT_TABLES } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  BRIDGED_CHAT_TABLES,
   EXPORT_ROW,
   LATEST_VERSIONS,
   openArchiveReadOnly,

@@ -12,11 +12,11 @@ import {
   type ReadThrough,
   stickerFormatOf,
 } from "../wire/chat-message";
+import { messageDetailsOf } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  messageDetailsOf,
   shownChatNameOf,
 } from "./archived";
 import {

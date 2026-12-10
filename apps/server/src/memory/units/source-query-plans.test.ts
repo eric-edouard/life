@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import type { SourceName } from "../../core/names";
 import { readAppleHealth } from "../../sources/apple-health";
 import {
+  matrixArchive,
+  openArchive,
   openBridged,
   openGmail,
   openNotes,
@@ -13,11 +15,7 @@ import {
   openScreen,
   openWhatsapp,
 } from "../../sources/archive-store";
-import {
-  incomingArchived,
-  matrixArchive,
-  openArchive,
-} from "../../sources/archived";
+import { incomingArchived } from "../../sources/archived";
 import {
   readBridged,
   readEndedBridgedCalls,

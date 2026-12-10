@@ -303,10 +303,7 @@ test("capture-no-source-copyfilesync: sources never call copyFileSync directly (
   expect(found).toEqual([]);
 });
 
-const ARCHIVE_WRITERS = new Set([
-  `${ROOT}sources/archived.ts`,
-  `${ROOT}sources/archive-store.ts`,
-]);
+const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive-store.ts`]);
 // Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
 // and chat-reads' in-memory temp table compatibility shim.
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
@@ -332,7 +329,7 @@ const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
     return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
   });
 
-test("capture-archive-store-ownership: only archived.ts and archive-store.ts own archive DDL and writes", () => {
+test("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
   expect(
     archiveWriteViolationsOf(nodesOf('openArchive(dir, "x", sql);')).length
   ).toBeGreaterThan(0);

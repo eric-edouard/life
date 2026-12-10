@@ -12,8 +12,12 @@ import {
   ROOM,
   lineHomeserver as stores,
 } from "../test-data/matrix-homeserver-fixture";
-import { insertVersions, openBridged } from "./archive-store";
-import { BRIDGED_CHAT_TABLES, incomingArchived } from "./archived";
+import {
+  BRIDGED_CHAT_TABLES,
+  insertVersions,
+  openBridged,
+} from "./archive-store";
+import { incomingArchived } from "./archived";
 import { bridgedSource } from "./bridged";
 import { copyBridged } from "./bridged-copy";
 import { readBridged } from "./bridged-reads";

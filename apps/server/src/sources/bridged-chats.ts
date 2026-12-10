@@ -9,13 +9,12 @@ import {
   type ChatSummary,
   stickerFormatOf,
 } from "../wire/chat-message";
+import { BRIDGED_CHAT_TABLES, messageDetailsOf } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  BRIDGED_CHAT_TABLES,
   DELETED_OF_SHOWN,
-  messageDetailsOf,
   SHOWN_VERSIONS,
   shownChatNameOf,
 } from "./archived";
