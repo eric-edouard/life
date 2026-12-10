@@ -5,6 +5,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+const WHITESPACE = /\s+/;
 const ROOTED =
   /^(?:apps|scripts|tools|docs|prompts|assets|\.claude|\.githooks|licenses|patches)\//;
 // Paths in his data repo, not this one; placeholders (`<path>`, `*`, `vN`).
@@ -29,7 +30,7 @@ export function missingOf(file: string, text: string, exists = existsSync) {
   };
   const missing: string[] = [];
   for (const [, code = ""] of text.matchAll(CODE)) {
-    for (const word of code.trim().split(/\s+/)) {
+    for (const word of code.trim().split(WHITESPACE)) {
       const path = word.replace(TRAILING, "").replace(LINE_REF, "");
       if (!ROOTED.test(path) || NOT_HERE.test(path)) {
         continue;

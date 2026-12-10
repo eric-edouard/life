@@ -702,9 +702,9 @@ const CORE_USED_BY_VOICE = [
 const SERVER_SPEC = /\bfrom\s+"@life\/server\/([^"]+)"/g;
 const SIBLING_SPEC = /\bfrom\s+"\.\/([^"]+)"/g;
 test("the voice server runs only the core files listed as shared with it", () => {
-  const code = codeOf();
+  const files = codeOf();
   const used = new Set(
-    [...code].flatMap(([f, text]) =>
+    [...files].flatMap(([f, text]) =>
       f.startsWith("apps/voice/")
         ? [...text.matchAll(SERVER_SPEC)].map(([, file = ""]) => file)
         : []
@@ -712,7 +712,7 @@ test("the voice server runs only the core files listed as shared with it", () =>
   );
   // Each core file it reaches pulls in its own siblings; any other server file it imports (a model, a reader) fails too.
   for (const served of used) {
-    const text = code.get(`apps/server/${served}.ts`) ?? "";
+    const text = files.get(`apps/server/${served}.ts`) ?? "";
     for (const [, sibling = ""] of text.matchAll(SIBLING_SPEC)) {
       used.add(`${dirname(served)}/${sibling}`);
     }

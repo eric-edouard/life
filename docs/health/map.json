@@ -245,10 +245,7 @@
     {
       "key": "relay",
       "kinds": ["server", "infra"],
-      "scope": [
-        "apps/web-relay/**",
-        "apps/push-relay/**"
-      ],
+      "scope": ["apps/web-relay/**", "apps/push-relay/**"],
       "owns": ["the relay's name registry"]
     },
     {

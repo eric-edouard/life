@@ -7,7 +7,8 @@
       "!!apps/voice/apps/server/src/voices/plotly-4.0.0.min.js",
       "!!apps/voice/apps/ios",
       "!!apps/voice/docs/research/*.html",
-      "!!docs/design"
+      "!!docs/design",
+      "!!docs/handoff/*.html"
     ]
   },
   "css": {

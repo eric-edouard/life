@@ -1,5 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { asDataOf } from "../../core/data-tag";
+import type { Exchange } from "../../core/session-exchanges";
 import {
   type AgentRow,
   type AssignmentRow,
