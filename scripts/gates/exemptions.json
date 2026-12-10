@@ -361,5 +361,12 @@
     "match": "\"../reads/opening-part\"",
     "path": "apps/server/src/memory/decisions/life-decisions.ts",
     "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/server/src/desk/wakes/wait-contract.test.ts",
+    "reason": "14.1 s alone (pre-existing desk test, 10 Dec): B-DESK deletes or splits it, case re-homed (rule 13)"
   }
 ]

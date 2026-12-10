@@ -149,7 +149,8 @@ export const isPureMoveOf = (
   after: string
 ) =>
   similarity >= 90 ||
-  before.replace(IMPORT_STATEMENT, "") === after.replace(IMPORT_STATEMENT, "");
+  before.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gm, "") ===
+    after.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gm, "");
 
 /** `git diff -M --name-status`'s renames: `[similarity, from, to]`. Pure. */
 export const renamesOf = (nameStatus: string) =>
