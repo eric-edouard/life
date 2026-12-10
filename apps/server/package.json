@@ -11,7 +11,7 @@
     "@number0/iroh": "1.2.0",
     "@openai/codex": "0.162.1",
     "acme-client": "5.4.0",
-    "commander": "^15.1.0",
+    "commander": "catalog:",
     "hono": "4.13.13",
     "jose": "^6.2.12",
     "uqr": "0.1.3",

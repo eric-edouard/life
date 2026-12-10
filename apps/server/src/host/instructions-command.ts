@@ -1,8 +1,14 @@
-import { parseArgs } from "node:util";
+import { Command } from "commander";
 import { applyInstruction } from "../memory/apply-instruction";
 import { EFFECTS, readInstructions } from "../memory/instructions";
 import { readInstructionsView } from "../memory/instructions-view";
-import { printJson, refusingCommand } from "./cli-output";
+import {
+  type ExitSlot,
+  printJson,
+  refusingCommand,
+  runCommander,
+  setExit,
+} from "./cli-output";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // `bun life instructions`: his instructions from a shell, run by his own sessions on his words (`--said`), never by a
@@ -10,22 +16,7 @@ import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 // `read_instructions` and `record_instruction` (`applyInstruction`); a delete is `deleteFromMemory`'s preview, then
 // its write on `--digest`.
 
-const USAGE = `usage: bun life instructions list [--scope <scope>] [--all-lines]
-  | add --scope <scope> [--effect <effect>] --text '…' --said '…' [--until <ISO>]
-  | replace <ins_id> [--effect <effect>] --text '…' --said '…' [--until <ISO>]
-  | end <ins_id> --said '…'
-  | delete <ins_id> --said '…' [--digest <confirm>]
-effects: ${EFFECTS.join(", ")}`;
-
-const OPTIONS = {
-  "all-lines": { type: "boolean" },
-  digest: { type: "string" },
-  effect: { type: "string" },
-  said: { type: "string" },
-  scope: { type: "string" },
-  text: { type: "string" },
-  until: { type: "string" },
-} as const;
+type Effect = (typeof EFFECTS)[number];
 
 /** The line `id` he gave, in force or not. */
 function lineOf(id: string | undefined) {
@@ -36,90 +27,158 @@ function lineOf(id: string | undefined) {
   return line;
 }
 
-/** Runs `bun life instructions <verb> …`; a usage mistake prints the usage, a refusal its reason. */
-export const instructionsCommand = (args: string[]) =>
-  refusingCommand(() => run(args));
+/** Builds `bun life instructions` (`list|add|replace|end|delete`). Zero options on `instructions` itself. */
+export function buildInstructionsCommand(slot: ExitSlot): Command {
+  const cmd = new Command("instructions").description(
+    `His instructions (effects: ${EFFECTS.join(", ")})`
+  );
 
-async function run(args: string[]) {
-  // The verb first, always: the desk's refusal and the send guard read it there (`OWNER_WRITES`, `host/cli.ts`).
-  const [verb = "", ...rest] = args;
-  const { positionals, values: v } = parseArgs({
-    allowPositionals: true,
-    args: rest,
-    options: OPTIONS,
-  });
-  const [id] = positionals;
-  const effect = v.effect as (typeof EFFECTS)[number] | undefined;
-  if (verb === "list") {
-    return printJson(
-      await readInstructionsView({ history: v["all-lines"], scope: v.scope })
+  cmd
+    .command("list")
+    .description("List instructions")
+    .option("--scope <scope>", "filter by scope")
+    .option("--all-lines", "include replaced and ended lines")
+    .action(
+      setExit(slot, (v: { allLines?: boolean; scope?: string }) =>
+        refusingCommand(async () =>
+          printJson(
+            await readInstructionsView({
+              history: v.allLines,
+              scope: v.scope,
+            })
+          )
+        )
+      )
     );
-  }
-  if (!v.said) {
-    console.error(USAGE);
-    return 2;
-  }
-  switch (verb) {
-    case "add":
-      return printJson(
-        await applyInstruction(
-          {
-            effect,
-            said: v.said,
-            scope: v.scope ?? "",
-            text: v.text ?? "",
-            until: v.until,
-          },
-          {},
-          true
-        )
-      );
-    case "replace": {
-      const was = lineOf(id);
-      return printJson(
-        await applyInstruction(
-          {
-            effect:
-              effect ?? (was.effect === "what-to-ask" ? undefined : was.effect),
-            replaces: was.id,
-            said: v.said,
-            scope: was.scope,
-            text: v.text ?? "",
-            until: v.until,
-          },
-          {},
-          true
-        )
-      );
-    }
-    case "end": {
-      // End: a line replacing it that holds until now, so neither holds; History can turn it back on.
-      const was = lineOf(id);
-      return printJson(
-        await applyInstruction(
-          {
-            effect: was.effect === "what-to-ask" ? undefined : was.effect,
-            replaces: was.id,
-            said: v.said,
-            scope: was.scope,
-            text: was.text,
-            until: "now",
-          },
-          {},
-          true
-        )
-      );
-    }
-    case "delete":
-      return printJson(
-        await deleteFromMemoryAndTodoItems({
-          confirm: v.digest,
-          refs: [lineOf(id).id],
-          said: v.said,
+
+  cmd
+    .command("add")
+    .description("Add an instruction on his words")
+    .option("--scope <scope>", "instruction scope")
+    .option("--effect <effect>", `effect (${EFFECTS.join(", ")})`)
+    .option("--text <text>", "instruction text")
+    .requiredOption("--said <words>", "his words")
+    .option("--until <iso>", "expiry ISO instant")
+    .action(
+      setExit(
+        slot,
+        (v: {
+          effect?: Effect;
+          said: string;
+          scope?: string;
+          text?: string;
+          until?: string;
+        }) =>
+          refusingCommand(async () =>
+            printJson(
+              await applyInstruction(
+                {
+                  effect: v.effect,
+                  said: v.said,
+                  scope: v.scope ?? "",
+                  text: v.text ?? "",
+                  until: v.until,
+                },
+                {},
+                true
+              )
+            )
+          )
+      )
+    );
+
+  cmd
+    .command("replace")
+    .description("Replace an existing instruction on his words")
+    .argument("<id>", "instruction id")
+    .option("--effect <effect>", `effect (${EFFECTS.join(", ")})`)
+    .option("--text <text>", "instruction text")
+    .requiredOption("--said <words>", "his words")
+    .option("--until <iso>", "expiry ISO instant")
+    .action(
+      setExit(
+        slot,
+        (
+          id: string,
+          v: {
+            effect?: Effect;
+            said: string;
+            text?: string;
+            until?: string;
+          }
+        ) =>
+          refusingCommand(async () => {
+            const was = lineOf(id);
+            return printJson(
+              await applyInstruction(
+                {
+                  effect:
+                    v.effect ??
+                    (was.effect === "what-to-ask" ? undefined : was.effect),
+                  replaces: was.id,
+                  said: v.said,
+                  scope: was.scope,
+                  text: v.text ?? "",
+                  until: v.until,
+                },
+                {},
+                true
+              )
+            );
+          })
+      )
+    );
+
+  cmd
+    .command("end")
+    .description("End an instruction on his words")
+    .argument("<id>", "instruction id")
+    .requiredOption("--said <words>", "his words")
+    .action(
+      setExit(slot, (id: string, v: { said: string }) =>
+        refusingCommand(async () => {
+          // End: a line replacing it that holds until now, so neither holds; History can turn it back on.
+          const was = lineOf(id);
+          return printJson(
+            await applyInstruction(
+              {
+                effect: was.effect === "what-to-ask" ? undefined : was.effect,
+                replaces: was.id,
+                said: v.said,
+                scope: was.scope,
+                text: was.text,
+                until: "now",
+              },
+              {},
+              true
+            )
+          );
         })
-      );
-    default:
-      console.error(USAGE);
-      return 2;
-  }
+      )
+    );
+
+  cmd
+    .command("delete")
+    .description("Preview or delete an instruction on his words")
+    .argument("<id>", "instruction id")
+    .requiredOption("--said <words>", "his words")
+    .option("--digest <confirm>", "preview confirmation digest")
+    .action(
+      setExit(slot, (id: string, v: { digest?: string; said: string }) =>
+        refusingCommand(async () =>
+          printJson(
+            await deleteFromMemoryAndTodoItems({
+              confirm: v.digest,
+              refs: [lineOf(id).id],
+              said: v.said,
+            })
+          )
+        )
+      )
+    );
+
+  return cmd;
 }
+
+export const instructionsCommand = (args: string[]) =>
+  runCommander(buildInstructionsCommand, args);

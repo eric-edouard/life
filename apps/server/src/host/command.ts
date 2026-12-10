@@ -57,14 +57,6 @@ export async function runLockedStep(run: () => Promise<{ failed: number }>) {
   return summary.failed > 0 ? 1 : 0;
 }
 
-/** Legacy helper shape used by `cli.ts`'s `import` command. */
-export const step =
-  <T extends Record<string, unknown>>(
-    run: (values: T) => Promise<{ failed: number }>
-  ) =>
-  (values: T, _rest?: string[]) =>
-    runLockedStep(() => run(values));
-
 /** Prints a read command's answer; no answer (arguments missing) prints help and exits 2. */
 async function printed(
   answer: Promise<string | Record<string, unknown> | null> | string | null,

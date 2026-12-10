@@ -556,3 +556,27 @@ test("settings-owner-write-remaining-gates: credential and live-proof commands b
     ).toBeUndefined();
   }
 });
+
+test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 shell forms", () => {
+  for (const [command, verbs] of Object.entries(OWNER_WRITES)) {
+    const lines =
+      verbs === true
+        ? [
+            `bun life ${command}`,
+            `bun life -- ${command}`,
+            `bun life ${command} --`,
+            `bun life ${command} --yes`,
+          ]
+        : verbs.flatMap((verb) => [
+            `bun life ${command} ${verb}`,
+            `bun life -- ${command} ${verb}`,
+            `bun life ${command} -- ${verb}`,
+            `bun life ${command} --yes ${verb}`,
+          ]);
+    for (const line of lines) {
+      expect(sendRefusalOf(bash(line), facts), line).toContain(
+        "Life's send guard refused this"
+      );
+    }
+  }
+});

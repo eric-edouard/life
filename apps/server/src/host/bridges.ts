@@ -10,6 +10,7 @@ import {
   statSync,
 } from "node:fs";
 import { join } from "node:path";
+import { Command } from "commander";
 import { stringify } from "yaml";
 import { forgetCached } from "../core/cached";
 import { oneAtATimeAcross } from "../core/lock";
@@ -48,6 +49,7 @@ import { pastedValues } from "../sources/pasted-request";
 import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
+import { type ExitSlot, setExit } from "./cli-output";
 import { messagingStatus } from "./messaging-status";
 import {
   isPortalJoinGateOpen,
@@ -725,31 +727,70 @@ async function remove(n: Network) {
   console.log(`${n.label} removed; what Life archived of it stays.`);
 }
 
-/** `bridge [status] | add <network> | link <network> [flow] | remove <network>`. */
-export async function bridgeCommand(args: string[]) {
-  if (WINDOWS) {
+/** Builds `bun life bridge` (`[status] | add <network> | link <network> [flow] | remove <network>`). Zero options on `bridge` itself. */
+export function buildBridgeCommand(slot: ExitSlot): Command {
+  const cmd = new Command("bridge").description(
+    "Messaging bridges status and setup"
+  );
+  const onWindows = () => {
+    if (!WINDOWS) {
+      return false;
+    }
     console.error(NO_BRIDGES_ON_WINDOWS);
-    return 2;
+    return true;
+  };
+  const runNetwork = async (
+    verb: "add" | "link" | "remove",
+    name: string,
+    flow: string | undefined
+  ) => {
+    if (onWindows()) {
+      return 2;
+    }
+    const n = NETWORKS.find((x) => x.name === name);
+    if (!n) {
+      console.error(
+        `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x) => x.name).join("|")}> [flow]`
+      );
+      return 2;
+    }
+    if (verb !== "add" && !isAdded(n)) {
+      console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
+      return 2;
+    }
+    await {
+      add: () => add(n),
+      link: () => link(n, flow),
+      remove: () => remove(n),
+    }[verb]();
+    return 0;
+  };
+
+  cmd
+    .command("status", { isDefault: true })
+    .description("Show messaging bridge status")
+    .action(setExit(slot, () => (onWindows() ? 2 : messagingStatus())));
+
+  for (const verb of ["add", "remove"] as const) {
+    cmd
+      .command(verb)
+      .description(`${verb === "add" ? "Add" : "Remove"} a messaging bridge`)
+      .argument("<network>", "messaging network name")
+      .action(
+        setExit(slot, (name: string) => runNetwork(verb, name, undefined))
+      );
   }
-  const [verb, name, flow] = args;
-  if (verb === "status" || !verb) {
-    return messagingStatus();
-  }
-  const n = NETWORKS.find((x) => x.name === name);
-  if (!(n && ["add", "link", "remove"].includes(verb))) {
-    console.error(
-      `usage: bun life bridge [status] | add|link|remove <${NETWORKS.map((x) => x.name).join("|")}> [flow]`
+
+  cmd
+    .command("link")
+    .description("Link a messaging network bridge")
+    .argument("<network>", "messaging network name")
+    .argument("[flow]", "optional login flow")
+    .action(
+      setExit(slot, (name: string, flow?: string) =>
+        runNetwork("link", name, flow)
+      )
     );
-    return 2;
-  }
-  if (verb !== "add" && !isAdded(n)) {
-    console.error(`${n.label} isn't added: bun life bridge add ${n.name}`);
-    return 2;
-  }
-  await {
-    add: () => add(n),
-    link: () => link(n, flow),
-    remove: () => remove(n),
-  }[verb as "add"]();
-  return 0;
+
+  return cmd;
 }

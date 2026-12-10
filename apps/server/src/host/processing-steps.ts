@@ -16,7 +16,7 @@ import {
   readConversationSummaryWork,
 } from "../memory/conversation-summaries";
 import { dayRecords } from "../memory/day-records";
-import { episodes } from "../memory/episodes";
+import { episodes, episodesStep } from "../memory/episodes";
 import { writeExchangeCounts } from "../memory/exchange-counts";
 import {
   type ExchangeReadWork,
@@ -312,10 +312,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     name: "episodes",
     run: async (ctx, opts = {}) => {
       const evidence = await evidenceIn(ctx, opts);
-      if (opts.publishUnits && evidence.failed.length === 0) {
-        await publishUnits(evidence);
-      }
-      return episodes(evidence);
+      return opts.publishUnits ? episodesStep(evidence) : episodes(evidence);
     },
   },
   {
