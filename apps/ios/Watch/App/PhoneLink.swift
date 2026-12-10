@@ -41,6 +41,11 @@ final class PhoneLink: NSObject {
         }
     #endif
 
+    func request(_ request: RecordingGlance.Request?) {
+        guard let request else { return }
+        Task { await set(request) }
+    }
+
     /// Runs on the iPhone through the same request as Shortcuts and the control, and returns once the iPhone
     /// answers: the Pendant confirmed, or it stopped waiting. Meanwhile the glance it sends says "Pausing…".
     func set(_ request: RecordingGlance.Request) async {

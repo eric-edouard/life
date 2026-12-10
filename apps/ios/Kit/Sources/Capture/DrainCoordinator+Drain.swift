@@ -446,6 +446,7 @@ extension DrainCoordinator {
             return
         }
         await letGoIfWaiting(generation)
+        await resumeDownloadIfReady(generation)
     }
 
     func letGoIfWaiting(_ generation: UInt64) async {

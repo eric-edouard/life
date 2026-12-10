@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
 import { oggOpusPackets } from "../src/cut/audio";
+import { concatTypedArrays } from "../src/shared/index";
 
 const out = resolve(import.meta.dir, "../../../fixtures/pages");
 const RATE = 16_000;
@@ -69,11 +70,7 @@ const spans = [
 const records: Uint8Array[] = [];
 let start = T0;
 for (const parts of spans) {
-  const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
-  parts.reduce((at, p) => {
-    samples.set(p, at);
-    return at + p.length;
-  }, 0);
+  const samples = concatTypedArrays(parts, Float32Array);
   const pcm = join(dir, "span.f32");
   const oggPath = join(dir, "span.ogg");
   // biome-ignore lint/performance/noAwaitInLoops: one span after the other, through one file

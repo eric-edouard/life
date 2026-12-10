@@ -48,7 +48,7 @@ struct RemoteView: View {
         }
         .containerBackground(Palette.bg.gradient, for: .navigation)
         .onOpenURL { url in
-            if let request = RecordingGlance.Request(url: url) { Task { await phone.set(request) } }
+            phone.request(RecordingGlance.Request(url: url))
         }
     }
 }
@@ -122,7 +122,7 @@ private struct RecordingButton: View {
     var body: some View {
         let request = waiting == nil ? glance?.toggle(now: now) : nil
         Button {
-            if let request { Task { await phone.set(request) } }
+            phone.request(request)
         } label: {
             VStack(spacing: Metrics.Spacing.xs / 2) {
                 HStack(spacing: Metrics.Spacing.s) {

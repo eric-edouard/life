@@ -27,6 +27,7 @@ import { z } from "zod";
 import type { ShownKindEntry, ShownKinds } from "../../apps/design/src/catalog";
 import { DecisionGroup } from "../../apps/server/src/core/decision-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json";
+import { isObject } from "../shared/json-values";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
@@ -217,8 +218,6 @@ const schemaOf = (kind: string) => {
 };
 
 type Json = Record<string, unknown>;
-const isObject = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 /** Every object in a JSON value, itself and nested. */
 const objectsIn = (v: unknown): Json[] => {
   if (Array.isArray(v)) {

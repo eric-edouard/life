@@ -469,8 +469,9 @@ public actor DrainCoordinator {
             session?.queries.remove(at: index)
         }
         // Encode READ before any storage await: persistence may advance the ring while status is being read.
-        if purpose == .resumeDownload, deviceStatus.storage != nil {
-            guard session?.generation == generation, session?.drain?.downloadPaused == true else { return }
+        if purpose == .resumeDownload, deviceStatus.storage != nil,
+            session?.generation == generation, session?.drain?.downloadPaused == true
+        {
             session?.drain?.downloadPaused = false
             await send(.setDownloadMode(.download), generation)
         }

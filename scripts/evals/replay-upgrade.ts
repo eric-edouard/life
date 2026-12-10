@@ -10,14 +10,13 @@ import { isReplayedCopy } from "@life/server/src/core/clock";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { linesOf } from "../../apps/server/src/core/file-lines";
 import { writeWhole } from "../../apps/server/src/core/files";
+import { isObject as isRow } from "../shared/json-values";
 
 /** The voice source's stored name before `voice-source-2026-12` (28 Nov 2026) and after. */
 const OLD_VOICE = "lifelog";
 const VOICE = "voice";
 
 type Row = Record<string, unknown>;
-const isRow = (v: unknown): v is Row =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 const renamed = (v: unknown) => (v === OLD_VOICE ? VOICE : v);
 const rekeyed = (v: unknown) =>
   typeof v === "string" && v.startsWith(`${OLD_VOICE}|`)
