@@ -361,5 +361,33 @@
     "match": "\"../reads/opening-part\"",
     "path": "apps/server/src/memory/decisions/life-decisions.ts",
     "reason": "wrong-way import from memory/decisions/ into memory/reads/ (zone memory-allow-decisions); B-CARDS retires it"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/reads/search-clusters.test.ts",
+    "reason": "9.8 s alone (W1-MOVE pre-push, 10 Dec, Mac at load 16; untouched, surfaced because core/ changed): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/backup/restic.test.ts",
+    "reason": "6.9 s alone (W1-MOVE pre-push, 10 Dec, Mac at load 16; untouched, surfaced because core/ changed): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/thin-phone/page-processing.test.ts",
+    "reason": "5.9 s alone (W1-MOVE pre-push, 10 Dec, Mac at load 16; untouched, surfaced because core/ changed): B-VOICE deletes or splits it, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-24",
+    "gate": "slow-tests",
+    "issue": 3004,
+    "path": "apps/voice/apps/server/src/reads/feed.test.ts",
+    "reason": "5.0 s alone (W1-MOVE pre-push, 10 Dec, Mac at load 16; untouched, surfaced because core/ changed): B-VOICE deletes or splits it, case re-homed (rule 13)"
   }
 ]
