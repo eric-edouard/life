@@ -17,9 +17,15 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { fromAppleS, idPartsOf, sourceFile, toAppleS } from "./contract";
 import { fieldsOf } from "./formats/protobuf";
 import { BRIDGES } from "./matrix-homeserver";
+import {
+  digitsOf,
+  fromAppleS,
+  idPartsOf,
+  sourceFile,
+  toAppleS,
+} from "./normalize";
 import {
   readWhatsappLidPhones,
   senderOf,
@@ -39,10 +45,10 @@ import {
 
 // WhatsApp archive reader: messages, calls (protobuf + CallHistory timing), reactions, push names, and newest.
 
-const WHATSAPP_PUSH_NAME_SHAPE: StoreShape = {
+export const WHATSAPP_PUSH_NAME_SHAPE: StoreShape = {
   ZWAPROFILEPUSHNAME: ["ZJID", "ZPUSHNAME"],
 };
-const WHATSAPP_CALL_HISTORY_SHAPE: StoreShape = {
+export const WHATSAPP_CALL_HISTORY_SHAPE: StoreShape = {
   ZWACDCALLEVENT: ["ZCALLIDSTRING", "ZDATE", "ZDURATION"],
 };
 
@@ -99,7 +105,7 @@ export function readWhatsappPushName(
     return;
   }
   // A `@lid` is only itself; a phone is its JID and every `@lid` mapped to it (`readWhatsappLidPhones`).
-  const phone = `+${handle.replace(/\D/g, "")}`;
+  const phone = `+${digitsOf(handle)}`;
   const ids = handle.endsWith("@lid")
     ? [handle]
     : [

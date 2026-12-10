@@ -76,10 +76,9 @@ import type { Window } from "../../memory/time/zone-time";
 import { gather } from "../../memory/units/gather";
 import { latestReading } from "../../memory/units/read-units";
 import {
-  isSourceOn,
+  enabledSources,
   keptStores,
   quietly,
-  readSource,
 } from "../../memory/units/sources";
 import type { Built } from "../../memory/units/units";
 import { hasQuota, isOnline, quota } from "../../models/llm";
@@ -87,7 +86,6 @@ import type { Quota } from "../../models/quota";
 import { isListed, type LedgerEntry } from "../../records/ledger-entry";
 import type { Extracted, Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
-import { readSkippedMail } from "../../sources/mail-lookup";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/desk-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -187,7 +185,10 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
     const y = daysBefore(day, 1);
     const line = screenLine(
       windowRanges({ from: y, to: y }).flatMap(({ from, to }) =>
-        readSource("screen", from ? new Date(from) : new Date(0), new Date(to))
+        enabledSources().flatMap(
+          (s) =>
+            s.stints?.(from ? new Date(from) : new Date(0), new Date(to)) ?? []
+        )
       )
     );
     return line && `Screens yesterday: ${line}`;
@@ -256,8 +257,9 @@ async function runNightlyMatterSweep(now: Date) {
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    if (isSourceOn("mail")) {
-      closeJunkedMatters(readOpenMattersIndexed(), readSkippedMail, {
+    const junkMail = enabledSources().find((s) => s.junkMail)?.junkMail;
+    if (junkMail) {
+      closeJunkedMatters(readOpenMattersIndexed(), junkMail.readSkipped, {
         at: now.toISOString(),
       });
     }

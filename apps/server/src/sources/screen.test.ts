@@ -9,14 +9,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { toAppleS } from "./contract";
-import {
-  copyScreen,
-  newestScreen,
-  parseSegb,
-  readScreen,
-  stintsOf,
-} from "./screen";
+import { openScreen } from "./archive-store";
+import { toAppleS } from "./normalize";
+import { newestScreen, readScreen, stintsOf } from "./screen";
+import { copyScreen } from "./screen-copy";
+import { parseSegb } from "./screen-segb";
 
 // Made-up Biome files: protobuf records in a SEGB v2 file, as Biome writes them.
 
@@ -365,4 +362,24 @@ test("capture-incremental-copies: copyScreen persists SEGB counts across restart
   write(path, updated);
   expect(copyScreen(root, archive, checkpoint)).toBe(1);
   expect(copyScreen(root, archive, checkpoint)).toBe(0);
+});
+
+test("capture-screen-crash-mid-slice: a pass whose insert dies moves no file's index, and the next copies each record once", () => {
+  const { archive, root } = biomeFixture({
+    "ScreenTime.AppUsage/local/1": segb([
+      { data: macApp(0, "com.example.editor", true) },
+      { data: macApp(30, "com.example.editor", false) },
+    ]),
+  });
+  openScreen(archive).close();
+  const db = new Database(join(archive, "screen.sqlite"));
+  db.run(
+    "create trigger crash before insert on events begin select raise(abort, 'crash'); end"
+  );
+  expect(() => copyScreen(root, archive)).toThrow("crash");
+  db.run("drop trigger crash");
+  db.close();
+  expect([copyScreen(root, archive), copyScreen(root, archive)]).toEqual([
+    2, 0,
+  ]);
 });

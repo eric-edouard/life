@@ -12,7 +12,6 @@ import {
   readWhatsappPushName,
 } from "./whatsapp";
 import {
-  readWhatsappPictures,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
@@ -28,10 +27,14 @@ import {
   readWhatsappLidPhones,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
+import { readWhatsappPictures } from "./whatsapp-pictures";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 
 const network = networkNamed("whatsapp");
+
+/** The export copies this process tried, kept to those still on disk (`importWhatsappExports`). */
+const drainedExports = new Set<string>();
 
 export const whatsappSource: Descriptor = {
   appOpenUrl: network.appOpenUrl,
@@ -45,7 +48,7 @@ export const whatsappSource: Descriptor = {
   },
   exports: {
     ...whatsappExportDoor,
-    drainPending: (tried, ctx) => importWhatsappExports(tried, ctx),
+    drainPending: (ctx) => importWhatsappExports(drainedExports, ctx),
   },
   group: isWhatsappGroup,
   handleAliases: () => readWhatsappLidPhones(),

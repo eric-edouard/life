@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../core/clock";
 import { TEST } from "../core/paths";
+import type { StoreShape } from "../core/sqlite";
 import { thrownErrorOf } from "../core/thrown-error";
 import {
   BRIDGES,
@@ -10,7 +11,7 @@ import {
   OWNER,
   withBridgeDb,
 } from "./matrix-homeserver";
-import type { PastedRequest } from "./pasted-request";
+import type { PastedRequest } from "./matrix-pasted-request";
 
 // His logins on each bridge, through the bridge's own provisioning API: whether it is added, linked and connected,
 // and each step of a sign-in.
@@ -18,6 +19,9 @@ import type { PastedRequest } from "./pasted-request";
 /** Whether a network's bridge is added: its folder holds its config (`bun life bridge add`). */
 export const isBridgeAdded = (network: string) =>
   existsSync(join(BRIDGES, network, "config.yaml"));
+
+/** The bridge's own table of his logins. */
+export const BRIDGE_LOGIN_SHAPE: StoreShape = { user_login: ["id"] };
 
 /** His logins on a bridge, as its own database holds them (the network's ids); none when the bridge isn't on this Mac. */
 export const loginIdsOf = (bridge: string, bridges = BRIDGES) =>
@@ -28,6 +32,7 @@ export const loginIdsOf = (bridge: string, bridges = BRIDGES) =>
         .query<{ id: string }, []>("select id from user_login")
         .all()
         .map((l) => l.id),
+    BRIDGE_LOGIN_SHAPE,
     bridges
   ) ?? [];
 

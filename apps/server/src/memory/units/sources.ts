@@ -6,92 +6,35 @@ import { SOURCE_NAMES, type SourceName } from "../../core/names";
 import { WINDOWS } from "../../core/platform";
 import { settings } from "../../core/settings";
 import type { SourceEvent } from "../../records/source";
-import { appleHealthSource } from "../../sources/apple-health";
 import { archiveDb, readArchivedHolding } from "../../sources/archived";
-import { assistantSources } from "../../sources/assistants";
-import { bridgedSources } from "../../sources/bridged-sources";
+import type {
+  AppStore,
+  Descriptor,
+  ExportConversation,
+} from "../../sources/contract";
 import {
-  type AppStore,
-  type Descriptor,
-  type ExportConversation,
+  idPartsOf,
   mergeOwnMailAccounts,
   type OwnMailAccount,
-} from "../../sources/contract";
-import { githubSource, gitSource } from "../../sources/github";
-import { imessageSource } from "../../sources/imessage-source";
-import { gmailSource, mailSource } from "../../sources/mail-sources";
-import { notesSource } from "../../sources/notes";
-import { phoneSource } from "../../sources/phone";
-import { photosSource } from "../../sources/photos";
-import { screenSource } from "../../sources/screen";
-import { voiceSource } from "../../sources/voice-server/voice-server-feed";
-import { whatsappSource } from "../../sources/whatsapp-source";
+} from "../../sources/normalize";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf } from "../corrections/deletions";
-import { agentSource } from "./agent-source";
 import { readFiles, registerFileByteReaders, showFiles } from "./message-files";
-import { toldLifeSource } from "./told-life";
+import {
+  REGISTERED_SOURCES as REGISTERED,
+  registryProblemsOf,
+} from "./source-registry";
 
-// The registry: every source's descriptor (`Descriptor`, `contract.ts`), each exported by its reader, listed here in cut
-// order. The tables of sources are derived from it (`tablesOf`, below).
-
-/**
- * Cut order: of two units with the same content, the first stays and the second is dropped as a duplicate.
- * Verified at runtime against `SOURCE_NAMES` so every source in `core/names.ts` is registered once.
- */
-const CUT_ORDER: readonly SourceName[] = [
-  "voice",
-  "imessage",
-  "whatsapp",
-  "phone",
-  ...bridgedSources.map((s) => s.name),
-  "github",
-  "mail",
-  "gmail",
-  "notes",
-  ...assistantSources.map((s) => s.name),
-  "told-life",
-  "agent",
-  "git",
-  "screen",
-  "apple-health",
-  "photos",
-];
-
-const DESCRIPTORS: Record<SourceName, Descriptor> = Object.fromEntries(
-  [
-    voiceSource,
-    imessageSource,
-    whatsappSource,
-    phoneSource,
-    ...bridgedSources,
-    githubSource,
-    mailSource,
-    gmailSource,
-    notesSource,
-    ...assistantSources,
-    toldLifeSource,
-    agentSource,
-    gitSource,
-    screenSource,
-    appleHealthSource,
-    photosSource,
-  ].map((s) => [s.name, s])
-) as Record<SourceName, Descriptor>;
-
-if (
-  CUT_ORDER.length !== SOURCE_NAMES.length ||
-  SOURCE_NAMES.some((n) => !(n in DESCRIPTORS))
-) {
-  throw new Error("SOURCES registry does not match SOURCE_NAMES");
+const problems = registryProblemsOf(REGISTERED, SOURCE_NAMES);
+if (problems.length > 0) {
+  throw new Error(`SOURCES registry: ${problems.join("; ")}`);
 }
-
-const LISTED: Descriptor[] = CUT_ORDER.map((name) => DESCRIPTORS[name]);
 
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
 
-export const SOURCES = LISTED.map((s): Descriptor => {
+/** The registry (`source-registry.ts`) with each archived source's holding and missing told by its archive. */
+export const SOURCES = REGISTERED.map((s): Descriptor => {
   if (!(s.store || appHere(s))) {
     return { ...s, missing: () => "macOS only" };
   }
@@ -112,15 +55,6 @@ export const enabledSources = <T extends Descriptor>(
   all: T[] = SOURCES as T[],
   on = settings().sources
 ) => all.filter((s) => on.includes(s.name));
-
-/**
- * Whether source `name` is among `sources` (those he turned on; `readySources()` for those readable now): for a step
- * that calls that one source's own reader. Anything else asks a source's kind or what it can do, never its name.
- */
-export const isSourceOn = (
-  name: SourceName,
-  sources: readonly Descriptor[] = enabledSources()
-) => sources.some((s) => s.name === name);
 
 export type Archived = Descriptor & { store: AppStore };
 /**
@@ -327,17 +261,13 @@ export const ownMailAddressesNow = (): string[] => [
   ),
 ];
 
-/** Reads events from one enabled non-voice source over `[since, before)` (empty when off or voice). */
-export function readSource(
-  name: SourceName,
-  since: Date,
-  before?: Date
-): SourceEvent[] {
-  const s = sourceOf(name);
-  return isSourceOn(name) && s.kind !== "voice" && s.read
-    ? s.read(since, before)
-    : [];
-}
+/** The parts of a read id (`idPartsOf`, `sources/normalize.ts`), by its source's rule (`Descriptor.idParts`). */
+export const idPartsOfSource = (source: string, id: string) =>
+  idPartsOf(
+    source,
+    id,
+    SOURCES.find((s) => s.name === source)?.idParts === "last-slash"
+  );
 
 /** Full imported conversation by id (`Descriptor.readConversation`). */
 export const readConversationFromSources = (

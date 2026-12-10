@@ -4,16 +4,12 @@ import { join } from "node:path";
 import { claudeExport } from "../test-data/store-fixtures";
 import {
   conversationsOf,
-  exportsDir,
-  FORMATS,
-  formatOf,
-  hasExportCopy,
-  kept,
   newestAssistant,
-  pruned,
   readAssistant,
   readImportedConversation,
 } from "./assistants";
+import { exportsDir, hasExportCopy } from "./assistants-exports";
+import { FORMATS, formatOf, kept, pruned } from "./assistants-parse";
 
 // Made-up exports in the published shapes: claude.ai's chat_messages, ChatGPT's mapping tree.
 

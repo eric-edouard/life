@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { cookieValues } from "./matrix-login";
-import { pastedValues } from "./pasted-request";
+import { pastedValues } from "./matrix-pasted-request";
 
 test("one pasted request fills every cookie: from its Cookie header, -b, or a header source; JSON works too", () => {
   const fields = [

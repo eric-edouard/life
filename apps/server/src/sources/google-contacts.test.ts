@@ -107,7 +107,11 @@ test("an account whose grant doesn't carry Contacts, or whose token failed, is n
   const g = gog([{ contacts: [] }]);
   expect(
     await readGoogleContacts(
-      [account({ scopes: ["https://www.googleapis.com/auth/gmail.readonly"] })],
+      [
+        account({
+          scopes: ["https://www.googleapis.com/auth/gmail-send.readonly"],
+        }),
+      ],
       { run: g.run }
     )
   ).toEqual([]);

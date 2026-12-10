@@ -5,7 +5,7 @@ import {
   unfoldedOf,
 } from "../../records/observation";
 import { isUnderway } from "../../records/truth";
-import { isMailAddress } from "../../sources/contract";
+import { isMailAddress } from "../../sources/normalize";
 import { directoryPartiesOf, type Truth } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 

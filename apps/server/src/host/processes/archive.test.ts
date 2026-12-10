@@ -19,7 +19,7 @@ import {
   CHATS_CHANGED,
   MESSAGES_ARRIVED,
 } from "../../sources/archived";
-import { toAppleS } from "../../sources/contract";
+import { toAppleS } from "../../sources/normalize";
 import { copyWhatsapp } from "../../sources/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";
 import { runCommander } from "../commands/cli-output";

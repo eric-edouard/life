@@ -1,11 +1,10 @@
 import { SECOND } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/contract";
-import { idPartsOf } from "../../sources/contract";
 import { chatMessagesShownOf } from "../corrections/chat-deletions";
 import { deletionsNow } from "../corrections/corrections";
 import { parseRef } from "../refs/refs";
-import { deletedReadOf, enabledSources } from "./sources";
+import { deletedReadOf, enabledSources, idPartsOfSource } from "./sources";
 import { isLifeOutput, speakerOf } from "./units";
 
 // One message opened by its id from its source's store, as `fetch` opens it (`find-refs.ts`), a forward copies it
@@ -100,7 +99,7 @@ function readStickerEvent(
   d: Pick<Descriptor, "messaging"> & { name?: string },
   id: string
 ): SourceEvent | undefined {
-  const chat = idPartsOf(d.name ?? "", id)?.chat;
+  const chat = idPartsOfSource(d.name ?? "", id)?.chat;
   const sticker =
     chat &&
     d.messaging &&

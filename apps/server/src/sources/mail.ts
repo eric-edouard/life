@@ -11,22 +11,23 @@ import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
-import {
-  INCOMING_LIMIT,
-  isSentToAny,
-  normalizedRecipientsOf,
-  normalizeMessageId,
-} from "./contract";
+import { isSentToAny } from "./contract";
 import {
   isSkippedMailbox,
   MAIL_HOLDING_SHAPE,
+  MAIL_INDEX_SHAPE,
   mailboxName,
   mailIdOf,
+  mailIndexFileOf,
   mailRoot,
-  openIndex,
   parseMailboxUrl,
 } from "./mail-lookup";
 import { emlxPath, parseEmlx } from "./mail-mime";
+import {
+  INCOMING_LIMIT,
+  normalizedRecipientsOf,
+  normalizeMessageId,
+} from "./normalize";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 
@@ -34,7 +35,7 @@ const ACCOUNTS_DB = join(HOME, "Library", "Accounts", "Accounts4.sqlite");
 // A whole word of the plain name: "Sent Mail", "Messages envoyés", never "Consent forms" or "À envoyer".
 const SENT = /\b(?:sent|envoyes?)\b/i;
 
-const ACCOUNTS_DB_SHAPE: StoreShape = {
+export const ACCOUNTS_DB_SHAPE: StoreShape = {
   ZACCOUNT: [
     "Z_PK",
     "ZIDENTIFIER",
@@ -46,7 +47,7 @@ const ACCOUNTS_DB_SHAPE: StoreShape = {
 
 /** What Mail holds: how many messages and the first in its index; no message file or body is opened. */
 export function readMailHolding(root = mailRoot()): Holding {
-  const db = openIndex(root, MAIL_HOLDING_SHAPE);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number | null; count: number }, []>(
@@ -68,7 +69,11 @@ export function readMailHolding(root = mailRoot()): Holding {
 
 /** When the newest message in Mail's store came. */
 export function newestMail(): Newest {
-  const db = openIndex(mailRoot(), MAIL_HOLDING_SHAPE);
+  const db = openNativeStore(
+    mailIndexFileOf(mailRoot()),
+    "mail",
+    MAIL_INDEX_SHAPE
+  );
   try {
     const r = db
       .query<{ at: number }, []>(
@@ -142,7 +147,7 @@ export function mailAccounts(
   root = mailRoot(),
   accountsDb = ACCOUNTS_DB
 ): MailAccount[] {
-  const db = openIndex(root);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   const accounts = new Map<string, Set<string>>();
   try {
     // Gmail keeps sent mail in All Mail and only labels it Sent.
@@ -258,7 +263,7 @@ export function incomingMail(
   root = mailRoot(),
   limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
-  const db = openIndex(root);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   try {
     const end = db
       .query<{ end: number }, []>(
@@ -297,7 +302,7 @@ export function incomingMail(
 
 /** Messages received at or after `since`, oldest first, with where each is stored. */
 function messagesSince(since: Date, root = mailRoot(), before?: Date): Row[] {
-  const db = openIndex(root);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   try {
     // Mail's own sorting, on a Mac that sorts mail: category 1 is `SourceEvent.transaction`.
     const sorts = db

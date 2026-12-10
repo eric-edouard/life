@@ -1,5 +1,5 @@
 import { digest } from "../../core/hash";
-import type { Contact } from "../../sources/contract";
+import type { Contact } from "../../sources/normalize";
 import { detailRefOf, readCardsOf } from "./details";
 import type { People } from "./read-people";
 

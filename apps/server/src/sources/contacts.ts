@@ -12,6 +12,7 @@ import {
   type StoreShape,
 } from "../core/sqlite";
 import { Birthday } from "../records/fields";
+import { readGoogleContacts } from "./google-contacts";
 import {
   type Contact,
   digitsOf,
@@ -19,8 +20,7 @@ import {
   isMailAddress,
   PHONE_WRITTEN,
   stripDirectionMarks,
-} from "./contract";
-import { readGoogleContacts } from "./google-contacts";
+} from "./normalize";
 
 // His Contacts: the Mac's AddressBook databases, opened read-only, never written. Each record is read whole: its name
 // names the phone numbers and emails a source carries alone (iMessage), so a chat reads "Claire Dupont" rather than a
@@ -135,7 +135,7 @@ const linesBy = (db: Database, sql: string) =>
     (r) => r.owner
   );
 
-const CONTACTS_RECORDS_SHAPE: StoreShape = {
+export const CONTACTS_RECORDS_SHAPE: StoreShape = {
   ZABCDEMAILADDRESS: ["ZOWNER", "ZADDRESS", "ZLABEL"],
   ZABCDPHONENUMBER: ["ZOWNER", "ZFULLNUMBER", "ZLABEL"],
   ZABCDPOSTALADDRESS: [
@@ -161,7 +161,7 @@ const CONTACTS_RECORDS_SHAPE: StoreShape = {
   ZABCDSOCIALPROFILE: ["ZOWNER", "ZSERVICENAME", "ZUSERNAME", "ZURLSTRING"],
   ZABCDURLADDRESS: ["ZOWNER", "ZURL"],
 };
-const CONTACTS_PICTURES_SHAPE: StoreShape = {
+export const CONTACTS_PICTURES_SHAPE: StoreShape = {
   ZABCDRECORD: ["ZUNIQUEID", "ZIMAGEDATA", "ZTHUMBNAILIMAGEDATA"],
 };
 

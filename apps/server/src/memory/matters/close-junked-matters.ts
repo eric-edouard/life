@@ -1,7 +1,7 @@
 import type { MatterNow, RawRef } from "../../records/matter-event";
-import { mailIdOfMessage } from "../../sources/mail-lookup";
 import type { Deletions } from "../corrections/deletions";
 import { isDerivedRefOf, parseRef } from "../refs/refs";
+import { sourceOf } from "../units/sources";
 import {
   appendMatterEvent,
   isClosingMatter,
@@ -31,7 +31,7 @@ function rawRefsOf(m: MatterNow) {
 function mailIdOfRef(ref: string) {
   const r = parseRef(ref);
   return "kind" in r && r.kind === "message"
-    ? mailIdOfMessage(r.source, r.message)
+    ? sourceOf(r.source).junkMail?.idOfMessage(r.message)
     : undefined;
 }
 

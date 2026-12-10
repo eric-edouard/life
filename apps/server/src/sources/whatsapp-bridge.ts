@@ -1,28 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { PHONE_WRITTEN, type Picture } from "./contract";
+import type { StoreShape } from "../core/sqlite";
 import {
   BRIDGES,
   ghostOf,
-  ghostPicturesOf,
   localpartOf,
   withBridgeDb,
 } from "./matrix-homeserver";
-import { isBridgeAdded } from "./matrix-login";
-import {
-  readWhatsappLidPhones,
-  senderOf,
-  WHATSAPP,
-  whatsappJidOf,
-} from "./whatsapp-lids";
+import { digitsOf, PHONE_WRITTEN } from "./normalize";
 
-// WhatsApp bridge send lookups (portal, event, id, ghost), open links, and profile/group pictures.
+// WhatsApp bridge send lookups (portal, event, id, ghost), open links.
 
 /** WhatsApp's own link to a 1:1 chat with a phone, `https://wa.me/<digits>`; none for anything else (a `@lid` holds no phone). */
 export const whatsappLinkOf = (handle: string) => {
-  const digits = handle.replace(/\D/g, "");
+  const digits = digitsOf(handle);
   return PHONE_WRITTEN.test(handle) && digits.length >= 7
     ? `https://wa.me/${digits}`
     : undefined;
@@ -38,6 +28,18 @@ export const whatsappHandleOf = (chat: string) =>
  * A chat's portal in the WhatsApp bridge: its id and room, by the chat's id, a `<phone>@s.whatsapp.net` one through the
  * bridge's own map of phones to WhatsApp's `@lid` ids. None when the bridge never saw the chat.
  */
+/** The WhatsApp bridge's portals, its map of phones to `@lid`s, and its messages. */
+export const WHATSAPP_PORTAL_ROOM_SHAPE: StoreShape = {
+  portal: ["id", "mxid"],
+};
+export const WHATSAPP_PORTAL_SHAPE: StoreShape = {
+  ...WHATSAPP_PORTAL_ROOM_SHAPE,
+  whatsmeow_lid_map: ["lid", "pn"],
+};
+export const WHATSAPP_BRIDGE_MESSAGE_SHAPE: StoreShape = {
+  ...WHATSAPP_PORTAL_SHAPE,
+  message: ["id", "mxid", "room_id"],
+};
 const portalOf = (db: Database, chat: string) => {
   const portals = db
     .query<{ id: string; room: string }, [string, string]>(
@@ -50,7 +52,12 @@ const portalOf = (db: Database, chat: string) => {
 
 /** A chat's room in the WhatsApp bridge (his send path); none when the bridge isn't on this Mac or never saw the chat. */
 export const whatsappRoomOf = (chat: string, bridges = BRIDGES) =>
-  withBridgeDb("whatsapp", (db) => portalOf(db, chat)?.room, bridges);
+  withBridgeDb(
+    "whatsapp",
+    (db) => portalOf(db, chat)?.room,
+    WHATSAPP_PORTAL_SHAPE,
+    bridges
+  );
 
 /**
  * The Matrix event of a message id of Life's, `whatsapp:<chat>/<stanza>`: the bridge's one message in that chat's portal
@@ -74,6 +81,7 @@ export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
         .all(portal?.id ?? "", stanza.length + 1, `:${stanza}`);
       return portal && rows.length === 1 ? rows[0]?.mxid : undefined;
     },
+    WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
   );
 }
@@ -92,6 +100,7 @@ export const whatsappIdOf = (
           "select id from message where mxid = ?"
         )
         .get(event)?.id,
+    WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
   );
   return id ? `whatsapp:${chat}/${id.split(":").at(-1)}` : event;
@@ -103,61 +112,4 @@ export function whatsappGhostOf(sender: string) {
     ? sender.slice(1)
     : sender.endsWith("@lid") && `lid-${sender.slice(0, -4)}`;
   return id ? ghostOf("whatsapp", localpartOf(id)) : undefined;
-}
-
-/**
- * The pictures WhatsApp shows: people's as the bridge keeps them, each by Life's sender (a ghost's id, a phone's digits
- * or `lid-<n>`, `whatsappGhostOf`, read back as its WhatsApp id), none while the bridge isn't added; and each group's
- * own (`readWhatsappChatPictures`).
- */
-export function readWhatsappPictures(
-  whatsapp = WHATSAPP,
-  bridges = BRIDGES
-): Picture[] {
-  const groups = readWhatsappChatPictures(whatsapp);
-  if (!isBridgeAdded("whatsapp")) {
-    return groups;
-  }
-  const sender = senderOf(readWhatsappLidPhones(bridges, whatsapp));
-  return [
-    ...ghostPicturesOf("whatsapp", (id) => [
-      sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
-    ]),
-    ...groups,
-  ];
-}
-
-/**
- * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
- * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
- */
-const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
-  ZWAPROFILEPICTUREITEM: ["Z_PK", "ZJID", "ZPATH"],
-};
-
-export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
-  const file = join(whatsapp, "ChatStorage.sqlite");
-  if (!existsSync(file)) {
-    return [];
-  }
-  const db = openNativeStore(
-    file,
-    "whatsapp-pictures",
-    WHATSAPP_CHAT_PICTURE_SHAPE
-  );
-  try {
-    return db
-      .query<{ chat: string; path: string }, []>(
-        "select ZJID as chat, ZPATH as path from ZWAPROFILEPICTUREITEM where ZJID like '%@g.us' and ZPATH is not null order by Z_PK"
-      )
-      .all()
-      .flatMap((r) => {
-        const picture = join(whatsapp, r.path);
-        return existsSync(picture)
-          ? [{ bytes: readFileSync(picture), chat: r.chat, handles: [] }]
-          : [];
-      });
-  } finally {
-    db.close();
-  }
 }

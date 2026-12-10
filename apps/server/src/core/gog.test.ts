@@ -132,7 +132,7 @@ test("an account is what gog reports: its address, its check and its scopes", ()
       accounts: [
         {
           email: "ana@example.test",
-          scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+          scopes: ["https://www.googleapis.com/auth/gmail-send.readonly"],
           valid: true,
         },
         { email: "bo@example.test", valid: false },
@@ -142,7 +142,7 @@ test("an account is what gog reports: its address, its check and its scopes", ()
   ).toEqual([
     {
       address: "ana@example.test",
-      scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+      scopes: ["https://www.googleapis.com/auth/gmail-send.readonly"],
       valid: true,
     },
     {

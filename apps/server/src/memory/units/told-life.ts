@@ -114,4 +114,5 @@ export const toldLifeSource: Descriptor = {
   newest: newestToldLife,
   read: readToldLife,
   silentAfter: Number.POSITIVE_INFINITY,
+  toldLife: true,
 };

@@ -23,7 +23,7 @@ import { chunks } from "../runs/run";
 import { dayStart, localDate } from "../time/zone-store";
 import { callWindowsOf, isAnsweredCall } from "../units/call-line";
 import { readUnitsOf } from "../units/read-units";
-import { isSourceOn, kindOf, listening, sourceOf } from "../units/sources";
+import { enabledSources, kindOf, listening } from "../units/sources";
 import { type HeardTurn, heardTurnsOf, readWithPeople } from "./closeness";
 import { readDetailsOf } from "./details";
 import {
@@ -112,15 +112,13 @@ async function readStaysForDays(dates: string[]): Promise<Stay[]> {
  * Bounded Screen Time stints over `[from, to]` for pending parts' span. Read-only; returns empty on error.
  */
 function readScreenForSpan(span?: [string, string]): SourceEvent[] {
-  if (!(span && isSourceOn("screen"))) {
+  const stints = enabledSources().find((s) => s.stints)?.stints;
+  if (!(span && stints)) {
     return [];
   }
   try {
     const [from, to] = span;
-    const screen = sourceOf("screen");
-    return screen.kind !== "voice" && screen.read
-      ? screen.read(new Date(from), new Date(to))
-      : [];
+    return stints(new Date(from), new Date(to));
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.screen" });
     return [];

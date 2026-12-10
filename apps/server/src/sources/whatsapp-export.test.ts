@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  rmSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -14,13 +15,12 @@ import { openWhatsapp } from "./archive-store";
 import { incomingArchived } from "./archived";
 import { readWhatsapp } from "./whatsapp";
 import {
-  copyWhatsappExport,
-  exportChatNameOf,
   importWhatsappExports,
-  isWhatsappExport,
   parseWhatsappExport,
   readWhatsappExport,
 } from "./whatsapp-export";
+import { copyWhatsappExport } from "./whatsapp-export-copy";
+import { exportChatNameOf, isWhatsappExport } from "./whatsapp-export-files";
 
 // Made-up chat exports in the shapes both phones write, and the copies and archive rows they become.
 
@@ -260,6 +260,29 @@ test("a file of no known shape is a shape report, and no copy of it is kept", ()
   expect(done.failed).toHaveLength(1);
   expect(done.failed[0]).toBeInstanceOf(ShapeReport);
   expect(tried.has(hex)).toBe(true);
+});
+
+test("capture-export-drain-bounded: a pass reads at most a slice of copies, and the tried set keeps only copies on disk", () => {
+  const dir = tmp("wa-drain-");
+  const copies = join(dir, "imports", "whatsapp");
+  mkdirSync(copies, { recursive: true });
+  const hexes = ["a", "b", "c"].map((n) => `${n.repeat(12)}`);
+  for (const hex of hexes) {
+    writeFileSync(join(copies, `${hex}.txt`), "not a chat\n");
+  }
+  const tried = new Set<string>();
+  const pass = () =>
+    importWhatsappExports(
+      tried,
+      { archive: join(dir, "archive"), atWallOf, copies, ownerNames },
+      2
+    ).failed.length;
+  expect(pass()).toBe(2);
+  expect(pass()).toBe(1);
+  expect(pass()).toBe(0);
+  rmSync(join(copies, `${hexes[0]}.txt`));
+  pass();
+  expect([...tried].toSorted()).toEqual(hexes.slice(1));
 });
 
 test("a .txt or a folder holding its chat text is a WhatsApp export, and nothing else is", () => {

@@ -2,7 +2,6 @@ import { HOUR } from "../core/clock";
 import { FULL_DISK } from "../core/files";
 import { incomingArchived, readArchivedMessageAt } from "./archived";
 import type { Descriptor } from "./contract";
-import { gmailSend } from "./gmail";
 import {
   accountsGmailReads,
   isGmailFileRef,
@@ -12,6 +11,7 @@ import {
   readGmailSentTo,
 } from "./gmail-archive";
 import { copyGmail } from "./gmail-copy";
+import { gmailSend } from "./gmail-send";
 import {
   incomingMail,
   newestMail,
@@ -22,7 +22,7 @@ import {
   readOwnMailAddresses,
   readSentMailDates,
 } from "./mail";
-import { mailRoot, readMailAt } from "./mail-lookup";
+import { mailRoot, readMailAt, readSkippedMail } from "./mail-lookup";
 import { emlxPart } from "./mail-mime";
 
 // Mail's two sources: the Mail app's store, read in place, and Gmail, archived from its API. Both send through Gmail.
@@ -42,6 +42,11 @@ export const mailSource: Descriptor = {
         "Ana asked on Monday whether it went out; you said it would that week.",
       ask: "What did Ana ask me about the invoice?",
     },
+  },
+  junkMail: {
+    // A mail's stored message is already its id (`mail:<Message-ID>`).
+    idOfMessage: (message) => message,
+    readSkipped: (ids) => readSkippedMail(ids),
   },
   kind: "mail",
   label: "Mail",
@@ -85,6 +90,7 @@ export const gmailSource: Descriptor = {
   capturesOnItsOwn: true,
   chatLinkOf: (handle) =>
     handle.includes("@") ? `mailto:${handle}` : undefined,
+  googleAccount: true,
   incoming: (from?: number) => incomingArchived("gmail", "eventId", from),
   integration: {
     privacy:

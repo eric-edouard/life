@@ -15,7 +15,7 @@ import {
 } from "./refused";
 
 // Each constructor's words, byte for byte as the code at 0d69a96ff writes them (core/refused.ts `Not done: `,
-// `Not asked: `; memory/draft-send.ts `not sent: `; sources/gmail.ts and messages-app.ts `may have gone: `;
+// `Not asked: `; memory/draft-send.ts `not sent: `; sources/gmail-send.ts and imessage-app.ts `may have gone: `;
 // sources/matrix-send.ts `not done:`; host/chat-acts.ts `not deleted`, `Not deleted: `, `may have happened`,
 // `may not be deleted`).
 const CASES = [

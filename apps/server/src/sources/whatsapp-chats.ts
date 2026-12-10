@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { FilePart } from "../core/chat-file-token";
 import { clock, DAY } from "../core/clock";
-import { withReadOnlyDb } from "../core/sqlite";
+import { type StoreShape, withReadOnlyDb } from "../core/sqlite";
 import {
   type ChatFile,
   type ChatMessage,
@@ -12,11 +12,11 @@ import {
   type ReadThrough,
   stickerFormatOf,
 } from "../wire/chat-message";
+import { messageDetailsOf } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  messageDetailsOf,
   shownChatNameOf,
 } from "./archived";
 import {
@@ -33,15 +33,11 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "./chat-reads";
-import {
-  fileMimeOf,
-  fromAppleS,
-  idPartsOf,
-  type MessagingReads,
-  toAppleS,
-} from "./contract";
+import type { MessagingReads } from "./contract";
 import { BRIDGES, withBridgeDb } from "./matrix-homeserver";
+import { fileMimeOf, fromAppleS, idPartsOf, toAppleS } from "./normalize";
 import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
+import { WHATSAPP_PORTAL_ROOM_SHAPE } from "./whatsapp-bridge";
 import {
   phoneOf,
   readWhatsappLidPhones,
@@ -102,7 +98,7 @@ const withArchive = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
     messageDetailsOf("id")
   );
 
-const WHATSAPP_STORE_SHAPE = {
+export const WHATSAPP_STORE_SHAPE: StoreShape = {
   ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
   ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZISFROMME", "ZMESSAGEDATE"],
 };
@@ -688,6 +684,7 @@ export function whatsappMessaging({
               "select id from portal where mxid = ? limit 1"
             )
             .get(room)?.id,
+        WHATSAPP_PORTAL_ROOM_SHAPE,
         bridges
       );
       return id

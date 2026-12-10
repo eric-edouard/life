@@ -24,13 +24,13 @@ const SWEPT = [
   "apps/server/src/memory/decisions/",
   "apps/server/src/memory/matters/",
   "apps/server/src/sources/contract.ts",
-  "apps/server/src/sources/gmail.ts",
+  "apps/server/src/sources/gmail-send.ts",
   "apps/server/src/sources/imessage-automation-proof.ts",
   "apps/server/src/sources/imessage-chats.ts",
   "apps/server/src/sources/matrix-redact.ts",
   "apps/server/src/sources/matrix-send.ts",
-  "apps/server/src/sources/messages-app-automation.ts",
-  "apps/server/src/sources/messages-app.ts",
+  "apps/server/src/sources/imessage-app-automation.ts",
+  "apps/server/src/sources/imessage-app.ts",
 ];
 const isSwept = (file: string) => SWEPT.some((p) => file.startsWith(p));
 

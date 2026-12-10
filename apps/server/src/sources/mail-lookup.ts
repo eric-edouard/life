@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { withoutMarks } from "../core/fold-text";
 import { HOME } from "../core/platform";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
-import { type MessageAt, messageIdOfMail } from "./contract";
+import type { MessageAt } from "./contract";
+import {
+  messageIdOfAppleMail,
+  messageIdOfMail,
+  normalizeMessageId,
+} from "./normalize";
 
 // Apple Mail's store found and read by message: where it lives, its mailboxes' names, one mail by its id. Read-only.
 
@@ -33,13 +38,13 @@ export const MAIL_INDEX_SHAPE: StoreShape = {
   mailboxes: ["ROWID", "url"],
   messages: ["ROWID", "date_received", "mailbox"],
 };
-const MAIL_SKIPPED_SHAPE: StoreShape = {
+export const MAIL_SKIPPED_SHAPE: StoreShape = {
   mailboxes: ["ROWID", "url"],
   messages: ["deleted", "global_message_id", "mailbox"],
 };
 
-export const openIndex = (root: string, shape: StoreShape = MAIL_INDEX_SHAPE) =>
-  openNativeStore(join(root, "MailData", "Envelope Index"), "mail", shape);
+export const mailIndexFileOf = (root: string) =>
+  join(root, "MailData", "Envelope Index");
 
 // "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
 export function parseMailboxUrl(url: string) {
@@ -54,10 +59,6 @@ export const mailboxName = (url: string) =>
 export const isSkippedMailbox = (url: string) => SKIP.test(mailboxName(url));
 
 /** Life's id of a mail by its RFC Message-ID (no angle brackets): `mailIdOf`, and back by `messageIdOfMail`. */
-/** Mail's own id (`mail:<Message-ID>`) of a message a source read, when that source is Mail.app, else none. */
-export const mailIdOfMessage = (source: string, message: string) =>
-  source === "mail" ? message : undefined;
-
 export const mailIdOf = (messageId: string | number) => `mail:${messageId}`;
 
 /** When a mail `readMail` gives as `id` was received; none when Mail has no such message. */
@@ -69,7 +70,7 @@ export function readMailAt(
   if (!header) {
     return;
   }
-  const db = openIndex(root, MAIL_SKIPPED_SHAPE);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_SKIPPED_SHAPE);
   try {
     const row = db
       .query<{ received: number }, [string, string, string]>(
@@ -92,7 +93,7 @@ export function readMailAt(
 export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   const byHeader = new Map(
     ids.flatMap((id) => {
-      const h = id.startsWith("mail:") ? id.slice(5) : undefined;
+      const h = messageIdOfAppleMail(id);
       return h ? [[h, id] as const] : [];
     })
   );
@@ -100,7 +101,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
   if (byHeader.size === 0) {
     return skipped;
   }
-  const db = openIndex(root, MAIL_SKIPPED_SHAPE);
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_SKIPPED_SHAPE);
   try {
     const boxes = db
       .query<{ id: number; url: string }, []>(
@@ -119,7 +120,7 @@ export function readSkippedMail(ids: readonly string[], root = mailRoot()) {
       .all(JSON.stringify(boxes));
     for (const r of rows) {
       const id =
-        byHeader.get(r.header?.replace(/^<|>$/g, "") ?? "") ??
+        byHeader.get(normalizeMessageId(r.header)) ??
         byHeader.get(String(r.global));
       if (id) {
         skipped.add(id);

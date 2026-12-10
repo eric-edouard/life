@@ -8,15 +8,9 @@ import { notAsked, notDone } from "../../core/refused";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import { ME } from "../../records/truth";
 import { shownChatNameOf } from "../../sources/archived";
-import {
-  type Descriptor,
-  isMailAddress,
-  messageIdOfMail,
-  type SendPath,
-  type SentMail,
-  takesWordsOf,
-  windowProblemOf,
-} from "../../sources/contract";
+import { takesWordsOf, windowProblemOf } from "../../sources/chat-takes";
+import type { Descriptor, SendPath, SentMail } from "../../sources/contract";
+import { isMailAddress, messageIdOfMail } from "../../sources/normalize";
 import {
   type Cursor,
   cursorAt,

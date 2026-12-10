@@ -91,9 +91,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:checkWithEventZones": 5,
   },
-  "apps/server/src/host/http/tools/his-word-tools.ts": {
-    "sourceOn:told-life": 1,
-  },
   "apps/server/src/host/matters/correct-matter.ts": {
     "decisionName:check": 3,
     "decisionName:checkLaterByHisWord": 2,
@@ -102,12 +99,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:checks": 5,
     "decisionName:checkWithEventZones": 3,
     "decisionName:readRowsAndChecksNow": 4,
-  },
-  "apps/server/src/host/night/nightly.ts": {
-    "sourceOn:mail": 1,
-  },
-  "apps/server/src/host/outputs/past-calendar.ts": {
-    "sourceOn:screen": 1,
   },
   "apps/server/src/memory/communication-styles/communication-style-read.ts": {
     "async:chatStylesOf": 1,
@@ -125,25 +116,16 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/decisions/draft-send-parts.ts": {
     "async:pathRefusalOf": 1,
   },
-  "apps/server/src/memory/decisions/payment-slip.ts": {
-    "sourceOn:photos": 1,
-  },
   "apps/server/src/memory/deletion-targets.ts": {
     "async:resolvedTargetOf": 1,
   },
   "apps/server/src/memory/people/closeness.ts": {
     "async:waitingOf": 1,
   },
-  "apps/server/src/memory/people/contact-people.ts": {
-    "sourceOn:gmail": 1,
-  },
   "apps/server/src/memory/people/inferred-people.ts": {
     "rowsOf:CONTACT_PEOPLE": 1,
     "rowsOf:INFERRED": 1,
     "rowsOf:UNRESOLVED": 1,
-  },
-  "apps/server/src/memory/people/naming-day.ts": {
-    "sourceOn:screen": 1,
   },
   "apps/server/src/memory/people/places.ts": {
     "async:placesOf": 1,

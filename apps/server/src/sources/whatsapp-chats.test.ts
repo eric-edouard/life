@@ -6,10 +6,9 @@ import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { openWhatsapp } from "./archive-store";
 import { archiveDb, archivedMessageId } from "./archived";
-import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
+import { toAppleS } from "./normalize";
 import { readWhatsapp, readWhatsappPushName } from "./whatsapp";
-import { readWhatsappChatPictures } from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
 import { copyWhatsapp } from "./whatsapp-copy";
 import {
@@ -17,6 +16,7 @@ import {
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
+import { readWhatsappChatPictures } from "./whatsapp-pictures";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp-chats.ts): a made-up archive, app store and bridge.
 

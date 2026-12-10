@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gmailSend } from "./gmail";
+import { gmailSend } from "./gmail-send";
 import { readOwnMailAddressesNow } from "./mail";
 
 const ME = "me@example.com";

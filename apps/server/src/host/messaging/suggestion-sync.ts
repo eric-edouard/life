@@ -28,8 +28,8 @@ import {
 } from "../../memory/decisions/agent-question-lines";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
+import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatNotify } from "../../records/chat-mark";
-import { idPartsOf } from "../../sources/contract";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import { ownerMomentNow } from "../cards/owner-state";
 import {
@@ -363,7 +363,7 @@ function wakeChatOf(
     return;
   }
   const chat =
-    idPartsOf(r.source, r.message)?.chat ??
+    idPartsOfSource(r.source, r.message)?.chat ??
     messagingOf(r.source)?.chatOfMessage?.(r.message);
   return chat ? { chat, source: r.source } : undefined;
 }

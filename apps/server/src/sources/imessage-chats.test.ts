@@ -4,9 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IMESSAGE_STORE_SCHEMA } from "../test-data/store-fixtures";
-import { fromAppleS } from "./contract";
 import { readImessage, toAppleNs } from "./imessage";
 import { imessageEditCountOf, imessageMessaging } from "./imessage-chats";
+import { fromAppleS } from "./normalize";
 
 // iMessage and SMS chats as Messaging reads them (sources/imessage-chats.ts), on a made-up Messages database.
 

@@ -8,14 +8,11 @@ import {
   readStoreStamp,
   type StoreShape,
 } from "../core/sqlite";
-import {
-  appendWhatsappCalls,
-  appendWhatsappMessages,
-  openWhatsapp,
-} from "./archive-store";
+import { type WhatsappArchive, withWhatsappArchive } from "./archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "./archived";
-import { type Copied, fromAppleS, toAppleS } from "./contract";
+import type { Copied } from "./contract";
 import { BRIDGES, bridgeDbFile } from "./matrix-homeserver";
+import { fromAppleS, toAppleS } from "./normalize";
 import { readCallHistory } from "./whatsapp";
 import {
   copyWhatsappDetails,
@@ -29,7 +26,7 @@ import { readWhatsappLidPhones, WHATSAPP } from "./whatsapp-lids";
 const CALL = 59;
 // WhatsApp lets senders delete for everyone for about 60 hours; edits and late media downloads fit in a week too.
 const WINDOW_S = 7 * 86_400;
-/** How many native rows one bounded slice reads and commits at a time. */
+/** Native rows one slice reads and commits: a pass reads one fresh slice and one lap slice (F6). */
 const SLICE = 2000;
 
 interface StoreRow {
@@ -46,12 +43,35 @@ interface StoreRow {
   type: number;
 }
 
-interface WhatsappCheckpoint {
-  completedAt: number;
+/**
+ * A re-read of the overlap window (edits, late media, deletes for everyone, calls by id) over `Z_PK` after `afterPk`
+ * through `endPk`, its inputs frozen when it started so its slices mean one window; continued every pass until it wraps.
+ */
+interface WhatsappLap {
+  afterPk: number;
+  callsSince: number;
+  endPk: number;
+  recentCallIds: string;
+  seenAt: string;
+  since: number;
+  /** The stamp and instant it started at: kept, and `completedAt` advanced to it, when it wraps. */
+  stamp: string;
+  startedAt: number;
 }
 
-/** Composite stamp of every external store `copyWhatsapp` reads, plus the archive itself. */
-function whatsappCopyStampOf(source: string, bridges: string, dir: string) {
+/**
+ * The copier's checkpoint (`archive-whatsapp.json`): `completedAt` the last wrapped lap's start (none before the first
+ * copy wrapped), `fresh` the last `Z_PK` copied as new, an open lap, and the stores' stamp once nothing was open.
+ */
+interface WhatsappCheckpoint {
+  completedAt?: number;
+  fresh?: number;
+  lap?: WhatsappLap;
+  stamp?: string;
+}
+
+/** The stores `copyWhatsapp` reads, stamped: their change opens a lap (the archive is its own, never in it). */
+function whatsappCopyStampOf(source: string, bridges: string) {
   const chatStamp = readStoreStamp(join(source, "ChatStorage.sqlite"));
   if (!chatStamp) {
     return "";
@@ -64,49 +84,10 @@ function whatsappCopyStampOf(source: string, bridges: string, dir: string) {
     readStoreStamp(join(source, "CallHistory.sqlite")),
     readStoreStamp(join(contactsDir, "ContactsV2.sqlite")),
     readStoreStamp(bridgeDbFile("whatsapp", bridges)),
-    readStoreStamp(archiveDb("whatsapp", dir)),
   ].join("\n");
 }
 
-// `<source>\0<dir>\0<bridges>\0<checkpointPath>` -> last fully completed routine copy's composite store stamp.
-const copiedWhatsappStamp = new Map<string, string>();
-
-/**
- * The catch-up window start (epoch ms) for a routine WhatsApp poll, or undefined when the archive has never completed
- * a native copy yet (export rows alone never mark native setup complete). Offline gaps longer than `WINDOW_S` resume
- * from the last completed native checkpoint with a `WINDOW_S` overlap.
- */
-function nativeWindowStartMs(
-  archive: Database,
-  checkpointPath: string,
-  now: number
-) {
-  const newestNativeAt = archive
-    .query<{ at: string | null }, []>(
-      "select max(at) as at from messages where id not like 'export:%'"
-    )
-    .get()?.at;
-  if (!newestNativeAt) {
-    return;
-  }
-  const stored = readJson<WhatsappCheckpoint>(checkpointPath)?.completedAt;
-  const hasStored = typeof stored === "number" && Number.isFinite(stored);
-  const anchor = hasStored ? stored : Date.parse(newestNativeAt);
-  if (!Number.isFinite(anchor)) {
-    return;
-  }
-  // Persist the pre-checkpoint baseline before inserts so a mid-poll media failure cannot advance past older rows.
-  if (!hasStored) {
-    writeJson(checkpointPath, { completedAt: anchor });
-  }
-  return Math.min(now, anchor) - WINDOW_S * SECOND;
-}
-
-/**
- * Copies new and changed messages (and their media) into the archive, with their details (`sources/whatsapp-details.ts`):
- * those of the rows it read, then, on a routine pass, a slice of the one-time fill of the older ones.
- */
-const WHATSAPP_COPY_SHAPE: StoreShape = {
+export const WHATSAPP_COPY_SHAPE: StoreShape = {
   ZWACHATSESSION: ["Z_PK", "ZCONTACTJID", "ZPARTNERNAME"],
   ZWAGROUPMEMBER: ["Z_PK", "ZMEMBERJID", "ZCONTACTNAME"],
   ZWAMEDIAITEM: ["Z_PK", "ZMEDIALOCALPATH", "ZMETADATA"],
@@ -127,141 +108,148 @@ const WHATSAPP_COPY_SHAPE: StoreShape = {
 const keyOf = (r: Pick<StoreRow, "chat" | "id" | "type">) =>
   JSON.stringify([r.chat, r.id, r.type]);
 
-function copyWhatsappCallSlices(
-  whatsapp: Database,
-  archive: Database,
-  callsSince: number,
-  recentCallIds: string,
-  seenAt: string,
-  isFull: boolean,
-  slice: number
-) {
-  const callQuery = whatsapp.query<
-    { chat: string | null; details: Uint8Array; id: string; pk: number },
-    [number, number, string, number, number]
-  >(
-    `select m.Z_PK as pk, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, s.ZCONTACTJID as chat, i.ZMETADATA as details
-       from ZWAMESSAGE m
-       join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
-       left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
-      where m.ZMESSAGETYPE = ?1 and (m.ZMESSAGEDATE > ?2 or m.ZSTANZAID in (select value from json_each(?3)))
-        and i.ZMETADATA is not null and m.Z_PK > ?4
-      order by m.Z_PK limit ?5`
-  );
-  for (let afterPk = 0; ; ) {
-    const calls = callQuery.all(
-      CALL,
-      callsSince,
-      recentCallIds,
-      afterPk,
-      slice
-    );
-    if (calls.length === 0) {
-      return;
-    }
-    appendWhatsappCalls(
-      archive,
-      calls.map((c) => [c.chat, c.id, c.details, seenAt]),
-      isFull
-    );
-    afterPk = calls.at(-1)?.pk ?? afterPk;
-    if (calls.length < slice) {
-      return;
-    }
-  }
+/** One slice's inputs: rows by `Z_PK` after `afterPk` through `throughPk`, of the window `since` (and recent calls). */
+interface Slice {
+  afterPk: number;
+  callsSince: number;
+  recentCallIds: string;
+  seenAt: string;
+  /** Where the overlap window starts, for which of the slice's keys name two rows (`shared`). */
+  shareSince: number;
+  since: number;
+  throughPk: number;
 }
 
-function copyWhatsappMessageSlices(
-  whatsapp: Database,
-  archive: Database,
-  {
-    dir,
-    isFull,
-    phones,
-    recentCallIds,
-    seenAt,
-    since,
-    slice,
-    source,
-  }: {
-    dir: string;
-    isFull: boolean;
-    phones: Map<string, string>;
-    recentCallIds: string;
-    seenAt: string;
-    since: number;
-    slice: number;
-    source: string;
-  }
-) {
+interface SliceContext {
+  archive: WhatsappArchive;
+  dir: string;
+  isFull: boolean;
+  phones: Map<string, string>;
+  slice: number;
+  source: string;
+  whatsapp: Database;
+}
+
+/**
+ * Copies one slice: its messages (and media), its calls and details over the same `Z_PK` range. `lastPk` is where
+ * the next slice starts, none once this one reached `throughPk`.
+ */
+function copySlice(c: SliceContext, s: Slice) {
+  const rows = c.whatsapp
+    .query<StoreRow, [number, string, number, number, number]>(
+      `select m.Z_PK as pk, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type, m.ZISFROMME as fromMe,
+              m.ZMESSAGEDATE as at, coalesce(m.ZTEXT, '') as text, coalesce(i.ZMEDIALOCALPATH, '') as media,
+              s.ZCONTACTJID as chat, s.ZPARTNERNAME as chatName,
+              coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, g.ZCONTACTNAME as senderName
+         from ZWAMESSAGE m
+         left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
+         left join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
+         left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
+        where (m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2))))
+          and m.Z_PK > ?3 and m.Z_PK <= ?4
+        order by m.Z_PK limit ?5`
+    )
+    .all(s.since, s.recentCallIds, s.afterPk, s.throughPk, c.slice);
+  const isOpen = rows.length === c.slice;
+  const throughPk = isOpen ? (rows.at(-1)?.pk ?? s.throughPk) : s.throughPk;
   // Two rows of the store under one (chat, id, type) across the window keep the old rule (a version once archived is
-  // never added again). Computed up front via SQL GROUP BY so shared-key detection is identical across slice boundaries.
+  // never added again): counted for this slice's keys over the whole window, so a slice boundary changes nothing.
   const shared = new Set(
-    whatsapp
+    c.whatsapp
       .query<
         { chat: string | null; id: string; type: number },
-        [number, string]
+        [number, string, number, number, string]
       >(
         `select s.ZCONTACTJID as chat, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type
            from ZWAMESSAGE m
            left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
-          where m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2)))
+          where (m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2)))
+              or (m.Z_PK > ?3 and m.Z_PK <= ?4))
+            and coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) in (select value from json_each(?5))
           group by s.ZCONTACTJID, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK), m.ZMESSAGETYPE
          having count(*) > 1`
       )
-      .all(since, recentCallIds)
+      .all(
+        s.shareSince,
+        s.recentCallIds,
+        s.afterPk,
+        throughPk,
+        JSON.stringify(rows.map((r) => r.id))
+      )
       .map(keyOf)
   );
-  const pageQuery = whatsapp.query<StoreRow, [number, string, number, number]>(
-    `select m.Z_PK as pk, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type, m.ZISFROMME as fromMe,
-            m.ZMESSAGEDATE as at, coalesce(m.ZTEXT, '') as text, coalesce(i.ZMEDIALOCALPATH, '') as media,
-            s.ZCONTACTJID as chat, s.ZPARTNERNAME as chatName,
-            coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, g.ZCONTACTNAME as senderName
-       from ZWAMESSAGE m
-       left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
-       left join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
-       left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
-      where (m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2))))
-        and m.Z_PK > ?3
-      order by m.Z_PK limit ?4`
+  const messages = c.archive.appendMessages(
+    rows.map((r) => ({
+      at: fromAppleS(r.at).toISOString(),
+      chat: r.chat,
+      chatName: r.chatName,
+      fromMe: r.fromMe,
+      id: r.id,
+      media: r.media,
+      seenAt: s.seenAt,
+      sender: c.phones.get(r.sender ?? "") ?? r.sender,
+      senderName: r.senderName,
+      shared: shared.has(keyOf(r)) ? 1 : 0,
+      text: r.text,
+      type: r.type,
+    })),
+    c.isFull
   );
-  let added = 0;
-  for (let afterPk = 0; ; ) {
-    const rows = pageQuery.all(since, recentCallIds, afterPk, slice);
-    if (rows.length === 0) {
-      return added;
-    }
-    added += appendWhatsappMessages(
-      archive,
-      rows.map((r) => [
-        ...[
-          r.id,
-          r.chat,
-          r.chatName,
-          phones.get(r.sender ?? "") ?? r.sender,
-          r.senderName,
-          r.fromMe,
-        ],
-        fromAppleS(r.at).toISOString(),
-        ...[r.type, r.text, r.media, seenAt, shared.has(keyOf(r)) ? 1 : 0],
-      ]),
-      isFull
-    );
-    for (const { media } of rows) {
-      const from = join(source, "Message", media);
-      const to = join(dir, "media", media);
-      if (media && !existsSync(to) && existsSync(from)) {
-        // Atomic APFS clone: temp sibling then rename so a crash never leaves a partial file.
-        cloneFileAtomically(from, to);
-      }
-    }
-    afterPk = rows.at(-1)?.pk ?? afterPk;
-    if (rows.length < slice) {
-      return added;
+  for (const { media } of rows) {
+    const from = join(c.source, "Message", media);
+    const to = join(c.dir, "media", media);
+    if (media && !existsSync(to) && existsSync(from)) {
+      // Atomic APFS clone: temp sibling then rename so a crash never leaves a partial file.
+      cloneFileAtomically(from, to);
     }
   }
+  c.archive.appendCalls(
+    c.whatsapp
+      .query<
+        { chat: string | null; details: Uint8Array; id: string },
+        [number, number, string, number, number]
+      >(
+        `select coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, s.ZCONTACTJID as chat, i.ZMETADATA as details
+           from ZWAMESSAGE m
+           join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
+           left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
+          where m.ZMESSAGETYPE = ?1 and (m.ZMESSAGEDATE > ?2 or m.ZSTANZAID in (select value from json_each(?3)))
+            and i.ZMETADATA is not null and m.Z_PK > ?4 and m.Z_PK <= ?5
+          order by m.Z_PK`
+      )
+      .all(CALL, s.callsSince, s.recentCallIds, s.afterPk, throughPk)
+      .map((call) => ({ ...call, seenAt: s.seenAt })),
+    c.isFull
+  );
+  const chatRows = copyWhatsappDetails(
+    c.whatsapp,
+    c.archive,
+    { afterPk: s.afterPk, since: s.since, throughPk },
+    s.seenAt
+  );
+  return {
+    chatRows,
+    lastPk: isOpen ? throughPk : undefined,
+    messages,
+  };
 }
 
+/** The CallHistory calls that ended in the last window before `now`: their call rows are re-read whatever their date. */
+const recentCallIdsOf = (source: string, fromMs: number, now: number) =>
+  JSON.stringify([
+    ...readCallHistory(source, {
+      since: new Date(fromMs),
+      through: new Date(now),
+    }).keys(),
+  ]);
+
+/**
+ * Copies WhatsApp's messages (and media), calls and details into the archive, a bounded slice of each kind a pass:
+ * new rows first (`Z_PK` past the checkpoint's, so a message lands in the first pass after it arrives, whatever
+ * else is open), then one slice of the overlap lap (the last week again, plus calls that just ended), which a change of
+ * the stores' stamp opens and every pass continues until it wraps. A routine pass also takes a slice of the details'
+ * one-time fill. Unchanged stores with nothing open open nothing. An explicit older store (`isFull`) is read whole.
+ */
 export function copyWhatsapp(
   source = WHATSAPP,
   dir = ARCHIVE,
@@ -271,88 +259,226 @@ export function copyWhatsapp(
   bridges = BRIDGES,
   slice = SLICE
 ): Copied {
-  const stampKey = `${source}\0${dir}\0${bridges}\0${checkpointPath}`;
+  const checkpoint = readJson<WhatsappCheckpoint>(checkpointPath) ?? {};
+  const stamp = whatsappCopyStampOf(source, bridges);
   if (
     !isFull &&
+    stamp &&
+    checkpoint.stamp === stamp &&
+    !checkpoint.lap &&
     existsSync(archiveDb("whatsapp", dir)) &&
-    existsSync(checkpointPath) &&
     !hasOpenWhatsappDetailsFill(dir)
   ) {
-    const stamp = whatsappCopyStampOf(source, bridges, dir);
-    if (stamp && copiedWhatsappStamp.get(stampKey) === stamp) {
-      return { chatRows: 0, messages: 0 };
-    }
+    return { chatRows: 0, messages: 0 };
   }
-  // Clear before copying so a media-clone error or any mid-pass throw never skips the retry pass.
-  copiedWhatsappStamp.delete(stampKey);
-  const archive = openWhatsapp(dir);
   const whatsapp = openNativeStore(
     join(source, "ChatStorage.sqlite"),
     "whatsapp",
     WHATSAPP_COPY_SHAPE
   );
-  let chatRows = 0;
-  let added = 0;
   try {
-    const windowStartMs = isFull
-      ? undefined
-      : nativeWindowStartMs(archive, checkpointPath, now);
-    // The first native run and an explicit full copy keep all history; routine passes resume from the last completed
-    // native checkpoint with a 7-day overlap, plus any call whose native hangup landed inside that window.
-    const since = windowStartMs === undefined ? 0 : toAppleS(windowStartMs);
-    const callHistorySince = windowStartMs ?? now - WINDOW_S * SECOND;
-    const recentCallIds = JSON.stringify([
-      ...readCallHistory(source, {
-        since: new Date(callHistorySince),
-        through: new Date(now),
-      }).keys(),
-    ]);
-    const phones = readWhatsappLidPhones(
-      bridges,
-      existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
-    );
-    const seenAt = new Date(now).toISOString();
-    // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the catch-up window.
-    const callsSince =
-      windowStartMs !== undefined &&
-      archive.query("select 1 from phone_calls limit 1").get()
-        ? toAppleS(windowStartMs)
-        : 0;
-    copyWhatsappCallSlices(
-      whatsapp,
-      archive,
-      callsSince,
-      recentCallIds,
-      seenAt,
-      isFull,
-      slice
-    );
-    added = copyWhatsappMessageSlices(whatsapp, archive, {
-      dir,
-      isFull,
-      phones,
-      recentCallIds,
-      seenAt,
-      since,
-      slice,
-      source,
+    return withWhatsappArchive(dir, (archive) => {
+      const c: SliceContext = {
+        archive,
+        dir,
+        isFull,
+        phones: readWhatsappLidPhones(
+          bridges,
+          existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
+        ),
+        slice,
+        source,
+        whatsapp,
+      };
+      const top =
+        whatsapp
+          .query<{ pk: number | null }, []>(
+            "select max(Z_PK) as pk from ZWAMESSAGE"
+          )
+          .get()?.pk ?? 0;
+      const seenAt = new Date(now).toISOString();
+      if (isFull) {
+        return copyWhole(c, top, seenAt);
+      }
+      return copyPass(c, {
+        checkpoint,
+        checkpointPath,
+        now,
+        seenAt,
+        stamp,
+        top,
+      });
     });
-    chatRows =
-      copyWhatsappDetails(whatsapp, archive, since, seenAt) +
-      (isFull ? 0 : fillWhatsappDetails(whatsapp, archive, dir, seenAt));
-    // Only a completed routine/initial native copy advances the checkpoint (never an explicit older-backup import).
-    if (!isFull) {
-      writeJson(checkpointPath, { completedAt: now });
-    }
   } finally {
     whatsapp.close();
-    archive.close();
   }
-  if (!(isFull || hasOpenWhatsappDetailsFill(dir))) {
-    const stamp = whatsappCopyStampOf(source, bridges, dir);
-    if (stamp) {
-      copiedWhatsappStamp.set(stampKey, stamp);
-    }
+}
+
+/** An explicit older store, read whole in slices, filling gaps only; no checkpoint moves. */
+function copyWhole(c: SliceContext, top: number, seenAt: string): Copied {
+  const copied = { chatRows: 0, messages: 0 };
+  for (let afterPk: number | undefined = 0; afterPk !== undefined; ) {
+    const done = copySlice(c, {
+      afterPk,
+      callsSince: 0,
+      recentCallIds: "[]",
+      seenAt,
+      shareSince: 0,
+      since: 0,
+      throughPk: top,
+    });
+    copied.chatRows += done.chatRows;
+    copied.messages += done.messages;
+    afterPk = done.lastPk;
   }
-  return { chatRows, messages: added };
+  return copied;
+}
+
+/**
+ * The checkpoint after a pass committed: the first copy completes once its fresh slices reach the top, a lap when it
+ * wraps (at its start); the stamp moves only once nothing is open, to a wrapped lap's own.
+ */
+function nextCheckpointOf(p: {
+  completedAt: number | undefined;
+  freshPk: number | undefined;
+  lap: WhatsappLap | undefined;
+  lapPk: number | undefined;
+  now: number;
+  stamp: string;
+  stored: string | undefined;
+  top: number;
+}): WhatsappCheckpoint {
+  const openLap =
+    p.lap && p.lapPk !== undefined ? { ...p.lap, afterPk: p.lapPk } : undefined;
+  let { completedAt } = p;
+  if (p.lap && !openLap) {
+    completedAt = p.lap.startedAt;
+  } else if (completedAt === undefined && p.freshPk === undefined) {
+    completedAt = p.now;
+  }
+  const isOpen = p.freshPk !== undefined || openLap !== undefined;
+  const stamp = isOpen ? p.stored : (p.lap?.stamp ?? p.stamp) || p.stored;
+  return {
+    ...(completedAt === undefined ? {} : { completedAt }),
+    fresh: p.freshPk ?? p.top,
+    ...(openLap ? { lap: openLap } : {}),
+    ...(stamp ? { stamp } : {}),
+  };
+}
+
+/**
+ * When the last copy completed. An archive copied before checkpoints kept `fresh` resumes from its newest copied message,
+ * all of it lapped; a first copy still under way (`fresh` kept, no `completedAt`) is not one of those. That derived
+ * anchor is persisted before any insert, so a pass that fails after committing newer rows never moves it.
+ */
+function completedAtOf(
+  c: SliceContext,
+  checkpoint: WhatsappCheckpoint,
+  checkpointPath: string
+) {
+  if (checkpoint.completedAt !== undefined || checkpoint.fresh !== undefined) {
+    return checkpoint.completedAt;
+  }
+  const newest = c.archive.nativeSpan().last;
+  if (!newest) {
+    return;
+  }
+  const completedAt = Date.parse(newest);
+  writeJson(checkpointPath, { completedAt });
+  return completedAt;
+}
+
+/** The overlap lap a changed stamp opens: the window again through `endPk`, its inputs frozen for its length. */
+function newLapOf(
+  c: SliceContext,
+  l: {
+    endPk: number;
+    now: number;
+    seenAt: string;
+    since: number;
+    stamp: string;
+    windowFrom: number;
+  }
+): WhatsappLap {
+  return {
+    afterPk: 0,
+    // Every call WhatsApp still holds on the table's first copy (its chats keep them for years), later the window.
+    callsSince: c.archive.hasCalls() ? l.since : 0,
+    endPk: l.endPk,
+    recentCallIds: recentCallIdsOf(c.source, l.windowFrom, l.now),
+    seenAt: l.seenAt,
+    since: l.since,
+    stamp: l.stamp,
+    startedAt: l.now,
+  };
+}
+
+/** One routine pass: a fresh slice, a lap slice, a details-fill slice; the checkpoint written after they commit. */
+function copyPass(
+  c: SliceContext,
+  o: {
+    checkpoint: WhatsappCheckpoint;
+    checkpointPath: string;
+    now: number;
+    seenAt: string;
+    stamp: string;
+    top: number;
+  }
+): Copied {
+  const completedAt = completedAtOf(c, o.checkpoint, o.checkpointPath);
+  const freshFrom =
+    o.checkpoint.fresh ?? (completedAt === undefined ? 0 : o.top);
+  const windowFrom =
+    completedAt === undefined
+      ? undefined
+      : Math.min(o.now, completedAt) - WINDOW_S * SECOND;
+  const since = windowFrom === undefined ? 0 : toAppleS(windowFrom);
+  const fresh = copySlice(c, {
+    afterPk: freshFrom,
+    callsSince: 0,
+    recentCallIds: "[]",
+    seenAt: o.seenAt,
+    shareSince: since,
+    since: 0,
+    throughPk: o.top,
+  });
+  const lap =
+    o.checkpoint.lap ??
+    (windowFrom !== undefined && o.checkpoint.stamp !== o.stamp
+      ? newLapOf(c, {
+          endPk: freshFrom,
+          now: o.now,
+          seenAt: o.seenAt,
+          since,
+          stamp: o.stamp,
+          windowFrom,
+        })
+      : undefined);
+  const lapped = lap
+    ? copySlice(c, {
+        afterPk: lap.afterPk,
+        callsSince: lap.callsSince,
+        recentCallIds: lap.recentCallIds,
+        seenAt: lap.seenAt,
+        shareSince: lap.since,
+        since: lap.since,
+        throughPk: lap.endPk,
+      })
+    : undefined;
+  const filled = fillWhatsappDetails(c.whatsapp, c.archive, c.dir, o.seenAt);
+  const next = nextCheckpointOf({
+    completedAt,
+    freshPk: fresh.lastPk,
+    lap,
+    lapPk: lapped?.lastPk,
+    now: o.now,
+    stamp: o.stamp,
+    stored: o.checkpoint.stamp,
+    top: o.top,
+  });
+  writeJson(o.checkpointPath, next);
+  return {
+    chatRows: fresh.chatRows + (lapped?.chatRows ?? 0) + filled,
+    messages: fresh.messages + (lapped?.messages ?? 0),
+  };
 }

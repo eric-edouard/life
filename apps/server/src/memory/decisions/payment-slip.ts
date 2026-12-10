@@ -1,7 +1,7 @@
 import { MIN } from "../../core/clock";
 import type { PaymentSlipCandidate } from "../../sources/contract";
 import { amountOf } from "../asks/needs";
-import { isSourceOn, sourceOf } from "../units/sources";
+import { enabledSources } from "../units/sources";
 import type { AgentQuestion } from "./agent-question-lines";
 import { isPaidDecisionOf, settledAtOf } from "./agent-question-state";
 import { readAgentQuestionById } from "./agent-questions";
@@ -29,8 +29,8 @@ export function readPaymentSlip(
   if (!(amount && paidAt)) {
     return { refused: `${card} is not a paid payment card` };
   }
-  const { photos } = sourceOf("photos");
-  if (!(isSourceOn("photos") && photos)) {
+  const photos = enabledSources().find((s) => s.photos)?.photos;
+  if (!photos) {
     return { slips: [], why: "the Photos source is off" };
   }
   try {

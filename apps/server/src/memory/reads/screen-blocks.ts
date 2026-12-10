@@ -5,7 +5,7 @@ import { WEB } from "../../sources/contract";
 import type { Draft } from "../appointments/calendar-events";
 import { dayStart, localDate, time } from "../time/zone-store";
 import { screenDayStintRuns, screenDayStints } from "../units/activity-days";
-import { sourceOf } from "../units/sources";
+import { SOURCES } from "../units/sources";
 
 // Screen blocks in the Past calendar (his yes, 22 Nov 2026): per device-day, the stints (`readScreen`, `deviceDayText`'s
 // source) joined into blocks, each an event "Mac · Claude, Chrome, Xcode", free like every Past event. Model-free. A
@@ -134,12 +134,8 @@ export const isBeforeScreenWindow = (of: string, windowStart: string) =>
 
 /** The screen blocks wanted since `windowStart`: only those days' stints are read, whatever the archive's age. */
 export const wantedScreen = (windowStart: string) => {
-  const screen = sourceOf("screen");
-  return screenDrafts(
-    screen.kind !== "voice" && screen.read
-      ? screen.read(new Date(windowStart))
-      : []
-  );
+  const stints = SOURCES.find((s) => s.stints)?.stints;
+  return screenDrafts(stints ? stints(new Date(windowStart)) : []);
 };
 
 /** "6 h 10", "40 min". */

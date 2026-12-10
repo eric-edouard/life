@@ -6,7 +6,7 @@ import {
 } from "../memory/people/read-people";
 import { ownMailAccountsNow } from "../memory/units/sources";
 import type { EventFilter } from "../records/registered-agent";
-import { accountOf, accountsLineOf } from "../sources/contract";
+import { accountOf, accountsLineOf } from "../sources/normalize";
 
 // What a wait's filter matches: one shape for every event (`Matchable`) and one matcher (`matcherOf`), shared by the
 // connector's polls, the desk's waits, the matter waits and the cards' done-seen look.

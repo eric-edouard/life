@@ -1,8 +1,6 @@
-import { existsSync } from "node:fs";
 import type { FilePart } from "../core/chat-file-token";
 import { within } from "../core/lists";
 import type { SourceName } from "../core/names";
-import { mayHaveGone, refusalKindOf, refusalWordsOf } from "../core/refused";
 import type { ShapeReport } from "../core/shape-report";
 import type { Photo, SourceEvent, SourceFile } from "../records/source";
 import type {
@@ -15,169 +13,7 @@ import type {
 } from "../wire/chat-message";
 import type { IntegrationTerms } from "../wire/integration";
 import type { ChatOpenFacts, Network, ReachHandles } from "./networks";
-
-export const APPLE_EPOCH_S = 978_307_200;
-export const fromAppleS = (s: number) => new Date((s + APPLE_EPOCH_S) * 1000);
-export const toAppleS = (ms: number) => ms / 1000 - APPLE_EPOCH_S;
-export const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-export const stripDirectionMarks = (s: string) =>
-  s.replace(DIRECTION_MARKS, "");
-export const PHONE_MARKS = /[\s().-]/g;
-export const PHONE_WRITTEN = /^\+?[\d\s().-]+$/;
-export const digitsOf = (s: string) => s.replace(/\D/g, "");
-const MAIL_ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
-export const isMailAddress = (handle: string) => MAIL_ADDRESS.test(handle);
-const MAIL_ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
-export const extractMailAddresses = (...headers: (string | undefined)[]) =>
-  headers.join(",").toLowerCase().match(MAIL_ADDRESSES) ?? [];
-export const normalizeMessageId = (header: string | null | undefined) =>
-  (header ?? "").trim().replace(/^<|>$/g, "");
-export const normalizedRecipientsOf = (raw: string | null | undefined) =>
-  (raw ?? "")
-    .toLowerCase()
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-/** Resolves a file's MIME type, falling back from missing/generic `application/octet-stream` to its filename/path type. */
-export const fileMimeOf = (
-  mime: string | null | undefined,
-  ...fallbacks: (string | null | undefined)[]
-) =>
-  (mime && mime !== "application/octet-stream" ? mime : undefined) ||
-  Bun.file(fallbacks.find((f) => Boolean(f)) ?? "").type;
-
-/** One Contacts record, whole (shared by Apple Contacts and Google Contacts). */
-export interface Contact {
-  addresses: string[];
-  birthday: string | null;
-  company: string | null;
-  handles: string[];
-  id: string;
-  labels: Record<string, string>;
-  name: string | null;
-  profiles: string[];
-  related: { label: string | null; name: string }[];
-  work: string | null;
-}
-
-/** One of his mail accounts: the address its mail carries and every address of it, aliases included. */
-export interface OwnMailAccount {
-  address: string;
-  addresses: string[];
-}
-
-/** The account `address` is one of, by its address (`SourceEvent.account`): the account it names first, else one it is an alias of; any case. */
-export function accountOf(
-  address: string,
-  accounts: readonly OwnMailAccount[]
-) {
-  const x = address.toLowerCase();
-  return (
-    accounts.find((a) => a.address === x) ??
-    accounts.find((a) => a.addresses.includes(x))
-  )?.address;
-}
-
-/** His accounts as an agent reads them: each one's addresses, aliases joined by "or". */
-export const accountsLineOf = (accounts: readonly OwnMailAccount[]) =>
-  accounts.map((a) => a.addresses.join(" or ")).join(", ") || "none";
-
-/**
- * The parts of a read id `<source>:<chat>/<id>` (`archivedMessageId`): its chat key and the id in it. A chat key holds no
- * `/` (a room, a JID, an export's `export:<hex>`); an id may (a WhatsApp export row's `export:<hex>/<ms>/<n>`).
- */
-export const idPartsOf = (source: string, id: string) => {
-  const at =
-    source === "github"
-      ? id.lastIndexOf("/")
-      : id.indexOf("/", source.length + 1);
-  return id.startsWith(`${source}:`) && at > source.length + 1
-    ? { chat: id.slice(source.length + 1, at), key: id.slice(at + 1) }
-    : undefined;
-};
-
-/**
- * The RFC Message-ID an id `read` gives names: Mail's `mail:<Message-ID>`, or a Gmail message's
- * `gmail:<thread>/<Message-ID>` (a thread's own id holds no `/`); none for another id.
- */
-export const messageIdOfMail = (id: string) => {
-  if (id.startsWith("mail:")) {
-    return id.slice(5);
-  }
-  const gmail = id.startsWith("gmail:") ? id.slice(6) : "";
-  const at = gmail.indexOf("/");
-  return at > 0 ? gmail.slice(at + 1) : undefined;
-};
-
-/** What a chat takes, in words for the agent drafting into it (`read_chats` with its chat). */
-export const takesWordsOf = (t: ChatTakes) =>
-  `a draft into this chat takes text${t.file ? ", files" : ""}${t.reply ? ", a reply (`onMessage`)" : ""}${t.reaction ? `, a reaction (an emoji on \`onMessage\`${Array.isArray(t.reaction) ? `: only ${t.reaction.join(" ")}` : ""})` : ""}${t.mentions ? ", mentions" : ""}; nothing else`;
-
-/** A window in seconds as he reads it: "15 minutes", "48 hours", "2 days". */
-function windowDurationOf(seconds: number) {
-  const [size, unit] =
-    [[86_400, "day"] as const, [3600, "hour"] as const].find(
-      ([s]) => seconds >= 2 * s
-    ) ?? ([60, "minute"] as const);
-  const whole = Math.round(seconds / size);
-  return `${whole} ${unit}${whole === 1 ? "" : "s"}`;
-}
-
-/**
- * Why his `edit` or `unsend` of his own message sent at `sentAt` can't be done now, by the chat's takes (`edits`: how many
- * times it was edited already); none when it can. The one window rule: the send path's own check before it acts and
- * the check at ask both read it.
- */
-export function windowProblemOf(
-  t: ChatTakes,
-  act: "edit" | "unsend",
-  sentAt: string,
-  now: Date,
-  edits = 0
-) {
-  const w = t[act];
-  const doing = act === "edit" ? "editing" : "unsending";
-  if (!w) {
-    return `this chat allows no ${doing}`;
-  }
-  if (
-    w.maxAgeS !== undefined &&
-    now.getTime() - Date.parse(sentAt) > w.maxAgeS * 1000
-  ) {
-    return `this chat allows ${doing} for ${windowDurationOf(w.maxAgeS)} after it was sent`;
-  }
-  if (act === "edit" && t.edit && t.edit.maxCount !== undefined) {
-    return edits >= t.edit.maxCount
-      ? `this chat allows ${t.edit.maxCount} edits of a message`
-      : undefined;
-  }
-}
-
-const MENTION_WORD_CHAR = /[\p{L}\p{N}_]/u;
-
-/**
- * Where each mention's `@name` stands in `text`, in order: each searched after the one before, and a name only whole
- * (`@Ann` isn't in `@Anna`). A mention with none is missing from the end of the list. The one place that finds them:
- * the rules and the message sent both use it, so they never disagree.
- */
-export function mentionsAt(text: string, mentions: { name: string }[]) {
-  const found: { at: number; length: number }[] = [];
-  let from = 0;
-  for (const m of mentions) {
-    const tag = `@${m.name}`;
-    let at = text.indexOf(tag, from);
-    while (at >= 0 && MENTION_WORD_CHAR.test(text[at + tag.length] ?? "")) {
-      at = text.indexOf(tag, at + 1);
-    }
-    if (at < 0) {
-      break;
-    }
-    found.push({ at, length: tag.length });
-    from = at + tag.length;
-  }
-  return found;
-}
+import { normalizedRecipientsOf } from "./normalize";
 
 /** How a Screen Time website stint is named: `web: <domain>`, beside app bundle ids. */
 export const WEB = "web: ";
@@ -272,27 +108,6 @@ export interface Outgoing {
 }
 
 /**
- * The one error of a draft whose part after the first failed with `e` (each send path's): the draft as a whole may
- * have gone, saying how far it got (`sent` of `parts`: a draft's bubbles, each maybe several messages). `sentIds`, the parts that went, only when the next was surely not sent: then they
- * are all that reached the chat, and his Undo may delete them; else the failed part may be there too.
- */
-export const laterPartFailed = (
-  e: Error,
-  sentIds: string[],
-  parts: number,
-  sent = sentIds.length
-) => {
-  const isNextNotSent = refusalKindOf(e) === "not_sent";
-  return Object.assign(
-    mayHaveGone(
-      `${sent} of its ${parts} parts were sent, the next ${isNextNotSent ? "was not sent" : "may have gone"} (${refusalWordsOf(e, "not_sent", "may_have_gone")})`,
-      { cause: e }
-    ),
-    isNextNotSent ? { sentIds } : {}
-  );
-};
-
-/**
  * What a chat takes besides text (`chat-takes.ts`): `reaction` true, or only these emoji; `edit` of his own message and
  * `unsend` of it for everyone, each within its window (seconds since it was sent; none: any age) and edits up to
  * `maxCount`; `typing` and `readReceipts`, whether his typing and his read receipts can reach it now.
@@ -376,7 +191,7 @@ export interface Picture {
 
 /**
  * A chat source's reads for Messaging (glossary "messaging reads"): its chats and their pages, read live or from the
- * archive. Every read bounds `at` or reads through a `(chat, …)` index (`messaging-query-plans.test.ts`). Ids are the ids
+ * archive. Every read bounds `at` or reads through a `(chat, …)` index (`scripts/gates/source-query-plans.test.ts`). Ids are the ids
  * `read` gives; chats are canonical keys (`readChatKeyOf`).
  */
 export interface MessagingReads {
@@ -495,14 +310,14 @@ export interface JudgedImportPlan {
 
 /** How `bun life import` brings in a source's own export: the one door (`importFolder`, `memory/intake/imports.ts`) picks the source whose `isExport` says yes. */
 export interface ExportDoor {
-  /** Single implementer (WhatsApp): periodic archive loop drains dropped export files into the archive (`host/processes/archive.ts`). */
-  drainPending?: (
-    tried: Set<string>,
-    ctx: {
-      atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
-      ownerNames: string[];
-    }
-  ) => { added: number; failed: ShapeReport[] };
+  /**
+   * Single implementer (WhatsApp): the archive loop's pass drains a bounded slice of dropped export files into the
+   * archive (`host/processes/archive.ts`); the door keeps which it tried this process, only those still on disk.
+   */
+  drainPending?: (ctx: {
+    atWallOf: (copiedAt: string) => (day: string, hm: string) => string;
+    ownerNames: string[];
+  }) => { added: number; failed: ShapeReport[] };
   /** What importing it would bring, counted, nothing kept; `isUnreadable` when Life can't read its shape. None for an imported source: memory counts what its judging would read (`dryRun`). */
   dry?: (
     path: string,
@@ -587,16 +402,25 @@ export type Descriptor = {
   /** The bridge network it sends or reads through (`NETWORKS`); none for a source on no bridge. */
   bridge?: Network;
   /**
-   * A source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in `[since, before)` whose other
-   * party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
+   * Single implementer (Phone): a source with calls but no messaging reads (glossary "calls with"): its 1:1 calls in
+   * `[since, before)` whose other party's contact key (`writtenContactKeyOf`) is one of `keys`, raw (the host applies deletions).
    */
   callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[];
   /** On by default on a fresh install (`host/setup/init.ts`, `DEFAULT_SOURCES`): needs nothing from the owner. */
   defaultOn?: true;
+  /** Single implementer (Gmail): its Google account is what Google's sign-in, integrations and contacts sync turn on (glossary "google account"). */
+  googleAccount?: true;
   /** Single implementer (WhatsApp): folds ephemeral `@lid` handles to phone numbers in `memory/people/who.ts`. */
   handleAliases?: () => Map<string, string>;
   /** How a person's directory/Contacts handles map to this source on the People page (`memory/people/reach.ts`), ordered by `order`. */
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
+  /** Single implementer (GitHub): its ids hold `/` in the id, so the chat ends at the last `/` (`idPartsOf`, `normalize.ts`). */
+  idParts?: "last-slash";
+  /** Single implementer (Apple Mail): moved to junk or trash after it was read, a mail's id by a stored message (glossary "junk mail"); `close-junked-matters.ts`, the nightly. */
+  junkMail?: {
+    idOfMessage: (message: string) => string | undefined;
+    readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
+  };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {
     accounts: { address?: string; addresses: string[] }[];
@@ -628,6 +452,10 @@ export type Descriptor = {
   readFileBytes?: FileBytesReader;
   /** Historical time-zone evidence in `[since, before)` (`mail` sent Date headers, `photos` UTC offsets), for `memory/units/historical-zones.ts`. */
   zoneSamples?: (since: Date, before: Date) => ZoneSample[];
+  /** Single implementer (Screen Time): its bounded stints in `[since, before)` (glossary "stint"), read for the nightly's line, the calendar's screen blocks and the voice naming. */
+  stints?: (since: Date, before?: Date) => SourceEvent[];
+  /** Single implementer (Told Life): its words are what he told Life, so his-word tools are offered only while it is on (`host/http/tools/his-word-tools.ts`). */
+  toldLife?: true;
   /** Whether a chat is a group, told by its id: then every other chat is 1:1, whatever handles one person wrote from. */
   group?: (chat: string) => boolean;
   /** The handle a 1:1 chat's key holds (who wrote a fact that predates `speakerFrom`). */
@@ -743,55 +571,3 @@ export const isSentToAny = (
   const to = new Set(normalizedRecipientsOf(recipients));
   return addresses.some((a) => to.has(a.toLowerCase()));
 };
-
-/** Merges active Gmail accounts with Mail.app accounts so active addresses keep their aliases without duplicating across accounts. */
-export function mergeOwnMailAccounts(
-  active: readonly string[],
-  fromMail: readonly { address?: string; addresses: readonly string[] }[]
-): OwnMailAccount[] {
-  const read = [...new Set(active.map((a) => a.toLowerCase()))];
-  const mail = fromMail.map((a) => ({
-    address: a.address?.toLowerCase(),
-    addresses: a.addresses.map((x) => x.toLowerCase()),
-  }));
-  const own = (address: string, addresses: string[]): OwnMailAccount => ({
-    address,
-    addresses: addresses.filter((x) => x === address || !read.includes(x)),
-  });
-  return [
-    ...read.map((a) =>
-      own(a, mail.find((m) => m.address === a)?.addresses ?? [a])
-    ),
-    ...mail.flatMap((m) =>
-      m.address && !read.includes(m.address)
-        ? [own(m.address, m.addresses)]
-        : []
-    ),
-  ];
-}
-
-/** Whether an item is in a `read`'s window: from `since` on, before `before`. */
-export const isWithin = (since: Date, before?: Date) => {
-  const from = since.toISOString();
-  const to = before?.toISOString();
-  return (item: { at: string }) => item.at >= from && (!to || item.at < to);
-};
-
-/** Default SQL LIMIT for `incoming` arrival queries (`MAX_PAGE + 1` so `events.ts` detects cut pages without reading unbounded backlogs). */
-export const INCOMING_LIMIT = 501;
-
-/**
- * A file as every reader makes one: typed by its name or path when the source gives no type (or only "bytes", as mail
- * often types a PDF), `path` only if it is there.
- */
-export const sourceFile = (f: {
-  mime?: string | null;
-  name?: string | null;
-  path?: string | null;
-  ref: string;
-}): SourceFile => ({
-  mime: fileMimeOf(f.mime, f.name, f.path),
-  ...(f.name ? { name: f.name } : {}),
-  ...(f.path && existsSync(f.path) ? { path: f.path } : {}),
-  ref: f.ref,
-});

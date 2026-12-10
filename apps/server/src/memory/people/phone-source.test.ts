@@ -10,14 +10,14 @@ import * as sqlite from "../../core/sqlite";
 import { SourceEvent } from "../../records/source";
 import { openPhone } from "../../sources/archive-store";
 import { writtenContactKeyOf } from "../../sources/contacts";
-import { toAppleS } from "../../sources/contract";
+import { toAppleS } from "../../sources/normalize";
 import {
-  copyPhone,
   isPhoneGroup,
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,
 } from "../../sources/phone";
+import { copyPhone } from "../../sources/phone-copy";
 import { chatPerson, textOf } from "../units/units";
 import { chatDays } from "./closeness";
 
@@ -258,7 +258,7 @@ test("callsWith: a 1:1 call whose handle has the contact key asked, however the 
   ).toEqual([]);
 });
 
-test("phone-call-index-refresh: a newly copied call invalidates the kept contact index", () => {
+test("capture-phone-calls-with-same-rows-windowed: callsWith reads only its window, with what was just copied", () => {
   const { add, dir, source } = fixture();
   add(1);
   copyPhone(source, dir);
@@ -272,6 +272,9 @@ test("phone-call-index-refresh: a newly copied call invalidates the kept contact
   add(2);
   copyPhone(source, dir);
   expect(read()).toHaveLength(2);
+  expect(
+    readPhoneCallsWith([key], since, new Date("2026-10-01T23:30:00Z"), { dir })
+  ).toEqual([]);
 });
 
 test("phone-calls-without-contacts-permission: a refused Contacts stamp leaves calls readable", () => {

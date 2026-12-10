@@ -15,9 +15,9 @@ import {
   readImessageHolding,
   readSharedPictures,
 } from "./imessage";
+import { messagesAppSend, readImessageTyping } from "./imessage-app";
 import { proveAutomation } from "./imessage-automation-proof";
 import { imessageMessaging } from "./imessage-chats";
-import { messagesAppSend, readImessageTyping } from "./messages-app";
 
 // iMessage and SMS as a source (`Descriptor`): read from Messages' chat.db, sent through Messages.app.
 

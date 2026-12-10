@@ -1,7 +1,7 @@
 import { bridgedSource } from "./bridged";
 import { bridgedMessaging } from "./bridged-chats";
 import type { Descriptor, ExportDoor } from "./contract";
-import { instagramExportDoor } from "./instagram-export";
+import { instagramExportDoor } from "./instagram-export-copy";
 import { NETWORKS, type Network } from "./networks";
 
 // The bridged networks as sources: above the bridge reader, its chat reads and an export that lands in a bridge's archive.

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { log } from "../../core/log";
 import { dayStart, zoneAt } from "../../memory/time/zone-store";
 import { toJpeg } from "../../memory/units/message-files";
-import { sourceOf } from "../../memory/units/sources";
+import { SOURCES } from "../../memory/units/sources";
 import { DESCRIBER_MODEL, startDescriber } from "../../models/describer";
 import { promptText } from "../../models/prompt-parts";
 import type { PhotoDescriptionRow } from "../../sources/contract";
@@ -27,7 +27,7 @@ export async function describePhotos(
     start?: typeof startDescriber;
   } = {}
 ) {
-  const { photos } = sourceOf("photos");
+  const photos = SOURCES.find((s) => s.photos)?.photos;
   if (!photos) {
     return;
   }

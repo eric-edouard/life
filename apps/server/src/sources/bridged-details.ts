@@ -1,4 +1,4 @@
-import type { SQLQueryBindings } from "bun:sqlite";
+import type { BridgedChatRows, MessageDetail } from "./archive-store";
 import { OWNER } from "./matrix-homeserver";
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
@@ -39,14 +39,7 @@ export interface DetailsContent {
   "org.matrix.msc3245.voice"?: object;
 }
 
-/** The rows one copy pass writes beside messages, each in its table's column order. */
-export interface ChatRows {
-  details: SQLQueryBindings[][];
-  reactions: SQLQueryBindings[][];
-  stickers: SQLQueryBindings[][];
-}
-
-export const noChatRows = (): ChatRows => ({
+export const noChatRows = (): BridgedChatRows => ({
   details: [],
   reactions: [],
   stickers: [],
@@ -87,20 +80,22 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
     return;
   }
   const c = contentOf(e);
-  const head = [e.room, e.id];
-  const who = [
-    bridgedHandleOf(storedSenderOf(e.sender, ctx.self), ctx.prefix),
-    ctx.mine.has(e.sender) ? 1 : 0,
-  ];
-  const at = new Date(e.ts).toISOString();
+  const head = {
+    at: new Date(e.ts).toISOString(),
+    chat: e.room,
+    eventId: e.id,
+    fromMe: ctx.mine.has(e.sender) ? 1 : 0,
+    removed,
+    seenAt: ctx.seenAt,
+    sender: bridgedHandleOf(storedSenderOf(e.sender, ctx.self), ctx.prefix),
+  };
   if (e.type === "m.reaction") {
     const on = c["m.relates_to"] as
       | { event_id?: string; key?: string }
       | undefined;
     return on?.event_id && on.key
       ? {
-          row: [...head, on.event_id, ...who, on.key, at, removed, ctx.seenAt],
-          table: "reactions" as const,
+          reaction: { ...head, key: on.key, onEventId: on.event_id },
         }
       : undefined;
   }
@@ -114,17 +109,12 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
     w: info.w ?? null,
   };
   return {
-    row: [
-      ...[
-        ...head,
-        e.stream,
-        ...who,
-        at,
-        (c.body as string | undefined) ?? null,
-      ],
-      ...[JSON.stringify(file), removed, ctx.seenAt],
-    ],
-    table: "stickers" as const,
+    sticker: {
+      ...head,
+      alt: (c.body as string | undefined) ?? null,
+      file: JSON.stringify(file),
+      stream: e.stream,
+    },
   };
 }
 
@@ -132,7 +122,7 @@ function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
  * Adds a chat reaction or sticker event (or its redaction, as its row with `removed` 1) to `rows`; whether `e` was one,
  * so the copier never reads it as a message.
  */
-export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: ChatRows) {
+export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: BridgedChatRows) {
   const isChatRow = (t: string) => t === "m.reaction" || t === "m.sticker";
   const target =
     e.type === "m.room.redaction"
@@ -146,8 +136,11 @@ export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: ChatRows) {
     return false;
   }
   const made = rowOf(target, ctx, target === e ? 0 : 1);
-  if (made) {
-    rows[made.table].push(made.row);
+  if (made?.reaction) {
+    rows.reactions.push(made.reaction);
+  }
+  if (made?.sticker) {
+    rows.stickers.push(made.sticker);
   }
   return true;
 }
@@ -179,7 +172,7 @@ const previewOf = (
     : null;
 
 /**
- * A message version's details row (`messageDetailsOf("eventId")`'s columns), none when it carries none and is no edit.
+ * A message version's details row, none when it carries none and is no edit.
  * `e` is the version's event, `original` the message's. An edit (`m.replace`) never repeats the reply or the kind, so
  * those come from the original only; its preview and thumbnail are its new content's.
  */
@@ -188,7 +181,7 @@ export function versionDetailsOf(
   original: MatrixEvent,
   content: DetailsContent,
   seenAt: string
-): SQLQueryBindings[] | undefined {
+): MessageDetail | undefined {
   const isEdit = e.id !== original.id;
   const shown = content["m.new_content"] ?? content;
   const info = shown.info ?? content.info;
@@ -204,9 +197,15 @@ export function versionDetailsOf(
   if (!(isEdit || replyTo || kind || preview || thumbnail)) {
     return;
   }
-  return [
-    ...[original.room, original.id, e.stream],
-    isEdit ? new Date(e.ts).toISOString() : null,
-    ...[replyTo, kind, preview, thumbnail, seenAt],
-  ];
+  return {
+    chat: original.room,
+    editedAt: isEdit ? new Date(e.ts).toISOString() : null,
+    key: original.id,
+    kind,
+    preview,
+    replyTo,
+    seenAt,
+    stream: e.stream,
+    thumbnail,
+  };
 }

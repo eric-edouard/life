@@ -14,7 +14,8 @@ import {
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { writeSecret } from "../../core/secret";
 import { settings } from "../../core/settings";
-import { isMailAddress } from "../../sources/contract";
+import { SOURCES } from "../../memory/units/sources";
+import { isMailAddress } from "../../sources/normalize";
 import { changeSetting } from "../settings/settings-gate";
 
 // Connect Google: one of the owner's Google accounts signed in through gog, so Life can read Gmail, his Google
@@ -98,9 +99,11 @@ export async function connectGoogle(
  */
 export async function applyGoogleConnectDefaults(address: string) {
   const cur = settings();
-  const sources = cur.sources.includes("gmail")
-    ? undefined
-    : [...cur.sources, "gmail" as const];
+  const google = SOURCES.find((s) => s.googleAccount)?.name;
+  const sources =
+    !google || cur.sources.includes(google)
+      ? undefined
+      : [...cur.sources, google];
   const appointmentsCalendar = cur.appointmentsCalendar
     ? undefined
     : { account: address, calendar: "primary" };

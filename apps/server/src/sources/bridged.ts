@@ -1,4 +1,5 @@
 import { clock, HOUR } from "../core/clock";
+import { type StoreShape, StoreShapeError } from "../core/sqlite";
 import {
   incomingArchived,
   newestArchived,
@@ -20,6 +21,15 @@ import type { ChatOpenFacts, Network } from "./networks";
 
 // Bridged network portal lookups and source descriptor (`bridgedSource`); archive copying lives in `bridged-copy.ts`.
 
+/** The bridge's portals by the network's own id (`portalsOf`), and with their ghosts (`portalOf`). */
+export const BRIDGE_PORTAL_IGID_SHAPE: StoreShape = {
+  portal: ["metadata", "mxid", "other_user_id"],
+};
+export const BRIDGE_PORTAL_FACTS_SHAPE: StoreShape = {
+  ghost: ["id", "identifiers", "bridge_id"],
+  portal: ["mxid", "id", "other_user_id", "bridge_id"],
+};
+
 /**
  * The bridge's chats by the network's own id for them (Instagram's `igid`): each one's room and, for a one-to-one,
  * the other person's id as the bridge writes it. None when the bridge was never added on this Mac.
@@ -38,8 +48,8 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
           .map(
             (p) => [String(p.igid), { other: p.other, room: p.room }] as const
           ),
-      bridges,
-      { portal: ["metadata", "mxid", "other_user_id"] }
+      BRIDGE_PORTAL_IGID_SHAPE,
+      bridges
     ) ?? []
   );
 }
@@ -65,7 +75,25 @@ export function portalOf(
   if (kept && now - kept.at < PORTALS_FRESH_MS) {
     return kept.rooms.get(room);
   }
-  const rooms = new Map(
+  const rooms = new Map(portalRowsOf(bridge, bridges));
+  portalReads.set(bridge, { at: now, rooms });
+  return rooms.get(room);
+}
+
+/** A bridge's portals by room; none from a bridge on another schema (its chats open at the app's root). */
+function portalRowsOf(bridge: string, bridges: string) {
+  try {
+    return readPortalRows(bridge, bridges);
+  } catch (e) {
+    if (e instanceof StoreShapeError) {
+      return [];
+    }
+    throw e;
+  }
+}
+
+function readPortalRows(bridge: string, bridges: string) {
+  return (
     withBridgeDb(
       bridge,
       (db) => {
@@ -102,11 +130,10 @@ export function portalOf(
           return [];
         }
       },
+      BRIDGE_PORTAL_FACTS_SHAPE,
       bridges
     ) ?? []
   );
-  portalReads.set(bridge, { at: now, rooms });
-  return rooms.get(room);
 }
 
 /** A bridged network as a source: its archive's copy, its reading and newest. */

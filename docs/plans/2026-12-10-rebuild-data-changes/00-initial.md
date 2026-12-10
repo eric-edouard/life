@@ -29,11 +29,11 @@ Every change to a stored shape during the architecture rebuild is recorded here 
   queue reads them (`naming-queue.ts` `heardOf`), so they map as is.
 ## Capture Archive Indexes (Batch H5)
 
-Live archive openers in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) and [archived.ts](../../apps/server/src/sources/archived.ts) keep `main`'s exact DDL so routine copy passes never migrate or alter the owner's existing live archive files. The one final rebuild migration applies each index change below (one line per index) when migrating the archive stores; `source-query-plans.test.ts` applies the same statements to its disposable fixtures:
+The archive openers in [archive-store.ts](../../apps/server/src/sources/archive-store.ts) create each index below at a store's first open (`ARCHIVE_INDEXES`, index-only DDL, approval A1, B-CAPTURE); the final rebuild migration imports the same list for stores no opener reaches (retired `github.sqlite`). `scripts/gates/source-query-plans.test.ts` opens its disposable stores through those openers:
 
 - `archive/whatsapp.sqlite`: `create index if not exists messages_by_at on messages (at);` so windowed reads (`whatsapp-window.ts`) seek instead of full-scanning `messages_by_chat_at`.
 - `archive/<bridged>.sqlite` (LINE, Instagram, Messenger, Telegram, LinkedIn, plus retired `github.sqlite`): `create index if not exists messages_by_at on messages (at);` so `LATEST_VERSIONS` and `readEndedBridgedCalls` seek by time instead of scanning `messages`.
-- `archive/gmail.sqlite`: `drop index if exists messages_at; create index if not exists messages_by_at on messages (at);` so Gmail drops the old `messages_at` index and creates `messages_by_at` without leaving a duplicate `(at)` index.
+- `archive/gmail.sqlite`: no change. Its existing `messages_at (at)` index already serves the windowed reads; no rename (B-CAPTURE).
 - `archive/notes.sqlite` (`at`): `create index if not exists versions_by_at on versions (at);` so `readAppleNotes` seeks live edits by time instead of scanning `versions`.
 - `archive/notes.sqlite` (`seenAt`): `create index if not exists versions_by_seenAt on versions (seenAt);` so `readAppleNotes` seeks deletions and restores by `seenAt` via index union instead of scanning `versions`.
 - `archive/phone.sqlite`: `create index if not exists calls_by_at on calls (at);` so `readPhone` and `readEndedPhoneCalls` seek by call timestamp instead of scanning `calls`.

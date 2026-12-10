@@ -11,12 +11,12 @@ import { releasePath, takeOwned } from "../core/lock";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { notDone, refusalKindOf } from "../core/refused";
 import { messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
-import { CONFIRM_MS, messagesApp, type Options } from "./messages-app";
+import { CONFIRM_MS, messagesApp, type Options } from "./imessage-app";
 import {
   DONE,
   installImessageCli,
   type Refusals,
-} from "./messages-app-automation";
+} from "./imessage-app-automation";
 
 /** How many confirmation windows the live test waits for its first message after `may have gone`: two minutes. */
 const LATE_CONFIRMS = 6;

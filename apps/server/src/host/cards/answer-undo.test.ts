@@ -16,7 +16,7 @@ import {
 } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
-import { laterPartFailed } from "../../sources/contract";
+import { laterPartFailed } from "../../sources/chat-takes";
 import { undoAnswer, undoOf } from "./answer-undo";
 
 // His Undo (`undoAnswer`): made-up cards and chats throughout.

@@ -14,6 +14,7 @@ import { openBridged } from "./archive-store";
 import { archivedMessageId } from "./archived";
 import { bridgedMessaging } from "./bridged-chats";
 import { copyBridged } from "./bridged-copy";
+import { readRoomMembers } from "./bridged-read-through";
 import { readBridged } from "./bridged-reads";
 import { networkNamed } from "./networks";
 
@@ -453,4 +454,18 @@ test("a room is a chat only for its own bridge: never another bridge's portal on
   expect(reads.chatOfRoom?.("!whatsapp")).toBeUndefined();
   expect(reads.chatOfRoom?.("!botdm")).toBeUndefined();
   expect(reads.chatOfRoom?.("!elsewhere")).toBeUndefined();
+});
+
+test("capture-bridged-room-members-scoped: members are read for the rooms asked only, the same rows as before", () => {
+  const { hs } = lineHomeserver();
+  const other = "!Other1";
+  hs.run(
+    "insert into room_memberships values (?, '@line_u2:life.local', 'join', 'Ben', 1)",
+    [other]
+  );
+  const members = (rooms: string[]) =>
+    Object.fromEntries(readRoomMembers("line", hs.filename, rooms));
+  expect(members([ROOM])).toEqual({ [ROOM]: ["u1"] });
+  expect(members([ROOM, other])).toEqual({ [other]: ["u2"], [ROOM]: ["u1"] });
+  expect(members([])).toEqual({});
 });

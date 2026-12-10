@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { Organization, Person } from "../../records/truth";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../../sources/contacts";
-import type { Contact } from "../../sources/contract";
+import type { Contact } from "../../sources/normalize";
 import { about, inputs } from "../../test-data/decisions-test-inputs";
 import { said } from "../../test-data/record-fixtures";
 import { readCorrections } from "../corrections/corrections";

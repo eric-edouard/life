@@ -5,15 +5,17 @@ import { join } from "node:path";
 import { setSettings, settings } from "../core/settings";
 import { SourceEvent } from "../records/source";
 import {
-  hasAppleHealthCopy,
-  hasUploadedAppleHealth,
-  type Measurement,
   newestAppleHealth,
   nightsOf,
   readAppleHealth,
   readAppleHealthHolding,
-  syncAppleHealth,
 } from "./apple-health";
+import {
+  hasAppleHealthCopy,
+  hasUploadedAppleHealth,
+  type Measurement,
+  syncAppleHealth,
+} from "./apple-health-sync";
 
 const sleep = (
   id: string,

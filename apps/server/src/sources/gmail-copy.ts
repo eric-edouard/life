@@ -1,4 +1,3 @@
-import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import { clock, DAY, iso, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
@@ -13,18 +12,19 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import type { SourceFile } from "../records/source";
 import {
-  gmailMessageWriter,
-  openGmail,
-  saveGmailCursor,
+  type GmailArchive,
+  type GmailFilesRecord,
+  type GmailMessageRecord,
+  withGmailArchive,
 } from "./archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "./archived";
 import {
   extractMailAddresses,
   normalizeMessageId,
   sourceFile,
-} from "./contract";
+} from "./normalize";
 
-// The Gmail copier: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail.sqlite`.
+// The Gmail copier: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail-send.sqlite`.
 // One row a message (Gmail's never change): its Message-ID is its id, so a reply finds it again (`rfc822msgid:`,
 // gmail.ts), and its thread its chat. A message deleted in Gmail stays in the copy.
 
@@ -163,7 +163,7 @@ function archivedRowOf(
   got: GmailMessage,
   seenAt: string,
   isExport: boolean
-) {
+): { files: GmailFilesRecord[]; message: GmailMessageRecord } | undefined {
   const m = got.message;
   const h = headersOf(m);
   const header = (name: string) => got.headers?.[name] ?? h.get(name);
@@ -177,24 +177,24 @@ function archivedRowOf(
   const files = filesOf(m.payload?.parts, m.id);
   return {
     files: files.length
-      ? [[m.threadId, eventId, JSON.stringify(files)] as SQLQueryBindings[]]
+      ? [{ chat: m.threadId, eventId, files: JSON.stringify(files) }]
       : [],
-    row: [
-      normalizeMessageId(header("message_id")) || m.id,
-      eventId,
-      m.threadId,
-      subject,
-      addressOf(from),
-      displayNameOf(from),
-      0,
-      at,
-      // Whole, its quoted history too: the only copy once Gmail's is gone; its own words are the read's (`readGmail`).
-      `${subject}\n${got.body ?? ""}`.trim(),
-      seenAt,
+    message: {
       account,
-      h.has("list-id") || h.has("list-unsubscribe") ? 1 : 0,
-      recipientsOf(header("to"), header("cc"), header("bcc")),
-    ],
+      at,
+      bulk: h.has("list-id") || h.has("list-unsubscribe") ? 1 : 0,
+      chat: m.threadId,
+      chatName: subject,
+      eventId,
+      fromMe: 0,
+      id: normalizeMessageId(header("message_id")) || m.id,
+      recipients: recipientsOf(header("to"), header("cc"), header("bcc")),
+      seenAt,
+      sender: addressOf(from),
+      senderName: displayNameOf(from),
+      // Whole, its quoted history too: the only copy once Gmail's is gone; its own words are the read's (`readGmail`).
+      text: `${subject}\n${got.body ?? ""}`.trim(),
+    },
   };
 }
 
@@ -210,7 +210,7 @@ type GmailCheckpoints = Record<string, GmailCheckpoint>;
  * newest stored row; an interrupted first pass with only `export:` rows stays historical until it finishes cleanly.
  */
 function readAccountCheckpoint(
-  db: Database,
+  db: GmailArchive,
   account: string,
   path: string
 ): GmailCheckpoint {
@@ -218,26 +218,10 @@ function readAccountCheckpoint(
   if (stored) {
     return stored;
   }
-  const hasCompletedPrior = Boolean(
-    db
-      .query<{ x: number }, [string]>(
-        "select 1 as x from cursors where account = ? limit 1"
-      )
-      .get(account) ||
-      db
-        .query<{ x: number }, [string]>(
-          "select 1 as x from messages where account = ? and eventId not like 'export:%' limit 1"
-        )
-        .get(account)
-  );
-  if (hasCompletedPrior) {
-    const newest = db
-      .query<{ at: string | null }, [string]>(
-        "select max(at) as at from messages where account = ?"
-      )
-      .get(account)?.at;
+  if (db.hasCompletedPrior(account)) {
+    const newest = db.newestAt(account);
     const baseline: GmailCheckpoint = {
-      completedAt: newest ?? undefined,
+      completedAt: newest,
       firstPassDone: true,
     };
     // Persist the pre-checkpoint baseline before copyNewer inserts page 1 so a page-2 failure cannot jump past it.
@@ -263,13 +247,12 @@ function writeAccountCheckpoint(
  * rows. Each message and its file rows commit in a single SQLite transaction.
  */
 async function insertNew(
-  db: Database,
+  writer: GmailArchive,
   account: string,
   ids: string[],
   get: (id: string) => Promise<GmailMessage>,
   isExport: boolean
 ) {
-  const writer = gmailMessageWriter(db);
   const seenAt = iso(clock().getTime());
   let added = 0;
   for (const id of new Set(ids)) {
@@ -353,7 +336,7 @@ export function gmailCopier({
    * page succeeds, so a mid-pagination failure never skips older pages on the next run.
    */
   const copyNewer = async (
-    db: Database,
+    db: GmailArchive,
     account: string,
     get: (id: string) => Promise<GmailMessage>,
     isExport: boolean,
@@ -377,7 +360,7 @@ export function gmailCopier({
     return added;
   };
   /** One account's newer mail, then its next page of backfill: how many messages were new. */
-  const copyAccount = async (db: Database, account: string) => {
+  const copyAccount = async (db: GmailArchive, account: string) => {
     const get = async (id: string) =>
       GmailMessageSchema.parse(await read<unknown>(account, ["get", id]));
     const startedAt = iso(clock().getTime());
@@ -394,11 +377,7 @@ export function gmailCopier({
       completedAt: startedAt,
       firstPassDone: true,
     });
-    const cursor = db
-      .query<{ done: number; page: string | null }, [string]>(
-        "select page, done from cursors where account = ?"
-      )
-      .get(account);
+    const cursor = db.readCursor(account);
     if (cursor?.done) {
       return added;
     }
@@ -408,7 +387,7 @@ export function gmailCopier({
     const token = back.next;
     // A page token that doesn't move would walk the same page forever: the mailbox is done.
     const done = !token || token === page ? 1 : 0;
-    saveGmailCursor(db, account, token, done);
+    db.saveCursor(account, token, done);
     return added;
   };
   /**
@@ -416,7 +395,7 @@ export function gmailCopier({
    * waits). A failure doubles its own pause; the others are asked all the same.
    */
   const copyInTurn = async (
-    db: Database,
+    db: GmailArchive,
     account: string,
     now: number,
     failures: Error[]
@@ -462,17 +441,15 @@ export function gmailCopier({
       }
     }
     // Made before any account is: the reads find a store, empty until someone signs in.
-    const db = openGmail(archive);
     const failures: Error[] = [];
-    let added = 0;
-    try {
+    const added = await withGmailArchive(archive, async (db) => {
+      let n = 0;
       for (const account of list) {
         // biome-ignore lint/performance/noAwaitInLoops: one account after another, one gog at a time
-        added += await copyInTurn(db, account, now, failures);
+        n += await copyInTurn(db, account, now, failures);
       }
-    } finally {
-      db.close();
-    }
+      return n;
+    });
     if (failures.length) {
       throw failures[0];
     }

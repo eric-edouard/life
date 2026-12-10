@@ -8,7 +8,7 @@ import {
   readDescriptions,
   readHandled,
   writeDescriptions,
-} from "./photo-descriptions";
+} from "./photos-descriptions";
 
 const store = () =>
   join(mkdtempSync(join(tmpdir(), "descriptions-")), "store.sqlite");

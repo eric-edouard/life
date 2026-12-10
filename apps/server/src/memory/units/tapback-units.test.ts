@@ -41,7 +41,10 @@ test("reaction-units-all-sources: all three readers emit structured reactions, n
       "insert into message (ROWID,guid,date,is_from_me,text,handle_id,item_type,associated_message_type,associated_message_guid) values (?, ?, ?, 0, 'Liked “Lunch”', 1, 0, ?, 'p:0/g1')",
       [row ?? 0, `tap-${row}`, toAppleNs(new Date(now)), type ?? 0]
     );
-    im.run("insert into chat_message_join values (1, ?)", [row ?? 0]);
+    im.run(
+      "insert into chat_message_join (chat_id, message_id) values (1, ?)",
+      [row ?? 0]
+    );
   }
   const readTapbacks = (before?: Date) =>
     reactionOf(readImessage(since, before, { names: new Map(), path }));

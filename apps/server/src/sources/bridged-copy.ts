@@ -2,17 +2,14 @@ import { existsSync } from "node:fs";
 import { clock } from "../core/clock";
 import { log } from "../core/log";
 import { openNativeStore, type StoreShape } from "../core/sqlite";
+import { backfilledTo, backfillRangeOf } from "./archive-checkpoints";
 import {
-  commitBridgedPass,
-  insertChatRows,
-  openBridged,
+  type BridgedArchive,
+  type BridgedFiles,
+  type BridgedVersion,
+  withBridgedArchive,
 } from "./archive-store";
-import {
-  ARCHIVE,
-  archiveCheckpointPath,
-  backfilledTo,
-  backfillRangeOf,
-} from "./archived";
+import { ARCHIVE, archiveCheckpointPath } from "./archived";
 import {
   addChatRowOf,
   bridgedHandleOf,
@@ -72,7 +69,7 @@ export function bridgeContextOf(bridge: string) {
 }
 
 /** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
-const SYNAPSE_COPY_SHAPE: StoreShape = {
+export const SYNAPSE_COPY_SHAPE: StoreShape = {
   event_json: ["event_id", "json"],
   events: [
     "stream_ordering",
@@ -150,21 +147,20 @@ function archivedVersion(
   }
   const { original: o, content: c, deleted } = version;
   const sender = storedSenderOf(o.sender, ctx.self);
-  const row = [
-    ...[
-      o.stream,
-      o.id,
-      o.room,
-      ctx.nameOf(o.room),
-      bridgedHandleOf(sender, ctx.prefix),
-    ],
-    ctx.senderName(o.room, sender),
-    ctx.mine.has(o.sender) ? 1 : 0,
-    new Date(o.ts).toISOString(),
-    c.msgtype ?? "m.text",
-    deleted ? "" : (c["m.new_content"]?.body ?? c.body ?? ""),
-    ...[deleted ? 1 : 0, ctx.seenAt],
-  ];
+  const row: BridgedVersion = {
+    at: new Date(o.ts).toISOString(),
+    chat: o.room,
+    chatName: ctx.nameOf(o.room),
+    deleted: deleted ? 1 : 0,
+    eventId: o.id,
+    fromMe: ctx.mine.has(o.sender) ? 1 : 0,
+    id: o.stream,
+    seenAt: ctx.seenAt,
+    sender: bridgedHandleOf(sender, ctx.prefix),
+    senderName: ctx.senderName(o.room, sender),
+    text: deleted ? "" : (c["m.new_content"]?.body ?? c.body ?? ""),
+    type: c.msgtype ?? "m.text",
+  };
   const file = {
     fileName: c.filename ?? c.body,
     id: c.url,
@@ -174,7 +170,10 @@ function archivedVersion(
     details: deleted
       ? undefined
       : versionDetailsOf(e, o, c as DetailsContent, ctx.seenAt),
-    files: !deleted && c.url ? [[o.room, o.id, JSON.stringify([file])]] : [],
+    files:
+      !deleted && c.url
+        ? [{ chat: o.room, eventId: o.id, files: JSON.stringify([file]) }]
+        : [],
     row,
   };
 }
@@ -200,13 +199,29 @@ export function copyBridged(
     return { chatRows: 0, messages: 0 };
   }
   const { bot, mine, prefix, self } = bridgeContextOf(bridge);
-  const archive = openBridged(bridge, dir);
   const hs = openNativeStore(synapse, `synapse:${bridge}`, SYNAPSE_COPY_SHAPE);
   try {
-    const after =
-      archive
-        .query<{ n: number | null }, []>("select max(stream) as n from copied")
-        .get()?.n ?? 0;
+    return withBridgedArchive(bridge, dir, (archive) =>
+      copyPass(archive, hs, { bot, bridge, dir, mine, now, prefix, self })
+    );
+  } finally {
+    hs.close();
+  }
+}
+
+/** One pass: the live slice and its cursor in one transaction, then a slice of the chat rows' one-time backfill. */
+function copyPass(
+  archive: BridgedArchive,
+  hs: ReturnType<typeof openNativeStore>,
+  o: ReturnType<typeof bridgeContextOf> & {
+    bridge: string;
+    dir: string;
+    now: number;
+  }
+): Copied {
+  const { bot, bridge, dir, mine, now, prefix, self } = o;
+  {
+    const after = archive.copiedStream();
     const newest =
       hs
         .query<{ n: number | null }, []>(
@@ -247,8 +262,8 @@ export function copyBridged(
         senderName.get(room, user)?.name ?? null,
     };
     const rowsOf = (read: MatrixEvent[]) => {
-      const rows: (string | number | null)[][] = [];
-      const files: string[][] = [];
+      const versions: BridgedVersion[] = [];
+      const files: BridgedFiles[] = [];
       const chat = noChatRows();
       for (const e of read) {
         try {
@@ -257,7 +272,7 @@ export function copyBridged(
           }
           const v = archivedVersion(e, ctx);
           if (v) {
-            rows.push(v.row);
+            versions.push(v.row);
             files.push(...v.files);
             if (v.details) {
               chat.details.push(v.details);
@@ -271,28 +286,20 @@ export function copyBridged(
           });
         }
       }
-      return { chat, files, rows };
+      return { chat, files, versions };
     };
     const events = eventsIn.all(after, newest, bot);
     const live = rowsOf(events);
     const last = events.at(-1)?.stream;
     // One transaction: the versions, their chat rows and how far they were copied land together.
-    const copied = commitBridgedPass(
-      archive,
-      live.files,
-      live.rows,
-      live.chat,
-      last
-    );
+    const copied = archive.commitPass(live, last);
     // The backfill writes chat rows only, on its own cursor, up to where the live copier stood when it started.
     const checkpoint = archiveCheckpointPath(`${bridge}-details`, dir);
     const range = backfillRangeOf(checkpoint, last ?? after);
     if (range) {
       const slice = eventsIn.all(range.after, range.through, bot);
       const { chat } = rowsOf(slice);
-      copied.chatRows += archive.transaction(() =>
-        insertChatRows(archive, chat)
-      )();
+      copied.chatRows += archive.appendChatRows(chat);
       backfilledTo(
         checkpoint,
         slice.length === SLICE
@@ -302,9 +309,6 @@ export function copyBridged(
       );
     }
     return copied;
-  } finally {
-    hs.close();
-    archive.close();
   }
 }
 

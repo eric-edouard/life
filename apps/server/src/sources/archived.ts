@@ -1,25 +1,21 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, writeJson } from "../core/files";
 import { digest } from "../core/hash";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
-import { openReadOnly, openWritable } from "../core/sqlite";
+import { openReadOnly } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
+import type { Holding, MessageAt, Newest, NewRow } from "./contract";
+import { NETWORKS } from "./networks";
 import {
-  type Holding,
   INCOMING_LIMIT,
   idPartsOf,
-  type MessageAt,
-  type Newest,
-  type NewRow,
   PHONE_MARKS,
   stripDirectionMarks,
-} from "./contract";
-import { NETWORKS } from "./networks";
+} from "./normalize";
 
-// Life's archive (apps/server/src/host/processes/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
+// Life's archive (apps/server/src/host/processes/archive.ts), read back read-only (its DDL and writes are `archive-store.ts`'s): WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
 // of a note as what it changed.
 
@@ -260,10 +256,11 @@ export const archivedMessageId = (
 export function readArchivedMessageAt(
   source: SourceEvent["source"],
   id: string,
-  archive = ARCHIVE
+  archive = ARCHIVE,
+  atLastSlash = false
 ): MessageAt | undefined {
   const path = archiveDb(source, archive);
-  const parts = idPartsOf(source, id);
+  const parts = idPartsOf(source, id, atLastSlash);
   if (!(parts && existsSync(path))) {
     return;
   }
@@ -339,53 +336,6 @@ export function incomingArchived(
 export const openArchiveReadOnly = (name: string, dir = ARCHIVE) =>
   openReadOnly(archiveDb(name, dir));
 
-/** An archive store in `dir`, its tables created and its `deleted` view made again by `schema`. */
-export function openArchive(dir: string, name: string, schema: string) {
-  mkdirSync(dir, { recursive: true });
-  const db = openWritable(archiveDb(name, dir));
-  // One transaction: its `drop view` and `create view` never show a reader a store with no `deleted` view.
-  db.transaction(() => db.run(schema)).immediate();
-  return db;
-}
-
-/** Inserts each row's values in one transaction (an `insert or ignore` skips versions already archived); how many were new. */
-export function insertAll(
-  db: Database,
-  sql: string,
-  rows: SQLQueryBindings[][]
-) {
-  const insert = db.prepare(sql);
-  let added = 0;
-  db.transaction(() => {
-    for (const values of rows) {
-      added += insert.run(...values).changes;
-    }
-  })();
-  return added;
-}
-
-/**
- * A Matrix-shaped chat archive (each bridge's, `sources/bridged.ts`): one row per version a message was
- * seen in (the original, each edit, the deleted state with its text wiped), the same for its files, which a delete
- * wipes too, and the `deleted` view. `extra` is the store's own columns, after `chatName`.
- */
-export const matrixArchive = (
-  extra: string
-) => `create table if not exists messages (
-    id integer not null, eventId text not null, chat text not null, chatName text, ${extra}
-    sender text, senderName text, fromMe integer not null, at text not null, type text not null,
-    text text not null, deleted integer not null, seenAt text not null);
-  create index if not exists messages_by_event on messages (chat, eventId);
-  create index if not exists messages_by_chat_at on messages (chat, at);
-  create table if not exists files (chat text not null, eventId text not null, files text not null,
-    unique (chat, eventId, files));
-  drop view if exists deleted;
-  create view deleted as
-    select m.*, d.seenAt as deletedSeenAt from messages m
-      join messages d on d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
-     where m.deleted = 0
-       and (m.text <> '' or exists (select 1 from files f where f.chat = m.chat and f.eventId = m.eventId))`;
-
 /** An export row (docs/glossary.md): a message an export's import wrote into a Matrix-shaped archive, not one a copier saw arrive. */
 export const EXPORT_ROW = "m.eventId like 'export:%'";
 /** The same in an archive of its own shape, whose messages key on `id` (WhatsApp's, where an export's chat is one id). */
@@ -434,72 +384,3 @@ export const LATEST_VERSIONS = `with touched as materialized (
   left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
   left join has_deleted hd on hd.chat = m.chat and hd.eventId = m.eventId
   where m.n = 1 and m.at >= ?1`;
-
-/**
- * What a bridged archive keeps beside its messages (`sources/bridged-details.ts`; his OK, 8 Dec 2026): one row per
- * version of a chat reaction or a sticker (added, then `removed` 1 for its redaction: removed whenever such a row
- * exists, whatever the order), and its message details. A reaction's or sticker's event never changes (no edit), so
- * the unique keys make the live copier and the backfill idempotent. A sticker's `stream` is its event's stream ordering.
- */
-export const BRIDGED_CHAT_TABLES = `create table if not exists reactions (
-    chat text not null, eventId text not null, onEventId text not null, sender text not null, fromMe integer not null,
-    key text not null, at text not null, removed integer not null default 0, seenAt text not null,
-    unique (chat, eventId, removed));
-  create index if not exists reactions_on on reactions (chat, onEventId);
-  create index if not exists reactions_by_at on reactions (at);
-  create table if not exists stickers (
-    chat text not null, eventId text not null, stream integer not null, sender text not null, fromMe integer not null,
-    at text not null, alt text, file text not null, removed integer not null default 0, seenAt text not null,
-    unique (chat, eventId, removed));
-  create index if not exists stickers_by_chat_at on stickers (chat, at)`;
-
-/**
- * A chat archive's `message_details`: one row per message version that carries details (a reply target, a GIF or voice
- * kind, a link preview, a thumbnail) or is an edit, keyed by the message (`key`: a bridged store's `eventId`, WhatsApp's
- * `id`). Read per field by `stream` (the version's own order), never by rowid: a backfill writes old versions after
- * newer ones. No unique key (its fields are a version's): every write dedupes (`insertDetails`).
- */
-export const messageDetailsOf = (
-  key: "eventId" | "id"
-) => `create table if not exists message_details (
-    chat text, ${key} text not null, stream integer not null, editedAt text, replyTo text, kind text, preview text,
-    thumbnail text, seenAt text not null);
-  create index if not exists details_by_message on message_details (chat, ${key}, stream)`;
-
-/**
- * Adds message details rows (`messageDetailsOf`'s columns in order) unless the same message already has a row of the same
- * `stream` and fields (`is`: null-safe, a chat too), so a re-read window or a backfill overlap adds none. How many were new.
- */
-export function insertDetails(
-  db: Database,
-  key: "eventId" | "id",
-  rows: SQLQueryBindings[][]
-) {
-  return insertAll(
-    db,
-    `with incoming (chat, ${key}, stream, editedAt, replyTo, kind, preview, thumbnail, seenAt)
-       as (values (?, ?, ?, ?, ?, ?, ?, ?, ?))
-     insert into message_details select * from incoming
-      where not exists (select 1 from message_details d where d.chat is incoming.chat and d.${key} = incoming.${key}
-        and d.stream = incoming.stream and d.editedAt is incoming.editedAt and d.replyTo is incoming.replyTo
-        and d.kind is incoming.kind and d.preview is incoming.preview and d.thumbnail is incoming.thumbnail)`,
-    rows
-  );
-}
-
-/**
- * A one-time backfill's next range (`after`, `through`], kept at `path`: started at `live`, where its store's live copier
- * stood (what is past it is the live copier's), none once done or when there was nothing to fill.
- */
-export function backfillRangeOf(path: string, live: number) {
-  const stored = readJson<{ after: number; through: number }>(path);
-  if (!stored) {
-    writeJson(path, { after: 0, through: live });
-    return live > 0 ? { after: 0, through: live } : undefined;
-  }
-  return stored.after < stored.through ? stored : undefined;
-}
-
-/** Records how far a backfill went: the last item of its slice, `through` once it reached its end. */
-export const backfilledTo = (path: string, after: number, through: number) =>
-  writeJson(path, { after, through });

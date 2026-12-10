@@ -44,6 +44,7 @@ export const newestGithub = () =>
 export const githubSource: Descriptor = {
   // Every issue is a thread of many: never a 1:1 chat.
   group: () => true,
+  idParts: "last-slash",
   integration: {
     privacy:
       "Read from the archive of your GitHub issues; what Life read went to the AI you chose.",
@@ -55,7 +56,7 @@ export const githubSource: Descriptor = {
   },
   kind: "chat",
   label: "GitHub",
-  messageAt: (id) => readArchivedMessageAt("github", id),
+  messageAt: (id) => readArchivedMessageAt("github", id, undefined, true),
   name: "github",
   newest: newestGithub,
   read: readGithub,

@@ -11,14 +11,14 @@ import {
   writeImessageAutomation,
 } from "../core/imessage-automation";
 import { toAppleNs } from "./imessage";
+import { messagesAppSend, readImessageTyping } from "./imessage-app";
 import { proveAutomation } from "./imessage-automation-proof";
-import { messagesAppSend, readImessageTyping } from "./messages-app";
 
 const GOOD = { code: 0, killed: null, stderr: "" };
 
 /** A chat.db of made-up chats: two services share the handle +15550100, and the SMS one has the newer message. */
 function fixture() {
-  const dir = mkdtempSync(join(tmpdir(), "messages-app-"));
+  const dir = mkdtempSync(join(tmpdir(), "imessage-app-"));
   const path = join(dir, "chat.db");
   const db = new Database(path);
   db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer, text text,
@@ -709,7 +709,7 @@ test("imessage-automation-test-net: text only in attributedBody and a received c
   writeImessageAutomation({ acts: [], provenFor: "", testRows: [] });
 });
 
-test("messages-app error prefixes match the send contract: missing chat on edit is not sent, on unsend is not deleted, unconfirmed unsend is may not be deleted", async () => {
+test("imessage-app error prefixes match the send contract: missing chat on edit is not sent, on unsend is not deleted, unconfirmed unsend is may not be deleted", async () => {
   const f = fixture();
   const m = automated(f);
   const p = messagesAppSend({

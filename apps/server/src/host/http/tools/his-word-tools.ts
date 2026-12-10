@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
 import { DeletionRequest } from "../../../memory/delete-from-memory";
-import { isSourceOn } from "../../../memory/units/sources";
+import { enabledSources } from "../../../memory/units/sources";
 import { recordToldLife, TellLife } from "../../../memory/units/told-life";
 import {
   Fix,
@@ -127,7 +127,7 @@ export const TELL_LIFE = sharedWrite({
   doorRoles: ["main"],
   input: TellLife,
   isHisOnly: true,
-  isOffered: () => isSourceOn("told-life"),
+  isOffered: () => enabledSources().some((s) => s.toldLife),
   name: "tell_life",
   run: ({ asked, said }, caller) => {
     recordToldLife(caller.hisWords(said), asked);

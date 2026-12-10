@@ -3,6 +3,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import {
   importsOf,
+  nameOf,
+  nodesIn,
   nodesOf,
   ROOT,
   readCode,
@@ -23,6 +25,8 @@ const SWIFT_DEPENDENCY =
 const PUBLIC_SERVICE_REASONS: Record<string, string> = {
   archived:
     "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  "chat-takes":
+    "What a chat takes and the one window and mention rules, shared by send paths and asks.",
   contacts:
     "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
   contract:
@@ -33,16 +37,14 @@ const PUBLIC_SERVICE_REASONS: Record<string, string> = {
     "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
   networks:
     "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
+  normalize:
+    "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
 };
 const PUBLIC_SOURCE = new RegExp(
   `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")}|voice-server/.*)$`
 );
 // Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
-const CAPS: Record<string, number> = {
-  // Two matters-only mail-lookup seams remain until the matters batch removes closeJunkedMatters / close-retired-matters.ts.
-  "apps/server/src/host/night/nightly.ts -> apps/server/src/sources/mail-lookup": 1,
-  "apps/server/src/memory/matters/close-junked-matters.ts -> apps/server/src/sources/mail-lookup": 1,
-};
+const CAPS: Record<string, number> = {};
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
   "apps/server/src/core/session-exchanges": {
@@ -69,7 +71,7 @@ function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
     .filter(
       (target) =>
         !file.startsWith(`${ROOT}sources/`) &&
-        file !== `${ROOT}memory/units/sources.ts` &&
+        file !== `${ROOT}memory/units/source-registry.ts` &&
         target.startsWith(`${ROOT}sources/`) &&
         !PUBLIC_SOURCE.test(target)
     );
@@ -113,7 +115,7 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
   ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
   expect(
     surfaceImportsOf(
-      `${ROOT}memory/units/sources.ts`,
+      `${ROOT}memory/units/source-registry.ts`,
       nodesOf('export * from "../sources/private"')
     )
   ).toEqual([]);
@@ -269,6 +271,66 @@ const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
     );
   });
 
+// The canonical parsers live in sources/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
+const NORMALIZE = `${ROOT}sources/normalize.ts`;
+const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
+  const isCallTo = (node: SyntaxNode, name: string) =>
+    node.type === "CallExpression" &&
+    (
+      (node.callee as SyntaxNode | undefined)?.property as
+        | SyntaxNode
+        | undefined
+    )?.name === name;
+  const regexes = nodes.filter(
+    (node) =>
+      node.type === "RegExpLiteral" &&
+      ((node.pattern === "\\D" && String(node.flags).includes("g")) ||
+        node.pattern === "^<|>$")
+  );
+  const prefixes = nodes.filter(
+    (node) =>
+      isCallTo(node, "startsWith") &&
+      ["mail:", "gmail:"].includes(
+        String(((node.arguments as SyntaxNode[])[0] as SyntaxNode).value)
+      )
+  );
+  return [
+    ...regexes,
+    ...(nodes.some((node) => isCallTo(node, "slice")) ? prefixes : []),
+  ];
+};
+
+test("capture-normalizers-one-home: only sources/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
+  expect(
+    inlineNormalizersOf(nodesOf('const d = handle.replace(/\\D/g, "");')).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(nodesOf('const id = header.replace(/^<|>$/g, "");'))
+      .length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf('const h = id.startsWith("mail:") ? id.slice(5) : undefined;')
+    ).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf("// handle.replace(/\\D/g, '')\nconst d = digitsOf(handle);")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        file !== NORMALIZE &&
+        !TEST_FILE.test(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      inlineNormalizersOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
 test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
   expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
     1
@@ -303,20 +365,18 @@ test("capture-no-source-copyfilesync: sources never call copyFileSync directly (
   expect(found).toEqual([]);
 });
 
-const ARCHIVE_WRITERS = new Set([
-  `${ROOT}sources/archived.ts`,
-  `${ROOT}sources/archive-store.ts`,
-]);
+const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive-store.ts`]);
 // Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
 // and chat-reads' in-memory temp table compatibility shim.
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
-  `${ROOT}sources/apple-health.ts`,
+  `${ROOT}sources/apple-health-sync.ts`,
   `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/photo-descriptions.ts`,
+  `${ROOT}sources/photos-descriptions.ts`,
 ]);
 const ARCHIVE_DDL_OR_DML =
   /\b(?:create\s+(?:table|view|index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b/i;
-const ARCHIVE_OPEN_OR_INSERT = /^(?:openArchive|insertAll|insertDetails)$/;
+const ARCHIVE_OPEN_OR_INSERT =
+  /^(?:open(?:Archive|Bridged|Gmail|Notes|Phone|Screen|Whatsapp)|insertDetails|insertRecords)$/;
 const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
     const imported = node.imported as SyntaxNode | undefined;
@@ -332,7 +392,7 @@ const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
     return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
   });
 
-test("capture-archive-store-ownership: only archived.ts and archive-store.ts own archive DDL and writes", () => {
+test("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
   expect(
     archiveWriteViolationsOf(nodesOf('openArchive(dir, "x", sql);')).length
   ).toBeGreaterThan(0);
@@ -346,6 +406,11 @@ test("capture-archive-store-ownership: only archived.ts and archive-store.ts own
       nodesOf("// insert into messages\ndb.query('select * from messages');")
     ).length
   ).toBe(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('import { openWhatsapp } from "./archive-store";')
+    ).length
+  ).toBeGreaterThan(0);
   const found = sources
     .filter(
       ({ file }) =>
@@ -360,14 +425,58 @@ test("capture-archive-store-ownership: only archived.ts and archive-store.ts own
   expect(found).toEqual([]);
 });
 
+// Copiers hold typed handles (`with<Store>Archive`), never a database: archive-store.ts' exports name no `Database` or
+// `SQLQueryBindings`, and its SQL never rewrites an archived row; only the one-row cursors move.
+const ARCHIVE_STORE = `${ROOT}sources/archive-store.ts`;
+const RAW_SQLITE_TYPE = /^(?:Database|SQLQueryBindings)$/;
+const exportedRawTypesOf = (nodes: SyntaxNode[]) =>
+  nodes
+    .filter((node) => node.type === "ExportNamedDeclaration")
+    .flatMap((node) => nodesIn(node))
+    .filter(
+      (node) =>
+        node.type === "TSTypeReference" &&
+        RAW_SQLITE_TYPE.test(nameOf(node.typeName) ?? "")
+    );
+const CURSOR_WRITES = [
+  "delete from copied",
+  "on conflict (account) do update set page = excluded.page, done = excluded.done",
+];
+const ROW_REWRITE = /\b(?:update|insert\s+or\s+replace|delete\s+from)\b/i;
+const rowRewritesOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const text = CURSOR_WRITES.reduce(
+      (left, cursor) => left.replaceAll(cursor, ""),
+      (textOf(node) ?? "").replace(/\s+/g, " ")
+    );
+    return ROW_REWRITE.test(text) ? [text] : [];
+  });
+
+test("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
+  expect(
+    exportedRawTypesOf(
+      nodesOf("export const openX = (dir: string): Database => open(dir);")
+    ).length
+  ).toBe(1);
+  expect(
+    rowRewritesOf(nodesOf('db.run("delete from messages where id = ?");'))
+  ).toHaveLength(1);
+  expect(rowRewritesOf(nodesOf('db.run("delete from copied");'))).toEqual([]);
+  const store = nodesOf(readCode(ARCHIVE_STORE), ARCHIVE_STORE);
+  expect(
+    exportedRawTypesOf(store).map((node) => nameOf(node.typeName))
+  ).toEqual([]);
+  expect(rowRewritesOf(store)).toEqual([]);
+});
+
 // Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.
 // Every external OS or app SQLite store must open through openNativeStore, readOnlyNativeKept, or withReadOnlyDb(..., native).
 const OWN_SQLITE_READERS = new Set([
   `${ROOT}sources/apple-health.ts`,
   `${ROOT}sources/archived.ts`,
   `${ROOT}sources/chat-reads.ts`,
-  `${ROOT}sources/instagram-export.ts`,
-  `${ROOT}sources/photo-descriptions.ts`,
+  `${ROOT}sources/instagram-export-copy.ts`,
+  `${ROOT}sources/photos-descriptions.ts`,
   `${ROOT}sources/whatsapp-export.ts`,
 ]);
 const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;
@@ -494,9 +603,9 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
   for (const [file, token] of [
     [`${ROOT}sources/notes-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/phone.ts`, "readStoreStamp"],
+    [`${ROOT}sources/phone-copy.ts`, "readStoreStamp"],
     [`${ROOT}sources/whatsapp-copy.ts`, "readStoreStamp"],
-    [`${ROOT}sources/screen.ts`, "readHeadCount"],
+    [`${ROOT}sources/screen-copy.ts`, "readHeadCount"],
   ] as const) {
     expect(readCode(file), file).toContain(token);
   }

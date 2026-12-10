@@ -1,7 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
-import { withReadOnlyDb } from "../core/sqlite";
+import { type StoreShape, withReadOnlyDb } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   type ChatFile,
@@ -9,17 +9,16 @@ import {
   type ChatSummary,
   stickerFormatOf,
 } from "../wire/chat-message";
+import { BRIDGED_CHAT_TABLES, messageDetailsOf } from "./archive-store";
 import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
-  BRIDGED_CHAT_TABLES,
   DELETED_OF_SHOWN,
-  messageDetailsOf,
   SHOWN_VERSIONS,
   shownChatNameOf,
 } from "./archived";
-import { CALL_CONTEXT, withCalls } from "./bridge-calls";
+import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
 import { asReadOf } from "./bridged-reads";
@@ -38,7 +37,7 @@ import {
   StoredChatPreview,
   textVersionsOf,
 } from "./chat-reads";
-import { fileMimeOf, idPartsOf, type MessagingReads } from "./contract";
+import type { MessagingReads } from "./contract";
 import {
   mediaOf,
   OWNER,
@@ -48,6 +47,7 @@ import {
 } from "./matrix-homeserver";
 import { isBridgeAdded } from "./matrix-login";
 import type { CallNotice, Network } from "./networks";
+import { fileMimeOf, idPartsOf } from "./normalize";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
 // `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it
@@ -606,6 +606,11 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
   );
 }
 
+/** The homeserver's memberships `isPortalRoom` counts. */
+export const SYNAPSE_PORTAL_ROOM_SHAPE: StoreShape = {
+  room_memberships: ["room_id", "user_id", "membership"],
+};
+
 /**
  * Whether a room on the shared homeserver is this bridge's chat, as `copyBridged` copies it: its bot joined, and someone
  * but the bot and him in it (not the bot's own DM). Every bridge shares one homeserver, so its room list alone can't say.
@@ -615,13 +620,16 @@ function isPortalRoom(ctx: Ctx, room: string) {
     return false;
   }
   const { bot } = bridgeContextOf(ctx.source);
-  const row = withHomeserver(ctx.synapse, (hs) =>
-    hs
-      .query<{ bot: number; others: number }, [string, string, string]>(
-        `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
+  const row = withHomeserver(
+    ctx.synapse,
+    (hs) =>
+      hs
+        .query<{ bot: number; others: number }, [string, string, string]>(
+          `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
           (select count(*) from room_memberships where room_id = ?1 and user_id <> ?2 and user_id <> ?3) as others`
-      )
-      .get(room, bot, OWNER)
+        )
+        .get(room, bot, OWNER),
+    SYNAPSE_PORTAL_ROOM_SHAPE
   );
   return Boolean(row?.bot && row.others);
 }
@@ -651,7 +659,7 @@ export function bridgedMessaging(
               : readChatsActive(db, ["messages", "stickers"], since, before)),
             ...named,
           ]);
-          const rooms = readRoomMembers(ctx.source, ctx.synapse);
+          const rooms = readRoomMembers(ctx.source, ctx.synapse, [...chats]);
           const summaryOf = (chat: string): ChatSummary[] => {
             const [last] = readSide(ctx, db, history, chat, {
               direction: "before",
