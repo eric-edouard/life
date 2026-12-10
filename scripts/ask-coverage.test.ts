@@ -15,7 +15,11 @@ const text = (root: string, ext: string) =>
     .map((f) => readFileSync(join(root, f), "utf8"))
     .join("\n");
 const WIRE = `${VOICE}/fixtures/wire/life`;
-const fixtures = text(WIRE, ".json");
+// The Mac app's own answers (`life_*`) are no asks.
+const fixtures = dir(WIRE)
+  .filter((f) => f.endsWith(".json") && !f.startsWith("life_"))
+  .map((f) => readFileSync(join(WIRE, f), "utf8"))
+  .join("\n");
 const kit = text(`${VOICE}/apps/ios/Kit/Sources`, ".swift");
 // A draft field counts only on a card's draft (a `draft` with a `to`) and in Kit's `Decision.Draft`: a chat page's
 // draft and a chat's takes share key names (`onMessage`, `mentions`) without being a card's draft.
