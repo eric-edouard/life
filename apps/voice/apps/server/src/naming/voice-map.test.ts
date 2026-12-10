@@ -11,7 +11,7 @@ import {
 import { eq } from "drizzle-orm";
 import { mintToken } from "../../scripts/mint-token";
 import { createApp, openApiDocument, READS } from "../app";
-import { loadConfig, sha256Hex } from "../config";
+import { loadConfig } from "../config";
 import { services } from "../services";
 import { centroid, rankPeople } from "../speakers/decide";
 import { readProfiles } from "../speakers/profiles";

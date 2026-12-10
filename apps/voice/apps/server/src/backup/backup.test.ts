@@ -7,7 +7,7 @@ import { backupFiles, transcriptionJobs } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { memoryAudioStore } from "../cut/audio-store";
 import { services } from "../services";
 import { OWNER_TOKEN, oggOpus, testConfig, testDb } from "../testing";

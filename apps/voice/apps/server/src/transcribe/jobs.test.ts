@@ -13,7 +13,7 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { sha256Hex } from "../config";
+
 import { memoryAudioStore } from "../cut/audio-store";
 import { admit, bought } from "../cut/cutter";
 import { idle } from "../mac/mac-dictation";

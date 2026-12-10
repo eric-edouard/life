@@ -1,4 +1,4 @@
-import { sha256Hex } from "../config";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { oggOpusSeconds } from "./audio";
 
 // How far the declared duration may stray from the measured one (rounding, not billing).

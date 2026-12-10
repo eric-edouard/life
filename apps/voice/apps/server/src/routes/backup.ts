@@ -14,7 +14,7 @@ import {
   rawPack,
   rawSnapshot,
 } from "../backup/backup";
-import { Hex64, Instant, sha256Hex } from "../config";
+import { Hex64, Instant } from "../config";
 import { measureUpload } from "../cut/upload";
 import type { Services } from "../services";
 import { getJob } from "../transcribe/job-results";

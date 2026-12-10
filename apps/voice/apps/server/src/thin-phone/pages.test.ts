@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { rawPages } from "@voice/db/schema";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { diskAudioStore, memoryAudioStore, pagesKey } from "../cut/audio-store";
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";

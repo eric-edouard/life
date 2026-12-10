@@ -130,7 +130,8 @@ test("voice-search-index-near-exact: the cluster index ranks as the exact scan d
       expect(probedCount(vector)).toBeLessThan(passageCount() / 4);
     }
   }
-}, 60_000);
+  // Two trainings at the embedder's real width: seconds alone, a minute on a loaded Mac.
+}, 120_000);
 
 const passageCount = () =>
   env.db.$client

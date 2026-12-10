@@ -12,7 +12,7 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { record } from "../events";
 import { idle } from "../mac/mac-dictation";
 import {

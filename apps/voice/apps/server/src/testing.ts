@@ -19,7 +19,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { logChange } from "./change-log";
-import { type Config, loadConfig, sha256Hex } from "./config";
+import { type Config, loadConfig } from "./config";
 import { pendantOggOpus } from "./cut/audio";
 import { markDirty, pendantSources, regroupAfterCommit } from "./cut/grouping";
 import { requestRoll } from "./intelligence/intelligence";

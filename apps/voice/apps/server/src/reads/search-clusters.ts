@@ -24,7 +24,7 @@ const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 const dotOf = (a: ArrayLike<number>, b: ArrayLike<number>) => {
   let dot = 0;
   for (let i = 0; i < a.length; i += 1) {
-    dot += (a[i] ?? 0) * (b[i] ?? 0);
+    dot += (a[i] as number) * (b[i] as number);
   }
   return dot;
 };
@@ -178,7 +178,7 @@ async function kMeans(points: readonly Float32Array[], k: number) {
       }
       const nearest = sums[nearestCluster(centroids, p) ?? 0];
       for (let d = 0; nearest && d < p.length; d += 1) {
-        nearest[d] = (nearest[d] ?? 0) + (p[d] ?? 0);
+        nearest[d] = (nearest[d] as number) + (p[d] as number);
       }
     }
     centroids = sums.map((sum, i) =>

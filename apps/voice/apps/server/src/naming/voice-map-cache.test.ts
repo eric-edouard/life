@@ -11,7 +11,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { logChange } from "../change-log";
-import { sha256Hex } from "../config";
+
 import { services } from "../services";
 import { OWNER_TOKEN, seedConversation, testConfig, testDb } from "../testing";
 import { queueCache } from "./naming-cache";

@@ -4,7 +4,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { conversations, sources, type Turn, type Word } from "@voice/db/schema";
 import type { Server } from "bun";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { services } from "../services";
 import {
   macHello,

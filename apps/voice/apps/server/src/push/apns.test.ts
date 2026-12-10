@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { sha256Hex } from "@life/server/src/core/hash";
 import type { Push } from "@life/server/src/core/push";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { services } from "../services";
 import { OWNER_TOKEN, testConfig, testDb } from "../testing";
 import {

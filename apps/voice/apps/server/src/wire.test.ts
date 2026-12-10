@@ -18,7 +18,7 @@ import {
 import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { logChange } from "./change-log";
-import { sha256Hex } from "./config";
+
 import { memoryAudioStore } from "./cut/audio-store";
 import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
 import { addQuietRange, storeMacHeard } from "./mac/quiet-ranges";

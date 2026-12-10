@@ -10,7 +10,7 @@ import {
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { latestSeq, logChange } from "../change-log";
-import { sha256Hex } from "../config";
+
 import {
   LAST_SUMMARY_VERSION,
   PROMPT_VERSION,

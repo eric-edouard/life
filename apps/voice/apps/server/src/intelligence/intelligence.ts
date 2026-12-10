@@ -20,7 +20,7 @@ import {
 } from "@voice/db/schema";
 import { and, eq } from "drizzle-orm";
 import { logChange, turnRef } from "../change-log";
-import { sha256Hex } from "../config";
+
 import { record } from "../events";
 import { MacGone, type ModelReply } from "../mac/mac-types";
 import type { ModelCall, Provider } from "../mac/providers";

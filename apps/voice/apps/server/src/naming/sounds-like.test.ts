@@ -12,7 +12,7 @@ import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { evaluate, exportVoices } from "../../scripts/eval-voices";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { setOwnerTimeZone } from "../process-state";
 import { services } from "../services";
 import { profilesWithout, soundsLikeOf } from "../speakers/decide";

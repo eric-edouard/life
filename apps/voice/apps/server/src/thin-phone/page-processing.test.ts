@@ -12,7 +12,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { sha256Hex } from "../config";
+
 import { oggOpusSeconds } from "../cut/audio";
 import { type AudioStore, memoryAudioStore } from "../cut/audio-store";
 import { cut, withdrawRows } from "../cut/cutter";

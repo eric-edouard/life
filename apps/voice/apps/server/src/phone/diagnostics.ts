@@ -5,6 +5,7 @@
 
 import { z } from "@hono/zod-openapi";
 import { clock } from "@life/server/src/core/clock";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { thrownErrorOf } from "@life/server/src/core/thrown-error";
 import { isTimeZone } from "@life/server/src/core/time-zone";
 import type { Db } from "@voice/db";
@@ -15,7 +16,7 @@ import {
   heartbeats,
 } from "@voice/db/schema";
 import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
-import { Instant, sha256Hex } from "../config";
+import { Instant } from "../config";
 import {
   DEFAULT_TIME_ZONE,
   serverBuild,

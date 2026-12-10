@@ -11,7 +11,7 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { applyMacEvent, quietIn } from "../mac/quiet-ranges";
 import { services } from "../services";
 import { fakeElevenLabs, OWNER_TOKEN, testConfig, testDb } from "../testing";

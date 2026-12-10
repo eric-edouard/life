@@ -86,6 +86,3 @@ export type Config = z.infer<typeof Env>;
 
 export const loadConfig = (env: Record<string, string | undefined>): Config =>
   Env.parse(env);
-
-export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
-  new Bun.CryptoHasher("sha256").update(data).digest("hex");

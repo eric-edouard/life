@@ -8,7 +8,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { heartbeats } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { pendantOggOpus } from "../cut/audio";
 import { blockKey, memoryAudioStore } from "../cut/audio-store";
 import { admit, storeFragment } from "../cut/cutter";

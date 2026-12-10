@@ -13,7 +13,7 @@ import {
 import type { Server } from "bun";
 import { eq as is } from "drizzle-orm";
 import { createApp } from "../app";
-import { sha256Hex } from "../config";
+
 import { rollingVoices } from "../intelligence/rolling";
 import { fingerprint } from "../intelligence/runs";
 import { services } from "../services";

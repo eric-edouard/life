@@ -85,22 +85,7 @@ function cyclesOf(edges: Map<string, string[]>) {
   return cycles.toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
 }
 
-const HTTP_IMPORTERS: string[] = [
-  "apps/server/src/host/answer-result.ts -> apps/server/src/host/http/mcp-tool.ts",
-  "apps/server/src/host/app-answer.ts -> apps/server/src/host/http/http.ts",
-  "apps/server/src/host/app-answer.ts -> apps/server/src/host/http/local-key.ts",
-  "apps/server/src/host/app-answer.ts -> apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/change-registered-agent.ts -> apps/server/src/host/http/mcp-tool.ts",
-  "apps/server/src/host/chat-marks.ts -> apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/correct-matter.ts -> apps/server/src/host/http/mcp-tool.ts",
-  "apps/server/src/host/grants-command.ts -> apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/mac-steps.ts -> apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/settings-gate.ts -> apps/server/src/host/http/oauth.ts",
-  "apps/server/src/host/voice.ts -> apps/server/src/host/http/http.ts",
-  "apps/server/src/host/voice.ts -> apps/server/src/host/http/mac-link.ts",
-  "apps/server/src/host/windows/setup-server.ts -> apps/server/src/host/http/http.ts",
-  "apps/server/src/host/windows/setup-server.ts -> apps/server/src/host/http/local-key.ts",
-];
+const HTTP_IMPORTERS: string[] = [];
 const VOICE_CYCLES: string[][] = [];
 
 test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {
