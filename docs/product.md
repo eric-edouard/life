@@ -145,6 +145,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
+- Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
+- Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
+- “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
+- “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
 - A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
   "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
   actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
