@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { clock } from "../core/clock";
 import type { SourceEvent } from "../records/source";
 import {
   communicationStyleBlock,
   communicationStylePath,
   communicationStylesOf,
   readStyleOf,
+  STYLE_WANTS,
   sentDraftsOf,
   styleSampleOf,
 } from "./communication-style-read";
@@ -203,7 +205,7 @@ test("a person who lost their page keeps their file: a night never removes one",
   }
 });
 
-test("a draft's styles: each person's block under their name, none for one with no style", async () => {
+test("communication-style-pending-head: each person has a style block or an explicit pending head", async () => {
   const ref = "person:style-of";
   const path = communicationStylePath(ref);
   try {
@@ -233,9 +235,25 @@ test("a draft's styles: each person's block under their name, none for one with 
     expect(lines.join("\n")).toContain(
       '- you, chat (whatsapp): Lowercase, no emoji. E.g. "ok cool"'
     );
-    expect(lines.join("\n")).not.toContain("Test Cy");
+    expect(lines.join("\n")).toContain(
+      "With Test Cy (styleDigest: none: a draft here carries it):"
+    );
     expect(communicationStylesOf([], () => "")).toEqual([]);
   } finally {
     rmSync(path, { force: true });
+  }
+});
+
+test("communication-style-being-made-head: an agent read names the person whose style is pending", async () => {
+  try {
+    await Bun.write(
+      STYLE_WANTS,
+      `${JSON.stringify({ at: clock().toISOString(), ref: "person:pending", sample: "chat:whatsapp|fake" })}\n`
+    );
+    expect(communicationStylesOf(["person:pending"], () => "Test Dy")).toEqual([
+      "With Test Dy (its communication style is being made: read again in a minute before drafting):",
+    ]);
+  } finally {
+    rmSync(STYLE_WANTS, { force: true });
   }
 });
