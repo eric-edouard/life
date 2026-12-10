@@ -109,7 +109,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "estimat
     var checked = 0
     for path in paths {
         let text = try String(contentsOf: root.appending(path: path), encoding: .utf8)
-        guard var object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+        let json = try JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed)
+        guard var object = json as? [String: Any],
             let items = object["items"] as? [[String: Any]],
             let read = try? JSONDecoder.wire.decode(ThreadRead.self, from: Data(text.utf8))
         else { continue }
