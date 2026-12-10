@@ -40,7 +40,7 @@ struct BackupStep: View {
                 Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
             }
             if let why = setup.backupWhy {
-                Part(at: 6) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+                Part(at: 6) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
             }
         }
         .task { await setup.readFolders() }

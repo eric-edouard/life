@@ -70,21 +70,17 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/mac/Sources/LifeApp/NetworkSignInView.swift": {
     padding: 5,
   },
+  "apps/mac/Sources/LifeApp/QR.swift": {
+    height: 1,
+    padding: 1,
+    width: 1,
+  },
   "apps/mac/Sources/LifeApp/SetupAddress.swift": {
     capsule: 1,
     font: 1,
     height: 4,
     padding: 7,
-    radius: 1,
     width: 2,
-  },
-  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
-    sleep: 1,
-  },
-  "apps/mac/Sources/LifeApp/QR.swift": {
-    height: 1,
-    padding: 1,
-    width: 1,
   },
   "apps/mac/Sources/LifeApp/SetupParts.swift": {
     animation: 1,
@@ -104,6 +100,9 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/mac/Sources/LifeApp/SetupSteps/SetupView.swift": {
     height: 1,
+  },
+  "apps/mac/Sources/LifeAppCore/WebAddressPicker.swift": {
+    sleep: 1,
   },
   "E2E/E2ELife.swift": {
     sleep: 1,

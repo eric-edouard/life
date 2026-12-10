@@ -75,7 +75,7 @@ struct PhoneStep: View {
                 NumberedStep(n: 2, words: "Then open Life and scan this")
             }
             if mode == .paired {
-                Text("✓ Paired").font(Brand.sans(15)).foregroundStyle(Brand.ok)
+                Text("✓ Paired").font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.ok)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
             } else {
@@ -84,18 +84,20 @@ struct PhoneStep: View {
                 } else if setup.loadingCode {
                     HStack(spacing: 10) {
                         Spinner()
-                        Text("Preparing pairing code…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                        Text("Preparing pairing code…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                            Brand.muted)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)
                 } else {
                     VStack(spacing: 10) {
                         if let why = setup.pairingWhy {
-                            Text(why).font(Brand.sans(13)).foregroundStyle(Brand.flag)
+                            Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if setup.codeExpired {
-                            Text("Code expired after 5 minutes.").font(Brand.sans(13)).foregroundStyle(Brand.muted)
+                            Text("Code expired after 5 minutes.").font(Brand.sans(Brand.TextSize.heading))
+                                .foregroundStyle(Brand.muted)
                         }
                         Chip(words: setup.codeExpired ? "Show a new code" : "Show the code") { setup.showCode() }
                     }
@@ -105,12 +107,13 @@ struct PhoneStep: View {
                 if mode == .firstPhone, setup.qr != nil {
                     HStack(spacing: 10) {
                         Spinner()
-                        Text("Waiting for your phone…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                        Text("Waiting for your phone…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                            Brand.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !setup.pairingCode.isEmpty {
-                    (Text("Pairing code: ").font(Brand.sans(13.5)).foregroundColor(Brand.muted)
+                    (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
                         + Text(setup.pairingCode).font(Brand.mono(15)).foregroundColor(Brand.fg))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: mode == .app ? .center : .leading)

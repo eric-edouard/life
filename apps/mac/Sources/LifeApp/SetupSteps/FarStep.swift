@@ -38,13 +38,14 @@ struct FarStep: View {
                         )
                     }
                     if let why = setup.saveWhy {
-                        Part(at: 5) { Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag) }
+                        Part(at: 5) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
                     }
                 } else {
                     Part(at: 2) {
                         HStack(spacing: 10) {
                             Spinner()
-                            Text("Reading what your sources hold…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                            Text("Reading what your sources hold…").font(Brand.sans(Brand.TextSize.line))
+                                .foregroundStyle(Brand.muted)
                         }
                     }
                 }

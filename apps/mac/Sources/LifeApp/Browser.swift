@@ -41,6 +41,6 @@ struct OpenedInBrowser: View {
                     .foregroundStyle(Brand.fg)
             }
         }
-        .font(Brand.sans(13))
+        .font(Brand.sans(Brand.TextSize.heading))
     }
 }

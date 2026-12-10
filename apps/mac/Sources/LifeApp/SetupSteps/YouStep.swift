@@ -21,7 +21,7 @@ struct YouStep: View {
             if setup.hasInvalidPhone {
                 Part(at: 5) {
                     Text("Use international format, like +33612345678, or leave blank.")
-                        .font(Brand.sans(13.5))
+                        .font(Brand.sans(Brand.TextSize.line))
                         .foregroundStyle(Brand.flag)
                 }
             }

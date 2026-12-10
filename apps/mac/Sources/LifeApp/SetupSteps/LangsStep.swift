@@ -25,7 +25,7 @@ struct LangsStep: View {
             }
             Part(at: 3) { eleven }
             if let why = setup.languageWhy {
-                Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
             }
         }
         .task(id: [setup.mac.map { String($0.capable) } ?? ""] + setup.langs.sorted()) {
@@ -47,7 +47,7 @@ struct LangsStep: View {
                     Sentence("All heard on this Mac.")
                 } else if !scribeAll {
                     Sentence(
-                        Text(elsewhere).font(Brand.sans(15, 650))
+                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, 650))
                             + Text(" is heard by ElevenLabs; the rest on this Mac."))
                 } else if setup.mac?.capable == true {
                     Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
@@ -58,7 +58,7 @@ struct LangsStep: View {
                     if setup.isStartingVoice {
                         HStack(spacing: 8) {
                             Spinner()
-                            Text("Starting voice…").font(Brand.sans(13.5)).foregroundStyle(Brand.muted)
+                            Text("Starting voice…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                         }
                     } else {
                         Chip(words: "Skip — I don't have a pendant") { setup.advance() }
@@ -102,7 +102,7 @@ struct LangsStep: View {
                 Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
                 Chip(words: "Skip for now") { setup.advance() }
                 if let why = setup.elevenWhy {
-                    Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                    Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 }
             }
         }

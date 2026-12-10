@@ -52,7 +52,7 @@ struct AddressStep: View {
                 PrivacyLine(
                     "You pick it once. Changing it later means connecting Claude and ChatGPT again.", symbol: "link")
                 Text("Have a domain of your own? You can use it later, in Settings.")
-                    .font(Brand.sans(13.5)).foregroundStyle(Brand.faint)
+                    .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.faint)
             }
             .frame(maxWidth: 560, alignment: .leading)
         }
@@ -195,7 +195,7 @@ private struct Plate<Content: View>: View {
             .padding(.top, 26)
             .padding(.bottom, 22)
             .padding(.horizontal, 24)
-            .background(Brand.tile, in: RoundedRectangle(cornerRadius: 22))
+            .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.panel))
             .padding(.top, 10)
     }
 }
@@ -207,9 +207,10 @@ private struct AddressLine<Name: View>: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text("https://").font(Brand.sans(15, 500)).foregroundStyle(Brand.muted).padding(.trailing, 2)
-            name.font(Brand.sans(30, 600))
-            Text(suffix).font(Brand.sans(30, 500)).foregroundStyle(Brand.muted)
+            Text("https://").font(Brand.sans(Brand.TextSize.body, 500)).foregroundStyle(Brand.muted).padding(
+                .trailing, 2)
+            name.font(Brand.sans(Brand.TextSize.onboardingTitle, 600))
+            Text(suffix).font(Brand.sans(Brand.TextSize.onboardingTitle, 500)).foregroundStyle(Brand.muted)
         }
         .tracking(-0.3)
         .lineLimit(1)
@@ -276,7 +277,7 @@ private struct StatusLine: View {
                     .background(Brand.ok, in: Circle())
             }
             Text(words)
-                .font(Brand.sans(13.5, tone == .ok ? 600 : 450))
+                .font(Brand.sans(Brand.TextSize.line, tone == .ok ? 600 : 450))
                 .foregroundStyle(tone == .ok ? Brand.fg : tone == .bad ? Brand.flag : Brand.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -291,8 +292,9 @@ private struct QuietChip: View {
 
     var body: some View {
         Button(action: act) {
-            Text(words).font(Brand.sans(13.5, 600)).foregroundStyle(Brand.muted).padding(.horizontal, 6).frame(
-                height: 34)
+            Text(words).font(Brand.sans(Brand.TextSize.line, 600)).foregroundStyle(Brand.muted).padding(.horizontal, 6)
+                .frame(
+                    height: 34)
         }
         .buttonStyle(.plain)
     }

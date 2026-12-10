@@ -111,7 +111,7 @@ struct CreamButton: ButtonStyle {
 
         var body: some View {
             label
-                .font(Brand.sans(15, 650))
+                .font(Brand.sans(Brand.TextSize.body, 650))
                 .foregroundStyle(isEnabled ? Brand.on : Brand.muted)
                 .padding(.horizontal, 24)
                 .frame(minWidth: 150, minHeight: 44)
@@ -140,7 +140,7 @@ struct Mark: View {
 struct Question: View {
     let words: String
     init(_ words: String) { self.words = words }
-    var body: some View { Text(words).font(Brand.sans(26, 650)).tracking(-0.4).padding(.top, 6) }
+    var body: some View { Text(words).font(Brand.sans(Brand.TextSize.profile, 650)).tracking(-0.4).padding(.top, 6) }
 }
 
 /// A step's line under its question (the design's `.lead`), never wider than a sentence reads well.
@@ -149,7 +149,7 @@ struct Lead: View {
     init(_ words: String) { self.words = words }
     var body: some View {
         Text(words)
-            .font(Brand.sans(15))
+            .font(Brand.sans(Brand.TextSize.body))
             .foregroundStyle(Brand.muted)
             .lineSpacing(3)
             .frame(maxWidth: 560, alignment: .leading)
@@ -191,7 +191,7 @@ struct Sentence: View {
     init(_ text: Text) { self.text = text }
 
     var body: some View {
-        text.font(Brand.sans(15)).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
+        text.font(Brand.sans(Brand.TextSize.body)).lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -203,7 +203,7 @@ struct Field: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(Brand.sans(13, 600)).foregroundStyle(Brand.muted)
+            Text(label).font(Brand.sans(Brand.TextSize.heading, 600)).foregroundStyle(Brand.muted)
             Group {
                 if secure {
                     SecureField("", text: $text)
@@ -212,7 +212,7 @@ struct Field: View {
                 }
             }
             .textFieldStyle(.plain)
-            .font(Brand.sans(16))
+            .font(Brand.sans(Brand.TextSize.title))
             .padding(.horizontal, 14)
             .frame(height: 46)
             .background(Brand.tile, in: RoundedRectangle(cornerRadius: Brand.control))
@@ -297,18 +297,18 @@ struct OptionCard: View {
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
-                        Text(title).font(Brand.sans(16, 650))
+                        Text(title).font(Brand.sans(Brand.TextSize.title, 650))
                         if pick { Text("Life's pick").font(Brand.sans(12, 650)).foregroundStyle(Brand.ai) }
                     }
                     if let small {
-                        Text(small).font(Brand.sans(13.5)).foregroundStyle(Brand.muted).lineSpacing(2)
+                        Text(small).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted).lineSpacing(2)
                     }
                 }
                 Spacer(minLength: 0)
                 if let fig {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(fig).font(Brand.sans(14, 650))
-                        if let figSmall { Text(figSmall).font(Brand.sans(13.5)) }
+                        if let figSmall { Text(figSmall).font(Brand.sans(Brand.TextSize.line)) }
                     }
                 }
             }
@@ -353,8 +353,8 @@ struct GroupHeading: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(words).font(Brand.sans(13, 650))
-            if let note { Text(note).font(Brand.sans(13)) }
+            Text(words).font(Brand.sans(Brand.TextSize.heading, 650))
+            if let note { Text(note).font(Brand.sans(Brand.TextSize.heading)) }
         }
         .foregroundStyle(Brand.muted)
         .padding(.top, 8)
@@ -376,7 +376,7 @@ struct FlowLinesView: View {
                     }
                     if index == flow.at, let why = flow.why {
                         HStack(spacing: 10) {
-                            Text(why).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                            Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                             Chip(words: line.fix, small: true, act: retry)
                         }
                         .padding(.leading, 36)
@@ -412,12 +412,12 @@ struct StepLine: View {
                         .font(Brand.sans(12.5, 650))
                         .foregroundStyle(state == .later ? Brand.fg : Brand.on)
                 }
-            Text(words).font(Brand.sans(15)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
+            Text(words).font(Brand.sans(Brand.TextSize.body)).foregroundStyle(state == .done ? Brand.muted : Brand.fg)
             Spacer(minLength: 0)
             if state == .now {
                 HStack(spacing: 6) {
                     Spinner()
-                    if let wait { Text(wait).font(Brand.sans(13)).foregroundStyle(Brand.muted) }
+                    if let wait { Text(wait).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.muted) }
                 }
             }
         }
@@ -447,12 +447,12 @@ struct SourceRow: View {
                 .padding(.top, 8)
             Integration.icon(integration.icon, size: 32)
             VStack(alignment: .leading, spacing: 3) {
-                Text(integration.name).font(Brand.sans(16, 650))
-                Text("“\(integration.value.ask)” ").font(Brand.sans(13.5))
-                    + Text(integration.value.answer).font(Brand.sans(13.5)).foregroundColor(Brand.muted)
+                Text(integration.name).font(Brand.sans(Brand.TextSize.title, 650))
+                Text("“\(integration.value.ask)” ").font(Brand.sans(Brand.TextSize.line))
+                    + Text(integration.value.answer).font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
                 if let told = why ?? (integration.state == .broken ? integration.why : nil) {
                     HStack(alignment: .top, spacing: 10) {
-                        Text(told).font(Brand.sans(13.5)).foregroundStyle(Brand.flag)
+                        Text(told).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                         if integration.needsFullDiskAccess {
                             Chip(words: "Open System Settings", small: true) { fix?() }
                         }
@@ -480,7 +480,7 @@ struct SourceRow: View {
             default: Text("")
             }
         }
-        .font(Brand.sans(13.5, 650))
+        .font(Brand.sans(Brand.TextSize.line, 650))
         .frame(minHeight: 22)
     }
 }
@@ -497,7 +497,7 @@ struct NumberedStep: View {
                 .foregroundStyle(Brand.fg)
                 .frame(width: 22, height: 22)
                 .background(Brand.glass, in: Circle())
-            Text(words).font(Brand.sans(13.5)).fixedSize(horizontal: false, vertical: true)
+            Text(words).font(Brand.sans(Brand.TextSize.line)).fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Brand.muted)
     }
@@ -507,8 +507,9 @@ struct NumberedStep: View {
 struct MailMock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("From TestFlight · now").font(Brand.sans(11.5)).foregroundStyle(Brand.Light.muted)
-            Text("You're invited to test Life").font(Brand.sans(13, 650)).foregroundStyle(Brand.Light.fg)
+            Text("From TestFlight · now").font(Brand.sans(Brand.TextSize.meta)).foregroundStyle(Brand.Light.muted)
+            Text("You're invited to test Life").font(Brand.sans(Brand.TextSize.heading, 650)).foregroundStyle(
+                Brand.Light.fg)
             HStack(spacing: 10) {
                 Image(nsImage: Brand.lifeL)
                     .renderingMode(.template)
@@ -519,8 +520,8 @@ struct MailMock: View {
                     .frame(width: 34, height: 34)
                     .background(Brand.Light.ai, in: RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Life").font(Brand.sans(13, 650))
-                    Text("for iPhone").font(Brand.sans(11.5))
+                    Text("Life").font(Brand.sans(Brand.TextSize.heading, 650))
+                    Text("for iPhone").font(Brand.sans(Brand.TextSize.meta))
                 }
                 .foregroundStyle(Brand.Light.fg)
             }
