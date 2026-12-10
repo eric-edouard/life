@@ -591,7 +591,9 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     insert into conversations values ('c1', null);
     create table transcription_jobs (id text primary key, state text);
     insert into transcription_jobs values ('job-1', null);
-    create table chapters (id text);`);
+    create table chapters (id text);
+    create table marks (job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
+    insert into marks values ('job-1', 0, '["old-hearing-mark"]');`);
   old.close();
   writeFileSync(files.cursor, JSON.stringify({ cursor: "99" }));
   const server = voiceServer({
@@ -619,6 +621,13 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     expect(upgraded.db.query("select * from conversations").all()).toEqual([]);
     await poll(upgraded, 0);
     expect(server.seen[0]?.path).toContain("/changes");
+    expect(
+      upgraded.db
+        .query(
+          "select refs from marks where job_id = 'job-1' and turn_index = 0"
+        )
+        .get()
+    ).toEqual({ refs: '["old-hearing-mark"]' });
     expect(isConversationClosed(upgraded, "c1")).toBe(true);
     expect(upgraded.db.query("select * from transcription_jobs").get()).toEqual(
       {

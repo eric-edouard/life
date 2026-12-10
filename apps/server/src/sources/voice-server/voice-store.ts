@@ -15,7 +15,7 @@ export const storeFiles = (dir = WATCH) => ({
 });
 
 // Increment when the projection changes: replay the feed instead of keeping incomplete old rows.
-const STORE_VERSION = 1;
+const STORE_VERSION = 2;
 
 /** The store and the cursor beside it. The cursor belongs to its store: a new store starts from the beginning. */
 export function openStore(dir = WATCH) {
@@ -35,10 +35,10 @@ export function openStore(dir = WATCH) {
     }
     // Reset the cursor before committing the empty projection: a crash can replay, never skip rows.
     rmSync(cursor, { force: true });
+    // The feed owns conversations, turns and transcription_jobs; the hearing owns marks and must keep them.
     db.run(`drop table if exists conversations;
       drop table if exists turns;
       drop table if exists transcription_jobs;
-      drop table if exists marks;
       drop table if exists chapters;
       drop table if exists jobs;
       create table conversations (
@@ -50,17 +50,32 @@ export function openStore(dir = WATCH) {
         primary key (job_id, turn_index));
       create table transcription_jobs (id text primary key, ended_on_silence integer,
         state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text);
-      create table marks (
+      create table if not exists marks (
         job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
       create index turns_conversation on turns (conversation_id, start_at);
       create index turns_start on turns (start_at);
       create index turns_person on turns (person_id, start_at);
       create index turns_person_name on turns (person_name collate nocase);
+      create table if not exists feed_state (id integer primary key check (id = 1), refolding integer not null);
+      insert or replace into feed_state values (1, 1);
       pragma user_version = ${STORE_VERSION};`);
   }).immediate();
   return { cursor, db };
 }
 export type Store = ReturnType<typeof openStore>;
+
+/** Memory reads must fail until the watcher has rebuilt the whole feed projection. */
+export function requireCaughtUp({ db }: Store) {
+  if (
+    db
+      .query<{ refolding: number }, []>(
+        "select refolding from feed_state where id = 1"
+      )
+      .get()?.refolding
+  ) {
+    throw new Error("voice feed is refolding");
+  }
+}
 
 /** `read` on the store, closed after. */
 export async function withStore<T>(

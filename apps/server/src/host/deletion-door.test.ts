@@ -99,7 +99,7 @@ const fakeVoiceServer = () =>
     }),
   });
 
-/** The watch store with that conversation: two turns, first at `AT`, nobody named. */
+/** The caught-up watch store with that conversation: two turns, first at `AT`, nobody named. */
 function recorded() {
   const store = openStore();
   apply(
@@ -112,6 +112,7 @@ function recorded() {
       ],
     })
   );
+  store.db.run("update feed_state set refolding = 0 where id = 1");
   store.db.close();
 }
 

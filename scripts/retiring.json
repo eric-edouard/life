@@ -226,7 +226,7 @@
       "apps/server/src/sources/voice-server/voice-store.ts"
     ],
     "issue": 2872,
-    "max": 2
+    "max": 0
   },
   {
     "args": [

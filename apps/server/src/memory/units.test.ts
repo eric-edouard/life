@@ -11,7 +11,7 @@ import type { SourceEvent } from "../records/source";
 import type { Person } from "../records/truth";
 import type { Unit } from "../records/unit";
 import { readAssistant } from "../sources/assistants";
-import { apply } from "../sources/voice-server/voice-server-feed";
+import { apply, poll } from "../sources/voice-server/voice-server-feed";
 import { openStore, WATCH } from "../sources/voice-server/voice-store";
 import {
   readConversations,
@@ -923,10 +923,10 @@ test("a processing run reads a stored chapter unit as stored, a marked one still
     ...storedVoice("unit_00000000000d", "conv-1", "A summary."),
     marked: ["job-1:0@x"],
   };
-  // The voice server set up, its store holding conv-1 live (no words: no conversation-day either way).
-  const server = voiceServer({});
+  const server = voiceServer({ "/changes": () => pageFixture() });
   const store = openStore();
   apply(store, pageFixture({ conversations: [feedConversation("conv-1")] }));
+  await poll(store, 0);
   store.db.close();
   try {
     setSettings({ sources: ["voice"] });

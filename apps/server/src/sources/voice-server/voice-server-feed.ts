@@ -245,6 +245,11 @@ export async function poll(store: Store, wait: number) {
   });
   const touched = apply(store, page);
   writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
+  if (!page.more) {
+    store.db.run(
+      "update feed_state set refolding = 0 where id = 1 and refolding = 1"
+    );
+  }
   return {
     cursor: page.cursor,
     more: page.more && page.cursor !== since,

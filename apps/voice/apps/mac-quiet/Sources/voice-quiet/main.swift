@@ -45,8 +45,6 @@ func loadSecrets() -> Secrets {
     }
 }
 
-// MARK: The helper
-
 // MARK: Main
 
 if CommandLine.arguments.contains("--list") {
