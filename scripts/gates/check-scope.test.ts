@@ -17,7 +17,11 @@ import {
   scopeOf,
   WIRE_STATIC_TESTS,
 } from "./check-scope";
-import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
+import {
+  readSwiftTestReads,
+  SWIFT_SERIAL,
+  swiftTargetsOf,
+} from "./check-swift-targets";
 
 test("a push touching the phone app or its Kit compiles the phone (#2539)", () => {
   expect(
@@ -461,4 +465,21 @@ test("stt-bench-py-compile: a speech-bench-only diff compiles its Python", () =>
     }
   );
   expect(kept["py compile"]).toEqual(["py"]);
+});
+
+test("the Kit enum tests' moved server-source reads select Swift contract checks", () => {
+  const reads = readSwiftTestReads();
+  const { targets, isSwiftRead } = swiftTargetsOf(reads);
+  for (const file of [
+    "core/decision-group.ts",
+    "core/agent-role.ts",
+    "core/agent-lifecycle.ts",
+    "core/engine.ts",
+    "records/project.ts",
+    "records/closeness-line.ts",
+  ]) {
+    expect(reads).toContain(file);
+    expect(isSwiftRead(`apps/server/src/${file}`)).toBe(true);
+    expect(targets["swift test"](`apps/server/src/${file}`)).toBe(true);
+  }
 });

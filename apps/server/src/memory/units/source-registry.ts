@@ -1,4 +1,4 @@
-import type { SourceName } from "../../core/names";
+import type { SourceName } from "../../core/source-name";
 import { appleHealthSource } from "../../sources/apple-health";
 import { assistantSources } from "../../sources/assistants";
 import { bridgedSources } from "../../sources/bridged-sources";
@@ -16,7 +16,7 @@ import { agentSource } from "./agent-source";
 import { toldLifeSource } from "./told-life";
 
 // The registry: every source's descriptor (`Descriptor`, `contract.ts`), each exported by its reader, listed once in cut
-// order. A new source is its descriptor, its line here, its `SOURCE_NAMES` entry (`core/names.ts`, which cannot import
+// order. A new source is its descriptor, its line here, its `SOURCE_NAMES` entry (`core/source-name.ts`, which cannot import
 // sources) and its settings choice; `registryProblemsOf` fails until each is present.
 
 /**

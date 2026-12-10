@@ -3,39 +3,31 @@ import { serialize } from "node:v8";
 // Bounded LRU caches and a read redone at most every `ms`.
 
 const RETAINED_BYTES_MAX = 64 * 1024 * 1024;
-/** One accounting policy for nested values, Maps, Sets, buffers and cycles. Opaque objects use weak retention. */
+/** One accounting policy for nested values, Maps, Sets, buffers and cycles. Opaque values have nominal weight and remain strong under the entry bound. */
 const retainedBytesOf = (value: unknown) => {
   try {
     return serialize(value).byteLength;
   } catch {
-    return Number.POSITIVE_INFINITY;
+    return 64;
   }
 };
 
 interface CacheEntry<V> {
-  strong?: V;
-  weak?: WeakRef<object>;
+  value: V;
   weight: number;
 }
-const entryValueOf = <V>(entry: CacheEntry<V>) =>
-  (entry.weak ? entry.weak.deref() : entry.strong) as V | undefined;
 
-/** Byte-bounded strong values; opaque closures/promises have only weak retention and may be collected at any time. */
+/** Entry-bounded strong values; serialized or explicitly weighted values also share the byte budget. */
 export class BoundedCache<K, V> {
   private readonly entries = new Map<K, CacheEntry<V>>();
   private retained = 0;
   readonly max: number;
-  readonly maxWeight: number;
+  readonly maxWeight = RETAINED_BYTES_MAX;
   private readonly onEvict?: (value: V, key: K) => void;
-  constructor(
-    max: number,
-    onEvict?: (value: V, key: K) => void,
-    maxWeight = RETAINED_BYTES_MAX
-  ) {
+  constructor(max: number, onEvict?: (value: V, key: K) => void) {
     this.max = max;
-    this.maxWeight = maxWeight;
     this.onEvict = onEvict;
-    if (![max, maxWeight].every((n) => Number.isFinite(n) && n > 0)) {
+    if (!(Number.isFinite(max) && max > 0)) {
       throw new Error("cache bounds must be positive");
     }
   }
@@ -50,28 +42,16 @@ export class BoundedCache<K, V> {
     if (!entry) {
       return;
     }
-    const value = entryValueOf(entry);
-    if (value === undefined) {
-      this.delete(key);
-      return;
-    }
     this.entries.delete(key);
     this.entries.set(key, entry);
-    return value;
+    return entry.value;
   }
   set(key: K, value: V, weight?: number) {
     const old = this.entries.get(key);
     const keyWeight = retainedBytesOf(key);
     const bytes = weight ?? retainedBytesOf(value);
-    const opaque =
-      bytes === Number.POSITIVE_INFINITY &&
-      !this.onEvict &&
-      value !== null &&
-      (typeof value === "object" || typeof value === "function");
-    const entry: CacheEntry<V> = opaque
-      ? { weak: new WeakRef(value as object), weight: keyWeight + 64 }
-      : { strong: value, weight: keyWeight + bytes };
-    const same = old && entryValueOf(old) === value;
+    const entry: CacheEntry<V> = { value, weight: keyWeight + bytes };
+    const same = old && old.value === value;
     if (same) {
       this.retained -= old.weight;
       this.entries.delete(key);
@@ -98,10 +78,7 @@ export class BoundedCache<K, V> {
     }
     this.entries.delete(key);
     this.retained -= entry.weight;
-    const value = entryValueOf(entry);
-    if (value !== undefined) {
-      this.onEvict?.(value, key);
-    }
+    this.onEvict?.(entry.value, key);
     return true;
   }
   keys() {

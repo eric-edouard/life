@@ -1,4 +1,4 @@
-// The API engines, OpenRouter and allmodels: their models by tier, as routes through the routers (`routers.ts`), and
+// The API engines, OpenRouter and allmodels: their models by tier, as routes through the routers (`api-routes.ts`), and
 // OpenRouter's balance.
 import { z } from "zod";
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";

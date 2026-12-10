@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// What a decision is, for counting and for the card's look (`DecisionGroup`, `core/names.ts`).
+/// What a decision is, for counting and for the card's look (`DecisionGroup`, `core/decision-group.ts`).
 public enum DecisionGroup: String, UnknownTolerant, Sendable {
     case ending, name, voice, fix
     case agentQuestion = "agent question"

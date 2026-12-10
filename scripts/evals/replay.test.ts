@@ -393,7 +393,14 @@ test("replay refuses a window starting before the 6 Dec enrichment commit and al
     );
     const run = Bun.spawnSync(
       ["bun", join(import.meta.dir, "replay-checks.ts"), "--rows", "k"],
-      { env: { ...process.env, LIFE_OWNER_DATA_DIR: data, NODE_ENV: "" } }
+      {
+        env: {
+          ...process.env,
+          LIFE_MACHINE_DIR: join(dir, "machine"),
+          LIFE_OWNER_DATA_DIR: data,
+          NODE_ENV: "",
+        },
+      }
     );
     expect(run.exitCode).not.toBe(0);
     expect(run.stderr.toString()).toContain(MIN_REPLAY_FROM);

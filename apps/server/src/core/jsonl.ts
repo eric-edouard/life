@@ -114,7 +114,7 @@ export function readAppended<T, F>(
     add(acc, row);
   }
   if (cursor !== last?.cursor) {
-    reads.set(key, { acc, cursor });
+    reads.set(key, { acc, cursor }, cursor.offset);
   }
   return acc;
 }

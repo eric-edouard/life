@@ -3,20 +3,19 @@ import { BoundedCache, cached, forgetCached } from "./cached";
 
 test("resident nested values, overwrite/delete and async completions stay within byte and entry bounds", async () => {
   const disposed: unknown[] = [];
-  const cache = new BoundedCache<string, unknown>(
-    3,
-    (value) => disposed.push(value),
-    1000
+  const cache = new BoundedCache<string, unknown>(3, (value) =>
+    disposed.push(value)
   );
+  const part = Math.floor(cache.maxWeight * 0.4);
   const a = { nested: ["a".repeat(300)] };
   const b = { nested: new Map([["key", "b".repeat(300)]]) };
-  cache.set("a", a);
-  cache.set("b", b);
+  cache.set("a", a, part);
+  cache.set("b", b, part);
   cache.get("a");
-  cache.set("c", { nested: ["c".repeat(300)] });
+  cache.set("c", { nested: ["c".repeat(300)] }, part);
   expect(cache.get("b")).toBeUndefined();
   expect(disposed).toEqual([b]);
-  expect(cache.weight).toBeLessThanOrEqual(1000);
+  expect(cache.weight).toBeLessThanOrEqual(cache.maxWeight);
   cache.set("a", "replacement");
   expect(disposed).toEqual([b, a]);
   cache.set("a", "replacement");
@@ -25,14 +24,16 @@ test("resident nested values, overwrite/delete and async completions stay within
   cache.delete("c");
   expect(cache.weight).toBe(0);
   cache.set("honest", "kept");
-  cache.set("huge", { nested: ["x".repeat(5000)] });
+  cache.set("huge", { nested: ["x".repeat(5000)] }, cache.maxWeight + 1);
   expect(cache.get("honest")).toBe("kept");
   cache.delete("honest");
   expect(cache.size).toBe(0);
-  cache.set("unweighable", { read: () => "text" });
-  expect(cache.size).toBe(0);
+  const unweighable = { read: () => "text" };
+  cache.set("unweighable", unweighable);
+  expect(cache.get("unweighable")).toBe(unweighable);
+  cache.delete("unweighable");
   const promise = Promise.resolve({ nested: ["x".repeat(5000)] });
-  const pending = new BoundedCache<string, unknown>(3, undefined, 1000);
+  const pending = new BoundedCache<string, unknown>(3);
   pending.set("pending", promise);
   expect(pending.get("pending")).toBe(promise);
   await promise;
@@ -66,7 +67,7 @@ test("an evicted pending result cannot replace a later entry; cached reads keep 
   forgetCached("fixture-byte-limit");
 });
 
-test("opaque projections and nested promises keep cache identity without strongly retaining their hidden data", () => {
+test("opaque projections and nested promises keep strong identity under the entry bound", () => {
   const cache = new BoundedCache<string, unknown>(4);
   const projection = {
     canon: (ref: string) => ref,
@@ -77,4 +78,27 @@ test("opaque projections and nested promises keep cache identity without strongl
   expect(cache.weight).toBeLessThan(128);
   cache.delete("projection");
   expect(cache.size).toBe(0);
+});
+
+test("TTL memos, promise and closure caches retain their values across GC until eviction", async () => {
+  const cache = new BoundedCache<string, unknown>(2);
+  cache.set("promise", Promise.resolve("retained"));
+  cache.set("closure", { read: () => "retained" });
+  let reads = 0;
+  const read = () => {
+    reads += 1;
+    return reads;
+  };
+  for (let i = 0; i < 5; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: exercise the same memo across separate GC turns
+    await cached("ttl-survives-gc", 60_000, read);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    Bun.gc(true);
+  }
+  expect(reads).toBe(1);
+  expect(await cache.get("promise")).toBe("retained");
+  expect((cache.get("closure") as { read: () => string }).read()).toBe(
+    "retained"
+  );
+  forgetCached("ttl-survives-gc");
 });

@@ -235,7 +235,7 @@ function withFrontmatter(text: string, fields: Record<string, unknown>) {
 function withGoal(me: string, text: string, number?: number) {
   const lines = me.trimEnd().split("\n");
   const goals = ownerSection(lines, "Goals");
-  const body = text.replace(GOAL_START, "");
+  const body = text.replace(new RegExp(GOAL_START.source), "");
   if (NEWLINE.test(body)) {
     refuse("a goal is one line.");
   }

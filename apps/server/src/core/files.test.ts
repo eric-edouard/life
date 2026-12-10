@@ -649,3 +649,36 @@ test("h2-cursor-replaced-file: readLogSince and readFolderSince obey all cursor 
     { name: "2026-02.jsonl", reset: true, rows: [{ n: 3 }] },
   ]);
 });
+
+test("appended folds use consumed-byte weights without inspecting or copying the whole fold", () => {
+  const path = tempFile();
+  const Row = z.object({ n: z.number() });
+  let inspected = 0;
+  const fold = {
+    get copied() {
+      inspected += 1;
+      return "the whole fold must not be weighed";
+    },
+    rows: [] as number[],
+  };
+  const start = () => fold;
+  const add = (acc: typeof fold, row: { n: number }) => acc.rows.push(row.n);
+  const weights = spyOn(BoundedCache.prototype, "set");
+  try {
+    appendJsonl(path, Row, [{ n: 1 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    appendJsonl(path, Row, [{ n: 2 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    expect(fold.rows).toEqual([1, 2]);
+    expect(inspected).toBe(0);
+    const retained = weights.mock.calls.filter(
+      ([, value]) => value?.acc === fold
+    );
+    expect(retained.map(([, , weight]) => weight)).toEqual([
+      Buffer.byteLength(`${JSON.stringify({ n: 1 })}\n`),
+      Buffer.byteLength(readFileSync(path)),
+    ]);
+  } finally {
+    weights.mockRestore();
+  }
+});

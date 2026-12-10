@@ -15,7 +15,7 @@ import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from "../asks/needs";
 // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments
 // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at
 // a time (the asks contract): `DECISION_RULES`, the short rules every tool that asks one shows, names each part in one line; the
-// details of each come from `fetch("ask/<name>")` (`askPageOf`), so an agent reads only what it uses. The pages here are
+// details of each come from `fetch("ask/<name>")` (`readAskPage`), so an agent reads only what it uses. The pages here are
 // the parts that are no need's kind (`needs.ts` holds those).
 
 /** How Life can see a card's step done (`doneSeenBy`). */

@@ -5,7 +5,7 @@ Reference: what each source reads and how.
 Every source is read-only. Each one is a file in `apps/server/src/sources/` that returns `SourceEvent`s with stable ids, so
 reading twice never duplicates anything. What Life knows about a source is its descriptor, exported by its reader and listed in cut order in `apps/server/src/memory/units/sources.ts`:
 its kind (agent, chat, mail, own_writing, repo, screen, physical, voice), its bounded reader, earliest available history, the `read_chats` default window, and what its ids say
-(groups, handles). Adding a source is one more descriptor beside its reader, listed there, and its name in `SourceName` (`core/names.ts`). Raw data stays in its own app; Life keeps only ids and short quotes (and an ask's words, `docs/tasks.md`). Before any text reaches a model,
+(groups, handles). Adding a source is one more descriptor beside its reader, listed there, and its name in `SourceName` (`core/source-name.ts`). Raw data stays in its own app; Life keeps only ids and short quotes (and an ask's words, `docs/tasks.md`). Before any text reaches a model,
 `apps/server/src/core/redact.ts` removes key blocks, card numbers, IBANs and lines that look like passwords or codes; long ids pass.
 
 Each chat and mail reader also names a message's files (`SourceFile`, `records/source.ts`: where it was met, name, type, and the
