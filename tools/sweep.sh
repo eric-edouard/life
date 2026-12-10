@@ -25,6 +25,8 @@ if [ -s "$ST/history.jsonl" ]; then
     "  last 24h: \(length) runs, max wait \([.[].wait_s]|max)s, avg wait \(([.[].wait_s]|add/length)|floor)s, failed \([.[]|select(.rc!=0)]|length)" end' -r "$ST/history.jsonl" 2>/dev/null
 fi
 echo "== debt issues open: $(cd ~/Work/life && gh issue list --label debt --state open --limit 500 --json number -q length) (cap 80)"
+echo "== merge trace: commits on main neither the door nor a checked push brought in"
+(cd ~/Work/life && bun scripts/doors/merge-trace.ts --ref origin/main)
 echo "== open PRs"
 cd ~/Work/life && gh pr list --state open --json number,title,mergeable,headRefOid,body,updatedAt --limit 40 |
   jq -r '.[] | [.number, .mergeable, ((.body|[split("\n")[]|select(startswith("Verdict: "))][0]) // "NO VERDICT"),

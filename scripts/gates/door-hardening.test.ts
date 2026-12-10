@@ -324,7 +324,7 @@ Bun.spawnSync = (cmd, options) => {
   const c = JSON.parse(readFileSync(directory + "/config.json", "utf8"));
   let output = "", exitCode = 0;
   if (args[0] === "pr" && args[1] === "view") output = JSON.stringify(c.pr);
-  else if (args[0] === "pr" && args[1] === "merge") exitCode = c.mergeExit;
+  else if (args[0] === "api" && args[1] === "-X" && args[2] === "PUT") exitCode = c.mergeExit;
   else if (args[0] === "repo") output = "example/repo";
   else if (args[0] === "issue" && args[1] === "view") output = JSON.stringify(c.issue);
   else if (args[0] === "issue" && args[1] === "close") output = "done";
@@ -339,6 +339,9 @@ Bun.spawnSync = (cmd, options) => {
 };
 `
 );
+/** The door's merge: a REST PUT on the PR's merge endpoint. */
+const isDoorMerge = (args: string[]) =>
+  args[1] === "api" && args[2] === "-X" && args[3] === "PUT";
 let commandRepo: (ReturnType<typeof fixture> & { head: string }) | undefined;
 afterAll(() => {
   commandRepo?.cleanup();
@@ -441,21 +444,22 @@ test("merge-door-retirement-tree: merge command refuses a moved base and writes 
   try {
     let result = await f.run("merge-pr.ts", ["7", "--check-only"]);
     expect(result.exitCode).toBe(0);
-    expect(
-      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
-    ).toBe(false);
+    expect(f.calls().some(isDoorMerge)).toBe(false);
     f.config.baseOid = "1111111111111111111111111111111111111111";
     result = await f.run("merge-pr.ts", ["7"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain("base moved");
-    expect(
-      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
-    ).toBe(false);
+    expect(f.calls().some(isDoorMerge)).toBe(false);
     f.config.baseOid = f.git("rev-parse", "main");
     expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-    expect(
-      f.calls().find((args) => args[1] === "pr" && args[2] === "merge")
-    ).toContain(f.head);
+    const call = f.calls().find(isDoorMerge) ?? [];
+    expect(call).toContain(`sha=${f.head}`);
+    // regression case: door-merge-trailer
+    expect(call.find((a) => a.startsWith("commit_message="))).toMatch(
+      new RegExp(
+        `^commit_message=Merged-through-door: ${f.head} ([0-9a-f]{40}|none)$`
+      )
+    );
     expect(
       f.calls().some((args) => args.some((arg) => arg.includes("log.ts")))
     ).toBe(false);
@@ -489,8 +493,7 @@ test("door-base-in-head: the door refuses a head without the current base and ke
     f.git("update-ref", "refs/pull/7/head", sha);
     f.config.pr.headRefOid = sha;
   };
-  const merged = () =>
-    f.calls().some((args) => args[1] === "pr" && args[2] === "merge");
+  const merged = () => f.calls().some(isDoorMerge);
   try {
     f.config.baseOid = commitOn("main", "apps/b.ts", "moved\n");
     // One at a time: both fetch into the same fixture repo.
@@ -582,9 +585,7 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
       expect(result.exitCode).toBe(1);
       expect(result.stderr.toString()).not.toContain("at checkRetiringMerge");
     }
-    expect(
-      f.calls().some((args) => args[1] === "pr" && args[2] === "merge")
-    ).toBe(false);
+    expect(f.calls().some(isDoorMerge)).toBe(false);
   } finally {
     f.cleanup();
   }

@@ -179,11 +179,22 @@ export function hasPassed(cwd: string, tree: string, run: boolean | CheckRun) {
   });
 }
 
-/** Whether `tree` passed the whole check on any platform: the merge door's evidence (`scripts/doors/merge-pr.ts`). */
-export const hasPassedWhole = (cwd: string, tree: string) =>
+/**
+ * Whether `tree` passed the whole check: the merge door's evidence (`scripts/doors/merge-pr.ts`). Any platform, unless
+ * the PR touches Swift or what its tests read (`swift`): then only a macOS whole pass that ran Swift counts.
+ */
+export const hasPassedWhole = (
+  cwd: string,
+  tree: string,
+  { swift = false } = {}
+) =>
   readPassed(cwd).some((line) => {
     const entry = parseEntry(line);
-    return entry?.tree === tree && entry.full;
+    return (
+      entry?.tree === tree &&
+      entry.full &&
+      (!swift || (entry.swift && entry.platform === "darwin"))
+    );
   });
 
 /** Records a passed tree, one entry per tree, serialized across concurrent checks. */

@@ -58,6 +58,18 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   // A scoped pass is no merge evidence.
   expect(hasPassedWhole(repo, "t59")).toBe(false);
   expect(hasPassedWhole(repo, "never-passed")).toBe(false);
+  // regression case: has-passed-whole-needs-swift
+  recordPassed(repo, "no-swift", {
+    full: true,
+    platform: "darwin",
+    swift: false,
+  });
+  expect(hasPassedWhole(repo, "no-swift")).toBe(true);
+  expect(hasPassedWhole(repo, "no-swift", { swift: true })).toBe(false);
+  recordPassed(repo, "linux", { full: true, platform: "linux", swift: true });
+  expect(hasPassedWhole(repo, "linux", { swift: true })).toBe(false);
+  recordPassed(repo, "mac", { full: true, platform: "darwin", swift: true });
+  expect(hasPassedWhole(repo, "mac", { swift: true })).toBe(true);
 });
 
 test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", () => {

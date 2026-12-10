@@ -2,6 +2,10 @@ import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { isNonProductionOnly } from "../check-scope";
 import { checkBaselinesMerge } from "../gates/baselines";
+import {
+  readSwiftTestReads,
+  swiftTargetsOf,
+} from "../gates/check-swift-targets";
 import { hasPassedWhole } from "../gates/check-trees";
 import {
   checkRetiringMerge,
@@ -30,6 +34,7 @@ import {
   unfencedLines,
   verdictSectionOf,
 } from "./door-helpers";
+import { doorMergeMessageOf } from "./merge-trace";
 
 export interface PrMergeInput {
   body: string;
@@ -356,30 +361,38 @@ function readHeadProblems(
   }
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
   const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
-  if (!hasPassedWhole(repo, tree)) {
+  const { isSwiftRead } = swiftTargetsOf(readSwiftTestReads());
+  const swift = files.some(isSwiftRead);
+  if (!hasPassedWhole(repo, tree, { swift })) {
     problems.push(
-      `head ${head} never passed the whole check: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
+      `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
     );
   }
   return problems;
 }
 
+/**
+ * Squash-merges over REST on the checked head, the message carrying the door's trailer (`merge-trace.ts`): a squash
+ * without it came in some other way. `tree` is the head's passed tree, or null when no landing check applies.
+ */
 function mergePullRequest(
-  pr: string,
   repository: string,
-  data: { headRefOid: string; number: number; title?: string }
+  data: { headRefOid: string; number: number; title?: string },
+  tree: string | null
 ): never {
   const merge = execGhWithRetry([
-    "pr",
-    "merge",
-    pr,
-    "--squash",
-    "--subject",
-    `${data.title ?? ""} (#${data.number})`,
-    "--body",
-    "",
-    "--match-head-commit",
-    data.headRefOid,
+    "api",
+    "-X",
+    "PUT",
+    `repos/${repository}/pulls/${data.number}/merge`,
+    "-f",
+    "merge_method=squash",
+    "-f",
+    `sha=${data.headRefOid}`,
+    "-f",
+    `commit_title=${data.title ?? ""} (#${data.number})`,
+    "-f",
+    `commit_message=${doorMergeMessageOf(data.headRefOid, tree)}`,
   ]);
   if (merge.code !== 0) {
     // A retry after a lost response can return 405 / already merged: confirm merged state before failing.
@@ -536,11 +549,14 @@ function main() {
         ],
     false
   );
-  mergePullRequest(pr, repository, {
-    headRefOid: data.headRefOid,
-    number: data.number,
-    title: data.title,
-  });
+  const passedTree = isNonProductionOnly(files)
+    ? null
+    : runOrExit(["git", "rev-parse", `${data.headRefOid}^{tree}`]).trim();
+  mergePullRequest(
+    repository,
+    { headRefOid: data.headRefOid, number: data.number, title: data.title },
+    passedTree
+  );
 }
 
 if (import.meta.main) {
