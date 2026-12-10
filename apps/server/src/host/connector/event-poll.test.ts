@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: the replay test freezes Life's clock
 import * as lifeClock from "../../core/clock";
@@ -32,7 +33,9 @@ const realOnFileChange = fileTrigger.onFileChange;
  */
 let triggers: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
 let triggerRuns: boolean[] = [];
-const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
+const watchWithRealFiles = (
+  t: Parameters<typeof fileTrigger.onFileChange>[0]
+): ReturnType<typeof fileTrigger.onFileChange> => {
   triggers.push(t);
   return realOnFileChange({
     ...t,
@@ -42,7 +45,10 @@ const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
       return t.run(byFallback);
     },
   });
-});
+};
+const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation(
+  watchWithRealFiles
+);
 beforeEach(() => {
   triggers = [];
   triggerRuns = [];
@@ -287,52 +293,72 @@ test(
 
 // chat-changed-wakes-on-stamp: `chat-sync` holds `chat-changes.sqlite` open, so its `-wal` is never heard; it rewrites a
 // stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the decisions).
-test("chat-changed-wakes-on-stamp: a commit through a held-open WAL then the stamp answers the held poll within 1 s; no stamp, no wake; never an agent's", async () => {
+test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL poll without a fallback; no stamp, no wake; never an agent's", async () => {
   const OWNER_READER = { kind: "owner" } as const;
   for (const end of ["", "-wal", "-shm"]) {
     rmSync(`${CHAT_CHANGES}${end}`, { force: true });
   }
+  await rm(CHAT_CHANGES_WRITTEN, { force: true });
   const writer = openChatChanges(CHAT_CHANGES);
-  const deps = { now: () => Date.now(), stamp: CHAT_CHANGES_WRITTEN };
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const deps = { now: () => now, stamp: CHAT_CHANGES_WRITTEN };
+  const gone = new AbortController();
   const chatChanged = (cursor: string | null, wait?: number) =>
     pollEventsHeld(
       { arguments: {}, cursor, name: "chat.changed", wait },
       undefined,
       OWNER_READER,
-      new AbortController().signal
+      gone.signal
     );
+  // FileTrigger's real watcher has its own tests. Here every read is awaited and only the stamp's notification is delivered.
+  const initialReads: Promise<unknown>[] = [];
+  watchOnly.mockImplementation((t) => {
+    triggers.push(t);
+    initialReads.push(Promise.resolve(t.run(false)));
+    return (): undefined => undefined;
+  });
+  let hold: ReturnType<typeof pollEventsHeld> | undefined;
+  let isAnswered = false;
   try {
     const start = await chatChanged(null);
-    // No stamp: the commit alone (its WAL held open) wakes nothing before the deadline.
-    const quietFrom = performance.now();
-    const quiet = chatChanged(start.cursor, 800);
-    await Bun.sleep(200);
-    writer.run(
-      "insert into changes (at, chat, source, changes) values ('2026-12-09T10:00:00.000Z', 'chat:line|!a', 'line', '[\"message\"]')"
-    );
-    const waited = await quiet;
-    expect(performance.now() - quietFrom).toBeGreaterThan(780);
-    expect(waited.events.map((e) => e.data)).toEqual([
-      expect.objectContaining({ changes: ["message"] }),
-    ]);
-    // Read at its deadline: its files were the stamp, the marks and the decisions, never the -wal.
-    const watched = triggers.slice(-2);
+    hold = chatChanged(start.cursor, LONG_HOLD_MS).then((result) => {
+      isAnswered = true;
+      return result;
+    });
+    await Promise.all(initialReads);
+    // A commit alone writes the held-open WAL, which is deliberately outside the watched files.
+    writer
+      .query(
+        "insert into changes (at, chat, source, changes) values (?, 'chat:line|!a', 'line', '[\"message\"]')"
+      )
+      .run(at);
+    expect(isAnswered).toBe(false);
+    expect(await Bun.file(CHAT_CHANGES_WRITTEN).exists()).toBe(false);
     const isWatched = (file: string) =>
-      watched.some((t) => t.dir === dirname(file) && t.named(basename(file)));
+      triggers.some((t) => t.dir === dirname(file) && t.named(basename(file)));
     expect(
       [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS, `${CHAT_CHANGES}-wal`].map(
         isWatched
       )
     ).toEqual([true, true, true, false]);
-    const hold = chatChanged(waited.cursor, LONG_HOLD_MS);
-    await Bun.sleep(200);
-    const wrote = performance.now();
     recordChatChanges(writer, deps, [
       { changes: ["receipt"], chat: "chat:line|!a", source: "line" },
     ]);
+    expect(await Bun.file(CHAT_CHANGES_WRITTEN).text()).toBe(at);
+    expect(isAnswered).toBe(false);
+    const stamp = triggers.find(
+      (t) =>
+        t.dir === dirname(CHAT_CHANGES_WRITTEN) &&
+        t.named(basename(CHAT_CHANGES_WRITTEN))
+    );
+    if (stamp === undefined) {
+      throw new Error("chat change stamp was not watched");
+    }
+    await stamp.run(false);
     const r = await hold;
-    expect(performance.now() - wrote).toBeLessThan(1000);
     expect(r.events.map((e) => e.data)).toEqual([
+      expect.objectContaining({ changes: ["message"], chat: "chat:line|!a" }),
       expect.objectContaining({ changes: ["receipt"], chat: "chat:line|!a" }),
     ]);
     await expect(
@@ -343,6 +369,9 @@ test("chat-changed-wakes-on-stamp: a commit through a held-open WAL then the sta
       )
     ).rejects.toThrow("his own app's");
   } finally {
+    gone.abort();
+    await Promise.allSettled(hold ? [hold] : []);
+    watchOnly.mockImplementation(watchWithRealFiles);
     writer.close();
   }
 });
