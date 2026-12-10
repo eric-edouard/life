@@ -52,51 +52,84 @@ export type Card = z.infer<typeof DecisionRequest> & {
   typed?: z.infer<typeof TypedPart>;
 };
 
+/** What a card is asked through: `request_decision`'s one flow (`askCardOf`) leaves each surface only these. */
+export interface AskCardHooks {
+  /** What an asked card's answer adds (never a preview's): a withdraw or keep is `settled`. */
+  addedTo: (
+    asked: Record<string, unknown>,
+    settled: boolean
+  ) => Record<string, unknown>;
+  /** Asks the card, or the withdraw or keep alone (`settled`), answering it asked or its preview. */
+  ask: (
+    card: z.infer<typeof DecisionRequest>,
+    previewed: string | undefined,
+    settled: boolean
+  ) => Promise<Record<string, unknown>>;
+  /** His phone's typed card, for the one caller that may ask it (his phone's token); else refused. */
+  typed?: (
+    typed: z.infer<typeof TypedPart>,
+    rest: Record<string, unknown>
+  ) => Promise<Record<string, unknown>>;
+}
+
+/**
+ * `request_decision`'s one flow, whoever asks: his typed card only through `typed`, refused to every other caller; a
+ * withdraw or keep alone with its `why` (`withdrawOrKeepOf`), never previewed; else the card, its preview returned
+ * as is, its answer with what the surface adds (`after`).
+ */
+export const askCardOf =
+  ({ addedTo, ask, typed: askTyped }: AskCardHooks) =>
+  async (
+    { keep, withdraw, why, typed, ...card }: Card,
+    previewed: string | undefined
+  ): Promise<Record<string, unknown>> => {
+    if (typed) {
+      if (!askTyped) {
+        throw new Refused("not_asked", TYPED_ONLY_REFUSAL);
+      }
+      return await askTyped(typed, { keep, why, withdraw, ...card });
+    }
+    const settled = withdrawOrKeepOf({ keep, why, withdraw });
+    const asked = await ask(settled ?? card, previewed, settled !== undefined);
+    return "preview" in asked
+      ? asked
+      : { ...asked, ...addedTo(asked, settled !== undefined) };
+  };
+
 /**
  * A card asked from the connector: his token's as his own (`owner`), at once; a paired agent's as its, previewed first
  * like any agent's (asked only when repeated unchanged with its preview's digest, `previewed`), with a `cursor` for its
  * answer; his phone's typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his
- * phone's token alone (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`). A
- * withdraw or keep is never previewed.
+ * phone's token alone (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
  */
-export async function askCardAtConnector(
+export function askCardAtConnector(
   { agent, isHisPhone }: Caller,
-  { keep, withdraw, why, draft, typed, ...card }: Card,
+  card: Card,
   previewed: string | undefined
-) {
-  if (typed) {
-    return await askTypedCard(isHisPhone === true, typed, {
-      draft,
-      keep,
-      why,
-      withdraw,
-      ...card,
-    });
-  }
-  const files = withDraftFilesOf(draft, agent);
-  const ask = files ? { ...card, draft: files } : card;
+): Promise<Record<string, unknown>> {
   // Taken before the ask, so its answer is past the cursor.
-  const cursor = agent && decisionCursorOf(clock());
-  const settled = withdrawOrKeepOf({ keep, why, withdraw });
-  const asked = await askedOrPreviewOf(
-    requestDecision(
-      agent ?? OWNER_ASKER,
-      settled ?? ask,
-      undefined,
-      undefined,
-      agent ? { seen: previewed ?? null } : undefined
-    )
-  );
-  if ("preview" in asked) {
-    return asked;
-  }
-  return {
-    ...asked,
-    ...(!settled && "id" in asked && typeof asked.id === "string"
-      ? { deepLink: askDeepLinkOf(asked.id) }
-      : {}),
-    ...(cursor ? { cursor } : {}),
-  };
+  const cursor = agent === undefined ? undefined : decisionCursorOf(clock());
+  return askCardOf({
+    addedTo: (asked, settled): Record<string, unknown> => ({
+      ...(!settled && typeof asked.id === "string"
+        ? { deepLink: askDeepLinkOf(asked.id) }
+        : {}),
+      ...(cursor === undefined ? {} : { cursor }),
+    }),
+    ask: (ask, seen): Promise<Record<string, unknown>> => {
+      const files = withDraftFilesOf(ask.draft, agent);
+      return askedOrPreviewOf(
+        requestDecision(
+          agent ?? OWNER_ASKER,
+          files ? { ...ask, draft: files } : ask,
+          undefined,
+          undefined,
+          agent ? { seen: seen ?? null } : undefined
+        )
+      );
+    },
+    ...(isHisPhone ? { typed: askTypedCard } : {}),
+  })(card, previewed);
 }
 
 /** A withdraw or keep alone with its `why`, as `requestDecision` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */
@@ -114,15 +147,11 @@ export const withdrawOrKeepOf = ({
 /** What a card's fields read as when none is given (the defaults `DecisionRequest` fills in). */
 const UNGIVEN: Record<string, unknown> = DecisionRequest.parse({});
 
-/** His typed card (`askCardAtConnector`): refused to any caller but his phone, and beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
+/** His typed card (`askCardAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
 async function askTypedCard(
-  isHisPhone: boolean,
   typed: z.infer<typeof TypedPart>,
   rest: Record<string, unknown>
-) {
-  if (!isHisPhone) {
-    throw new Refused("not_asked", TYPED_ONLY_REFUSAL);
-  }
+): Promise<Record<string, unknown>> {
   const given = Object.entries(rest).filter(
     ([k, v]) => v !== undefined && !isDeepStrictEqual(v, UNGIVEN[k])
   );

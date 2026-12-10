@@ -4,7 +4,7 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../desk-store/desk-read";
-import type { ToolDefinition } from "../../host/http/mcp-tool";
+import type { ToolAnswer, ToolDefinition } from "../../host/http/mcp-tool";
 import type {
   DoorRole,
   TurnRules,
@@ -27,7 +27,7 @@ export interface DoorTool<S extends z.ZodObject>
     s: AssignmentRow,
     turn: ReturnType<typeof openTurn> | undefined,
     caller: WriteCaller
-  ) => unknown;
+  ) => ToolAnswer | undefined | Promise<ToolAnswer | undefined>;
   turnRules?: TurnRules;
 }
 

@@ -143,7 +143,11 @@ export function doorServer(desk: Desk, id: string) {
         if (!turnRules.whileInactive && a?.status !== "active") {
           throw notDone(`${id} is not active.`);
         }
-        const at = assignmentOfCall(desk, id, assignment as string | undefined);
+        const at = assignmentOfCall(
+          desk,
+          id,
+          typeof assignment === "string" ? assignment : undefined
+        );
         refuseAtDoor(desk, turnRules, args, at.turn, a, at.s);
         const r = await run(
           args,
@@ -151,8 +155,7 @@ export function doorServer(desk: Desk, id: string) {
           at.turn,
           doorCallerOf(desk, a, at.s, at.turn, call)
         );
-        const done =
-          (r as string | Record<string, unknown> | undefined) ?? "Done.";
+        const done = r ?? "Done.";
         return turnRules.notesOffTurn && !at.turn
           ? `${NO_TURN}\n\n${done}`
           : done;

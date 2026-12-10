@@ -43,7 +43,11 @@ export const notHis = () =>
   notDone("this app was paired as an agent, and an agent's words are not his.");
 
 /** What a tool answers: words, an object, a list, or nothing. */
-type ToolAnswer = string | Record<string, unknown> | readonly unknown[] | null;
+export type ToolAnswer =
+  | string
+  | Record<string, unknown>
+  | readonly unknown[]
+  | null;
 
 /** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (

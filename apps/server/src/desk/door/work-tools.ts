@@ -86,7 +86,10 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       doorRoles: ["caretaker", "worker"],
       input: z.object({ outcome: z.string().min(1).max(300) }),
       name: "finish",
-      run: ({ outcome }, s) => finish(desk, s, outcome),
+      run: async ({ outcome }, s) => {
+        await finish(desk, s, outcome);
+        return "Done.";
+      },
       says: "End your work for good, with its `outcome` in one line; your open decision is withdrawn.",
       turnRules: ENDS_WORK,
     }),

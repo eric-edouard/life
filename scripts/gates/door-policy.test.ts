@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode as Node } from "./gate-source.test";
@@ -81,6 +81,33 @@ const untypedRefusalOf = (n: Node): string[] => {
     : [];
 };
 
+const CONSTANT = /^[A-Z][A-Z0-9_]+$/u;
+
+/** The constants `code` throws as a refusal's words (`throw new Refused(kind, TYPED_ONLY_REFUSAL)`). */
+const refusalConstantsOf = (code: string): string[] =>
+  nodesOf(code).flatMap((n) => {
+    const arg = isNode(n.argument) ? n.argument : undefined;
+    const args = Array.isArray(arg?.arguments) ? arg.arguments : [];
+    return n.type === "ThrowStatement" && arg?.type === "NewExpression"
+      ? args.flatMap((a) =>
+          isNode(a) && a.type === "Identifier" && CONSTANT.test(String(a.name))
+            ? [String(a.name)]
+            : []
+        )
+      : [];
+  });
+
+/** Each refusal constant thrown from two files or more (`file → code`): one flow throws it, once. */
+const refusalsThrownTwiceOf = (codes: Record<string, string>): string[] => {
+  const files = new Map<string, Set<string>>();
+  for (const [file, code] of Object.entries(codes)) {
+    for (const name of refusalConstantsOf(code)) {
+      files.set(name, (files.get(name) ?? new Set()).add(file));
+    }
+  }
+  return [...files].filter(([, f]) => f.size > 1).map(([name]) => name);
+};
+
 /** `x as unknown as T`: a cast that erases a generic. */
 const isErasingCast = (n: Node) =>
   n.type === "TSAsExpression" &&
@@ -118,6 +145,25 @@ test("the door and the connector declare their policy: no tool name compared, no
     }
   }
   expect(found).toEqual({});
+});
+
+describe("refusal constants", () => {
+  it("one-refusal-flow: a refusal constant is thrown from one file", () => {
+    const codes = Object.fromEntries(
+      repoFiles(LIFE_CODE_DIR, POLICY, [".ts"])
+        .filter((f) => !TEST_FILE.test(f))
+        .map((f) => [f, readCode(f)])
+    );
+    expect(refusalsThrownTwiceOf(codes)).toStrictEqual([]);
+    // Rejecting fixture: the typed-only refusal thrown by both surfaces, as before `askCardOf`.
+    const thrown = 'throw new Refused("not_asked", TYPED_ONLY_REFUSAL);';
+    expect(
+      refusalsThrownTwiceOf({
+        "desk/door/door-caller.ts": thrown,
+        "host/http/tools/request-decision.ts": thrown,
+      })
+    ).toStrictEqual(["TYPED_ONLY_REFUSAL"]);
+  });
 });
 
 test("the policy gate rejects each breach", () => {
