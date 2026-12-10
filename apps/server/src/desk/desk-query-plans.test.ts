@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { actTurnsOf, agentChangesOf } from "../desk-store/agent-reads";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
 import * as reads from "../desk-store/desk-read";
 import { SCHEMA } from "../desk-store/desk-schema";
@@ -70,6 +71,10 @@ test("architecture-query-plan-ratchet: desk queries run on its in-memory schema"
     );
     read("latestAskedAtOf", () => threads.latestAskedAtOf(db));
     read("toldOnMatterOf", () => threads.toldOnMatterOf(db, "matter"));
+    read("actTurnsOf", () =>
+      actTurnsOf(db, [{ at: "2026-12-01T00:00:00.000Z", session: "s1" }])
+    );
+    read("agentChangesOf", () => agentChangesOf(db, ["entry_0123456789ab"]));
     expect(
       queryProblemsOf(queries, ["event", "turn", "session", "thread_entry"])
     ).toEqual(BASELINE);

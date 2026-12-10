@@ -83,9 +83,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/events/ended-calls.ts": {
     "async:heardCallsOf": 1,
   },
-  "apps/server/src/host/action-log.ts": {
-    "rowsOf:APPOINTMENT_EVENTS": 1,
-  },
   "apps/server/src/host/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
@@ -180,8 +177,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/memory-files.ts": {
     "rowsOf:CONTACT_PEOPLE": 1,
     "rowsOf:CORRECTIONS": 1,
-    "rowsOf:FACT_CHECK_ANSWERS": 1,
-    "rowsOf:FACT_CHECKS": 1,
     "rowsOf:INFERRED": 1,
     "rowsOf:LABELS": 1,
     "rowsOf:UNRESOLVED": 1,

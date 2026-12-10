@@ -3,7 +3,7 @@
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
 // on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
-// lives in `matter_work` (one row per leased `matter_id`). A new table needs no store step: `SCHEMA` makes it on open.
+// lives in `matter_work` (one row per leased `matter_id`). A new table or index needs no store step: `SCHEMA` makes it on open.
 
 /** The store's whole shape: `openDesk` runs it on every open, and the shape check (`desk-shape.ts`) derives each table's columns from it. */
 export const SCHEMA = `
@@ -92,6 +92,7 @@ create table if not exists turn (
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
+create index if not exists turn_by_session on turn (session, started_at, cause, id);
 -- What each turn was handed, one row a thing (the turn-input ledger): an \`event\` (\`ref\` its \`event_id@received_at\`) or a
 -- matter \`step\` its packet showed; \`applied_at\` when the turn took it in (\`handEventsTo\`, \`applyRefusal\`, \`matterRecordOf\`).
 create table if not exists turn_input (

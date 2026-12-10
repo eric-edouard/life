@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { OWNER_CHANGES, readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { SECRETS, writeSecret } from "../core/secret";
 import { HIDDEN_MAX } from "../records/chat-mark";
 import type { ChatCursor, ReadThrough } from "../records/chat-message";
@@ -136,7 +137,7 @@ test("notify-settings-scoped: notify null puts a chat, a person or a network bac
   ]);
   expect(chatNotifyOf(now, BEN, "person:ben-carter", "whatsapp")).toBe("on");
   expect(
-    readOwnerChanges()
+    rowsOf(OWNER_CHANGES, OwnerChange)
       .slice(-3)
       .map((c) => [c.ref, c.what])
   ).toEqual([
@@ -209,7 +210,9 @@ test("hide past 500 in one chat is refused with words; unhide removes, with no o
   ).rejects.toThrow("at most 500");
   await change({ chats: [{ chat: BEN }], unhide: ids(0, 2) });
   expect(marksFile().chats[BEN].hidden).toHaveLength(498);
-  expect(readOwnerChanges().map((c) => c.what)).toEqual(["hid 500 message(s)"]);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).map((c) => c.what)).toEqual([
+    "hid 500 message(s)",
+  ]);
 });
 
 test("a 4,001st marked chat is refused and nothing is written; read on open there still works", async () => {
@@ -255,7 +258,7 @@ test("read-through: at or behind the network's own drops the entry, past it keep
   );
   await change({ chats: [{ chat: MAI, readInLifeThrough: "msg:line|m9" }] });
   expect(Object.keys(readChatReadThrough(messagingOf).chats)).toEqual([BEN]);
-  expect(readOwnerChanges()).toEqual([]);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toEqual([]);
 });
 
 test("an unreadable network keeps its read-through entries and blocks no read elsewhere; both files land together", async () => {
@@ -308,7 +311,12 @@ test("each mark is one owner change naming the app's OAuth client; a read cleari
     markedUnread: false,
   });
   expect(
-    readOwnerChanges().map((c) => [c.act, c.allowedBy, c.ref, c.what])
+    rowsOf(OWNER_CHANGES, OwnerChange).map((c) => [
+      c.act,
+      c.allowedBy,
+      c.ref,
+      c.what,
+    ])
   ).toEqual([
     ["chat-marks", "his tap in Claude", BEN, "pinned at 1"],
     ["chat-marks", "his tap in Life for iPhone", BEN, "muted until unmuted"],
@@ -334,7 +342,12 @@ test("chat-marks-his-words: a change on his words records them and its door; his
   );
   await change({ notify: "off", source: "line" });
   expect(
-    readOwnerChanges().map((c) => [c.allowedBy, c.from, c.ref, c.what])
+    rowsOf(OWNER_CHANGES, OwnerChange).map((c) => [
+      c.allowedBy,
+      c.from,
+      c.ref,
+      c.what,
+    ])
   ).toEqual([
     ["Make Ana quiet in Life", "typed", "person:ana", "notify set to quiet"],
     ["his tap in Life for iPhone", "tap", "line", "notify set to off"],

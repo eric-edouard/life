@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { OWNER_CHANGES, readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { setSettings } from "../core/settings";
 import type { StoredDraft } from "../memory/draft";
 import { unsendDraft } from "../memory/draft-unsend";
@@ -220,7 +221,7 @@ test("typing goes out only while he allows it, and his action log keeps its on a
     ["unreact", BEN, id("2"), "👍"],
   ]);
   expect(
-    readOwnerChanges()
+    rowsOf(OWNER_CHANGES, OwnerChange)
       .filter((c) => c.act === "chat-act")
       .map((c) => c.what)
   ).toEqual(["typing on", "typing off", `removed his 👍 from ${msg("2")}`]);

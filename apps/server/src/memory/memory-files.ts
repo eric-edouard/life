@@ -210,17 +210,36 @@ export async function readUnit(id: string) {
   return readUnitsOf(recent).find((u) => u.id === id);
 }
 
+/** An append-only file read incrementally as a list (`readAppended`): callers never mutate the rows. */
+const readAppendedList = <T>(path: string, schema: z.ZodType<T>) =>
+  readAppended<T, T[]>(
+    path,
+    schema,
+    (last) => [...(last ?? [])],
+    (all, row) => {
+      all.push(row);
+    }
+  );
+
+/** An append-only file read incrementally as latest-line-wins by `keyOf`: callers never mutate the map. */
+const readAppendedLatest = <T>(
+  path: string,
+  schema: z.ZodType<T>,
+  keyOf: (row: T) => string
+) =>
+  readAppended<T, Map<string, T>>(
+    path,
+    schema,
+    (last) => new Map(last),
+    (all, row) => {
+      all.set(keyOf(row), row);
+    }
+  );
+
 /** Every observation, oldest month first (append-only files, read once per process, then their new lines: never mutate a row). */
 export const readObservations = async () =>
   (await filesIn(OBSERVATIONS)).flatMap((n) =>
-    readAppended<Observation, Observation[]>(
-      join(OBSERVATIONS, n),
-      Observation,
-      (last) => [...(last ?? [])],
-      (all, o) => {
-        all.push(o);
-      }
-    )
+    readAppendedList(join(OBSERVATIONS, n), Observation)
   );
 
 /** One day's episode lines, kept until its file changes: the matters' readers (polled by his app) parse only the days rewritten since. */
@@ -358,11 +377,8 @@ export function newSince(all: Observation[], at?: string) {
 }
 
 /** The owner's answers to the fact checks: the latest for each memory line (null: taken back). */
-export const latestFactCheckAnswers = (list: FactCheckAnswer[]) =>
-  latestBy(list, (r) => r.ref);
-
 export const readFactCheckAnswers = () =>
-  latestFactCheckAnswers(rowsOf(FACT_CHECK_ANSWERS, FactCheckAnswer));
+  readAppendedLatest(FACT_CHECK_ANSWERS, FactCheckAnswer, (r) => r.ref);
 
 /**
  * What each answer means, decided here only: the correction it reads as (false and partly hide the memory line as wrong,
@@ -415,17 +431,25 @@ export const answeredFactCheckCorrections = (
       : [];
   });
 
-/** What the owner said: memory/corrections.jsonl, then his answers to the fact checks (`answeredFactCheckCorrections`). */
+/** Corrections from his answers to the fact checks (`answeredFactCheckCorrections`), read incrementally. */
+export const readAnsweredCorrections = (): Correction[] => {
+  const answers = readFactCheckAnswers();
+  return answers.size === 0
+    ? []
+    : answeredFactCheckCorrections(
+        answers,
+        new Set(
+          readFactChecks()
+            .filter(isEndingDecision)
+            .map((s) => s.ref)
+        )
+      );
+};
+
+/** What the owner said: memory/corrections.jsonl, then his answers to the fact checks (`readAnsweredCorrections`). */
 export const readCorrections = (): Correction[] => [
   ...rowsOf(CORRECTIONS, Correction),
-  ...answeredFactCheckCorrections(
-    readFactCheckAnswers(),
-    new Set(
-      readFactChecks()
-        .filter(isEndingDecision)
-        .map((s) => s.ref)
-    )
-  ),
+  ...readAnsweredCorrections(),
 ];
 
 /** Every deletion as the reads apply them, worked out once per process and again only once corrections.jsonl changed. */
@@ -459,22 +483,8 @@ export async function readObservationStatusInputs(
     read ?? readOrigins().then((months) => [...months.values()].flat()),
   ]);
   // Append-only files, read once per process then their new lines: callers never mutate the rows.
-  const extracted = readAppended<Extracted, Extracted[]>(
-    EXTRACTED,
-    Extracted,
-    (last) => [...(last ?? [])],
-    (all, e) => {
-      all.push(e);
-    }
-  );
-  const supersessions = readAppended<Supersession, Supersession[]>(
-    SUPERSESSIONS,
-    Supersession,
-    (last) => [...(last ?? [])],
-    (all, s) => {
-      all.push(s);
-    }
-  );
+  const extracted = readAppendedList(EXTRACTED, Extracted);
+  const supersessions = readAppendedList(SUPERSESSIONS, Supersession);
   const c = { live, standing: standingReadings(extracted) };
   const current = new Set(
     observations.flatMap((o) => (isCurrent(c, o) ? [o.id] : []))
@@ -633,7 +643,7 @@ export async function recordCorrection(said: unknown) {
 }
 
 /** The fact checks as he was shown them: every one, in the order written (the old ones drawn at night, an ending check with his answer). */
-export const readFactChecks = () => rowsOf(FACT_CHECKS, FactCheck);
+export const readFactChecks = () => readAppendedList(FACT_CHECKS, FactCheck);
 
 /** The fact checks he answered, as the eval's facts: true or false as `ANSWERS` says (skip and partly left out); episodes' too. */
 export function answeredFactChecks() {
@@ -725,14 +735,7 @@ export const readContactLines = () => rowsOf(CONTACT_PEOPLE, ContactPerson);
 
 /** The import step's judgments by conversation (`<source>:<id>`, a unit's key): the latest line for each wins. */
 export const readJudgments = (): ReadonlyMap<string, Imported> =>
-  readAppended<Imported, Map<string, Imported>>(
-    IMPORTED,
-    Imported,
-    (last) => new Map(last),
-    (all, i) => {
-      all.set(i.conversation, i);
-    }
-  );
+  readAppendedLatest(IMPORTED, Imported, (i) => i.conversation);
 
 /** The imported conversations the import step kept. */
 export const keptConversations = () =>
@@ -752,14 +755,7 @@ export type Verdicts = ReadonlyMap<string, Verdict>;
 export const verdictKey = (unit: string, hash: string) => `${unit}|${hash}`;
 
 export const readVerdicts = (): Verdicts =>
-  readAppended<Verdict, Map<string, Verdict>>(
-    VERDICTS,
-    Verdict,
-    (last) => new Map(last),
-    (all, v) => {
-      all.set(verdictKey(v.unit, v.hash), v);
-    }
-  );
+  readAppendedLatest(VERDICTS, Verdict, (v) => verdictKey(v.unit, v.hash));
 
 export const appendVerdicts = (list: Verdict[]) =>
   appendJsonl(VERDICTS, Verdict, list);

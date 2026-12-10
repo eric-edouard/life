@@ -2,8 +2,9 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: test spies on readFileSync
 import * as fs from "node:fs";
 import { join } from "node:path";
+import { rowsOf } from "../core/files";
 import type { MacStep, MacStepStatus } from "../core/mac-step-catalog";
-import { readOwnerChanges } from "../core/owner-changes";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { PREFERENCE_DEFAULTS } from "../core/preferences";
 import {
   changeRulesOf,
@@ -37,7 +38,7 @@ afterEach(() => {
 
 const set = (key: string, value: unknown) =>
   changeSetting([{ key, value }], "test", "typed", { by: "tap" });
-const lastChange = () => readOwnerChanges().at(-1);
+const lastChange = () => rowsOf(OWNER_CHANGES, OwnerChange).at(-1);
 
 test("his monthly amount is set through the gate, every other part kept; zero, an unknown key and an empty change are refused", async () => {
   expect(await set("budget.monthlyUsd", 40)).toEqual([
@@ -82,7 +83,7 @@ test("a preference is set over its default, the owner change saying what it was 
     "test",
     "tap"
   );
-  expect(readOwnerChanges().at(-2)?.what).toBe(
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-2)?.what).toBe(
     "preferences.askWithinDays reset to default 3 (was 5)"
   );
   // Defaults are never frozen into his file: no key left, no `preferences`.

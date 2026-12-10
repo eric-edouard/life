@@ -24,7 +24,7 @@ import {
   hiding,
   INDEX,
   isCurrent,
-  latestFactCheckAnswers,
+  latestBy,
   liveUnits,
   newSince,
   OBSERVATIONS,
@@ -213,9 +213,12 @@ const fixture = {
     "O",
     outdatedBy(
       answeredFactCheckCorrections(
-        latestFactCheckAnswers([
-          { answer: "outdated", at: "2026-10-19T08:00:00Z", ref: "O" },
-        ] as FactCheckAnswer[])
+        latestBy(
+          [
+            { answer: "outdated", at: "2026-10-19T08:00:00Z", ref: "O" },
+          ] as FactCheckAnswer[],
+          (r) => r.ref
+        )
       )
     )[0] as Supersession
   ),
@@ -440,16 +443,19 @@ test("a claim he rated false or partly is hidden as wrong, with his why, until a
     note?: string
   ) => ({ answer, at, note, ref: claim, schemaVersion: 1 }) as FactCheckAnswer;
   const wrong = answeredFactCheckCorrections(
-    latestFactCheckAnswers([
-      rate("obs_a", "false"),
-      rate("obs_b", "false"),
-      rate("obs_b", null),
-      rate("obs_c", "false"),
-      rate("obs_c", "true"),
-      rate("ep_d", "skip"),
-      rate("ep_e", "false"),
-      rate("obs_f", "partly", "it was Tuesday, not Monday"),
-    ])
+    latestBy(
+      [
+        rate("obs_a", "false"),
+        rate("obs_b", "false"),
+        rate("obs_b", null),
+        rate("obs_c", "false"),
+        rate("obs_c", "true"),
+        rate("ep_d", "skip"),
+        rate("ep_e", "false"),
+        rate("obs_f", "partly", "it was Tuesday, not Monday"),
+      ],
+      (r) => r.ref
+    )
   );
   expect(
     wrong.flatMap((c) => (c.kind === "wrong" ? c.observations : []))
@@ -506,7 +512,7 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
         [
           ...first,
           ...outdatedBy(
-            answeredFactCheckCorrections(latestFactCheckAnswers(ratings))
+            answeredFactCheckCorrections(latestBy(ratings, (r) => r.ref))
           ),
         ],
         new Set(["obs_a", "obs_b"])
@@ -525,7 +531,7 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
   });
   expect(
     answeredFactCheckCorrections(
-      latestFactCheckAnswers([rate("obs_a", "outdated")])
+      latestBy([rate("obs_a", "outdated")], (r) => r.ref)
     ).map((c) => c.kind)
   ).toEqual(["outdated"]);
   expect(

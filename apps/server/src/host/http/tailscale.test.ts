@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { readOwnerChanges } from "../../core/owner-changes";
+import { rowsOf } from "../../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../../core/owner-changes";
 import {
   readSettings,
   SETTINGS,
@@ -28,7 +29,7 @@ test("settings-setup-cli-owner-gates: connect refuses paused connector before Ta
   expect(calls).toEqual([]);
   setSettings({ connector: {} });
   expect(await connect(false, run)).toBe("https://computer.example.test");
-  expect(readOwnerChanges().at(-1)).toMatchObject({
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
     act: "setting",
     from: "terminal",
     ref: "connector.origin",

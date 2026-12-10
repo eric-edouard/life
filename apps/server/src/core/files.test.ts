@@ -16,6 +16,7 @@ import {
   readAppended,
   readLineCount,
   readLines,
+  readLinesReverse,
   rowsOf,
   writeWhole,
 } from "./files";
@@ -410,4 +411,44 @@ test("a value kept over a store is read again after a commit that reaches its wr
   expect(count(path)).toEqual({ n: 1 });
   expect(reads).toBe(2);
   w.close();
+});
+
+test("readLinesReverse matches linesOf reversed across chunk boundaries, UTF-8, empty lines and torn tails", () => {
+  const missing = tempFile();
+  expect([...readLinesReverse(missing)]).toEqual([]);
+
+  const cases = [
+    "",
+    "unterminated only",
+    "\n",
+    "\n\n",
+    "a\n",
+    "\na\n",
+    "a\n\nb\n",
+    "café ☕\nสวัสดี\nlonger-line-past-small-chunk\n",
+    "first\nsecond\npartial-tail-no-newline",
+  ];
+  for (const content of cases) {
+    const path = tempFile();
+    writeFileSync(path, content);
+    const expected = content.split("\n").slice(0, -1).reverse();
+    for (const chunkSize of [1, 2, 5, 16, 65_536]) {
+      expect([...readLinesReverse(path, chunkSize)]).toEqual(expected);
+    }
+  }
+
+  // Early break stops without reading the start of the file.
+  const big = tempFile();
+  writeFileSync(
+    big,
+    `${Array.from({ length: 500 }, (_, i) => `line-${i}`).join("\n")}\n`
+  );
+  const taken: string[] = [];
+  for (const line of readLinesReverse(big, 64)) {
+    taken.push(line);
+    if (taken.length === 3) {
+      break;
+    }
+  }
+  expect(taken).toEqual(["line-499", "line-498", "line-497"]);
 });

@@ -337,6 +337,46 @@ export function* readLines(
   }
 }
 
+/**
+ * A file's complete lines from the end backwards (`linesOf(path).reverse()`), through one descriptor in `chunkSize`-byte
+ * chunks from EOF: an unterminated trailing line is ignored, and UTF-8 bytes split across chunks stay intact. Break or
+ * finish iteration to close the descriptor.
+ */
+export function* readLinesReverse(path: string, chunkSize = SCAN) {
+  const fd = openIfThere(path);
+  if (fd === undefined) {
+    return;
+  }
+  try {
+    const end = lastNewlineEnd(fd, fstatSync(fd).size);
+    if (end === 0) {
+      return;
+    }
+    let pos = end - 1;
+    let carry: Buffer = Buffer.alloc(0);
+    while (pos > 0) {
+      const start = Math.max(0, pos - chunkSize);
+      const chunk = readBytes(fd, start, pos);
+      const combined = carry.length > 0 ? Buffer.concat([chunk, carry]) : chunk;
+      let tail = combined.length;
+      while (tail > 0) {
+        const nl = combined.lastIndexOf(10, tail - 1);
+        if (nl < 0) {
+          break;
+        }
+        yield combined.subarray(nl + 1, tail).toString("utf8");
+        tail = nl;
+      }
+      carry =
+        tail > 0 ? Buffer.from(combined.subarray(0, tail)) : Buffer.alloc(0);
+      pos = start;
+    }
+    yield carry.toString("utf8");
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const reads = new Map<string, Kept<unknown>>();
 
 /** The 1-based line starting at byte `at` of open file `fd` (the one being read): only to name a bad line in its error. */

@@ -2,8 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rowsOf } from "../../core/files";
 import { digest } from "../../core/hash";
-import { OWNER_CHANGES, readOwnerChanges } from "../../core/owner-changes";
+import { OWNER_CHANGES, OwnerChange } from "../../core/owner-changes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { readMessagingSignals, setSettings } from "../../core/settings";
@@ -241,7 +242,7 @@ test("chat-marks-his-words: the door's change_chat_marks writes on his words and
     await CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, askLife);
     expect(readChatMarks().people["person:mai"]).toEqual({ notify: "quiet" });
     expect(
-      readOwnerChanges()
+      rowsOf(OWNER_CHANGES, OwnerChange)
         .filter((c) => c.act === "chat-marks")
         .map((c) => [c.allowedBy, c.from, c.ref])
     ).toEqual([["Make Mai quiet", "spoken", "person:mai"]]);

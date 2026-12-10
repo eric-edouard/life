@@ -1,6 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { readOwnerChanges } from "../../../core/owner-changes";
+import { rowsOf } from "../../../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../../../core/owner-changes";
 import { SECRETS, writeSecret } from "../../../core/secret";
 import {
   readSettings,
@@ -96,7 +97,7 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
     revoked: true,
   });
   expect(readPairedApps().map((a) => a.client)).toEqual(["chat-app"]);
-  expect(readOwnerChanges().at(-1)).toMatchObject({
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
     act: "paired-app",
     from: "tap",
     ref: "old-phone",
@@ -162,7 +163,7 @@ test("the terminal revokes only with his words and --yes, and a desk agent never
     out.mockRestore();
   }
   expect(readPairedApps().map((a) => a.client)).toEqual(["old-phone"]);
-  expect(readOwnerChanges().at(-1)).toMatchObject({
+  expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
     allowedBy: "revoke the chat app",
     from: "terminal",
   });
