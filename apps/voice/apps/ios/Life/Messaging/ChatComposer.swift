@@ -318,7 +318,9 @@ struct ChatComposer: View {
         Task {
             let end = await sends.answerDraft(
                 isChanged
-                    ? .editThenSend(submission, option: option) : .card(AnswerRequest(ref: ref, options: [option])),
+                    ? .editThenSend(submission, option: option)
+                    : .card(
+                        AnswerRequest(ref: ref, options: [option], cardVersion: submission.edit.cardVersion)),
                 ref: ref)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.

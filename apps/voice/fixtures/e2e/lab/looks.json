@@ -62,7 +62,8 @@
         "question": "Have you paid Paul?",
         "ref": "dec_000000000003",
         "title": "Pay Paul 240 €",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "kind": "ask",
       "later": null,

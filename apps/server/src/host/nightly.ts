@@ -1,6 +1,5 @@
 import { rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clock, DAY, daysBefore, iso } from "../core/clock";
 import { filesIn } from "../core/files";
 import { holder, isOtherLife } from "../core/lock";
@@ -82,6 +81,7 @@ import { backup, backupLine } from "./backup";
 import { healBridges } from "./bridges";
 import { lastNeedsYouOf } from "./desk-health";
 import { inboxDecisionsNow } from "./inbox";
+import { hostObserverReaders } from "./observer-readers";
 import { syncPast } from "./past-calendar";
 import {
   isAppointmentsNightOn,
@@ -227,6 +227,7 @@ async function screenHeldArrivals(now: Date) {
     const { items } = await runMatterArrival(evidence, people, {
       night: true,
       now,
+      readers: hostObserverReaders(now),
     });
     if (items === 0 || items >= left) {
       return;
@@ -249,8 +250,8 @@ async function runNightlyMatterSweep(now: Date) {
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "matter.junked" });
   }
-  await sweepMatters({ now }).catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "matter.sweep" })
+  await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
+    (e: Error) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("desk")) {
     recordInboxDelivered(now);
@@ -518,7 +519,6 @@ export async function runNight(
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
     const stepCtx: ProcessingStepContext = {
-      addOns: { histories: addOnOf("histories") },
       now,
       window,
     };
@@ -591,9 +591,7 @@ export async function runNight(
     }
     // Off until the `personas` add-on. After the situations, which read the persona already built: a week's heavy rebuild never holds them up.
     steps.at = "personas";
-    if (hasAddOn("personas")) {
-      await runProcessingStep("personas", stepCtx);
-    }
+    await runProcessingStep("personas", stepCtx);
     // The histories' months not read yet: a failure is logged and never stops the night.
     if (pending) {
       await runNightStep(steps, "histories", stepCtx);

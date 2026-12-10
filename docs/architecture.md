@@ -13,7 +13,7 @@ what it heard. The voice server runs as its own process on the Mac, because it h
 audio and must outlive a Life restart. It captures: audio, transcripts, speakers, conversations, places. It never acts;
 memory, across voice and every other source, is Life's.
 
-- Life reads the voice server through its REST API with a device token (`apps/server/src/sources/voice-server/`): the change feed
+- Life reads the voice server through its REST API with its own scoped token (`lifeToken` / `LIFE_TOKEN_HASH`, `apps/server/src/sources/voice-server/`): the change feed
   into a small store of who spoke when, never the words (except an ask's), and a turn's words, search and places on
   demand.
 - The local voice projection has a schema version. A changed shape clears the projection and its cursor, then

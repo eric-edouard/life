@@ -5,7 +5,6 @@ import { clock, DAY } from "../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
 import * as closeness from "../memory/closeness";
 import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
-import { personaPath } from "../memory/memory-files";
 // biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
 import * as memoryReads from "../memory/memory-reads";
 import { OWNER, type Truth } from "../memory/read-truth";
@@ -29,6 +28,7 @@ import {
   groupDaysOf,
   personaBlock,
   personaLines,
+  personaPath,
   personaRecordingsOf,
   personaShownOf,
   personas,

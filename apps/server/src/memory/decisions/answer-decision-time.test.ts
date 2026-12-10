@@ -31,6 +31,7 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
   const ref = "fix:quota";
   const check = {
     about: [],
+    cardVersion: "0000000000000000",
     group: "fix",
     kind: "fix",
     ref,
@@ -43,7 +44,11 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
       { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
     ]);
     expect(localDate(now.toISOString())).toBe("2026-12-01");
-    await answerDecision(check, { options: ["keep"] }, "session");
+    await answerDecision(
+      check,
+      { cardVersion: check.cardVersion, options: ["keep"] },
+      "session"
+    );
     expect(readCorrections().at(-1)).toMatchObject({
       kind: "deferred",
       ref,

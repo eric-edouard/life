@@ -4,9 +4,10 @@ import { exchangeCountsOf } from "../memory/exchange-counts";
 import { openById } from "../memory/open-by-id";
 import { knowsOf } from "../memory/person-now";
 import {
-  ADD_ON_PARTS,
+  CORE_READ_PARTS,
   PART_CHARS,
   parseReadPartRef,
+  READ_PARTS,
   readPartRefOf,
 } from "../memory/read-part";
 import {
@@ -26,6 +27,7 @@ import {
   storyLines,
   yearLines,
 } from "./person-parts";
+import { PERSONAL_ADD_ONS } from "./personal-add-ons";
 
 const madeBy = { engine: "claude", model: "m", prompt: "p", run: "r" } as const;
 const years = [2021, 2022, 2023, 2024, 2025];
@@ -298,8 +300,12 @@ test("a part is offered only while its add-on is on: none, and `now` names no pe
       "year",
     ]);
     setSettings({ personal: { histories: { from: "2024-01" }, personas: {} } });
-    expect(Object.keys(personalParts()).sort()).toEqual(
-      [...ADD_ON_PARTS].sort()
+    const expectedAddOnParts = Object.values(PERSONAL_ADD_ONS)
+      .flatMap((spec) => spec.parts)
+      .sort();
+    expect(Object.keys(personalParts()).sort()).toEqual(expectedAddOnParts);
+    expect([...CORE_READ_PARTS, ...expectedAddOnParts].sort()).toEqual(
+      [...READ_PARTS].sort()
     );
     const offers = offersOf(personalParts());
     expect(offers.map((o) => o.part)).toEqual(["persona", "story"]);

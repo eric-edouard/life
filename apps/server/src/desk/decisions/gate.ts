@@ -380,25 +380,50 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
   title: d.title,
 });
 
+/** Reconciles every sent-back card into its agent's event queue (idempotent by `eventId`): the single queuing site, safe across crashes after `recordDelivered`. */
+function queueSentBacks(
+  desk: Desk,
+  sentBack: readonly AgentQuestion[],
+  owners: ReadonlyMap<string, string>
+) {
+  const events = sentBack.flatMap((d) => {
+    if (d.state !== "sent_back") {
+      return [];
+    }
+    const assignment = owners.get(d.id);
+    return assignment
+      ? [{ assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } }]
+      : [];
+  });
+  if (events.length > 0) {
+    queue(desk.db, SENT_BACK, events);
+  }
+}
+
 /**
- * The gate's step of the desk's tick: each agent's card not gated yet (`deliveryOf` pending) gets its verdict, one
- * `delivered` line (`recordDelivered`); a follow-up to what he just did is delivered unread. A card sent back wakes
- * its agent (`SENT_BACK`, facts only). A hold ends by itself at its time (`deliveryOf`). Every pending card at once, each
- * call within 5 seconds, his moment read once: a burst is gated in one tick, never let through by `PENDING_FOR`.
+ * The gate's step of the desk's tick: reconciles any sent-back card into its agent's queue (`SENT_BACK`, facts only),
+ * then gives each agent's card not gated yet (`deliveryOf` pending) its verdict, one `delivered` line
+ * (`recordDelivered`); a follow-up to what he just did is delivered unread. A hold ends by itself at its time
+ * (`deliveryOf`). Every pending card at once, each call within 5 seconds, his moment read once: a burst is gated in
+ * one tick, never let through by `PENDING_FOR`.
  */
 export async function gateDecisions(desk: Desk, now = clock()) {
   const all = agentQuestionsNow(now);
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
   );
-  const waiting = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
-  ).length;
+  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
+  if (pending.length === 0 && sentBack.length === 0) {
+    return;
+  }
+  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
+  queueSentBacks(desk, sentBack, owners);
   if (pending.length === 0) {
     return;
   }
-  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
-  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
+  const waiting = all.filter(
+    (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
+  ).length;
   const sentBackKeys = new Set(
     sentBack.map((o) => sentBackKeyOf(o.subject, owners.get(o.id) ?? null))
   );
@@ -487,9 +512,4 @@ async function gateCard(
     rules: v.rules,
     verdict: v.verdict,
   });
-  if (v.verdict === "send_back" && assignment) {
-    queue(desk.db, SENT_BACK, [
-      { assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } },
-    ]);
-  }
 }

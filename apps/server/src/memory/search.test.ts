@@ -28,6 +28,7 @@ import { cutOf, type Deletions, NO_DELETIONS } from "./deletions";
 import { buildIndex, reindex } from "./index-writer";
 import {
   CORRECTIONS,
+  deletionsNow,
   INDEX,
   readReplyPath,
   situationPath,
@@ -38,6 +39,10 @@ import { READS, storeReply } from "./read-replies";
 import { OWNER } from "./read-truth";
 import { readSituationsOf, search, shownVoiceHitsOf } from "./search";
 import { turnKey } from "./units";
+
+const NO_EXTRA = () => [] as const;
+const searchPlain = (words: string, range = {}, hiddenOf = deletionsNow) =>
+  search(words, range, hiddenOf, NO_EXTRA);
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
@@ -78,7 +83,7 @@ test("search: an observation hit names the unit it comes from and who is in it",
   const db = new Database(path, { readonly: true });
   try {
     const hitOf = async (words: string, range = {}) =>
-      (await search(words, range))
+      (await searchPlain(words, range))
         .split("\n")
         .find((line) => line.startsWith("- obs_1 "));
     const hit = await hitOf("beautify");
@@ -87,7 +92,7 @@ test("search: an observation hit names the unit it comes from and who is in it",
     );
     // What its reader may not see is the snapshot it is handed, not one it reloads.
     const hidden = { ...NO_DELETIONS, refs: new Set(["obs_1"]) };
-    expect(await search("beautify", {}, () => hidden)).not.toContain(
+    expect(await searchPlain("beautify", {}, () => hidden)).not.toContain(
       "- obs_1 "
     );
     // A handle held across a rebuild reads the new index (one held across a file swap failed).
@@ -197,13 +202,15 @@ test("search survives an absent or broken voice store without creating or modify
     },
   ]);
   try {
-    expect(await search("test words")).toContain("(voice search unavailable:");
+    expect(await searchPlain("test words")).toContain(
+      "(voice search unavailable:"
+    );
     expect(existsSync(file)).toBe(false);
     mkdirSync(dirname(file), { recursive: true });
     const broken = new Database(file);
     try {
       broken.run("create table unrelated (id text)");
-      expect(await search("test words")).toContain(
+      expect(await searchPlain("test words")).toContain(
         "(voice search unavailable:"
       );
       expect(broken.query("select name from sqlite_schema").all()).toEqual([
@@ -234,7 +241,7 @@ test("a summaries read that fails says so in the answer, never an answer silentl
     "currentSummaries"
   ).mockRejectedValue(new Error("store locked"));
   try {
-    expect(await search("test words")).toContain(
+    expect(await searchPlain("test words")).toContain(
       "(conversation summaries unavailable: store locked)"
     );
   } finally {
@@ -275,7 +282,13 @@ test("a search opens with his situation when it names no one, then others' lines
   const header = `(Life's reading, written to Test as "you"):`;
   try {
     await expect(
-      readSituationsOf("what bothers me lately", live, new Set([ep]), true)
+      readSituationsOf(
+        "what bothers me lately",
+        live,
+        new Set([ep]),
+        true,
+        NO_EXTRA
+      )
     ).resolves.toEqual([
       `Test's situation ${header}`,
       `He argues with his father about the house. [${ep}]`,
@@ -286,7 +299,13 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A search into given days is not about now: his own shows only where it cites what was found, like anyone's.
     await expect(
-      readSituationsOf("what bothers me lately", live, new Set([other]), false)
+      readSituationsOf(
+        "what bothers me lately",
+        live,
+        new Set([other]),
+        false,
+        NO_EXTRA
+      )
     ).resolves.toEqual([
       `Situation with Test Ana, on the episodes below ${header}`,
       `Ana moved flats. [${other}]`,
@@ -294,7 +313,7 @@ test("a search opens with his situation when it names no one, then others' lines
     ]);
     // A person named shows whole; his own then shows only where it cites what was found.
     await expect(
-      readSituationsOf("how is test ana", live, new Set([ep]), true)
+      readSituationsOf("how is test ana", live, new Set([ep]), true, NO_EXTRA)
     ).resolves.toEqual([
       `Situation with Test Ana ${header}`,
       `Ana helps with the house. [${ep}]`,
@@ -366,7 +385,7 @@ test("search: a conversation summary is found by a word of it and listed with th
       [],
       held ? [held] : []
     );
-    const found = await search("gutter");
+    const found = await searchPlain("gutter");
     expect(found).toContain("Conversation summaries (");
     expect(found).toContain(
       "Gutter repair: They priced the gutter repair. (`fetch person:me/conversation/job-search:0@" +
@@ -377,7 +396,7 @@ test("search: a conversation summary is found by a word of it and listed with th
     const { file } = storeFiles();
     renameSync(file, `${file}.held`);
     try {
-      expect(await search("gutter")).toContain("Conversation summaries (");
+      expect(await searchPlain("gutter")).toContain("Conversation summaries (");
       expect(existsSync(file)).toBe(false);
     } finally {
       renameSync(`${file}.held`, file);
@@ -489,7 +508,7 @@ test("search hides deleted observations, units, and source-qualified messages li
     "embedQuery"
   ).mockResolvedValue({});
   try {
-    const before = await search("lantern");
+    const before = await searchPlain("lantern");
     expect(before).toContain("WhatsApp lantern note");
     expect(before).toContain("iMessage lantern note");
     expect(before).toContain("Lantern chat");
@@ -509,7 +528,7 @@ test("search hides deleted observations, units, and source-qualified messages li
         withSources: false,
       },
     ]);
-    const afterMsg = await search("lantern");
+    const afterMsg = await searchPlain("lantern");
     expect(afterMsg).not.toContain("WhatsApp lantern note");
     expect(afterMsg).toContain("iMessage lantern note");
 
@@ -527,7 +546,7 @@ test("search hides deleted observations, units, and source-qualified messages li
         withSources: false,
       },
     ]);
-    expect(await search("lantern")).not.toContain("Lantern chat");
+    expect(await searchPlain("lantern")).not.toContain("Lantern chat");
   } finally {
     embed.mockRestore();
     rmSync(CORRECTIONS, { force: true });

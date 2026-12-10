@@ -2,6 +2,7 @@ import { z } from "zod";
 import { applyInstruction } from "../../../memory/apply-instruction";
 import { InstructionRequest } from "../../../memory/instructions";
 import { readInstructionsView } from "../../../memory/instructions-view";
+import { hostObserverReaders } from "../../observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
@@ -48,7 +49,12 @@ export const RECORD_INSTRUCTION = sharedWrite({
     if (r.via === "tap") {
       writeAuthorizationOf(caller);
     }
-    const done = await applyInstruction({ ...r, said: caller.hisWords(said) });
+    const done = await applyInstruction(
+      { ...r, said: caller.hisWords(said) },
+      {},
+      false,
+      hostObserverReaders()
+    );
     caller.acted({ kind: "done" });
     return done;
   },

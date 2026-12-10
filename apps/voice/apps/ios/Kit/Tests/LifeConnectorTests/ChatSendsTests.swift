@@ -46,11 +46,11 @@ private func notSent(_ why: String = "Not sent: WhatsApp is down", wrote: String
     private var waiting: [CheckedContinuation<ChatAnswerEnd, Never>] = []
     private var refs = 0
 
-    func answer(_ answer: ChatAnswer, _ told: @MainActor (String) -> Void) async -> ChatAnswerEnd {
+    func answer(_ answer: ChatAnswer, _ told: @MainActor (String, String) -> Void) async -> ChatAnswerEnd {
         asked.append(answer)
         if case .typed = answer {
             refs += 1
-            told("dec_\(refs)")
+            told("dec_\(refs)", "0000000000000000")
         }
         return await withCheckedContinuation { waiting.append($0) }
     }
@@ -408,7 +408,7 @@ private typealias Flag = Box<Bool>
     }
     store.commitDraftEdit = { _ in
         edits.value += 1
-        return "dec_2"
+        return AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000")
     }
     outOfReach.value = true
     #expect(await store.answerSend(.typed(card("Hi")), in: page) == .outOfReach)
@@ -461,9 +461,14 @@ private typealias Flag = Box<Bool>
         return (try? sent()) ?? .idle
     }
     var told: String?
-    let end = await store.answerSend(.typed(card("Hi")), in: page) { told = $0 }
+    let end = await store.answerSend(.typed(card("Hi")), in: page) { ref, _ in told = ref }
     #expect(told == "dec_000000000001")
-    #expect(answered.value == [AnswerRequest(ref: "dec_000000000001", options: ["send"])])
+    let askedCard = try JSONDecoder.wire.decode(
+        TypedCardAsked.self, from: Data(wireText("life/request_decision_typed.json").utf8))
+    #expect(
+        answered.value == [
+            AnswerRequest(ref: "dec_000000000001", options: ["send"], cardVersion: askedCard.cardVersion)
+        ])
     guard case .answered(let ref, _) = end else {
         Issue.record("\(end)")
         return
@@ -483,7 +488,7 @@ private typealias Flag = Box<Bool>
         answered.value.append(request)
         return .idle
     }
-    store.commitDraftEdit = { _ in "dec_2" }
+    store.commitDraftEdit = { _ in AnswerResult.EditedCard(ref: "dec_2", cardVersion: "0000000000000000") }
     let submission = ThreadCards.DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_1", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi"])),
         words: ["Hello"])

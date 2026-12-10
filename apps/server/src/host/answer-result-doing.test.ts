@@ -27,6 +27,7 @@ beforeEach(async () => {
         (d) =>
           ({
             about: [],
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             matter: null,
@@ -45,7 +46,7 @@ afterAll(() => {
 const call = (ref: string, options: string[], answerKey: string) =>
   answerWithResult(
     ref,
-    { options },
+    { cardVersion: "0000000000000000", options },
     {
       answerKey,
       reader: { clientId: "test", kind: "app" as const },

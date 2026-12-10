@@ -11,7 +11,14 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
     await import("../memory/decisions/decisions"),
     "decisionsNow"
   ).mockResolvedValue([
-    { about: [], group: "fix", matter: null, pushId: "", ref } as never,
+    {
+      about: [],
+      cardVersion: "0000000000000000",
+      group: "fix",
+      matter: null,
+      pushId: "",
+      ref,
+    } as never,
   ] as InboxDecision[]);
   const check = spyOn(
     await import("./mac-access"),
@@ -29,7 +36,7 @@ test("fix-at-mac-answer-decodes: the Messages fix's At my Mac answers in the pho
   const tap = (key: string) =>
     answerWithResult(
       ref,
-      { options: ["mac"] },
+      { cardVersion: "0000000000000000", options: ["mac"] },
       {
         answerKey: key,
         isHisPhone: true,

@@ -66,6 +66,19 @@ const MAP = [
   "GET /transcripts/{jobId}/audio",
   "POST /naming-queue/answer",
 ];
+// What Life's own token opens: its reads and explicit writes, never phone uploads, heartbeats, dictation or backups.
+export const LIFE = [
+  ...CORRECTIONS,
+  "GET /apple-health",
+  "GET /naming-queue",
+  "GET /switches",
+  "GET /turns/clip",
+  "GET /vocabulary",
+  "POST /naming-queue/answer",
+  "POST /notifications",
+  "PUT /switches",
+  "PUT /vocabulary",
+];
 const opening = (routes: string[]) => {
   const patterns = routes.map(
     (r) => new RegExp(`^${r.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`)
@@ -92,6 +105,7 @@ export function createApp(s: Services) {
   // Each token's hash, and the routes it opens (null: all).
   const tokens = [
     [config.DEVICE_TOKEN_HASH, null],
+    [config.LIFE_TOKEN_HASH, opening(LIFE)],
     [config.READ_TOKEN_HASH, opening(READS)],
     [config.MAP_TOKEN_HASH, opening(MAP)],
     [config.CORRECTIONS_TOKEN_HASH, opening(CORRECTIONS)],
@@ -209,7 +223,10 @@ const scopeOf = (route: string) => {
   if (CORRECTIONS.includes(route)) {
     return "corrections";
   }
-  return MAP.includes(route) ? "map" : "device";
+  if (MAP.includes(route)) {
+    return "map";
+  }
+  return LIFE.includes(route) ? "life" : "device";
 };
 
 export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) => {

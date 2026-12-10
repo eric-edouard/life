@@ -72,7 +72,10 @@ export const voiceDecisionsOf = (
         .map(people.partyOf);
       const [first] = evidence;
       const who = known ? people.nameOf(known) : null;
-      const check: Omit<Decision, "confirm" | "lifeLinks" | "matter"> = {
+      const check: Omit<
+        Decision,
+        "cardVersion" | "confirm" | "lifeLinks" | "matter"
+      > = {
         about: item.name ? [item.name] : [],
         asker: LIFE_ASKER,
         at: null,

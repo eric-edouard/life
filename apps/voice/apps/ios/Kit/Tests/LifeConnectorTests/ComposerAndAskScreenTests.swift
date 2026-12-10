@@ -124,7 +124,8 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
     func decision(context: String) throws -> Decision {
         let fields: [String: Any] = [
-            "ref": "dec_1", "group": "agent question", "title": "Book the movers", "question": "Book them?",
+            "ref": "dec_1", "cardVersion": "0000000000000000", "group": "agent question", "title": "Book the movers",
+            "question": "Book them?",
             "asker": "a",
             "options": [], "clips": [], "likelyPeople": [], "links": [], "context": context,
         ]

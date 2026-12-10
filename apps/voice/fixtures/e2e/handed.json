@@ -120,7 +120,8 @@
             "name": "Kit Moreau",
             "ref": "person:inf_kit"
           }
-        }
+        },
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -195,7 +196,8 @@
         "networkIdentity": null,
         "openingPart": "questions",
         "pushId": "e17351fad95db35b",
-        "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
+        "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -294,7 +296,8 @@
         },
         "openingPart": "questions",
         "pushId": "a789ea3107eed39b",
-        "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit"
+        "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -369,7 +372,8 @@
         "networkIdentity": null,
         "openingPart": "questions",
         "pushId": "87f3c9ef6bcd1334",
-        "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
+        "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -457,7 +461,8 @@
           "contactsCard": null,
           "openingPart": "done",
           "pushId": "e52ca6decc8abd30",
-          "deepLink": "life://open?kind=decision&ref=matter_aaaaaaaaaaaa"
+          "deepLink": "life://open?kind=decision&ref=matter_aaaaaaaaaaaa",
+          "cardVersion": "0000000000000000"
         },
         "isOpen": true,
         "kind": "ask",

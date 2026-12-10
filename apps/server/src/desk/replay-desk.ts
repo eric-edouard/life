@@ -6,6 +6,7 @@
 // replayed copy.
 
 import { isReplayedCopy, MIN } from "../core/clock";
+import { hostObserverReaders } from "../host/observer-readers";
 import { publishToday } from "../host/watch";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { openDeskHelper } from "./desk-helper";
@@ -21,7 +22,9 @@ if (!isReplayedCopy()) {
 }
 // ponytail: no voice on the replay's arrival pass (the copy has no watcher store); chats and mail only.
 const today = await publishToday();
-await runMatterArrival(today.evidence, today.people);
+await runMatterArrival(today.evidence, today.people, {
+  readers: hostObserverReaders(),
+});
 const d = await openDeskHelper();
 const isTurnOpen = () =>
   d.db.query("select 1 from turn where ended_at is null limit 1").get() !==

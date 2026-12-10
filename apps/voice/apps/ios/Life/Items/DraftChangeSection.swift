@@ -77,7 +77,7 @@ struct DraftChangeSection: View {
                         life.asks.beginDraftEdit(
                             .init(
                                 ref: ask.ref, title: title, matter: decision.conversationMatter,
-                                kind: .byHand(original: words)))
+                                kind: .byHand(original: words), cardVersion: decision.cardVersion))
                     }
                     .fixedSize()
                 }

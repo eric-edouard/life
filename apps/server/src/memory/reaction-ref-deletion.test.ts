@@ -64,11 +64,15 @@ for (const [name, fixtureOf] of [
         refs: [`msg:${name}|${fixture.reaction.id}`],
         said: "Delete this reaction",
       };
-      const preview = await deleteFromMemory(request);
+      const noAddOns = { addOnShownDerivedOf: () => Promise.resolve([]) };
+      const preview = await deleteFromMemory(request, noAddOns);
       if (!("confirm" in preview)) {
         throw new Error("expected deletion preview");
       }
-      await deleteFromMemory({ ...request, confirm: preview.confirm });
+      await deleteFromMemory(
+        { ...request, confirm: preview.confirm },
+        noAddOns
+      );
       expect(
         findMessage({ message: fixture.reaction.id, source: name }).found
       ).toBe(false);

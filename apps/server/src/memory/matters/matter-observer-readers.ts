@@ -4,6 +4,7 @@ import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import { type ProjectShown, projectsShownOf } from "../../records/truth";
 import { readAppointments } from "../appointments";
+import { deletionsNow } from "../memory-files";
 import { search } from "../search";
 import { readPeople } from "../who";
 import { dayNow } from "../zones";
@@ -71,7 +72,10 @@ async function readBookNow(today: string) {
 }
 
 /** Default read-only lookups backed by Life's own deletion-aware readers (offline-safe, no network). */
-export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
+export function defaultObserverReaders(
+  now: Date = clock(),
+  extraRefs: (ref: string) => readonly string[] = () => []
+): ObserverReaders {
   const today = dayNow(now);
   let read: ReturnType<typeof readBookNow> | undefined;
   const bookNow = () => {
@@ -85,10 +89,9 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
         if (!stored) {
           return Promise.resolve(unavailable({ kind: "appointments" }));
         }
-        const fresh: Record<string, FreshRead> = {};
-        for (const a of stored.appointments) {
-          fresh[a.id] = { record: "derived" };
-        }
+        const fresh: Record<string, FreshRead> = Object.fromEntries(
+          stored.appointments.map((a) => [a.id, { record: "derived" }])
+        );
         return Promise.resolve({
           fresh,
           payload: stored.appointments.slice(0, 50),
@@ -122,10 +125,9 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
             )
           : list;
         const sliced = filtered.slice(0, 30);
-        const fresh: Record<string, FreshRead> = {};
-        for (const p of sliced) {
-          fresh[p.id] = { record: "raw", text: paymentLineOf(p) };
-        }
+        const fresh: Record<string, FreshRead> = Object.fromEntries(
+          sliced.map((p) => [p.id, { record: "raw", text: paymentLineOf(p) }])
+        );
         return { fresh, payload: sliced, request: req, status: "ok" };
       } catch {
         return unavailable(req);
@@ -137,16 +139,9 @@ export function defaultObserverReaders(now: Date = clock()): ObserverReaders {
     },
     search: async (req) => {
       try {
-        const text = await search(req.query, {
-          ...(req.from ? { from: req.from } : {}),
-          ...(req.to ? { to: req.to } : {}),
-        });
-        return {
-          fresh: {},
-          payload: text.slice(0, 12_000),
-          request: req,
-          status: "ok",
-        };
+        const text = await search(req.query, req, deletionsNow, extraRefs);
+        const payload = text.slice(0, 12_000);
+        return { fresh: {}, payload, request: req, status: "ok" };
       } catch {
         return unavailable(req);
       }

@@ -85,11 +85,24 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let sent: Int
         public let of: Int
         public let remainder: String?
+        public let remainderCardVersion: String?
         public let why: String
+    }
+
+    /// The copy a hand edit replaced the card with (`kind == "edited"`): its `ref` and `cardVersion`.
+    public struct EditedCard: Sendable, Equatable {
+        public let ref: String
+        public let cardVersion: String
+
+        public init(ref: String, cardVersion: String) {
+            (self.ref, self.cardVersion) = (ref, cardVersion)
+        }
     }
 
     public let ref: String
     public let kind: String
+    /// Present on `kind == "edited"`: the replacement card's `cardVersion` to send next.
+    public let cardVersion: String?
     public let changed: Changed?
     /// Nothing to send: absent.
     public let send: Send?
@@ -105,6 +118,11 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
 
     /// His hand edit's new card (`kind` `edited`), the one to answer next, never the withdrawn one; nil for any other answer.
     public var editedRef: String? { kind == "edited" ? ref : nil }
+
+    /// His hand edit's new card with its `cardVersion`; nil for any other answer.
+    public var editedCard: EditedCard? {
+        kind == "edited" ? cardVersion.map { EditedCard(ref: ref, cardVersion: $0) } : nil
+    }
 
     /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
     public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }

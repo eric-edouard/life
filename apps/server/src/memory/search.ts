@@ -313,8 +313,9 @@ function textCandidates(
  */
 export async function search(
   words: string,
-  asked: DayRange = {},
-  hiddenOf: () => Deletions = deletionsNow
+  asked: DayRange,
+  hiddenOf: () => Deletions,
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
@@ -394,7 +395,8 @@ export async function search(
     words,
     (cited) => readEpisodesByIds(cited, corrections),
     new Set(found.map((m) => m.id)),
-    !(asked.from || asked.to)
+    !(asked.from || asked.to),
+    extraSituationRefs
   );
   const [voiceLines, chats, mailLines] = await Promise.all([
     voice,
@@ -452,7 +454,8 @@ export async function readSituationsOf(
   words: string,
   episodes: Parameters<typeof readSituationNow>[1],
   shown: ReadonlySet<string>,
-  isNow: boolean
+  isNow: boolean,
+  extraSituationRefs: (ref: string) => readonly string[]
 ) {
   const { names, nameOf, refOf, truth } = await readPeople();
   const aliases = (ref: string) =>
@@ -470,15 +473,18 @@ export async function readSituationsOf(
       : `Situation with ${nameOf(ref)}`;
   return [
     ...whole.flatMap((ref) =>
-      situationBlock(title(ref), readSituationNow(ref, episodes, refOf))
+      situationBlock(
+        title(ref),
+        readSituationNow(ref, episodes, refOf, extraSituationRefs)
+      )
     ),
     ...refs
       .filter((ref) => !whole.includes(ref))
       .flatMap((ref) =>
         situationBlock(
           `${title(ref)}, on the episodes below`,
-          readSituationNow(ref, episodes, refOf).filter((p) =>
-            p.cites.some((id) => shown.has(id))
+          readSituationNow(ref, episodes, refOf, extraSituationRefs).filter(
+            (p) => p.cites.some((id) => shown.has(id))
           )
         )
       ),

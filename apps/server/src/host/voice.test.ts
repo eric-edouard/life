@@ -85,6 +85,7 @@ test("the server gets hashes, never tokens, and listens on loopback", () => {
       secrets: {
         deviceToken: "phone-token",
         elevenLabsKey: "el",
+        lifeToken: "life-token",
         macToken: "mac-token",
       },
     })
@@ -94,6 +95,7 @@ test("the server gets hashes, never tokens, and listens on loopback", () => {
   expect(env.LISTEN_HOST).toBe("127.0.0.1");
   expect(env.PUBLIC_BASE_URL).toBe("https://life.example/voice");
   expect(env.DEVICE_TOKEN_HASH).toBe(sha("phone-token"));
+  expect(env.LIFE_TOKEN_HASH).toBe(sha("life-token"));
   expect(env.CORRECTIONS_TOKEN_HASH).toBeUndefined();
   expect(env.MAC_TOKEN_HASH).toBe(sha("mac-token"));
   expect(env.ELEVENLABS_API_KEY).toBe("el");
@@ -193,7 +195,7 @@ test("minting fills only the missing secrets, keeps every key voice doesn't own,
     expect(secrets.macToken).toBe("kept");
     expect(secrets.claudeToken).toBe("claude");
     expect(secrets.future).toBe(1);
-    for (const k of ["deviceToken", "identitySecret"]) {
+    for (const k of ["deviceToken", "lifeToken", "identitySecret"]) {
       expect(String(secrets[k])).toMatch(TOKEN);
     }
     // Life's own secret (`SECRETS.backupKey`), never voice's.
@@ -397,9 +399,11 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
   setSettings({ voice: { ...voice, url: server.url.origin } });
   process.env.VOICE_TOKEN = "env-token";
   mkdirSync(dirname(VOICE_SECRETS), { recursive: true });
-  writeFileSync(VOICE_SECRETS, JSON.stringify({ deviceToken: "device" }), {
-    mode: 0o600,
-  });
+  writeFileSync(
+    VOICE_SECRETS,
+    JSON.stringify({ deviceToken: "device", lifeToken: "life" }),
+    { mode: 0o600 }
+  );
   try {
     // A test's data is a second Life.
     expect(pairTokenOf(true)).toBeUndefined();
@@ -410,12 +414,19 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
       expect(pairTokenOf()).toBeUndefined();
       expect(pairTokenOf(true)).toBe("device");
       await call("/status/live");
+      // deviceToken alone never authenticates Life (voice-life-token-scope).
+      writeFileSync(VOICE_SECRETS, JSON.stringify({ deviceToken: "device" }), {
+        mode: 0o600,
+      });
+      delete process.env.VOICE_TOKEN;
+      await expect(call("/status/live")).rejects.toThrow("lifeToken");
+      process.env.VOICE_TOKEN = "env-token";
       chmodSync(VOICE_SECRETS, 0o640);
       await expect(call("/status/live")).rejects.toThrow("readable by others");
     } finally {
       own.mockRestore();
     }
-    expect(seen).toEqual(["Bearer env-token", "Bearer device"]);
+    expect(seen).toEqual(["Bearer env-token", "Bearer life"]);
     expect(pairLinkOf("https://life.example", "ABC234")).toBe(
       "life://pair?code=ABC234&life=https%3A%2F%2Flife.example"
     );

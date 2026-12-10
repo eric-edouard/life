@@ -1,7 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { IS_COMPILED_HELPER } from "../core/paths";
-import type { Reader } from "./visibility";
-import type { DayRange } from "./zones";
+import type { Reader } from "../memory/visibility";
+import type { DayRange } from "../memory/zones";
 
 type Reply = { id: number; result: string } | { id: number; error: string };
 
@@ -22,7 +22,7 @@ let next = 0;
 function spawnSlot(): Slot {
   // The executable's entrypoints share the server src root, unlike a source module's URL.
   const path = IS_COMPILED_HELPER
-    ? "./memory/search-worker.ts"
+    ? "./host/search-worker.ts"
     : "./search-worker.ts";
   const worker = new Worker(new URL(path, import.meta.url));
   worker.unref();

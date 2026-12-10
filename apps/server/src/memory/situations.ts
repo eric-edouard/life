@@ -1,7 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { hasAddOn } from "../core/add-ons";
-import { readJson } from "../core/files";
 import { digest } from "../core/hash";
 import { endingAtNewest } from "../core/lists";
 import type { Episode } from "../records/episode";
@@ -13,15 +11,8 @@ import {
   pagedNow,
   personallyClose,
 } from "./closeness";
-import { isHiddenUntilRedone, shownKeyOf } from "./deletions";
-import {
-  daysOf,
-  deletionsNow,
-  historyPath,
-  pagePath,
-  SITUATIONS,
-  situationPath,
-} from "./memory-files";
+import { shownKeyOf } from "./deletions";
+import { daysOf, pagePath, SITUATIONS, situationPath } from "./memory-files";
 import { readRecentEpisodesForPeople } from "./memory-reads";
 import { refContext } from "./model-context";
 import { OWNER, readMayKeep } from "./read-truth";
@@ -70,14 +61,15 @@ type StandingEpisodes = readonly {
 export const readSituationNow = (
   ref: string,
   episodes: StandingEpisodes | ((cited: string[]) => StandingEpisodes),
-  refOf: (ref: string) => string
+  refOf: (ref: string) => string,
+  extraLiveOf: (ref: string) => readonly string[]
 ) => {
   const cited = [
     ...new Set(readSituation(ref)?.parts.flatMap((p) => p.cites) ?? []),
   ];
   const live = new Set([
     ref,
-    ...(hasStoryNow(ref) ? [`${ref}/story`] : []),
+    ...extraLiveOf(ref),
     ...(typeof episodes === "function" ? episodes(cited) : episodes)
       .filter(
         (m) => ref === OWNER || m.people.some((p) => refOf(p.ref) === ref)
@@ -89,25 +81,6 @@ export const readSituationNow = (
     shownKeyOf.situation(ref),
     SITUATION_PROMPT,
     live
-  );
-};
-
-/**
- * Whether their story stands now: written, and not shown words he deleted since (the history's own rule, read here from
- * its file: `personal/` is the host's). A part citing a story gone goes with it.
- */
-const hasStoryNow = (ref: string) => {
-  const story = readJson<{ story?: { built: string; through: string } | null }>(
-    historyPath(ref)
-  )?.story;
-  return (
-    story !== null &&
-    story !== undefined &&
-    !isHiddenUntilRedone(
-      shownKeyOf.history(ref, `story:${story.through}`),
-      story.built,
-      deletionsNow()
-    )
   );
 };
 
@@ -164,9 +137,10 @@ export interface PersonaReading {
   text: string;
 }
 
-/** What the host hands the step from `personal/`, which memory cannot read: the persona's readings and the story's text. */
+/** What the host hands the step from `personal/`, which memory cannot read: the persona's readings, the story's text, and any live add-on cite refs. */
 export interface SituationReadings {
-  personaOf: (ref: string, today: string) => PersonaReading[];
+  extraLiveOf: (ref: string) => readonly string[];
+  personaOf: (ref: string, today: string) => PersonaReading[] | undefined;
   storyOf: (ref: string) => string | undefined;
 }
 
@@ -217,7 +191,7 @@ const callOf = (
   digested: ReturnType<typeof situationInputOf>,
   shown: {
     page: string;
-    persona: PersonaReading[];
+    persona: PersonaReading[] | undefined;
     story: string | undefined;
     today: string;
   }
@@ -226,7 +200,7 @@ const callOf = (
     episodes: digested.episodes,
     page: { ref: t.ref, text: shown.page },
     // To tell what repeats from what is new (its prompt part is cut while the add-on is off).
-    ...(hasAddOn("personas") ? { persona: shown.persona } : {}),
+    ...(shown.persona === undefined ? {} : { persona: shown.persona }),
     ...(shown.story
       ? { story: { ref: `${t.ref}/story`, text: shown.story } }
       : {}),
@@ -255,15 +229,13 @@ export async function situations({ personaOf, storyOf }: SituationReadings) {
   await inBatches(targets, step, (t, dir) =>
     step.attempt(
       async () => {
-        const persona = hasAddOn("personas")
-          ? personaOf(t.ref, step.today)
-          : [];
+        const persona = personaOf(t.ref, step.today);
         const text = pageText(t.ref);
         const digested = situationInputOf(
           t.episodes,
           people.nameOf,
           text,
-          persona
+          persona ?? []
         );
         // His words on what Life may keep are an input: adding or changing them rebuilds the situation.
         const inputs = inputsOf(promptNameNow(SITUATION_PROMPT, mayKeep), {

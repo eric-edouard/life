@@ -44,6 +44,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
         (d) =>
           ({
             about: [],
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             ref: d.id,
@@ -60,7 +61,11 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
           method: "tools/call",
           params: {
             _meta: { ...META, ...meta },
-            arguments: { options: ["yes"], ref: id },
+            arguments: {
+              cardVersion: "0000000000000000",
+              options: ["yes"],
+              ref: id,
+            },
             name: "answer_decision",
           },
         }),

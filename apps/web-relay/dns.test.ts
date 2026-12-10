@@ -155,3 +155,14 @@ test("with no wildcard address in the zone, nothing of the name's is deleted", a
   ).rejects.toThrow("no wildcard A record");
   expect(calls.some((c) => c.startsWith("delete"))).toBe(false);
 });
+
+test("relay-empty-name-apex: porkbunDns refuses an empty or malformed name before calling Porkbun", async () => {
+  const calls = fakePorkbun({});
+  await expect(
+    porkbunDns("k", "s").setNameRecords("", CAA_NONE)
+  ).rejects.toThrow("invalid name");
+  await expect(
+    porkbunDns("k", "s").setNameRecords("-bad", CAA_NONE)
+  ).rejects.toThrow("invalid name");
+  expect(calls).toEqual([]);
+});

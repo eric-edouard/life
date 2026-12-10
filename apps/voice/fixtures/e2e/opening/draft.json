@@ -95,7 +95,8 @@
             "ref": "person:jade"
           }
         },
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",
@@ -155,7 +156,8 @@
         "question": "Call the bank to confirm your new card?",
         "ref": "dec_000000000019",
         "title": "Call the bank",
-        "openingPart": "now"
+        "openingPart": "now",
+        "cardVersion": "0000000000000000"
       },
       "isOpen": true,
       "kind": "ask",

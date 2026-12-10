@@ -517,7 +517,12 @@ struct CardFullScreenView: View {
             Motion.animate { life.startNaming(decision) }
             return
         }
-        tap(AnswerRequest(ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil), on: decision)
+        let isLater = option.id == "later" || (decision.group == .yourMove && option.id == "not-now")
+        tap(
+            AnswerRequest(
+                ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil,
+                cardVersion: isLater ? nil : decision.cardVersion),
+            on: decision)
     }
 
     /// His tap, through the one in-app gate (`LifeStore.answerTapped`): its pill shows at once, and goes back to
@@ -533,8 +538,9 @@ struct CardFullScreenView: View {
 
     /// His Done on a multi-select card: every option he ticked, in one answer.
     private func answerPicks(_ ids: [String], ask: ThreadCard) {
+        let decision = ask.decision ?? keptDecision
         tap(
-            AnswerRequest(ref: ask.ref, options: ids), on: ask.decision ?? keptDecision,
+            AnswerRequest(ref: ask.ref, options: ids, cardVersion: decision?.cardVersion), on: decision,
             showing: AskActionsSection.donePicks)
     }
 

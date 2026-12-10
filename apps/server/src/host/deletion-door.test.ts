@@ -4,17 +4,15 @@ import { join } from "node:path";
 import { appendJsonl } from "../core/files";
 import { setSettings, settings } from "../core/settings";
 import { readChats } from "../memory/chat-events";
-import { deletionsOf, isDeleted } from "../memory/deletions";
+import { deletionsOf, isDeleted, shownKeyOf } from "../memory/deletions";
 import { cursorAt } from "../memory/draft";
 import { wroteSince } from "../memory/draft-send";
 import { reindex } from "../memory/index-writer";
 import {
   CORRECTIONS,
-  HISTORIES,
   INDEX,
   OBSERVATIONS,
   observationStatusOf,
-  PERSONAS,
   readCorrections,
   readIndex,
   readObservationStatusInputs,
@@ -28,7 +26,8 @@ import { transcripts } from "../memory/unit-words";
 import { writeUnits } from "../memory/unit-writer";
 import { chatHits, fetchOf } from "../memory/words";
 import { dayRange } from "../memory/zones";
-import { readPersona } from "../personal/personas";
+import { HISTORIES, readHistory } from "../personal/histories";
+import { PERSONAS, readPersona } from "../personal/personas";
 import {
   type Correction,
   Correction as CorrectionSchema,
@@ -476,5 +475,83 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
   } finally {
     server.close();
     setSettings({ sources: before });
+  }
+});
+
+// Regression case: addons-delete-while-off (deleting words while personas/histories are off must still hide their stored files once turned back on).
+test("addons-delete-while-off: deleting while personas and histories are off still hides their stored files when turned back on", async () => {
+  const prevSources = settings().sources;
+  const prevPersonal = settings().personal;
+  const server = fakeVoiceServer();
+  setSettings({ personal: null, sources: ["voice"] });
+  try {
+    rmSync(CORRECTIONS, { force: true });
+    recorded();
+    await writeUnits(
+      [DAY],
+      [
+        unit({
+          date: DAY,
+          end: AT2,
+          hash: OLD_HASH,
+          id: "unit_0000000000cc",
+          key: "c1",
+          people: [KIT],
+          refs: [TURN],
+          source: "voice",
+          start: AT,
+          title: "Conversation at 11:00",
+        }),
+      ]
+    );
+    mkdirSync(PERSONAS, { recursive: true });
+    mkdirSync(HISTORIES, { recursive: true });
+    await Bun.write(
+      join(PERSONAS, "test-kit.json"),
+      JSON.stringify({
+        built: "2026-10-15T00:00:00.000Z",
+        gist: "A carpenter who works early.",
+        inputs: "a",
+        lines: [],
+        madeBy: MADE_BY,
+        page: KIT,
+        schemaVersion: 2,
+      })
+    );
+    await Bun.write(
+      join(HISTORIES, "test-kit.json"),
+      JSON.stringify({
+        months: [
+          {
+            built: "2026-10-15T00:00:00.000Z",
+            inputs: "a",
+            madeBy: MADE_BY,
+            month: "2026-10",
+            parts: [{ quotes: [], summary: "Met at the pier." }],
+          },
+        ],
+        schemaVersion: 1,
+        story: null,
+      })
+    );
+    // Delete the turn while BOTH personas and histories are OFF.
+    const ask = { refs: [TURN], said: "remove the pier talk" };
+    const preview = await deleteFromMemoryAndTodoItems(ask);
+    if (!("confirm" in preview)) {
+      throw new Error("expected deletion preview");
+    }
+    expect(preview.reaches.shown).toContain(shownKeyOf.persona(KIT));
+    expect(preview.reaches.shown).toContain(shownKeyOf.history(KIT, "2026-10"));
+    await deleteFromMemoryAndTodoItems({ ...ask, confirm: preview.confirm });
+
+    // Turn both add-ons back ON: neither the persona nor the October history month may resurface.
+    setSettings({
+      personal: { histories: { from: "2024-01" }, personas: {} },
+    });
+    expect(readPersona(KIT)).toBeNull();
+    expect(readHistory(KIT).months).toEqual([]);
+  } finally {
+    server.close();
+    setSettings({ personal: prevPersonal ?? null, sources: prevSources });
   }
 });

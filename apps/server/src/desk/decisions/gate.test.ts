@@ -31,6 +31,7 @@ import {
   gateVerdictOf,
   nextBatchAtOf,
   readGate,
+  SENT_BACK,
 } from "./gate";
 
 const now = new Date("2026-11-25T12:00:00.000Z");
@@ -664,5 +665,68 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
     expect(d?.delivered?.at).toBe("2026-12-04T08:05:00.000Z");
   } finally {
     setSystemTime();
+  }
+});
+
+// Regression case: desk-gate-send-back-crash (a crash after recordDelivered(send_back) and before queuing SENT_BACK permanently dropped the agent's wake).
+test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once from a crashed send_back card on disk", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-gate-crash-"));
+  const desk = { db: openDesk(join(dir, "d.sqlite")), runtimes: {} };
+  const tickTime = new Date("2026-12-05T09:00:00.000Z");
+  try {
+    setSystemTime(tickTime);
+    const agentId = "agt_000000000001";
+    const assignmentId = "asg_000000000001";
+    desk.db.run(
+      "insert into agent (id, brief, runtime, folder, status, created_at) values (?, ?, ?, ?, ?, ?)",
+      [agentId, "brief", "fake", dir, "active", tickTime.toISOString()]
+    );
+    desk.db.run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path) values (?, ?, ?, ?, ?, ?)",
+      [
+        assignmentId,
+        agentId,
+        tickTime.toISOString(),
+        "owner",
+        iso(tickTime.getTime() + HOUR),
+        join(dir, "notes.md"),
+      ]
+    );
+    const card = await requestDecision("desk", {
+      agent: agentId,
+      ask: "Send a note",
+      context: "A made-up reason to ask.",
+      deadline: iso(tickTime.getTime() + 48 * HOUR),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Send it?",
+      recommended: "yes",
+      title: "Send a note",
+    });
+    // Crash state on disk: delivered(send_back) is persisted in DECISIONS, but no SENT_BACK row exists in desk.db.
+    recordDelivered(
+      card.id,
+      { note: "Add the source.", rules: ["send back"], verdict: "send_back" },
+      tickTime
+    );
+    expect(deskRead.queuedEvents(desk.db, assignmentId)).toEqual([]);
+
+    await gateDecisions(desk, tickTime);
+    const afterFirst = deskRead.queuedEvents(desk.db, assignmentId);
+    expect(afterFirst).toHaveLength(1);
+    expect(afterFirst[0]).toMatchObject({
+      event_id: `${card.id}.${SENT_BACK}`,
+      name: SENT_BACK,
+    });
+
+    // A second tick is a no-op: never double-queues SENT_BACK.
+    await gateDecisions(desk, tickTime);
+    expect(deskRead.queuedEvents(desk.db, assignmentId)).toHaveLength(1);
+  } finally {
+    setSystemTime();
+    desk.db.close();
+    rmSync(dir, { force: true, recursive: true });
   }
 });
