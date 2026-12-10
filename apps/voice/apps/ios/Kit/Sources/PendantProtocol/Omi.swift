@@ -156,8 +156,12 @@ public enum OmiNotification: Equatable, Sendable {
 /// One ring record: a 4-byte big-endian UTC second, then 440 bytes of Opus frames packed as `[length][frame]…`.
 /// The stamp is when the firmware wrote the record, after its frames: about 100 ms of audio at 32 kbps.
 public struct OmiRecord: Equatable, Sendable {
-    public static let size = 444
+    public static let size = stampSize + payloadSize
+    /// The big-endian UTC second the record opens with.
+    static let stampSize = 4
     static let payloadSize = 440
+    /// A frame's length is one byte.
+    static let maxFrameSize = 255
     /// Bit 31 marks seconds since boot, not UTC (draft custody firmware, with the clock unset).
     static let uptimeFlag: UInt32 = 0x8000_0000
 
@@ -172,13 +176,13 @@ public struct OmiRecord: Equatable, Sendable {
     public init(decoding data: Data) throws(ProtocolError) {
         guard data.count == Self.size else { throw .truncated }
         let bytes = [UInt8](data)
-        let stamp = bytes[0..<4].reduce(0) { $0 << 8 | UInt32($1) }
+        let stamp = bytes[0..<Self.stampSize].reduce(0) { $0 << 8 | UInt32($1) }
         timestampSeconds = stamp & Self.uptimeFlag == 0 ? stamp : nil
         clockSeconds = stamp & ~Self.uptimeFlag
         // A zero byte is padding. The firmware may end a record with a length whose frame went to the next record;
         // whatever follows it is stale (`ring_protocol.dart` `parseAudioPayload`).
         var frames: [Data] = []
-        var offset = 4
+        var offset = Self.stampSize
         while offset < bytes.count - 1 {
             let length = Int(bytes[offset])
             if length == 0 {
@@ -195,7 +199,7 @@ public struct OmiRecord: Equatable, Sendable {
     /// Packs `frames` the firmware's way. Used by the simulated Omi; frames that don't fit are dropped.
     public static func encode(timestampSeconds: UInt32, frames: [Data]) -> Data {
         var payload = Data()
-        for frame in frames where frame.count <= 255 && payload.count + frame.count + 1 < payloadSize {
+        for frame in frames where frame.count <= maxFrameSize && payload.count + frame.count + 1 < payloadSize {
             payload.append(UInt8(frame.count))
             payload.append(frame)
         }

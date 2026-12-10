@@ -101,7 +101,7 @@
         /// Records `count` pages of 20 ms Opus packets (some 1-byte DTX packets included).
         public func record(pages count: Int, packetsPerPage: Int = 50) {
             // Like the firmware, each page is stamped when it opens, so the pages end now and follow each other.
-            let pageMillis = Int64(packetsPerPage) * 20
+            let pageMillis = Int64(packetsPerPage) * DeviceKind.packetMillis
             let start = Int64(Date().timeIntervalSince1970 * 1000) + clockSkewMillis - Int64(count) * pageMillis
             for page in 0..<count {
                 append(packets: packetsPerPage, openedAt: start + Int64(page) * pageMillis)
@@ -112,7 +112,7 @@
         /// audio pages, opened by a start marker and closed by a stop marker, ending now. Like the firmware, a status
         /// is pushed at each state change.
         public func recordVoice(pages count: Int, packetsPerPage: Int = 75) {
-            let pageMillis = Int64(packetsPerPage) * 20
+            let pageMillis = Int64(packetsPerPage) * DeviceKind.packetMillis
             let start = Int64(Date().timeIntervalSince1970 * 1000) + clockSkewMillis - Int64(count) * pageMillis
             session += 1
             sendUnsolicitedStatus()
@@ -425,7 +425,7 @@
                 }
                 for (offset, packet) in page.opusPackets.enumerated() {
                     flash.message(3) { chunk in
-                        chunk.varint(1, UInt64(offset * 20))
+                        chunk.varint(1, UInt64(Int64(offset) * DeviceKind.packetMillis))
                         chunk.message(2) { audio in
                             if page.encrypted {
                                 audio.message(13) { $0.bytes(2, packet) }
@@ -440,7 +440,7 @@
                 }
                 if page.stopsSession {
                     flash.message(3) { chunk in
-                        chunk.varint(1, UInt64(page.opusPackets.count * 20))
+                        chunk.varint(1, UInt64(Int64(page.opusPackets.count) * DeviceKind.packetMillis))
                         chunk.message(12) { $0.bool(2, true) }
                     }
                 }
