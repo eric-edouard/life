@@ -1,31 +1,34 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { Database } from "bun:sqlite";
+import { describe, expect, it, spyOn } from "bun:test";
+import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
-import * as locks from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { projectMatterEvents, projectMatterLog } from "./matter-events";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import { indexFileOf } from "./matter-index";
+import {
+  readMatterByIdIndexed,
+  readOpenMattersIndexed,
+} from "./matter-index-reads";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvent, appendMatterEvents } from "./matter-writer";
 
-const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) {
-    rmSync(d, { force: true, recursive: true });
-  }
-});
-const logFile = (): string => {
-  const dir = mkdtempSync(join(tmpdir(), "life-matter-writer-"));
-  dirs.push(dir);
-  return join(dir, "matter-log.jsonl");
-};
+const logFile = (): string =>
+  join(
+    tmpdir(),
+    `life-matter-writer-${crypto.randomUUID()}`,
+    "matter-log.jsonl"
+  );
 const AT = "2026-12-01T09:00:00Z";
 const RAW = "msg:whatsapp|w1";
-const idOf = (n: number): string =>
-  `matter_${n.toString(16).padStart(12, "0")}`;
+const HEX = 16;
+const ID_DIGITS = 12;
+const SUFFIX_LENGTH = 1200;
+const hexOf = (n: number): string => n.toString(HEX).padStart(ID_DIGITS, "0");
+const idOf = (n: number): string => `matter_${hexOf(n)}`;
+const mevOf = (n: number): string => `mev_${hexOf(n)}`;
 const opened = (matterId: string, by = "owner"): MatterEventDraft =>
   MatterEvent.parse({
     at: AT,
@@ -36,10 +39,11 @@ const opened = (matterId: string, by = "owner"): MatterEventDraft =>
     matterId,
     origin: "ask",
     primary: { at: AT, ref: RAW },
-  }) as MatterEventDraft;
+  });
 
 describe("matter writer", () => {
-  it("matter-writer-busy-refuses: another process holding the index past the wait refuses every draft as busy, nothing written", () => {
+  it("matter-writer-busy-refuses: another process holding the index past the wait refuses every draft as busy, nothing written", async () => {
+    const locks = await import("../../core/lock");
     const file = logFile();
     const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
       throw new locks.SyncLockTimeout("held");
@@ -55,7 +59,9 @@ describe("matter writer", () => {
       projectMatterLog(NO_DELETIONS, () => undefined, file).matters
     ).toHaveLength(0);
   });
+});
 
+describe("matter writer parity", () => {
   it("matter-writer-parity: the index-validated writer accepts and refuses exactly what a whole-log fold does", () => {
     const file = logFile();
     const [a, b] = [idOf(1), idOf(2)];
@@ -87,7 +93,7 @@ describe("matter writer", () => {
       },
       { at: AT, by: "owner", kind: "reopened", matterId: a, refs: [] },
       { action: "take", at: AT, by: "owner", kind: "control", matterId: b },
-    ] as MatterEventDraft[];
+    ];
     const written = drafts.map(
       (d) =>
         "event" in
@@ -101,7 +107,7 @@ describe("matter writer", () => {
       drafts.map((d, i) =>
         MatterEvent.parse({
           ...d,
-          id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
+          id: mevOf(i + 1),
         })
       ),
       () => undefined,
@@ -109,38 +115,40 @@ describe("matter writer", () => {
     );
     const refusedWhole = new Set(whole.refused);
     expect(written).toStrictEqual(
-      drafts.map(
-        (_, i) =>
-          !refusedWhole.has(`mev_${(i + 1).toString(16).padStart(12, "0")}`)
-      )
+      drafts.map((_, i) => !refusedWhole.has(mevOf(i + 1)))
     );
     expect(readOpenMattersIndexed(NO_DELETIONS, file)).toStrictEqual(
       whole.matters.filter((m) => m.lifecycle === "open")
     );
   });
+});
 
+describe("matter index under the writer", () => {
   it("matter-index-grows-in-batches: a long missing suffix grows in slices and reads as a rebuild does", () => {
     const file = logFile();
     appendMatterEvents([opened(idOf(1))], { d: NO_DELETIONS, file });
-    const suffix = Array.from({ length: 1200 }, (_, i) =>
+    const suffix = Array.from({ length: SUFFIX_LENGTH }, (_, i) =>
       MatterEvent.parse({
         ...opened(idOf(i + 2)),
-        id: `mev_${(i + 2).toString(16).padStart(12, "0")}`,
+        id: mevOf(i + 2),
       })
     );
     appendJsonl(file, MatterEvent, suffix);
     const grown = readOpenMattersIndexed(NO_DELETIONS, file).map((m) => m.id);
-    expect(grown).toHaveLength(1201);
-    expect(grown.toSorted()).toStrictEqual(
+    expect(grown).toHaveLength(SUFFIX_LENGTH + 1);
+    const byId = (x: string, y: string): number => x.localeCompare(y);
+    expect(grown.toSorted(byId)).toStrictEqual(
       projectMatterLog(NO_DELETIONS, () => undefined, file)
         .matters.map((m) => m.id)
-        .toSorted()
+        .toSorted(byId)
     );
   });
   it("matter-noop-owner-event-accepted & matter-noop-life-event-refused: Life's look that changes nothing is refused, his same word is kept", () => {
     const file = logFile();
     const id = idOf(1);
-    const look = (by: string) =>
+    const look = (
+      by: MatterEventDraft["by"]
+    ): ReturnType<typeof appendMatterEvent> =>
       appendMatterEvent(
         {
           at: AT,
@@ -149,12 +157,69 @@ describe("matter writer", () => {
           matterId: id,
           nextLook: "2026-12-09T09:00:00Z",
           refs: [{ at: AT, ref: RAW }],
-        } as MatterEventDraft,
+        },
         { d: NO_DELETIONS, file }
       );
     appendMatterEvent(opened(id), { d: NO_DELETIONS, file });
     expect("event" in look("code")).toBe(true);
     expect(look("code")).toStrictEqual({ refused: "not_accepted" });
     expect("event" in look("owner")).toBe(true);
+  });
+});
+
+describe("matter index locks", () => {
+  /** A log holding one matter, its index caught up by one read. */
+  const readOnce = (): { file: string; id: string; index: string } => {
+    const file = logFile();
+    const id = idOf(1);
+    appendMatterEvent(opened(id), { d: NO_DELETIONS, file });
+    readOpenMattersIndexed(NO_DELETIONS, file);
+    return { file, id, index: indexFileOf(file) };
+  };
+
+  it("matter-index-log-vanished-under-lock: a log lost while acquiring the lock never permits a stale indexed lookup", async () => {
+    const fileLocks = await import("../../core/lock");
+    const { file, id, index } = readOnce();
+    const db = new Database(index);
+    db.run("update matters set matter_json = 'bad json'");
+    db.close();
+    const original = fileLocks.withSyncLock;
+    const lock = spyOn(fileLocks, "withSyncLock").mockImplementation(
+      <T>(path: string, run: () => T, every?: number, timeout?: number): T =>
+        original(
+          path,
+          () => {
+            rmSync(file);
+            return run();
+          },
+          every,
+          timeout
+        )
+    );
+    try {
+      expect(readMatterByIdIndexed(id, NO_DELETIONS, file)).toBeNull();
+    } finally {
+      lock.mockRestore();
+    }
+  });
+
+  it("matter-index-typed-lock-timeout & matter-index-busy-reads-snapshot: a lock timeout answers from the last snapshot by its type, never its message", async () => {
+    const { file, id, index } = readOnce();
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("unrelated timeout wording");
+    });
+    try {
+      expect(readMatterByIdIndexed(id, NO_DELETIONS, file)?.id).toBe(id);
+      const message = `lock held past the wait: ${index}.lock`;
+      lock.mockImplementation(() => {
+        throw new Error(message);
+      });
+      expect(() => readMatterByIdIndexed(id, NO_DELETIONS, file)).toThrow(
+        message
+      );
+    } finally {
+      lock.mockRestore();
+    }
   });
 });

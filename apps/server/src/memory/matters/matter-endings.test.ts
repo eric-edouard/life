@@ -3,6 +3,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { projectMatterEvents } from "./matter-events";
+import { draftEventIdOf } from "./matter-writer";
 
 // Finding 6/7 ending table (B-MATTERS plan): record endings fold-close, every Drop drops, a suspected ending asks him.
 const RAW = "msg:whatsapp|w1";
@@ -46,7 +47,7 @@ const foldTwoStepsThen = (
   ].map((e, i) =>
     MatterEvent.parse({
       by: "model",
-      id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
+      id: draftEventIdOf(i + 1),
       matterId: "matter_00000000000a",
       ...e,
     })

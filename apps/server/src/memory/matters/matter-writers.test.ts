@@ -1,5 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Glob } from "bun";
@@ -19,18 +18,20 @@ const WRITERS: Record<string, number> = {
   "memory/matters/matter-arrival.ts": 1,
   "memory/matters/matter-controls.ts": 1,
   "memory/matters/matter-sweep.ts": 1,
-  "memory/matters/matter-writer.ts": 3,
+  "memory/matters/matter-writer.ts": 2,
 };
-const CALL = /appendMatterEvents?\(/g;
-const RAW_APPEND = /appendJsonl\(\s*(?:file|MATTER_LOG)[^)]*MatterEvent/;
+const CALL = /appendMatterEvents?\(/gu;
+const RAW_APPEND = /appendJsonl\(\s*(?:file|MATTER_LOG)[^)]*MatterEvent/u;
+const textOf = (path: string): Promise<string> =>
+  Bun.file(join(SERVER, path)).text();
 
-const callsOf = (): Record<string, number> => {
+const callsOf = async (): Promise<Record<string, number>> => {
   const found: Record<string, number> = {};
-  for (const path of new Glob("**/*.ts").scanSync(SERVER)) {
-    if (path.endsWith(".test.ts")) {
-      continue;
-    }
-    const n = readFileSync(join(SERVER, path), "utf8").match(CALL)?.length ?? 0;
+  const sources = new Glob("**/*.ts");
+  for await (const path of sources.scan(SERVER)) {
+    const n = path.endsWith(".test.ts")
+      ? 0
+      : ((await textOf(path)).match(CALL)?.length ?? 0);
     if (n > 0) {
       found[path] = n;
     }
@@ -38,110 +39,103 @@ const callsOf = (): Record<string, number> => {
   return found;
 };
 
-const dirs: string[] = [];
-afterEach(() => {
-  for (const d of dirs.splice(0)) {
-    rmSync(d, { force: true, recursive: true });
-  }
-});
 const AT = "2026-12-01T09:00:00Z";
 const RAW = "msg:whatsapp|w1";
 const LATER = { at: "2026-12-03T09:00:00Z", ref: "msg:whatsapp|w2" };
 const ID = "matter_0000000000c1";
+const STEP = {
+  kind: "step",
+  owes: "owner",
+  refs: [LATER],
+  stepKind: "to_do",
+  text: "Send the photos",
+};
+const WATCH = {
+  kind: "watch",
+  watch: {
+    ends: false,
+    expects: "The transfer",
+    triggers: [{ person: "person:landlord-one" }],
+  },
+};
+
+/** A draft on `ID`, by Life unless `d` says otherwise, validated as the log's own events are. */
+const draftOf = (d: object): MatterEventDraft =>
+  MatterEvent.parse({
+    at: AT,
+    by: "code",
+    id: "mev_000000000000",
+    matterId: ID,
+    ...d,
+  });
 
 /** A log holding one matter he opened on `RAW`, closed by him when `isClosed`. */
 const logWith = (isClosed: boolean): string => {
-  const dir = mkdtempSync(join(tmpdir(), "life-matter-writers-"));
-  dirs.push(dir);
-  const file = join(dir, "matter-log.jsonl");
-  const write = (d: object): void => {
-    appendMatterEvent(
-      { at: AT, by: "owner", matterId: ID, ...d } as MatterEventDraft,
-      { d: NO_DELETIONS, file }
-    );
-  };
-  write({
+  const file = join(
+    tmpdir(),
+    `life-matter-writers-${crypto.randomUUID()}`,
+    "matter-log.jsonl"
+  );
+  const opened = {
+    by: "owner",
     goal: "Get the deposit back",
     kind: "opened",
     origin: "ask",
     primary: { at: AT, ref: RAW },
-  });
-  if (isClosed) {
-    write({ ending: "done", kind: "closed", refs: [] });
+  };
+  const closed = { by: "owner", ending: "done", kind: "closed", refs: [] };
+  for (const d of isClosed ? [opened, closed] : [opened]) {
+    appendMatterEvent(draftOf(d), { d: NO_DELETIONS, file });
   }
   return file;
 };
 const refusedOn = (file: string, draft: object): unknown =>
-  appendMatterEvent(
-    { at: AT, by: "code", matterId: ID, ...draft } as MatterEventDraft,
-    {
-      d: NO_DELETIONS,
-      file,
-      instantOf: () => undefined,
-    }
-  );
+  appendMatterEvent(draftOf(draft), {
+    d: NO_DELETIONS,
+    file,
+    instantOf: () => undefined,
+  });
 
 describe("matter writers", () => {
-  it("matter-writers-inventory: only the listed callers write the matter log, all through appendMatterEvents", () => {
-    expect(callsOf()).toStrictEqual(WRITERS);
-    const raw = Object.keys(callsOf()).filter(
-      (p) =>
-        p !== "memory/matters/matter-writer.ts" &&
-        RAW_APPEND.test(readFileSync(join(SERVER, p), "utf8"))
+  it("matter-writers-inventory: only the listed callers write the matter log, all through appendMatterEvents", async () => {
+    const calls = await callsOf();
+    expect(calls).toStrictEqual(WRITERS);
+    const others = Object.keys(calls).filter(
+      (p) => p !== "memory/matters/matter-writer.ts"
     );
-    expect(raw).toStrictEqual([]);
+    const texts = await Promise.all(others.map(textOf));
+    expect(
+      others.filter((_, i) => RAW_APPEND.test(texts[i] ?? ""))
+    ).toStrictEqual([]);
   });
 
-  it("matter-writers-inventory fixture: a new caller fails the inventory", () => {
+  it("matter-writers-inventory fixture: a new caller fails the inventory", async () => {
     expect({ ...WRITERS, "host/new-writer.ts": 1 }).not.toStrictEqual(
-      callsOf()
+      await callsOf()
     );
   });
 
-  it("matter-writers-lifecycle: a step or watch on a closed matter, a close on its raising line only, a pin, and Life over his hold are refused", () => {
+  it("matter-writers-lifecycle: a step or watch on a closed matter is refused, and written on an open one", () => {
     const closed = logWith(true);
-    const step = {
-      kind: "step",
-      owes: "owner",
-      refs: [LATER],
-      stepKind: "to_do",
-      text: "Send the photos",
-    };
-    expect(refusedOn(closed, step)).toStrictEqual({ refused: "not_accepted" });
-    const watch = {
-      kind: "watch",
-      watch: {
-        ends: false,
-        expects: "The transfer",
-        triggers: [{ person: "person:landlord-one" }],
-      },
-    };
-    expect(refusedOn(closed, watch)).toStrictEqual({ refused: "not_accepted" });
+    expect(refusedOn(closed, STEP)).toStrictEqual({ refused: "not_accepted" });
+    expect(refusedOn(closed, WATCH)).toStrictEqual({ refused: "not_accepted" });
     const open = logWith(false);
-    // The same drafts on an open matter are written: the refusals above are the lifecycle's.
-    expect(refusedOn(open, watch)).toHaveProperty("isWritten", true);
-    expect(refusedOn(open, step)).toHaveProperty("isWritten", true);
+    expect(refusedOn(open, WATCH)).toHaveProperty("isWritten", true);
+    expect(refusedOn(open, STEP)).toHaveProperty("isWritten", true);
+  });
+
+  it("matter-writers-lifecycle: a close on its raising line only, a pin, and Life over his hold are refused", () => {
+    const open = logWith(false);
     expect(
       refusedOn(open, { kind: "closing", refs: [{ at: AT, ref: RAW }] })
     ).toStrictEqual({ refused: "not_accepted" });
-    expect(() =>
-      MatterEvent.parse({
-        at: AT,
-        by: "owner",
-        id: "mev_000000000001",
-        kind: "pin",
-        matterId: ID,
-      })
-    ).toThrow();
+    expect(() => draftOf({ by: "owner", kind: "pin" })).toThrow();
     appendMatterEvent(
+      draftOf({ action: "take", by: "owner", kind: "control" }),
       {
-        action: "take",
-        at: AT,
-        by: "owner",
-        kind: "control",
-        matterId: ID,
-      } as MatterEventDraft,
-      { d: NO_DELETIONS, file: open }
+        d: NO_DELETIONS,
+        file: open,
+      }
     );
     expect(
       refusedOn(open, { action: "hand_back", kind: "control" })

@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as logs from "../../core/log";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
 import {
@@ -273,13 +272,34 @@ const manyBuilt = (n: number): Built => {
   } as Built;
 };
 
+/** Items one chunk of `manyBuilt` holds, and unit counts of six and two chunks. */
+const CHUNK_ITEMS = 40;
+const SIX_CHUNKS = 240;
+const TWO_CHUNKS = 80;
+
+/** A chunk screen whose second call throws, every other applying one item. */
+const failsOnSecondChunk = (): (() => Promise<{
+  applied: number;
+  isSeen: boolean;
+  reviewed: boolean;
+}>) => {
+  let calls = 0;
+  return () => {
+    calls += 1;
+    if (calls === 2) {
+      throw new Error("model down");
+    }
+    return Promise.resolve({ applied: 1, isSeen: true, reviewed: true });
+  };
+};
+
 describe("arrival ticks (findings 1, 2, 11a)", () => {
   it("matter-arrival-chunks-per-tick-capped: one tick screens at most MAX_CHUNKS_PER_TICK chunks; the rest stays unseen", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
     let calls = 0;
     const res = await runMatterArrival(
-      { built: [manyBuilt(240)], fileEvents: [], fileLines: new Map() },
+      { built: [manyBuilt(SIX_CHUNKS)], fileEvents: [], fileLines: new Map() },
       people,
       {
         appointments: false,
@@ -293,13 +313,14 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
         seenPath,
       }
     );
-    expect(res.items).toBe(240);
+    expect(res.items).toBe(SIX_CHUNKS);
     expect(calls).toBe(MAX_CHUNKS_PER_TICK);
-    const seen = JSON.parse(readFileSync(seenPath, "utf8")) as object;
-    expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * 40);
+    const seen: object = await Bun.file(seenPath).json();
+    expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
   });
 
   it("matter-arrival-chunk-error-logged: a throwing chunk is logged as matter.arrival and stops the run", async () => {
+    const logs = await import("../../core/log");
     const lines: unknown[][] = [];
     const spy = spyOn(logs, "log").mockImplementation((...a: unknown[]) => {
       lines.push(a);
@@ -308,42 +329,37 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
     try {
       const res = await screenChunks(
         [[], [], []] as never,
-        (() => {
-          let i = 0;
-          return () => {
-            i += 1;
-            if (i === 2) {
-              throw new Error("model down");
-            }
-            return Promise.resolve({
-              applied: 1,
-              isSeen: true,
-              reviewed: true,
-            });
-          };
-        })(),
-        () => seen.push(1)
+        failsOnSecondChunk(),
+        () => {
+          seen.push(1);
+        }
       );
       expect(res.applied).toBe(1);
     } finally {
       spy.mockRestore();
     }
     expect(seen).toStrictEqual([1]);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]?.[0]).toBe("run.error");
-    expect(lines[0]?.[1]).toMatchObject({ step: "matter.arrival" });
+    // One line: the arrays' lengths must match.
+    expect(lines).toMatchObject([["run.error", { step: "matter.arrival" }]]);
   });
+});
 
+describe("arrival crashes (finding 2)", () => {
   it("matter-appointment-seen-after-screening and matter-arrival-crash-resumes: a chunk that throws leaves its unit's appointment unread and its items unseen; chunks before it stay seen", async () => {
     const dir = tempDir();
     const seenPath = join(dir, "matter-seen.json");
     const read: number[] = [];
+    const logs = await import("../../core/log");
     const lines = spyOn(logs, "log").mockImplementation(() => undefined);
     let calls = 0;
     try {
-      const run = (fail: boolean) =>
+      const run = (isFailing: boolean): ReturnType<typeof runMatterArrival> =>
         runMatterArrival(
-          { built: [manyBuilt(80)], fileEvents: [], fileLines: new Map() },
+          {
+            built: [manyBuilt(TWO_CHUNKS)],
+            fileEvents: [],
+            fileLines: new Map(),
+          },
           people,
           {
             appointments: (ready) => {
@@ -353,7 +369,7 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
             file: join(dir, "matter-log.jsonl"),
             filterAsk: () => {
               calls += 1;
-              return Promise.resolve({ review: fail && calls === 2 });
+              return Promise.resolve({ review: isFailing && calls === 2 });
             },
             observerAsk: () => Promise.reject(new Error("crash mid-pass")),
             now: new Date("2026-12-02T12:20:00.000Z"),
@@ -363,8 +379,8 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
         );
       expect((await run(true)).appointmentReads).toBe(0);
       expect(read).toStrictEqual([]);
-      const afterCrash = JSON.parse(readFileSync(seenPath, "utf8")) as object;
-      expect(Object.keys(afterCrash)).toHaveLength(40);
+      const afterCrash: object = await Bun.file(seenPath).json();
+      expect(Object.keys(afterCrash)).toHaveLength(CHUNK_ITEMS);
       calls = 0;
       const again = await run(false);
       expect(calls).toBe(1);

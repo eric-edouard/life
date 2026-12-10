@@ -9,6 +9,14 @@ import { matterIdOf } from "../records/matter-event";
 import { Observation } from "../records/observation";
 import type { SourceEvent } from "../records/source";
 import { Unit } from "../records/unit";
+import { buildIndex } from "../test-data/build-index";
+import { deletionsNow, readCorrections } from "./corrections/corrections";
+import {
+  cutOf,
+  deletionDigestOf,
+  dependentsOf,
+  shownKeyOf,
+} from "./corrections/deletions";
 import { DECISIONS } from "./decisions/agent-question-lines";
 import { agentQuestionsNow } from "./decisions/agent-questions";
 import { requestDecision } from "./decisions/decision-ask";
@@ -18,17 +26,6 @@ import {
   deleteFromMemory,
   deletionProblemOf,
 } from "./delete-from-memory";
-
-const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
-
-import { buildIndex } from "../test-data/build-index";
-import { deletionsNow, readCorrections } from "./corrections/corrections";
-import {
-  cutOf,
-  deletionDigestOf,
-  dependentsOf,
-  shownKeyOf,
-} from "./corrections/deletions";
 import { projectMatterLog } from "./matters/matter-events";
 import { MATTER_INDEX } from "./matters/matter-index";
 import {
@@ -53,6 +50,8 @@ import {
 import { writePassages } from "./units/passages";
 import { SOURCES } from "./units/sources";
 import { dayUnitId } from "./units/unit-ids";
+
+const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
 const DIGEST = /^[0-9a-f]{16}$/;
 

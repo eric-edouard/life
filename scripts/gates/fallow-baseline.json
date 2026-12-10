@@ -34,7 +34,6 @@
   "apps/server/src/memory/corrections:shallow-directory": 1,
   "apps/server/src/memory/identity:shallow-directory": 1,
   "apps/server/src/memory/ledger:shallow-directory": 1,
-  "apps/server/src/memory/matters/matter-index.test.ts:health/file_lines:<file>": 1,
   "apps/server/src/memory/refs:shallow-directory": 1,
   "apps/server/src/memory/runs:shallow-directory": 1,
   "apps/server/src/memory/store:shallow-directory": 1,

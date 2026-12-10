@@ -97,10 +97,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     (e.by === "owner" || isChangeOf(m, e)),
 };
 
-/**
- * Whether Life's `revised` or `watch` changes a field of `m` (`nextLook` and `policyHash` count): a re-run's same event
- * is refused, so a pass over unchanged input appends nothing; his own are never refused.
- */
+/** Whether Life's `revised` or `watch` changes a field of `m` (`nextLook` and `policyHash` count): a re-run's same event is refused, so a pass over unchanged input appends nothing; his own are never refused. */
 function isChangeOf(m: MatterNow, e: EventOf<"revised" | "watch">) {
   const apply = APPLY[e.kind] as (
     cur: MatterNow,
@@ -127,10 +124,7 @@ const ACTIONABLE_STEP_KINDS: readonly string[] = [
 export const isActionableStepKind = (kind?: string) =>
   kind === undefined || ACTIONABLE_STEP_KINDS.includes(kind);
 
-/**
- * Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as
- * `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure.
- */
+/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure. */
 function foldStepEnded(
   m: MatterNow,
   e: EventOf<"step_ended">,
@@ -335,10 +329,7 @@ const hasRawRef = (e: MatterEvent) => {
 /** A source record's own instant, read by the caller from the record (never the instant an event claims for it). */
 export type InstantOf = (ref: string) => string | undefined;
 
-/**
- * The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves
- * forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask.
- */
+/** The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask. */
 export const recordInstantsNow = (): InstantOf => {
   let closes: Map<string, string> | undefined;
   return (ref) => {
@@ -351,11 +342,7 @@ export const recordInstantsNow = (): InstantOf => {
   };
 };
 
-/**
- * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
- * after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record
- * whose own instant (`instants`) is newer than his word (the safe reopen).
- */
+/** Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record whose own instant (`instants`) is newer than his word (the safe reopen). */
 const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
   ((hold.kind === "reopened" &&
     (e.kind === "closed" || e.kind === "closing")) ||
@@ -365,11 +352,7 @@ const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
     return at !== undefined && Date.parse(at) > Date.parse(hold.at);
   });
 
-/**
- * Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1), Life's own readings
- * beside it proving nothing: any other raw line may prove it, its instant shared too (a recording's turns can share
- * one); a drop needs no new line.
- */
+/** Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1), Life's own readings beside it proving nothing: any other raw line may prove it, its instant shared too (a recording's turns can share one); a drop needs no new line. */
 const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
   (e.kind === "closing" ||
     (e.kind === "closed" && e.ending === "done" && !e.why)) &&
@@ -450,13 +433,7 @@ function applyOneEvent(
   return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
 }
 
-/**
- * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats
- * every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back),
- * and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on
- * Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an
- * event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines.
- */
+/** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. */
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
@@ -527,10 +504,7 @@ export const isClosingMatter = (
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !s.ending;
 
-/**
- * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease
- * (`hasLiveLease`, the desk's `matter_work`). Pure.
- */
+/** The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease (`hasLiveLease`, the desk's `matter_work`). Pure. */
 export const uncarriedOpenMattersOf = (
   matters: readonly MatterNow[],
   hasLiveLease: (matterId: string) => boolean

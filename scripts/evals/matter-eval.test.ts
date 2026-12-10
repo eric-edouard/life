@@ -194,6 +194,9 @@ test("matter-eval-reruns-a-miss: a fixture under its bar is any critical miss, f
   expect(isFixtureUnderBarOf({ ...clean, rejected: 2 })).toBe(true);
 });
 
+/** One call's timeout: the hung call and its one retry each get it. */
+const CALL_TIMEOUT_MS = 5;
+
 test("matter-eval-call-timeout: a hung call is terminated and retried once", async () => {
   const { askOnce } = await import("@life/server/src/models/llm");
   const durations: number[] = [];
@@ -222,10 +225,10 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
         prompt: "memory-matter-observer.v12",
         reads: readsOf([{ source: "memory", unit: "fixture" }]),
         run: "fixture",
-        timeoutMs: 5,
+        timeoutMs: CALL_TIMEOUT_MS,
       })
     ).rejects.toThrow("timed out");
-    expect(durations).toStrictEqual([5, 5]);
+    expect(durations).toStrictEqual([CALL_TIMEOUT_MS, CALL_TIMEOUT_MS]);
   } finally {
     perf.mockRestore();
     spawn.mockRestore();

@@ -30,7 +30,10 @@ afterEach(() => {
 });
 const ID = "matter_00000000cc01";
 const AT = "2026-12-01T09:00:00Z";
-const REF = { at: AT, ref: "msg:gmail|controls-primary" };
+const REF: { at: string; ref: string } = {
+  at: AT,
+  ref: "msg:gmail|controls-primary",
+};
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "life-controls-"));
   dirs.push(dir);
@@ -342,7 +345,7 @@ describe("code endings (finding 11c)", () => {
       opts
     );
     const at = "2026-12-02T10:00:00Z";
-    const bytes = () => Bun.file(opts.file).size;
+    const bytes = (): number => Bun.file(opts.file).size;
     const before = bytes();
     expect(
       endStepsOnRecords([{ at, dropped: false, ref: stepRef.ref }], {

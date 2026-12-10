@@ -40,7 +40,7 @@ afterAll(() => setSystemTime());
 /** The backup key as `backup start` prints it: one word, long enough to be minted. */
 const PRINTED_KEY = /^\S{40,}$/;
 /** What a folder has free, as the Finder writes it. */
-const FREE_SPACE = /^\d+(\.\d)? (GB|TB)$/;
+const FREE_SPACE = /^\d+(?:\.\d)? (?:GB|TB)$/;
 
 test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", () => {
   const okAt = "2026-10-15T03:00:00.000Z";

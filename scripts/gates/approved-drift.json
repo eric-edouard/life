@@ -144,10 +144,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["14", "2"],
+    "after": ["15", "2"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MATTERS (owner standing Wave-2B A-everywhere rebuild authorization): matter index 14 -> 15 for the no-op refusal fold, a derived store rebuilt on first open"
   },
   {
     "after": null,

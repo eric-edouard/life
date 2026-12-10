@@ -123,69 +123,89 @@ test("catchUpOnRule filters units by instruction scope and persists event-native
   expect(open).toHaveLength(1);
   expect(open[0]?.title).toBe("Send signed contract");
 });
-describe("catch caps (finding 11b)", () => {
-  const truth = {
-    areas: [],
-    chats: [],
-    me: { text: "" },
-    organizations: [],
-    people: [],
-    projects: [],
+/** A made-up chat's pace: lines per minute, and the clock's minutes per hour and lines per hour. */
+const LINES_PER_MINUTE = 10;
+const MINUTES_PER_HOUR = 60;
+const LINES_PER_HOUR = LINES_PER_MINUTE * MINUTES_PER_HOUR;
+/** Lines per screened chunk, the cap he set, and the chunks past it a long chat cuts. */
+const CHUNK_LINES = 40;
+const CATCH_CAP = 25;
+const CUT_CHUNKS = 5;
+const CATCH_TRUTH = {
+  areas: [],
+  chats: [],
+  me: { text: "" },
+  organizations: [],
+  people: [],
+  projects: [],
+};
+const chatOf = (n: number): Built => {
+  const messages = Array.from({ length: n }, (_, i) => ({
+    at: `2026-12-02T0${Math.floor(i / LINES_PER_HOUR)}:${String(Math.floor(i / LINES_PER_MINUTE) % MINUTES_PER_HOUR).padStart(2, "0")}:00.000Z`,
+    fromMe: false,
+    id: `m${i}`,
+    sender: "person:p-one",
+    text: `Line ${i}`,
+  }));
+  return {
+    messages,
+    text: messages.map((m) => m.text).join("\n"),
+    unit: {
+      date: "2026-12-02",
+      end: "2026-12-02T09:00:00.000Z",
+      hash: "0".repeat(16),
+      id: "unit_000000000002",
+      key: "chat-p-one",
+      people: ["person:p-one"],
+      refs: messages.map((m) => m.id),
+      schemaVersion: 1,
+      source: "whatsapp",
+      start: "2026-12-02T00:00:00.000Z",
+      stats: { chars: LINES_PER_MINUTE * n, fromMe: 0, items: n },
+      title: "P One",
+    },
   };
-  const chatOf = (n: number): Built => {
-    const messages = Array.from({ length: n }, (_, i) => ({
-      at: `2026-12-02T0${Math.floor(i / 600)}:${String(Math.floor(i / 10) % 60).padStart(2, "0")}:00.000Z`,
-      fromMe: false,
-      id: `m${i}`,
-      sender: "person:p-one",
-      text: `Line ${i}`,
-    }));
-    return {
-      messages,
-      text: messages.map((m) => m.text).join("\n"),
-      unit: {
-        date: "2026-12-02",
-        end: "2026-12-02T09:00:00.000Z",
-        hash: "0".repeat(16),
-        id: "unit_000000000002",
-        key: "chat-p-one",
-        people: ["person:p-one"],
-        refs: messages.map((m) => m.id),
-        schemaVersion: 1,
-        source: "whatsapp",
-        start: "2026-12-02T00:00:00.000Z",
-        stats: { chars: 10 * n, fromMe: 0, items: n },
-        title: "P One",
+};
+const catchCalls = async (
+  scope: string,
+  built: Built[]
+): Promise<{
+  calls: number;
+  res: Awaited<ReturnType<typeof catchUpOnRule>>;
+}> => {
+  const dir = join(tmpdir(), `life-catch-${crypto.randomUUID()}`);
+  let calls = 0;
+  const res = await catchUpOnRule(
+    { scope },
+    { built },
+    {
+      nameOf: (r: string): string => r,
+      refOf: (r: string): string => r,
+      resolve: (x: string): string => x,
+      truth: CATCH_TRUTH,
+    },
+    {
+      file: join(dir, "matter-log.jsonl"),
+      filterAsk: () => {
+        calls += 1;
+        return Promise.resolve({ review: false });
       },
-    };
-  };
-  const catchCalls = async (scope: string, built: Built[]) => {
-    const dir = mkdtempSync(join(tmpdir(), "life-catch-"));
-    dirs.push(dir);
-    let calls = 0;
-    const res = await catchUpOnRule(
-      { scope },
-      { built },
-      { nameOf: (r) => r, refOf: (r) => r, resolve: (s) => s, truth },
-      {
-        file: join(dir, "matter-log.jsonl"),
-        filterAsk: () => {
-          calls += 1;
-          return Promise.resolve({ review: false });
-        },
-        indexFile: join(dir, "matter-index.sqlite"),
-        now: new Date("2026-12-02T10:00:00Z"),
-        readers: stubReaders,
-      }
-    );
-    return { calls, res };
-  };
+      indexFile: join(dir, "matter-index.sqlite"),
+      now: new Date("2026-12-02T10:00:00Z"),
+      readers: stubReaders,
+    }
+  );
+  return { calls, res };
+};
 
+describe("catch caps (finding 11b)", () => {
   it("matter-catch-chunk-cap-25: a catch screens at most 25 chunks, newest first; the older ones are cut", async () => {
-    const { calls, res } = await catchCalls("project:p-x", [chatOf(30 * 40)]);
-    expect(MAX_CATCH_CHUNKS).toBe(25);
-    expect(calls).toBe(25);
-    expect(res.cut).toBe(5);
+    const { calls, res } = await catchCalls("project:p-x", [
+      chatOf((CATCH_CAP + CUT_CHUNKS) * CHUNK_LINES),
+    ]);
+    expect(MAX_CATCH_CHUNKS).toBe(CATCH_CAP);
+    expect(calls).toBe(CATCH_CAP);
+    expect(res.cut).toBe(CUT_CHUNKS);
   });
 
   it("matter-catch-unit-blind-only-unit-rules: an area rule still scopes units by the instruction; only project and matter rules see every unit", async () => {

@@ -13,73 +13,20 @@ import {
   recordInstantsNow,
   uncarriedOpenMattersOf,
 } from "./matter-events";
-import { MatterIndexBusy, writeOnMatterRows } from "./matter-index";
+import { isLockBusy, writeOnMatterRows } from "./matter-index";
 import type { FreshRead } from "./matter-support";
 import { unsupportedEventOf, withSendersOf } from "./matter-support";
 
-// The matter log's one writer: drafts validated by the pure fold (`matter-events.ts`) on the touched matters' index
-// rows, under the index lock, then appended in one write.
-
-export type MatterEventDraft = MatterEvent extends infer E
-  ? E extends MatterEvent
-    ? Omit<E, "id">
-    : never
-  : never;
-
-/** Why the writer refused an event. */
-export type MatterEventRefusal =
-  | "busy"
-  | "derived_only"
-  | "no_such_matter"
-  | "not_accepted"
-  | "number_not_in_source"
-  | "stale"
-  | "uncarried"
-  | "unverified";
-
-export interface AppendEventsOptions {
-  d?: Deletions;
-  /** What the run read: a model's event is refused without it. */
-  evidence?: ReadonlyMap<string, FreshRead>;
-  /** Expected revision per matterId before this batch; mismatches refuse as `stale`. */
-  expectedRevisions?: ReadonlyMap<string, number>;
-  file?: string;
-  /** When supplied, checks that every touched open matter has a carrier (`uncarriedOpenMattersOf`). */
-  hasLiveLease?: (matterId: string) => boolean;
-  /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
-  instantOf?: InstantOf;
-}
-
-/** Folds candidate `drafts` onto `existing` in memory without writing disk, returning the projected `MatterNow`. */
-export function projectMatterDrafts(
-  existing: MatterNow | undefined,
-  drafts: readonly MatterEventDraft[],
-  instants: InstantOf = recordInstantsNow()
-): MatterNow | undefined {
-  const fold = emptyMatterFold();
-  if (existing) {
-    fold.byId.set(existing.id, existing);
-  }
-  const events = drafts.map((d, i) =>
-    MatterEvent.parse({
-      ...d,
-      id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
-    })
-  );
-  foldMatterEvents(fold, events, instants, NO_DELETIONS);
-  const id = drafts[0]?.matterId ?? existing?.id;
-  return id ? fold.byId.get(id) : undefined;
-}
-
-function tryMatterGroup(
+/** One matter's drafts tried on a copy of `state`: what would be appended, what was refused, and the fold after. */
+const tryMatterGroup = (
   matterId: string,
   group: readonly MatterEventDraft[],
   state: MatterFold,
   instants: InstantOf,
   d: Deletions,
   opts: AppendEventsOptions
-) {
-  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
+) => {
+  const refused: AppendedMatterEvents["refused"] = [];
   const expected = opts.expectedRevisions?.get(matterId);
   if (
     expected !== undefined &&
@@ -137,14 +84,63 @@ function tryMatterGroup(
     };
   }
   return { after, pending, refused, trial };
+};
+
+const HEX = 16;
+const ID_DIGITS = 12;
+/** The `n`th made-up event id of a projection that writes nothing: a fold needs ids, never these. */
+export const draftEventIdOf = (n: number): string =>
+  `mev_${n.toString(HEX).padStart(ID_DIGITS, "0")}`;
+
+export type MatterEventDraft = MatterEvent extends infer E
+  ? E extends MatterEvent
+    ? Omit<E, "id">
+    : never
+  : never;
+
+/** Why the writer refused an event. */
+export type MatterEventRefusal =
+  | "busy"
+  | "derived_only"
+  | "no_such_matter"
+  | "not_accepted"
+  | "number_not_in_source"
+  | "stale"
+  | "uncarried"
+  | "unverified";
+
+export interface AppendEventsOptions {
+  d?: Deletions;
+  /** What the run read: a model's event is refused without it. */
+  evidence?: ReadonlyMap<string, FreshRead>;
+  /** Expected revision per matterId before this batch; mismatches refuse as `stale`. */
+  expectedRevisions?: ReadonlyMap<string, number>;
+  file?: string;
+  /** When supplied, checks that every touched open matter has a carrier (`uncarriedOpenMattersOf`). */
+  hasLiveLease?: (matterId: string) => boolean;
+  /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
+  instantOf?: InstantOf;
 }
 
-/**
- * Appends a batch of events in one atomic JSONL write, validated on the touched matters' index rows under the index
- * lock (`writeOnMatterRows`, `batch-folds-once`): checks `expectedRevisions`, `unsupportedEventOf`, fold acceptance,
- * and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`). Another process holding the index
- * past the wait refuses every draft as `busy`; ticks retry next tick.
- */
+/** Folds candidate `drafts` onto `existing` in memory without writing disk, returning the projected `MatterNow`. */
+export const projectMatterDrafts = (
+  existing: MatterNow | undefined,
+  drafts: readonly MatterEventDraft[],
+  instants: InstantOf = recordInstantsNow()
+): MatterNow | undefined => {
+  const fold = emptyMatterFold();
+  if (existing) {
+    fold.byId.set(existing.id, existing);
+  }
+  const events = drafts.map((d, i) =>
+    MatterEvent.parse({ ...d, id: draftEventIdOf(i + 1) })
+  );
+  foldMatterEvents(fold, events, instants, NO_DELETIONS);
+  const id = drafts[0]?.matterId ?? existing?.id;
+  return id ? fold.byId.get(id) : undefined;
+};
+
+/** Appends a batch of events in one atomic JSONL write, validated on the touched matters' index rows under the index lock (`writeOnMatterRows`, `batch-folds-once`): checks `expectedRevisions`, `unsupportedEventOf`, fold acceptance, and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`). Another process holding the index past the wait refuses every draft as `busy`; ticks retry next tick. */
 export function appendMatterEvents(
   drafts: readonly MatterEventDraft[],
   opts: AppendEventsOptions = {}
@@ -177,15 +173,15 @@ export function appendMatterEvents(
       }
       return { events, matters, refused };
     });
-  } catch (e) {
-    if (e instanceof MatterIndexBusy) {
+  } catch (error) {
+    if (isLockBusy(error)) {
       return {
         events: [],
         matters: new Map(),
         refused: drafts.map((draft) => ({ draft, reason: "busy" as const })),
       };
     }
-    throw e;
+    throw error;
   }
 }
 
@@ -197,10 +193,10 @@ export interface AppendedMatterEvents {
 }
 
 /** Appends one event to the matter log via `appendMatterEvents`. */
-export function appendMatterEvent(
+export const appendMatterEvent = (
   draft: MatterEventDraft,
   opts: AppendEventsOptions = {}
-) {
+) => {
   const { events, matters, refused } = appendMatterEvents([draft], opts);
   const [event] = events;
   if (!event) {
@@ -211,4 +207,4 @@ export function appendMatterEvent(
     isWritten: true,
     matter: matters.get(event.matterId) as MatterNow,
   };
-}
+};

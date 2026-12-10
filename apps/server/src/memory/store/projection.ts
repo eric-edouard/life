@@ -36,7 +36,7 @@ export const isRebuildable = (e: unknown) => {
   return REBUILD_SQLITE.test(code) || REBUILD_SQLITE.test(message);
 };
 
-const BUSY_SQLITE = /SQLITE_BUSY|database is locked/i;
+const BUSY_SQLITE = /SQLITE_BUSY|SQLITE_LOCKED|database is locked/i;
 /** Whether `e` is SQLite saying another connection held the write lock past the wait. */
 export const isBusy = (e: unknown) => {
   const { code = "", message = "" } = (e ?? {}) as {

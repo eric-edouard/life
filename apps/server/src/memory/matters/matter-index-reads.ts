@@ -1,7 +1,9 @@
+import type { SQLQueryBindings } from "bun:sqlite";
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { MATTER_LOG } from "../store/memory-paths";
+import { rawRowsOf } from "../store/projection";
 import type { AcceptedMatterEvent } from "./matter-events";
 import type { HiddenClosure } from "./matter-index";
 import {
@@ -20,19 +22,19 @@ const readMattersWhere = (
   d: Deletions,
   file: string,
   index: string,
-  busyMs: number
+  busyMs: number,
+  ...args: SQLQueryBindings[]
 ): MatterNow[] =>
   syncAndRead(
     d,
     file,
     index,
     (db) =>
-      db
-        .query<{ matter_json: string }, []>(
-          `select matter_json from matters where ${where} order by position`
-        )
-        .all()
-        .map((r) => JSON.parse(r.matter_json) as MatterNow),
+      rawRowsOf<MatterNow>(
+        db,
+        `select matter_json as raw_json from matters where ${where} order by position`,
+        ...args
+      ),
     busyMs
   ) ?? [];
 
@@ -62,19 +64,7 @@ export const readMattersSinceIndexed = (
   index = indexFileOf(file),
   busyMs = DEFAULT_BUSY_MS
 ): MatterNow[] =>
-  syncAndRead(
-    d,
-    file,
-    index,
-    (db) =>
-      db
-        .query<{ matter_json: string }, [number]>(
-          "select matter_json from matters where latest_ref_at >= ? order by position"
-        )
-        .all(from)
-        .map((r) => JSON.parse(r.matter_json) as MatterNow),
-    busyMs
-  ) ?? [];
+  readMattersWhere("latest_ref_at >= ?", d, file, index, busyMs, from);
 
 /** Matter `id` by primary key: undefined when absent; null when the log is unavailable or the index has no matters. */
 export function readMatterByIdIndexed(
@@ -83,14 +73,17 @@ export function readMatterByIdIndexed(
   file = MATTER_LOG,
   index = indexFileOf(file)
 ): MatterNow | null | undefined {
-  return syncAndRead(d, file, index, (db) => {
-    const row = db
-      .query<{ matter_json: string }, [string]>(
-        "select matter_json from matters where id = ?"
-      )
-      .get(id);
-    return row ? (JSON.parse(row.matter_json) as MatterNow) : undefined;
-  });
+  return syncAndRead(
+    d,
+    file,
+    index,
+    (db) =>
+      rawRowsOf<MatterNow>(
+        db,
+        "select matter_json as raw_json from matters where id = ?",
+        id
+      )[0]
+  );
 }
 
 /** Earliest open/closing matter with primary `key`: undefined if none; null for an unavailable log or an index with no matters. */
@@ -100,15 +93,17 @@ export function readMatterByKeyIndexed(
   file = MATTER_LOG,
   index = indexFileOf(file)
 ): MatterNow | null | undefined {
-  return syncAndRead(d, file, index, (db) => {
-    const matches = db
-      .query<{ matter_json: string }, [string]>(
-        "select matter_json from matters where primary_ref = ? and status in ('open', 'closing')"
-      )
-      .all(key)
-      .map((r) => JSON.parse(r.matter_json) as MatterNow);
-    return matches.sort(byOpenedThenId)[0];
-  });
+  return syncAndRead(
+    d,
+    file,
+    index,
+    (db) =>
+      rawRowsOf<MatterNow>(
+        db,
+        "select matter_json as raw_json from matters where primary_ref = ? and status in ('open', 'closing')",
+        key
+      ).sort(byOpenedThenId)[0]
+  );
 }
 
 /** Indexed merge resolver: follow chains with a cycle guard, otherwise return the id unchanged. */
