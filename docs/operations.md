@@ -96,11 +96,15 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 ## The check
 
-No CI: the pre-push hook runs `bun run check`. A push is scoped to the branch's diff against `origin/main`
-(`scripts/check-scope.ts`: Bun's import-graph selection `bun test --changed=<base>` plus a small table of non-import
-edges for designs, Swift, fixtures and whole-repo static scanners; prompts, root config, packages and patches run every
-test), with lint and types on what changed and
-scrub, cases and voice eval always (the design lane runs fewer: `docs/builders.md`). A landing run (`HEAVY_LANE=land`)
+No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
+`scripts/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
+configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and all code/test checks — even on landing
+pushes — running only the fast `scrub` privacy check on changed files (plus design tests when `docs/design/**` or
+`assets/brand/**` changed), and are cleared to push directly to `main` without a PR or debt review. A production push is
+scoped to the branch's diff against `origin/main` (`scripts/check-scope.ts`: Bun's import-graph selection
+`bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
+production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
+changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
 everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/nightly-qa.ts [run|status|install]`,
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of

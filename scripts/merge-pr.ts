@@ -1,5 +1,5 @@
 import process from "node:process";
-import { isDesignOnly } from "./check-scope";
+import { isNonProductionOnly } from "./check-scope";
 import {
   BULLET,
   baseFetchOf,
@@ -229,7 +229,7 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   ]);
   const { hasVerdict, verdict, outside } = verdictSectionOf(lines);
   const errors = [
-    ...(isDesignOnly(input.files)
+    ...(isNonProductionOnly(input.files)
       ? []
       : checkVerdict(hasVerdict, verdict, lines, parents, input)),
     ...checkClosingRefs(closingRefs, input),
@@ -372,8 +372,8 @@ function main() {
   const { headRefOid } = data;
   const errors: string[] = [];
   // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
-  // PRs, each green on an older main, broke main together).
-  if (!isBaseInHead(baseOid, headRefOid)) {
+  // PRs, each green on an older main, broke main together). Non-production PRs run no landing check.
+  if (!(isNonProductionOnly(files) || isBaseInHead(baseOid, headRefOid))) {
     errors.push(
       `head ${headRefOid.slice(0, 12)} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check again (a clean rebase keeps the verdict)`
     );

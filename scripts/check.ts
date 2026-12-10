@@ -4,7 +4,14 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { isPhoneFile, scopedSteps, scopeOf } from "./check-scope";
+import {
+  DESIGN_TESTS,
+  isDesignFile,
+  isNonProductionOnly,
+  isPhoneFile,
+  scopedSteps,
+  scopeOf,
+} from "./check-scope";
 import {
   readSwiftTestReads,
   SWIFT_SERIAL,
@@ -127,6 +134,46 @@ let steps: Record<string, string[]> = {
   ],
   "voice test": voiceTestStep(),
 };
+
+// Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
+// lane and never run full checks or tests — even on a landing push (`--full` still runs everything). Keep only the
+// fast personal-data scrub on changed files, plus design checks when designs or brand tokens changed.
+if (!fullFlag) {
+  const { changed } = readCheckChanges(".");
+  const diffFiles = (changed ?? []).filter(Boolean);
+  if (isNonProductionOnly(diffFiles)) {
+    const scrubFiles = diffFiles.filter(
+      (f) => !f.startsWith(".claude/skills/")
+    );
+    const fast: Record<string, string[]> = {};
+    if (scrubFiles.length > 0) {
+      fast.scrub = ["bun", "scripts/scrub-check.ts", ...scrubFiles];
+    }
+    if (diffFiles.some(isDesignFile)) {
+      fast.test = testStep(DESIGN_TESTS);
+    }
+    const labels = Object.keys(fast);
+    console.log(
+      labels.length > 0
+        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and code checks)`
+        : "- non-production diff: skipped checks"
+    );
+    for (const [name, cmd] of Object.entries(fast)) {
+      const stepStarted = performance.now();
+      const res = Bun.spawnSync(cmd, {
+        stdio: ["ignore", "inherit", "inherit"],
+      });
+      if (res.exitCode !== 0) {
+        console.error(`✗ ${name} failed`);
+        process.exit(1);
+      }
+      console.log(
+        `✓ ${name} (${((performance.now() - stepStarted) / 1000).toFixed(1)} s)`
+      );
+    }
+    process.exit(0);
+  }
+}
 
 // Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
 // of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an

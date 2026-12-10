@@ -3,10 +3,14 @@
 
 const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
-const TOOLS_DIR = /^(?:tools|\.githooks)\//;
 const VOICE_TS = /^apps\/voice\/(?:apps\/(?:server|stt-bench)|packages)\//;
+const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//;
+const PRODUCTION_BUILD_SCRIPT =
+  /^scripts\/(?:app|bundled-tools|helper|windows)\.ts$/;
+const PRODUCTION_ROOT_FILE =
+  /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/;
 const FULL_SUITE =
-  /^(?:prompts\/|packages\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|biome\.json|bunfig\.toml|\.fallowrc\.json)$)/;
+  /^(?:prompts\/|packages\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
 
 /** The phone, the Mac helper and Life.app's Swift sources. */
 export const SWIFT_DIR =
@@ -21,12 +25,29 @@ export const isSwiftWire = (f: string) =>
 export const isSwiftFile = (f: string) => SWIFT_DIR.test(f) || isSwiftWire(f);
 
 /** The design lane (owner's ruling, 30 Nov): the designs, the brand's tokens and images. Not the designs app's code. */
-const isDesignFile = (f: string) =>
+export const isDesignFile = (f: string) =>
   f.startsWith("docs/design/") || BRAND_FILE.test(f);
 
-/** Whether a diff touches only the design lane (needs no debt verdict, runs only scrub and design tests). */
-export const isDesignOnly = (files: string[]) =>
-  files.length > 0 && files.every(isDesignFile);
+/**
+ * Strict production code: shipped apps (not the dev-only designs viewer), runtime prompts and assets, shared packages
+ * and patches, dependency/compiler config, and the packaging scripts that build Life.app / life.exe.
+ */
+export const isProductionFile = (f: string) =>
+  (f.startsWith("apps/") && !f.startsWith("apps/design/")) ||
+  f.startsWith("prompts/") ||
+  f.startsWith("packages/") ||
+  f.startsWith("patches/") ||
+  PRODUCTION_ASSET.test(f) ||
+  PRODUCTION_ROOT_FILE.test(f) ||
+  PRODUCTION_BUILD_SCRIPT.test(f);
+
+/**
+ * Whether a diff touches no strict production code (owner's ruling, 10 Dec 2026: workflows, merging, gating, agent
+ * rules/prompts/skills, hooks, tools, docs, designs, lint configs, dev/gating scripts — skips checks, debt review and
+ * PRs, clear to push directly to main).
+ */
+export const isNonProductionOnly = (files: string[]) =>
+  files.length > 0 && !files.some(isProductionFile);
 
 /** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
 export const isPhoneFile = (f: string) => f.startsWith("apps/voice/apps/ios/");
@@ -86,8 +107,11 @@ function scopeOfFile(f: string): TestScope | null {
   if (FULL_SUITE.test(f)) {
     return null;
   }
-  if (isDesignFile(f) || f.startsWith(".claude/skills/life-design/")) {
+  if (isDesignFile(f)) {
     return { changed: false, extra: DESIGN_TESTS, voice: false };
+  }
+  if (!isProductionFile(f)) {
+    return { changed: false, extra: [], voice: false };
   }
   if (f.startsWith("assets/marks/")) {
     return { changed: false, extra: ["./scripts/marks.test.ts"], voice: false };
@@ -95,19 +119,16 @@ function scopeOfFile(f: string): TestScope | null {
   if (isSwiftWire(f)) {
     return { changed: false, extra: WIRE_STATIC_TESTS, voice: true };
   }
-  if (SWIFT_DIR.test(f) || TOOLS_DIR.test(f)) {
+  if (SWIFT_DIR.test(f)) {
     return { changed: false, extra: ["./scripts/"], voice: false };
   }
-  const extra = f.startsWith("apps/design/")
-    ? [...STATIC_TESTS, ...DESIGN_TESTS]
-    : STATIC_TESTS;
   if (VOICE_TS.test(f)) {
-    return { changed: true, extra, voice: true };
+    return { changed: true, extra: STATIC_TESTS, voice: true };
   }
   const changed = CODE_FILE.test(f);
   return {
     changed,
-    extra,
+    extra: STATIC_TESTS,
     voice: changed && f.startsWith("apps/server/src/core/"),
   };
 }
@@ -138,8 +159,8 @@ const TS = /\.tsx?$/;
 /**
  * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
  * non-import edge tests (`scope.extra`), biome on changed files still there, types and fallow when TypeScript changed,
- * and the `live` steps (reading the owner's data outside the tree) unless only designs changed (the design lane: scrub
- * and the design tests alone). The rest runs at landing.
+ * and the `live` steps (reading the owner's data outside the tree) unless only non-production files changed (scrub
+ * only, plus design tests when designs or brand tokens changed). The rest runs at landing.
  */
 export function scopedSteps(
   steps: Record<string, string[]>,
@@ -161,7 +182,8 @@ export function scopedSteps(
     voiceTestStep: (extraArgs: string[]) => string[];
   }
 ) {
-  const designOnly = isDesignOnly(files);
+  const nonProductionOnly = isNonProductionOnly(files);
+  const hasDesign = files.some(isDesignFile);
   const code = files.filter((f) => TS.test(f));
   const present = files.filter(isPresent);
   const { biome = [] } = steps;
@@ -193,7 +215,10 @@ export function scopedSteps(
   return Object.fromEntries(
     Object.entries(kept).filter(
       (e): e is [string, string[]] =>
-        !!e[1] && (!designOnly || ["scrub", "test"].includes(e[0]))
+        !!e[1] &&
+        (!nonProductionOnly ||
+          e[0] === "scrub" ||
+          (hasDesign && e[0] === "test"))
     )
   );
 }
