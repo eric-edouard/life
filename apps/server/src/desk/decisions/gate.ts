@@ -381,17 +381,22 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
 });
 
 /** Reconciles every sent-back card into its agent's event queue (idempotent by `eventId`): the single queuing site, safe across crashes after `recordDelivered`. */
-function queueSentBacks(desk: Desk, all: readonly AgentQuestion[]) {
-  for (const d of all) {
+function queueSentBacks(
+  desk: Desk,
+  sentBack: readonly AgentQuestion[],
+  owners: ReadonlyMap<string, string>
+) {
+  const events = sentBack.flatMap((d) => {
     if (d.state !== "sent_back") {
-      continue;
+      return [];
     }
-    const assignment = assignmentOfDecision(desk.db, d);
-    if (assignment) {
-      queue(desk.db, SENT_BACK, [
-        { assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } },
-      ]);
-    }
+    const assignment = owners.get(d.id);
+    return assignment
+      ? [{ assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } }]
+      : [];
+  });
+  if (events.length > 0) {
+    queue(desk.db, SENT_BACK, events);
   }
 }
 
@@ -404,18 +409,21 @@ function queueSentBacks(desk: Desk, all: readonly AgentQuestion[]) {
  */
 export async function gateDecisions(desk: Desk, now = clock()) {
   const all = agentQuestionsNow(now);
-  queueSentBacks(desk, all);
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
   );
-  const waiting = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
-  ).length;
+  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
+  if (pending.length === 0 && sentBack.length === 0) {
+    return;
+  }
+  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
+  queueSentBacks(desk, sentBack, owners);
   if (pending.length === 0) {
     return;
   }
-  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
-  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
+  const waiting = all.filter(
+    (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
+  ).length;
   const sentBackKeys = new Set(
     sentBack.map((o) => sentBackKeyOf(o.subject, owners.get(o.id) ?? null))
   );
