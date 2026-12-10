@@ -220,9 +220,9 @@ private struct ChatRowCell: View {
                 ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
                     act($0, isInMenu: true).disabled(!acts.isEnabled)
                 }
-                Menu("Notifications…") {
-                    ForEach(ChatNotify.levels, id: \.self) { level in
-                        Button(level.title) { tap(.notify(level)) }
+                Picker("Notifications…", selection: Binding(get: { marks.notify }, set: { tap(.notify($0)) })) {
+                    ForEach(ChatInfoContent.notifyChoices(), id: \.choice) { choice in
+                        Text(choice.name).tag(choice.choice)
                     }
                 }
                 .disabled(!acts.isEnabled)

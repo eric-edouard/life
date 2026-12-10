@@ -161,8 +161,8 @@ struct ChatInfoContent: View {
     }
 
     /// A notify pick's choices: Default with what it comes to ("Default (Quiet)"), then each level.
-    private static func notifyChoices(_ fallback: ChatNotify) -> [(choice: ChatNotify?, name: String)] {
-        [(nil, "Default (\(fallback.title))")] + ChatNotify.levels.map { ($0, $0.title) }
+    static func notifyChoices(_ fallback: ChatNotify? = nil) -> [(choice: ChatNotify?, name: String)] {
+        [(nil, fallback.map { "Default (\($0.title))" } ?? "Default")] + ChatNotify.levels.map { ($0, $0.title) }
     }
 
     private static func words(of mute: ChatMarkTap.Mute) -> String {
