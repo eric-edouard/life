@@ -46,6 +46,9 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(photo.files.map(\.kind) == [.photo] && photo.sender?.ref == "person:ben")
     #expect(page.messages[2].fromMe && page.messages[2].sender == nil)
 
+    let https = try read(ChatPage.self, "read_chat_page_https_open")
+    #expect(https.chat.open?.fallback != nil)
+
     let person = try read(ChatPage.self, "read_chat_page_person")
     #expect(person.chat.ref == nil && person.chat.person == "person:ben")
     #expect(
