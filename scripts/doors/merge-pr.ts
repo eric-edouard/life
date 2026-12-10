@@ -484,7 +484,16 @@ function main() {
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
     const retiring = checkRetiringMerge(
-      (side) => readRetiringAt(side === "base" ? baseOid : tree),
+      (side) => {
+        const ref = side === "base" ? baseOid : tree;
+        const moved = runGitProc(".", [
+          "show",
+          `${ref}:scripts/gates/retiring.json`,
+        ]);
+        return moved.exitCode === 0
+          ? moved.stdout.toString()
+          : readRetiringAt(ref);
+      },
       (grepArgs, side) =>
         runGitGrep(grepArgs, { ref: side === "base" ? baseOid : tree }),
       (id) => readIssue(id).isOpen
