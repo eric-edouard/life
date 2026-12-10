@@ -222,6 +222,17 @@ private final class Box<T>: @unchecked Sendable {
 
 /// Regression case `offline-send-never-queued` (Kit's half, the chat's network down with Life in reach): no unsend,
 /// unreact, reaction or forward is called, and a reaction says so.
+/// spec 5.1: a phone not paired to send sends nothing and takes no chat act, whatever the network says.
+@Test @MainActor func nothingGoesFromAPhoneNotPairedToSend() async throws {
+    let life = FakeLife()
+    let store = await messaging(life)
+    #expect(store.canSend(in: .chat(ben), through: "whatsapp"))
+    await store.list.refresh()
+    #expect(store.isUnpairedToSend)
+    #expect(store.canSend(in: .chat(ben), through: "whatsapp") == false)
+    #expect(await store.act(.unsend(try message(1))) == .outOfReach)
+}
+
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {
     let life = FakeLife()
     life.paged = { _ in

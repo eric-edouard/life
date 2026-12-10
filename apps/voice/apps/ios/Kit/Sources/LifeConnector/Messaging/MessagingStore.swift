@@ -119,10 +119,13 @@ public final class MessagingStore {
         return sends
     }
 
-    /// Whether `target` may send through `source` now: Life in reach and that network `ok`, as its page (else the list)
-    /// last said. Unknown is not ok.
+    /// This phone is not paired to send from Messaging (spec 5.1): every send and chat act waits for pairing again.
+    public var isUnpairedToSend: Bool { list.read.value?.owner?.sendsFromHere == false }
+
+    /// Whether `target` may send through `source` now: this phone paired to send, Life in reach and that network `ok`,
+    /// as its page (else the list) last said. Unknown is not ok.
     public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
-        guard !isOutOfReach() else { return false }
+        guard !isOutOfReach(), !isUnpairedToSend else { return false }
         let chat = pages[target]?.read.value?.chat
         let state =
             chat?.ref?.source == source

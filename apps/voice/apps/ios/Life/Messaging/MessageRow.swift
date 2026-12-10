@@ -322,7 +322,7 @@ struct MessageRow: View {
         var acts = message.acts(takes: chat.takes(in: message.chat), isTranslated: isTranslated, now: life.now()).map {
             entry($0, isOff: !canAct)
         }
-        if isUnpairedToSend {
+        if life.messaging.isUnpairedToSend {
             acts.insert(.init(title: "Pair again to send from Messaging") { door.open(.settings(.phone(.pair))) }, at: 0)
         }
         if !message.text.isEmpty {
@@ -414,13 +414,8 @@ struct MessageRow: View {
 
     private var canReply: Bool { chat.takes(in: message.chat)?.reply == true && canAct && !isLine && message.deleted == nil }
 
-    /// Whether an act going to its chat may go now: Life in reach, the message's network `ok`, and this phone paired to
-    /// send (spec 5.1).
-    private var canAct: Bool {
-        life.messaging.canSend(in: page.target, through: message.chat.source) && !isUnpairedToSend
-    }
-
-    private var isUnpairedToSend: Bool { life.messaging.list.read.value?.owner?.sendsFromHere == false }
+    /// Whether an act going to its chat may go now (`canSend`: paired to send, Life in reach, the network `ok`).
+    private var canAct: Bool { life.messaging.canSend(in: page.target, through: message.chat.source) }
 
     /// Reply: his field quotes it.
     private func reply() {
