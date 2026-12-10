@@ -100,6 +100,7 @@ export const STATIC_TESTS = [
   "./scripts/design-system.test.ts",
   "./scripts/sqlite-assertions.test.ts",
   "./scripts/shared-helpers.test.ts",
+  "./scripts/layer-homes.test.ts",
 ];
 
 export const WIRE_STATIC_TESTS = [
