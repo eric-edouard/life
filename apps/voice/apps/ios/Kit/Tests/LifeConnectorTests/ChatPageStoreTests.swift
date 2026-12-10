@@ -362,6 +362,9 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
             var chats = try #require(list["chats"] as? [[String: Any]])
             chats[0]["signals"] = ["readReceipts": true]
             list["chats"] = chats
+            var owner = try #require(list["owner"] as? [String: Any])
+            owner["sendsFromHere"] = true
+            list["owner"] = owner
         }
     }
     let store = quietMessaging(life)
@@ -387,7 +390,7 @@ private func fact(_ changes: String, chat: ChatRef = ben, extra: String = "") th
         try edited("read_chat_page_person") { page in
             var chat = try #require(page["chat"] as? [String: Any])
             var members = try #require(chat["merged"] as? [[String: Any]])
-            for i in members.indices { members[i]["signals"] = ["readReceipts": true] }
+            for i in members.indices { members[i]["signals"] = ["readReceipts": true, "typing": false] }
             chat["merged"] = members
             page["chat"] = chat
         }

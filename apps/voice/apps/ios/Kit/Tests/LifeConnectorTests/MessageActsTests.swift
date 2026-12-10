@@ -225,6 +225,7 @@ private final class Box<T>: @unchecked Sendable {
 /// spec 5.1: a phone not paired to send sends nothing and takes no chat act, whatever the network says.
 @Test @MainActor func nothingGoesFromAPhoneNotPairedToSend() async throws {
     let life = FakeLife()
+    life.listed = { _ in try wireText("life/read_chat_list.json") }  // written without the phone's claim
     let store = await messaging(life)
     #expect(store.canSend(in: .chat(ben), through: "whatsapp"))
     await store.list.refresh()
