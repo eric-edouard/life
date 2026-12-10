@@ -69,7 +69,7 @@ export function bridgeContextOf(bridge: string) {
 }
 
 /** A room's name: its own (`m.room.name`), else its other joined members' names, his and the bot's left out. */
-const SYNAPSE_COPY_SHAPE: StoreShape = {
+export const SYNAPSE_COPY_SHAPE: StoreShape = {
   event_json: ["event_id", "json"],
   events: [
     "stream_ordering",

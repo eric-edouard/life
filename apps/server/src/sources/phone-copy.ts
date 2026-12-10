@@ -32,7 +32,7 @@ export const Call = z
   })
   .strict();
 
-const PHONE_STORE_SHAPE: StoreShape = {
+export const PHONE_STORE_SHAPE: StoreShape = {
   Z_2REMOTEPARTICIPANTHANDLES: [
     "Z_2REMOTEPARTICIPANTCALLS",
     "Z_4REMOTEPARTICIPANTHANDLES",

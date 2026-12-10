@@ -45,10 +45,10 @@ import {
 
 // WhatsApp archive reader: messages, calls (protobuf + CallHistory timing), reactions, push names, and newest.
 
-const WHATSAPP_PUSH_NAME_SHAPE: StoreShape = {
+export const WHATSAPP_PUSH_NAME_SHAPE: StoreShape = {
   ZWAPROFILEPUSHNAME: ["ZJID", "ZPUSHNAME"],
 };
-const WHATSAPP_CALL_HISTORY_SHAPE: StoreShape = {
+export const WHATSAPP_CALL_HISTORY_SHAPE: StoreShape = {
   ZWACDCALLEVENT: ["ZCALLIDSTRING", "ZDATE", "ZDURATION"],
 };
 

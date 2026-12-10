@@ -15,10 +15,10 @@ export const WHATSAPP = join(
   "Library/Group Containers/group.net.whatsapp.WhatsApp.shared"
 );
 
-const WHATSAPP_CONTACTS_SHAPE: StoreShape = {
+export const WHATSAPP_CONTACTS_SHAPE: StoreShape = {
   ZWAADDRESSBOOKCONTACT: ["ZLID", "ZPHONENUMBER"],
 };
-const WHATSAPP_LID_MAP_SHAPE: StoreShape = {
+export const WHATSAPP_LID_MAP_SHAPE: StoreShape = {
   whatsmeow_lid_map: ["lid", "pn"],
 };
 
@@ -53,8 +53,8 @@ const readBridgeLidPhones = (bridges: string) =>
           .all()
           .map((r) => [`${r.lid}@lid`, `+${r.pn}`] as const)
       ),
-    bridges,
-    WHATSAPP_LID_MAP_SHAPE
+    WHATSAPP_LID_MAP_SHAPE,
+    bridges
   ) ?? new Map<string, string>();
 
 /**

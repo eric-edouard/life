@@ -25,7 +25,7 @@ export interface ScreenRecord {
   visit: string;
 }
 
-const BIOME_SYNC_SHAPE: StoreShape = {
+export const BIOME_SYNC_SHAPE: StoreShape = {
   DevicePeer: ["device_identifier", "me", "platform"],
 };
 

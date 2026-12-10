@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { withReadOnlyDb } from "../core/sqlite";
+import { type StoreShape, withReadOnlyDb } from "../core/sqlite";
 import { eachField, fieldsOf } from "./formats/protobuf";
 import { fromAppleS, idPartsOf, toAppleS } from "./normalize";
 
@@ -79,6 +79,12 @@ export const whatsappReactionsSqlOf = (wanted: boolean) =>
          where m.ZSTANZAID is not null and s.ZCONTACTJID is not null
            ${wanted ? "" : "and m.ZMESSAGEDATE >= ?1 and (?2 is null or m.ZMESSAGEDATE < ?2)"}`;
 
+/** What the reactions read names of the app's store; `ZWAMESSAGEINFO` is probed (older apps lack it). */
+export const WHATSAPP_REACTIONS_SHAPE: StoreShape = {
+  ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
+  ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZMESSAGEDATE"],
+};
+
 /** Active reactions for explicit target ids or a target-date window; no unbounded receipt read. Absent stores give none. */
 export function readWhatsappReactions(
   whatsapp: string,
@@ -129,13 +135,7 @@ export function readWhatsappReactions(
     },
     [],
     undefined,
-    {
-      shape: {
-        ZWACHATSESSION: ["Z_PK", "ZCONTACTJID"],
-        ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZMESSAGEDATE"],
-      },
-      store: "whatsapp-reactions",
-    }
+    { shape: WHATSAPP_REACTIONS_SHAPE, store: "whatsapp-reactions" }
   );
 }
 

@@ -33,9 +33,28 @@ export const fromAppleNs = (ns: number | bigint) =>
 export const IMESSAGE_HOLDING_SHAPE: StoreShape = {
   message: ["date", "item_type"],
 };
+/** Everything `imessage.ts` and `imessage-chats.ts` read of Messages' database but `associated_message_guid` and `associated_message_emoji`, which `readImessage` probes (older systems lack them). */
 export const IMESSAGE_READ_SHAPE: StoreShape = {
-  chat: ["ROWID", "chat_identifier", "display_name"],
-  chat_message_join: ["chat_id", "message_id"],
+  attachment: [
+    "ROWID",
+    "guid",
+    "mime_type",
+    "transfer_name",
+    "filename",
+    "total_bytes",
+    "is_sticker",
+    "ck_sync_state",
+    "hide_attachment",
+  ],
+  chat: [
+    "ROWID",
+    "chat_identifier",
+    "display_name",
+    "is_archived",
+    "last_read_message_timestamp",
+  ],
+  chat_handle_join: ["chat_id", "handle_id"],
+  chat_message_join: ["chat_id", "message_id", "message_date"],
   handle: ["ROWID", "id"],
   message: [
     "ROWID",
@@ -43,20 +62,34 @@ export const IMESSAGE_READ_SHAPE: StoreShape = {
     "date",
     "is_from_me",
     "text",
+    "attributedBody",
     "handle_id",
     "item_type",
+    "associated_message_type",
+    "thread_originator_guid",
+    "date_edited",
+    "date_retracted",
+    "message_summary_info",
+    "is_audio_message",
+    "balloon_bundle_id",
+    "payload_data",
+    "date_read",
+    "date_delivered",
+    "is_delivered",
+    "is_read",
   ],
+  message_attachment_join: ["message_id", "attachment_id"],
 };
-const IMESSAGE_INCOMING_SHAPE: StoreShape = {
+export const IMESSAGE_INCOMING_SHAPE: StoreShape = {
   message: ["ROWID", "guid", "date", "item_type", "associated_message_type"],
 };
-const IMESSAGE_AT_SHAPE: StoreShape = {
+export const IMESSAGE_AT_SHAPE: StoreShape = {
   message: ["guid", "date"],
 };
-const IMESSAGE_NICKNAME_SHAPE: StoreShape = {
+export const IMESSAGE_NICKNAME_SHAPE: StoreShape = {
   kvtable: ["key", "value"],
 };
-const IMESSAGE_CHAT_PICTURES_SHAPE: StoreShape = {
+export const IMESSAGE_CHAT_PICTURES_SHAPE: StoreShape = {
   attachment: ["guid", "filename"],
   chat: ["chat_identifier", "style", "properties"],
 };
@@ -335,7 +368,7 @@ export function incomingImessage(
 
 /** When the newest message in Messages came. */
 export function newestImessage(): Newest {
-  const db = openNativeStore(DB, "imessage", { message: ["date"] });
+  const db = openNativeStore(DB, "imessage", IMESSAGE_READ_SHAPE);
   try {
     const r = db
       .query<{ date: number | bigint }, []>(

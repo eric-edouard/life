@@ -6,6 +6,7 @@ import {
   notSent,
   type Refused,
 } from "../core/refused";
+import type { StoreShape } from "../core/sqlite";
 import { thrownErrorOf } from "../core/thrown-error";
 import { laterPartFailed, windowProblemOf } from "./chat-takes";
 import type { Outgoing, SendPath } from "./contract";
@@ -47,6 +48,15 @@ import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 // (removing his reaction, a read receipt, typing, an unsend).
 
 /** The bridge's own record of a message it bridged, by its Matrix event. */
+/** What a send's confirmations read of the bridge's and the homeserver's databases (`StoreShape`). */
+export const BRIDGE_MESSAGE_SHAPE: StoreShape = { message: ["mxid"] };
+export const BRIDGE_REACTION_SHAPE: StoreShape = { reaction: ["mxid"] };
+export const BRIDGE_EDIT_COUNT_SHAPE: StoreShape = {
+  message: ["mxid", "edit_count"],
+};
+export const SYNAPSE_EVENT_ORDER_SHAPE: StoreShape = {
+  events: ["event_id", "room_id", "stream_ordering"],
+};
 const MESSAGE_OF = "select 1 from message where mxid = ?";
 /** A file's upload gets 60 s. */
 const UPLOAD_MS = 60_000;
@@ -141,6 +151,7 @@ async function putEvent(
             `select 1 from ${part.reaction ? "reaction" : "message"} where mxid = ?`
           )
           .get(event),
+      part.reaction ? BRIDGE_REACTION_SHAPE : BRIDGE_MESSAGE_SHAPE,
       at.bridges
     );
   if (await confirmedWithin(at.confirmMs, () => Boolean(confirmed()))) {
@@ -233,10 +244,16 @@ function ownEventOf(
         .query<{ id: string }, [string, number]>(
           "select event_id as id from events where room_id = ? and stream_ordering = ?"
         )
-        .get(chat, Number(stream))?.id
+        .get(chat, Number(stream))?.id,
+    SYNAPSE_EVENT_ORDER_SHAPE
   );
   return event &&
-    withBridgeDb(bridge, (db) => db.query(MESSAGE_OF).get(event), bridges)
+    withBridgeDb(
+      bridge,
+      (db) => db.query(MESSAGE_OF).get(event),
+      BRIDGE_MESSAGE_SHAPE,
+      bridges
+    )
     ? event
     : undefined;
 }
@@ -250,7 +267,8 @@ function ownIdOf(bridge: string, chat: string, event: string, synapse: string) {
         .query<{ n: number }, [string]>(
           "select stream_ordering as n from events where event_id = ?"
         )
-        .get(event)?.n
+        .get(event)?.n,
+    SYNAPSE_EVENT_ORDER_SHAPE
   );
   return stream === undefined ? event : `${bridge}:${chat}/${stream}`;
 }
@@ -265,6 +283,7 @@ const editCountOf = (bridge: string, event: string, bridges: string) =>
           "select edit_count as n from message where mxid = ?"
         )
         .get(event)?.n,
+    BRIDGE_EDIT_COUNT_SHAPE,
     bridges
   );
 
@@ -513,6 +532,7 @@ export function matrixSend(
           bridge,
           (db) =>
             db.query("select 1 from reaction where mxid = ?").get(mine.id),
+          BRIDGE_REACTION_SHAPE,
           w.bridges
         );
       await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Refused) => {

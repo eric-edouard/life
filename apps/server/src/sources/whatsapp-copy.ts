@@ -87,7 +87,7 @@ function whatsappCopyStampOf(source: string, bridges: string) {
   ].join("\n");
 }
 
-const WHATSAPP_COPY_SHAPE: StoreShape = {
+export const WHATSAPP_COPY_SHAPE: StoreShape = {
   ZWACHATSESSION: ["Z_PK", "ZCONTACTJID", "ZPARTNERNAME"],
   ZWAGROUPMEMBER: ["Z_PK", "ZMEMBERJID", "ZCONTACTNAME"],
   ZWAMEDIAITEM: ["Z_PK", "ZMEDIALOCALPATH", "ZMETADATA"],

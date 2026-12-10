@@ -78,7 +78,7 @@ test("reaction-unit-reread-imessage: an older target is present under both read 
     // A nanosecond integer that rounds down to the previous millisecond if read as a JS number.
     [toAppleNs(new Date(Math.floor(clock().getTime() / 1000) * 1000 - 999))]
   );
-  db.run("insert into chat_message_join values (1, 2)");
+  db.run("insert into chat_message_join (chat_id, message_id) values (1, 2)");
   await expectReread("imessage", (since, before) =>
     readImessage(since, before, { names: new Map(), path })
   );

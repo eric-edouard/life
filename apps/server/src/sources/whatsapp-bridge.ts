@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { StoreShape } from "../core/sqlite";
 import {
   BRIDGES,
   ghostOf,
@@ -27,6 +28,18 @@ export const whatsappHandleOf = (chat: string) =>
  * A chat's portal in the WhatsApp bridge: its id and room, by the chat's id, a `<phone>@s.whatsapp.net` one through the
  * bridge's own map of phones to WhatsApp's `@lid` ids. None when the bridge never saw the chat.
  */
+/** The WhatsApp bridge's portals, its map of phones to `@lid`s, and its messages. */
+export const WHATSAPP_PORTAL_ROOM_SHAPE: StoreShape = {
+  portal: ["id", "mxid"],
+};
+export const WHATSAPP_PORTAL_SHAPE: StoreShape = {
+  ...WHATSAPP_PORTAL_ROOM_SHAPE,
+  whatsmeow_lid_map: ["lid", "pn"],
+};
+export const WHATSAPP_BRIDGE_MESSAGE_SHAPE: StoreShape = {
+  ...WHATSAPP_PORTAL_SHAPE,
+  message: ["id", "mxid", "room_id"],
+};
 const portalOf = (db: Database, chat: string) => {
   const portals = db
     .query<{ id: string; room: string }, [string, string]>(
@@ -39,7 +52,12 @@ const portalOf = (db: Database, chat: string) => {
 
 /** A chat's room in the WhatsApp bridge (his send path); none when the bridge isn't on this Mac or never saw the chat. */
 export const whatsappRoomOf = (chat: string, bridges = BRIDGES) =>
-  withBridgeDb("whatsapp", (db) => portalOf(db, chat)?.room, bridges);
+  withBridgeDb(
+    "whatsapp",
+    (db) => portalOf(db, chat)?.room,
+    WHATSAPP_PORTAL_SHAPE,
+    bridges
+  );
 
 /**
  * The Matrix event of a message id of Life's, `whatsapp:<chat>/<stanza>`: the bridge's one message in that chat's portal
@@ -63,6 +81,7 @@ export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
         .all(portal?.id ?? "", stanza.length + 1, `:${stanza}`);
       return portal && rows.length === 1 ? rows[0]?.mxid : undefined;
     },
+    WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
   );
 }
@@ -81,6 +100,7 @@ export const whatsappIdOf = (
           "select id from message where mxid = ?"
         )
         .get(event)?.id,
+    WHATSAPP_BRIDGE_MESSAGE_SHAPE,
     bridges
   );
   return id ? `whatsapp:${chat}/${id.split(":").at(-1)}` : event;

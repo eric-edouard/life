@@ -102,11 +102,11 @@ function addressOf(blob: Uint8Array) {
     .join(", ");
 }
 
-const PHOTOS_ANALYSIS_SHAPE: StoreShape = {
+export const PHOTOS_ANALYSIS_SHAPE: StoreShape = {
   items: ["identifier", "lexeme_ids"],
   lexicon: ["lexeme_id", "category", "content"],
 };
-const PHOTOS_ASSET_SHAPE: StoreShape = {
+export const PHOTOS_ASSET_SHAPE: StoreShape = {
   ZASSET: [
     "Z_PK",
     "ZUUID",
@@ -116,11 +116,11 @@ const PHOTOS_ASSET_SHAPE: StoreShape = {
     "ZHIDDEN",
   ],
 };
-const PHOTOS_OFFSETS_SHAPE: StoreShape = {
+export const PHOTOS_OFFSETS_SHAPE: StoreShape = {
   ZADDITIONALASSETATTRIBUTES: ["ZASSET", "ZTIMEZONEOFFSET", "ZIMPORTEDBY"],
   ZASSET: ["Z_PK", "ZDATECREATED", "ZLATITUDE", "ZTRASHEDSTATE", "ZHIDDEN"],
 };
-const PHOTOS_READ_SHAPE: StoreShape = {
+export const PHOTOS_READ_SHAPE: StoreShape = {
   ZADDITIONALASSETATTRIBUTES: [
     "Z_PK",
     "ZASSET",
@@ -153,7 +153,7 @@ const PHOTOS_READ_SHAPE: StoreShape = {
     "ZISMECONFIDENCE",
   ],
 };
-const PHOTOS_SLIPS_SHAPE: StoreShape = {
+export const PHOTOS_SLIPS_SHAPE: StoreShape = {
   ZADDITIONALASSETATTRIBUTES: [
     "ZASSET",
     "ZIMPORTEDBYBUNDLEIDENTIFIER",
@@ -427,11 +427,7 @@ export function readPhotoHolding(library = LIBRARY): Holding {
 
 /** The library's first and last photo or video, and how many photos (not videos) it shows, in one read. */
 function readShown(library: string) {
-  const db = openNativeStore(
-    join(library, STORE),
-    "photos",
-    PHOTOS_ASSET_SHAPE
-  );
+  const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
   try {
     const r = db
       .query<{ first: number | null; last: number | null; photos: number }, []>(

@@ -39,7 +39,7 @@ export function readWhatsappPictures(
  * Each group's own picture (a chat picture) as the Mac app keeps it: `ZWAPROFILEPICTUREITEM`'s file for an `@g.us`
  * id (a path under the app's container), by that id, the group's chat key. None without the app's store.
  */
-const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
+export const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
   ZWAPROFILEPICTUREITEM: ["Z_PK", "ZJID", "ZPATH"],
 };
 

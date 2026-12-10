@@ -1,7 +1,7 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import { z } from "zod";
 import type { FilePart } from "../core/chat-file-token";
-import { withReadOnlyDb } from "../core/sqlite";
+import { type StoreShape, withReadOnlyDb } from "../core/sqlite";
 import type { SourceEvent } from "../records/source";
 import {
   type ChatFile,
@@ -606,6 +606,11 @@ function readFile(ctx: Ctx, chat: string, id: string, part: FilePart) {
   );
 }
 
+/** The homeserver's memberships `isPortalRoom` counts. */
+export const SYNAPSE_PORTAL_ROOM_SHAPE: StoreShape = {
+  room_memberships: ["room_id", "user_id", "membership"],
+};
+
 /**
  * Whether a room on the shared homeserver is this bridge's chat, as `copyBridged` copies it: its bot joined, and someone
  * but the bot and him in it (not the bot's own DM). Every bridge shares one homeserver, so its room list alone can't say.
@@ -615,13 +620,16 @@ function isPortalRoom(ctx: Ctx, room: string) {
     return false;
   }
   const { bot } = bridgeContextOf(ctx.source);
-  const row = withHomeserver(ctx.synapse, (hs) =>
-    hs
-      .query<{ bot: number; others: number }, [string, string, string]>(
-        `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
+  const row = withHomeserver(
+    ctx.synapse,
+    (hs) =>
+      hs
+        .query<{ bot: number; others: number }, [string, string, string]>(
+          `select (select count(*) from room_memberships where room_id = ?1 and user_id = ?2 and membership = 'join') as bot,
           (select count(*) from room_memberships where room_id = ?1 and user_id <> ?2 and user_id <> ?3) as others`
-      )
-      .get(room, bot, OWNER)
+        )
+        .get(room, bot, OWNER),
+    SYNAPSE_PORTAL_ROOM_SHAPE
   );
   return Boolean(row?.bot && row.others);
 }

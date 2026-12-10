@@ -214,7 +214,7 @@ function goneVersions(
   }));
 }
 
-const NOTES_STORE_SHAPE: StoreShape = {
+export const NOTES_STORE_SHAPE: StoreShape = {
   Z_PRIMARYKEY: ["Z_ENT", "Z_NAME"],
   ZICCLOUDSYNCINGOBJECT: [
     "Z_PK",

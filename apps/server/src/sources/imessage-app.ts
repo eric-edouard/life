@@ -68,7 +68,7 @@ interface Sent {
 }
 
 /** Messages.app on this Mac: its chat.db reads, osascript and iMessage automation, shared by the send path, the live test and the typing read. */
-const MESSAGES_SEND_SHAPE: StoreShape = {
+export const MESSAGES_SEND_SHAPE: StoreShape = {
   chat: ["ROWID", "chat_identifier"],
   chat_message_join: ["chat_id", "message_id"],
   message: ["ROWID", "guid", "date", "is_from_me", "text"],

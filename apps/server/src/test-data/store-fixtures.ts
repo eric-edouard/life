@@ -227,40 +227,43 @@ export function imessageFixture(
   const path = join(tmp("imessage-"), "chat.db");
   const db = new Database(path);
   db.run(`create table message (ROWID integer primary key, guid text unique, date integer, is_from_me integer, text text,
-    attributedBody blob, handle_id integer, item_type integer, associated_message_type integer default 0)`);
+    attributedBody blob, handle_id integer, item_type integer, associated_message_type integer default 0,
+    thread_originator_guid text, date_edited integer, date_retracted integer, message_summary_info blob,
+    is_audio_message integer, balloon_bundle_id text, payload_data blob, date_read integer, date_delivered integer,
+    is_delivered integer, is_read integer)`);
   db.run("create table handle (ROWID integer primary key, id text)");
   db.run(
-    "create table chat (ROWID integer primary key, chat_identifier text, display_name text)"
+    "create table chat (ROWID integer primary key, chat_identifier text, display_name text, is_archived integer, last_read_message_timestamp integer)"
   );
   db.run(
-    "create table chat_message_join (chat_id integer, message_id integer)"
+    "create table chat_message_join (chat_id integer, message_id integer, message_date integer)"
   );
+  db.run("create table chat_handle_join (chat_id integer, handle_id integer)");
   db.run(`create table attachment (ROWID integer primary key, guid text, filename text, mime_type text,
-    transfer_name text, hide_attachment integer)`);
+    transfer_name text, hide_attachment integer, total_bytes integer, is_sticker integer, ck_sync_state integer)`);
   db.run(
     "create table message_attachment_join (message_id integer, attachment_id integer)"
   );
   db.run("insert into handle values (1, '+33611111111')");
   // Messages leaves a 1:1 chat's name empty.
-  db.run("insert into chat values (1, '+33611111111', '')");
-  db.run("insert into message values (1, 'g1', ?, 0, ?, null, 1, 0, 0)", [
-    toAppleNs(new Date(clock().getTime() - MIN)),
-    text,
-  ]);
-  db.run("insert into chat_message_join values (1, 1)");
+  db.run(
+    "insert into chat (ROWID, chat_identifier, display_name) values (1, '+33611111111', '')"
+  );
+  db.run(
+    "insert into message (ROWID, guid, date, is_from_me, text, attributedBody, handle_id, item_type, associated_message_type) values (1, 'g1', ?, 0, ?, null, 1, 0, 0)",
+    [toAppleNs(new Date(clock().getTime() - MIN)), text]
+  );
+  db.run("insert into chat_message_join (chat_id, message_id) values (1, 1)");
   for (const [i, f] of files.entries()) {
-    db.run("insert into attachment values (?, ?, ?, ?, ?, 0)", [
-      i + 1,
-      `at_${i}`,
-      f.path,
-      f.mime,
-      f.name,
-    ]);
+    db.run(
+      "insert into attachment (ROWID, guid, filename, mime_type, transfer_name, hide_attachment) values (?, ?, ?, ?, ?, 0)",
+      [i + 1, `at_${i}`, f.path, f.mime, f.name]
+    );
     db.run("insert into message_attachment_join values (1, ?)", [i + 1]);
   }
   // A link preview: never a file of the message.
   db.run(
-    "insert into attachment values (99, 'preview', null, null, 'x.pluginPayloadAttachment', 1)"
+    "insert into attachment (ROWID, guid, filename, mime_type, transfer_name, hide_attachment) values (99, 'preview', null, null, 'x.pluginPayloadAttachment', 1)"
   );
   db.run("insert into message_attachment_join values (1, 99)");
   return path;

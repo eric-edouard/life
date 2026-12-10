@@ -67,6 +67,47 @@ export const mediaOf = (url: string, synapse = SYNAPSE) => {
     : undefined;
 };
 
+/** What each read of the homeserver's own database names: the tables and columns its SQL uses (`StoreShape`). */
+export const SYNAPSE_ROOMS_SHAPE: StoreShape = { rooms: ["room_id"] };
+export const SYNAPSE_INVITE_SHAPE: StoreShape = {
+  local_current_membership: ["room_id", "user_id", "membership"],
+};
+export const SYNAPSE_ROOM_FEATURES_SHAPE: StoreShape = {
+  current_state_events: ["room_id", "type", "event_id"],
+  event_json: ["event_id", "json"],
+};
+export const SYNAPSE_ROOM_TAKES_SHAPE: StoreShape = {
+  ...SYNAPSE_ROOM_FEATURES_SHAPE,
+  ...SYNAPSE_INVITE_SHAPE,
+};
+export const SYNAPSE_EVENT_AT_SHAPE: StoreShape = {
+  events: ["event_id", "origin_server_ts"],
+};
+export const SYNAPSE_OWN_REACTION_SHAPE: StoreShape = {
+  event_relations: [
+    "event_id",
+    "relates_to_id",
+    "relation_type",
+    "aggregation_key",
+  ],
+  events: ["event_id", "room_id", "sender", "type", "stream_ordering"],
+  redactions: ["redacts"],
+};
+export const SYNAPSE_ROOM_PEOPLE_SHAPE: StoreShape = {
+  current_state_events: ["room_id", "type", "membership", "state_key"],
+};
+export const SYNAPSE_MEMBER_NAME_SHAPE: StoreShape = {
+  current_state_events: ["room_id", "type", "state_key", "event_id"],
+  event_json: ["event_id", "json"],
+};
+/** A bridge's ghosts' pictures (`ghostPicturesOf`) and its group portals' (`chatPicturesOf`). */
+export const BRIDGE_GHOST_PICTURE_SHAPE: StoreShape = {
+  ghost: ["id", "avatar_mxc", "metadata"],
+};
+export const BRIDGE_PORTAL_PICTURE_SHAPE: StoreShape = {
+  portal: ["mxid", "room_type", "avatar_mxc"],
+};
+
 /**
  * The pictures a bridge's ghosts show (their avatars, kept by the homeserver), from the bridge's own record of each:
  * by Life's senders for its network id (`sendersOf`, by default its localpart, as `bridged.ts` reads a sender) and its
@@ -102,6 +143,7 @@ export function ghostPicturesOf(
             },
           ];
         }),
+    BRIDGE_GHOST_PICTURE_SHAPE,
     bridges
   );
   if (!pictures) {
@@ -135,6 +177,7 @@ export function chatPicturesOf(
               ? [{ bytes: readFileSync(file), chat: r.room, handles: [] }]
               : [];
           }),
+      BRIDGE_PORTAL_PICTURE_SHAPE,
       bridges
     ) ?? []
   );
@@ -144,7 +187,7 @@ export function chatPicturesOf(
 export function withHomeserver<T>(
   synapse: string,
   read: (hs: Database) => T,
-  shape: StoreShape = {}
+  shape: StoreShape
 ) {
   const hs = readOnlyNativeKept(synapse, "synapse", shape);
   return hs ? read(hs) : undefined;
@@ -158,8 +201,8 @@ export const bridgeDbFile = (bridge: string, bridges = BRIDGES) =>
 export function withBridgeDb<T>(
   bridge: string,
   read: (db: Database) => T,
-  bridges = BRIDGES,
-  shape: StoreShape = {}
+  shape: StoreShape,
+  bridges = BRIDGES
 ) {
   const db = readOnlyNativeKept(
     bridgeDbFile(bridge, bridges),
@@ -182,19 +225,22 @@ export function readHomeserverRooms(synapse = SYNAPSE) {
           .query<{ room: string }, []>("select room_id as room from rooms")
           .all()
           .map((r) => r.room),
-      { rooms: ["room_id"] }
+      SYNAPSE_ROOMS_SHAPE
     ) ?? []
   );
 }
 
 /** `chat` when it is a room on Life's homeserver (`readHomeserverRooms`, one indexed read); none otherwise. */
 export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
-  withHomeserver(synapse, (hs) =>
-    hs
-      .query<{ room: string }, [string]>(
-        "select room_id as room from rooms where room_id = ?"
-      )
-      .get(chat)
+  withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<{ room: string }, [string]>(
+          "select room_id as room from rooms where room_id = ?"
+        )
+        .get(chat),
+    SYNAPSE_ROOMS_SHAPE
   )?.room;
 
 /**
@@ -203,13 +249,16 @@ export const homeserverRoomOf = (chat: string, synapse = SYNAPSE) =>
  */
 export function readInvitedRooms(user: string, synapse = SYNAPSE) {
   return (
-    withHomeserver(synapse, (hs) =>
-      hs
-        .query<{ room: string }, [string]>(
-          "select room_id as room from local_current_membership where user_id = ? and membership = 'invite'"
-        )
-        .all(user)
-        .map((r) => r.room)
+    withHomeserver(
+      synapse,
+      (hs) =>
+        hs
+          .query<{ room: string }, [string]>(
+            "select room_id as room from local_current_membership where user_id = ? and membership = 'invite'"
+          )
+          .all(user)
+          .map((r) => r.room),
+      SYNAPSE_INVITE_SHAPE
     ) ?? []
   );
 }
@@ -219,7 +268,11 @@ export function readInvitedRooms(user: string, synapse = SYNAPSE) {
  * sent one (a room not opened yet). Read from the homeserver, never from a table of ours.
  */
 export function roomFeaturesOf(room: string, synapse = SYNAPSE) {
-  return withHomeserver(synapse, (hs) => featuresIn(hs, room));
+  return withHomeserver(
+    synapse,
+    (hs) => featuresIn(hs, room),
+    SYNAPSE_ROOM_FEATURES_SHAPE
+  );
 }
 
 /** A room's `com.beeper.room_features` content in an open homeserver database (`roomFeaturesOf`). */
@@ -241,15 +294,19 @@ function featuresIn(hs: Database, room: string) {
  * send path's `takes` is read per chat row.
  */
 export function roomTakesOf(room: string, synapse = SYNAPSE) {
-  const read = withHomeserver(synapse, (hs) => ({
-    features: featuresIn(hs, room),
-    isJoined:
-      hs
-        .query<{ n: number }, [string, string]>(
-          "select count(*) as n from local_current_membership where room_id = ? and user_id = ? and membership = 'join'"
-        )
-        .get(room, OWNER)?.n === 1,
-  }));
+  const read = withHomeserver(
+    synapse,
+    (hs) => ({
+      features: featuresIn(hs, room),
+      isJoined:
+        hs
+          .query<{ n: number }, [string, string]>(
+            "select count(*) as n from local_current_membership where room_id = ? and user_id = ? and membership = 'join'"
+          )
+          .get(room, OWNER)?.n === 1,
+    }),
+    SYNAPSE_ROOM_TAKES_SHAPE
+  );
   return chatTakesOf(read?.features, read?.isJoined);
 }
 
@@ -262,7 +319,8 @@ export function eventAtOf(event: string, synapse = SYNAPSE) {
         .query<{ ts: number }, [string]>(
           "select origin_server_ts as ts from events where event_id = ?"
         )
-        .get(event)?.ts
+        .get(event)?.ts,
+    SYNAPSE_EVENT_AT_SHAPE
   );
   return ts === undefined ? undefined : new Date(ts).toISOString();
 }
@@ -279,16 +337,22 @@ export function ownReactionOf(
   senders: string[],
   synapse = SYNAPSE
 ) {
-  return withHomeserver(synapse, (hs) =>
-    hs
-      .query<{ id: string; sender: string }, [string, string, string, string]>(
-        `select e.event_id as id, e.sender from event_relations r join events e on e.event_id = r.event_id
+  return withHomeserver(
+    synapse,
+    (hs) =>
+      hs
+        .query<
+          { id: string; sender: string },
+          [string, string, string, string]
+        >(
+          `select e.event_id as id, e.sender from event_relations r join events e on e.event_id = r.event_id
             where r.relates_to_id = ? and r.relation_type = 'm.annotation' and r.aggregation_key = ?
               and e.room_id = ? and e.sender in (select value from json_each(?)) and e.type = 'm.reaction'
               and not exists (select 1 from redactions x where x.redacts = e.event_id)
             order by e.stream_ordering desc limit 1`
-      )
-      .get(target, key, room, JSON.stringify(senders))
+        )
+        .get(target, key, room, JSON.stringify(senders)),
+    SYNAPSE_OWN_REACTION_SHAPE
   );
 }
 
@@ -307,7 +371,8 @@ export function roomPeopleOf(room: string, ghost: string, synapse = SYNAPSE) {
           `select count(*) as n from current_state_events
             where room_id = ? and type = 'm.room.member' and membership = 'join' and substr(state_key, 1, ?) = ?`
         )
-        .get(room, prefix.length, prefix)?.n
+        .get(room, prefix.length, prefix)?.n,
+    SYNAPSE_ROOM_PEOPLE_SHAPE
   );
 }
 
@@ -437,20 +502,26 @@ export function memberNamesOf(
   synapse = SYNAPSE
 ) {
   const shown =
-    withHomeserver(synapse, (hs) => {
-      const read = hs.query<{ json: string }, [string, string]>(
-        `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
+    withHomeserver(
+      synapse,
+      (hs) => {
+        const read = hs.query<{ json: string }, [string, string]>(
+          `select j.json from current_state_events c join event_json j on j.event_id = c.event_id
           where c.room_id = ? and c.type = 'm.room.member' and c.state_key = ? limit 1`
-      );
-      return new Map(
-        users.map((u) => {
-          const row = read.get(room, u);
-          const name = row
-            ? (JSON.parse(row.json).content?.displayname as string | undefined)
-            : undefined;
-          return [u, name];
-        })
-      );
-    }) ?? new Map<string, string | undefined>();
+        );
+        return new Map(
+          users.map((u) => {
+            const row = read.get(room, u);
+            const name = row
+              ? (JSON.parse(row.json).content?.displayname as
+                  | string
+                  | undefined)
+              : undefined;
+            return [u, name];
+          })
+        );
+      },
+      SYNAPSE_MEMBER_NAME_SHAPE
+    ) ?? new Map<string, string | undefined>();
   return users.map((u) => shown.get(u) || u.slice(1).split(":")[0] || u);
 }
