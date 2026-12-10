@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOwnerChanges } from "../core/owner-changes";
+import { rowsOf } from "../core/files";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
 import {
@@ -287,13 +288,13 @@ test("settings-setup-cli-owner-gates: bridge add/remove records each source chan
   try {
     setSettings({ sources: before.sources.filter((s) => s !== network.name) });
     expect(changeBridgeSource(network, true)).toBe(true);
-    expect(readOwnerChanges().at(-1)).toMatchObject({
+    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
       allowedBy: `bridge add ${network.name}`,
       ref: "sources",
     });
     expect(changeBridgeSource(network, true)).toBe(false);
     expect(changeBridgeSource(network, false)).toBe(true);
-    expect(readOwnerChanges().at(-1)).toMatchObject({
+    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
       allowedBy: `bridge remove ${network.name}`,
       ref: "sources",
     });

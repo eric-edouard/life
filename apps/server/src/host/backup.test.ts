@@ -10,9 +10,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
-import { writeJson } from "../core/files";
+import { rowsOf, writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
-import { readOwnerChanges } from "../core/owner-changes";
+import { OWNER_CHANGES, OwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../core/restic";
@@ -465,7 +465,7 @@ test("settings-setup-cli-owner-gates: backup start records its concrete setup wr
   try {
     setSettings({ backup: null });
     startBackup(folder);
-    expect(readOwnerChanges().at(-1)).toMatchObject({
+    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
       act: "setting",
       from: "terminal",
       ref: "backup",
