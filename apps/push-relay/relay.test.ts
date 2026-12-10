@@ -6,7 +6,7 @@ import {
   type PushResponse,
 } from "./apns-request";
 import type { Push } from "./push";
-import { pushRelayOf } from "./relay";
+import { hourlyCounter, pushRelayOf } from "./relay";
 
 const APP_TOPIC = "com.example.app";
 
@@ -235,4 +235,27 @@ test("a phone is held to 300 pushes an hour, and a caller to 3000", async () => 
     (await fromIp({ push: once, token: tokenOf(4001) }, { ip: "198.51.100.9" }))
       .status
   ).toBe(200);
+});
+
+// push-relay-token-flood-keeps-ip-limit (10 Dec 2026): the counters were one map; made-up tokens past its size could
+// crowd a caller's count out. Each counter now has its own bounded map.
+test("push-relay-token-flood-keeps-ip-limit: a counter stays bounded, and a flood of keys never resets another counter", () => {
+  const callers = hourlyCounter(3);
+  const phones = hourlyCounter(3);
+  expect(callers.isOver(IP, 1, 0)).toBe(false);
+  for (const n of Array.from({ length: 100 }, (_, i) => i)) {
+    phones.isOver(`token-${n}`, 1, 1);
+  }
+  expect(phones.size).toBe(3);
+  // The caller's count survived the flood: its second push this hour is over a limit of 1.
+  expect(callers.isOver(IP, 1, 2)).toBe(true);
+  // At saturation the oldest window goes first; the newest keys keep their counts.
+  expect(phones.isOver("token-99", 1, 3)).toBe(true);
+  expect(phones.isOver("token-0", 1, 3)).toBe(false);
+  // An hour later the passed windows are dropped before any live one.
+  const later = hourlyCounter(2);
+  later.isOver("old", 5, 0);
+  later.isOver("live", 5, 3_000_000);
+  later.isOver("new", 5, 3_700_000);
+  expect(later.isOver("live", 0, 3_700_001)).toBe(true);
 });

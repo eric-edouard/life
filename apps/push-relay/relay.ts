@@ -51,34 +51,56 @@ const pusherIn = (env: Env): Pusher => {
   return pusher;
 };
 
-/** The relay's `fetch`: `POST /push` with `{token, push}`, `GET /health` for Fly's check, nothing else. */
-export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
-  // ponytail: counters per machine, reset hourly; a shared store if the relay ever runs several.
+/** The most keys one counter holds: past it, the hours that passed go, then the oldest window. */
+const MAX_COUNTED = 10_000;
+
+/**
+ * Hourly counts per key, at most `max` keys: counting a new key past that drops the keys whose hour passed, then the
+ * one whose hour began first, so memory stays bounded whatever arrives.
+ */
+export function hourlyCounter(max: number) {
+  // A Map keeps insertion order: a key's window starts by re-inserting it, so the first key is the oldest window.
   const counts = new Map<string, { at: number; n: number }>();
-
-  /** Counts one push for `key`, and whether it is past `limit` this hour. */
-  const isOver = (key: string, limit: number, now: number) => {
-    const before = counts.get(key);
-    if (before && now - before.at < HOUR_MS) {
-      const n = before.n + 1;
-      counts.set(key, { at: before.at, n });
-      return n > limit;
-    }
-    counts.set(key, { at: now, n: 1 });
-    return false;
-  };
-
-  /** Drops the hours that passed, so many callers never grow the counters without end. */
-  const forgetHours = (now: number) => {
-    if (counts.size < 10_000) {
-      return;
-    }
+  const makeRoom = (now: number) => {
     for (const [key, count] of counts) {
       if (now - count.at >= HOUR_MS) {
         counts.delete(key);
       }
     }
+    for (const key of counts.keys()) {
+      if (counts.size < max) {
+        break;
+      }
+      counts.delete(key);
+    }
   };
+  return {
+    /** Counts one for `key`, and whether it is past `limit` this hour. */
+    isOver(key: string, limit: number, now: number) {
+      const before = counts.get(key);
+      if (before && now - before.at < HOUR_MS) {
+        before.n += 1;
+        return before.n > limit;
+      }
+      counts.delete(key);
+      if (counts.size >= max) {
+        makeRoom(now);
+      }
+      counts.set(key, { at: now, n: 1 });
+      return false;
+    },
+    get size() {
+      return counts.size;
+    },
+  };
+}
+
+/** The relay's `fetch`: `POST /push` with `{token, push}`, `GET /health` for Fly's check, nothing else. */
+export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
+  // ponytail: counters per machine, reset hourly; a shared store if the relay ever runs several.
+  // Callers and phones each have their own counters, so a flood of made-up tokens can never push a caller's count out.
+  const callers = hourlyCounter(MAX_COUNTED);
+  const phones = hourlyCounter(MAX_COUNTED);
 
   /** The push a caller sent, or the answer refusing it: ids only, `{token, push}`, 4 KB at most. */
   const pushIn = async (
@@ -124,21 +146,20 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
       return new Response("not found", { status: 404 });
     }
     const now = Date.now();
-    forgetHours(now);
     // Fly's proxy, since the socket's address is Fly's own; a request it did not stamp has no caller to hold.
     const caller = request.headers.get("fly-client-ip");
     if (!caller) {
       return badRequest();
     }
     const tooMany = responseOf({ reason: "TooManyRequests" }, 429);
-    if (isOver(`ip:${caller}`, PER_IP, now)) {
+    if (callers.isOver(caller, PER_IP, now)) {
       return tooMany;
     }
     const taken = await pushIn(request);
     if (taken instanceof Response) {
       return taken;
     }
-    return isOver(`token:${taken.token}`, PER_TOKEN, now)
+    return phones.isOver(taken.token, PER_TOKEN, now)
       ? tooMany
       : await forward(taken.push, taken.token);
   };
