@@ -29,6 +29,7 @@ import { MATTER_INDEX } from "../memory/matters/matter-index";
 import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
+import { indexUnitQuotes } from "../memory/unit-quotes";
 import { IMESSAGE_CLI_DIR } from "../sources/messages-app";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
@@ -60,6 +61,7 @@ test("an export holds everything with its checksum and counts, and never a secre
     mkdirSync(join(archive, "media"));
     writeFileSync(join(archive, "media", "photo.jpg"), "jpeg");
 
+    await indexUnitQuotes([], []);
     writePassages(
       [
         {
@@ -138,6 +140,9 @@ test("an export holds everything with its checksum and counts, and never a secre
       paths.some((p) => p.startsWith("state/memory/passages.sqlite"))
     ).toBe(false);
     expect(m.counts.rows["state/memory/passages.sqlite"]).toBeUndefined();
+    expect(
+      paths.some((p) => p.startsWith("state/memory/unit-quotes.sqlite"))
+    ).toBe(false);
     // The chat search index and the matter index are rebuildable: never exported.
     expect(paths.some((p) => p.startsWith("state/chat-search.sqlite"))).toBe(
       false
