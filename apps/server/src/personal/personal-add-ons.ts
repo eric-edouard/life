@@ -1,6 +1,6 @@
 import { type AddOn, addOnOf, hasAddOn } from "../core/add-ons";
-import { filesIn } from "../core/files";
 import type { WithPeople } from "../memory/closeness";
+import { collectShownDerived } from "../memory/delete-from-memory";
 import { shownKeyOf } from "../memory/deletions";
 import type { SituationReadings } from "../memory/situations";
 import type { People } from "../memory/who";
@@ -96,37 +96,16 @@ export const situationReadingsNow = (): SituationReadings => ({
 export const situationDescriptionSuffix = () =>
   hasAddOn("relationships") ? ", how they get along" : "";
 
-const readRefsInFolder = async (dir: string) =>
-  new Set(
-    (await filesIn(dir, ".json")).map(
-      (f) => `person:${f.slice(0, -".json".length)}`
-    )
-  );
-
 /**
  * Add-on derived reads that `units` could have been shown (personas and history months).
  * Always scans on-disk files regardless of whether an add-on is currently off: deleting words while off must still
  * hide stored personas and histories if the add-on is turned back on later.
  */
-export async function addOnShownDerivedOf(units: readonly Unit[]) {
-  const [personaRefs, historyRefs] = await Promise.all([
-    readRefsInFolder(PERSONAS),
-    readRefsInFolder(HISTORIES),
+export const addOnShownDerivedOf = (units: readonly Unit[]) =>
+  collectShownDerived(units, [
+    { dir: PERSONAS, keyOf: (ref) => shownKeyOf.persona(ref) },
+    {
+      dir: HISTORIES,
+      keyOf: (ref, u) => shownKeyOf.history(ref, u.date.slice(0, 7)),
+    },
   ]);
-  const shown = new Map<string, string[]>();
-  const add = (key: string, unit: string) =>
-    shown.set(key, [...new Set([...(shown.get(key) ?? []), unit])]);
-  for (const u of units) {
-    for (const ref of u.people) {
-      if (personaRefs.has(ref)) {
-        add(shownKeyOf.persona(ref), u.id);
-      }
-      if (historyRefs.has(ref)) {
-        add(shownKeyOf.history(ref, u.date.slice(0, 7)), u.id);
-      }
-    }
-  }
-  return [...shown]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, held]) => ({ id, units: held }));
-}

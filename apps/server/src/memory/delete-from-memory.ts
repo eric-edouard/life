@@ -225,13 +225,43 @@ export async function refsAbout(
   });
 }
 
-/** The refs of the derived reads that exist now, one folder's files: `person:<id>` each. */
-const readRefsInFolder = async (dir: string) =>
-  new Set(
-    (await filesIn(dir, ".json")).map(
-      (f) => `person:${f.slice(0, -".json".length)}`
-    )
+/**
+ * Reads each folder's `*.json` files as `person:<id>` refs and maps every matching `(unit, person)` through `keyOf`
+ * into sorted `{ id, units }` rows. Shared by `SITUATIONS` here and `personal/personal-add-ons.ts` (`PERSONAS`, `HISTORIES`).
+ */
+export async function collectShownDerived(
+  units: readonly Unit[],
+  folders: readonly {
+    dir: string;
+    keyOf: (ref: string, unit: Unit) => string;
+  }[]
+) {
+  const sets = await Promise.all(
+    folders.map(async ({ dir, keyOf }) => ({
+      keyOf,
+      refs: new Set(
+        (await filesIn(dir, ".json")).map(
+          (f) => `person:${f.slice(0, -".json".length)}`
+        )
+      ),
+    }))
   );
+  const shown = new Map<string, string[]>();
+  const add = (key: string, unit: string) =>
+    shown.set(key, [...new Set([...(shown.get(key) ?? []), unit])]);
+  for (const u of units) {
+    for (const ref of u.people) {
+      for (const { keyOf, refs } of sets) {
+        if (refs.has(ref)) {
+          add(keyOf(ref, u), u.id);
+        }
+      }
+    }
+  }
+  return [...shown]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([id, held]) => ({ id, units: held }));
+}
 
 /**
  * The derived reads the words of `units` could have been shown: each person's situation plus whatever personal add-on
@@ -244,27 +274,14 @@ async function readShownDerivedOf(
   addOnShownDerivedOf: ShownDerivedReader
 ) {
   const [situations, addOnShown] = await Promise.all([
-    readRefsInFolder(SITUATIONS),
+    collectShownDerived(units, [
+      { dir: SITUATIONS, keyOf: (ref) => shownKeyOf.situation(ref) },
+    ]),
     addOnShownDerivedOf(units),
   ]);
-  const shown = new Map<string, string[]>();
-  const add = (key: string, unit: string) =>
-    shown.set(key, [...new Set([...(shown.get(key) ?? []), unit])]);
-  for (const entry of addOnShown) {
-    for (const unit of entry.units) {
-      add(entry.id, unit);
-    }
-  }
-  for (const u of units) {
-    for (const ref of u.people) {
-      if (situations.has(ref)) {
-        add(shownKeyOf.situation(ref), u.id);
-      }
-    }
-  }
-  return [...shown]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, held]) => ({ id, units: held }));
+  return [...situations, ...addOnShown].sort((a, b) =>
+    a.id.localeCompare(b.id)
+  );
 }
 
 /** What a deletion would reach: its refs read, its cuts made, the stored layers holding them, the days to read again. */
