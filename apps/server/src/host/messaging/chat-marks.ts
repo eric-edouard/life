@@ -1,23 +1,56 @@
 import { join } from "node:path";
+import { z } from "zod";
 import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
+import { SourceName } from "../../core/names";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import {
   CHANGED_KEPT,
   type ChatMarks,
-  type ChatMarksChange,
   ChatMarksFile,
-  type ChatNotify,
+  ChatNotify,
   ChatReadThroughFile,
   HIDDEN_MAX,
 } from "../../records/chat-mark";
+import { isoDateTime } from "../../records/fields";
 import type { MessagingReads } from "../../sources/contract";
 import type { ChatCursor } from "../../wire/chat-message";
 import { clientNameOf } from "../connector/oauth-store";
 import { recordOwnerChange } from "../settings/owner-changes";
+
+/**
+ * One change of chat marks (`change_chat_marks`): exactly one scope, `chats`, `person` or `source`. Each field applies to
+ * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin, a mute or a
+ * notify (back to the default: a chat's person's, then its network's, then `on`).
+ */
+export const ChatMarksChange = z
+  .object({
+    archived: z.boolean().optional(),
+    chats: z
+      .array(
+        z
+          .object({
+            chat: z.string().startsWith("chat:"),
+            readInLifeThrough: z.string().startsWith("msg:").nullish(),
+          })
+          .strict()
+      )
+      .min(1)
+      .nullish(),
+    hide: z.array(z.string().startsWith("msg:")).optional(),
+    markedUnread: z.boolean().optional(),
+    mutedUntil: z.union([isoDateTime, z.literal("always")]).nullish(),
+    notify: ChatNotify.nullish(),
+    person: z.string().startsWith("person:").nullish(),
+    pinned: z.int().min(1).nullish(),
+    source: SourceName.nullish(),
+    unhide: z.array(z.string().startsWith("msg:")).optional(),
+  })
+  .strict();
+export type ChatMarksChange = z.infer<typeof ChatMarksChange>;
 
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
 // `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life

@@ -18,7 +18,6 @@ import {
   chatsNamedOf,
   searchChatIndex,
 } from "../../../memory/search/chat-search-index";
-import { ChatMarksChange } from "../../../records/chat-mark";
 import { idPartsOf } from "../../../sources/contract";
 import { readChatVoiceNoteWords } from "../../../sources/voice-server/voice-notes";
 import { voiceNoteOf } from "../../../wire/chat-message";
@@ -35,6 +34,7 @@ import {
   chatSearchHeadsOf,
 } from "../../messaging/chat-list";
 import {
+  ChatMarksChange,
   changeChatMarks,
   chatOf,
   type MessagingOf,

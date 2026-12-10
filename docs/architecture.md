@@ -232,7 +232,8 @@ core  ←  records  ←  models, sources, todo-list, payments, web-search, apify
 | Folder | What it holds |
 |---|---|
 | `core/` | Clock (with calendar-day arithmetic, `daysBefore`), list cuts (`lists.ts`), paths and the platform, settings and Life's fixed names (`names.ts`), process, lock, log, secrets, redaction, hashing, small JSON files, which outputs are on |
-| `records/` | Every record Life writes, as zod schemas, one file per record (`unit.ts`, `episode.ts`, `observation.ts`, `fact-check.ts`, `ledger-entry.ts`, `source.ts`), plus `truth.ts` and the fields they share (`fields.ts`) |
+| `records/` | Stored records only: every record Life writes, as zod schemas, one file per record (`unit.ts`, `episode.ts`, `observation.ts`, `fact-check.ts`, `ledger-entry.ts`, `source.ts`), plus `truth.ts` and the fields they share (`fields.ts`); each file names its store (`docs/SCHEMA.md`, the `layer-homes` gate). A schema nothing stores lives in `wire/` or with its one user |
+| `wire/` | What crosses a boundary and is never stored: the contracts and vocabulary the phone, the connector and the main session read (`answer-blocks.ts`, `chat-message.ts`, `main-session-wire.ts`, `matter-id.ts`, the icons in `answer-icon.ts` and `life-icons.ts`) and the Settings screen's catalog (`settings/`). Imports only `core/`; `records/` may import it |
 | `models/` | The call and its cache (`llm.ts`, the one entry: `askOnce`, `PROVIDERS`), each provider in `providers/` (`claude.ts`, `codex.ts`, `api-engines.ts` through `routers.ts`), his Codex quota (`quota.ts`) |
 | `sources/` | One reader per outside store, and the source contract (`contract.ts`) |
 | `todo-list/` | The to-do list contract (`TodoListBackend`), its two backends |

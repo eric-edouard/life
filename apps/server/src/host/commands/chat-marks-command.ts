@@ -1,6 +1,5 @@
 import { Command } from "commander";
-import { ChatMarksChange } from "../../records/chat-mark";
-import { changeChatMarks } from "../messaging/chat-marks";
+import { ChatMarksChange, changeChatMarks } from "../messaging/chat-marks";
 import {
   type ExitSlot,
   printJson,

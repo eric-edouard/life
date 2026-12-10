@@ -360,7 +360,6 @@ export const NOT_STORED: Record<string, string> = {
   Bcp47: "a language tag inside a person",
   Chat: "an entry of ChatsFile",
   ChatMarks: "the marks of one chat, inside ChatMarksFile",
-  ChatMarksChange: "a change asked of changeChatMarks",
   ChatNotify: "an enum inside chat marks",
   CommunicationStyleLine: "a part of CommunicationStyle",
   DayRecord: "the reply inside a DayRecordReply, one case of ReadReply",

@@ -434,6 +434,13 @@ test("a landing runs a renamed test once when it only moved: similarity 90+ or o
   expect(isPureMoveOf(92, before, after.replace("toBe(1)", "toBe(2)"))).toBe(
     true
   );
+  // Blank lines left where an import was removed or added are not a change; a line of code moved is.
+  const spaced = `import { a } from "../a";\n\n\n${body}\n`;
+  expect(isPureMoveOf(0, before, spaced)).toBe(true);
+  expect(
+    isPureMoveOf(0, before, spaced.replace("  expect", "\n  expect"))
+  ).toBe(true);
+  expect(isPureMoveOf(0, before, `${body}const x = 1;\n`)).toBe(false);
 });
 
 test("stt-bench-py-compile: a speech-bench-only diff compiles its Python", () => {
