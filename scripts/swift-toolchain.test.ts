@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { repoFiles } from "@life/server/src/core/proc";
+import { swiftCodeOf } from "./gate-source.test";
 
 /** Every Swift file in the repo is formatted and linted by one config, the root's: `swift format` reads the nearest
  * `.swift-format` above a file, so a second one would quietly give a folder its own style. */
@@ -33,7 +34,7 @@ test("every Swift target builds in Swift 6 with complete concurrency checks", as
     }
   }
   expect(lax).toEqual([]);
-  expect(LAX_CONCURRENCY.test(`swiftSettings: [.swiftLanguageMode(.v5)]`)).toBe(
+  expect(LAX_CONCURRENCY.test("swiftSettings: [.swiftLanguageMode(.v5)]")).toBe(
     true
   );
 });
@@ -106,4 +107,54 @@ test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its rea
       "final class A: @unchecked Sendable {}\n// why\nnonisolated(unsafe) var b = 1\nnonisolated(unsafe) var c = 2"
     )
   ).toEqual([1]);
+});
+
+const MAC_SOURCES = "apps/mac/Sources/";
+const WIRE_SHAPE = /\b(?:Decodable|Codable)\b|\bJSONSerialization\b/;
+const RUNS_A_PROCESS = /\bProcess\(\)|\brestic\b/;
+/** Where each Mac rule's exception lives, with its reason. */
+const MAC_EXCEPTIONS: Record<string, RegExp> = {
+  // The helper is the app's one door to processes and to the tools Life runs.
+  "apps/mac/Sources/LifeApp/Helper.swift": RUNS_A_PROCESS,
+  // A sign-in page's own form body (the network's, not Life's wire), read for one field.
+  "apps/mac/Sources/LifeAppCore/NetworkSignIn.swift": /\bJSONSerialization\b/,
+};
+
+/** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
+ * processes run only through the helper (`Helper.swift`). `LifeEventKit` is a helper of Life's, not the app. */
+export function macRulesBrokenIn(file: string, text: string) {
+  if (
+    !file.startsWith(MAC_SOURCES) ||
+    file.startsWith(`${MAC_SOURCES}LifeAppWire/`) ||
+    file.startsWith(`${MAC_SOURCES}LifeEventKit/`)
+  ) {
+    return [];
+  }
+  const code = swiftCodeOf(text);
+  const allowed = MAC_EXCEPTIONS[file];
+  return [WIRE_SHAPE, RUNS_A_PROCESS].flatMap((rule) =>
+    [...code.matchAll(new RegExp(rule, "g"))]
+      .map((m) => m[0])
+      .filter((hit) => !allowed?.test(hit))
+      .map((hit) => `${file}: ${hit}`)
+  );
+}
+
+test("the Mac decodes Life's answers only in LifeAppWire and runs processes only through its helper", async () => {
+  const broken: string[] = [];
+  for (const f of repoFiles(LIFE_CODE_DIR, [MAC_SOURCES], [".swift"])) {
+    broken.push(
+      ...macRulesBrokenIn(f, await Bun.file(`${LIFE_CODE_DIR}/${f}`).text())
+    );
+  }
+  expect(broken).toEqual([]);
+  expect(
+    macRulesBrokenIn(
+      "apps/mac/Sources/LifeApp/SetupWindow.swift",
+      'struct Voice: Decodable {}\n// restic in a comment\nlet r = ["restic", "cat"]'
+    )
+  ).toEqual([
+    "apps/mac/Sources/LifeApp/SetupWindow.swift: Decodable",
+    "apps/mac/Sources/LifeApp/SetupWindow.swift: restic",
+  ]);
 });

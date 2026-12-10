@@ -33,15 +33,6 @@ public enum SetupStep: String, CaseIterable, Sendable {
     }
 }
 
-/// Voice's language mode (its `transcriber` switch, the server-computed mode): all on this Mac,
-/// ElevenLabs for the languages this Mac can't hear (`speech` routes those turns only), or ElevenLabs whole.
-public enum LanguageMode: String, Decodable, Sendable {
-    case local
-    case speech
-    case scribe
-
-}
-
 /// His phone number as setup takes it.
 public enum PhoneNumber {
     /// Strips spaces and punctuation from a phone input.

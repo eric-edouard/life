@@ -222,75 +222,28 @@ final class Setup {
         }
     }
 
-    /// The helper's settings as JSON (`life settings`): setup reads `backup` and `sources` there and writes only through it.
-    /// Backup is marked ready only when its key is readable and any existing repository opens with it (never on
-    /// `settings.json` alone, which survives restore without `backup.key`).
+    /// The helper's settings (`life settings`): setup reads `sources` there and writes only through it. Backup is marked
+    /// ready only by `life backup check` (its key readable and its repository opening with it), never on the setting alone,
+    /// which survives a restore without its key.
     func readSettings(refreshVoice: Bool = true) async {
         let out = await Helper.run(["settings"]).out
-        guard let json = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) as? [String: Any] else { return }
-        let repository = (json["backup"] as? [String: Any])?["repository"] as? String
-        let ready = await Self.verifyBackup(repository)
+        guard let read = try? JSONDecoder().decode(SetupSettings.self, from: Data(out.utf8)) else { return }
+        let check = await Helper.run(["backup", "check"]).out
+        let ready = (try? JSONDecoder().decode(BackupCheck.self, from: Data(check.utf8)))?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
-        sources = (json["sources"] as? [String]) ?? []
+        sources = read.sources ?? []
         if refreshVoice && becameReady {
             _ = await Helper.run(["voice", "start", "--refresh"])
         }
     }
 
-    /// Whether a restic repository spec points to a local path rather than a remote backend (`s3:`, `b2:`, `rest:`, …).
-    nonisolated private static func isLocalRepository(_ repository: String) -> Bool {
-        if repository == "~" || repository.hasPrefix("~/") || repository.hasPrefix("/") { return true }
-        if repository.hasPrefix("./") || repository.hasPrefix("../") { return true }
-        return !repository.contains(":")
-    }
-
-    /// Verifies that the configured backup repository has a readable key (`life voice backup-password`) and, when the
-    /// restic repository is remote or already exists on disk, that `restic cat config` opens it with that key.
-    nonisolated private static func verifyBackup(_ repository: String?) async -> Bool {
-        guard let repository, !repository.isEmpty else { return false }
-        let secret = await Helper.run(["voice", "backup-password"])
-        let password = secret.out.trimmed
-        guard secret.code == 0, !password.isEmpty else { return false }
-        let local = isLocalRepository(repository)
-        let repo = local ? expandTilde(repository) : repository
-        if local {
-            let config = (repo as NSString).appendingPathComponent("config")
-            if !FileManager.default.fileExists(atPath: config) {
-                // Fresh `backup start` before the first nightly `restic init`: the key exists and the chosen folder is reachable.
-                let parent = (repo as NSString).deletingLastPathComponent
-                return FileManager.default.fileExists(atPath: parent)
-                    || FileManager.default.fileExists(atPath: (parent as NSString).deletingLastPathComponent)
-            }
-        }
-        var env = Helper.toolEnvironment
-        env["RESTIC_PASSWORD"] = password
-        env["RESTIC_REPOSITORY"] = repo
-        let bundled = Bundle.main.bundleURL.appending(path: "Contents/Helpers/restic")
-        let verified: (code: Int32, out: String, err: String)
-        if FileManager.default.isExecutableFile(atPath: bundled.path) {
-            verified = await Helper.run(executable: bundled, ["cat", "config"], environment: env)
-        } else {
-            verified = await Helper.run(
-                executable: URL(filePath: "/usr/bin/env"), ["restic", "cat", "config"], environment: env)
-        }
-        return verified.code == 0
-    }
-
-    nonisolated private static func expandTilde(_ path: String) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        if path == "~" { return home }
-        if path.hasPrefix("~/") { return home + String(path.dropFirst()) }
-        return path
-    }
-
     /// One setting changed through the helper's gate (`life settings set <key> <value> --setup`), which keeps its defaults;
     /// what it said when it refused is kept for the step that asked.
     @discardableResult
-    func writeSetting(_ key: String, _ value: Any) async -> Bool {
-        guard let data = try? JSONSerialization.data(withJSONObject: value, options: .fragmentsAllowed),
-            let json = String(data: data, encoding: .utf8)
-        else { return false }
+    func writeSetting(_ key: String, _ value: some Encodable) async -> Bool {
+        guard let data = try? JSONEncoder().encode(value) else { return false }
+        let json = String(decoding: data, as: UTF8.self)
         let wrote = await Helper.run(["settings", "set", key, json, "--setup"])
         await readSettings()
         guard wrote.code == 0 else {
@@ -315,9 +268,8 @@ final class Setup {
 
     /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
     func readVoiceKey() async {
-        struct Voice: Decodable { let elevenLabsKey: Bool? }
         let out = await Helper.run(["voice", "status"]).out
-        voiceKeySet = (try? JSONDecoder().decode(Voice.self, from: Data(out.utf8)))?.elevenLabsKey == true
+        voiceKeySet = (try? JSONDecoder().decode(VoiceStatus.self, from: Data(out.utf8)))?.elevenLabsKey == true
     }
 
     /// The iCloud account's first address (`defaults read MobileMeAccounts Accounts`): what step 2 starts the email with,

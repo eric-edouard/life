@@ -155,3 +155,20 @@ func webAddressNameTyped() {
     #expect(WebAddressName.typed("sam_é!42") == "sam42")
     #expect(WebAddressName.typed(String(repeating: "a", count: 40)).count == 30)
 }
+
+@Test("mac-setup-answers-decode: backup check and folders, and iMessage automation's read and check")
+func setupAnswersDecode() throws {
+    #expect(try JSONDecoder().decode(BackupCheck.self, from: fixture("life_backup_check")).ready)
+    let folders = try JSONDecoder().decode([CloudFolder].self, from: fixture("life_backup_folders"))
+    #expect(folders.map(\.name) == ["iCloud Drive", "Google Drive", "OneDrive"])
+    #expect(folders.allSatisfy { $0.free == "12.3 GB" && $0.id == $0.path })
+    let read = try JSONDecoder().decode(AutomationRead.self, from: fixture("life_imessage_automation"))
+    #expect(read.acts == ["reaction", "reply"] && !read.isStale && read.accessibility == "done")
+    let asked = try JSONDecoder().decode(AutomationOutcome.self, from: fixture("life_imessage_automation_asked"))
+    #expect(asked.automation == "asked" && asked.proof == nil)
+    let checked = try JSONDecoder().decode(AutomationOutcome.self, from: fixture("life_imessage_automation_checked"))
+    #expect(
+        checked.proof == [
+            AutomationAct(act: "reaction", why: nil), AutomationAct(act: "reply", why: "made-up refusal"),
+        ])
+}

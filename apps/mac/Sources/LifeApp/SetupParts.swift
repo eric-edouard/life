@@ -647,15 +647,6 @@ enum AIPick: String, CaseIterable, Identifiable {
     var figSmall: String? { self == .openrouter ? "a month, by use" : nil }
 }
 
-/// A cloud folder the helper offers a copy in (`life backup folders`), named as he knows it, with what its volume has free when it can be read.
-struct CloudFolder: Decodable, Identifiable {
-    let name: String
-    let path: String
-    let free: String?
-
-    var id: String { path }
-}
-
 /// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
 struct FlowLine {
     var text: String
@@ -711,15 +702,5 @@ enum QR {
                 from: code.extent)
         else { return nil }
         return NSImage(cgImage: drawn, size: NSSize(width: drawn.width, height: drawn.height))
-    }
-}
-
-extension Data {
-    /// Base64 as OAuth exchanges it: URL-safe letters, no padding.
-    var base64URL: String {
-        base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
     }
 }

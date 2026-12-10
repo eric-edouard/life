@@ -1,14 +1,9 @@
 import Foundation
+import LifeAppWire
 
 /// The setup state decoded from `imessage-automation` and its `check` command.
 public enum AutomationCheck: Equatable, Sendable {
-    public struct Act: Decodable, Equatable, Sendable {
-        public let act: String
-        public let why: String?
-        public init(act: String, why: String?) {
-            (self.act, self.why) = (act, why)
-        }
-    }
+    public typealias Act = AutomationAct
     case unread
     case proven([String], isStale: Bool)
     case permissions(accessibility: String, automation: String)
@@ -27,25 +22,14 @@ public enum AutomationCheck: Equatable, Sendable {
     }
 
     public static func read(_ data: Data) throws -> Self {
-        struct Read: Decodable {
-            let acts: [String]
-            let isStale: Bool
-            let accessibility: String
-            let automation: String
-        }
-        let read = try JSONDecoder().decode(Read.self, from: data)
+        let read = try JSONDecoder().decode(AutomationRead.self, from: data)
         return read.accessibility == "done" && read.automation == "done"
             ? .proven(read.acts, isStale: read.isStale)
             : .permissions(accessibility: read.accessibility, automation: read.automation)
     }
 
     public static func outcome(_ data: Data) throws -> Self {
-        struct Outcome: Decodable {
-            let accessibility: String?
-            let automation: String?
-            let proof: [Act]?
-        }
-        let outcome = try JSONDecoder().decode(Outcome.self, from: data)
+        let outcome = try JSONDecoder().decode(AutomationOutcome.self, from: data)
         if let proof = outcome.proof { return .checked(proof) }
         if outcome.automation == "asked" { return .askedAutomation }
         if outcome.accessibility == "asked" { return .askedAccessibility }

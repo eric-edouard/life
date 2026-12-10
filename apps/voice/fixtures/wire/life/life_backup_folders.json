@@ -1,0 +1,17 @@
+[
+  {
+    "name": "iCloud Drive",
+    "path": "/Users/made-up/Library/Mobile Documents/com~apple~CloudDocs",
+    "free": "12.3 GB"
+  },
+  {
+    "name": "Google Drive",
+    "path": "/Users/made-up/Library/CloudStorage/GoogleDrive-ada@example.test/My Drive",
+    "free": "12.3 GB"
+  },
+  {
+    "name": "OneDrive",
+    "path": "/Users/made-up/Library/CloudStorage/OneDrive-Personal",
+    "free": "12.3 GB"
+  }
+]

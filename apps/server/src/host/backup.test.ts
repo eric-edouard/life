@@ -18,6 +18,7 @@ import { HOME } from "../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../core/restic";
 import { SECRETS } from "../core/secret";
 import { setSettings, settings } from "../core/settings";
+import { expectWire } from "../test-data/connector/wire-fixture";
 import {
   BACKUP_LOCK,
   BACKUP_STAGING,
@@ -25,6 +26,7 @@ import {
   backupLine,
   backupSettingsOf,
   cloudFoldersOf,
+  isBackupReady,
   passwordOf,
   readBackup,
   readBackupTarget,
@@ -91,6 +93,15 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
         path: join(home, "Library/CloudStorage/OneDrive-Personal"),
       },
     ]);
+    // What `backup folders` prints, as Life.app's `CloudFolder` decodes it (the made-up home and free space steadied).
+    expectWire(
+      "life_backup_folders",
+      cloudFoldersOf(home).map((f) => ({
+        ...f,
+        free: "12.3 GB",
+        path: f.path.replace(home, "/Users/made-up"),
+      }))
+    );
   } finally {
     rmSync(home, { force: true, recursive: true });
   }
@@ -478,5 +489,64 @@ test("settings-setup-cli-owner-gates: backup start records its concrete setup wr
       rmSync(SECRETS.backupKey, { force: true });
     }
     rmSync(folder, { force: true, recursive: true });
+  }
+});
+
+test("backup check: ready only when the key reads and the repository opens with it, or a local one's folder is there", async () => {
+  const before = settings().backup;
+  const opens = (code: number) => {
+    const seen: Record<string, string | undefined>[] = [];
+    const runExec = (
+      _: string[],
+      o: { env?: Record<string, string | undefined> } = {}
+    ) => {
+      seen.push(o.env ?? {});
+      return Promise.resolve({ code, stderr: "", stdout: "" });
+    };
+    return { runExec: runExec as never, seen };
+  };
+  const home = mkdtempSync(join(tmpdir(), "backup-check-"));
+  try {
+    // The test run's setting: `~/made-up-backup` under a home that has it not, its password `echo made-up`.
+    expect(await isBackupReady(opens(0).runExec)).toBe(true);
+    setSettings({
+      backup: {
+        password: "echo made-up",
+        repository: join(home, "a", "b", "restic"),
+      },
+    });
+    // Local and not made yet: ready only once its folder (or the one above) is there.
+    expect(await isBackupReady(opens(0).runExec)).toBe(false);
+    mkdirSync(join(home, "a"));
+    expect(await isBackupReady(opens(1).runExec)).toBe(true);
+    // Made: restic must open it with the key.
+    mkdirSync(join(home, "a", "b", "restic"), { recursive: true });
+    writeFileSync(join(home, "a", "b", "restic", "config"), "");
+    expect(await isBackupReady(opens(1).runExec)).toBe(false);
+    const ok = opens(0);
+    const ready = await isBackupReady(ok.runExec);
+    expect(ready).toBe(true);
+    // What `backup check` prints, as Life.app's `BackupCheck` decodes it.
+    expectWire("life_backup_check", { ready });
+    expect(ok.seen[0]).toMatchObject({
+      RESTIC_PASSWORD: "made-up",
+      RESTIC_REPOSITORY: join(home, "a", "b", "restic"),
+    });
+    // A backend: always asked.
+    setSettings({
+      backup: {
+        password: "echo made-up",
+        repository: "s3:example.invalid/made-up",
+      },
+    });
+    expect(await isBackupReady(opens(1).runExec)).toBe(false);
+    // No key to read: never ready.
+    setSettings({
+      backup: { password: "exit 1", repository: "s3:example.invalid/made-up" },
+    });
+    expect(await isBackupReady(opens(0).runExec)).toBe(false);
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+    setSettings({ backup: before ?? null });
   }
 });

@@ -32,7 +32,7 @@ import { checks } from "../todo-list/backend";
 import { appAnswer } from "./app-answer";
 import { archiveCommand } from "./archive";
 import { timings } from "./asks";
-import { backup, cloudFoldersOf, startBackup } from "./backup";
+import { backup, cloudFoldersOf, isBackupReady, startBackup } from "./backup";
 import { bridgeCommand } from "./bridges";
 import {
   changeDirectoryEntry,
@@ -192,7 +192,7 @@ const commands: Record<string, () => number | Promise<number>> = {
   /**
    * The daily restic snapshot to the `backup` repository, and weekly its forget, prune and check (apps/server/src/host/backup.ts);
    * `backup start <folder>` sets one up after `init`, printing the key setup shows once, and `backup folders` prints the cloud
-   * folders setup offers for it, as JSON, the first preselected.
+   * folders setup offers for it, as JSON, the first preselected; `backup check` prints `{"ready"}` (`isBackupReady`).
    */
   backup: () => {
     const [verb, folder] = process.argv.slice(3);
@@ -208,6 +208,12 @@ const commands: Record<string, () => number | Promise<number>> = {
         console.error((e as Error).message);
         return 2;
       }
+    }
+    if (verb === "check") {
+      return isBackupReady().then((ready) => {
+        console.log(JSON.stringify({ ready }));
+        return 0;
+      });
     }
     if (verb !== "folders") {
       return backup();
