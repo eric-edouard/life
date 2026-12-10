@@ -12,6 +12,7 @@
     "c1-reply-owed-default-agent",
     "capture-archive-at-index-gate",
     "capture-archive-handles",
+    "capture-archive-store-ownership",
     "capture-bridged-room-members-scoped",
     "capture-copier-one-slice-per-pass",
     "capture-copier-resumes-after-crash-without-replay",

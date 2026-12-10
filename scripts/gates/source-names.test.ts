@@ -22,12 +22,12 @@ const BRANCH = new RegExp(
 );
 // Kept on purpose, each with its reason: no capability fits a name that is a stored shape or an owner's order.
 const REASONS: Record<string, string> = {
-  "apps/server/src/contract.ts ZoneSample":
-    "`ZoneSample.kind` names the sample's shape, not a source to ask.",
-  "apps/server/src/host/portal-joins.ts DOUBLE_PUPPET_FIRST":
+  "apps/server/src/host/messaging/portal-joins.ts DOUBLE_PUPPET_FIRST":
     "An owner-ordered constant: which network double puppeting starts with.",
   "apps/server/src/records/zone.ts":
     "A stored `memory/zones.jsonl` schema names its sample's source.",
+  "apps/server/src/sources/contract.ts ZoneSample":
+    "`ZoneSample.kind` names the sample's shape, not a source to ask.",
 };
 
 test("the guard sees a name branch either way round", () => {

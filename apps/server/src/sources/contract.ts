@@ -414,7 +414,7 @@ export type Descriptor = {
   handleAliases?: () => Map<string, string>;
   /** How a person's directory/Contacts handles map to this source on the People page (`memory/people/reach.ts`), ordered by `order`. */
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
-  /** Single implementer (GitHub): its ids hold `/` in the id, so the chat ends at the last `/` (`idPartsOf`, `registry.ts`). */
+  /** Single implementer (GitHub): its ids hold `/` in the id, so the chat ends at the last `/` (`idPartsOf`, `normalize.ts`). */
   idParts?: "last-slash";
   /** Single implementer (Apple Mail): moved to junk or trash after it was read, a mail's id by a stored message (glossary "junk mail"); `close-junked-matters.ts`, the nightly. */
   junkMail?: {

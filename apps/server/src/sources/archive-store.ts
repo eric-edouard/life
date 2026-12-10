@@ -142,7 +142,7 @@ export const ARCHIVE_INDEXES = {
 
 // One row per version a message was seen in: the original, each edit, and the "deleted" placeholder (type 14).
 // A delete for everyone removes the original and adds a type-14 row with a new id but the original's time and sender.
-// No unique key on `messages`: an edit reverted (A -> B -> A) is a new version too (#1928); `appendWhatsappMessages`
+// No unique key on `messages`: an edit reverted (A -> B -> A) is a new version too (#1928); `appendMessages`
 // skips a row only when it repeats its message's latest one.
 /** The WhatsApp archive's tables, indexes and `deleted` view: what `openWhatsapp` makes. */
 export const WHATSAPP_SCHEMA = `create table if not exists messages (
