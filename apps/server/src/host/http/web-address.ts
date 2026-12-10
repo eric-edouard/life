@@ -6,8 +6,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { clock } from "../../core/clock";
+import { recordOwnerChange } from "../../core/owner-changes";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
-import { setSettings, settings } from "../../core/settings";
+import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
 import { isHis, type Verify } from "./auth";
 import { LOCAL_PORT, text } from "./http";
 import { localKey } from "./local-key";
@@ -31,7 +32,7 @@ import {
 // - Let's Encrypt (`acme-v02.api.letsencrypt.org`, through acme-client): the address, for its certificate, every 60
 //   days; the certificate is public in Certificate Transparency logs, like every certificate.
 // - Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it not made by this Mac.
-// Off: `connector: false` in settings stops the gateway, and with it all three.
+// Off: `connector.off: true` in settings stops the gateway, and with it all three.
 
 const DIR = SECRET_DIRS.webAddress;
 const ACCOUNT_KEY = join(DIR, "account.key");
@@ -389,19 +390,26 @@ const tlsOf = () => ({
  * (a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
  */
 export const originToWriteOf = (
-  connector: false | { origin: string } | undefined,
+  connector: Settings["connector"],
   origin: string
-) => (connector === undefined ? origin : null);
+) => (isConnectorOn({ connector }) && !connector?.origin ? origin : null);
 
 function takeAsOrigin(origin: string) {
-  const next = originToWriteOf(settings().connector, origin);
+  let next: string | null = null;
+  setSettings((current) => {
+    next = originToWriteOf(current.connector, origin);
+    return next ? { connector: { ...current.connector, origin: next } } : {};
+  });
   if (!next) {
     return;
   }
-  setSettings({ connector: { origin: next } });
-  // ponytail: the connector's issuer is read at the gateway's start; its host restarts it (`supervisedOf`) in seconds.
-  console.log(`Life: the connector is now at ${next}; the gateway restarts`);
-  setTimeout(() => process.exit(0), 1000);
+  recordOwnerChange({
+    act: "setting",
+    allowedBy: "web-address setup",
+    from: "setup",
+    ref: "connector.origin",
+    what: `connector.origin set to ${next}`,
+  });
 }
 
 /** Whether the certificate is due again (two thirds of its life past), or a warning (under `WARN_MS` left). */

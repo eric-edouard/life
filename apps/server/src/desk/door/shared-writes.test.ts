@@ -41,7 +41,7 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "7135f30822482ce0",
     door: "1f7fd9b55290aa30",
   },
-  change_design: { connector: "ffe40b244edf5b46", door: "be2e5e7fead8cf33" },
+  change_design: { connector: "911f0b71d9f6aae5", door: "be2e5e7fead8cf33" },
   change_directory_entry: {
     connector: "cf616ed8fbbb7e99",
     door: "2cbc32e40d2943f7",
@@ -50,21 +50,21 @@ const SHARED_WRITES: Record<string, Record<"connector" | "door", string>> = {
     connector: "2556aabf2d24dd86",
     door: "7f3e2f601877f449",
   },
-  change_setting: { connector: "50d56331985d807f", door: "51fe90ade2953e2c" },
+  change_setting: { connector: "f418d62f22b76cc6", door: "51fe90ade2953e2c" },
   change_todo_item: { connector: "2288cfbbbba46acf", door: "268cecdd2a8f186a" },
   correct_memory: { connector: "2235ca39896644ef", door: "958cbe93c9a35757" },
   delete_from_memory: {
     connector: "f5c3224766a79d7c",
     door: "4e098fa1bc100a33",
   },
-  open_mac_step: { connector: "a43ab3eca5239560", door: "ca9b47336d3c2724" },
+  open_mac_step: { connector: "efb29016e12eae2e", door: "ca9b47336d3c2724" },
   record_instruction: {
     connector: "090e285b20da9d71",
     door: "cc5747ecf6142279",
   },
   request_decision: { connector: "1517424dc143684c", door: "3a6f95f7f103f242" },
   revoke_paired_app: {
-    connector: "fbdbc07f47faf2bb",
+    connector: "414d9233d88c2af8",
     door: "299b0377b8792838",
   },
   tell_life: { connector: "b36c060eca4a3e53", door: "34c069023f6c1598" },

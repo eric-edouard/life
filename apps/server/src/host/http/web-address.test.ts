@@ -22,10 +22,14 @@ const DAY = 86_400_000;
 test("the web address becomes the origin only when none is set: never over his own, a tunnel's, or a connector turned off", () => {
   const web = "https://k7p2m9x4qa.hostedbyme.app";
   expect(originToWriteOf(undefined, web)).toBe(web);
+  expect(originToWriteOf({}, web)).toBe(web);
+  expect(
+    originToWriteOf({ off: true, origin: "https://life.example.com" }, web)
+  ).toBeNull();
   expect(
     originToWriteOf({ origin: "https://life.example.com" }, web)
   ).toBeNull();
-  expect(originToWriteOf(false, web)).toBeNull();
+  expect(originToWriteOf({ off: true }, web)).toBeNull();
 });
 
 test("a certificate is due at two thirds of its life, and a warning within 10 days of its end", () => {

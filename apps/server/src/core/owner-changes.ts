@@ -7,7 +7,7 @@ import { LIFE_STATE_DIR } from "./paths";
 // The owner changes (`owner-changes.jsonl` in the state folder): each change to his settings, his directory, his chat
 // marks, his design basics, his paired apps or the repos his agents may post to, and each chat act of his, with the words or tap of his
 // that allowed it, one line per change, never rewritten. Written only inside their one writer each (`changeSetting`,
-// `changeDirectoryEntry`, `designCatalogAt().change`, `changeChatMarks`, `actInChatByHisWord`, `revokePairedApp`, `changeAgentPostRepos`; his
+// `changeDirectoryEntry`, `designCatalogAt().change`, `changeChatMarks`, `actInChatByHisWord`, `revokePairedApp`, `changeAgentPostRepos`, backup and bridge setup, and connector origin adoption; his
 // phone's settings, which his phone applies, at the main session's door); read by the action log. None of them keeps
 // any other record of the words.
 

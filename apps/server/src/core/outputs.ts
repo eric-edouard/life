@@ -1,5 +1,5 @@
 import { permissionsHelperPath } from "./platform";
-import { settings } from "./settings";
+import { isBackupOn, isConnectorOn, isDeskOn, settings } from "./settings";
 
 // The outputs Life can turn on or off (docs/tasks.md), one entry each: what he calls it and its
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
@@ -11,11 +11,11 @@ export const OUTPUTS = {
     on: () => Boolean(settings().appointmentsCalendar),
   },
   /** The daily restic snapshot (`backup.ts`). */
-  backup: { label: "Backup", on: () => Boolean(settings().backup) },
-  /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless set to `false`. */
-  connector: { label: "Connector", on: () => settings().connector !== false },
+  backup: { label: "Backup", on: () => isBackupOn(settings()) },
+  /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
+  connector: { label: "Connector", on: () => isConnectorOn(settings()) },
   /** The desk, which starts and wakes his registered agents (`apps/server/src/desk/`). */
-  desk: { label: "Desk", on: () => Boolean(settings().desk) },
+  desk: { label: "Desk", on: () => isDeskOn(settings()) },
   /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",

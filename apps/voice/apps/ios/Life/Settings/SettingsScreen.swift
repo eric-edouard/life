@@ -290,13 +290,5 @@ struct SettingsSectionPage: View {
 
 /// Pendant-only controls follow the same visibility in search and sections.
 private func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
-    if view?.phone.hasNoPendant == true,
-        [
-            "phone.pendantLight", "phone.pendantBatteryWarning", "phone.pendantStorageWarning", "openAppAfterMinutes",
-            "transcription",
-        ].contains(setting.key)
-    {
-        return false
-    }
-    return !(isOmi && setting.key == "phone.pendantLight")
+    setting.isVisible(hasPendant: view?.phone.hasNoPendant != true, isOmi: isOmi)
 }

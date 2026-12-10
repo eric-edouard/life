@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../core/embedder";
 import { digest, sha256Of } from "../core/hash";
+import { isOn } from "../core/outputs";
 import {
   IS_COMPILED_HELPER,
   LIFE_CODE_DIR,
@@ -286,7 +287,7 @@ export async function readVoiceInputs(
     string
   >;
   const origin = connectorOrigin();
-  const backups = settings().backup !== undefined;
+  const backups = isOn("backup");
   return {
     at,
     backup: backups ? await readBackup() : undefined,
@@ -624,7 +625,7 @@ export async function voiceStatus(at = voicePathsHere()) {
   return {
     answering,
     /** Whether Life's own backup is set: voice's backups go there. */
-    backupSet: settings().backup !== undefined,
+    backupSet: isOn("backup"),
     backups: inputs.backups,
     chatgpt: existsSync(join(CODEX_HOME, "auth.json")),
     claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,

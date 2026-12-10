@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/paths";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
-import { settings } from "../../core/settings";
 import { appAnswer } from "../app-answer";
 import { integrationsNow } from "../integrations";
 import { runReleaseMigrations } from "../migrate";
@@ -44,7 +43,9 @@ export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
+  gatewayFingerprint?: string;
   nightlyEveryMinutes: number;
+  openAtLogin?: boolean;
   /** No phone paired yet: setup's page opens by itself, as the Mac's window does. */
   phonePaired: boolean;
   restartAfterSeconds: number;
@@ -57,6 +58,7 @@ export interface SupervisorAnswer {
 export interface SupervisorMachine {
   /** `life app`'s answer, read in process (`appAnswer`). */
   app: () => Promise<SupervisorAnswer>;
+  applyOpenAtLogin?: (on: boolean) => void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
@@ -86,7 +88,15 @@ export function supervisorOf(machine: SupervisorMachine) {
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
+  let appliedLogin: boolean | undefined;
 
+  const applyLogin = (on: boolean) => {
+    if (appliedLogin === on) {
+      return;
+    }
+    machine.applyOpenAtLogin?.(on);
+    appliedLogin = on;
+  };
   const nameOf = (args: string[]) => args.join(" ");
 
   /** Starts `args` as `name`, and again `restartAfterSeconds` after it stops, while it is still wanted. */
@@ -115,14 +125,24 @@ export function supervisorOf(machine: SupervisorMachine) {
     return next !== undefined && prev !== undefined && next !== prev;
   };
 
+  async function fingerprintsOf(
+    next: SupervisorAnswer
+  ): Promise<Partial<Record<string, string>>> {
+    return {
+      ...(next.gatewayFingerprint ? { gateway: next.gatewayFingerprint } : {}),
+      ...((await machine.fingerprints?.()) ?? {}),
+    };
+  }
+
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
     const next = await machine.app();
-    const nextFingerprints = (await machine.fingerprints?.()) ?? {};
+    const nextFingerprints = await fingerprintsOf(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.
     if (isQuitting) {
       return answer;
     }
+    applyLogin(next.openAtLogin !== false);
     answer = next;
     wanted = new Map(
       (answer.started ? answer.supervised : []).map((args) => [
@@ -343,12 +363,6 @@ export async function superviseCommand(): Promise<number> {
   }
   writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
-  // Life starts at login unless his `openAtLogin` is off: its own path, rewritten every start (an update moves it).
-  if (settings().openAtLogin === false) {
-    removeRunKey();
-  } else {
-    writeRunKey();
-  }
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   page = serveSetup(runHelper, () => reconcileOnMutate());
@@ -356,6 +370,13 @@ export async function superviseCommand(): Promise<number> {
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
+    applyOpenAtLogin: (on) => {
+      if (on) {
+        writeRunKey();
+      } else {
+        removeRunKey();
+      }
+    },
     fingerprints: async () => {
       const voice = await readVoiceServerFingerprint();
       return voice ? { "voice run server": voice } : {};

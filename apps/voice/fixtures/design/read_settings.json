@@ -203,7 +203,8 @@
       "label": "Open Life reminder",
       "rules": [],
       "section": "notifications",
-      "value": 30
+      "value": 30,
+      "needs": "pendant"
     },
     {
       "choices": [
@@ -239,7 +240,8 @@
       "label": "Low battery alert",
       "rules": ["typed"],
       "section": "notifications",
-      "value": 20
+      "value": 20,
+      "needs": "pendant"
     },
     {
       "choices": [
@@ -275,7 +277,8 @@
       "label": "Full storage alert",
       "rules": ["typed"],
       "section": "notifications",
-      "value": 80
+      "value": 80,
+      "needs": "pendant"
     },
     {
       "caption": "Mail requires both addresses",
@@ -590,7 +593,8 @@
       "label": "Pendant light",
       "rules": ["typed"],
       "section": "pendant",
-      "value": 35
+      "value": 35,
+      "needs": "pendantLight"
     },
     {
       "control": {
@@ -645,7 +649,8 @@
       "label": "Transcribe audio",
       "rules": ["leaves"],
       "section": "pendant",
-      "value": true
+      "value": true,
+      "needs": "pendant"
     },
     {
       "choices": [

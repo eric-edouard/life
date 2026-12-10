@@ -4,7 +4,7 @@ import { PREFERENCE_DEFAULTS } from "./preferences";
 import { editorOf } from "./setting-editor";
 import ROWS from "./setting-rows.json";
 import { SETTING_SECTIONS, type SettingSection } from "./setting-sections";
-import { isObject, Settings } from "./settings";
+import { isObject, isServiceOn, SERVICE_DEFAULTS, Settings } from "./settings";
 
 // Every setting he can change, one definition each (`SETTING_DEFINITIONS`): its words, its section, its validator, its
 // default and its rules. The screen, Ask Life and `bun life settings` read this list and write through its one writer,
@@ -67,6 +67,7 @@ export interface SettingDefinition {
   label: string;
   /** The Mac step that sets it up (`core/mac-step-catalog.ts`): a key or sign-in its value needs, taken only on the Mac. */
   macStep?: string;
+  needs?: "pendant" | "pendantLight";
   rules: readonly SettingRule[];
   section: SettingSection;
   /**
@@ -112,38 +113,40 @@ const presenceOf = (on: unknown): Kept => ({
   of: (isOn, stored) => (isOn ? (stored ?? on) : undefined),
 });
 
-/** A part set up by its own settings or step: turned off here, on only while it stands. */
-const whenSetUp = (refusal: string): Kept => ({
-  isOn: (stored) => stored !== undefined,
-  of: (isOn, stored) => {
-    if (isOn && stored === undefined) {
-      throw new Error(`Not done: ${refusal}`);
+/** One service object: pausing keeps every field; enabling removes only its pause marker. */
+const objectKept = (defaultOn: boolean, refusal?: string): Kept => ({
+  isOn: (stored) => isServiceOn(stored, defaultOn),
+  keepsEmpty: true,
+  of: (on, stored) => {
+    const object = isObject(stored) ? stored : {};
+    if (refusal && !isObject(stored)) {
+      if (on) {
+        throw new Error(`Not done: ${refusal}`);
+      }
+      return;
     }
-    return isOn ? stored : undefined;
+    const { off: _off, ...rest } = object;
+    return on ? rest : { ...rest, off: true };
   },
 });
 
-/** The connector: on unless `false`; turned on again, it keeps its public address. */
-const CONNECTOR_KEPT: Kept = {
-  isOn: (stored) => stored !== false,
-  of: (isOn, stored) => {
-    if (!isOn) {
-      return false;
-    }
-    return stored === false ? undefined : stored;
-  },
+/** `t` without its optional, default, prefault and nullable wrappers: the value he sets. */
+export const unwrapOf = (t: z.ZodType): z.ZodType => {
+  if (
+    t instanceof z.ZodOptional ||
+    t instanceof z.ZodDefault ||
+    t instanceof z.ZodPrefault ||
+    t instanceof z.ZodNullable
+  ) {
+    return unwrapOf(t.unwrap() as z.ZodType);
+  }
+  if (t instanceof z.ZodPipe) {
+    return unwrapOf(t.out as z.ZodType);
+  }
+  return t;
 };
 
-/** `t` without its optional, default, prefault and nullable wrappers: the value he sets. */
-export const unwrapOf = (t: z.ZodType): z.ZodType =>
-  t instanceof z.ZodOptional ||
-  t instanceof z.ZodDefault ||
-  t instanceof z.ZodPrefault ||
-  t instanceof z.ZodNullable
-    ? unwrapOf(t.unwrap() as z.ZodType)
-    : t;
-
-/** `t` unwrapped; a union of a switch and its object (`connector`), the object, to walk a path into. */
+/** `t` unwrapped; an object branch of a union, to walk a path into. */
 function bareOf(schema: z.ZodType): z.ZodType {
   const t = unwrapOf(schema);
   if (t instanceof z.ZodUnion && !(t instanceof z.ZodDiscriminatedUnion)) {
@@ -187,9 +190,13 @@ const Row = z
       .strict(),
     kept: z
       .union([
-        z.literal("connector"),
+        z
+          .object({
+            object: z.enum(["backup", "connector", "desk"]),
+            whenSetUp: z.string().min(1).optional(),
+          })
+          .strict(),
         z.object({ presence: z.unknown() }).strict(),
-        z.object({ whenSetUp: z.string().min(1) }).strict(),
       ])
       .optional(),
     key: z.string().min(1),
@@ -197,6 +204,7 @@ const Row = z
     macStep: z
       .enum(FIXED_MAC_STEPS.map((m) => m.id) as [string, ...string[]])
       .optional(),
+    needs: z.enum(["pendant", "pendantLight"]).optional(),
     rules: z
       .array(
         z.enum(["confirm", "developer", "disable", "leaves", "phone", "typed"])
@@ -215,12 +223,10 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
   if (kept === undefined) {
     return undefined;
   }
-  if (kept === "connector") {
-    return CONNECTOR_KEPT;
+  if ("object" in kept) {
+    return objectKept(SERVICE_DEFAULTS[kept.object], kept.whenSetUp);
   }
-  return "presence" in kept
-    ? presenceOf(kept.presence)
-    : whenSetUp(kept.whenSetUp);
+  return presenceOf(kept.presence);
 };
 
 /**
@@ -288,8 +294,11 @@ export function settingsWithOf(
   value: unknown
 ) {
   let stored: unknown = value === null ? undefined : value;
-  if (def.kept && value !== null) {
-    stored = def.kept.of(value as boolean, storedAt(settings, def.key));
+  if (def.kept) {
+    stored = def.kept.of(
+      (value === null ? def.default : value) as boolean,
+      storedAt(settings, def.key)
+    );
   }
   const put = (
     at: Record<string, unknown>,

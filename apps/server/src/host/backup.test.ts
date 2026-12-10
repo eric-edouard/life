@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { HOUR } from "../core/clock";
 import { writeJson } from "../core/files";
 import { releasePath, takeOwned } from "../core/lock";
+import { readOwnerChanges } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME } from "../core/platform";
 import { RESTIC_INCOMPLETE_ERROR } from "../core/restic";
@@ -27,6 +28,7 @@ import {
   passwordOf,
   readBackup,
   readBackupTarget,
+  startBackup,
 } from "./backup";
 
 afterAll(() => setSystemTime());
@@ -433,4 +435,48 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
   expect(await run).toBe(0);
   expect(stageStarted).toBe(true);
   rmSync(BACKUP_STAGING, { force: true, recursive: true });
+});
+
+test("settings-switches-preserve-config: paused backup neither reads its password command nor starts a snapshot", async () => {
+  const before = settings().backup;
+  setSettings({
+    backup: { off: true, password: "exit 9", repository: "/tmp/paused-repo" },
+  });
+  try {
+    expect(await readBackupTarget()).toBeUndefined();
+    expect(
+      await backup({
+        exec: () => {
+          throw new Error("must not run restic");
+        },
+      })
+    ).toBe(0);
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
+});
+
+test("settings-setup-cli-owner-gates: backup start records its concrete setup write", () => {
+  const before = settings().backup;
+  const oldKey = existsSync(SECRETS.backupKey)
+    ? readFileSync(SECRETS.backupKey)
+    : undefined;
+  const folder = mkdtempSync(join(tmpdir(), "backup-setup-"));
+  try {
+    setSettings({ backup: null });
+    startBackup(folder);
+    expect(readOwnerChanges().at(-1)).toMatchObject({
+      act: "setting",
+      from: "terminal",
+      ref: "backup",
+    });
+  } finally {
+    setSettings({ backup: before ?? null });
+    if (oldKey) {
+      writeFileSync(SECRETS.backupKey, oldKey);
+    } else {
+      rmSync(SECRETS.backupKey, { force: true });
+    }
+    rmSync(folder, { force: true, recursive: true });
+  }
 });

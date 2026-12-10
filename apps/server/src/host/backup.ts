@@ -12,6 +12,7 @@ import { clock, HOUR } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
 import { oneAtATimeAcross } from "../core/lock";
 import { isOn } from "../core/outputs";
+import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { HOME, MACHINE_DIR, WINDOWS } from "../core/platform";
 import { exec } from "../core/proc";
@@ -180,6 +181,13 @@ export function startBackup(folder: string): string {
   const key = randomBytes(32).toString("base64url");
   writeSecret("backupKey", key);
   setSettings({ backup: backupSettingsOf(dir) });
+  recordOwnerChange({
+    act: "setting",
+    allowedBy: `backup start ${folder}`,
+    from: "terminal",
+    ref: "backup",
+    what: `backup configured at ${repository}`,
+  });
   return key;
 }
 
@@ -191,7 +199,7 @@ export function startBackup(folder: string): string {
 export async function readBackupTarget() {
   // Read afresh: setup's `backup start` writes it in another process.
   const target = settings().backup;
-  if (!target) {
+  if (!(target && isOn("backup"))) {
     return;
   }
   const password = await readBackupPassword(target.password);
@@ -295,7 +303,7 @@ async function snapshotAndQualify(
  */
 export function backup(deps: BackupDeps = {}) {
   const target = settings().backup;
-  if (!target) {
+  if (!(isOn("backup") && target)) {
     return Promise.resolve(0);
   }
   return inBackupTurn(async () => {

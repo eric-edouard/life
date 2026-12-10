@@ -28,6 +28,8 @@ public final class Supervisor {
   private var hasPendingRefresh = false
   private var isStopped = false
   private var generation = 0
+  private var voiceRefresh: Task<Void, Never>?
+  public var onOpenAtLogin: ((Bool) -> Void)?
   /// Launch settings and setup are decided once, only after a real answer.
   public var onFirstInfo: ((Info) -> Void)?
 
@@ -62,9 +64,19 @@ public final class Supervisor {
       return
     }
     if let loaded {
-      let first = info == nil
+      let previous = info
+      let first = previous == nil
       info = loaded
-      startHelpers()
+      if first || previous?.openAtLogin != loaded.openAtLogin { onOpenAtLogin?(loaded.openAtLogin) }
+      let changed = startHelpers(previous: previous)
+      if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint {
+        let previousRefresh = voiceRefresh
+        voiceRefresh = Task { [weak self] in
+          await previousRefresh?.value
+          guard !Task.isCancelled, let self, !self.isStopped else { return }
+          await self.refreshVoice()
+        }
+      }
       if first {
         let hook = onFirstInfo
         onFirstInfo = nil
@@ -103,15 +115,25 @@ public final class Supervisor {
     await refresh()
   }
 
-  private func startHelpers() {
-    guard let info, info.started else { return }
-    if !services.values.contains(where: { $0.isRunning }) {
-      endServices()
-      for args in info.supervised { keep(args, restartAfter: info.restartAfterSeconds) }
-      // Voice's launchd jobs, when written, as the settings now say (`life voice start --refresh`): at launch and after
-      // every change; the first start is setup's (or the cut-over's). They outlive the app; a job whose launch is
-      // unchanged is left running. Not awaited: nothing above may wait (two starts at once would keep two watchers).
-      Task { await refreshVoice() }
+  @discardableResult private func startHelpers(previous: Info?) -> Bool {
+    guard let info else { return false }
+    let wanted = info.started ? info.supervised : []
+    let names = Set(wanted.map { $0.joined(separator: " ") })
+    var changed = false
+    let gatewayChanged = previous != nil && previous?.gatewayFingerprint != info.gatewayFingerprint
+    for (name, process) in services where !names.contains(name) || (name == "gateway" && gatewayChanged) {
+      services[name] = nil
+      process.terminationHandler = nil
+      if process.isRunning { process.terminate() }
+      changed = true
+    }
+    for args in wanted where services[args.joined(separator: " ")] == nil {
+      keep(args, restartAfter: info.restartAfterSeconds)
+      changed = true
+    }
+    guard info.started else {
+      timer?.invalidate(); timer = nil
+      return changed
     }
     if timer == nil {
       tick()
@@ -119,6 +141,7 @@ public final class Supervisor {
         Task { @MainActor in self.tick() }
       }
     }
+    return changed
   }
 
   /// The app ends: every process of Life's with it.
@@ -128,6 +151,8 @@ public final class Supervisor {
     generation += 1
     recovery?.cancel()
     recovery = nil
+    voiceRefresh?.cancel()
+    voiceRefresh = nil
     retrySeconds = 1
     timer?.invalidate()
     timer = nil

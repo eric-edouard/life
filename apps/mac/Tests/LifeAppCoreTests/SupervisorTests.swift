@@ -27,15 +27,20 @@ import Testing
   #expect(condition())
 }
 
-private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
-  try JSONDecoder().decode(
-    Info.self,
-    from: Data(
-      """
-      {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
-       "supervised":[["archive"]],"status":{"url":"http://invalid.test/","key":"made-up"},
-       "openAtLogin":false,"updateChecks":false}
-      """.utf8))
+private func answer(
+  started: Bool = true, paired: Bool = true, login: Bool = false, wanted: [[String]] = [["archive"]],
+  fingerprint: String = "initial", gateway: String = "initial"
+) throws -> Info {
+  let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
+  return
+    try JSONDecoder().decode(
+      Info.self,
+      from: Data(
+        """
+        {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
+         "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
+         "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)"}
+        """.utf8))
 }
 
 @MainActor @Suite struct SupervisorTests {
@@ -231,4 +236,58 @@ private func answer(started: Bool = true, paired: Bool = true) throws -> Info {
     await first.value
     #expect(hooks == 1 && reads == 2)
   }
+}
+
+@MainActor @Test("settings-open-at-login-live") func loginSettingFollowsInfoChanges() async throws {
+  let delays = Delays()
+  let replies = try [answer(login: true), answer(login: true), answer(login: false), answer(login: true)]
+  var index = 0
+  var applied: [Bool] = []
+  let supervisor = Supervisor(
+    readInfo: {
+      defer { index += 1 }; return replies[index]
+    },
+    process: { _ in
+      let p = Process(); p.executableURL = URL(filePath: "/does/not/exist"); return p
+    }, refreshVoice: {}, delay: delays.wait, readIntegrations: { _ in [] })
+  supervisor.onOpenAtLogin = { applied.append($0) }
+  defer { supervisor.stop() }
+  await supervisor.start()
+  await supervisor.refresh()
+  await supervisor.refresh()
+  await supervisor.refresh()
+  #expect(applied == [true, false, true])
+}
+
+@MainActor @Test("settings-switches-preserve-config") func helperSetAndVoiceConfigurationFollowLiveSettings()
+  async throws
+{
+  let delays = Delays()
+  let replies = try [
+    answer(wanted: [["archive"], ["desk"], ["gateway"]]),
+    answer(wanted: [["archive"], ["gateway"]], fingerprint: "paused", gateway: "paused"),
+    answer(wanted: [["archive"], ["desk"], ["gateway"]], fingerprint: "resumed", gateway: "resumed"),
+  ]
+  var index = 0
+  var children: [([String], Process)] = []
+  var refreshed = 0
+  let supervisor = Supervisor(
+    readInfo: {
+      defer { index += 1 }; return replies[index]
+    },
+    process: { args in
+      let p = Process(); p.executableURL = URL(filePath: "/bin/sleep"); p.arguments = ["60"]
+      children.append((args, p)); return p
+    }, refreshVoice: { refreshed += 1 }, delay: delays.wait, readIntegrations: { _ in [] })
+  defer { supervisor.stop() }
+  await supervisor.start()
+  let archive = try #require(children.first { $0.0 == ["archive"] }?.1)
+  let desk = try #require(children.first { $0.0 == ["desk"] }?.1)
+  await supervisor.refresh()
+  try await eventually { !desk.isRunning }
+  #expect(archive.isRunning)
+  await supervisor.refresh()
+  #expect(children.filter { $0.0 == ["desk"] }.count == 2)
+  #expect(children.filter { $0.0 == ["gateway"] }.count == 3)
+  try await eventually { refreshed == 3 }
 }

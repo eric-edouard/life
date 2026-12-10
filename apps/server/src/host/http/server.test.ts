@@ -180,3 +180,26 @@ test("listenWithRetry binds once an occupied port frees up, and stop() cancels p
     cancelled.stop();
   }
 });
+
+test("settings-switches-preserve-config: a running gateway refuses paused connector requests and resumes with the same issuer", async () => {
+  const before = settings().connector;
+  const origin = connectorOrigin();
+  const app = publicPortRoutes();
+  try {
+    setSettings({ connector: { ...before, off: true } });
+    expect((await app.request("http://localhost/mcp")).status).toBe(503);
+    expect(connectorOrigin()).toBeUndefined();
+    const { off: _off, ...rest } = settings().connector ?? {};
+    setSettings({ connector: rest });
+    expect(connectorOrigin()).toBe(origin);
+    expect(
+      (
+        await app.request(
+          "http://localhost/.well-known/oauth-authorization-server"
+        )
+      ).status
+    ).not.toBe(503);
+  } finally {
+    setSettings({ connector: before ?? null });
+  }
+});

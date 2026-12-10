@@ -48,7 +48,7 @@ const PHONE_ID = /^[0-9a-f]{64}$/;
  * relay in Singapore. Privacy: it carries the link until the two devices reach each other directly, and sees both
  * devices' IP addresses, their endpoint ids, when and how much is sent; never content, encrypted end to end between the
  * two keys. Public discovery is off: only a phone given the Mac's id (the pairing QR) finds it. Nothing goes to it
- * before the first pairing (no key, no endpoint); off with the connector (`connector: false` in settings).
+ * before the first pairing (no key, no endpoint); off with the connector (`connector.off: true` in settings).
  */
 export const RELAY = "https://aps1-1.relay.n0.iroh.link./";
 

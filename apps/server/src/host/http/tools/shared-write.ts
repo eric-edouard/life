@@ -70,6 +70,35 @@ export interface WriteCaller extends Caller {
   word: "agent" | "complaint" | "his";
 }
 
+/** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
+export function writeAuthorizationOf(
+  caller: WriteCaller,
+  said?: string,
+  confirmed?: boolean
+) {
+  if (said === undefined) {
+    if (!caller.isHisPhone) {
+      throw new Error(
+        "Not done: only his phone may claim a tap; provide his words in `said`."
+      );
+    }
+    return {
+      confirmed: confirmed ? { by: "tap" as const } : undefined,
+      from: "tap" as const,
+      words: "his tap in his app",
+    };
+  }
+  if (confirmed && !caller.isHisPhone) {
+    throw new Error("Not done: only his phone may claim a confirmation.");
+  }
+  const words = caller.hisWords(said);
+  return {
+    confirmed: undefined,
+    from: caller.isSpoken(words) ? ("spoken" as const) : ("typed" as const),
+    words,
+  };
+}
+
 /** Which agents' door lists a tool: the main session's, the caretaker's, or a worker's (every other agent). */
 export type DoorRole = "caretaker" | "main" | "worker";
 

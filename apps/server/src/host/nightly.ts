@@ -294,7 +294,7 @@ async function runNightlyMatterSweep(now: Date) {
   await sweepMatters({ now }).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
-  if (!settings().desk) {
+  if (!isOn("desk")) {
     markOfferedForInbox(now);
   }
 }

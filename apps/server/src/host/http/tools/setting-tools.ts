@@ -6,7 +6,11 @@ import {
   SettingsQuery,
 } from "../../settings-gate";
 import { connectorTool } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import {
+  connectorWriteOf,
+  sharedWrite,
+  writeAuthorizationOf,
+} from "./shared-write";
 
 // His settings (`core/setting-definitions.ts`): read whole or by section (`read_settings`, the connector's and the main
 // session's), and changed through the gate's one writer (`change_setting`: his token, his tap on the screen included,
@@ -62,32 +66,28 @@ export const CHANGE_SETTING = sharedWrite({
     confirmed: z
       .boolean()
       .optional()
-      .describe('His tap on "Are you sure?" in his app'),
+      .describe('Verified phone only: his tap on "Are you sure?" in his app'),
     said: z
       .string()
       .min(1)
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
+        "His words of this ask, verbatim; required except for a verified phone tap"
       ),
   }),
   isHisOnly: true,
   name: "change_setting",
   run: async ({ changes, confirmed, said }, caller) => {
-    if (said !== undefined) {
-      caller.hisWords(said);
-    }
+    const authorization = writeAuthorizationOf(caller, said, confirmed);
     if (changes.length === 0) {
       throw new Error("Not done: name a setting in `changes`.");
     }
-    const words = caller.isSpoken(said ?? "") ? "spoken" : "typed";
-    const from = said === undefined ? "tap" : words;
     const now = await changeSetting(
       changes,
-      said ?? "his tap in his app",
-      from,
-      confirmed && said === undefined ? { by: "tap" } : undefined,
+      authorization.words,
+      authorization.from,
+      authorization.confirmed,
       caller.isHisPhone
     );
     caller.acted({ kind: "done" });

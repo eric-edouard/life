@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { off } from "../../core/outputs";
+import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
@@ -204,6 +204,11 @@ export function publicPortRoutes(
     resource,
   });
   const app = new Hono();
+  app.use(async (_c, next) =>
+    isOn("connector")
+      ? await next()
+      : new Response(off("connector"), { status: 503 })
+  );
   if (voice) {
     app.all("/voice/*", forwardToVoice(voice));
   }

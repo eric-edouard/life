@@ -11,13 +11,21 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readOwnerChanges } from "../core/owner-changes";
 import { untilAnswers } from "../core/proc";
 import { SECRETS } from "../core/secret";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../core/settings";
 import { BRIDGES, OWNER, readYaml } from "../sources/matrix-homeserver";
 import { NETWORKS, type Network } from "../sources/networks";
 import { pendingKeysOf } from "./app-keys";
 import {
   bridgeConfigOf,
+  changeBridgeSource,
   doublePuppetTokenOf,
   parseAppKeyValues,
   RUN_BRIDGES,
@@ -268,4 +276,28 @@ test("syncBundledBridge copies when missing or changed, skips when identical, an
   expect(syncBundledBridge(built, bin)).toBe(true);
   expect(readFileSync(bin, "utf8")).toBe("v2-binary");
   expect(existsSync(`${bin}.new`)).toBe(false);
+});
+
+test("settings-setup-cli-owner-gates: bridge add/remove records each source change once", () => {
+  const before = readSettings();
+  const network = NETWORKS.find((n: Network) => !n.readByItsApp);
+  if (!network) {
+    throw new Error("No bridged network");
+  }
+  try {
+    setSettings({ sources: before.sources.filter((s) => s !== network.name) });
+    expect(changeBridgeSource(network, true)).toBe(true);
+    expect(readOwnerChanges().at(-1)).toMatchObject({
+      allowedBy: `bridge add ${network.name}`,
+      ref: "sources",
+    });
+    expect(changeBridgeSource(network, true)).toBe(false);
+    expect(changeBridgeSource(network, false)).toBe(true);
+    expect(readOwnerChanges().at(-1)).toMatchObject({
+      allowedBy: `bridge remove ${network.name}`,
+      ref: "sources",
+    });
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
 });

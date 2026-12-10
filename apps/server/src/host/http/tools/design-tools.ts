@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { DesignChange } from "../../../records/design-basics";
 import { designCatalogAt } from "../../design-catalog-store";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import {
+  connectorWriteOf,
+  sharedWrite,
+  writeAuthorizationOf,
+} from "./shared-write";
 
 // His thread's design basics (`records/design-basics.ts`), changed by one writer (`designCatalogAt().change`): his tap
 // in his app's Settings (the connector, his token only, his yes of 9 Dec 2026), or the main session on his words. The
@@ -19,18 +23,20 @@ export const CHANGE_DESIGN = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
+        "His words of this ask, verbatim; required except for a verified phone tap"
       ),
   }),
   isHisOnly: true,
   name: "change_design",
   run: async ({ change, said }, caller) => {
+    const authorization = writeAuthorizationOf(caller, said);
     const allowedBy =
-      said === undefined ? "Design settings tap" : caller.hisWords(said);
-    const wordFrom = caller.isSpoken(allowedBy) ? "spoken" : "typed";
+      authorization.from === "tap"
+        ? "Design settings tap"
+        : authorization.words;
     const catalog = await designCatalogAt().change(change, {
       allowedBy,
-      from: said === undefined ? "tap" : wordFrom,
+      from: authorization.from,
     });
     caller.acted({ kind: "done" });
     return { ...catalog };

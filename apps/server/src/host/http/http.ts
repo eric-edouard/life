@@ -2,7 +2,7 @@
 // no referrer to other sites, fonts from Google Fonts only (Life's brand). Same-origin, not no-referrer: under no-referrer a browser posts a form with `Origin: null`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { off } from "../../core/outputs";
+import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
@@ -113,7 +113,7 @@ export function phonePairProblemOf(
 /** The connector's origin, worked out at read: the one a tunnel set, else this Mac's loopback, never written; none when off. */
 export function connectorOrigin() {
   const set = settings().connector;
-  return set === false ? undefined : (set?.origin ?? LOOPBACK_ORIGIN);
+  return isOn("connector") ? (set?.origin ?? LOOPBACK_ORIGIN) : undefined;
 }
 /**
  * The connector: its origin (`connectorOrigin`), whether a tunnel serves it (`hasTunnel`: without one, only this Mac and

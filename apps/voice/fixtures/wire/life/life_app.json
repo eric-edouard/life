@@ -1,4 +1,5 @@
 {
+  "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
   "nightlyEveryMinutes": 30,
   "openAtLogin": true,
   "owner": {
@@ -7,6 +8,7 @@
   },
   "phonePaired": false,
   "restartAfterSeconds": 5,
+  "settingsFingerprint": "0bdaf34623ed4cb898d8ae7d19018bc9cce6f15982f0c06a1a6c584403df0e8b",
   "started": true,
   "status": {
     "key": "local-key",

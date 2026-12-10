@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { openMacStep } from "../../mac-steps";
 import { revokePairedApp } from "../oauth";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import {
+  connectorWriteOf,
+  sharedWrite,
+  writeAuthorizationOf,
+} from "./shared-write";
 
 // The Settings screen's two writes outside the gate, his token only (his yes of 9 Dec 2026): a Mac step opened on his
 // Mac (`openMacStep`), and a paired app revoked (`revokePairedApp`). The main session has both at its door, on his words.
@@ -19,7 +23,7 @@ export const OPEN_MAC_STEP = sharedWrite({
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
+        "His words of this ask, verbatim; required except for a verified phone tap"
       ),
     step: z
       .string()
@@ -30,9 +34,7 @@ export const OPEN_MAC_STEP = sharedWrite({
   isHisOnly: true,
   name: "open_mac_step",
   run: async ({ said, step }, caller) => {
-    if (said !== undefined) {
-      caller.hisWords(said);
-    }
+    writeAuthorizationOf(caller, said);
     const opened = await openMacStep(step);
     caller.acted({ kind: "done" });
     return opened;
@@ -60,25 +62,27 @@ export const REVOKE_PAIRED_APP = sharedWrite({
     confirmed: z
       .boolean()
       .optional()
-      .describe('His tap on "Are you sure?" in his app'),
+      .describe('Verified phone only: his tap on "Are you sure?" in his app'),
     said: z
       .string()
       .min(1)
       .max(2000)
       .optional()
       .describe(
-        "His words of this ask, verbatim; left out: his tap in his app"
+        "His words of this ask, verbatim; required except for a verified phone tap"
       ),
   }),
   isHisOnly: true,
   name: "revoke_paired_app",
   run: ({ client, confirmed, said }, caller) => {
-    if (caller.surface === "connector" && !confirmed) {
+    const authorization = writeAuthorizationOf(caller, said, confirmed);
+    if (caller.surface === "connector" && !authorization.confirmed) {
       throw new Error(
         'Not done: revoking an app needs his "Are you sure?" first (`confirmed`).'
       );
     }
-    const words = said === undefined ? undefined : caller.hisWords(said);
+    const words =
+      authorization.from === "tap" ? undefined : authorization.words;
     if (words !== undefined && caller.isSpoken(words)) {
       throw new Error(
         "Not done: an app is revoked only on typed words or a tap; ask him to type it or revoke it in Settings."

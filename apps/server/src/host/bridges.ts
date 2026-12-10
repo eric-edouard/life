@@ -14,12 +14,13 @@ import { stringify } from "yaml";
 import { forgetCached } from "../core/cached";
 import { oneAtATimeAcross } from "../core/lock";
 import type { SourceName } from "../core/names";
+import { recordOwnerChange } from "../core/owner-changes";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { bundledBridge, WINDOWS } from "../core/platform";
 import { execOk, untilAnswers } from "../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../core/secret";
 import { keepRunning } from "../core/service";
-import { setSettings, settings } from "../core/settings";
+import { setSettings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import { dayNow } from "../memory/zones";
 import {
@@ -637,12 +638,36 @@ export function afterLinked(n: Network) {
   forgetSignIn(n.name);
   forgetBridgeChecks();
   forgetCached("integration mac");
-  const { sources } = settings();
-  if (n.readByItsApp || sources.includes(n.name)) {
+  return changeBridgeSource(n, true);
+}
+
+/** The bridge setup's sources write, under the settings lock, with one owner-change line when it changes. */
+export function changeBridgeSource(n: Network, on: boolean) {
+  if (n.readByItsApp) {
     return false;
   }
-  setSettings({ sources: [...sources, n.name] });
-  return true;
+  let changed = false;
+  setSettings((current) => {
+    if (current.sources.includes(n.name) === on) {
+      return {};
+    }
+    changed = true;
+    return {
+      sources: on
+        ? [...current.sources, n.name]
+        : current.sources.filter((s) => s !== n.name),
+    };
+  });
+  if (changed) {
+    recordOwnerChange({
+      act: "setting",
+      allowedBy: `bridge ${on ? "add" : "remove"} ${n.name}`,
+      from: "terminal",
+      ref: "sources",
+      what: `${n.name} ${on ? "added to" : "removed from"} sources`,
+    });
+  }
+  return changed;
 }
 
 /** Links a network by its `loginFlow`, or the flow `flow` names; then `afterLinked`. */
@@ -692,9 +717,7 @@ async function remove(n: Network) {
       setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
       await restartBridges();
     }
-    if (!n.readByItsApp) {
-      setSettings({ sources: settings().sources.filter((s) => s !== n.name) });
-    }
+    changeBridgeSource(n, false);
     forgetSignIn(n.name);
     forgetBridgeChecks();
     forgetCached("integration mac");

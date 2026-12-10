@@ -2,6 +2,7 @@ import { clock, realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_ASKER } from "../../core/names";
+import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
 import { secretIn } from "../../core/secret";
 import { SETTINGS, settings } from "../../core/settings";
@@ -620,7 +621,7 @@ async function readChecks(
   const waiting = waitingIdsOf(storedMatters, clock());
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
-    settings().desk
+    isOn("desk")
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );
