@@ -17,6 +17,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     let list = try read(ChatList.self, "read_chat_list")
     let row = try #require(list.chats.first)
     #expect(row.ref == ben && row.last.kind == .sticker && row.unreadFrom == .network)
+    #expect(row.open?.label == "Open in WhatsApp" && row.open?.url.scheme == "whatsapp")
     #expect(row.picture == .one("p_ben") && row.network.archived == nil && row.marks.pinned == nil)
     #expect(list.networkReach.map(\.reach.state) == [.ok] && list.networkReach.first?.label == "WhatsApp")
 

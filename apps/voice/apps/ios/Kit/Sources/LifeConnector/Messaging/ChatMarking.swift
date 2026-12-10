@@ -135,6 +135,12 @@ extension ChatListStore {
         await self.mark(row.target, chats: row.chats, shown: marks(of: row), mark, receipts: row.receipts)
     }
 
+    /// A row's notification pick uses the same per-chat mark writer as its info sheet.
+    @discardableResult
+    public func notify(_ notify: ChatNotify?, for row: ChatRow) async -> Bool {
+        await mark(row, .notify(notify))
+    }
+
     /// Each chat is marked once: its read act already records Life's read point; only the others need a mark write.
     private func recordRead(through chats: [ChatMarksChange.Chat], receipts: [ChatAct]) async throws -> String {
         let receipted = Set(receipts.map(\.chat))

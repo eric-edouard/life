@@ -232,6 +232,7 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public let takes: ReadReceipts?
     public let marks: ChatMarks
     public let network: NetworkMarks
+    public let open: ChatOpen?
     public let merged: [Member]?
     public let unread: Int
     public let unreadFrom: UnreadFrom

@@ -173,6 +173,7 @@ struct ChatListScreen: View {
 private struct ChatRowCell: View {
     let list: ChatListStore
     let row: ChatRow
+    @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
 
@@ -200,10 +201,29 @@ private struct ChatRowCell: View {
         .contextMenu {
             // Read reaches no network either way; the rest are Life's alone, said once as their section's title.
             ForEach(acts.menu.filter(Self.isRead), id: \.self) { act($0, isInMenu: true).disabled(!acts.isEnabled) }
+            if let open = row.open,
+                open.isShown(isInstalled: { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) })
+            {
+                Button {
+                    Task { _ = await ChatOpenLink.opens(open) }
+                } label: {
+                    Label {
+                        Text(open.label)
+                    } icon: {
+                        Glyph.image(.open)
+                    }
+                }
+            }
             Section("Only in Life") {
                 ForEach(acts.menu.filter { !Self.isRead($0) }, id: \.self) {
                     act($0, isInMenu: true).disabled(!acts.isEnabled)
                 }
+                Menu("Notifications…") {
+                    ForEach(ChatNotify.levels, id: \.self) { level in
+                        Button(level.title) { Task { await list.notify(level, for: row) } }
+                    }
+                }
+                .disabled(!acts.isEnabled)
             }
         }
         .sensoryFeedback(.selection, trigger: marks)

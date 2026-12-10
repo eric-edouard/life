@@ -548,3 +548,13 @@ private func whatsappReads(notify: String?, readReceipts: Bool = false, typing: 
     #expect(life.markChanges.withLock { $0.isEmpty })
     #expect(life.chatActs.withLock { $0.count } == 2)
 }
+
+/// Regression case `chat-row-notifications`: the list menu writes its row's own chats through the mark writer.
+@Test @MainActor func chatRowNotifications() async throws {
+    let life = FakeLife()
+    let store = messaging(life)
+    await store.list.refresh()
+    let row = try #require(store.list.rows.first)
+    #expect(await store.list.notify(.quiet, for: row))
+    #expect(life.markChanges.withLock { $0.last } == ChatMarksChange(.chats(row.chats.map { .init($0.chat) }), notify: .set(.quiet)))
+}
