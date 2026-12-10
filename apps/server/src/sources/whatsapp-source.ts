@@ -1,27 +1,33 @@
-import { HOUR } from "../core/clock";
-import { incomingArchived } from "./archived";
+import { clock, HOUR } from "../core/clock";
+import { ARCHIVE, incomingArchived } from "./archived";
 import type { Descriptor } from "./contract";
 import { matrixSend } from "./matrix-send";
 import { networkNamed } from "./networks";
 import {
-  copyWhatsapp,
   isWhatsappGroup,
   newestWhatsapp,
   readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappMessageAt,
-  readWhatsappPictures,
   readWhatsappPushName,
+} from "./whatsapp";
+import {
+  readWhatsappPictures,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
   whatsappIdOf,
   whatsappLinkOf,
   whatsappRoomOf,
-} from "./whatsapp";
+} from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { whatsappExportDoor } from "./whatsapp-export";
-import { phoneOf, whatsappChatKeysOf } from "./whatsapp-lids";
+import { copyWhatsapp } from "./whatsapp-copy";
+import { importWhatsappExports, whatsappExportDoor } from "./whatsapp-export";
+import {
+  phoneOf,
+  readWhatsappLidPhones,
+  whatsappChatKeysOf,
+} from "./whatsapp-lids";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
 
@@ -31,15 +37,18 @@ export const whatsappSource: Descriptor = {
   appOpenUrl: network.appOpenUrl,
   bridge: network,
   capturesOnItsOwn: true,
-  chatDays: 7,
   chatLinkOf: whatsappLinkOf,
   // A 1:1 on a phone JID opens its thread; an `@lid` or a group, the app (a group's link is an invite).
   chatOpenOf: ({ chat }) => {
     const phone = phoneOf(chat);
     return phone ? `whatsapp://send?phone=${phone.slice(1)}` : undefined;
   },
-  exports: whatsappExportDoor,
+  exports: {
+    ...whatsappExportDoor,
+    drainPending: (tried, ctx) => importWhatsappExports(tried, ctx),
+  },
   group: isWhatsappGroup,
+  handleAliases: () => readWhatsappLidPhones(),
   // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
   handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
   incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
@@ -52,6 +61,7 @@ export const whatsappSource: Descriptor = {
   name: "whatsapp",
   newest: newestWhatsapp,
   pictures: () => readWhatsappPictures(),
+  reach: { handles: (d) => d.whatsapp, order: 1 },
   read: readWhatsapp,
   readEnded: (since, through) => readEndedWhatsappCalls(since, through),
   send: {
@@ -72,6 +82,9 @@ export const whatsappSource: Descriptor = {
     app: "WhatsApp",
     copies: "messages",
     copy: copyWhatsapp,
+    copyFull: (folder) =>
+      copyWhatsapp(folder, ARCHIVE, clock().getTime(), true),
     deleted: { media: "media" },
+    fullStoreFile: "ChatStorage.sqlite",
   },
 };

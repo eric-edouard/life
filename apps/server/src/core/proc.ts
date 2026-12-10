@@ -267,6 +267,23 @@ export async function untilAnswers<T>(
   }
 }
 
+/**
+ * Builds a minimal subprocess environment carrying only the allowlisted keys from `process.env` plus `overrides`,
+ * so secrets (such as `loadSignInKeys` and API tokens) never leak to external CLIs.
+ */
+export function allowlistEnv(
+  keys: readonly string[],
+  overrides: Record<string, string> = {}
+): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const key of keys) {
+    if (process.env[key] !== undefined) {
+      env[key] = process.env[key];
+    }
+  }
+  return { ...env, ...overrides };
+}
+
 const LOGIN_MARK = "LIFE_LOGIN_ENV_MARK";
 const loginEnvs = new Map<string, Record<string, string>>();
 

@@ -109,7 +109,7 @@ the expanded notification (type, motion, glyphs, Life's words, a card's blocks a
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST
 surface for readers (`docs/voice-source.md`). `apps/identity` turns voice excerpts into embeddings and keeps no audio. The Mac helper is a
 sensor and a runner: it reports which processes have the microphone on and when the Mac sleeps, which the server turns
-into quiet ranges (`dictation.ts`), and runs the model calls the server sends on the selected ChatGPT or Claude
+into quiet ranges (`mac-dictation.ts`), and runs the model calls the server sends on the selected ChatGPT or Claude
 subscription, reporting their raw output (`mac-llm.ts` reads it). For a thin phone (the Android app), the server also does
 the phone's part: `apps/server/src/thin-phone/` holds Kit's capture rules, ported on purpose, and turns raw pages into
 the same speech fragments (its `README.md`).

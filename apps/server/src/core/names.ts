@@ -180,8 +180,8 @@ export const capabilitiesOf = (runtime: string) =>
     | (typeof RUNTIME_CAPABILITIES)[RuntimeName]
     | undefined;
 
-/** Where a unit or an observation comes from. */
-export const SourceName = z.enum([
+/** Every source's name in schema/wire order (the one dependency-safe source inventory driving `SourceName` and `Settings`). */
+export const SOURCE_NAMES = [
   "voice",
   "line",
   "instagram",
@@ -203,7 +203,10 @@ export const SourceName = z.enum([
   "chatgpt",
   "told-life",
   AGENT_WORD,
-]);
+] as const;
+
+/** Where a unit or an observation comes from. */
+export const SourceName = z.enum(SOURCE_NAMES);
 
 export type SourceName = z.infer<typeof SourceName>;
 

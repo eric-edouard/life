@@ -29,7 +29,7 @@ import { messageRefOf } from "../memory/deletions";
 import { chatRefOf, parseRef } from "../memory/refs";
 import { readPeople } from "../memory/who";
 import type { ChatNotify } from "../records/chat-mark";
-import { idPartsOf } from "../sources/chat-reads";
+import { idPartsOf } from "../sources/contract";
 import { notifyPhone } from "../sources/voice-server/voice-server-push";
 import {
   chatOf,

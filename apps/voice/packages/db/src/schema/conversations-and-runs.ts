@@ -3,6 +3,7 @@ import { isNull, sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   sqliteView,
@@ -54,39 +55,48 @@ export const editSources = ["owner", "ai"] as const;
 // once by the phone at the cutover (Oct 14); the id follows the anchor rule. Its words are the turns that
 // start inside its range (transcript.ts). The owner's title is edited anywhere and the latest edit
 // wins (titles.ts). Generated titles live on runs.
-export const conversations = sqliteTable("conversations", {
-  captureEndedAt: instant("capture_ended_at").notNull(),
-  captureStartedAt: instant("capture_started_at").notNull(),
-  // Set once its end is 5 minutes behind the source's heard-through; after that only an edit or
-  // late audio that touches it changes it.
-  closedAt: instant("closed_at"),
-  createdAt,
-  id: uuid("id").primaryKey(),
-  kind: text("kind", { enum: conversationKinds })
-    .notNull()
-    .default("conversation"),
-  ownerTitle: text("owner_title"),
-  // When the owner's title was last set or cleared; null before it was kept.
-  ownerTitleAt: instant("owner_title_at"),
-  // Merged or undone away (grouping), or left out of the phone's live set at the handover. The
-  // row and its runs stay, as the spending ledger; everything that reads the archive skips it.
-  retiredAt: instant("retired_at"),
-  // The source grouping made it from, or the Pendant's for one handed over; null for an imported
-  // recording, which stays as handed over (the phone plays its own file, by this id).
-  sourceId: text("source_id"),
-  // Where it stands, and why it waits (conversation-state.ts), logged when either changes.
-  state: text("state", { enum: conversationStates })
-    .notNull()
-    .default("transcribed"),
-  // The live conversation that now covers its anchor (or else its range).
-  successorId: uuid("successor_id"),
-  // What its last finished roll read: its turn keys and whether it was open (runs.ts). A
-  // summary is due when its words differ from it; null: never read, so it is due.
-  turnsFp: text("turns_fp"),
-  updatedAt,
-  waitingReason: text("waiting_reason", { enum: waitingReasons }),
-  waitingSince: instant("waiting_since"),
-});
+export const conversations = sqliteTable(
+  "conversations",
+  {
+    captureEndedAt: instant("capture_ended_at").notNull(),
+    captureStartedAt: instant("capture_started_at").notNull(),
+    // Set once its end is 5 minutes behind the source's heard-through; after that only an edit or
+    // late audio that touches it changes it.
+    closedAt: instant("closed_at"),
+    createdAt,
+    id: uuid("id").primaryKey(),
+    kind: text("kind", { enum: conversationKinds })
+      .notNull()
+      .default("conversation"),
+    ownerTitle: text("owner_title"),
+    // When the owner's title was last set or cleared; null before it was kept.
+    ownerTitleAt: instant("owner_title_at"),
+    // Merged or undone away (grouping), or left out of the phone's live set at the handover. The
+    // row and its runs stay, as the spending ledger; everything that reads the archive skips it.
+    retiredAt: instant("retired_at"),
+    // The source grouping made it from, or the Pendant's for one handed over; null for an imported
+    // recording, which stays as handed over (the phone plays its own file, by this id).
+    sourceId: text("source_id"),
+    // Where it stands, and why it waits (conversation-state.ts), logged when either changes.
+    state: text("state", { enum: conversationStates })
+      .notNull()
+      .default("transcribed"),
+    // The live conversation that now covers its anchor (or else its range).
+    successorId: uuid("successor_id"),
+    // What its last finished roll read: its turn keys and whether it was open (runs.ts). A
+    // summary is due when its words differ from it; null: never read, so it is due.
+    turnsFp: text("turns_fp"),
+    updatedAt,
+    waitingReason: text("waiting_reason", { enum: waitingReasons }),
+    waitingSince: instant("waiting_since"),
+  },
+  (t) => [
+    // Live conversations, newest first (runs.ts `dueConversations`, the naming queue's cold start).
+    index("conversations_live_started")
+      .on(t.captureStartedAt)
+      .where(sql`${t.retiredAt} is null`),
+  ]
+);
 
 export const live = isNull(conversations.retiredAt);
 
@@ -258,6 +268,8 @@ export const searchPassages = sqliteTable(
     // Capture instants of the first turn's start and the last turn's end (null on old rows).
     capturedFrom: instant("captured_from"),
     capturedTo: instant("captured_to"),
+    // Its nearest centroid among its model's `search_clusters`; null before the model's first training.
+    cluster: integer("cluster"),
     conversationId: uuid("conversation_id").notNull(),
     createdAt,
     embedding: vector("embedding").notNull(),
@@ -279,8 +291,23 @@ export const searchPassages = sqliteTable(
   (t) => [
     index("search_passages_conversation").on(t.conversationId),
     index("search_passages_captured_from").on(t.capturedFrom),
+    // Semantic candidates: a query reads its nearest clusters' passages (search-clusters.ts).
+    index("search_passages_cluster").on(t.model, t.cluster),
     // Keyword candidates come from the FTS5 trigram table `search_text` (baseline migration).
   ]
+);
+
+// Each model's search clusters: k-means centroids over its passages' embeddings (search-clusters.ts), trained when the
+// model has none or its passage count doubled since; `passages` is the count they were trained on. Derived.
+export const searchClusters = sqliteTable(
+  "search_clusters",
+  {
+    centroid: vector("centroid").notNull(),
+    id: integer("id").notNull(),
+    model: text("model").notNull(),
+    passages: integer("passages").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.model, t.id] })]
 );
 
 // When each conversation was last indexed, with which model, and the change log seq it read

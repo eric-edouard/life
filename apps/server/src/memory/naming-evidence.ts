@@ -1,6 +1,6 @@
 import { NamedVoice } from "../records/read-reply";
 import type { SourceEvent } from "../records/source";
-import { WEB } from "../sources/screen";
+import { WEB } from "../sources/contract";
 import type {
   NamingQueueItem,
   VoiceRow,

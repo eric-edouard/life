@@ -7,7 +7,7 @@ import {
   peopleOutsideDirectoryOf,
 } from "../records/observation";
 import { Person } from "../records/truth";
-import type { Contact } from "../sources/contacts";
+import type { Contact } from "../sources/contract";
 import {
   type ContactNow,
   contactPeopleOf,

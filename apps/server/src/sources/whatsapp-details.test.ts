@@ -4,8 +4,9 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { archiveCheckpointPath } from "./archived";
-import { toAppleS } from "./imessage";
-import { copyWhatsapp, phoneCallOf } from "./whatsapp";
+import { toAppleS } from "./contract";
+import { phoneCallOf } from "./whatsapp";
+import { copyWhatsapp } from "./whatsapp-copy";
 
 // WhatsApp's message details (sources/whatsapp-details.ts) on a made-up ChatStorage.
 

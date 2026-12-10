@@ -9,7 +9,7 @@ import { ARCHIVE, archiveDb } from "../sources/archived";
 import type { Descriptor } from "../sources/contract";
 import { DB } from "../sources/imessage";
 import { NETWORKS } from "../sources/networks";
-import { NOTES } from "../sources/notes";
+import { NOTES } from "../sources/notes-copy";
 import { PHONE } from "../sources/phone";
 import { WHATSAPP } from "../sources/whatsapp-lids";
 import { chatDays } from "./closeness";
@@ -52,7 +52,6 @@ test("every stored source name has one descriptor, in the cut order", () => {
 
 test("a new source is one descriptor: every table picks it up", () => {
   const radio = {
-    chatDays: 3,
     kind: "chat",
     name: "radio",
     read: () => [],

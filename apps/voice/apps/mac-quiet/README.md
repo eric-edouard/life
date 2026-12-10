@@ -7,7 +7,7 @@ transcription. Dictation the phone already transcribed (the Mac was offline) is 
 
 How it works: macOS knows which process has the microphone open. The helper watches that flag for every process
 using audio and, whenever the set capturing changes, sends it on its socket; before the Mac sleeps it says so. That
-is all it decides: the server's rules (`apps/server/src/dictation.ts`, `docs/sync.md`) turn those facts into quiet
+is all it decides: the server's rules (`apps/server/src/mac/mac-dictation.ts`, `docs/sync.md`) turn those facts into quiet
 ranges. Only dictation apps count; calls (FaceTime, WhatsApp, a browser) are conversations. Each dictation becomes a
 quiet range as soon as its flag turns off, padded 1 s before and 0.5 s after (back-to-back dictations within 1.5 s
 overlap naturally, while longer pauses stay open), one over 10 minutes or cut by sleep is dropped,
@@ -98,7 +98,7 @@ ChatGPT, install Codex CLI 0.162.1 or newer; Life uses its own copy, with a dedi
   "on power: idle sleep held off" or "on battery: idle sleep allowed".
 
 To add another dictation app, add its bundle id (as `--list` prints it, or as the log names it) to
-`DICTATION_APPS` in `apps/server/src/dictation.ts`; a command-line tool goes by its process name. Only the server changes.
+`DICTATION_APPS` in `apps/server/src/mac/mac-dictation.ts`; a command-line tool goes by its process name. Only the server changes.
 
 The helper lifecycle, audio listeners, durable outbox and socket run in `QuietCore/Helper.swift`. The executable
 loads its configuration and attaches sleep and power notifications. QuietCore tests drive a socket double through

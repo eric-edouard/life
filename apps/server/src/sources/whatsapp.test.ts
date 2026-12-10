@@ -12,25 +12,23 @@ import {
 import { join } from "node:path";
 import { DAY, HOUR } from "../core/clock";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
+import { openWhatsapp } from "./archive-store";
 import {
   archiveCheckpointPath,
   incomingArchived,
   readArchivedMessageAt,
 } from "./archived";
-import { toAppleS } from "./imessage";
+import { toAppleS } from "./contract";
 import { BRIDGES } from "./matrix-homeserver";
+import { phoneCallOf, readEndedWhatsappCalls, readWhatsapp } from "./whatsapp";
 import {
-  copyWhatsapp,
-  openWhatsapp,
-  phoneCallOf,
-  readEndedWhatsappCalls,
-  readWhatsapp,
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
   whatsappIdOf,
   whatsappRoomOf,
-} from "./whatsapp";
+} from "./whatsapp-bridge";
+import { copyWhatsapp } from "./whatsapp-copy";
 import { WHATSAPP } from "./whatsapp-lids";
 
 /** WhatsApp's reader over the archive in `archive` and the store in `whatsapp`. */

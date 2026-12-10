@@ -74,6 +74,7 @@ export const readAgent = (since: Date, before?: Date): SourceEvent[] =>
 
 // The agent's done tasks (decision 14, 21 Oct): Life's own ledger, never silent by its own fault.
 export const agentSource: Descriptor = {
+  defaultOn: true,
   holding: readAgentHolding,
   kind: "agent",
   label: "Agents",

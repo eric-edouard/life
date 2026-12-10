@@ -8,7 +8,7 @@ import {
 } from "../core/gog";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { Contact } from "./contacts";
+import type { Contact } from "./contract";
 
 // His Google Contacts, read through gog for the accounts whose grant carries Google Contacts: the names and handles
 // Life joins to the ones his Mac's Contacts give (`writeContactPeople`), so a sender only Google knows is named too.

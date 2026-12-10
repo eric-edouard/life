@@ -13,10 +13,14 @@ import { digest } from "../core/hash";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { ShapeReport, shapeOf } from "../core/shape-report";
 import { openReadOnly } from "../core/sqlite";
-import { ARCHIVE, archiveDb, insertAll } from "./archived";
-import type { ExportContext, ExportDoor } from "./contract";
+import { appendWhatsappExportMessages, openWhatsapp } from "./archive-store";
+import { ARCHIVE, archiveDb } from "./archived";
+import {
+  type ExportContext,
+  type ExportDoor,
+  stripDirectionMarks,
+} from "./contract";
 import { isInstagramExport, SAME_WITHIN } from "./instagram-export";
-import { openWhatsapp } from "./whatsapp";
 
 // WhatsApp's own export of a chat ("Export chat", from the phone): a `.txt` of lines, without or with media. A line
 // is a message (`[DD/MM/YYYY, HH:MM:SS] Name: text` on an iPhone, `DD/MM/YYYY, HH:MM - Name: text` on Android, a 12h
@@ -99,11 +103,14 @@ export const exportChatNameOf = (path: string) =>
   NAMED_CHAT.exec(basename(path))?.[1]?.trim();
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
-const MARKS = /[\u200e\u200f\ufeff]/g;
+const BOM = /\ufeff/g;
 const NARROW = /[\u202f\u00a0]/g;
 const LINES = /\r?\n/;
 const linesOf = (text: string) =>
-  text.replaceAll(MARKS, "").replaceAll(NARROW, " ").split(LINES);
+  stripDirectionMarks(text)
+    .replaceAll(BOM, "")
+    .replaceAll(NARROW, " ")
+    .split(LINES);
 
 const CLOCK = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?`;
 /** An iPhone's line: `[10/03/2025, 09:05:03] Name: text`, its clock 12h or 24h. */
@@ -372,10 +379,6 @@ export interface WhatsappImport {
   failed: ShapeReport[];
 }
 
-const INSERT = `insert or ignore into messages
-  (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
-  values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-
 /** A chat's dedupe key across re-exports: its normalized chat name when known, else its own export chat id. */
 const chatKeyOf = (chatName: string | null, chat: string) => {
   const named = chatName?.trim().toLowerCase();
@@ -509,7 +512,7 @@ export function importWhatsappExports(
         );
       }
     }
-    return { added: insertAll(db, INSERT, rows), failed };
+    return { added: appendWhatsappExportMessages(db, rows), failed };
   } finally {
     db.close();
   }

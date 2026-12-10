@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { Organization, Person } from "../records/truth";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as contacts from "../sources/contacts";
+import type { Contact } from "../sources/contract";
 import { about, inputs } from "../test-data/decisions-test-inputs";
 import { said } from "../test-data/record-fixtures";
 import {
@@ -29,9 +30,9 @@ const card = (company: string | null, work: string | null) =>
     handles: [],
     id: "card-lou",
     work,
-  }) as unknown as contacts.Contact;
+  }) as unknown as Contact;
 const pairsOf = (
-  cards: contacts.Contact[],
+  cards: Contact[],
   over: { corrections?: ReturnType<typeof said>[]; members?: string[] } = {}
 ) =>
   atOrganizationPairsOf(

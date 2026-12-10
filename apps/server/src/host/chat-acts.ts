@@ -6,8 +6,8 @@ import { refuseOutwardInCopy } from "../core/replay";
 import { readMessagingSignals } from "../core/settings";
 import { thrownErrorOf } from "../core/thrown-error";
 import { enabledSources } from "../memory/sources";
-import { windowProblemOf } from "../sources/chat-takes";
 import type { Descriptor, SendPath } from "../sources/contract";
+import { windowProblemOf } from "../sources/contract";
 import { changeChatMarks, chatOf, readIdOf } from "./chat-marks";
 
 // His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone alone

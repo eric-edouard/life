@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
@@ -11,19 +11,10 @@ import { readBackfillEngine } from "../core/settings";
 import { isPromptVersion } from "../models/prompt-parts";
 import type { MadeBy } from "../records/fields";
 import { Imported } from "../records/observation";
-import {
-  type Conversation,
-  copyOf,
-  exportCopiesOf,
-  FORMATS,
-  kept,
-  latestVersions,
-  pruned,
-  readAssistantExport,
-} from "../sources/assistants";
 import type {
   Descriptor,
   ExportContext,
+  ExportConversation,
   ExportDoor,
   KeptExport,
 } from "../sources/contract";
@@ -34,13 +25,12 @@ import { meContext } from "./model-context";
 import { loadTruth } from "./read-truth";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "./run";
 import { spareQuota } from "./schedule";
-
-/** What a run that spends waits on: the host passes its `spendGuard`; the reserve alone by default. */
-type SpendGuard = (engine?: Engine) => Promise<void>;
-
 import { SOURCES, sourceOf } from "./sources";
 import { clip } from "./units";
 import { localDate, wall, wallClockAt } from "./zones";
+
+/** What a run that spends waits on: the host passes its `spendGuard`; the reserve alone by default. */
+type SpendGuard = (engine?: Engine) => Promise<void>;
 
 // `bun life import <folder> [--dry]`: the one door for an export of his, routed to the source whose export it is
 // (`ExportDoor`, `sources/contract.ts`). His claude.ai or ChatGPT export (~/Life/docs/claude-import-scope-2026-10-21.md),
@@ -55,21 +45,25 @@ const PER_CALL = 10;
 /** What the model reads of a conversation: its title and the start of his messages. */
 const GIST = 3000;
 
-const gist = (c: Conversation) =>
+const gist = (c: ExportConversation, isKept: (text: string) => boolean) =>
   clip(
     c.messages
-      .filter((m) => kept(m.text))
+      .filter((m) => isKept(m.text))
       .map((m) => m.text)
       .join("\n"),
     GIST
   );
 
 /** What the model reads of a conversation, as a hash: it is judged again when this changes. */
-const gistHash = (c: Conversation) =>
-  digest("sha256", `${c.title}\n${gist(c)}`, 12);
+const gistHash = (c: ExportConversation, isKept: (text: string) => boolean) =>
+  digest("sha256", `${c.title}\n${gist(c, isKept)}`, 12);
 
 /** What an import would read: conversations, his kept messages, their days, and what the judging would read. */
-export function summaryOf(all: number, conversations: Conversation[]) {
+export function summaryOf(
+  all: number,
+  conversations: ExportConversation[],
+  isKept: (text: string) => boolean = () => true
+) {
   const messages = conversations.flatMap((c) => c.messages);
   const days = [...new Set(messages.map((m) => localDate(m.at)))].sort();
   return {
@@ -78,7 +72,7 @@ export function summaryOf(all: number, conversations: Conversation[]) {
     conversations: { all, kept: conversations.length },
     days: days.length,
     from: days[0],
-    gistChars: conversations.reduce((n, c) => n + gist(c).length, 0),
+    gistChars: conversations.reduce((n, c) => n + gist(c, isKept).length, 0),
     messages: messages.length,
     to: days.at(-1),
   };
@@ -122,11 +116,15 @@ export function parseJudged(
   return { invalid, records };
 }
 
-const sameMessages = (a: Conversation | undefined, b: Conversation) =>
-  a?.messages.length === b.messages.length &&
-  b.messages.every(
-    (m, i) => m.id === a.messages[i]?.id && m.text === a.messages[i]?.text
+function judgeableDoorOf(folder: string) {
+  const source = SOURCES.find(
+    (s) => s.exports?.judgeable && s.exports.isExport(folder)
   );
+  if (!source?.exports?.judgeable) {
+    throw new Error(`${folder} is not a judgeable assistant export`);
+  }
+  return { judgeable: source.exports.judgeable, source };
+}
 
 /**
  * What importing an export would do: its conversations as the memory would read them after (`merged`, each at its
@@ -134,63 +132,47 @@ const sameMessages = (a: Conversation | undefined, b: Conversation) =>
  * judgment (`due`): never judged, or what the model reads of them changed since. A line from before `hash` stands for
  * the conversation's first version.
  */
-function planOf(
-  source: keyof typeof FORMATS,
-  conversations: Conversation[],
-  copy: Buffer
-) {
-  const copies = exportCopiesOf(source);
-  const have = copies.find(
-    (c) =>
-      statSync(c.path).size === copy.length && readFileSync(c.path).equals(copy)
-  );
-  // Without the copy holding these bytes, so a rerun after a crash plans the same changes again.
-  const others = copies.filter((c) => c !== have);
-  const before = latestVersions(others);
-  const after = latestVersions([
-    ...others,
-    copyOf(have?.path ?? "", conversations),
-  ]);
-  const merged = pruned([...after.values()].map((v) => v.latest));
-  const changed = [...after]
-    .filter(([id, v]) => !sameMessages(before.get(id)?.latest, v.latest))
-    .map(([id, v]) => ({ before: before.get(id)?.latest, now: v.latest }));
+function planOf(folder: string) {
+  const { judgeable, source } = judgeableDoorOf(folder);
+  const built = judgeable.plan(folder);
+  const isKept = judgeable.isKeptText;
   return {
-    after,
-    changed,
+    ...built,
     // Recomputed after the judging, from the lines it wrote.
     due: () => {
       const judgments = readJudgments();
-      return merged.filter((c) => {
-        const judged = judgments.get(`${source}:${c.id}`);
+      return built.merged.filter((c) => {
+        const judged = judgments.get(`${built.source}:${c.id}`);
         const line =
           judged && isPromptVersion(judged.madeBy.prompt, IMPORT_KEEP_PROMPT)
             ? judged
             : undefined;
-        const v = after.get(c.id) as {
-          first: Conversation;
-          latest: Conversation;
+        const v = built.after.get(c.id) as {
+          first: ExportConversation;
+          latest: ExportConversation;
         };
         if (!line) {
           return true;
         }
         if (line.hash) {
-          return line.hash !== gistHash(v.latest);
+          return line.hash !== gistHash(v.latest, isKept);
         }
-        return v.first !== v.latest && gistHash(v.first) !== gistHash(v.latest);
+        return (
+          v.first !== v.latest &&
+          gistHash(v.first, isKept) !== gistHash(v.latest, isKept)
+        );
       });
     },
-    have,
-    merged,
+    isKept,
+    label: source.label,
   };
 }
 
 /** `import --dry`: what importing `folder` would read and judge, and what is new in it; no copy, no model call. */
 export function dryRun(folder: string) {
-  const { conversations, copy, source } = readAssistantExport(folder);
-  const plan = planOf(source, conversations, copy);
+  const plan = planOf(folder);
   const due = plan.due();
-  const words = (c: Conversation | undefined) =>
+  const words = (c: ExportConversation | undefined) =>
     new Set(c?.messages.map((m) => `${m.id} ${m.text}`));
   return {
     new: {
@@ -203,15 +185,18 @@ export function dryRun(folder: string) {
         );
       }, 0),
     },
-    source,
-    ...summaryOf(plan.after.size, due),
+    source: plan.source,
+    ...summaryOf(plan.after.size, due, plan.isKept),
   };
 }
 
 /** The UTC days of a conversation's kept messages. */
-const utcDaysOf = (c: Conversation | undefined) =>
+const utcDaysOf = (
+  c: ExportConversation | undefined,
+  isKept: (text: string) => boolean
+) =>
   (c?.messages ?? []).flatMap((m) =>
-    kept(m.text) ? [wall(m.at, "UTC").day] : []
+    isKept(m.text) ? [wall(m.at, "UTC").day] : []
   );
 
 /**
@@ -223,8 +208,8 @@ async function importJudged(
   exportContext: ExportContext,
   guard: SpendGuard
 ) {
-  const { conversations, copy, source } = readAssistantExport(folder);
-  const plan = planOf(source, conversations, copy);
+  const plan = planOf(folder);
+  const { isKept, label, source } = plan;
   const engine = readBackfillEngine();
   await guard(engine);
   if (!plan.have) {
@@ -251,10 +236,10 @@ async function importJudged(
         context,
         dir,
         input: {
-          assistant: FORMATS[source].label,
+          assistant: label,
           conversations: batch.map((c) => ({
             id: c.id,
-            text: gist(c),
+            text: gist(c, isKept),
             title: c.title,
           })),
         },
@@ -266,7 +251,10 @@ async function importJudged(
         new Map(
           batch.map((c) => [
             c.id,
-            gistHash((plan.after.get(c.id) as { latest: Conversation }).latest),
+            gistHash(
+              (plan.after.get(c.id) as { latest: ExportConversation }).latest,
+              isKept
+            ),
           ])
         ),
         ctx
@@ -281,17 +269,17 @@ async function importJudged(
   const days = [
     ...new Set([
       ...plan.changed.flatMap((c) => [
-        ...utcDaysOf(c.before),
-        ...utcDaysOf(c.now),
+        ...utcDaysOf(c.before, isKept),
+        ...utcDaysOf(c.now, isKept),
       ]),
-      ...due.flatMap(utcDaysOf),
+      ...due.flatMap((c) => utcDaysOf(c, isKept)),
     ]),
   ].sort();
   return step.end({
     asked: due.length,
     invalid,
     kept: plan.merged.filter((c) => keptKeys.has(`${source}:${c.id}`)).length,
-    read: summaryOf(plan.after.size, plan.merged),
+    read: summaryOf(plan.after.size, plan.merged, isKept),
     source,
     units: { days: days.length, from: days[0], to: days.at(-1) },
     // A conversation a failed call left unjudged reads as not kept: the same import retries it.

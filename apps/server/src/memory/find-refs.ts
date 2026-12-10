@@ -3,7 +3,6 @@ import { payments } from "../payments/backend";
 import type { Episode } from "../records/episode";
 import type { SourceEvent } from "../records/source";
 import type { FileEntry, Unit } from "../records/unit";
-import { readImportedConversation } from "../sources/assistants";
 import type { Descriptor } from "../sources/contract";
 import { openStore, withStore } from "../sources/voice-server/voice-store";
 import { turnPlace } from "../sources/voice-server/voice-turns";
@@ -29,7 +28,12 @@ import {
 } from "./read-appointments";
 import { partErrorOf, type ReadPartRef } from "./read-part";
 import { lifeRefsOf, parseRef, type Ref } from "./refs";
-import { readySources, type Tables, tables } from "./sources";
+import {
+  readConversationFromSources,
+  readySources,
+  type Tables,
+  tables,
+} from "./sources";
 import { meant, type People, personFor, readPeople } from "./who";
 import { dayNow } from "./zones";
 
@@ -281,7 +285,7 @@ async function findAppointment(id: string, reads: SharedReads) {
 
 /** A conversation, imported or recorded. */
 async function findConversation(id: string, open = openStore) {
-  return readImportedConversation(id) ||
+  return readConversationFromSources(id) ||
     (await withStore(
       (store) =>
         store.db

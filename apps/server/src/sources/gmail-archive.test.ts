@@ -8,10 +8,10 @@ import { openReadOnly } from "../core/sqlite";
 import { archiveCheckpointPath, archiveDb, incomingArchived } from "./archived";
 import {
   accountsGmailReads,
-  gmailCopier,
   readGmail,
   readGmailSentTo,
 } from "./gmail-archive";
+import { gmailCopier } from "./gmail-copy";
 
 afterAll(() => setSystemTime());
 

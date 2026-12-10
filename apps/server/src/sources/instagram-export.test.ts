@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { openBridged } from "./archive-store";
 import { incomingArchived } from "./archived";
-import { openBridged } from "./bridged";
 import { readBridged } from "./bridged-reads";
 import {
   copyInstagramExport,

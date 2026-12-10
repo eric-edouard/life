@@ -24,6 +24,7 @@ import {
   CHAT_CHANGES_WRITTEN,
   CHAT_LEASES,
   DESK_STORE,
+  IMESSAGE_CLI_DIR,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -50,7 +51,6 @@ import { LOCK, locked } from "../memory/memory-lock";
 import { ARCHIVED } from "../memory/sources";
 import { UNIT_QUOTES } from "../memory/unit-quotes";
 import { ARCHIVE, archiveDb } from "../sources/archived";
-import { IMESSAGE_CLI_DIR } from "../sources/messages-app";
 import { storeFiles, WATCH } from "../sources/voice-server/voice-store";
 import { isEmpty } from "./init";
 

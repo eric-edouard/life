@@ -330,3 +330,54 @@ test("a copy whose shape Life does not know is skipped, never a failed night", (
   ]);
   rmSync(exportsDir("claude"), { force: true, recursive: true });
 });
+
+test("capture-assistant-bounded-window: binary-searched turn projection returns exact narrow window over 10,000 turns", () => {
+  rmSync(exportsDir("claude"), { force: true, recursive: true });
+  const base = Date.parse("2026-01-01T00:00:00.000Z");
+  // 100 conversations x 100 human turns = 10,000 turns spaced 1 minute apart.
+  const chats = Array.from({ length: 100 }, (_, ci) => {
+    const start = base + ci * 100 * 60_000;
+    const msgs = Array.from({ length: 100 }, (_m, mi) => ({
+      created_at: new Date(start + mi * 60_000).toISOString(),
+      sender: "human",
+      text: `turn-${ci}-${mi}`,
+      uuid: `m-${ci}-${mi}`,
+    }));
+    return {
+      chat_messages: msgs,
+      created_at: msgs[0]?.created_at,
+      name: `Chat ${ci}`,
+      updated_at: msgs.at(-1)?.created_at,
+      uuid: `c-${ci}`,
+    };
+  });
+  putCopy("claude", "conversations.json", chats);
+  const since = new Date(base + 5000 * 60_000);
+  const before = new Date(base + 5005 * 60_000);
+  const warm = readAssistant("claude")(since, before);
+  expect(warm.map((e) => e.text)).toEqual([
+    "turn-50-0",
+    "turn-50-1",
+    "turn-50-2",
+    "turn-50-3",
+    "turn-50-4",
+  ]);
+  // Second windowed read hits the pre-sorted turn projection directly (O(log N + K)).
+  const second = readAssistant("claude")(
+    new Date(base + 7500 * 60_000),
+    new Date(base + 7503 * 60_000)
+  );
+  expect(second.map((e) => e.text)).toEqual([
+    "turn-75-0",
+    "turn-75-1",
+    "turn-75-2",
+  ]);
+  // Boundary exclusivity: before = exact turn instant excludes that turn.
+  expect(
+    readAssistant("claude")(
+      new Date(base + 9999 * 60_000),
+      new Date(base + 10_000 * 60_000)
+    ).map((e) => e.text)
+  ).toEqual(["turn-99-99"]);
+  rmSync(exportsDir("claude"), { force: true, recursive: true });
+});

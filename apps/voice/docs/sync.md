@@ -206,7 +206,7 @@ outbox again, in order, on every new socket and every 10 s heartbeat. After its 
 A hello means the Mac is awake. `running` lists the model calls the Mac still runs from before this socket; after a
 server restart they hold their slots until they answer.
 
-The dictation rules (`dictation.ts`): only the dictation apps listed there count (Mac
+The dictation rules (`mac-dictation.ts`): only the dictation apps listed there count (Mac
 bundle ids and their helper processes; Windows images, `*.exe` in any case, from their own table; calls are
 conversations, so FaceTime and browsers don't); each dictation becomes a quiet range as soon as its microphone flag
 turns off, padded 1 s before and 0.5 s after (back-to-back dictations within 1.5 s overlap naturally, while longer

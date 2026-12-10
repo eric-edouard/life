@@ -2,16 +2,16 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Db } from "@voice/db";
 import {
-  conversations,
+  type conversations,
   intelligenceProviders,
   intelligenceStates,
-  type JobMap,
 } from "@voice/db/schema";
-import { eq, sql } from "drizzle-orm";
-import { latestRun, latestSummary, type Run } from "../runs";
+import { Instant } from "../config";
+import { latestRun, latestSummary, type Run } from "../intelligence/runs";
+import { setOwnerTitle } from "../intelligence/titles";
+import { Result } from "../intelligence/voices-call";
+import { readConversation, readJobsIn } from "../reads/conversations";
 import type { Services } from "../services";
-import { setOwnerTitle } from "../titles";
-import { Result } from "../voices-call";
 import { IdParam, json, notFound, router } from "./common";
 
 const EpochMs = z.int().nonnegative();
@@ -29,12 +29,9 @@ const ConversationPart = z
   })
   .openapi("ConversationPart");
 
-const EditedAt = z.iso
-  .datetime()
-  .optional()
-  .describe(
-    "When the owner made the edit, on the device that did; now when omitted. A time in the future counts as now. An edit older than the stored one is ignored."
-  );
+const EditedAt = Instant.optional().describe(
+  "When the owner made the edit, on the device that did; now when omitted. A time in the future counts as now. An edit older than the stored one is ignored."
+);
 
 const IntelligenceRun = z
   .object({
@@ -49,7 +46,7 @@ const IntelligenceRun = z
         windows: z.array(z.tuple([z.int(), z.int()])),
       })
       .nullable(),
-    createdAt: z.iso.datetime(),
+    createdAt: Instant,
     error: z.string().nullable(),
     id: z.uuid(),
     inputTokens: z.int(),
@@ -83,24 +80,24 @@ const IntelligenceRun = z
     state: z.enum(intelligenceStates),
     turns: z.array(
       z.object({
-        capturedAt: z.iso.datetime().nullable(),
+        capturedAt: Instant.nullable(),
         jobId: z.uuid(),
         turnIndex: z.int(),
       })
     ),
-    updatedAt: z.iso.datetime(),
+    updatedAt: Instant,
     validationErrors: z.array(z.string()),
   })
   .openapi("IntelligenceRun");
 
 const Conversation = z
   .object({
-    captureEndedAt: z.iso.datetime(),
-    captureStartedAt: z.iso.datetime(),
+    captureEndedAt: Instant,
+    captureStartedAt: Instant,
     id: z.uuid(),
     latestRun: z.union([IntelligenceRun, z.null()]),
     ownerTitle: z.string().nullable(),
-    ownerTitleAt: z.iso.datetime().nullable(),
+    ownerTitleAt: Instant.nullable(),
     parts: z
       .array(ConversationPart)
       .describe(
@@ -118,16 +115,6 @@ const toRun = (r: Run): z.infer<typeof IntelligenceRun> => ({
   updatedAt: r.updatedAt.toISOString(),
 });
 
-// The jobs whose turns start inside [from, to), by their first turn there, with their maps.
-const jobsIn = (db: Db, from: Date, to: Date) =>
-  db
-    .all<{ jobId: string; map: string }>(sql`
-      select j.id as "jobId", j.map from turns t
-      join transcription_jobs j on j.id = t.job_id
-      where t.start_at >= ${from.getTime()} and t.start_at < ${to.getTime()}
-      group by j.id order by min(t.start_at)`)
-    .map((j) => ({ jobId: j.jobId, map: JSON.parse(j.map) as JobMap }));
-
 // The owner's title always wins; otherwise the latest valid generated one.
 function conversationView(
   db: Db,
@@ -135,7 +122,7 @@ function conversationView(
 ): z.infer<typeof Conversation> {
   const latest = latestRun(db, c.id);
   const output = latestSummary(db, c.id)?.result;
-  const jobs = jobsIn(db, c.captureStartedAt, c.captureEndedAt);
+  const jobs = readJobsIn(db, c.captureStartedAt, c.captureEndedAt);
   const generated = output?.title?.text ?? null;
   let titleSource: "owner" | "generated" | "none" = "none";
   if (c.ownerTitle) {
@@ -155,9 +142,6 @@ function conversationView(
     titleSource,
   };
 }
-
-const findConversation = (db: Db, id: string) =>
-  db.query.conversations.findFirst({ where: eq(conversations.id, id) }).sync();
 
 const noConversation = {
   error: "not_found" as const,
@@ -179,7 +163,7 @@ export function conversationRoutes({ db }: Pick<Services, "db">) {
         },
       }),
       (c) => {
-        const row = findConversation(db, c.req.valid("param").id);
+        const row = readConversation(db, c.req.valid("param").id);
         return row
           ? c.json(conversationView(db, row), 200)
           : c.json(noConversation, 404);

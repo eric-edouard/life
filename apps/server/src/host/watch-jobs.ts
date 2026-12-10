@@ -8,15 +8,10 @@ import { recordSignIns } from "../memory/decisions/fix-decisions";
 import { readSearchedTexts } from "../memory/index-writer";
 import { processingSince } from "../memory/memory-lock";
 import { writePersonPictures } from "../memory/person-pictures";
-import { readySources } from "../memory/sources";
+import { readySources, SOURCES } from "../memory/sources";
 import { embedderNow, embedNew } from "../memory/vectors";
 import { isOnline } from "../models/llm";
-import {
-  hasAppleHealthCopy,
-  hasUploadedAppleHealth,
-  syncAppleHealth,
-} from "../sources/apple-health";
-import { signBackIn } from "../sources/remembered-sign-in";
+import { matrixService } from "../sources/matrix-service";
 import { voiceServerMissing } from "../sources/voice-server/voice-server-call";
 import { syncAppointments } from "./appointments-calendar";
 import { afterLinked } from "./bridges";
@@ -32,8 +27,13 @@ import { readTodoListEachMinute } from "./todo-list-read";
 // The watcher's timed jobs (`watch`, watch.ts): each runs at its start and then on its own timer, never awaited by the
 // loop. A new one is one import and one row of `WATCH_JOBS`.
 
+const { signBackIn } = matrixService;
+
+const backgroundSyncSource = () =>
+  SOURCES.find((s) => Boolean(s.backgroundSync));
+
 let syncingMeasurements = false;
-/** One copy sync at a time; a failed page waits for the next minute. Auto-enables `apple-health` once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
+/** One copy sync at a time; a failed page waits for the next minute. Auto-enables the background-sync source once when the phone uploads its first measurements and no local copy exists yet (so turning it off later is respected). */
 export async function syncMeasurements(
   deps: {
     hasCopy?: () => boolean;
@@ -46,12 +46,15 @@ export async function syncMeasurements(
   if (syncingMeasurements) {
     return;
   }
+  const source = backgroundSyncSource();
+  const bg = source?.backgroundSync;
   const hasPhysical =
     deps.isEnabled?.() ?? readySources().some((s) => s.kind === "physical");
-  const hasCopy = deps.hasCopy ?? hasAppleHealthCopy;
+  const hasCopy = deps.hasCopy ?? (() => bg?.hasLocalCopy() ?? false);
   const voiceMissing = deps.voiceMissing ?? voiceServerMissing;
-  const hasUploaded = deps.hasUploaded ?? hasUploadedAppleHealth;
-  const sync = deps.sync ?? syncAppleHealth;
+  const hasUploaded =
+    deps.hasUploaded ?? (async () => (await bg?.hasRemoteData()) ?? false);
+  const sync = deps.sync ?? (async () => bg?.sync());
   if (!hasPhysical) {
     if (hasCopy() || voiceMissing()) {
       return;
@@ -69,8 +72,8 @@ export async function syncMeasurements(
         return;
       }
       const before = settings();
-      if (!before.sources.includes("apple-health")) {
-        setSettings({ sources: [...before.sources, "apple-health"] });
+      if (source && !before.sources.includes(source.name)) {
+        setSettings({ sources: [...before.sources, source.name] });
       }
       await sync();
     } finally {

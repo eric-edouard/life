@@ -1,6 +1,7 @@
 // What every route file shares: the error shape, the 400 for invalid input, small helpers.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
+import { oggOpusSeconds } from "../cut/audio";
 
 const errorCodes = [
   "audio_hash_mismatch",
@@ -88,3 +89,28 @@ export const sizeLimit = (maxSize: number) =>
         413
       ),
   });
+
+// A short recording from the phone (a field's dictation, a chat voice note): Ogg Opus of at most
+// 16 MB and 10 minutes.
+export const shortOggLimit = sizeLimit(16 * 1024 * 1024);
+export const ShortOggBody = {
+  content: {
+    "audio/ogg": {
+      schema: z.string().openapi({ format: "binary", type: "string" }),
+    },
+  },
+  required: true,
+};
+export const shortOggRefusals = {
+  400: json(ApiError, "Not Ogg Opus, or longer than 10 minutes"),
+  413: json(ApiError, "Over 16 MB"),
+};
+export const invalidShortOgg = {
+  error: "invalid_audio" as const,
+  message: "audio must be Ogg Opus of at most 10 minutes",
+};
+// Its length in seconds, or null when it is not a short recording.
+export const shortOggSecondsOf = (bytes: Uint8Array) => {
+  const seconds = oggOpusSeconds(bytes);
+  return seconds !== null && seconds <= 600 ? seconds : null;
+};

@@ -8,15 +8,14 @@ import {
   readImessageAutomation,
 } from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
-import { BRIDGES } from "../../sources/matrix-homeserver";
 import {
-  isBridgeAdded,
-  type Login,
-  readLogins,
-  signInOf,
-} from "../../sources/matrix-login";
+  type MatrixLogin as Login,
+  matrixService,
+} from "../../sources/matrix-service";
 import { NETWORKS } from "../../sources/networks";
-import { readPin } from "../../sources/remembered-sign-in";
+
+const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
+
 import {
   type PhonePushFailing,
   readPhonePushFailing,

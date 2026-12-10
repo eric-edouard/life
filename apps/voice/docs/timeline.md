@@ -118,7 +118,7 @@ Kit's `FactsBuilder.spans` of the same pages, which the server matches.
 
 ## Grouping (server)
 
-`apps/server/src/grouping.ts`, per source under a lock, from the facts, the transcribed words, Mac dictation and
+`apps/server/src/cut/grouping.ts`, per source under a lock, from the facts, the transcribed words, Mac dictation and
 owner and stored AI edits. Its cases are in `apps/server/fixtures/segmentation/`. The constants are `POLICY`, in one
 place, and a deploy applies a change forward.
 

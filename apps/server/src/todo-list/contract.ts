@@ -12,7 +12,6 @@ export type Can =
   | "priority"
   | "recurrence"
   | "sections"
-  | "sharing"
   | "subtasks"
   | "subtasksOnEdit"
   | "urgent";

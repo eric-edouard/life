@@ -106,6 +106,7 @@ export function readToldLife(since: Date, before?: Date): SourceEvent[] {
 
 // What he told Life in a chat with ChatGPT or Claude (`tell_life`): his words marked, a question as the assistant's.
 export const toldLifeSource: Descriptor = {
+  defaultOn: true,
   holding: readToldLifeHolding,
   kind: "chat",
   label: "Told Life",

@@ -3,15 +3,16 @@ import { connect, holdArchive, migrateDb } from "@voice/db";
 import { intelligenceRuns } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { createApp } from "./app";
-import { audioStore } from "./audio-store";
-import { snapshotArchive } from "./backup";
-import { loadConfig, setServerBuild } from "./config";
-import { logged, refreshOwnerTimeZone, reportError } from "./diagnostics";
-import { runCommand } from "./export";
-import { regroupDirty } from "./grouping";
-import { askForUploads, TICK_MS } from "./latency";
-import { queueCache } from "./naming-cache";
-import { searchFor } from "./search";
+import { snapshotArchive } from "./backup/backup";
+import { runCommand } from "./backup/export";
+import { loadConfig } from "./config";
+import { audioStore } from "./cut/audio-store";
+import { regroupDirty } from "./cut/grouping";
+import { queueCache } from "./naming/naming-cache";
+import { logged, refreshOwnerTimeZone, reportError } from "./phone/diagnostics";
+import { setServerBuild } from "./process-state";
+import { askForUploads, TICK_MS } from "./reads/latency";
+import { searchFor } from "./reads/search";
 import { services } from "./services";
 import { loadSwitches } from "./switches";
 
@@ -90,7 +91,7 @@ setInterval(() => {
   rolling.drain();
   // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
   voices.nightly();
-  // Jobs whose turns were not cut yet: identity was away, or a restart cut it off.
+  // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
   excerpts
     .pending()
     .catch((error: unknown) => reportError(db, "excerpts", error));

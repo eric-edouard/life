@@ -4,32 +4,36 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SourceName } from "../core/names";
+import { readAppleHealth } from "../sources/apple-health";
+import {
+  openBridged,
+  openGmail,
+  openNotes,
+  openPhone,
+  openScreen,
+  openWhatsapp,
+} from "../sources/archive-store";
 import {
   incomingArchived,
   matrixArchive,
   openArchive,
 } from "../sources/archived";
-import { openBridged } from "../sources/bridged";
 import { readBridged, readEndedBridgedCalls } from "../sources/bridged-reads";
+import { readGithub } from "../sources/github";
 import { readGmail, readGmailSentTo } from "../sources/gmail-archive";
 import { incomingImessage, readImessage } from "../sources/imessage";
 // biome-ignore lint/performance/noNamespaceImport: Gmail's own-address read is stubbed, never the owner's Mail store.
 import * as mail from "../sources/mail";
 import { NETWORKS, type Network } from "../sources/networks";
-import { openNotes, readAppleNotes } from "../sources/notes";
+import { readAppleNotes } from "../sources/notes";
 import {
-  openPhone,
   readEndedPhoneCalls,
   readPhone,
   readPhoneCallsWith,
 } from "../sources/phone";
 import { readPhotos } from "../sources/photos";
-import { openScreen, readScreen } from "../sources/screen";
-import {
-  openWhatsapp,
-  readEndedWhatsappCalls,
-  readWhatsapp,
-} from "../sources/whatsapp";
+import { readScreen } from "../sources/screen";
+import { readEndedWhatsappCalls, readWhatsapp } from "../sources/whatsapp";
 import { lineHomeserver } from "../test-data/matrix-homeserver-fixture";
 import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
 import {
@@ -54,6 +58,7 @@ const BIG_TABLES = [
   "versions",
   "calls",
   "events",
+  "measurements",
   "ZASSET",
   "phone_calls",
   "ZWACDCALLEVENT",
@@ -61,24 +66,22 @@ const BIG_TABLES = [
 // These sources read files/JSON/git rather than SQLite. Voice has no Descriptor reader (its feed is separate).
 const NON_SQLITE: SourceName[] = [
   "agent",
-  "apple-health",
   "chatgpt",
   "claude",
   "git",
-  "github",
   "told-life",
   "voice",
 ];
 const BASELINE: Record<string, Record<string, number>> = {
+  "apple-health.read": {},
+  "github.read": {
+    "github.read: CORRELATED SCALAR SUBQUERY 1": 1,
+  },
   "gmail.incoming": {
     "gmail.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
-  "gmail.read": {
-    "gmail.read: SCAN messages": 1,
-  },
-  "gmail.readSentTo": {
-    "gmail.readSentTo: SCAN messages": 1,
-  },
+  "gmail.read": {},
+  "gmail.readSentTo": {},
   "imessage.incoming": {},
   "imessage.read": {
     "imessage.read: CORRELATED SCALAR SUBQUERY 1": 1,
@@ -88,40 +91,21 @@ const BASELINE: Record<string, Record<string, number>> = {
     "instagram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "instagram.read": {
-    "instagram.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "instagram.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "instagram.read: CORRELATED SCALAR SUBQUERY 3": 1,
-    "instagram.read: CORRELATED SCALAR SUBQUERY 5": 1,
-    "instagram.read: CORRELATED SCALAR SUBQUERY 9": 1,
-    "instagram.read: SCAN m": 1,
+    "instagram.read: CORRELATED SCALAR SUBQUERY 6": 1,
   },
-  "instagram.readEnded": {
-    "instagram.readEnded: SCAN messages": 1,
-  },
+  "instagram.readEnded": {},
   "line.incoming": {
     "line.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "line.read": {
-    "line.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "line.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "line.read: CORRELATED SCALAR SUBQUERY 3": 1,
-    "line.read: CORRELATED SCALAR SUBQUERY 5": 1,
-    "line.read: CORRELATED SCALAR SUBQUERY 9": 1,
-    "line.read: SCAN m": 1,
+    "line.read: CORRELATED SCALAR SUBQUERY 6": 1,
   },
-  "line.readEnded": {
-    "line.readEnded: SCAN messages": 1,
-  },
+  "line.readEnded": {},
   "linkedin.incoming": {
     "linkedin.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "linkedin.read": {
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 3": 1,
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 5": 1,
-    "linkedin.read: CORRELATED SCALAR SUBQUERY 9": 1,
-    "linkedin.read: SCAN m": 1,
+    "linkedin.read: CORRELATED SCALAR SUBQUERY 6": 1,
   },
   "mail.incoming": {
     "mail.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
@@ -138,53 +122,24 @@ const BASELINE: Record<string, Record<string, number>> = {
     "messenger.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "messenger.read": {
-    "messenger.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "messenger.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "messenger.read: CORRELATED SCALAR SUBQUERY 3": 1,
-    "messenger.read: CORRELATED SCALAR SUBQUERY 5": 1,
-    "messenger.read: CORRELATED SCALAR SUBQUERY 9": 1,
-    "messenger.read: SCAN m": 1,
+    "messenger.read: CORRELATED SCALAR SUBQUERY 6": 1,
   },
-  "messenger.readEnded": {
-    "messenger.readEnded: SCAN messages": 1,
-  },
-  "notes.read": {
-    "notes.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "notes.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "notes.read: SCAN v": 1,
-  },
-  "phone.callsWith": {
-    "phone.callsWith: CORRELATED SCALAR SUBQUERY 2": 1,
-    "phone.callsWith: SCAN calls": 1,
-  },
-  "phone.read": {
-    "phone.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "phone.read: SCAN calls": 1,
-  },
-  "phone.readEnded": {
-    "phone.readEnded: CORRELATED SCALAR SUBQUERY 2": 1,
-    "phone.readEnded: SCAN calls": 1,
-  },
+  "messenger.readEnded": {},
+  "notes.read": {},
+  "phone.callsWith": {},
+  "phone.read": {},
+  "phone.readEnded": {},
   "photos.read": {
     "photos.read: SCAN a": 1,
   },
-  "screen.read": {
-    "screen.read: SCAN events": 1,
-  },
+  "screen.read": {},
   "telegram.incoming": {
     "telegram.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
   "telegram.read": {
-    "telegram.read: CORRELATED SCALAR SUBQUERY 1": 1,
-    "telegram.read: CORRELATED SCALAR SUBQUERY 2": 1,
-    "telegram.read: CORRELATED SCALAR SUBQUERY 3": 1,
-    "telegram.read: CORRELATED SCALAR SUBQUERY 5": 1,
-    "telegram.read: CORRELATED SCALAR SUBQUERY 9": 1,
-    "telegram.read: SCAN m": 1,
+    "telegram.read: CORRELATED SCALAR SUBQUERY 6": 1,
   },
-  "telegram.readEnded": {
-    "telegram.readEnded: SCAN messages": 1,
-  },
+  "telegram.readEnded": {},
   "whatsapp.incoming": {
     "whatsapp.incoming: CORRELATED SCALAR SUBQUERY 1": 1,
   },
@@ -194,6 +149,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "whatsapp.readEnded: CORRELATED SCALAR SUBQUERY 9": 1,
     "whatsapp.readEnded: CORRELATED SCALAR SUBQUERY 11": 1,
     "whatsapp.readEnded: SCAN messages": 1,
+    "whatsapp.readEnded: SCAN phone_calls USING COVERING INDEX sqlite_autoindex_phone_calls_1": 1,
     "whatsapp.readEnded: SCAN ZWACDCALLEVENT": 2,
   },
 };
@@ -213,7 +169,11 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   const im = open("chat.db");
   im.run(IMESSAGE_STORE_SCHEMA);
   im.close();
-  openWhatsapp(archive).close();
+  // Disposable stores apply the planned final-migration `(at)` indexes listed in
+  // `docs/plans/2026-12-10-rebuild-data-changes.md` (live openers keep `main`'s DDL).
+  const waDb = openWhatsapp(archive);
+  waDb.run("create index if not exists messages_by_at on messages (at)");
+  waDb.close();
   const callHistory = new Database(join(root, "CallHistory.sqlite"));
   callHistory.run(
     "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
@@ -222,15 +182,55 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     (SINCE.getTime() - Date.UTC(2001, 0, 1)) / 1000,
   ]);
   callHistory.close();
-  openPhone(archive).close();
-  openScreen(archive).close();
-  openNotes(archive).close();
-  const gmail = openArchive(
-    archive,
-    "gmail",
-    `${matrixArchive("account text not null, bulk integer not null default 0, recipients text,")}; create table cursors (account text primary key, page text, done integer not null)`
+  const phoneDb = openPhone(archive);
+  phoneDb.run("create index if not exists calls_by_at on calls (at)");
+  phoneDb.run(
+    "insert into calls (id, at, payload, seenAt) values ('c1', ?, ?, ?)",
+    [
+      SINCE.toISOString(),
+      JSON.stringify({
+        address: "+33000000000",
+        answered: 1,
+        at: (SINCE.getTime() - Date.UTC(2001, 0, 1)) / 1000,
+        duration: 30,
+        fromMe: 1,
+        id: "c1",
+        participants: ["+33000000000"],
+        provider: "com.apple.Telephony",
+        type: 1,
+      }),
+      SINCE.toISOString(),
+    ]
+  );
+  phoneDb.close();
+  const screenDb = openScreen(archive);
+  screenDb.run("create index if not exists events_by_at on events (at)");
+  screenDb.close();
+  const notesDb = openNotes(archive);
+  notesDb.run(
+    "create index if not exists versions_by_at on versions (at); create index if not exists versions_by_seenAt on versions (seenAt)"
+  );
+  notesDb.close();
+  const healthDb = new Database(join(root, "apple-health.sqlite"));
+  healthDb.run(
+    `create table measurements (
+      id text primary key, seq integer not null unique, start_at text not null, end_at text not null, body text not null);
+     create index measurements_start on measurements(start_at)`
+  );
+  healthDb.close();
+  const githubDb = openArchive(archive, "github", matrixArchive(""));
+  githubDb.run("create index if not exists messages_by_at on messages (at)");
+  githubDb.close();
+  const gmail = openGmail(archive);
+  gmail.run(
+    "drop index if exists messages_at; create index if not exists messages_by_at on messages (at)"
   );
   gmail.run("insert into cursors values ('owner@example.com', null, 1)");
+  gmail.run(
+    `insert into messages (id, eventId, chat, chatName, account, bulk, recipients, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values (1, 'g1', 'th1', 'Subj', 'owner@example.com', 0, 'other@example.com', 'owner@example.com', 'Owner', 1, ?, 'text', 'hi', 0, ?)`,
+    [SINCE.toISOString(), SINCE.toISOString()]
+  );
   gmail.close();
   const mailRoot = join(root, "mail");
   mkdirSync(join(mailRoot, "MailData"), { recursive: true });
@@ -246,6 +246,12 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   photos.close();
   const noAddresses = spyOn(mail, "readOwnMailAddresses").mockReturnValue([]);
   const runs: Record<string, () => void> = {
+    "apple-health.read": () => {
+      readAppleHealth(SINCE, BEFORE, { dir: root });
+    },
+    "github.read": () => {
+      readGithub(SINCE, BEFORE, { archive, repos: ["owner/repo"] });
+    },
     "gmail.incoming": () => {
       incomingArchived("gmail", "eventId", 1, archive);
     },
@@ -318,7 +324,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
   };
   const networks: readonly Network[] = NETWORKS;
   for (const network of networks.filter((n) => !n.readByItsApp)) {
-    openBridged(network.name, archive).close();
+    const bridgedDb = openBridged(network.name, archive);
+    bridgedDb.run("create index if not exists messages_by_at on messages (at)");
+    bridgedDb.close();
     runs[`${network.name}.read`] = () => {
       readBridged(network, SINCE, BEFORE, { archive, synapse: hs.synapse });
     };
@@ -349,7 +357,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     for (const [name, run] of Object.entries(runs)) {
       const queries = explainedOf(run, name);
       expect(queries.length, name).toBeGreaterThan(0);
-      problems[name] = queryProblemsOf(queries, BIG_TABLES);
+      problems[name] = queryProblemsOf(queries, BIG_TABLES, {
+        flagIndexScans: true,
+      });
     }
     expect(problems).toEqual(BASELINE);
   } finally {

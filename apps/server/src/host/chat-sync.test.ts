@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IndexedSource } from "../memory/chat-search-index";
 import type { Descriptor } from "../sources/contract";
-import type { SyncAnswer } from "../sources/matrix-homeserver";
+import type { MatrixSyncAnswer as SyncAnswer } from "../sources/matrix-service";
 import { fakeMessaging } from "../test-data/messaging-fake";
 // biome-ignore lint/performance/noNamespaceImport: test spies on command dependencies
 import * as bridges from "./bridges";

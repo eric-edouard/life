@@ -106,7 +106,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/host/nightly.ts": {
     "sourceOn:mail": 1,
-    "sourceOn:screen": 1,
   },
   "apps/server/src/host/past-calendar.ts": {
     "sourceOn:screen": 1,
@@ -135,9 +134,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,
     "async:refsProblemOf": 1,
-  },
-  "apps/server/src/memory/historical-zones.ts": {
-    "sourceOn:mail": 1,
   },
   "apps/server/src/memory/memory-files.ts": {
     "rowsOf:CONTACT_PEOPLE": 1,
@@ -168,9 +164,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/memory/spoken-conversations.ts": {
     "async:spokenPartsOf": 1,
-  },
-  "apps/server/src/memory/who.ts": {
-    "sourceOn:whatsapp": 1,
   },
   "apps/server/src/memory/words.ts": {
     "async:chatsOf": 1,

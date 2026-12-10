@@ -19,6 +19,7 @@ import {
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
   CHAT_LEASES,
+  IMESSAGE_CLI_DIR,
   LIFE_STATE_DIR,
   PROJECT_WORK_FOLDERS,
 } from "../core/paths";
@@ -30,7 +31,6 @@ import { PASSAGES } from "../memory/memory-files";
 import { isLocked, LOCK } from "../memory/memory-lock";
 import { writePassages } from "../memory/passages";
 import { indexUnitQuotes } from "../memory/unit-quotes";
-import { IMESSAGE_CLI_DIR } from "../sources/messages-app";
 import { DESCRIPTIONS } from "../sources/photo-descriptions";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
 import { openChatChanges } from "./chat-sync";

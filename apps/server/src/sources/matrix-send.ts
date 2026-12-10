@@ -1,7 +1,11 @@
 import { clock } from "../core/clock";
 import { thrownErrorOf } from "../core/thrown-error";
-import { windowProblemOf } from "./chat-takes";
-import { laterPartFailed, type Outgoing, type SendPath } from "./contract";
+import {
+  laterPartFailed,
+  type Outgoing,
+  type SendPath,
+  windowProblemOf,
+} from "./contract";
 import {
   chatTakesOf,
   contentOf,

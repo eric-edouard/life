@@ -1,19 +1,13 @@
 import type { Database } from "bun:sqlite";
-import {
-  constants,
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-} from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
 import { z } from "zod";
 import { clock } from "../core/clock";
+import { cloneFileAtomically } from "../core/files";
 import { openReadOnly } from "../core/sqlite";
+import { insertVersions, openBridged } from "./archive-store";
 import { ARCHIVE, archiveDb } from "./archived";
-import { insertVersions, openBridged, portalsOf } from "./bridged";
+import { portalsOf } from "./bridged";
 import { asReadOf, readBridged } from "./bridged-reads";
 import type { ExportDoor } from "./contract";
 import { BRIDGES, readHomeserverRooms } from "./matrix-homeserver";
@@ -442,8 +436,7 @@ export function copyInstagramExport(
     if (!o.dry) {
       for (const [to, from] of clones) {
         if (!existsSync(to)) {
-          mkdirSync(dirname(to), { recursive: true });
-          copyFileSync(from, to, constants.COPYFILE_FICLONE);
+          cloneFileAtomically(from, to);
         }
       }
     }

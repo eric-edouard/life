@@ -8,8 +8,9 @@ import { APP_DATA } from "../core/platform";
 // biome-ignore lint/performance/noNamespaceImport: the test models macOS refusing a Contacts store
 import * as sqlite from "../core/sqlite";
 import { SourceEvent } from "../records/source";
+import { openPhone } from "../sources/archive-store";
 import { writtenContactKeyOf } from "../sources/contacts";
-import { toAppleS } from "../sources/imessage";
+import { toAppleS } from "../sources/contract";
 import {
   copyPhone,
   isPhoneGroup,
@@ -152,6 +153,32 @@ test("a call returning to an earlier payload still becomes the latest version", 
       n: 3,
     });
     archive.close();
+  } finally {
+    db.close();
+  }
+});
+
+test("capture-atomic-media-recopy: phone copy rolls back on mid-transaction failure and retries cleanly without duplicates", () => {
+  const { add, db, dir, source } = fixture();
+  try {
+    add(1, 30);
+    add(2, 45);
+    const archive = openPhone(dir);
+    archive.run(
+      "create trigger fail_second before insert on calls when (select count(*) from calls) = 1 begin select raise(abort, 'simulated crash'); end"
+    );
+    archive.close();
+    expect(() => copyPhone(source, dir)).toThrow("simulated crash");
+    const afterFail = openPhone(dir);
+    expect(
+      afterFail
+        .query<{ n: number }, []>("select count(*) as n from calls")
+        .get()
+    ).toEqual({ n: 0 });
+    afterFail.run("drop trigger fail_second");
+    afterFail.close();
+    expect(copyPhone(source, dir)).toBe(2);
+    expect(copyPhone(source, dir)).toBe(0);
   } finally {
     db.close();
   }

@@ -9,8 +9,7 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { and, eq, isNull, or } from "drizzle-orm";
-import { RECOGNITION } from "../config";
-import type { Vector } from "../voice-vectors";
+import type { Vector } from "../naming/voice-vectors";
 import { coveredByRow, speakerSample, voiceId } from "./assignments";
 import {
   centroid,
@@ -20,6 +19,7 @@ import {
   NO_PROFILES,
   type Profiles,
 } from "./decide";
+import { RECOGNITION } from "./recognition";
 import { modelKey, type Sample } from "./samples";
 
 // What recognition reads of a sample.

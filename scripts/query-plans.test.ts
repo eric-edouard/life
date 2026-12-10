@@ -5,22 +5,31 @@ import {
   planProblemsOf,
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
-import { memoryAudioStore } from "../apps/voice/apps/server/src/audio-store";
-import { jobWorker } from "../apps/voice/apps/server/src/jobs";
-import { searchFor } from "../apps/voice/apps/server/src/search";
+import { memoryAudioStore } from "../apps/voice/apps/server/src/cut/audio-store";
+import { recordedOn } from "../apps/voice/apps/server/src/events";
+import { dueConversations } from "../apps/voice/apps/server/src/intelligence/runs";
+import { excerptSampler } from "../apps/voice/apps/server/src/naming/excerpts";
+import { conversationsOf } from "../apps/voice/apps/server/src/naming/naming-queue";
+import { searchFor } from "../apps/voice/apps/server/src/reads/search";
 import { holdingConversations } from "../apps/voice/apps/server/src/speakers/samples";
 import { setSwitches } from "../apps/voice/apps/server/src/switches";
 import { testConfig } from "../apps/voice/apps/server/src/testing";
+import { jobWorker } from "../apps/voice/apps/server/src/transcribe/jobs";
 import { connect, migrateDb } from "../apps/voice/packages/db/src";
+import { searchClusters } from "../apps/voice/packages/db/src/schema";
 
 const BASELINE: Record<string, number> = {
+  "excerpts.pending: CORRELATED SCALAR SUBQUERY 1": 1,
   "holdingConversations: SCAN conversation_jobs": 1,
+  "runs.dueConversations: CORRELATED SCALAR SUBQUERY 1": 1,
+  "runs.dueConversations: CORRELATED SCALAR SUBQUERY 2": 2,
+  "runs.dueConversations: CORRELATED SCALAR SUBQUERY 3": 1,
+  "runs.dueConversations: CORRELATED SCALAR SUBQUERY 5": 1,
   "search.filteredSubstring: CORRELATED SCALAR SUBQUERY 1": 2,
   "search.filteredSubstring: SCAN search_passages": 1,
   "search.index: CORRELATED SCALAR SUBQUERY 1": 3,
   "search.index: SCAN search_passages": 1,
   "search.keyword: CORRELATED SCALAR SUBQUERY 1": 2,
-  "search.keyword: SCAN p": 1,
   "search.keyword: SCAN search_passages": 1,
 };
 
@@ -66,8 +75,42 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
         holdingConversations(db, "job");
       }, "holdingConversations"),
       ...(await explainedOf(() => worker.work(), "jobWorker.claim")),
+      ...(await explainedOf(
+        () =>
+          excerptSampler(
+            db,
+            testConfig("http://localhost:1"),
+            memoryAudioStore(),
+            () => new Date("2026-12-01T00:00:00Z")
+          ).pending(),
+        "excerpts.pending"
+      )),
+      ...explainedOf(() => {
+        dueConversations(db, null);
+      }, "runs.dueConversations"),
+      ...explainedOf(() => {
+        conversationsOf(db);
+      }, "namingQueue.conversations"),
+      ...explainedOf(() => {
+        recordedOn(db, "fixture.step", "2026-12-01");
+      }, "recordedOn"),
     ];
-    expect(new Set(queries.map((q) => q.name)).size).toBe(5);
+    expect(new Set(queries.map((q) => q.name)).size).toBe(9);
+    // With clusters trained, the meaning ranking reads its candidates by the cluster index.
+    db.insert(searchClusters)
+      .values({ centroid: [1, 0], id: 0, model: "fixture", passages: 1 })
+      .run();
+    const meaning = await explainedOf(
+      () => search.query({ limit: 10, text: "fixture" }),
+      "search.meaning"
+    );
+    expect(
+      meaning.some((q) =>
+        q.plan.some((line) => line.includes("search_passages_cluster"))
+      )
+    ).toBe(true);
+    // voice-excerpts-pending-indexed: the queues read in index order, never sorting every row first.
+    expect(sortedQueues(queries)).toEqual([]);
     expect(network).not.toHaveBeenCalled();
     expect(
       queryProblemsOf(queries, [
@@ -82,6 +125,47 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
     network.mockRestore();
     db.$client.close(true);
   }
+});
+
+const QUEUES = new Set([
+  "jobWorker.claim",
+  "excerpts.pending",
+  "runs.dueConversations",
+  "namingQueue.conversations",
+  "recordedOn",
+]);
+/** The queue reads whose plan sorts its whole result in a temp B-tree, or scans a table by no index. A sort inside a
+ * correlated subquery (one conversation's turns) is per-row work the ratchet below counts. */
+const sortedQueues = (queries: { name?: string; plan: string[] }[]) =>
+  queries.flatMap((q) =>
+    QUEUES.has(q.name ?? "")
+      ? q.plan
+          .filter(
+            (line) =>
+              line === "USE TEMP B-TREE FOR ORDER BY" ||
+              (SCAN_UNINDEXED.test(line) && !line.includes(" USING "))
+          )
+          .map((line) => `${q.name}: ${line}`)
+      : []
+  );
+const SCAN_UNINDEXED = /^SCAN \w+$/;
+
+test("voice-excerpts-pending-indexed: a queue read that sorts every row is caught", () => {
+  expect(
+    sortedQueues([
+      {
+        name: "excerpts.pending",
+        plan: ["SCAN t", "USE TEMP B-TREE FOR ORDER BY"],
+      },
+      {
+        name: "recordedOn",
+        plan: ["SEARCH events USING INDEX events_name_at (name=?)"],
+      },
+    ])
+  ).toEqual([
+    "excerpts.pending: SCAN t",
+    "excerpts.pending: USE TEMP B-TREE FOR ORDER BY",
+  ]);
 });
 
 test("architecture-query-plan-ratchet: DML run, aliases and correlated scalar/list subqueries cannot hide", () => {
@@ -120,6 +204,35 @@ test("architecture-query-plan-ratchet: DML run, aliases and correlated scalar/li
           sql: "select * from big b",
         },
         ["big"]
+      )
+    ).toEqual([]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SCAN b USING COVERING INDEX by_chat_at"],
+          sql: "select * from big b",
+        },
+        ["big"]
+      )
+    ).toEqual([]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SCAN b USING COVERING INDEX by_chat_at"],
+          sql: "select * from big b",
+        },
+        ["big"],
+        { flagIndexScans: true }
+      )
+    ).toEqual(["SCAN b USING COVERING INDEX by_chat_at"]);
+    expect(
+      planProblemsOf(
+        {
+          plan: ["SEARCH b USING INDEX by_at (at>?)"],
+          sql: "select * from big b",
+        },
+        ["big"],
+        { flagIndexScans: true }
       )
     ).toEqual([]);
     expect(() =>

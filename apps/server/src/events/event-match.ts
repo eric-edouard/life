@@ -1,11 +1,8 @@
 import { DEFAULT_RADIUS_M, distanceM } from "../core/distance";
+import { ownMailAccountsNow } from "../memory/sources";
 import { meant, nameRefusalOf, type People } from "../memory/who";
 import type { EventFilter } from "../records/registered-agent";
-import {
-  accountOf,
-  accountsLineOf,
-  latestOwnMailAccounts,
-} from "../sources/mail-accounts";
+import { accountOf, accountsLineOf } from "../sources/contract";
 
 // What a wait's filter matches: one shape for every event (`Matchable`) and one matcher (`matcherOf`), shared by the
 // connector's polls, the desk's waits, the matter waits and the cards' done-seen look.
@@ -46,7 +43,7 @@ const wantedOf = (filter: EventFilter, people?: People) =>
 export function unknownInFilterOf(
   filter: EventFilter,
   people: People,
-  accounts = latestOwnMailAccounts
+  accounts = ownMailAccountsNow
 ) {
   if (filter.person && !wantedOf(filter, people)) {
     return nameRefusalOf(filter.person, people);
@@ -69,7 +66,7 @@ export function unknownInFilterOf(
 export function matcherOf(
   filter: EventFilter,
   people?: People,
-  accounts = latestOwnMailAccounts
+  accounts = ownMailAccountsNow
 ) {
   const wanted = wantedOf(filter, people);
   const account =

@@ -5,15 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAIL_STORE_SCHEMA } from "../test-data/store-fixtures";
 import {
-  emlxPart,
   incomingMail,
   mailAccounts,
-  ownWordsOf,
   readMail,
   readMailSentTo,
   readSentMailDates,
 } from "./mail";
 import { mailRoot } from "./mail-lookup";
+import { emlxPart, ownWordsOf } from "./mail-mime";
 
 const emlx = (message: string) => {
   const bytes = Buffer.from(message.replace(/\n/g, "\r\n"), "utf8");

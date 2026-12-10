@@ -70,7 +70,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
 What never reaches ElevenLabs:
 
 - **Dictation to the Mac.** The Mac's quiet ranges, read from the feed's rows in the cache, are cut out of fragments.
-  Which apps count is the server's list (`dictation.ts`): Mac bundle ids, with their helper processes, and Windows
+  Which apps count is the server's list (`mac-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
   images (`*.exe`, any case) from their own table. When unsure whether an app is voice input, it is on the list:
   matching too much only holds audio back, matching too little sends dictation to be processed.
   The phone doesn't wait for the Mac, so a dictation it hasn't reported yet can be in a fragment. The server joins no
@@ -345,8 +345,8 @@ frozen copy of them, and the gate fails when a change moves its committed counts
 
 A named voice becomes a recheck when at least half its sampled turns first guess another person,
 without evidence from that voice's conversations; the named person must still have a profile.
-The next answer, even the same name, settles that voice for good through `speaker_assignments.rechecked`.
-No route or screen offers a recheck any more; only the voice eval counts them (`recheckOf`).
+No route, screen or eval offers or counts a recheck any more; `speaker_assignments.rechecked` keeps the rows it once
+marked, unread and unwritten (the rebuild's data-changes list decides them).
 
 On 9 Nov 2026 the owner replaced the age-based deletion promise: unnamed samples stay available until named or
 rejected, and rejected strangers remain negative references. The full retention rules are in

@@ -5,7 +5,7 @@ import { parse } from "yaml";
 import { keptReader } from "../core/files";
 import { MACHINE_DIR } from "../core/platform";
 import { SECRETS } from "../core/secret";
-import { readOnlyKept } from "../core/sqlite";
+import { readOnlyNativeKept, type StoreShape } from "../core/sqlite";
 import type { Picture } from "./contract";
 import { chatTakesOf, type RoomFeatures } from "./matrix-content";
 
@@ -140,9 +140,13 @@ export function chatPicturesOf(
   );
 }
 
-/** The homeserver's database (kept open, `readOnlyKept`) for `read`; none when it isn't on this Mac. */
-export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
-  const hs = readOnlyKept(synapse);
+/** The homeserver's database (kept open, `readOnlyNativeKept`) for `read`; none when it isn't on this Mac. */
+export function withHomeserver<T>(
+  synapse: string,
+  read: (hs: Database) => T,
+  shape: StoreShape = {}
+) {
+  const hs = readOnlyNativeKept(synapse, "synapse", shape);
   return hs ? read(hs) : undefined;
 }
 
@@ -150,13 +154,18 @@ export function withHomeserver<T>(synapse: string, read: (hs: Database) => T) {
 export const bridgeDbFile = (bridge: string, bridges = BRIDGES) =>
   join(bridges, bridge, `${bridge}.db`);
 
-/** A bridge's own database (`bridgeDbFile`, kept open, `readOnlyKept`) for `read`; none when the bridge isn't on this Mac. */
+/** A bridge's own database (`bridgeDbFile`, kept open, `readOnlyNativeKept`) for `read`; none when the bridge isn't on this Mac. */
 export function withBridgeDb<T>(
   bridge: string,
   read: (db: Database) => T,
-  bridges = BRIDGES
+  bridges = BRIDGES,
+  shape: StoreShape = {}
 ) {
-  const db = readOnlyKept(bridgeDbFile(bridge, bridges));
+  const db = readOnlyNativeKept(
+    bridgeDbFile(bridge, bridges),
+    `bridge:${bridge}`,
+    shape
+  );
   return db ? read(db) : undefined;
 }
 
@@ -166,11 +175,14 @@ export function withBridgeDb<T>(
  */
 export function readHomeserverRooms(synapse = SYNAPSE) {
   return (
-    withHomeserver(synapse, (hs) =>
-      hs
-        .query<{ room: string }, []>("select room_id as room from rooms")
-        .all()
-        .map((r) => r.room)
+    withHomeserver(
+      synapse,
+      (hs) =>
+        hs
+          .query<{ room: string }, []>("select room_id as room from rooms")
+          .all()
+          .map((r) => r.room),
+      { rooms: ["room_id"] }
     ) ?? []
   );
 }

@@ -6,6 +6,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { changeLog, touchesJob } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
+import { chapterTouched } from "./intelligence/old-chapters";
 
 export type ChangeKind =
   | "assignment"
@@ -129,8 +130,7 @@ export function touchedSince(
     select c.id from conversations c
     where c.retired_at is null and (
       c.id in (select ref from log where kind = 'conversation')
-      or c.id in (select h.conversation_id from chapters h
-        join log on log.kind = 'chapter' and log.ref = h.id)
+      or ${chapterTouched()}
       or exists (select 1 from jobs j where ${touchesJob()}))`);
   return { ids: rows.map((r) => r.id), through };
 }

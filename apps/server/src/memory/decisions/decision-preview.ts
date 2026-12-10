@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { NETWORKS } from "../../sources/networks";
+import { SourceName } from "../../core/names";
 import {
   bubblesOf,
   quotedWordsOf,
@@ -9,6 +9,7 @@ import {
 } from "../draft";
 import { type HisMail, readHisMailTo } from "../draft-ask";
 import { needsShownOf } from "../needs";
+import { sourceOf } from "../sources";
 import { doneSeenByOf } from "./agent-question-lines";
 import { planRoleOf } from "./decision-problems";
 import {
@@ -167,16 +168,15 @@ function answerLinesOf(ask: z.infer<typeof Ask>) {
   ];
 }
 
-/** A chat's network as his phone names it (`Channel.name`). */
-const channelNameOf = (channel: string) =>
-  NETWORKS.find((n) => n.name === channel)?.label ??
-  (
-    { gmail: "Mail", imessage: "iMessage", mail: "Mail" } as Record<
-      string,
-      string
-    >
-  )[channel] ??
-  channel.charAt(0).toUpperCase() + channel.slice(1);
+/** A chat's network as his phone names it (`Channel.name`), derived from `SOURCES`. */
+const channelNameOf = (channel: string) => {
+  const parsed = SourceName.safeParse(channel);
+  if (parsed.success) {
+    const s = sourceOf(parsed.data);
+    return s.kind === "mail" ? "Mail" : s.label;
+  }
+  return channel.charAt(0).toUpperCase() + channel.slice(1);
+};
 
 /** The push's limit for a question, cut at a word with "…" (`DecisionNotification.bodyLimit`, `clipped`). */
 const PUSH_BODY_MAX = 110;

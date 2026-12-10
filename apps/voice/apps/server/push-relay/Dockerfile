@@ -18,7 +18,7 @@ RUN mkdir -p node_modules/@life \
     && bun add zod@4.6.7
 
 # A wider import than these fails here, not on Fly: the bundle holds no archive code.
-RUN bun build apps/voice/apps/server/src/push-relay.ts --target=bun --outfile /app/push-relay.js
+RUN bun build apps/voice/apps/server/src/push/push-relay.ts --target=bun --outfile /app/push-relay.js
 
 FROM oven/bun:1
 COPY --from=build /app/push-relay.js /app/push-relay.js

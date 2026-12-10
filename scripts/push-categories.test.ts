@@ -19,7 +19,7 @@ const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
 // covering every `life.decision*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
-  const apns = read("apps/voice/apps/server/src/apns-request.ts");
+  const apns = read("apps/voice/apps/server/src/push/apns-request.ts");
   const notifier = read("apps/voice/apps/ios/Life/Root/IncidentNotifier.swift");
   const project = read("apps/voice/apps/ios/project.yml");
   const plist = read("apps/voice/apps/ios/NotificationContent/Info.plist");

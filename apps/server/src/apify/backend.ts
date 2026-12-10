@@ -4,13 +4,15 @@
 // never a price of Life's.
 
 import { clock } from "../core/clock";
+import { type CaptureSecretEnv, envSecret } from "../core/env-secret";
 import { refuseOutwardInCopy } from "../core/replay";
 
 const API = "https://api.apify.com/v2";
-export const APIFY_KEY_ENV = "APIFY_TOKEN";
+const APIFY_SECRET: CaptureSecretEnv = "APIFY_TOKEN";
+export const APIFY_KEY_ENV: string = APIFY_SECRET;
 
 /** His token, or none: Apify is a skill of his agents only while he connected it. */
-export const apifyToken = () => process.env[APIFY_KEY_ENV] || undefined;
+export const apifyToken = () => envSecret(APIFY_SECRET);
 
 /** The most of a run's items read back, and of an actor search's answers. */
 const ITEMS = 50;

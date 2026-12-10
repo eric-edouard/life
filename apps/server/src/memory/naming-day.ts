@@ -4,7 +4,6 @@ import { errorOf } from "../core/log-line";
 import { settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readCalendarEvents } from "../sources/google-calendar-events";
-import { readScreen } from "../sources/screen";
 import type { Stay } from "../sources/voice-server/voice-server-places";
 import {
   type NamingQueueItem,
@@ -30,7 +29,7 @@ import {
 } from "./naming-context";
 import { staysOnDays } from "./places";
 import { chunks } from "./run";
-import { isSourceOn, kindOf, listening } from "./sources";
+import { isSourceOn, kindOf, listening, sourceOf } from "./sources";
 import type { SpokenPart } from "./spoken-conversations";
 import { observationsNow, type People } from "./who";
 import { dayStart, localDate } from "./zones";
@@ -116,7 +115,10 @@ function readScreenForSpan(span?: [string, string]): SourceEvent[] {
   }
   try {
     const [from, to] = span;
-    return readScreen(new Date(from), new Date(to));
+    const screen = sourceOf("screen");
+    return screen.kind !== "voice" && screen.read
+      ? screen.read(new Date(from), new Date(to))
+      : [];
   } catch (e) {
     log("run.error", { ...errorOf(e), step: "voice-naming.screen" });
     return [];

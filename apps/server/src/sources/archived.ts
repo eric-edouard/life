@@ -7,8 +7,17 @@ import { LIFE_STATE_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
 import { openReadOnly, openWritable } from "../core/sqlite";
 import type { SourceEvent, SourceFile } from "../records/source";
-import { idPartsOf } from "./chat-reads";
-import type { Holding, MessageAt, Newest, NewRow } from "./contract";
+import {
+  type Holding,
+  INCOMING_LIMIT,
+  idPartsOf,
+  type MessageAt,
+  type Newest,
+  type NewRow,
+  PHONE_MARKS,
+  stripDirectionMarks,
+} from "./contract";
+import { NETWORKS } from "./networks";
 
 // Life's archive (apps/server/src/host/archive.ts): opening a store to copy into it, and reading it back read-only: WhatsApp and the bridges'
 // chats, a message deleted for everyone with the text the archive kept, an edited one by its latest text; each version
@@ -103,15 +112,16 @@ export function newestArchived(
 }
 
 /** A bridge's own tag after a name ("(WA)"), and an account id in parentheses ("(123@s.whatsapp.net)"): never shown. */
-const NAME_NOISE =
-  /\s*\((?:WA|WhatsApp|Signal|Telegram|LINE|Instagram|Messenger|LinkedIn|[^()\s]+@[^()\s]+)\)/g;
+const NAME_NOISE = new RegExp(
+  `\\s*\\((?:${["WA", "Signal", ...NETWORKS.map((n) => n.label)].join("|")}|[^()\\s]+@[^()\\s]+)\\)`,
+  "g"
+);
 
 /** ITU codes of one digit (1, 7) and of two; every other country code has three. */
 const TWO_DIGIT_CODES =
   /^(?:2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/;
 const ONE_DIGIT_CODE = /^[17]/;
 const PHONE = /^\+(\d{8,15})$/;
-const PHONE_MARKS = /[\s().-]/g;
 
 /** How many digits a number's country code takes (`TWO_DIGIT_CODES`). */
 const codeLengthOf = (digits: string) => {
@@ -142,9 +152,9 @@ export const shownPhoneOf = (name: string) => {
   ].join(" ");
 };
 
-/** A chat's name as stored, without direction marks (U+202A..U+202E); none when that leaves nothing. */
+/** A chat's name as stored, without direction marks; none when that leaves nothing. */
 export const chatNameOf = (name: string | null | undefined) =>
-  name?.replace(/[\u202A-\u202E]/g, "").trim() || null;
+  name ? stripDirectionMarks(name).trim() || null : null;
 
 /**
  * A chat's name as he reads it (`chatNameOf`), without a bridge's tag or an account id, a bare "+" number grouped;
@@ -292,7 +302,8 @@ export function incomingArchived(
   source: SourceEvent["source"],
   key: "eventId" | "id",
   from: number | undefined,
-  archive = ARCHIVE
+  archive = ARCHIVE,
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
   const db = openReadOnly(archiveDb(source, archive));
   try {
@@ -304,15 +315,15 @@ export function incomingArchived(
     const rows = db
       .query<
         { at: string; chat: string; id: number | string; row: number },
-        [number | null]
+        [number | null, number]
       >(
         `select m.rowid as row, m.chat, m.id, m.at from messages m
           where m.rowid >= ? and not (${key === "eventId" ? EXPORT_ROW : EXPORT_ROW_ID})
             and m.rowid = (select min(x.rowid) from messages x
             where x.chat is m.chat and x.${key} = m.${key})
-          order by m.rowid`
+          order by m.rowid limit ?`
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: r.at,
         id: archivedMessageId(source, r.chat, r.id),
@@ -323,6 +334,10 @@ export function incomingArchived(
     db.close();
   }
 }
+
+/** An archive store in `dir`, opened read-only. */
+export const openArchiveReadOnly = (name: string, dir = ARCHIVE) =>
+  openReadOnly(archiveDb(name, dir));
 
 /** An archive store in `dir`, its tables created and its `deleted` view made again by `schema`. */
 export function openArchive(dir: string, name: string, schema: string) {
@@ -390,10 +405,35 @@ export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (s
 export const DELETED_OF_SHOWN =
   "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
 
-/** `SHOWN_VERSIONS` as `read` takes them, from `?` on. */
-export const LATEST_VERSIONS = `select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, f.files,
-    exists (select 1 ${DELETED_OF_SHOWN}) as deleted
-  ${SHOWN_VERSIONS} and m.at >= ?`;
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
+export const LATEST_VERSIONS = `with touched as materialized (
+    select distinct +chat as chat, +eventId as eventId from messages where at >= ?1
+  ),
+  latest_files as (
+    select f.chat, f.eventId, f.files,
+      row_number() over (partition by f.chat, f.eventId order by f.rowid desc) as n
+    from touched t cross join files f on f.chat = t.chat and f.eventId = t.eventId
+  ),
+  has_deleted as materialized (
+    select distinct m.chat, m.eventId
+    from touched t
+    cross join messages m on m.chat = t.chat and m.eventId = t.eventId
+    cross join messages d on d.chat = m.chat and d.eventId = m.eventId and d.deleted = 1
+    left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
+    where m.deleted = 0 and (m.text <> '' or lf.chat is not null)
+  ),
+  ranked as (
+    select m.rowid as rowid, m.*,
+      row_number() over (partition by m.chat, m.eventId order by m.rowid desc) as n
+    from touched t cross join messages m on m.chat = t.chat and m.eventId = t.eventId
+    where (m.text <> '' or not m.deleted)
+  )
+  select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type, m.text, lf.files,
+    (hd.chat is not null) as deleted
+  from ranked m
+  left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
+  left join has_deleted hd on hd.chat = m.chat and hd.eventId = m.eventId
+  where m.n = 1 and m.at >= ?1`;
 
 /**
  * What a bridged archive keeps beside its messages (`sources/bridged-details.ts`; his OK, 8 Dec 2026): one row per

@@ -1,9 +1,10 @@
 import { DAY, iso, MIN, minutes } from "../core/clock";
 import { digest } from "../core/hash";
 import type { SourceEvent } from "../records/source";
-import { readScreen, WEB } from "../sources/screen";
+import { WEB } from "../sources/contract";
 import { screenDayStintRuns, screenDayStints } from "./activity-days";
 import type { Draft } from "./calendar-events";
+import { sourceOf } from "./sources";
 import { dayStart, localDate, time } from "./zones";
 
 // Screen blocks in the Past calendar (his yes, 22 Nov 2026): per device-day, the stints (`readScreen`, `deviceDayText`'s
@@ -132,8 +133,14 @@ export const isBeforeScreenWindow = (of: string, windowStart: string) =>
   of.slice(of.lastIndexOf("/") + 1) < windowStart;
 
 /** The screen blocks wanted since `windowStart`: only those days' stints are read, whatever the archive's age. */
-export const wantedScreen = (windowStart: string) =>
-  screenDrafts(readScreen(new Date(windowStart)));
+export const wantedScreen = (windowStart: string) => {
+  const screen = sourceOf("screen");
+  return screenDrafts(
+    screen.kind !== "voice" && screen.read
+      ? screen.read(new Date(windowStart))
+      : []
+  );
+};
 
 /** "6 h 10", "40 min". */
 const hm = (ms: number) => {

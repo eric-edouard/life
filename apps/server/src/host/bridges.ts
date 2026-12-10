@@ -25,28 +25,32 @@ import { setSettings } from "../core/settings";
 import { forgetSignIn } from "../memory/decisions/fix-decisions";
 import { dayNow } from "../memory/zones";
 import {
+  type MatrixCookieStep as CookieStep,
+  type MatrixLoginStep as LoginStep,
+  matrixService,
+} from "../sources/matrix-service";
+import { NETWORKS, type Network } from "../sources/networks";
+
+const {
   BRIDGES,
-  HOMESERVER_URL,
-  OWNER,
-  readOwnerAccount,
-  readYaml,
-  SERVER,
-} from "../sources/matrix-homeserver";
-import {
-  type CookieStep,
   cookieValues,
+  forgetForm,
   hasStates,
+  HOMESERVER_URL,
   isBridgeAdded,
-  type LoginStep,
+  OWNER,
+  pastedValues,
   readBlock,
   readLogins,
+  readOwnerAccount,
+  readYaml,
+  rememberForm,
+  SERVER,
   startLogin,
   submitLoginStep,
   unlinkBridge,
-} from "../sources/matrix-login";
-import { NETWORKS, type Network } from "../sources/networks";
-import { pastedValues } from "../sources/pasted-request";
-import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
+} = matrixService;
+
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import { addSub, type ExitSlot } from "./cli-output";

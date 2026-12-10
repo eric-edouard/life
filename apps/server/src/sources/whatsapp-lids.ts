@@ -1,7 +1,12 @@
 import { join } from "node:path";
 import { keptOver } from "../core/files";
 import { HOME } from "../core/platform";
-import { readOnlyKept, readStoreStamp } from "../core/sqlite";
+import {
+  readOnlyNativeKept,
+  readStoreStamp,
+  type StoreShape,
+} from "../core/sqlite";
+import { digitsOf } from "./contract";
 import { BRIDGES, bridgeDbFile, withBridgeDb } from "./matrix-homeserver";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
@@ -10,17 +15,28 @@ export const WHATSAPP = join(
   "Library/Group Containers/group.net.whatsapp.WhatsApp.shared"
 );
 
+const WHATSAPP_CONTACTS_SHAPE: StoreShape = {
+  ZWAADDRESSBOOKCONTACT: ["ZLID", "ZPHONENUMBER"],
+};
+const WHATSAPP_LID_MAP_SHAPE: StoreShape = {
+  whatsmeow_lid_map: ["lid", "pn"],
+};
+
 /** The phone behind each `<lid>@lid` WhatsApp's address book knows (`ContactsV2.sqlite`), as `+<digits>`: none without it. */
 const addressBookOf = (dir: string) => join(dir, "ContactsV2.sqlite");
 function readAddressBookLidPhones(dir: string) {
-  const db = readOnlyKept(addressBookOf(dir));
+  const db = readOnlyNativeKept(
+    addressBookOf(dir),
+    "whatsapp-contacts",
+    WHATSAPP_CONTACTS_SHAPE
+  );
   return new Map(
     db
       ?.query<{ lid: string; phone: string }, []>(
         "select ZLID as lid, ZPHONENUMBER as phone from ZWAADDRESSBOOKCONTACT where ZLID <> '' and ZPHONENUMBER <> ''"
       )
       .all()
-      .map((r) => [r.lid, `+${r.phone.replace(/\D/g, "")}`] as const)
+      .map((r) => [r.lid, `+${digitsOf(r.phone)}`] as const)
   );
 }
 
@@ -37,7 +53,8 @@ const readBridgeLidPhones = (bridges: string) =>
           .all()
           .map((r) => [`${r.lid}@lid`, `+${r.pn}`] as const)
       ),
-    bridges
+    bridges,
+    WHATSAPP_LID_MAP_SHAPE
   ) ?? new Map<string, string>();
 
 /**
@@ -86,7 +103,7 @@ export const whatsappChatKeyOf = (key: string, lids: Map<string, string>) => {
 
 /** A phone's WhatsApp id: `<digits>@s.whatsapp.net`. */
 export const whatsappJidOf = (phone: string) =>
-  `${phone.replace(/\D/g, "")}@s.whatsapp.net`;
+  `${digitsOf(phone)}@s.whatsapp.net`;
 
 /**
  * The phone a `<number>@s.whatsapp.net` id holds (a 1:1 chat's key too); none in a group's id or a `@lid`.

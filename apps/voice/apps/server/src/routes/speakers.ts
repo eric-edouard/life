@@ -2,20 +2,23 @@
 // the server (excerpts.ts).
 import { createRoute, z } from "@hono/zod-openapi";
 import { DAY } from "@life/server/src/core/clock";
-import { people, speakerStatuses, suggestionKinds } from "@voice/db/schema";
-import { eq } from "drizzle-orm";
+import { speakerStatuses, suggestionKinds } from "@voice/db/schema";
 import { HTTPException } from "hono/http-exception";
-import { byteRange } from "../audio-store";
-import { logChange } from "../change-log";
-import { RECOGNITION } from "../config";
-import { readClip } from "../naming-clips";
-import { answerVoices, severalTarget } from "../naming-queue";
+import { Instant, OffsetInstant } from "../config";
+import { byteRange } from "../cut/audio-store";
+import { readClip } from "../naming/naming-clips";
+import {
+  answerVoices,
+  isTurnOnMap,
+  severalTarget,
+} from "../naming/naming-queue";
+import { readSpeakerVoices } from "../naming/sounds-like";
+import { VOICE_SCOPES } from "../naming/voice-map";
 import type { Services } from "../services";
-import { readSpeakerVoices } from "../sounds-like";
-import { aliasesOf, personRow } from "../speakers/named-people";
+import { personRow, renamePerson } from "../speakers/named-people";
 import { assign, merge } from "../speakers/owner-actions";
-import { Instant } from "../timeline-spans";
-import { VOICE_SCOPES } from "../voice-map";
+import { RECOGNITION } from "../speakers/recognition";
+import { readJobObjectKey } from "../transcribe/jobs";
 import {
   ApiError,
   IdParam,
@@ -80,7 +83,7 @@ const Voice = z.object({
 // One clip a card plays (naming-clips.ts `clipOf`).
 const Clip = z
   .object({
-    at: z.iso.datetime().nullable(),
+    at: Instant.nullable(),
     // Seconds of the job's bucket audio (`GET /transcripts/{jobId}/audio`); null for a job
     // from before the bucket, which the phone plays from `at` to `until` in its recording.
     audio: z
@@ -94,7 +97,7 @@ const Clip = z
     // The words said before it is cut.
     text: z.string(),
     turnIndex: z.int(),
-    until: z.iso.datetime().nullable(),
+    until: Instant.nullable(),
     words: TimedWords,
   })
   .openapi("Clip");
@@ -108,7 +111,7 @@ const QueueItem = z
     // Turns where the summaries heard its name.
     evidence: z.array(
       z.object({
-        at: z.iso.datetime().nullable(),
+        at: Instant.nullable(),
         conversationId: z.uuid(),
         text: z.string(),
       })
@@ -213,7 +216,7 @@ export function speakerRoutes({
         method: "get",
         path: "/speakers/voices",
         request: {
-          query: z.object({ from: Instant, to: Instant }).refine(
+          query: z.object({ from: OffsetInstant, to: OffsetInstant }).refine(
             (q) => {
               const span = Date.parse(q.to) - Date.parse(q.from);
               return span >= 0 && span <= DAY;
@@ -299,14 +302,9 @@ export function speakerRoutes({
       }),
       async (c) => {
         const { jobId } = c.req.valid("param");
-        const job = db.query.transcriptionJobs
-          .findFirst({
-            columns: { objectKey: true },
-            where: (j, { eq: is }) => is(j.id, jobId),
-          })
-          .sync();
-        const bytes = job?.objectKey
-          ? await audio.get(job.objectKey).catch(() => undefined)
+        const objectKey = readJobObjectKey(db, jobId);
+        const bytes = objectKey
+          ? await audio.get(objectKey).catch(() => undefined)
           : null;
         if (bytes === undefined) {
           return c.json(
@@ -373,16 +371,7 @@ export function speakerRoutes({
         const { target, turnIndex } = c.req.valid("json");
         if (
           c.get("isMapToken") &&
-          !queue
-            .map()
-            ?.cards.some((card) =>
-              card.clips.some(
-                (clip) =>
-                  clip.jobId === jobId &&
-                  clip.speakerLabel === speakerLabel &&
-                  clip.turnIndex === turnIndex
-              )
-            )
+          !isTurnOnMap(queue.map(), { jobId, speakerLabel, turnIndex })
         ) {
           throw new HTTPException(403, {
             message: "This turn is outside the current voice map.",
@@ -439,24 +428,7 @@ export function speakerRoutes({
       (c) => {
         const { id } = c.req.valid("param");
         const { aliases, name } = c.req.valid("json");
-        const old = db.select().from(people).where(eq(people.id, id)).get();
-        if (!old) {
-          return c.json(noPerson, 404);
-        }
-        const newName = name ?? old.name;
-        const person = db.transaction((tx) => {
-          const renamed = tx
-            .update(people)
-            .set({
-              aliases: aliasesOf(newName, aliases ?? old.aliases),
-              name: newName,
-            })
-            .where(eq(people.id, id))
-            .returning()
-            .get();
-          logChange(tx, "person", id);
-          return renamed;
-        });
+        const person = renamePerson(db, id, { aliases, name });
         return person ? c.json(personRow(person), 200) : c.json(noPerson, 404);
       }
     )

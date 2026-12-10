@@ -7,8 +7,8 @@ import type { Db } from "@voice/db";
 import { rawPages, sources } from "@voice/db/schema";
 import { and, between, eq, max } from "drizzle-orm";
 import { z } from "zod";
-import { type AudioStore, pagesKey, storeAudio } from "../audio-store";
-import { Sha256 } from "../config";
+import { Hex64 } from "../config";
+import { type AudioStore, pagesKey, storeAudio } from "../cut/audio-store";
 import { labeledUntil } from "./page-labels";
 
 // What the phone sends beside the bytes (`PUT /sources/{id}/pages/{firstPage}`).
@@ -38,7 +38,7 @@ export const PageBatch = z.object({
     )
     .min(1)
     .max(500),
-  sha256: Sha256.describe("Of the `pages` part, whole"),
+  sha256: Hex64.describe("Of the `pages` part, whole"),
 });
 type PageBatch = z.infer<typeof PageBatch>;
 

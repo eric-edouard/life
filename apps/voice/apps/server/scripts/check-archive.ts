@@ -1,9 +1,9 @@
-// The archive's consistency check (src/archive-health.ts): every count should be 0. Read-only.
+// The archive's consistency check (src/backup/archive-health.ts): every count should be 0. Read-only.
 //   DATABASE_PATH="$HOME/Library/Application Support/Life/voice/archive.sqlite" bun run check:archive
 // Exits 1 when an invariant is broken.
 
 import { connect } from "@voice/db";
-import { archiveHealth } from "../src/archive-health";
+import { archiveHealth } from "../src/backup/archive-health";
 
 const url = process.env.DATABASE_PATH;
 if (!url) {

@@ -5,9 +5,11 @@ import { EMBEDDER_MODEL } from "../core/embedder";
 import { setSettings, settings } from "../core/settings";
 import type { SourceEvent } from "../records/source";
 import { readImessage } from "../sources/imessage";
-import { copyNotes, readAppleNotes } from "../sources/notes";
+import { readAppleNotes } from "../sources/notes";
+import { copyNotes } from "../sources/notes-copy";
 import { storeFiles } from "../sources/voice-server/voice-store";
-import { copyWhatsapp, readWhatsapp } from "../sources/whatsapp";
+import { readWhatsapp } from "../sources/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp-copy";
 import {
   imessageFixture,
   noteData,

@@ -3,7 +3,7 @@ import { digest } from "../core/hash";
 import { isoDateTime } from "../records/fields";
 import type { SourceEvent } from "../records/source";
 import { shownChatNameOf } from "../sources/archived";
-import { mentionsAt } from "../sources/matrix-content";
+import { mentionsAt } from "../sources/contract";
 import { Party } from "./party";
 
 // A card's draft (.claude/rules/acts-and-sends.md, "Life sends only…"): what an agent gives (`MessageDraft`), what Life stores beside it when

@@ -6,10 +6,9 @@ import { slashed } from "../core/platform";
 import { isTimeZone } from "../core/time-zone";
 import { UNIT_ID } from "../records/fields";
 import type { Zone } from "../records/unit";
-import { readSentMailDates } from "../sources/mail";
-import { readPhotoOffsets } from "../sources/photos";
+import type { ZoneSample } from "../sources/contract";
 import { EPISODES, MEMORY, UNITS } from "./memory-files";
-import { isSourceOn, readySources } from "./sources";
+import { readySources } from "./sources";
 import {
   dayStart,
   localDate,
@@ -199,13 +198,18 @@ export function historicalZonesOf(
 export function readEvidence(): ZoneEvidence {
   const ready = readySources();
   const [since, before] = [new Date(0), clock()];
+  const samples = ready.flatMap((s) => s.zoneSamples?.(since, before) ?? []);
   return {
-    mail: isSourceOn("mail", ready)
-      ? mailEvidenceOf(readSentMailDates(since, before))
-      : [],
-    photos: ready.some((s) => s.kind === "photos")
-      ? photoEvidenceOf(readPhotoOffsets(since, before))
-      : [],
+    mail: mailEvidenceOf(
+      samples.filter(
+        (s): s is Extract<ZoneSample, { kind: "mail" }> => s.kind === "mail"
+      )
+    ),
+    photos: photoEvidenceOf(
+      samples.filter(
+        (s): s is Extract<ZoneSample, { kind: "photos" }> => s.kind === "photos"
+      )
+    ),
   };
 }
 

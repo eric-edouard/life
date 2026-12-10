@@ -1,41 +1,52 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   type GoogleAccount,
   latestGoogleAccounts,
   readGoogleAccounts,
 } from "../core/gog";
-import { htmlTextOf } from "../core/html-text";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { HOME } from "../core/platform";
-import { openReadOnly } from "../core/sqlite";
-import type { SourceEvent, SourceFile } from "../records/source";
+import { openNativeStore, type StoreShape } from "../core/sqlite";
+import type { SourceEvent } from "../records/source";
 import type { Holding, Newest, NewRow, SentMail } from "./contract";
-import { isSentToAny, sourceFile } from "./contract";
+import {
+  INCOMING_LIMIT,
+  isSentToAny,
+  normalizedRecipientsOf,
+  normalizeMessageId,
+} from "./contract";
 import {
   isSkippedMailbox,
+  MAIL_HOLDING_SHAPE,
   mailboxName,
   mailIdOf,
   mailRoot,
   openIndex,
   parseMailboxUrl,
 } from "./mail-lookup";
+import { emlxPath, parseEmlx } from "./mail-mime";
 
 // Apple Mail's local store, every account Mail.app syncs, opened read-only. Never written.
 
 const ACCOUNTS_DB = join(HOME, "Library", "Accounts", "Accounts4.sqlite");
 // A whole word of the plain name: "Sent Mail", "Messages envoyés", never "Consent forms" or "À envoyer".
 const SENT = /\b(?:sent|envoyes?)\b/i;
-const BLANK_LINE = /\r?\n\r?\n/;
-const LEADING_BLANK_LINE = /^\r?\n\r?\n/;
-const LEADING_NEWLINE = /^\r?\n/;
-const FOLDED = /\r?\n[ \t]+/g;
-const NEWLINE = /\r?\n/;
+
+const ACCOUNTS_DB_SHAPE: StoreShape = {
+  ZACCOUNT: [
+    "Z_PK",
+    "ZIDENTIFIER",
+    "ZACCOUNTDESCRIPTION",
+    "ZUSERNAME",
+    "ZPARENTACCOUNT",
+  ],
+};
 
 /** What Mail holds: how many messages and the first in its index; no message file or body is opened. */
 export function readMailHolding(root = mailRoot()): Holding {
-  const db = openIndex(root);
+  const db = openIndex(root, MAIL_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number | null; count: number }, []>(
@@ -57,7 +68,7 @@ export function readMailHolding(root = mailRoot()): Holding {
 
 /** When the newest message in Mail's store came. */
 export function newestMail(): Newest {
-  const db = openIndex(mailRoot());
+  const db = openIndex(mailRoot(), MAIL_HOLDING_SHAPE);
   try {
     const r = db
       .query<{ at: number }, []>(
@@ -193,7 +204,7 @@ function accountNames(path: string) {
   if (!existsSync(path)) {
     return names;
   }
-  const db = openReadOnly(path);
+  const db = openNativeStore(path, "mail-accounts", ACCOUNTS_DB_SHAPE);
   try {
     const rows = db
       .query<{ id: string; name: string | null; username: string | null }, []>(
@@ -213,253 +224,6 @@ function accountNames(path: string) {
     db.close();
   }
   return names;
-}
-
-// --- .emlx parsing -------------------------------------------------------------------------------
-
-interface Part {
-  body: string; // raw bytes as latin1
-  headers: Map<string, string>;
-}
-
-function splitPart(raw: string): Part {
-  const cut = raw.search(BLANK_LINE);
-  const head = cut < 0 ? raw : raw.slice(0, cut);
-  const body = cut < 0 ? "" : raw.slice(cut).replace(LEADING_BLANK_LINE, "");
-  const list: [string, string][] = [];
-  for (const line of head.replace(FOLDED, " ").split(NEWLINE)) {
-    const i = line.indexOf(":");
-    if (i > 0) {
-      list.push([
-        line.slice(0, i).trim().toLowerCase(),
-        line.slice(i + 1).trim(),
-      ]);
-    }
-  }
-  return { body, headers: new Map(list) };
-}
-
-const EXTENDED = /^([^']*)'[^']*'(.*)$/;
-
-/**
- * A header parameter, also when RFC 2231 split it (`name*0=…; name*1=…`) or percent-encoded it
- * (`name*=utf-8''R%C3%A9cap.pdf`, the first part `name*0*=`).
- */
-function param(header: string, name: string) {
-  const single = header.match(new RegExp(`${name}\\s*=\\s*"?([^";]+)"?`, "i"));
-  const parts = [
-    ...header.matchAll(
-      new RegExp(`${name}\\*(\\d*)(\\*?)\\s*=\\s*"?([^";]+)"?`, "gi")
-    ),
-  ];
-  const value = parts.map((m) => m[3]).join("");
-  // Percent-encoded when the first part is `name*=` or `name*0*=`: quoted-printable with % for = (it has no bare =).
-  const [, index, star] = parts[0] ?? [];
-  const extended = !index || star ? value.match(EXTENDED) : null;
-  if (single || !extended) {
-    return single?.[1] ?? (value || undefined);
-  }
-  return decode(`${extended[2]}`.replaceAll("%", "="), "q", `${extended[1]}`);
-}
-
-/** The bytes of `s` in `encoding` (base64 or "b", quoted-printable or "q", else as is). */
-function bytesOf(s: string, encoding: string): Buffer {
-  if (encoding === "base64" || encoding === "b") {
-    return Buffer.from(s.replace(/\s+/g, ""), "base64");
-  }
-  if (encoding === "quoted-printable" || encoding === "q") {
-    return Buffer.from(
-      s
-        .replace(/[=]\r?\n/g, "")
-        .replace(/[=]([0-9A-Fa-f]{2})/g, (_, h: string) =>
-          String.fromCharCode(Number.parseInt(h, 16))
-        ),
-      "latin1"
-    );
-  }
-  return Buffer.from(s, "latin1");
-}
-
-/** The text of `s` in `encoding` (as `bytesOf`) and `charset`. */
-function decode(s: string, encoding: string, charset: string): string {
-  const bytes = bytesOf(s, encoding);
-  try {
-    return new TextDecoder(charset as Bun.Encoding).decode(bytes);
-  } catch {
-    return new TextDecoder().decode(bytes);
-  }
-}
-
-const decodeBody = ({ body, headers }: Part) =>
-  decode(
-    body,
-    (headers.get("content-transfer-encoding") ?? "").toLowerCase(),
-    param(headers.get("content-type") ?? "", "charset") ?? "utf-8"
-  );
-
-const ENCODED_WORD = /[=]\?([^?]+)\?([bq])\?([^?]*)\?=/gi;
-const BETWEEN_WORDS = /\?=\s+=\?/g;
-/** A header value with its encoded words decoded (RFC 2047): "=?UTF-8?Q?Cr=C3=A9ation.jpg?=" -> "Création.jpg". */
-const decodeWords = (s: string) =>
-  s
-    .replace(BETWEEN_WORDS, "?==?")
-    .replace(ENCODED_WORD, (_, charset: string, b: string, text: string) =>
-      decode(text.replaceAll("_", " "), b.toLowerCase(), charset)
-    );
-
-/** The parts inside a multipart part, or null when it isn't one. */
-function childrenOf(part: Part): Part[] | null {
-  const type = (part.headers.get("content-type") ?? "text/plain").toLowerCase();
-  if (!type.startsWith("multipart/")) {
-    return null;
-  }
-  const boundary = param(part.headers.get("content-type") ?? "", "boundary");
-  return boundary
-    ? part.body
-        .split(`--${boundary}`)
-        .slice(1)
-        .filter((c) => !c.startsWith("--"))
-        .map((c) => splitPart(c.replace(LEADING_NEWLINE, "")))
-    : [];
-}
-
-/** The best text body of a MIME part: text/plain first, else stripped text/html. */
-function textOf(part: Part): { html: boolean; text: string } | null {
-  const type = (part.headers.get("content-type") ?? "text/plain").toLowerCase();
-  const parts = childrenOf(part);
-  if (parts) {
-    const children = parts
-      .map(textOf)
-      .filter((t): t is { html: boolean; text: string } => !!t?.text.trim());
-    // A partial .emlx can keep an empty text/plain next to the full HTML.
-    return children.find((t) => !t.html) ?? children[0] ?? null;
-  }
-  if (
-    (part.headers.get("content-disposition") ?? "").startsWith("attachment")
-  ) {
-    return null;
-  }
-  if (type.startsWith("text/plain")) {
-    return { html: false, text: decodeBody(part) };
-  }
-  if (type.startsWith("text/html")) {
-    return { html: true, text: htmlTextOf(decodeBody(part)) };
-  }
-  return null;
-}
-
-/**
- * The files in a MIME part of message `id`, kept at `emlx`: every leaf that names one, cited by its part number as IMAP
- * gives it ("2", "2.1"). A part a partial .emlx left out is in Mail's Attachments folder, when Mail downloaded it.
- */
-function filesOf(part: Part, emlx: string, id: string, at = ""): SourceFile[] {
-  const parts = childrenOf(part);
-  if (parts) {
-    return parts.flatMap((p, i) =>
-      filesOf(p, emlx, id, at ? `${at}.${i + 1}` : `${i + 1}`)
-    );
-  }
-  const type = part.headers.get("content-type") ?? "";
-  const named =
-    param(part.headers.get("content-disposition") ?? "", "filename") ??
-    param(type, "name");
-  if (!named) {
-    return [];
-  }
-  const name = decodeWords(named);
-  const section = at || "1";
-  // <rowid>.emlx or <rowid>.partial.emlx
-  const rowid = basename(emlx).split(".")[0] ?? "";
-  const saved = join(dirname(dirname(emlx)), "Attachments", rowid, section);
-  return [
-    sourceFile({
-      mime: type.split(";")[0]?.trim().toLowerCase(),
-      name,
-      path: part.body.trim() ? emlx : join(saved, name),
-      ref: `${id}#${section}`,
-    }),
-  ];
-}
-
-/** The bytes of the file `ref` cites (`mail:<Message-ID>#<part>`, as `filesOf` makes it) in the .emlx at `emlx`, if it is there. */
-export const emlxPart = (emlx: string, ref: string) =>
-  mimePart(rfc822(readFileSync(emlx)), ref.slice(ref.lastIndexOf("#") + 1));
-/** The bytes of the part at `section` ("2", "2.1": IMAP's numbering) of the raw message `raw` (latin1), if it is there. */
-export function mimePart(raw: string, section: string) {
-  let part: Part | undefined = splitPart(raw);
-  for (const i of section.split(".")) {
-    const parts: Part[] | null = childrenOf(part);
-    // A message that is not multipart is its own part 1.
-    if (parts || i !== "1") {
-      part = parts?.[Number(i) - 1];
-    }
-    if (!part) {
-      return;
-    }
-  }
-  return bytesOf(
-    part.body,
-    (part.headers.get("content-transfer-encoding") ?? "").toLowerCase()
-  );
-}
-
-/** Where a reply's quoted history starts: `On … wrote:`, `Le … a écrit :` (Gmail, Apple Mail), Outlook's `Original Message`. */
-const QUOTED = /^(?:On .+ wrote:|Le .+ a écrit ?:|-+ ?Original Message ?-+)$/im;
-
-/**
- * A message's own words, whole: the history it quotes is left out (the thread's earlier messages are read as
- * themselves), a forward kept. ponytail: a reply header wrapped over two lines keeps its quote.
- */
-export function ownWordsOf(text: string) {
-  const at = text.search(QUOTED);
-  return (at < 0 ? text : text.slice(0, at))
-    .split("\n")
-    .filter((l) => !l.startsWith(">"))
-    .join("\n")
-    .trim();
-}
-
-function wordsOf(message: Part) {
-  const text = textOf(message)?.text ?? "";
-  return ownWordsOf(
-    text
-      .replace(/[ \t ]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
-      .trim()
-  );
-}
-
-/** The RFC 822 message inside an .emlx file: a byte-length line, the message, then a plist. */
-function rfc822(file: Buffer) {
-  const newline = file.indexOf(10);
-  const length = Number.parseInt(file.subarray(0, newline).toString(), 10);
-  return file.subarray(newline + 1, newline + 1 + length).toString("latin1");
-}
-
-// Mail keeps message ROWID 123456 at <mailbox>.mbox/<store uuid>/Data/3/2/1/Messages/123456.emlx.
-function emlxPath(root: string, url: string, rowid: number): string | null {
-  const box = parseMailboxUrl(url);
-  if (!box) {
-    return null;
-  }
-  const mbox = join(root, box.account, ...box.path.map((p) => `${p}.mbox`));
-  if (!existsSync(mbox)) {
-    return null;
-  }
-  const store = readdirSync(mbox).find((d) =>
-    existsSync(join(mbox, d, "Data"))
-  );
-  if (!store) {
-    return null;
-  }
-  const thousands = Math.floor(rowid / 1000);
-  const digits = thousands ? [...String(thousands)].reverse() : [];
-  const dir = join(mbox, store, "Data", ...digits, "Messages");
-  return (
-    [`${rowid}.emlx`, `${rowid}.partial.emlx`]
-      .map((f) => join(dir, f))
-      .find((f) => existsSync(f)) ?? null
-  );
 }
 
 // --- messages ------------------------------------------------------------------------------------
@@ -482,7 +246,7 @@ interface Row {
 
 /** A message's id, the same in every mailbox holding a copy: its Message-ID header, else Mail's global id. */
 const idOf = (r: Pick<Row, "globalId" | "header">) =>
-  mailIdOf(r.header?.replace(/^<|>$/g, "") || r.globalId);
+  mailIdOf(normalizeMessageId(r.header) || r.globalId);
 
 /**
  * The messages Mail first stored from row `from` on (`incoming`): a copy in another mailbox (Gmail's All Mail, a move)
@@ -491,7 +255,8 @@ const idOf = (r: Pick<Row, "globalId" | "header">) =>
  */
 export function incomingMail(
   from: number | undefined,
-  root = mailRoot()
+  root = mailRoot(),
+  limit = INCOMING_LIMIT
 ): { end: number; rows: NewRow[] } {
   const db = openIndex(root);
   try {
@@ -508,7 +273,7 @@ export function incomingMail(
           received: number;
           row: number;
         },
-        [number | null]
+        [number | null, number]
       >(
         `select m.ROWID as row, m.date_received as received, m.global_message_id as globalId,
                 g.message_id_header as header
@@ -516,9 +281,9 @@ export function incomingMail(
           where m.ROWID >= ? and m.deleted = 0
             and not exists (select 1 from messages x
               where x.global_message_id = m.global_message_id and x.ROWID < m.ROWID)
-          order by m.ROWID`
+          order by m.ROWID limit ?`
       )
-      .all(from ?? null)
+      .all(from ?? null, limit)
       .map((r) => ({
         at: new Date(r.received * 1000).toISOString(),
         id: idOf(r),
@@ -567,35 +332,9 @@ function messagesSince(since: Date, root = mailRoot(), before?: Date): Row[] {
   }
 }
 
-/**
- * Each message file's text and files, read once per process: a file never changes (a partial one is replaced by the
- * whole one, under another name), so `search` reads only new mail after its first call.
- * Whether a partial message's saved attachment exists is read then too: one Mail downloads later shows at the next
- * process. ponytail: keeps every message read (whole: 110 MB of text over the nightly's three years, 9 Nov 2026) for the process's life: the nightly's three years
- * for closeness, and in the server every mail any search's `from` reached; prune it if memory matters.
- */
-const parsed = new Map<
-  string,
-  { date: string | undefined; files: SourceFile[]; words: string }
->();
-function parse(path: string, id: string) {
-  const message = splitPart(rfc822(readFileSync(path)));
-  const read = {
-    date: message.headers.get("date"),
-    files: filesOf(message, path, id),
-    words: wordsOf(message),
-  };
-  parsed.set(path, read);
-  return read;
-}
-
 /** Optional `recipients` field from a newline-separated `recipients` column, lower-cased and trimmed. */
 export const recipientsFieldOf = (raw: string | null) => {
-  const recipients = (raw ?? "")
-    .toLowerCase()
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const recipients = normalizedRecipientsOf(raw);
   return recipients.length ? { recipients } : {};
 };
 
@@ -605,7 +344,7 @@ export const isToSelf = (
   recipients: string | null,
   mine: Set<string>
 ) => {
-  const to = recipients?.toLowerCase().split("\n") ?? [];
+  const to = normalizedRecipientsOf(recipients);
   return mine.has(sender) && to.length > 0 && to.every((a) => mine.has(a));
 };
 
@@ -650,7 +389,7 @@ export function readMail(
     seen.add(id);
     const subject = r.subject ?? "";
     const path = emlxPath(root, r.mailbox, r.rowid);
-    const read = path ? (parsed.get(path) ?? parse(path, id)) : null;
+    const read = path ? parseEmlx(path, id) : null;
     const sender = (r.sender ?? "unknown").toLowerCase();
     const account = accountOf(r);
     events.push({
@@ -714,7 +453,7 @@ export const readSentMailDates = (
   ownSentRows(since, before, root, accountsDb).map(({ id, r }) => {
     const path = emlxPath(root, r.mailbox, r.rowid);
     return {
-      date: (path ? (parsed.get(path) ?? parse(path, id)) : undefined)?.date,
+      date: (path ? parseEmlx(path, id) : undefined)?.date,
     };
   });
 
