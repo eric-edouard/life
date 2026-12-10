@@ -19,15 +19,15 @@
     },
     {
       "slot": "b",
-      "family": "opus",
-      "bucket": "claudeAgent",
-      "label": "Claude Opus 5.5 (Primary)",
+      "family": "astra",
+      "bucket": "codex",
+      "label": "GPT-6.2 Astra (Codex)",
       "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
+        "providerInstanceId": "codex",
+        "model": "gpt-6.2-astra",
         "options": [
           {
-            "id": "effort",
+            "id": "reasoningEffort",
             "value": "medium"
           }
         ]
@@ -35,6 +35,7 @@
     }
   ],
   "exclude": [
+    "apps/design/**",
     "docs/**",
     "assets/**",
     ".claude/skills/**",
@@ -213,7 +214,6 @@
         ".github/**",
         ".claude/workflows/**",
         ".claude/agents/**",
-        "apps/design/**",
         "apps/voice/apps/stt-bench/**",
         "apps/voice/scripts/**",
         "packages/config/**",
