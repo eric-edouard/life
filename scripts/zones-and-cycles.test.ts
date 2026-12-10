@@ -101,7 +101,7 @@ const VOICE_CYCLES: string[][] = [
   ],
 ];
 
-test("architecture-zone-cycle-ratchet: Life uses the voice REST boundary; host/http has named importers", () => {
+test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {
   const code = readGateCode([
     "apps/server/src",
     "apps/voice/apps/server/src",
@@ -157,7 +157,7 @@ test("architecture-zone-cycle-ratchet: voice cycles including type-only edges ca
   ).toEqual(VOICE_CYCLES);
 });
 
-test("case host-http-layer-order: apps/web-relay is self-contained and imports nothing from apps/server or apps/voice", () => {
+test("architecture-zone-cycle-ratchet: apps/web-relay is self-contained and imports nothing from apps/server or apps/voice", () => {
   const relay = readGateCode(["apps/web-relay"]);
   expect(relay.length).toBeGreaterThan(0);
   const outside = relay.flatMap(({ file, source }) =>

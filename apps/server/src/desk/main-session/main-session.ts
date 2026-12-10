@@ -159,7 +159,7 @@ export async function keepMainSession(desk: Desk) {
   }
   keptNow(desk.db);
   try {
-    await runtime.keep(await sessionAgentFor(desk.db, a), a.session);
+    await runtime.keep(sessionAgentFor(desk.db, a), a.session);
   } catch (error) {
     log("desk.runtime", {
       agent: a.id,
@@ -199,14 +199,10 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(
-    desk.db,
-    () => compact(sessionAgentFor(desk.db, { ...a, role: "main" }), session),
-    {
-      ...a,
-      session,
-    }
-  )
+  compactSession(desk.db, () => compact(sessionAgentFor(desk.db, a), session), {
+    ...a,
+    session,
+  })
     .finally(() => clearTimeout(deadline))
     .then(() =>
       log("desk.runtime", {
@@ -522,7 +518,7 @@ async function answerNow(
         const message = messageOf(db, ask, entry);
         recordTold(db, entry, message.told);
         const run = await runtime.talk(
-          await sessionAgentFor(db, a),
+          sessionAgentFor(db, a),
           isFresh ? null : a.session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,

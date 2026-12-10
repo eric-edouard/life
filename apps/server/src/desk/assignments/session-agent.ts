@@ -4,7 +4,6 @@ import { isOwnLife } from "../../core/platform";
 import {
   type AgentRow,
   assignmentOf,
-  currentAssignmentOf,
   DESK_RUN,
   modelOf,
 } from "../../desk-store/desk-read";
@@ -13,7 +12,7 @@ import { inForceOf } from "../../memory/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
-import { codingFolderOf, matterCodingRepoOf } from "../t3/coding-worktree";
+import { codingFolderOf } from "../t3/coding-worktree";
 import { rulesOf } from "./agent-packet";
 
 // Single session-agent builder for every desk runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
@@ -105,26 +104,24 @@ export function sessionSpeedOf(
   return "cheap";
 }
 
-/** Resolves agent `a`'s working folder for `matterId` (its own matter worktree when coding in a repo, else `codingFolderOf(a)`). */
-export async function readCodingWorkFolder(
-  a: AgentRow,
-  matterId: string | null | undefined
-) {
-  if (a.role === "main" || !matterId) {
-    return codingFolderOf(a);
-  }
-  const repoPath = await matterCodingRepoOf(matterId);
-  return codingFolderOf(a, undefined, { matterId, repoPath });
-}
-
-function buildSessionAgent(
+/**
+ * Builds the runtime `SessionAgent` for `a`: its door, working folder (`codingFolderOf`, with per-matter coding
+ * worktree only when `start.matterWork` is provided by `wakeDue`), title, model/effort, sticky routing speed
+ * (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `inForceOf`, read fresh.
+ */
+export function sessionAgentFor(
   db: Desk["db"],
   a: AgentRow,
-  folder: string,
-  start: Parameters<typeof sessionSpeedOf>[2]
+  start: Parameters<typeof sessionSpeedOf>[2] & {
+    matterWork?: { matterId?: string | null; repoPath?: string };
+  } = { session: a.session }
 ): SessionAgent {
   const model = modelOf(a);
   const routeSpeed = sessionSpeedOf(db, a, start);
+  const folder =
+    a.role === "main"
+      ? codingFolderOf(a)
+      : codingFolderOf(a, undefined, start.matterWork);
   return {
     ...model,
     routeSpeed,
@@ -142,37 +139,4 @@ function buildSessionAgent(
     rules: rulesOf(a, isOwnLife()),
     title: `Agent: ${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
-}
-
-/**
- * Builds the runtime `SessionAgent` for `a`: its door, working folder (including any per-matter coding worktree),
- * title, model/effort, sticky routing speed (`sessionSpeedOf`), standing rules (`rulesOf`), and `inForceOf`, read fresh.
- * Synchronous for the standing `main` session (which never uses a matter worktree), async for workers.
- */
-export function sessionAgentFor(
-  db: Desk["db"],
-  a: AgentRow & { role: "main" },
-  start?: Parameters<typeof sessionSpeedOf>[2]
-): SessionAgent;
-export function sessionAgentFor(
-  db: Desk["db"],
-  a: AgentRow,
-  start?: Parameters<typeof sessionSpeedOf>[2]
-): Promise<SessionAgent>;
-export function sessionAgentFor(
-  db: Desk["db"],
-  a: AgentRow,
-  start: Parameters<typeof sessionSpeedOf>[2] = { session: a.session }
-): SessionAgent | Promise<SessionAgent> {
-  if (a.role === "main") {
-    return buildSessionAgent(db, a, codingFolderOf(a), start);
-  }
-  const matterId = (
-    (start.assignmentId
-      ? assignmentOf(db, start.assignmentId)
-      : currentAssignmentOf(db, a.id)) ?? null
-  )?.matter_id;
-  return readCodingWorkFolder(a, matterId).then((folder) =>
-    buildSessionAgent(db, a, folder, start)
-  );
 }

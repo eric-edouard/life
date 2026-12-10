@@ -365,25 +365,11 @@ export const readNotes = (s: Pick<AssignmentRow, "notes_path">) => {
 export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
   pathInside(agentsRepo, a.folder) ? a.folder : null;
 
-/** Which assignment owns card `d`: the one that asked it, written once when asked (`card`, `askDecision`), never worked out from anchors that move; with no row (the desk stopped before it committed), the assignment its line names; one asked before the desk kept owners (20 Nov 2026), its asker's first assignment (its one then); none for a card no registered agent asked. */
+/** Which assignment owns card `d`: delegates to `decisionAssignmentsOf` (written once when asked, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfDecision = (
   db: Database,
   d: { agent?: string; assignment?: string; id: string }
-) =>
-  d.agent
-    ? (db
-        .query<{ id: string }, [string]>(
-          "select assignment_id as id from decision_owner where decision_id = ?"
-        )
-        .get(d.id)?.id ??
-      d.assignment ??
-      db
-        .query<{ id: string }, [string]>(
-          "select id from assignment where agent_id = ? order by opened_at, rowid limit 1"
-        )
-        .get(d.agent)?.id ??
-      null)
-    : null;
+) => decisionAssignmentsOf(db, [d]).get(d.id) ?? null;
 
 /**
  * Where each of `cards` (his open ones) stands with the desk, by its id: the open assignment that owns it

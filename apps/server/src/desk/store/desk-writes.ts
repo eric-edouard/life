@@ -163,13 +163,21 @@ export function markAssignmentDueNow(db: Database, id: string, reason: string) {
 export const recordDecisionOwner = (
   db: Database,
   decisionId: string,
-  assignmentId: string,
-  ignore = false
+  assignmentId: string
 ) =>
   db.run(
-    ignore
-      ? "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)"
-      : "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+    "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+    [decisionId, assignmentId]
+  );
+
+/** Pins a pre-existing or legacy card's owner in `decision_owner` if not already recorded (used by `moveAssignment`). */
+const pinDecisionOwner = (
+  db: Database,
+  decisionId: string,
+  assignmentId: string
+) =>
+  db.run(
+    "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
     [decisionId, assignmentId]
   );
 
@@ -458,7 +466,7 @@ export function moveAssignment(
   for (const d of candidates) {
     const owner = owners.get(d.id);
     if (owner) {
-      recordDecisionOwner(db, d.id, owner, true);
+      pinDecisionOwner(db, d.id, owner);
     }
   }
   db.run("update assignment set agent_id = ? where id = ?", [to, id]);

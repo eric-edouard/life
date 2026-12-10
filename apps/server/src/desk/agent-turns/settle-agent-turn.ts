@@ -318,7 +318,7 @@ async function tryRemind(
     return { fallback: true, usageRecorded: false };
   }
   try {
-    const sessionAgent = await sessionAgentFor(db, decision.agent, {
+    const sessionAgent = sessionAgentFor(db, decision.agent, {
       assignmentId: t.assignment_id,
       at: t.started_at,
       cause: t.cause,

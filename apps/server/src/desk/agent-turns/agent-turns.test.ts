@@ -539,14 +539,14 @@ test("runAgentTurn rolls back unstarted claim on SessionLive and settles uncerta
   expect(lastTurns(desk.db, s.id)[0]?.outcome).toBe("failed");
 });
 
-test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", async () => {
+test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", () => {
   const { desk } = setup();
   const main = register(desk, { brief: "Main", role: "main", runtime: "fake" });
   const mainRow = agentOf(desk.db, main);
   if (!mainRow) {
     throw new Error("Test: no main agent");
   }
-  expect((await sessionAgentFor(desk.db, mainRow)).routeSpeed).toBe("fast");
+  expect(sessionAgentFor(desk.db, mainRow).routeSpeed).toBe("fast");
   expect(sessionSpeedOf(desk.db, mainRow, { session: null })).toBe("fast");
 
   const ownerAgent = register(desk, { brief: "User task", runtime: "fake" });

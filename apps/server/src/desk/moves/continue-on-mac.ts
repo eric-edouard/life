@@ -71,7 +71,7 @@ export async function continueOnMac(
   }
   try {
     await runtime.continueOnMac(
-      await sessionAgentFor(desk.db, a, { session: a.session }),
+      sessionAgentFor(desk.db, a, { session: a.session }),
       a.session
     );
     openSessions.add(`${a.id} ${a.session}`);

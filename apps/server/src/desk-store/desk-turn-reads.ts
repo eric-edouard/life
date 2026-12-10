@@ -85,14 +85,15 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
     started_at,
   }));
   const sessionByAgent = new Map(active.map((r) => [r.agent_id, r.session]));
+  const activeSessions = [...new Set(active.map((r) => r.session))];
   const raw =
-    sessionByAgent.size === 0
+    activeSessions.length === 0
       ? []
       : db
-          .query<RawTurnSpent, string[]>(
-            `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and agent_id in (${marks})`
+          .query<RawTurnSpent, [string]>(
+            `select ${SPENT_COLS} from turn where session in (select value from json_each(?)) and ended_at is not null and ${RAN}`
           )
-          .all(...agentIds)
+          .all(JSON.stringify(activeSessions))
           .filter((t) => sessionByAgent.get(t.agent_id) === t.session);
   return { sessions, turns: attachLegacyRuntimes(db, raw) };
 }

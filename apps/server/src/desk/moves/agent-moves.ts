@@ -42,6 +42,13 @@ import {
   runtimeFor,
   switchRuntime,
 } from "../runtimes/runtime-fallback";
+import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import {
+  type Desk,
+  endWhenIdle,
+  markAssignmentDueNow,
+  moveAssignment,
+} from "../store/desk-writes";
 import {
   failResumedSessionRows,
   insertMoveRow,
@@ -49,14 +56,7 @@ import {
   markMoveFailed,
   recordMoveRuntimeOrigin,
   rollbackRuntimeMoveRows,
-  upsertRuntimeBlock,
-} from "../store/agent-session-writes";
-import {
-  type Desk,
-  endWhenIdle,
-  markAssignmentDueNow,
-  moveAssignment,
-} from "../store/desk-writes";
+} from "../store/move-writes";
 import { movedBriefOf } from "./moved-lines";
 
 // A move (decision 78, his `hand_over`): a matter's assignment to a new agent on another runtime or to the agent he

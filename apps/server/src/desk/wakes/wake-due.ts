@@ -24,10 +24,7 @@ import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
-import {
-  readCodingWorkFolder,
-  sessionAgentFor,
-} from "../assignments/session-agent";
+import { sessionAgentFor } from "../assignments/session-agent";
 import { spendingStopNow } from "../decisions/spending-stop";
 import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
@@ -38,7 +35,11 @@ import {
   runtimeFor,
 } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
-import { isSessionElsewhere } from "../t3/coding-worktree";
+import {
+  codingFolderOf,
+  isSessionElsewhere,
+  matterCodingRepoOf,
+} from "../t3/coding-worktree";
 import { unreadLinesOf } from "./desk-polls";
 import {
   assignmentWakeOf,
@@ -223,7 +224,9 @@ async function dispatchWake(
   const since =
     isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
   const { session } = a;
-  const workFolder = await readCodingWorkFolder(a, s.matter_id);
+  const repoPath = await matterCodingRepoOf(s.matter_id);
+  const matterWork = { matterId: s.matter_id, repoPath };
+  const workFolder = codingFolderOf(a, undefined, matterWork);
   const isElsewhere =
     session !== null && isSessionElsewhere(runtime, session, workFolder);
   if (isElsewhere) {
@@ -240,9 +243,10 @@ async function dispatchWake(
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }
-  const agent = await sessionAgentFor(db, a, {
+  const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
+    matterWork,
     session: isFresh ? null : session,
   });
   if (isFresh) {

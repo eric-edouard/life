@@ -118,31 +118,29 @@ test("the main session and the caretaker stand from the desk's start: an agent r
   expect(agentInRole(db, "caretaker")?.id).not.toBe(caretaker);
 });
 
-test("a standing role's session is titled by its role until he names it", async () => {
+test("a standing role's session is titled by its role until he names it", () => {
   const a = agentInRole(desk.db, "main");
-  expect(a && (await sessionAgentFor(desk.db, a)).title).toBe(
-    "Agent: Ask Life"
+  expect(a && sessionAgentFor(desk.db, a).title).toBe("Agent: Ask Life");
+  expect(a && sessionAgentFor(desk.db, { ...a, name: "Mine" }).title).toBe(
+    "Agent: Mine"
   );
-  expect(
-    a && (await sessionAgentFor(desk.db, { ...a, name: "Mine" })).title
-  ).toBe("Agent: Mine");
 });
 
-test("case desk-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", async () => {
+test("case desk-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
   const a = agentInRole(desk.db, "main");
   const c = agentInRole(desk.db, "caretaker");
   if (!(a && c)) {
     throw new Error("no standing agents");
   }
-  expect(await sessionAgentFor(desk.db, a)).toMatchObject({
+  expect(sessionAgentFor(desk.db, a)).toMatchObject({
     effort: "low",
     isMainSession: true,
     rules: readMainBrief(),
   });
-  expect(
-    (await sessionAgentFor(desk.db, { ...a, effort: "high" })).effort
-  ).toBe("high");
-  expect((await sessionAgentFor(desk.db, c)).isMainSession).toBeUndefined();
+  expect(sessionAgentFor(desk.db, { ...a, effort: "high" }).effort).toBe(
+    "high"
+  );
+  expect(sessionAgentFor(desk.db, c).isMainSession).toBeUndefined();
   expect(runtimeFor(desk, a.runtime)).toBe(desk.runtimes[a.runtime]);
   expect(runtimeFor(desk, "missing-runtime")).toBeUndefined();
 });
