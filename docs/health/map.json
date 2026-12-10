@@ -19,16 +19,16 @@
     },
     {
       "slot": "b",
-      "family": "astra",
-      "bucket": "codex",
-      "label": "GPT-6.2 Astra (Codex)",
+      "family": "opus",
+      "bucket": "claudeAgent",
+      "label": "Claude Opus 5.5",
       "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-astra",
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-opus-5-5",
         "options": [
           {
-            "id": "reasoningEffort",
-            "value": "medium"
+            "id": "effort",
+            "value": "high"
           }
         ]
       }
@@ -63,6 +63,7 @@
       "scope": [
         "apps/server/src/core/**",
         "apps/server/src/records/**",
+        "apps/server/src/wire/**",
         "apps/server/src/test-data/**"
       ]
     },
