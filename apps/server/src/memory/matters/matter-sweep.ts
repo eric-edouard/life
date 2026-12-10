@@ -3,7 +3,6 @@ import type { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
@@ -16,14 +15,10 @@ import {
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-import { askLookAtOf, matterRecheckOf } from "./matter-attention";
+import { matterRecheckOf } from "./matter-attention";
 import { recordMatterControl } from "./matter-controls";
-import type { GateMatter, MatterOverrides } from "./matter-delivery";
-import {
-  matterGateOf,
-  readGateMatters,
-  shouldInterrupt,
-} from "./matter-delivery";
+import type { AskPreferences, GateMatter } from "./matter-delivery";
+import { askLookOf, readGateMatters, shouldInterrupt } from "./matter-delivery";
 import {
   isActionableStepKind,
   isActiveMatter,
@@ -52,32 +47,8 @@ export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
 
-type SweepPreferences = Pick<
-  typeof PREFERENCE_DEFAULTS,
-  "askWithinDays" | "minInterruptImpact"
-> & { overrides?: MatterOverrides };
-
-/** When the observer looks before an owed step asks him (`look-1-asked-before-looked`). Pure. */
-export function askLookOf(
-  m: GateMatter,
-  {
-    askWithinDays,
-    minInterruptImpact,
-    overrides,
-  }: SweepPreferences = PREFERENCE_DEFAULTS
-): number | undefined {
-  return askLookAtOf(
-    m.steps.flatMap((s) =>
-      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
-    ),
-    m.lastEventAt,
-    askWithinDays,
-    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
-  );
-}
-
 /** When an active matter is next due: its `nextLook` (else private back-off `matterRecheckOf`) or `askLookOf`. */
-export const dueAtOf = (m: GateMatter, prefs?: SweepPreferences) =>
+export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
   Math.min(
     Date.parse(m.nextLook ?? matterRecheckOf(m)),
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
@@ -93,7 +64,7 @@ export function dueMatters(
     cap?: number;
     now: Date;
     policyHashFor: (m: MatterNow) => string;
-    prefs?: SweepPreferences;
+    prefs?: AskPreferences;
   }
 ): GateMatter[] {
   const nowMs = opts.now.getTime();
@@ -185,7 +156,7 @@ function inspectedDraftOf(
   policyHash: string | undefined,
   now: Date,
   isRejected: boolean,
-  prefs: SweepPreferences
+  prefs: AskPreferences
 ): MatterEventDraft | undefined {
   const isDue = dueAtOf(m, prefs) <= now.getTime();
   if (!(isDue || m.policyHash !== policyHash)) {
@@ -229,7 +200,7 @@ interface SweepRunnerContext {
   persist: boolean;
   policyHashFor: (m: MatterNow) => string;
   pool: Map<string, GateMatter>;
-  prefs: SweepPreferences;
+  prefs: AskPreferences;
   readers: ObserverReaders;
 }
 

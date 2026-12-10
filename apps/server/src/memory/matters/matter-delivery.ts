@@ -4,6 +4,7 @@ import { clock, DAY } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
@@ -13,6 +14,7 @@ import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
 import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
+  askLookAtOf,
   attentionGateOf,
   changedSinceShownOf,
   interruptsOf,
@@ -25,6 +27,7 @@ import {
   readOpenMattersIndexed,
   resolveMatterPeople,
 } from "./matter-index-reads";
+import { isOwedByHim } from "./matter-steps";
 
 export type { MatterOverrides } from "./matter-attention";
 
@@ -177,6 +180,29 @@ export const matterGateOf = (
     hasChangedSinceShown(m),
     now,
     minImpact
+  );
+
+export type AskPreferences = Pick<
+  typeof PREFERENCE_DEFAULTS,
+  "askWithinDays" | "minInterruptImpact"
+> & { overrides?: MatterOverrides };
+
+/** When Life looks before an owed step asks him, under `prefs` (`look-1-asked-before-looked`): the sweep's and the waiting list's one rule. Pure. */
+export const askLookOf = (
+  m: GateMatter,
+  {
+    askWithinDays,
+    minInterruptImpact,
+    overrides,
+  }: AskPreferences = PREFERENCE_DEFAULTS
+): number | undefined =>
+  askLookAtOf(
+    m.steps.flatMap((s) =>
+      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
+    ),
+    m.lastEventAt,
+    askWithinDays,
+    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
   );
 
 /** Whether an indexed open matter may interrupt or wake its leased worker. */

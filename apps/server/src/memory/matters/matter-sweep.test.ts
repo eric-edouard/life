@@ -2,16 +2,19 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   gateMatterFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
+import { askLookOf } from "./matter-delivery";
 import { readMatterByIdIndexed } from "./matter-index-reads";
+import { waitingIdsOf } from "./matter-list";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 import {
-  askLookOf,
+  dueAtOf,
   dueMatters,
   MIN_SWEEP_MATTERS,
   quietSteplessClosuresOf,
@@ -140,6 +143,37 @@ test("sweep-cap-drains-queue & look-1-asked-before-looked: cap scales to drain w
     steps: [{ due: "2026-12-12", kind: "to_do", ref: "msg:whatsapp|due2" }],
   });
   expect(askLookOf(hidden)).toBeUndefined();
+});
+
+describe("owed asks", () => {
+  it("waiting-and-sweep-share-due-look: the waiting list and the sweep read one owed-ask instant for the same matter and prefs", () => {
+    const now = new Date("2026-12-10T03:00:00Z");
+    const watch = {
+      ends: false,
+      expects: "The reply",
+      since: "2026-12-01T10:00:00Z",
+      triggers: [{ person: "person:p-one" }],
+    };
+    const matters = ["2026-12-12", "2027-02-01"].map((due, i) =>
+      Object.assign(
+        gateMatterFixture({
+          at: "2026-12-01T10:00:00Z",
+          delivery: "offer",
+          evidence: "strong",
+          id: `matter_00000000c00${i}`,
+          impact: "high",
+          nextLook: "2026-12-30T09:00:00Z",
+          steps: [{ due, kind: "to_do", ref: `msg:whatsapp|due${i}` }],
+        }),
+        { watch }
+      )
+    );
+    const waiting = waitingIdsOf(matters, now);
+    expect(matters.map((m) => waiting.has(m.id))).toStrictEqual(
+      matters.map((m) => dueAtOf(m, PREFERENCE_DEFAULTS) > now.getTime())
+    );
+    expect(waiting.size).toBe(1);
+  });
 });
 
 // Regression case: quiet-stepless-auto-close (resolved §6 decision #2), matter-wait-checks-current-state, held-check-from-new-source

@@ -34,10 +34,10 @@ import { MATTER_LOG } from "../store/memory-paths";
 import { dayNow } from "../time/zone-store";
 import type { AgentHold, StandingAgent } from "./held-matters";
 import { isHeldOf, selectWorkerOf } from "./held-matters";
-import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
+import { nextLookOfMatter } from "./matter-attention";
 import { isMoveEndBack } from "./matter-controls";
 import type { GateMatter } from "./matter-delivery";
-import { matterGateOf, readGateMatters } from "./matter-delivery";
+import { askLookOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
@@ -47,7 +47,6 @@ import {
   readOpenMattersIndexed,
 } from "./matter-index-reads";
 import {
-  isOwedByHim,
   isRunning,
   matterEndOf,
   matterFinderOf,
@@ -706,16 +705,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
-      const ask = askLookAtOf(
-        m.steps.flatMap((s) =>
-          s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
-        ),
-        m.lastEventAt,
-        PREFERENCE_DEFAULTS.askWithinDays,
-        (when) =>
-          matterGateOf(m, when, PREFERENCE_DEFAULTS.minInterruptImpact) !==
-          undefined
-      );
+      const ask = askLookOf(m, PREFERENCE_DEFAULTS);
       const due = Math.min(
         Date.parse(nextLookOfMatter(m)),
         ask ?? Number.POSITIVE_INFINITY
