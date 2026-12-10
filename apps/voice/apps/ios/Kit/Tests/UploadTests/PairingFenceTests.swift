@@ -9,6 +9,7 @@ import Timeline
 @testable import ServerAPI
 @testable import Upload
 
+// URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
 private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
     struct RequestRecord: Sendable {
         let host: String

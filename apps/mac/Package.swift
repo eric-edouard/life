@@ -26,9 +26,7 @@ let package = Package(
         // and the supervisor lifecycle with host effects supplied by LifeApp.
         .target(name: "LifeAppCore", dependencies: ["LifeAppWire"], path: "Sources/LifeAppCore"),
         .testTarget(name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests"),
-        // A one-shot command: its top-level state is single-threaded.
-        .executableTarget(
-            name: "LifeEventKit", path: "Sources/LifeEventKit",
-            swiftSettings: [.swiftLanguageMode(.v5)]),
+        // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
+        .executableTarget(name: "LifeEventKit", path: "Sources/LifeEventKit"),
     ]
 )

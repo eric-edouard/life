@@ -70,6 +70,7 @@ private func piece(_ text: String) -> Result<Data, any Error> { .success(Data(te
 
 /// What one exchange gave: the answer, each piece of body as it came, and how it ended.
 private func exchange(_ request: URLRequest, _ stream: FakeStream) async -> (HTTPURLResponse?, [String], (any Error)?) {
+    // Written by the exchange's callbacks, read only once it has ended.
     nonisolated(unsafe) var answer: HTTPURLResponse?
     nonisolated(unsafe) var pieces: [String] = []
     do {
@@ -266,7 +267,7 @@ private actor Dials {
     }
     for await _ in reading { break }
     first.cancel()
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in
@@ -306,7 +307,7 @@ private actor OutageDials {
     } catch {
         #expect((error as? URLError)?.code == .networkConnectionLost)
     }
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in
@@ -350,7 +351,7 @@ private actor FirstDialFails {
     } catch {
         #expect((error as? URLError)?.code == .cannotConnectToHost)
     }
-    nonisolated(unsafe) var status: Int?
+    nonisolated(unsafe) var status: Int?  // written by the exchange's callback, read once it has ended
     try await dialer.exchange(request, with: address) {
         status = $0.statusCode
     } body: { _ in

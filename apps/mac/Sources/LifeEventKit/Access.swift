@@ -1,5 +1,5 @@
 import AppKit
-import ApplicationServices
+@preconcurrency import ApplicationServices
 import Carbon
 import Contacts
 import EventKit
@@ -52,16 +52,14 @@ func accessStatuses() -> [String: String] {
 }
 
 /// Shows `check`'s prompt and waits for his answer (Life gives up after its own limit).
-func askAccess(_ check: String) {
-    let answered = DispatchSemaphore(value: 0)
-    let contactStore = CNContactStore()
+@MainActor func askAccess(_ check: String) async {
     switch check {
     case "photos":
-        PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in answered.signal() }
+        _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
     case "contacts":
-        contactStore.requestAccess(for: .contacts) { _, _ in answered.signal() }
+        _ = try? await CNContactStore().requestAccess(for: .contacts)
     case "calendars":
-        store.requestFullAccessToEvents { _, _ in answered.signal() }
+        _ = try? await store.requestFullAccessToEvents()
     case "automation":
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MobileSMS").isEmpty {
             _ = messagesAutomation(ask: true)
@@ -73,11 +71,10 @@ func askAccess(_ check: String) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         configuration.hides = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-            if let error { fail(error.localizedDescription) }
-            _ = messagesAutomation(ask: true)
-            answered.signal()
+        do { _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration) } catch {
+            fail(error.localizedDescription)
         }
+        _ = messagesAutomation(ask: true)
     case "accessibility":
         // The system's alert, which opens the pane: nothing to wait for.
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
@@ -86,13 +83,12 @@ func askAccess(_ check: String) {
     default:
         fail("no prompt for \(check)")
     }
-    answered.wait()
 }
 
-func access(_ args: [String]) {
+@MainActor func access(_ args: [String]) async {
     switch args.first ?? "" {
     case "status": emit(accessStatuses())
-    case "ask": askAccess(flags(Array(args.dropFirst())).named["of"] ?? "")
+    case "ask": await askAccess(flags(Array(args.dropFirst())).named["of"] ?? "")
     default: fail("usage: life-eventkit access status|ask --of=<check>")
     }
 }

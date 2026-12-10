@@ -30,10 +30,14 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
         return URLSession(configuration: configuration)
     }
 
-    private var loading: Task<Void, Never>?
-    /// The run loop and mode `startLoading` was called on: every word to `client` goes there, as `URLProtocol` asks.
-    private var runLoop: CFRunLoop?
-    private var mode = CFRunLoopMode.defaultMode.rawValue
+    /// The exchange under way, and the run loop and mode `startLoading` was called on: every word to `client` goes
+    /// there, as `URLProtocol` asks. Behind a lock: `URLProtocol` calls start and stop from its own threads.
+    private struct Loading: @unchecked Sendable {  // CFRunLoop isn't marked Sendable; it is only handed back to CF.
+        var task: Task<Void, Never>?
+        var runLoop: CFRunLoop?
+        var mode = CFRunLoopMode.defaultMode.rawValue
+    }
+    private let loading = Mutex(Loading())
 
     override public static func canInit(with request: URLRequest) -> Bool { request.macLink != nil }
 
@@ -45,9 +49,11 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
 
     override public func startLoading() {
         let request = request
-        runLoop = CFRunLoopGetCurrent()
-        mode = RunLoop.current.currentMode.map { $0.rawValue as CFString } ?? mode
-        loading = Task {
+        loading.withLock {
+            $0.runLoop = CFRunLoopGetCurrent()
+            $0.mode = RunLoop.current.currentMode.map { $0.rawValue as CFString } ?? $0.mode
+        }
+        let task = Task {
             do {
                 guard let address = request.macLink else { throw URLError(.unsupportedURL) }
                 try await MacLinkDialer.shared.exchange(request, with: address) { response in
@@ -65,11 +71,13 @@ public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {
                 toClient { $0.urlProtocol(self, didFailWithError: error) }
             }
         }
+        loading.withLock { $0.task = task }
     }
 
-    override public func stopLoading() { loading?.cancel() }
+    override public func stopLoading() { loading.withLock { $0.task }?.cancel() }
 
     private func toClient(_ say: @escaping (any URLProtocolClient) -> Void) {
+        let (runLoop, mode) = loading.withLock { ($0.runLoop, $0.mode) }
         guard let runLoop, let client else { return }
         CFRunLoopPerformBlock(runLoop, mode) { say(client) }
         CFRunLoopWakeUp(runLoop)
@@ -221,16 +229,17 @@ public actor MacLinkDialer {
     }
 
     /// This process's role, where its secret comes from (`configure`), and the keys once derived.
-    private nonisolated(unsafe) static var role = MacLinkRole.app
-    private nonisolated(unsafe) static var secretOf: (@Sendable () -> Data?)?
-    private nonisolated(unsafe) static var derived: Keys?
+    private struct Setup: Sendable {
+        var role = MacLinkRole.app
+        var secretOf: (@Sendable () -> Data?)?
+        var derived: Keys?
+    }
+    private static let setup = Mutex(Setup())
 
     /// Sets this process's role and where the one secret comes from (`MacLinkSecret.read`); its keys are derived at the
     /// first dial or prove, so a launch reads no Keychain that may still be locked.
     public nonisolated static func configure(role: MacLinkRole, secret: @escaping @Sendable () -> Data?) {
-        self.role = role
-        secretOf = secret
-        derived = nil
+        setup.withLock { $0 = Setup(role: role, secretOf: secret) }
     }
 
     /// Every role's endpoint id, one per line in a proof (the tests read it too).
@@ -238,15 +247,17 @@ public actor MacLinkDialer {
 
     /// This process's key and every role's id, from the secret; nil while there is no secret to read.
     private nonisolated static func keys() -> Keys? {
-        if let derived { return derived }
-        guard let secret = secretOf?() else { return nil }
-        let ids = MacLinkRole.allCases.compactMap { each in
-            (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
+        setup.withLock { setup in
+            if let derived = setup.derived { return derived }
+            guard let secret = setup.secretOf?() else { return nil }
+            let ids = MacLinkRole.allCases.compactMap { each in
+                (try? SecretKey.fromBytes(bytes: key(of: secret, role: each))).map { "\($0.public())" }
+            }
+            guard ids.count == MacLinkRole.allCases.count else { return nil }
+            let both = Keys(ids: ids, own: key(of: secret, role: setup.role))
+            setup.derived = both
+            return both
         }
-        guard ids.count == MacLinkRole.allCases.count else { return nil }
-        let both = Keys(ids: ids, own: key(of: secret, role: role))
-        derived = both
-        return both
     }
 
     /// One role's 32-byte key: the secret and the role, hashed apart so no process shares an endpoint id.

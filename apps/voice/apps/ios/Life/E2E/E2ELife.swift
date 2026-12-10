@@ -18,6 +18,7 @@
     /// poll quiet), and a card's or a chat's file.
     /// Nothing here is in a Release build.
     enum E2E {
+        /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
         private nonisolated(unsafe) static let defaults = UserDefaults.standard
         nonisolated static let isOn = defaults.string(forKey: "e2eScenario") != nil
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
@@ -125,6 +126,7 @@
         var pace: Double?
     }
 
+    // URLProtocol isn't marked Sendable; the system starts and stops each instance from its own threads.
     nonisolated final class FakeLife: URLProtocol, @unchecked Sendable {
         /// Life's lead line over its asks: it counts them (the lab's "Five things wait on you:").
         static func lead(counting count: Int) -> String {

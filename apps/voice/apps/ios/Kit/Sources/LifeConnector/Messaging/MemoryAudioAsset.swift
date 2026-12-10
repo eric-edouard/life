@@ -2,6 +2,7 @@ import AVFoundation
 
 /// A chat note's sound played from memory (S1): an `AVURLAsset` on the `life-memory` scheme whose resource loader serves
 /// its bytes, any range asked, from `data`, so nothing of it reaches the phone's disk. Its bytes go with its player item.
+// A subclass of a Sendable SDK class restates it unchecked; this one adds only an immutable, Sendable loader.
 public final class MemoryAudioAsset: AVURLAsset, @unchecked Sendable {
     private let loader: MemoryLoader
 

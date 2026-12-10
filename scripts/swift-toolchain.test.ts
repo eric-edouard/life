@@ -15,3 +15,95 @@ test("one .swift-format, at the root", () => {
     strayFormatConfigsOf([".swift-format", "apps/mac/.swift-format"])
   ).toEqual(["apps/mac/.swift-format"]);
 });
+
+/** Swift 5 mode or a weaker concurrency check in any package or project: every target is Swift 6, strict. */
+const LAX_CONCURRENCY =
+  /swiftLanguageMode\(\s*\.v5|swiftLanguageModes:\s*\[[^\]]*\.v5|SWIFT_VERSION:\s*"?5|SWIFT_STRICT_CONCURRENCY:\s*(?:minimal|targeted)|StrictConcurrency=(?:minimal|targeted)/;
+
+test("every Swift target builds in Swift 6 with complete concurrency checks", async () => {
+  const files = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps"],
+    ["Package.swift", "project.yml"]
+  );
+  const lax = [];
+  for (const f of files) {
+    if (LAX_CONCURRENCY.test(await Bun.file(`${LIFE_CODE_DIR}/${f}`).text())) {
+      lax.push(f);
+    }
+  }
+  expect(lax).toEqual([]);
+  expect(LAX_CONCURRENCY.test(`swiftSettings: [.swiftLanguageMode(.v5)]`)).toBe(
+    true
+  );
+});
+
+const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
+/** Each file's escapes from the concurrency checks: counted exactly, so a new one is a decision, and the list only
+ * shrinks. Each needs its reason in a comment on its line or right above it. */
+const ESCAPES: Record<string, number> = {
+  "apps/voice/apps/ios/Kit/Sources/AudioPipeline/OpusCodec.swift": 1,
+  "apps/voice/apps/ios/Kit/Sources/LifeConnector/LifeToken.swift": 1,
+  "apps/voice/apps/ios/Kit/Sources/LifeConnector/Messaging/MemoryAudioAsset.swift": 1,
+  "apps/voice/apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift": 3,
+  "apps/voice/apps/ios/Kit/Sources/ServerAPI/DeviceToken.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/ChatSendsTests.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/LifeActionsTests.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/MemoryAudioAssetTests.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/MessageActsTests.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/Support.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift": 5,
+  "apps/voice/apps/ios/Kit/Tests/UploadTests/PairingFenceTests.swift": 2,
+  "apps/voice/apps/ios/Kit/Tests/UploadTests/PairingTests.swift": 1,
+  "apps/voice/apps/ios/Kit/Tests/UploadTests/UploadTests.swift": 1,
+  "apps/voice/apps/ios/Life/E2E/E2ELife.swift": 2,
+  "apps/voice/apps/ios/Life/Onboarding/QRScannerView.swift": 1,
+  "apps/voice/apps/ios/Life/Pendant/WatchRelay.swift": 1,
+  "apps/voice/apps/ios/Life/Root/Awake.swift": 1,
+  "apps/voice/apps/ios/NotificationService/NotificationService.swift": 1,
+  "apps/voice/apps/ios/Shared/AppGroup.swift": 1,
+  "apps/voice/apps/ios/Watch/App/PhoneLink.swift": 2,
+  "apps/voice/apps/mac-quiet/Sources/voice-quiet/main.swift": 2,
+};
+
+/** The escapes of one file with no reason: no `//` on its line, nor in the comment right above it (lines holding an
+ * escape of their own are skipped over, so one comment can cover two declarations in a row). */
+export function escapesWithoutReason(text: string) {
+  const lines = text.split("\n");
+  const bare: number[] = [];
+  lines.forEach((line, i) => {
+    if (!ESCAPE.test(line) || line.includes("//")) {
+      return;
+    }
+    let above = i - 1;
+    while (above >= 0 && ESCAPE.test(lines[above] ?? "")) {
+      above -= 1;
+    }
+    if (!(lines[above] ?? "").trim().startsWith("//")) {
+      bare.push(i + 1);
+    }
+  });
+  return bare;
+}
+
+test("each @unchecked Sendable and nonisolated(unsafe) is listed and has its reason", async () => {
+  const counts: Record<string, number> = {};
+  const bare: string[] = [];
+  for (const f of repoFiles(LIFE_CODE_DIR, ["apps"], [".swift"])) {
+    const text = await Bun.file(`${LIFE_CODE_DIR}/${f}`).text();
+    const count = text.split("\n").filter((line) => ESCAPE.test(line)).length;
+    if (count > 0) {
+      counts[f] = count;
+    }
+    for (const line of escapesWithoutReason(text)) {
+      bare.push(`${f}:${line}`);
+    }
+  }
+  expect(counts).toEqual(ESCAPES);
+  expect(bare).toEqual([]);
+  expect(
+    escapesWithoutReason(
+      "final class A: @unchecked Sendable {}\n// why\nnonisolated(unsafe) var b = 1\nnonisolated(unsafe) var c = 2"
+    )
+  ).toEqual([1]);
+});
