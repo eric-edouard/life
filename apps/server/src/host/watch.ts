@@ -45,7 +45,7 @@ import {
 // builds today's units from every other source the same way (`gather`); its model calls describe today's new files
 // (`describeFilesOnArrival`), read what arrived (`readArrivals`), name the voices of a conversation under way or just
 // closed (`nameVoicesOnArrival`) and pick the icons of open matters with none (`pickIconsOnArrival`), never awaited by the tick. Health is in
-// derived/watch/health.json (`bun life status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
+// derived/watch/health.json (`bun life watch status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
 // is gap-free and speech up to a week old is still heard, so nothing alerts on it (decided 20 Oct).
 // It also hears "hey Life": once a conversation's speech is complete (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
 // (a wake with no speaker waits for one, up to `NAMING_MS`). `todo-list-read.ts` reads his to-do list when its store changes (hourly

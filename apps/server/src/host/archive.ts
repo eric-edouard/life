@@ -30,7 +30,7 @@ import {
 import type { Copied } from "../sources/contract";
 import { copyWhatsapp } from "../sources/whatsapp";
 import { importWhatsappExports } from "../sources/whatsapp-export";
-import { type ExitSlot, runCommander, setExit } from "./cli-output";
+import { addSub, type ExitSlot, runCommander } from "./cli-output";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
 // hold, before a delete for everyone wipes it, and every version of each Apple Note, which Notes overwrites in place.
@@ -413,47 +413,31 @@ async function runArchive(once: boolean): Promise<number> {
 
 /** Builds `bun life archive` (`[--once] | deleted [days] | whatsapp <folder>`). Zero options on `archive` itself. */
 export function buildArchiveCommand(slot: ExitSlot): Command {
-  const cmd = new Command("archive").description(
-    "Archive live messages, list deleted messages, or import a WhatsApp store"
+  const cmd = new Command("archive");
+  addSub(
+    cmd,
+    "run",
+    slot,
+    (opts: { once?: boolean }) => runArchive(Boolean(opts.once)),
+    { cmd: { hidden: true, isDefault: true }, options: ["--once"] }
   );
-  cmd
-    .command("run", { hidden: true, isDefault: true })
-    .description("Run the archive loop")
-    .option("--once", "run one archive pass and exit")
-    .action(
-      setExit(slot, (opts: { once?: boolean }) =>
-        runArchive(Boolean(opts.once))
-      )
+  addSub(cmd, "deleted [days]", slot, (days = "7") => {
+    printDeleted(Number(days));
+    return 0;
+  });
+  addSub(cmd, "whatsapp <folder>", slot, async (folder: string) => {
+    if (!existsSync(join(folder, "ChatStorage.sqlite"))) {
+      console.error(
+        "usage: bun life archive whatsapp <folder containing ChatStorage.sqlite>"
+      );
+      return 2;
+    }
+    await hold("archive");
+    console.log(
+      `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
     );
-  cmd
-    .command("deleted")
-    .description("Print deleted messages")
-    .argument("[days]", "days to look back", "7")
-    .action(
-      setExit(slot, (days: string) => {
-        printDeleted(Number(days));
-        return 0;
-      })
-    );
-  cmd
-    .command("whatsapp")
-    .description("Copy a full older WhatsApp ChatStorage.sqlite store once")
-    .argument("<folder>", "folder containing ChatStorage.sqlite")
-    .action(
-      setExit(slot, async (folder: string) => {
-        if (!existsSync(join(folder, "ChatStorage.sqlite"))) {
-          console.error(
-            "usage: bun life archive whatsapp <folder containing ChatStorage.sqlite>"
-          );
-          return 2;
-        }
-        await hold("archive");
-        console.log(
-          `${copyWhatsapp(folder, ARCHIVE, clock().getTime(), true).messages} new WhatsApp message versions`
-        );
-        return 0;
-      })
-    );
+    return 0;
+  });
   return cmd;
 }
 

@@ -1,4 +1,4 @@
-import { type Command, CommanderError } from "commander";
+import { type Command, CommanderError, type CommandOptions } from "commander";
 
 // Shared output, refusal handling, and Commander execution for CLI commands.
 
@@ -33,6 +33,28 @@ export function setExit(
       ...args
     );
   };
+}
+
+/** Registers a subcommand on `parent` with optional flags and a numeric-exit action handler. */
+export function addSub(
+  parent: Command,
+  spec: string,
+  slot: ExitSlot,
+  run: (...args: never[]) => number | Promise<number>,
+  o: {
+    cmd?: CommandOptions;
+    options?: readonly string[];
+    required?: readonly string[];
+  } = {}
+) {
+  const sub = parent.command(spec, o.cmd);
+  for (const flag of o.options ?? []) {
+    sub.option(flag);
+  }
+  for (const flag of o.required ?? []) {
+    sub.requiredOption(flag);
+  }
+  return sub.action(setExit(slot, run));
 }
 
 /** Enables `exitOverride()` recursively on `cmd` and every registered subcommand. */

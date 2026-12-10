@@ -19,10 +19,11 @@ import {
   DesignCatalog,
 } from "../records/design-catalog";
 import {
+  addSub,
   type ExitSlot,
+  printJson,
   refusingCommand,
   runCommander,
-  setExit,
 } from "./cli-output";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):
@@ -226,9 +227,7 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
 
 /** Builds `bun life design` (`list|show|save|publish|set|reset-all|undo`). Zero options on `design` itself. */
 export function buildDesignCommand(slot: ExitSlot): Command {
-  const cmd = new Command("design").description(
-    "Read, edit, save and publish the design catalog"
-  );
+  const cmd = new Command("design");
   const runChange = (revision: DesignChange, said: string) =>
     refusingCommand(async () => {
       if (!said.trim()) {
@@ -246,131 +245,73 @@ export function buildDesignCommand(slot: ExitSlot): Command {
       );
       return 0;
     });
-
-  cmd
-    .command("list")
-    .description("List design basics and values")
-    .action(
-      setExit(slot, () =>
-        refusingCommand(() => {
-          const { basics } = designCatalogAt().read();
-          console.log(
-            JSON.stringify(
-              Object.fromEntries(
-                Object.entries(designBasics).map(([key, basic]) => [
-                  key,
-                  { ...basic, value: basics[key] },
-                ])
-              ),
-              null,
-              2
-            )
-          );
-          return 0;
-        })
-      )
-    );
-
-  cmd
-    .command("show")
-    .description("Show one design basic or component")
-    .argument("<name>", "basic or component name")
-    .action(
-      setExit(slot, (name: string) =>
-        refusingCommand(() => {
-          const { basics, components, draft } = designCatalogAt().read();
-          if (Object.hasOwn(designBasics, name)) {
-            console.log(
-              JSON.stringify(
-                { ...designBasics[name], value: basics[name] },
-                null,
-                2
-              )
-            );
-            return 0;
-          }
-          if (Object.hasOwn(draft, name)) {
-            console.log(
-              JSON.stringify(
-                { draft: draft[name], live: components[name] },
-                null,
-                2
-              )
-            );
-            return 0;
-          }
-          throw new Error(
-            `Unknown basic or component: ${name}. Run design list.`
-          );
-        })
-      )
-    );
-
-  cmd
-    .command("save")
-    .description("Save a draft design catalog JSON file")
-    .argument("<file>", "path to catalog JSON")
-    .action(
-      setExit(slot, (file: string) =>
-        refusingCommand(async () => {
-          const body: { blocks?: unknown; components?: unknown } = JSON.parse(
-            readFileSync(file, "utf8")
-          );
-          const { version } = await designCatalogAt().save(
-            body.components ?? body,
-            body.blocks
-          );
-          console.log(JSON.stringify({ saved: version }));
-          return 0;
-        })
-      )
-    );
-
-  cmd
-    .command("publish")
-    .description("Publish the draft design catalog live")
-    .action(
-      setExit(slot, () =>
-        refusingCommand(async () => {
-          const { version } = await designCatalogAt().publish();
-          console.log(JSON.stringify({ published: version }));
-          return 0;
-        })
-      )
-    );
-
-  cmd
-    .command("set")
-    .description("Set one design basic on his words")
-    .argument("<basic>", "basic name")
-    .argument("<value>", "basic value")
-    .requiredOption("--said <words>", "his words")
-    .action(
-      setExit(slot, (name: string, value: string, opts: { said: string }) =>
-        runChange({ kind: "set", name, value }, opts.said)
-      )
-    );
-
-  cmd
-    .command("reset-all")
-    .description("Reset all design basics on his words")
-    .requiredOption("--said <words>", "his words")
-    .action(
-      setExit(slot, (opts: { said: string }) =>
-        runChange({ kind: "resetAll" }, opts.said)
-      )
-    );
-
-  cmd
-    .command("undo")
-    .description("Undo the last design change on his words")
-    .requiredOption("--said <words>", "his words")
-    .action(
-      setExit(slot, (opts: { said: string }) =>
-        runChange({ kind: "undo" }, opts.said)
-      )
-    );
-
+  addSub(cmd, "list", slot, () =>
+    refusingCommand(() => {
+      const { basics } = designCatalogAt().read();
+      return printJson(
+        Object.fromEntries(
+          Object.entries(designBasics).map(([key, basic]) => [
+            key,
+            { ...basic, value: basics[key] },
+          ])
+        )
+      );
+    })
+  );
+  addSub(cmd, "show <name>", slot, (name: string) =>
+    refusingCommand(() => {
+      const { basics, components, draft } = designCatalogAt().read();
+      if (Object.hasOwn(designBasics, name)) {
+        return printJson({ ...designBasics[name], value: basics[name] });
+      }
+      if (Object.hasOwn(draft, name)) {
+        return printJson({ draft: draft[name], live: components[name] });
+      }
+      throw new Error(`Unknown basic or component: ${name}. Run design list.`);
+    })
+  );
+  addSub(cmd, "save <file>", slot, (file: string) =>
+    refusingCommand(async () => {
+      const body: { blocks?: unknown; components?: unknown } = JSON.parse(
+        readFileSync(file, "utf8")
+      );
+      const { version } = await designCatalogAt().save(
+        body.components ?? body,
+        body.blocks
+      );
+      console.log(JSON.stringify({ saved: version }));
+      return 0;
+    })
+  );
+  addSub(cmd, "publish", slot, () =>
+    refusingCommand(async () => {
+      const { version } = await designCatalogAt().publish();
+      console.log(JSON.stringify({ published: version }));
+      return 0;
+    })
+  );
+  addSub(
+    cmd,
+    "set <basic> <value>",
+    slot,
+    (name: string, value: string, opts: { said: string }) =>
+      runChange({ kind: "set", name, value }, opts.said),
+    { required: ["--said <words>"] }
+  );
+  addSub(
+    cmd,
+    "reset-all",
+    slot,
+    (opts: { said: string }) => runChange({ kind: "resetAll" }, opts.said),
+    { required: ["--said <words>"] }
+  );
+  addSub(
+    cmd,
+    "undo",
+    slot,
+    (opts: { said: string }) => runChange({ kind: "undo" }, opts.said),
+    { required: ["--said <words>"] }
+  );
   return cmd;
 }
 

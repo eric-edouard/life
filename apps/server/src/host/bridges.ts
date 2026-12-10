@@ -49,7 +49,7 @@ import { pastedValues } from "../sources/pasted-request";
 import { forgetForm, rememberForm } from "../sources/remembered-sign-in";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
-import { type ExitSlot, setExit } from "./cli-output";
+import { addSub, type ExitSlot } from "./cli-output";
 import { messagingStatus } from "./messaging-status";
 import {
   isPortalJoinGateOpen,
@@ -766,31 +766,16 @@ export function buildBridgeCommand(slot: ExitSlot): Command {
     return 0;
   };
 
-  cmd
-    .command("status", { isDefault: true })
-    .description("Show messaging bridge status")
-    .action(setExit(slot, () => (onWindows() ? 2 : messagingStatus())));
-
+  addSub(cmd, "status", slot, () => (onWindows() ? 2 : messagingStatus()), {
+    cmd: { isDefault: true },
+  });
   for (const verb of ["add", "remove"] as const) {
-    cmd
-      .command(verb)
-      .description(`${verb === "add" ? "Add" : "Remove"} a messaging bridge`)
-      .argument("<network>", "messaging network name")
-      .action(
-        setExit(slot, (name: string) => runNetwork(verb, name, undefined))
-      );
-  }
-
-  cmd
-    .command("link")
-    .description("Link a messaging network bridge")
-    .argument("<network>", "messaging network name")
-    .argument("[flow]", "optional login flow")
-    .action(
-      setExit(slot, (name: string, flow?: string) =>
-        runNetwork("link", name, flow)
-      )
+    addSub(cmd, `${verb} <network>`, slot, (name: string) =>
+      runNetwork(verb, name, undefined)
     );
-
+  }
+  addSub(cmd, "link <network> [flow]", slot, (name: string, flow?: string) =>
+    runNetwork("link", name, flow)
+  );
   return cmd;
 }

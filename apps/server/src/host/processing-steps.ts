@@ -106,35 +106,17 @@ export interface ProcessingStepOptions {
   zones?: Parameters<typeof collectHistorical>[1];
 }
 
-export interface ProcessingStepOptionSpec {
-  description: string;
-  flags: string;
-}
-
 export interface ProcessingStep {
-  /** Whether the memory CLI exposes this step as `bun life memory <name>`. */
   cli: boolean;
-  /** Per-step CLI option declarations registered by `command.ts`. */
-  cliOptions?: readonly ProcessingStepOptionSpec[];
-  /** Short plain description for CLI help. */
-  description: string;
-  /** Whether a night failure stops the run or logs and continues. */
-  errorPolicy: "log" | "stop";
-  /** Whether the backfill runs this step. */
+  cliOptions?: readonly string[];
   inBackfill?: boolean;
-  /** Whether `runNight` runs this step. */
   inNight?: boolean;
-  /** Step name logged on `run.error` when `errorPolicy === "log"`. */
+  /** When set, a failure is caught and logged under this step name instead of stopping the run. */
   logStep?: string;
-  /** Whether `runNight` wraps this step in `steps.step(...)` for metered summary reporting. */
   metered?: boolean;
-  /** Canonical CLI and step identifier. */
   name: string;
-  /** Label written to `steps.at` / `steps.step` in `runNight` when it differs from `name`. */
   nightName?: string;
-  /** Whether the CLI runs this step without taking the memory lock. */
   noLock?: boolean;
-  /** Runs the step with shared context and options. */
   run: (
     ctx: ProcessingStepContext,
     opts?: ProcessingStepOptions
@@ -249,6 +231,15 @@ export async function prepareYearWork(
   };
 }
 
+const WINDOW_OPTS = ["--days <n>", "--from <day>", "--to <day>"];
+const RANGE_OPTS = ["--from <day>", "--to <day>"];
+const nightMark = (name: string): ProcessingStep => ({
+  cli: false,
+  inNight: true,
+  name,
+  run: () => Promise.resolve({ failed: 0 }),
+});
+
 /**
  * Every processing step in night order (followed by CLI/backfill-only steps). `runNight`, `memoryCommand`, and
  * `backfill` read from this one list.
@@ -256,16 +247,12 @@ export async function prepareYearWork(
 export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   {
     cli: true,
-    description: "Name senders known in Contacts",
-    errorPolicy: "stop",
     inNight: true,
     name: "contact-people",
     run: () => writeContactPeople(),
   },
   {
     cli: false,
-    description: "Gather source evidence for a window",
-    errorPolicy: "stop",
     inBackfill: true,
     inNight: true,
     name: "gather",
@@ -285,8 +272,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: false,
-    description: "Publish gathered units",
-    errorPolicy: "stop",
     inNight: true,
     name: "units",
     run: async (ctx) => {
@@ -299,13 +284,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "number of recent days to gather", flags: "--days <n>" },
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
-    ],
-    description: "Cut gathered evidence into episodes",
-    errorPolicy: "stop",
+    cliOptions: WINDOW_OPTS,
     inBackfill: true,
     inNight: true,
     metered: true,
@@ -317,13 +296,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "number of recent days to gather", flags: "--days <n>" },
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
-    ],
-    description: "Extract observations from gathered evidence",
-    errorPolicy: "stop",
+    cliOptions: WINDOW_OPTS,
     inBackfill: true,
     inNight: true,
     metered: true,
@@ -332,8 +305,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Write project situations from open matters",
-    errorPolicy: "log",
     inNight: true,
     logStep: "memory.project-situations",
     name: "project-situations",
@@ -342,38 +313,28 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Record days captured by the pendant",
-    errorPolicy: "stop",
     inNight: true,
     name: "recorded-days",
     run: () => writeRecordedDays(),
   },
   {
     cli: true,
-    description: "Count every exchange of every year",
-    errorPolicy: "stop",
     inNight: true,
     name: "exchange-counts",
     run: async (ctx) =>
-      Promise.resolve(
-        writeExchangeCounts(
-          await everyYearIn(ctx),
-          (await peopleIn(ctx)).resolve
-        )
+      writeExchangeCounts(
+        await everyYearIn(ctx),
+        (await peopleIn(ctx)).resolve
       ),
   },
   {
     cli: false,
-    description: "Write kept mentions from all years",
-    errorPolicy: "stop",
     inNight: true,
     name: "mentions",
-    run: async (ctx) => Promise.resolve(writeMentions(await everyYearIn(ctx))),
+    run: async (ctx) => writeMentions(await everyYearIn(ctx)),
   },
   {
     cli: true,
-    description: "Judge who is close personally",
-    errorPolicy: "stop",
     inNight: true,
     metered: true,
     name: "closeness",
@@ -381,15 +342,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "rebuild only one page id", flags: "--only <id>" },
-      {
-        description: "rebuild matching pages from scratch",
-        flags: "--rebuild",
-      },
-    ],
-    description: "Write person and area pages",
-    errorPolicy: "stop",
+    cliOptions: ["--only <id>", "--rebuild"],
     inNight: true,
     metered: true,
     name: "pages",
@@ -398,8 +351,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Write communication styles per paged person",
-    errorPolicy: "log",
     inNight: true,
     logStep: "memory.communication-style",
     name: "communication-styles",
@@ -408,8 +359,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Write person situations",
-    errorPolicy: "stop",
     inNight: true,
     name: "situations",
     run: () =>
@@ -417,28 +366,19 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Extract appointments for the calendar",
-    errorPolicy: "stop",
     inNight: true,
     name: "appointments",
     run: () => appointments(),
   },
   {
     cli: true,
-    description: "Write personas for paged people",
-    errorPolicy: "stop",
     inNight: true,
     name: "personas",
     run: async (ctx) => personas(await everyYearIn(ctx)),
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "first month (YYYY-MM)", flags: "--from <month>" },
-      { description: "run model calls instead of counting", flags: "--force" },
-    ],
-    description: "Count or write closed-month histories",
-    errorPolicy: "log",
+    cliOptions: ["--from <month>", "--force"],
     inNight: true,
     logStep: "memory.history",
     name: "histories",
@@ -465,12 +405,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "window in days", flags: "--days <n>" },
-      { description: "run model calls instead of counting", flags: "--force" },
-    ],
-    description: "Count or run mentions reads over finished exchanges",
-    errorPolicy: "log",
+    cliOptions: ["--days <n>", "--force"],
     inNight: true,
     logStep: "memory.exchange-reads",
     name: "exchange-reads",
@@ -501,12 +436,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "run model calls instead of counting", flags: "--force" },
-    ],
-    description: "Count or write spoken conversation summaries",
-    errorPolicy: "log",
+    cliOptions: ["--from <day>", "--force"],
     inBackfill: true,
     inNight: true,
     logStep: "memory.conversation-summaries",
@@ -531,13 +461,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "run model calls instead of counting", flags: "--force" },
-      { description: "re-ask parts with stored replies", flags: "--again" },
-    ],
-    description: "Count or guess unnamed voices in spoken conversations",
-    errorPolicy: "log",
+    cliOptions: ["--from <day>", "--force", "--again"],
     inNight: true,
     logStep: "memory.voice-naming",
     name: "voice-naming",
@@ -564,8 +488,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    description: "Rebuild the search index",
-    errorPolicy: "stop",
     inNight: true,
     name: "index",
     noLock: true,
@@ -576,8 +498,6 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: false,
-    description: "Write day records for closed days",
-    errorPolicy: "log",
     inNight: true,
     logStep: "memory.day-records",
     name: "day-records",
@@ -590,38 +510,12 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
           })
         : { failed: 0 },
   },
-  {
-    cli: false,
-    description: "Read nightly report actions and to-do checks",
-    errorPolicy: "stop",
-    inNight: true,
-    name: "actions",
-    run: () => Promise.resolve({ failed: 0 }),
-  },
-  {
-    cli: false,
-    description: "Commit memory and truth in the data repo",
-    errorPolicy: "stop",
-    inNight: true,
-    name: "commit",
-    run: () => Promise.resolve({ failed: 0 }),
-  },
-  {
-    cli: false,
-    description: "Update daily spending totals",
-    errorPolicy: "stop",
-    inNight: true,
-    name: "spending",
-    run: () => Promise.resolve({ failed: 0 }),
-  },
+  nightMark("actions"),
+  nightMark("commit"),
+  nightMark("spending"),
   {
     cli: true,
-    cliOptions: [
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
-    ],
-    description: "Transcribe chat voice notes for a day range",
-    errorPolicy: "stop",
+    cliOptions: RANGE_OPTS,
     inBackfill: true,
     name: "hear-voice-notes",
     noLock: true,
@@ -642,12 +536,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
-    ],
-    description: "Collect historical units without a model",
-    errorPolicy: "stop",
+    cliOptions: RANGE_OPTS,
     inBackfill: true,
     name: "historical-units",
     run: (_ctx, opts = {}) =>
@@ -658,12 +547,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
   },
   {
     cli: true,
-    cliOptions: [
-      { description: "start day (YYYY-MM-DD)", flags: "--from <day>" },
-      { description: "end day (YYYY-MM-DD)", flags: "--to <day>" },
-    ],
-    description: "Rebuild search passages for a day range",
-    errorPolicy: "stop",
+    cliOptions: RANGE_OPTS,
     name: "passages",
     run: (_ctx, opts = {}) => rebuildPassages(opts),
   },
@@ -680,21 +564,18 @@ export function processingStepOf(name: string): ProcessingStep {
   return step;
 }
 
-/** Runs `name` with `ctx` and `opts`, catching and logging errors when `errorPolicy === "log"`. */
+/** Runs `name` with `ctx` and `opts`, catching and logging errors when `logStep` is set. */
 export async function runProcessingStep<T = unknown>(
   name: string,
   ctx: ProcessingStepContext,
   opts?: ProcessingStepOptions
 ): Promise<T | undefined> {
   const step = processingStepOf(name);
-  if (step.errorPolicy === "log") {
+  if (step.logStep) {
     try {
       return (await step.run(ctx, opts)) as T;
     } catch (e) {
-      log("run.error", {
-        ...errorOf(e),
-        step: step.logStep ?? `memory.${step.name}`,
-      });
+      log("run.error", { ...errorOf(e), step: step.logStep });
       return undefined;
     }
   }

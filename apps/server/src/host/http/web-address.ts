@@ -10,7 +10,7 @@ import { clock } from "../../core/clock";
 import { recordOwnerChange } from "../../core/owner-changes";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import { isConnectorOn, type Settings, setSettings } from "../../core/settings";
-import { type ExitSlot, setExit } from "../cli-output";
+import { addSub, type ExitSlot } from "../cli-output";
 import { LOCAL_PORT, text } from "../connector-http";
 import { localKey } from "../local-key";
 import { isHis, type Verify } from "./auth";
@@ -637,35 +637,16 @@ async function requestWebAddress(ask?: object) {
 
 /** Builds `bun life web-address` (`status|check|pick|own-domain`). Zero options on `web-address` itself. */
 export function buildWebAddressCommand(slot: ExitSlot): Command {
-  const cmd = new Command("web-address").description(
-    "Setup web address status and configuration"
+  const cmd = new Command("web-address");
+  addSub(cmd, "status", slot, () => requestWebAddress());
+  addSub(cmd, "check <name>", slot, (name: string) =>
+    requestWebAddress({ name, op: "check" })
   );
-  cmd
-    .command("status")
-    .description("Show web address status")
-    .action(setExit(slot, () => requestWebAddress()));
-  cmd
-    .command("check")
-    .description("Check whether a web name is available")
-    .argument("<name>", "web name")
-    .action(
-      setExit(slot, (name: string) => requestWebAddress({ name, op: "check" }))
-    );
-  cmd
-    .command("pick")
-    .description("Pick a web name")
-    .argument("[name]", "optional web name")
-    .action(
-      setExit(slot, (name?: string) => requestWebAddress({ name, op: "pick" }))
-    );
-  cmd
-    .command("own-domain")
-    .description("Configure an own domain")
-    .argument("<domain>", "domain name")
-    .action(
-      setExit(slot, (domain: string) =>
-        requestWebAddress({ domain, op: "own-domain" })
-      )
-    );
+  addSub(cmd, "pick [name]", slot, (name?: string) =>
+    requestWebAddress({ name, op: "pick" })
+  );
+  addSub(cmd, "own-domain <domain>", slot, (domain: string) =>
+    requestWebAddress({ domain, op: "own-domain" })
+  );
   return cmd;
 }

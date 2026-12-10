@@ -24,7 +24,7 @@ import type { CheckMessagesAutomation } from "../memory/decisions/answer-decisio
 import { readOwnerHandles } from "../memory/read-truth";
 import type { AccessCheck } from "../records/integration";
 import { proveAutomation } from "../sources/imessage-automation-proof";
-import { type ExitSlot, runCommander, setExit } from "./cli-output";
+import { addSub, type ExitSlot, runCommander } from "./cli-output";
 
 // The Mac's side of an access card: its statuses read silently and a missing step shown to him. Every read and prompt
 // runs in the permissions helper (`life-eventkit access`), a process Life.app started, so the answer is Life's grant, never
@@ -176,46 +176,30 @@ async function printImessageAutomationState() {
 
 /** Builds `bun life imessage-automation` (`[status]|check|off`). Zero options on `imessage-automation` itself. */
 export function buildImessageAutomationCommand(slot: ExitSlot): Command {
-  const cmd = new Command("imessage-automation").description(
-    "iMessage automation proof status and controls"
-  );
-  cmd
-    .command("status", { hidden: true, isDefault: true })
-    .description("Show proven iMessage automation acts")
-    .action(setExit(slot, () => printImessageAutomationState()));
-
-  cmd
-    .command("check")
-    .description("Run the live iMessage automation test")
-    .action(
-      setExit(slot, async () => {
-        try {
-          const started = await startMessagesAutomationCheck();
-          console.log(
-            JSON.stringify(
-              "proof" in started
-                ? { proof: await started.proof }
-                : { [started.asked]: "asked" }
-            )
-          );
-          return 0;
-        } catch (e) {
-          console.error((e as Error).message);
-          return 1;
-        }
-      })
-    );
-
-  cmd
-    .command("off")
-    .description("Turn off iMessage automation acts")
-    .action(
-      setExit(slot, () => {
-        changeImessageAutomation({ acts: [], provenFor: "" });
-        return printImessageAutomationState();
-      })
-    );
-
+  const cmd = new Command("imessage-automation");
+  addSub(cmd, "status", slot, () => printImessageAutomationState(), {
+    cmd: { hidden: true, isDefault: true },
+  });
+  addSub(cmd, "check", slot, async () => {
+    try {
+      const started = await startMessagesAutomationCheck();
+      console.log(
+        JSON.stringify(
+          "proof" in started
+            ? { proof: await started.proof }
+            : { [started.asked]: "asked" }
+        )
+      );
+      return 0;
+    } catch (e) {
+      console.error((e as Error).message);
+      return 1;
+    }
+  });
+  addSub(cmd, "off", slot, () => {
+    changeImessageAutomation({ acts: [], provenFor: "" });
+    return printImessageAutomationState();
+  });
   return cmd;
 }
 
