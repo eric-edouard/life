@@ -26,7 +26,7 @@ struct ListeningLine: View {
             }
             .fixedSize()
             if let live, !live.words.isEmpty, !live.hasFailed {
-                LiveWordsText(words: live.words).lineLimit(typeSize.isAccessibilitySize ? nil : 1).truncationMode(.head)
+                LiveWordsText(words: live.words).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).truncationMode(.head)
             } else {
                 DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
             }

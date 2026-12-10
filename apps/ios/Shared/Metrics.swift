@@ -79,7 +79,7 @@ public enum Metrics {
 
     /// A flat list row (the agent's wake list, the people sheet), and the round slot that leads it.
     public enum FlatRow {
-        /// Vertical room inside a flat row.
+        /// The minimum height of a flat list row.
         public static let row: CGFloat = 48
         public static let slot: CGFloat = 32
         /// The people sheet's larger lead.

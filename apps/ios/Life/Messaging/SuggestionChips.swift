@@ -22,7 +22,7 @@ struct SuggestionChips: View {
                                 pick(index)
                             } label: {
                                 HStack(spacing: Metrics.Spacing.xs) {
-                                    Text(bubbles[0]).font(.heading).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                                    Text(bubbles[0]).font(.heading).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                                     if bubbles.count > 1 {
                                         Text("· \(bubbles.count) messages").font(.meta).monospacedDigit()
                                             .foregroundStyle(.secondary).fixedSize()
