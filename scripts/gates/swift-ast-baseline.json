@@ -1,8 +1,8 @@
 {
   "swift-no-async-orchestration-in-body": 64,
-  "swift-no-fixed-height-or-single-line": 57,
-  "swift-no-optional-pairing-target": 23,
-  "swift-no-raw-spacing-color-font": 93,
+  "swift-no-fixed-height-or-single-line": 54,
+  "swift-no-optional-pairing-target": 16,
+  "swift-no-raw-spacing-color-font": 12,
   "swift-no-try-optional": 422,
   "swift-unchecked-sendable:apps/ios/Kit/Sources/LifeMessaging/Messaging/MemoryAudioAsset.swift:public final class MemoryAudioAsset: AVURLAsset, @unchecked Sendable {": 1,
   "swift-unchecked-sendable:apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift:public final class MacLinkURLProtocol: URLProtocol, @unchecked Sendable {": 1,

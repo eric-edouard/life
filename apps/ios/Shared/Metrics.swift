@@ -79,6 +79,7 @@ public enum Metrics {
 
     /// A flat list row (the agent's wake list, the people sheet), and the round slot that leads it.
     public enum FlatRow {
+        /// The minimum height of a flat list row.
         public static let row: CGFloat = 48
         public static let slot: CGFloat = 32
         /// The people sheet's larger lead.
@@ -99,13 +100,35 @@ public enum Metrics {
         public static let pill: CGFloat = 26
     }
 
-    /// Space between and inside elements, on a 4-point grid.
+    /// Space between and inside elements: the 4-point grid and its optical insets.
     public enum Spacing {
+        /// No gap between adjoining surfaces.
+        public static let zero: CGFloat = 0
+        /// One-point separation or optical adjustment.
+        public static let hairlineGap: CGFloat = 1
+        /// A half-step optical inset.
+        public static let optical: CGFloat = 2
+        /// The inset beside a quote’s leading rule.
+        public static let tight: CGFloat = 3
         public static let xs: CGFloat = 4
+        /// A compact badge or chip inset.
+        public static let compact: CGFloat = 6
         public static let s: CGFloat = 8
+        /// Vertical room inside a flat row.
+        public static let row: CGFloat = 10
         public static let m: CGFloat = 12
+        /// Content inset inside a small card.
+        public static let content: CGFloat = 14
         public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
         public static let xxl: CGFloat = 48
     }
+
+    /// The dot before a matter’s current step.
+    public static let stepDot: CGFloat = 5
+
+    /// The most lines a quoted message, reply or suggestion preview shows at accessibility sizes.
+    public static let messagePreviewLines: Int = 3
+    /// Live dictation stays a two-line preview at accessibility sizes, keeping the newest words.
+    public static let liveWordsLines: Int = 2
 }

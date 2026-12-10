@@ -21,7 +21,7 @@ struct ReactionBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Metrics.Spacing.zero) {
             ForEach(Array(quick.keys.enumerated()), id: \.element) { index, key in
                 Button {
                     picked += 1

@@ -13,7 +13,7 @@ public struct NeedRows: View {
                 HStack(spacing: Metrics.Spacing.m) {
                     Image(systemName: symbol(row.glyph)).font(.line).foregroundStyle(Palette.muted)
                         .frame(width: Metrics.gutter).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                         Text(row.text).font(row.isFigure ? .monoTime : .body15)
                         if let detail = row.detail { Text(detail).font(.meta).foregroundStyle(Palette.muted) }
                     }

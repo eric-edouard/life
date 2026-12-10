@@ -28,7 +28,7 @@ import LifeWire
                     // A run of theirs (only its last takes the foot corner), his sent one, and his draft, per network.
                     ForEach(ChatColours.networks, id: \.self) { network in
                         let look = ChatLook.of(network)
-                        VStack(spacing: Metrics.Spacing.xs / 2) {
+                        VStack(spacing: Metrics.Spacing.optical) {
                             MessageBubble(tone: .theirs, look: look, isLastOfRun: false) {
                                 Text("Are you coming Sunday?")
                             }
@@ -54,7 +54,7 @@ import LifeWire
                 },
                 Sample("ChatListRow", route: ("messaging", 2)) {
                     // New, pinned, a group someone types in, his draft, muted with news, marked unread, a refused mark.
-                    VStack(spacing: 0) {
+                    VStack(spacing: Metrics.Spacing.zero) {
                         ChatListRow(
                             faces: [ana], networks: ["whatsapp"], name: "Lena Moreau", time: "08:12",
                             preview: "See you at 6, I'll bring the keys and the bottle opener we forgot last time",
@@ -271,14 +271,14 @@ import LifeWire
                 },
                 Sample("TextBubble", route: ("messaging", 17)) {
                     // A run of theirs, then his: a quote, a link, "Edited", the ticks; then one hidden in Life, shown.
-                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                    VStack(spacing: Metrics.Spacing.optical) {
                         TextBubble(
                             text: "Are we still on for Sunday?", look: whatsapp, isLastOfRun: false, time: "20:58")
                         TextBubble(
                             text: "The route is on example.com/routes/north-face", look: whatsapp, time: "20:59",
                             isEdited: true)
                     }
-                    VStack(spacing: Metrics.Spacing.xs / 2) {
+                    VStack(spacing: Metrics.Spacing.optical) {
                         TextBubble(
                             text: "Yes, 10 at the gym", look: whatsapp, isMine: true, isLastOfRun: false,
                             quote: MessageQuote(sender: "Lena Moreau", preview: "Are we still on for Sunday?"),
@@ -289,7 +289,7 @@ import LifeWire
                     TextBubble(text: "Wrong chat", look: whatsapp, time: "21:04").hiddenInLife(isMine: false)
                 },
                 Sample("SenderName", route: ("messaging", 18)) {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                         ForEach(Array(["Lena Moreau", "Sara Okafor", "Tom Ruiz"].enumerated()), id: \.offset) {
                             tone, name in
                             SenderName(name: name, tone: tone)
@@ -365,7 +365,7 @@ import LifeWire
                 },
                 Sample("ChatSearchRow", route: ("messaging", 22)) {
                     // A chat named like the words, then messages holding them: a 1:1's, his own, a group's.
-                    VStack(spacing: 0) {
+                    VStack(spacing: Metrics.Spacing.zero) {
                         ChatSearchRow(faces: [ana], network: "whatsapp", name: "Lena Moreau")
                         ChatSearchRow(
                             faces: [ana], network: "whatsapp", name: "Lena Moreau", time: "08:12",

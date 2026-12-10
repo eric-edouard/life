@@ -9,7 +9,7 @@ struct CountBadge: View {
 
     var body: some View {
         Text(count > 99 ? "99+" : "\(count)").font(.metaStrong).monospacedDigit().foregroundStyle(Palette.on)
-            .padding(.horizontal, Metrics.Spacing.xs + 1)
+            .padding(.horizontal, Metrics.Spacing.xs + Metrics.Spacing.hairlineGap)
             .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
             .pillFill(color).fixedSize()
             .accessibilityHidden(true)

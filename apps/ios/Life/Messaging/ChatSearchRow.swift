@@ -5,6 +5,8 @@ import SwiftUI
 import UIKit
 
 struct ChatSearchRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
+
     let faces: [ChatFace]
     let network: String
     let name: String
@@ -18,9 +20,10 @@ struct ChatSearchRow: View {
     var body: some View {
         HStack(alignment: snippet == nil ? .center : .top, spacing: Metrics.Spacing.m) {
             face
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
-                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(1)
+                    Text(name).font(.rowTitle).foregroundStyle(Palette.fg).lineLimit(
+                        typeSize.isAccessibilitySize ? nil : 1)
                     Spacer(minLength: 0)
                     if let time { Text(time).font(.meta).foregroundStyle(Palette.muted) }
                 }
@@ -51,8 +54,8 @@ struct ChatSearchRow: View {
         // The list rows' face, ring and offset, so a result reads as the row it opens.
         .overlay(alignment: .bottomTrailing) {
             NetworkMark(network: network, size: Metrics.Chat.badge)
-                .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
-                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
+                .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
+                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
         }
     }
 

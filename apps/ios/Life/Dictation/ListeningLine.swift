@@ -7,6 +7,8 @@ import ServerAPI
 import SwiftUI
 
 struct ListeningLine: View {
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
+
     let dictation: Dictation
     let live: LiveWords?
     var isOnTheMac = false
@@ -24,7 +26,9 @@ struct ListeningLine: View {
             }
             .fixedSize()
             if let live, !live.words.isEmpty, !live.hasFailed {
-                LiveWordsText(words: live.words).lineLimit(1).truncationMode(.head)
+                LiveWordsText(words: live.words).lineLimit(
+                    typeSize.isAccessibilitySize ? Metrics.liveWordsLines : 1
+                ).truncationMode(.head)
             } else {
                 DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
             }

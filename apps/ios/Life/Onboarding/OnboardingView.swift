@@ -310,7 +310,7 @@ struct OnboardingView: View {
         let battery = capture.status.batteryPercent.map { "battery \($0.value)%" }
         let isFlagged = !isApproved && (status == .off || PhoneAccess.needsSettings(status))
         let subtitle = isApproved ? approvedLine(for: access) : access.shortLine(status, paired: battery)
-        return VStack(alignment: .leading, spacing: 0) {
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             Row(
                 access: access,
                 subtitle: subtitle,
@@ -426,7 +426,7 @@ struct OnboardingView: View {
     }
 
     private func heading(_ words: String) -> some View {
-        Text(words).font(.heading).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.xs / 2)
+        Text(words).font(.heading).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.optical)
     }
 
     /// His pick under a row's Why?: the pendant's last is "I don't have one", kept, so its row reads skipped.

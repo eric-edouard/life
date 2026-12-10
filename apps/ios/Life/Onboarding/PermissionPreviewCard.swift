@@ -17,7 +17,7 @@ struct PermissionPreviewCard: View {
                     Glyph(.life, size: 17)
                         .foregroundStyle(Palette.on)
                 }
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     HStack {
                         Text(GlanceCopy.life).font(.lineStrong).foregroundStyle(Palette.fg)
                         Spacer(minLength: 0)
@@ -30,7 +30,7 @@ struct PermissionPreviewCard: View {
                 }
             }
             .padding(.horizontal, Metrics.Spacing.l)
-            .padding(.vertical, Metrics.Spacing.m + 2)
+            .padding(.vertical, Metrics.Spacing.content)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.sheet))
 
@@ -44,7 +44,7 @@ struct PermissionPreviewCard: View {
                     .foregroundStyle(Palette.fg)
                     .frame(width: 34, height: 34)
                     .background(Palette.tint, in: .circle)
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text("Café Lumen")
                         .font(.bodyStrong)
                         .foregroundStyle(Palette.fg)
@@ -101,7 +101,7 @@ struct PermissionPreviewCard: View {
                 .foregroundStyle(Palette.fg)
         }
         .padding(.horizontal, Metrics.Spacing.l)
-        .padding(.vertical, Metrics.Spacing.m + 2)
+        .padding(.vertical, Metrics.Spacing.content)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.card)
     }

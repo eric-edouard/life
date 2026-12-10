@@ -31,7 +31,7 @@ struct MatterStepRow: View {
             } else {
                 Circle()
                     .fill(Palette.fg)
-                    .frame(width: 5, height: 5)
+                    .frame(width: Metrics.stepDot, height: Metrics.stepDot)
                     .padding(.top, Metrics.Spacing.s)
                     .accessibilityHidden(true)
             }

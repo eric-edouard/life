@@ -16,7 +16,7 @@ struct RowGroup<Content: View>: View {
                         Caps(label, color: labelColor).padding(.horizontal, Metrics.Spacing.l).accessibilityAddTraits(
                             .isHeader)
                     }
-                    VStack(spacing: 0) {
+                    VStack(spacing: Metrics.Spacing.zero) {
                         ForEach(rows) { row in
                             row.appears()
                         }

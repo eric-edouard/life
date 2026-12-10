@@ -51,10 +51,10 @@ struct MessageRow: View {
     private var isLine: Bool { message.kind == .call || message.kind == .system }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
             if let tone = item.place.senderTone, let sender = message.sender, !isLine {
                 SenderName(name: sender.name, tone: tone)
-                    .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : 0)
+                    .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
             }
             HStack(alignment: .top, spacing: Metrics.Spacing.s) {
                 if hasGutter {
@@ -70,7 +70,7 @@ struct MessageRow: View {
                 shown
             }
         }
-        .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.xs / 2)
+        .padding(.top, item.place.opensRun ? Metrics.Spacing.s : Metrics.Spacing.optical)
         .task(id: message.id) { await readThumbnails() }
     }
 

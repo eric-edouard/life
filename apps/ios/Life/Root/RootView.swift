@@ -421,7 +421,7 @@ struct RootView: View {
 
     /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it.
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Metrics.Spacing.zero) {
             // A file fills its page: nothing to ask there.
             if case .file? = page {} else { askField }
             CompactTabsSlot()

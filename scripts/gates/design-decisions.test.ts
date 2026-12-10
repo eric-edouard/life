@@ -602,6 +602,9 @@ const approved = rows
   .map(([, id]) => id ?? "");
 
 test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
+  for (const router of ["PageRouter", "SheetRouter"]) {
+    expect(phone(`Shared/${router}.swift`)).toContain("NavigationStack(");
+  }
   expect(new Set(rows.map((m) => m[1])).size).toBe(rows.length);
   expect(approved.toSorted()).toEqual(
     [...Object.keys(checks), "semantic-answers"].sort()

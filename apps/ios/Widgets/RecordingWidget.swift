@@ -87,7 +87,7 @@ struct RecordingWidgetView: View {
     // MARK: Home Screen
 
     private var small: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             HStack(spacing: Metrics.Spacing.s) {
                 StatusDot(state: snapshot.dot(now: now))
                 Text(GlanceCopy.pendant)
@@ -117,7 +117,7 @@ struct RecordingWidgetView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-                .padding(.top, Metrics.Spacing.xs / 2)
+                .padding(.top, Metrics.Spacing.optical)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .foregroundStyle(Palette.fg)
@@ -165,7 +165,7 @@ struct RecordingWidgetView: View {
         Gauge(value: Double(snapshot.battery?.value ?? 0), in: 0...100) {
             Text(GlanceCopy.pendant)
         } currentValueLabel: {
-            VStack(spacing: Metrics.Spacing.xs / 4) {
+            VStack(spacing: Metrics.Spacing.hairlineGap) {
                 Image(systemName: circularSymbol)
                     .font(.caption.weight(.semibold))
                 Text(circularCaption)

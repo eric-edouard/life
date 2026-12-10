@@ -13,7 +13,7 @@ struct MediaTime: View {
 
     var body: some View {
         Text(time).font(.meta).monospacedDigit().foregroundStyle(.white)
-            .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+            .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.optical)
             .pillFill(.black.opacity(Metrics.Opacity.faded))
             .padding(Metrics.Spacing.s)
     }

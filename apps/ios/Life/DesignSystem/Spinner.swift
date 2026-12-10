@@ -24,7 +24,7 @@ struct Spinner: View {
                     .opacity(reduceMotion ? 0.55 + 0.45 * abs(sin(seconds * .pi / 1.6)) : 1)
             }
         }
-        .padding(Metrics.Spacing.xs / 4).frame(width: size.rawValue, height: size.rawValue)
+        .padding(Metrics.Spacing.hairlineGap).frame(width: size.rawValue, height: size.rawValue)
         .accessibilityElement().accessibilityLabel("In progress")
     }
 }

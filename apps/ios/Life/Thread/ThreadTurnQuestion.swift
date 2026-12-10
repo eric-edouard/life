@@ -48,8 +48,8 @@ struct ThreadTurnQuestion: View {
 
     private var question: some View {
         Text(words).font(.ownerMessage).foregroundStyle(foreground)
-            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : 0)
-            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : 0)
+            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
+            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
             .card(background)
             // A long press lifts the bubble with the system's menu.
             .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
@@ -76,7 +76,7 @@ struct ThreadTurnQuestion: View {
                 ReactionMark(reaction: reaction).frame(width: mark, height: mark)
                     .padding(Metrics.Spacing.xs)
                     .background(Palette.card, in: .circle)
-                    .overlay(Circle().stroke(Palette.bg, lineWidth: Metrics.Spacing.xs / 2))
+                    .overlay(Circle().stroke(Palette.bg, lineWidth: Metrics.Spacing.optical))
                     .offset(x: -mark / 2, y: -mark / 2)
                     .transition(.scale(scale: 0.2, anchor: .bottomTrailing).combined(with: .opacity))
             }

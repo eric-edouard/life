@@ -17,7 +17,7 @@ struct NumberedSteps: View {
                 }
             }
         }
-        .padding(.horizontal, Metrics.Spacing.m + 2).padding(.vertical, Metrics.Spacing.m)
+        .padding(.horizontal, Metrics.Spacing.content).padding(.vertical, Metrics.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(Palette.tile)
     }

@@ -112,9 +112,8 @@ public struct MCPClient: Sendable {
 
     private struct Unauthorized: Error {}
 
-    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target` when
-    /// provided: Life's id for them.
-    func uploadFile(_ data: Data, type: String, for target: PairingTarget? = nil) async throws -> String {
+    /// Keeps a photo's or file's bytes on Life's Mac (`POST /files`, the raw bytes), bound to `target`: Life's id for them.
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
         // A photo takes longer than a read to go over a slow link.
         let data = try await files(
             method: "POST", path: "files", body: data, type: type, timeout: 60, for: target)
@@ -125,14 +124,14 @@ public struct MCPClient: Sendable {
         return kept.id
     }
 
-    /// A file's bytes (`GET /files/<id>`), bound to `target` when provided, while an entry of his thread
+    /// A file's bytes (`GET /files/<id>`), bound to `target`, while an entry of his thread
     /// shows it.
-    func readFile(_ id: String, for target: PairingTarget? = nil) async throws -> Data {
+    func readFile(_ id: String, for target: PairingTarget) async throws -> Data {
         try await files(method: "GET", path: "files/\(id)", body: nil, type: nil, for: target)
     }
 
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), while the card is his.
-    func readCardFile(_ card: String, index: Int, for target: PairingTarget? = nil) async throws -> Data {
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data {
         try await files(
             method: "GET", path: "files/\(card)/\(index)", body: nil, type: nil, for: target)
     }
@@ -148,7 +147,7 @@ public struct MCPClient: Sendable {
     public func clearChatFileCache() { fileCache.removeAllCachedResponses() }
 
     /// One `POST /web-address/proof` (`WebAddressProof`): this install's proof, or nil to ask what to prove.
-    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget? = nil)
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget)
         async throws -> WebAddressProof.Answer
     {
         // An empty body, never nil: the Mac may first ask the relay and Let's Encrypt, past a read's 10 seconds.

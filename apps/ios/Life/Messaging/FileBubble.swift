@@ -93,7 +93,7 @@ struct FileBubble: View {
             HStack(spacing: Metrics.Spacing.s) {
                 Glyph(kind.mark).frame(width: Metrics.disc, height: Metrics.disc)
                     .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     Text(name).font(.lineStrong).lineLimit(2)
                     if let size { Text(size.formatted(.byteCount(style: .file))).opacity(Metrics.Opacity.dim) }
                 }

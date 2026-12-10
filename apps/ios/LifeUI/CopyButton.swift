@@ -29,7 +29,7 @@ public struct CopyButton: View {
         .overlay(alignment: .top) {
             if isCopied {
                 Text(GlanceCopy.copied).font(.meta).foregroundStyle(Palette.fg)
-                    .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs + 2)
+                    .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.compact)
                     .floatingGlass()
                     .fixedSize()
                     .offset(y: -Metrics.tapTarget + Metrics.Spacing.xs)

@@ -133,7 +133,7 @@ struct VoicesFullScreenContent: View {
     }
 
     private func lastLine(_ last: ThreadCards.NamedVoice) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: Metrics.Spacing.zero) {
             Text("\(last.who): named").foregroundStyle(Palette.muted)
             if life.cards.ask(last.ref)?.undoLine != nil {
                 Text(" · ").foregroundStyle(Palette.muted)
@@ -229,7 +229,7 @@ struct VoicesFullScreenContent: View {
         return Button(action: action) {
             HStack(spacing: Metrics.Spacing.s) {
                 if isDone { Glyph(.tick, size: 14).accessibilityHidden(true) }
-                Text(title).font(.heading).lineLimit(1).minimumScaleFactor(0.7)
+                Text(title).font(.heading).lineLimit(size.isAccessibilitySize ? nil : 1).minimumScaleFactor(0.7)
             }
         }
         .answerPill(kind, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)

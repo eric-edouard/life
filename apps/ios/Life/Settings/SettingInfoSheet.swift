@@ -7,7 +7,7 @@ struct SettingInfoSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text(info.title).font(.profileName).foregroundStyle(Palette.fg)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Metrics.Spacing.xl)

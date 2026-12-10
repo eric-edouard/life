@@ -5,6 +5,8 @@ import SwiftUI
 import UIKit
 
 struct ChatListRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize: DynamicTypeSize
+
     /// One face: a person, or a group's own picture; more: a group's members.
     let faces: [ChatFace]
     /// The row's networks, newest first (a merged row's two marks at most).
@@ -37,10 +39,11 @@ struct ChatListRow: View {
     var body: some View {
         HStack(alignment: .center, spacing: Metrics.Spacing.m) {
             face
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                     HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
-                        Text(name).font(isUnread ? .rowTitle : .titleLight).foregroundStyle(Palette.fg).lineLimit(1)
+                        Text(name).font(isUnread ? .rowTitle : .titleLight).foregroundStyle(Palette.fg).lineLimit(
+                            typeSize.isAccessibilitySize ? nil : 1)
                         if isMuted {
                             Glyph(.muted, size: Metrics.Chat.badge * 0.8).foregroundStyle(Palette.faint)
                                 .accessibilityHidden(true)
@@ -65,7 +68,7 @@ struct ChatListRow: View {
                 .motion(Motion.standard, value: typing)
             }
         }
-        .padding(.vertical, Metrics.Spacing.s + Metrics.Spacing.xs / 2)
+        .padding(.vertical, Metrics.Spacing.s + Metrics.Spacing.optical)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityWords)
@@ -90,9 +93,9 @@ struct ChatListRow: View {
                             .padding(.horizontal, Metrics.Spacing.xs)
                             .frame(minWidth: Metrics.Chat.badge + Metrics.Spacing.xs, minHeight: Metrics.Chat.badge)
                             .pillFill(Palette.tint)
-                            .padding(Metrics.Spacing.xs / 2).pillFill(Palette.bg)
+                            .padding(Metrics.Spacing.optical).pillFill(Palette.bg)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                            .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.xs / 2)
+                            .offset(x: Metrics.Spacing.xs, y: -Metrics.Spacing.optical)
                     }
                 }
             } else if let face = faces.first {
@@ -107,13 +110,13 @@ struct ChatListRow: View {
         .overlay(alignment: .bottomTrailing) {
             // Each network's mark, newest first, on a ring of the page's ground: a merged row shows its two.
             if !networks.isEmpty {
-                HStack(spacing: 0) {
+                HStack(spacing: Metrics.Spacing.zero) {
                     ForEach(networks.prefix(2), id: \.self) { network in
                         NetworkMark(network: network, size: Metrics.Chat.badge)
-                            .padding(Metrics.Spacing.xs / 2).background(Palette.bg, in: .circle)
+                            .padding(Metrics.Spacing.optical).background(Palette.bg, in: .circle)
                     }
                 }
-                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.xs / 2)
+                .offset(x: Metrics.Spacing.xs, y: Metrics.Spacing.optical)
             }
         }
     }
@@ -124,13 +127,14 @@ struct ChatListRow: View {
         } else if let typing {
             HStack(spacing: Metrics.Spacing.s) {
                 TypingDots()
-                Text(typing).font(.body15).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(typing).font(.body15).foregroundStyle(Palette.muted).lineLimit(
+                    typeSize.isAccessibilitySize ? nil : 1)
             }
             .appears(Motion.fade)
         } else if let draft {
             HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.s) {
                 Text(GlanceCopy.draft).font(.metaStrong).foregroundStyle(Palette.ai)
-                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs / 2)
+                    .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.optical)
                     .overlay { Capsule().strokeBorder(Palette.ai, style: ChatLook.dashed) }
                 Text(draft).font(.body15).foregroundStyle(Palette.ai).lineLimit(2)
             }
@@ -151,17 +155,17 @@ struct ChatListRow: View {
             if unread > 0 {
                 Text(unread > 999 ? "999+" : "\(unread)").font(.metaStrong).monospacedDigit()
                     .foregroundStyle(Palette.on)
-                    .padding(.horizontal, Metrics.Spacing.xs + Metrics.Spacing.xs / 2)
+                    .padding(.horizontal, Metrics.Spacing.xs + Metrics.Spacing.optical)
                     .frame(minWidth: Metrics.countBadge, minHeight: Metrics.countBadge)
                     .pillFill(newColour)
                     .transition(.scale.combined(with: .opacity))
             } else if isMarkedUnread {
-                Circle().fill(newColour).frame(width: Metrics.dot + Metrics.Spacing.xs / 2)
+                Circle().fill(newColour).frame(width: Metrics.dot + Metrics.Spacing.optical)
                     .frame(height: Metrics.countBadge)
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .padding(.top, Metrics.Spacing.xs / 2)
+        .padding(.top, Metrics.Spacing.optical)
         .motion(Motion.rise, value: unread)
         .motion(Motion.rise, value: isMarkedUnread)
     }

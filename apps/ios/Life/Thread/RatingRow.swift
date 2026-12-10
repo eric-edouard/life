@@ -19,7 +19,7 @@ struct RatingRow: View {
                 Spacer(minLength: 0)
                 marks
             }
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 words.padding(.top, Metrics.Spacing.s)
                 HStack(spacing: Metrics.Spacing.s) { marks }
             }

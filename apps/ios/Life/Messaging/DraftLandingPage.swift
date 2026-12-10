@@ -33,7 +33,7 @@ struct DraftLandingPage: View {
     var body: some View {
         Group {
             if case .outOfReach(let why)? = landing?.state {
-                VStack(spacing: 0) {
+                VStack(spacing: Metrics.Spacing.zero) {
                     // The seam's notice, or the read's own words when only the read found Life out of reach.
                     if life.isOutOfReach { MessagingOutOfReach() } else { NoticeBlock(title: why, mark: .mac) }
                     PageLoadingSkeleton(kind: .chatList)

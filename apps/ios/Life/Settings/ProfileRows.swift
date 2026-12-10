@@ -8,7 +8,7 @@ struct ProfileRows: View {
     @Binding var path: [SettingsPath]
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Metrics.Spacing.zero) {
             let parts = ProfilePart.allCases
             ForEach(Array(parts.enumerated()), id: \.element) { index, part in
                 NavigationLink(value: SettingsPath.profile(part)) {

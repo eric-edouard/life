@@ -403,7 +403,7 @@ final class LifeStore {
 
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
-        _ store: ReadStore<Value>, key: String = "", target: PairingTarget? = nil,
+        _ store: ReadStore<Value>, key: String, target: PairingTarget,
         parse: @escaping @Sendable (String) throws -> Value,
         keep: (@MainActor (String, Date) -> Void)? = nil,
         fetch: @escaping @Sendable (String?) async throws -> String
@@ -458,8 +458,8 @@ final class LifeStore {
     }
 
     /// Whether a `.notPaired` reply for `target` applies to the active pairing.
-    private func isCurrentPairing(_ target: PairingTarget?) -> Bool {
-        target?.admits(origin: pairedOrigin, clientID: pairedClientID) ?? true
+    private func isCurrentPairing(_ target: PairingTarget) -> Bool {
+        target.admits(origin: pairedOrigin, clientID: pairedClientID)
     }
 
     /// Life no longer knows this phone (a read says so): nothing of it stays.
