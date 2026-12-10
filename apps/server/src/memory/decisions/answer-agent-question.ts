@@ -33,7 +33,7 @@ import { appendWithdrawals } from "./decision-ask";
 import { sendOnAnswer } from "./decision-send";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
-import type { Freshen } from "./draft-send-parts";
+import type { Freshen, OnStep } from "./draft-send-parts";
 import { STALE_WORDS } from "./life-decisions";
 
 // His answer to a card (agent-questions.ts) and the act it runs, each with its outcome line: his Send of its draft
@@ -138,7 +138,7 @@ export function recordDoneSeen(
 async function lookOnAnswer(
   d: Omit<AgentQuestion, "state">,
   look: LookForDone,
-  onStep?: (step: string, detail?: Record<string, unknown>) => void
+  onStep?: OnStep
 ) {
   onStep?.("looking");
   const outcome = await look(d).then(
@@ -155,7 +155,7 @@ async function settleOnAnswer(
   kind: "added" | "ended" | "ran",
   d: Omit<AgentQuestion, "state">,
   run: () => Promise<unknown>,
-  onStep?: (step: string, detail?: Record<string, unknown>) => void
+  onStep?: OnStep
 ) {
   // A run gives its id, an add its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
@@ -240,7 +240,7 @@ export async function answerAgentQuestion(
     freshen?: Freshen;
     look?: LookForDone;
     now?: Date;
-    onStep?: (step: string, detail?: Record<string, unknown>) => void;
+    onStep?: OnStep;
     run?: RunApifyByHisWord;
     /** The card's version his answer names (`named`) and the version of the card as Life shows it now (`shown`): a moved card is refused before anything is written. */
     version?: { named?: string; shown: string };

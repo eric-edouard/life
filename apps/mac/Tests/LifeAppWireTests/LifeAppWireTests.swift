@@ -13,7 +13,7 @@ private func fixture(_ name: String) throws -> Data {
 
 @Test("mac-status-integrations-decodes: every row of /status/integrations, each field the app reads")
 func statusIntegrationsDecode() throws {
-    let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("status_integrations"))
+    let rows = try JSONDecoder.life().decode([Integration].self, from: fixture("read_integrations"))
     #expect(
         rows.map(\.id) == ["ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health"])
     // Every group of the server's union uses the shared wire model.

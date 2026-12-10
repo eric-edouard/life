@@ -27,6 +27,7 @@ import {
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/observation";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
 import { carriedOf } from "./main-session-fresh";
@@ -74,6 +75,7 @@ test("his app uploads a file once by its bytes; an agent's token or none is refu
   const first = await upload("made-up photo bytes", await his());
   expect(first.status).toBe(200);
   const kept = (await first.json()) as { id: string; size: number };
+  expectWire("files", kept);
   expect(kept.id).toMatch(FILE_ID);
   expect(kept.size).toBe(19);
   expect(existsSync(askFilePathOf(kept.id))).toBe(true);

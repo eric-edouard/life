@@ -62,7 +62,7 @@ export const outgoingOf = (
 export const sendStepsOf = (
   draft: StoredDraft | undefined,
   sources = enabledSources()
-) =>
+): CardStep[] =>
   draft
     ? [
         ...(isChat(sources.find((x) => x.name === draft.channel))
@@ -79,6 +79,19 @@ export const STEP = {
   confirmed: "confirmed",
   handed: "handed",
 } as const;
+
+/** Every step a card's answer reports as it passes (his app's `ActionStepKind`): its send's, its act's, its look's. */
+export type CardStep =
+  | (typeof STEP)[keyof typeof STEP]
+  | "added"
+  | "done_seen"
+  | "ended"
+  | "looking"
+  | "queued"
+  | "ran"
+  | "recorded";
+/** Hears each step of a card's answer as it passes. */
+export type OnStep = (step: CardStep, detail?: Record<string, unknown>) => void;
 
 /** Whether a send goes into a chat (checked for writing since), not a mail: the one test the steps and the check share. */
 export const isChat = (s?: Descriptor): s is Descriptor & { kind: "chat" } =>
@@ -175,7 +188,7 @@ export async function sendBubbles(
     bytes: Uint8Array[];
     check: (sent: readonly string[]) => Promise<void>;
     freshen?: Freshen;
-    onStep?: (step: string, detail?: Record<string, unknown>) => void;
+    onStep?: OnStep;
     path: SendPath;
   }
 ) {
@@ -218,7 +231,7 @@ async function sendEdit(
   draft: StoredDraft,
   id: string,
   path: SendPath,
-  onStep?: (step: string, detail?: Record<string, unknown>) => void
+  onStep?: OnStep
 ) {
   if (!path.edit) {
     throw never("this chat allows no editing");

@@ -33,8 +33,8 @@ export interface DecisionOption {
   label: string;
   looks?: true;
   outgoing?: true;
-  /** On a plan card's two options: `start` the plan, or `decline` it (the option role). */
-  role?: "decline" | "start";
+  /** What the option is to his app (`optionRoleOf`), set on the way out. */
+  role?: OptionRole;
   runs?: true;
   takes: "note" | "person" | "person or name" | null;
 }
@@ -396,6 +396,48 @@ export const isLaterOptions = (
   (options[0] === "later" ||
     ((group === undefined || group === "your move") &&
       options[0] === "not-now"));
+
+/** What an option is to his app, so it reads no id or label (`option role`, docs/glossary.md). */
+export type OptionRole =
+  | "decline"
+  | "later"
+  | "organization"
+  | "put-off"
+  | "send"
+  | "start";
+
+const PUT_OFF_IDS = new Set(["not-now", "wait"]);
+const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
+
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+export const optionRoleOf = (
+  card: { group?: DecisionGroup | null; plan?: unknown },
+  o: { icon?: AnswerIcon; id: string; label: string; outgoing?: true }
+): OptionRole | undefined => {
+  if (card.plan && (o.id === "start" || o.id === "decline")) {
+    return o.id;
+  }
+  if (
+    o.id === "start" &&
+    (card.group === "new matter" || card.group === "your move")
+  ) {
+    return "start";
+  }
+  if (card.group === "name" && o.id === "organization") {
+    return "organization";
+  }
+  if (o.id === "later" || (card.group === "your move" && o.id === "not-now")) {
+    return "later";
+  }
+  if (
+    o.icon === "later" ||
+    PUT_OFF_IDS.has(o.id) ||
+    PUT_OFF_LABELS.has(o.label)
+  ) {
+    return "put-off";
+  }
+  return o.outgoing ? "send" : undefined;
+};
 
 /** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers); `answerDecision` enforces `cardVersion` at runtime. */
 export const AnswerDecisionInput = z.object(AnswerDecisionFields).strict();

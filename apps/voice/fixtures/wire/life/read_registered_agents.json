@@ -162,5 +162,6 @@
     "verdict": "broken",
     "why": ["No caretaker: your complaints have no one to fix them."]
   },
-  "helper": "running"
+  "helper": "running",
+  "version": "87ef10f8a3b122f1"
 }

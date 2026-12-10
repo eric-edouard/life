@@ -19,6 +19,7 @@ import { OWNER } from "../identity/read-truth";
 import { readPeople } from "../people/read-people";
 import { enabledSources } from "../units/sources";
 import { oneLineOf } from "../units/units";
+import type { OnStep } from "./draft-send-parts";
 import {
   type ChatSource,
   type Freshen,
@@ -36,7 +37,6 @@ import {
 // "someone wrote since" checked first (`wroteSince`). A source sends through its send path (`Descriptor.send`). What a
 // draft names and holds is resolved when its card is asked (draft-ask.ts).
 
-type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 /** A send's checks: who hears its steps, where "someone wrote since" counts from, and his own sends it leaves out (`wroteSince`). */
 interface SendSteps {
   /** Host's catch-up of the channel's archive before each bubble after the first (`Freshen`); none: the gap alone. */

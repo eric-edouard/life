@@ -40,6 +40,7 @@ export const READ_SETTINGS = connectorTool({
     ].join(" "),
   ],
   surfaces: ["connector", "reads"],
+  versioned: true,
 });
 
 /**

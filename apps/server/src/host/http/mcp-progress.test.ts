@@ -9,6 +9,7 @@ import { LOG_DIR, logFileOf } from "../../core/log";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
+import type { ToolCall } from "../connector/tool-call";
 import { buildServer } from "./mcp";
 import { lifeServerOf, tool } from "./mcp-tool";
 
@@ -127,7 +128,13 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
     input: z.object({}),
     name: "repeat",
     run: (_a, call) => {
-      for (const step of ["plan", "words", "words", "words", "done"]) {
+      for (const step of [
+        "recorded",
+        "words",
+        "words",
+        "words",
+        "confirmed",
+      ] as const) {
         call.report({ step });
       }
       return Promise.resolve("ok");
@@ -158,8 +165,16 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
   expect(
     line.steps.map((x: { count?: number; step: string }) => [x.step, x.count])
   ).toEqual([
-    ["plan", undefined],
+    ["recorded", undefined],
     ["words", 3],
-    ["done", undefined],
+    ["confirmed", undefined],
   ]);
+});
+
+test("progress-step-closed: a step outside ProgressStep does not compile", () => {
+  const steps: unknown[] = [];
+  const call: Pick<ToolCall, "report"> = { report: (p) => steps.push(p) };
+  // @ts-expect-error "plann" is no step: tsc fails here when the union stops being closed.
+  call.report({ step: "plann" });
+  expect(steps).toHaveLength(1);
 });

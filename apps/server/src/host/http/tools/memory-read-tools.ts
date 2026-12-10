@@ -155,6 +155,7 @@ export const MEMORY_READ_TOOLS = [
       peopleAndOrganizationsPage,
     ],
     surfaces: ["connector", "reads"],
+    versioned: true,
   }),
   connectorTool({
     access: "read",

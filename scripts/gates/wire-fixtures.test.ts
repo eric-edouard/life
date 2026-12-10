@@ -35,13 +35,15 @@ function wireNamesOf(source: string, file = "made-up.test.ts") {
 }
 
 // The gate runs each producer once to check contents; this check only finds fixtures with no producer (#2859, #2858).
-test("wire-fixtures-have-producers: every wire/life fixture is named by a server test", () => {
-  const named = new Set(
+const producedNames = () =>
+  new Set(
     repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".test.ts"]).flatMap(
       (file) =>
         wireNamesOf(readFileSync(join(LIFE_CODE_DIR, file), "utf8"), file)
     )
   );
+test("wire-fixtures-have-producers: every wire/life fixture is named by a server test", () => {
+  const named = producedNames();
   expect(readdirSync(WIRE).filter((file) => !named.has(file))).toEqual([]);
 });
 
@@ -130,4 +132,36 @@ test("Swift client calls are exhaustively inventoried and every call names a reg
   expect(
     appleToolsOf('readPages("read_people_and_organizations", field: "people")')
   ).toEqual(["read_people_and_organizations"]);
+});
+
+/** The HTTP paths his apps call outside the connector, as their fixtures name them: `POST /files`, `POST /web-address/proof`. */
+const APPLE_CLIENT_PATHS = ["files", "web_address_proof"];
+/** The calls among `calls` with no server-produced fixture `<call>.json` or `<call>_<case>.json`. */
+const unfixturedOf = (calls: readonly string[], produced: Set<string>) =>
+  calls.filter(
+    (call) =>
+      ![...produced].some(
+        (file) => file === `${call}.json` || file.startsWith(`${call}_`)
+      )
+  );
+test("client-calls-have-producers: every tool and HTTP path his apps call has a server-produced wire fixture", () => {
+  expect(
+    unfixturedOf(
+      [...APPLE_CLIENT_TOOLS, ...APPLE_CLIENT_PATHS],
+      producedNames()
+    )
+  ).toEqual([]);
+  expect(
+    unfixturedOf(
+      ["read_thread", "read_settings", "files"],
+      new Set([
+        "read_thread_answered.json",
+        "read_settings_x.json",
+        "files.json",
+      ])
+    )
+  ).toEqual([]);
+  expect(
+    unfixturedOf(["read_thread", "read_mat"], new Set(["read_matter.json"]))
+  ).toEqual(["read_thread", "read_mat"]);
 });

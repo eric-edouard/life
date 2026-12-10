@@ -15,12 +15,11 @@ import {
   ridingOf,
   sessionOf,
 } from "./decision-context";
-import { planRoleOf } from "./decision-problems";
 import { type CardVersionAct, cardVersionOf } from "./life-decisions";
 
 // An agent's card as the inbox and the thread show it, built from its stored question.
 
-/** What a decision's card holds beyond every check's shape (`decisions.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes (and, on a plan card, its `role`: its id), its last send that did not go, the older card it replaces ("Replaces an older draft"), his change asked of its draft
+/** What a decision's card holds beyond every check's shape (`decisions.ts`): its `ask` line, its `recommended` option, a draft's quick `edits`, what a replacing card `changed`, its needs with their lines (an access need's steps with their status, from `access`, the Mac's statuses read once per inbox), how and whether Life saw it done, its plan's steps and what they were gathered from, its options with what each takes, its last send that did not go, the older card it replaces ("Replaces an older draft"), his change asked of its draft
  * (`revision`: being redone, or not changed once `REVISION_WAIT` passed) and, on the card that made it, his words it
  * answered (`revised`). */
 export const decisionOfAgentQuestion = (
@@ -45,7 +44,6 @@ export const decisionOfAgentQuestion = (
   notSent: notSentOf(d),
   options: d.options.map((o) => ({
     ...o,
-    ...(d.plan && planRoleOf(o.id) ? { role: planRoleOf(o.id) } : {}),
     ...(d.multiSelect && isPlainNoOf(o) ? { plainNo: true } : {}),
     takes: o.takes ?? null,
   })),

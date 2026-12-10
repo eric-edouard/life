@@ -217,7 +217,7 @@ function controlByHisWord(id: string, c: HisControl, said?: string) {
 
 /** The action step of one to-do item closed by his word: ticked, or removed on his Drop. */
 export const closedStepOf = (isDropped: boolean) =>
-  isDropped ? "todo_items_removed" : "todo_items_ticked";
+  isDropped ? ("todo_items_removed" as const) : ("todo_items_ticked" as const);
 
 /**
  * His word that the steps `open` (`openStepsOf`) are done, or with `isDropped` won't be done (his Drop), through the
@@ -424,7 +424,10 @@ async function reopenByHisWord(
     .map((s) => s.ref);
   report({
     limitSeconds: Math.ceil((ticked.length * TICK_LIMIT_MS + QUICK_MS) / 1000),
-    plan: [...(ticked.length > 0 ? ["todo_items_reopened"] : []), "recorded"],
+    plan: [
+      ...(ticked.length > 0 ? (["todo_items_reopened"] as const) : []),
+      "recorded",
+    ],
   });
   const hisNote = typeof said.note === "string" ? said.note : undefined;
   const note = hisNote ?? "Reopened.";

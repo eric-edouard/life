@@ -29,6 +29,7 @@ import {
 import { TYPED_DEADLINE_MS } from "./decision-request";
 import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
+import type { OnStep } from "./draft-send-parts";
 import { type Freshen, sendLimitMs } from "./draft-send-parts";
 
 // The send of a decision's draft on his answer (`answerAgentQuestion`, which hands it `sendDraft`, the one send): once, with
@@ -38,7 +39,6 @@ import { type Freshen, sendLimitMs } from "./draft-send-parts";
 // stopped after some went leave the card answered and, when the rest surely did not go, ask its remainder card.
 
 type Send = NonNullable<AgentQuestion["send"]>;
-type OnStep = (step: string, detail?: Record<string, unknown>) => void;
 
 /** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
 export const ACT_GRACE = MIN;

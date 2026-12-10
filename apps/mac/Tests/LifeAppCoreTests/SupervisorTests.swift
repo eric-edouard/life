@@ -190,7 +190,7 @@ func answer(
     func retainIntegrations() async throws {
         let ready = try answer(started: false)
         let file = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../apps/voice/fixtures/wire/life/status_integrations.json").standardized
+            .appending(path: "../../../../apps/voice/fixtures/wire/life/read_integrations.json").standardized
         let rows = try JSONDecoder.life().decode([Integration].self, from: Data(contentsOf: file))
         let result = TestValue<Result<[Integration], HelperReadFailure>>(.success(rows))
         let supervisor = Supervisor(

@@ -75,7 +75,7 @@ import {
   START_STAGES,
   WAIT_MS,
 } from "../agents/change-registered-agent";
-import type { Caller, ToolCall } from "../connector/tool-call";
+import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
 import {
   closedStepOf,
   endByHisWord,
@@ -389,7 +389,7 @@ function planOf(
   closing: readonly MatterStepNow[],
   starts: boolean,
   isDropped: boolean
-) {
+): ProgressStep[] {
   if (known) {
     return [
       "recorded",
@@ -397,10 +397,10 @@ function planOf(
       ...(act === "end" && closing.some((s) => s.kind === "todo_item")
         ? [closedStepOf(false)]
         : []),
-      ...(act === "end" ? ["ended"] : []),
-      ...(act === "look" ? ["looking", "done_seen"] : []),
-      ...(act === "add" ? ["added"] : []),
-      ...(act === "run" ? ["ran"] : []),
+      ...(act === "end" ? (["ended"] as const) : []),
+      ...(act === "look" ? (["looking", "done_seen"] as const) : []),
+      ...(act === "add" ? (["added"] as const) : []),
+      ...(act === "run" ? (["ran"] as const) : []),
     ];
   }
   if (starts) {

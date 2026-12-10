@@ -85,12 +85,14 @@
           "label": "Send it",
           "outgoing": true,
           "takes": null,
-          "icon": "send"
+          "icon": "send",
+          "role": "send"
         },
         {
           "id": "no",
           "label": "Not now",
-          "takes": null
+          "takes": null,
+          "role": "put-off"
         }
       ],
       "plan": null,
@@ -497,12 +499,14 @@
           "label": "Send it",
           "outgoing": true,
           "takes": null,
-          "icon": "send"
+          "icon": "send",
+          "role": "send"
         },
         {
           "id": "no",
           "label": "Not now",
-          "takes": null
+          "takes": null,
+          "role": "put-off"
         }
       ],
       "plan": null,
@@ -777,14 +781,14 @@
         {
           "id": "start",
           "label": "Start the plan",
-          "role": "start",
-          "takes": null
+          "takes": null,
+          "role": "start"
         },
         {
           "id": "decline",
           "label": "Not this plan",
-          "role": "decline",
-          "takes": null
+          "takes": null,
+          "role": "decline"
         }
       ],
       "plan": [
@@ -868,13 +872,15 @@
           "icon": "agent",
           "id": "start",
           "label": "Hand over",
-          "takes": null
+          "takes": null,
+          "role": "start"
         },
         {
           "icon": "later",
           "id": "not-now",
           "label": "Not now",
-          "takes": null
+          "takes": null,
+          "role": "later"
         },
         {
           "ends": "step",
@@ -957,7 +963,8 @@
           "icon": "agent",
           "id": "start",
           "label": "Start an agent",
-          "takes": null
+          "takes": null,
+          "role": "start"
         },
         {
           "icon": "no",
@@ -1053,7 +1060,8 @@
           "icon": "organization",
           "id": "organization",
           "label": "Organization",
-          "takes": null
+          "takes": null,
+          "role": "organization"
         },
         {
           "icon": "hide",
@@ -1272,5 +1280,5 @@
   "deadlinesToday": 0,
   "now": 6,
   "total": 12,
-  "version": "a6476f511d346655"
+  "version": "e05e23dfa733214c"
 }

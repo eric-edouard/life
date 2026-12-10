@@ -183,7 +183,8 @@
           "icon": "agent",
           "id": "start",
           "label": "Start an agent",
-          "takes": null
+          "takes": null,
+          "role": "start"
         },
         {
           "icon": "no",

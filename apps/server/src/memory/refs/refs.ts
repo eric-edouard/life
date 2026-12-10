@@ -1,5 +1,5 @@
 import { DAY } from "../../core/clock";
-import { SourceName } from "../../core/names";
+import { type DecisionGroup, SourceName } from "../../core/names";
 import { AppointmentId } from "../../records/appointment";
 import {
   EpisodeId,
@@ -16,6 +16,7 @@ import { MatterId } from "../../wire/matter-id";
 import { shownRecipientOf } from "../asks/draft";
 import { AgentQuestionId } from "../decisions/agent-question-lines";
 import { isAskPage } from "../decisions/decision-request";
+import { optionRoleOf } from "../decisions/life-decisions";
 import { isDay } from "../time/zone-time";
 import { parseReadPartRef, type ReadPartRef } from "./read-part";
 
@@ -219,11 +220,13 @@ export const lifeLinksOf = (context: string | null) =>
     return "error" in r ? [] : [{ kind: r.kind, ref }];
   });
 
-/** A card as he is shown it: its `life:` links (`lifeLinksOf`), each option's answer icon (`answerIconOf`) and its draft's chat by a name, never an account id (`shownRecipientOf`), worked out when read. Pure. */
+/** A card as he is shown it: its `life:` links (`lifeLinksOf`), each option's answer icon (`answerIconOf`) and role (`optionRoleOf`) and its draft's chat by a name, never an account id (`shownRecipientOf`), worked out when read. Pure. */
 export const shownCardOf = <
-  O extends Parameters<typeof answerIconOf>[0],
+  O extends Parameters<typeof answerIconOf>[0] & { id: string; label: string },
   C extends {
     context: string | null;
+    group?: DecisionGroup | null;
+    plan?: unknown;
     draft?: { chat?: string; to?: string } | null;
     options: readonly O[];
   },
@@ -242,7 +245,9 @@ export const shownCardOf = <
   lifeLinks: lifeLinksOf(card.context),
   options: card.options.map((o) => {
     const icon = answerIconOf(o);
-    return icon ? { ...o, icon } : o;
+    const shown = icon ? { ...o, icon } : o;
+    const role = optionRoleOf(card, shown);
+    return role ? { ...shown, role } : shown;
   }),
 });
 

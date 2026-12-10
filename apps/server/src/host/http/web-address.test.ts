@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 // biome-ignore lint/performance/noNamespaceImport: a test stops the clock
 import * as clockModule from "../../core/clock";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { Verify } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
@@ -160,9 +161,9 @@ test("a second proof keeps the first proof's time, so the fallback still comes a
       method: "POST",
     });
   try {
-    expect(await (await send()).json()).toEqual({
-      waiting: "setup's pick of a name",
-    });
+    const first = await (await send()).json();
+    expectWire("web_address_proof", first);
+    expect(first).toEqual({ waiting: "setup's pick of a name" });
     now.mockReturnValue(later(59));
     await send();
     expect(isPickOverdueOf(readWebAddressState(), later(60))).toBe(true);

@@ -44,7 +44,7 @@ import {
   readCardLaters,
 } from "./card-later";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
-import type { Freshen } from "./draft-send-parts";
+import type { Freshen, OnStep } from "./draft-send-parts";
 import {
   laterInstructionOf,
   laterOf,
@@ -125,7 +125,7 @@ interface WriterExtras {
   changeSetting?: ChangeSettingByCard;
   checkMessagesAutomation?: CheckMessagesAutomation;
   endYourMove?: EndYourMove;
-  onStep?: (step: string, detail?: Record<string, unknown>) => void;
+  onStep?: OnStep;
   startAgent?: StartAgent;
   voice?: Voice;
 }

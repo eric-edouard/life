@@ -13,6 +13,7 @@ import { readLedger } from "../../../memory/ledger/read-ledger";
 import { LEDGER } from "../../../memory/store/memory-paths";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { isOwnerWriteOf } from "../../cli";
 import { runCommander } from "../../commands/cli-output";
 import {
@@ -98,6 +99,7 @@ test('his tap revokes a paired app only after his "Are you sure?"; an agent\'s t
     client: "old-phone",
     confirmed: true,
   });
+  expectWire("revoke_paired_app", JSON.parse(revoked.text));
   expect(JSON.parse(revoked.text)).toEqual({
     client: "old-phone",
     name: "Life for iPhone",
@@ -122,6 +124,7 @@ test("a Mac step off the list is refused naming the steps; a design basic is set
     change: { kind: "set", name, value: basic?.default },
   });
   expect(set.isError).toBe(false);
+  expectWire("change_design", JSON.parse(set.text), true);
   expect(JSON.parse(set.text).basics[name ?? ""]).toBe(basic?.default);
   // designResetAllIsOneUndo: owner tap resets multiple changed basics in one connector call, undone in one step.
   const firstSet = await call(await his(), "change_design", {

@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { answerPageOf, withinBudgetOf } from "./mcp-tool";
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import { CONNECTOR_TOOLS } from "./mcp";
+import { answerPageOf, lifeServerOf, tool, withinBudgetOf } from "./mcp-tool";
 
 test("the budget's cut, measured once per item, is the one halving each whole serialization found", () => {
   const read = {
@@ -51,4 +54,80 @@ test("a paged read gives the page asked for with the next cursor, and stays whol
     todoItems: ["d", "e"],
   });
   expect(answerPageOf("text", "todoItems", 2)).toBe("text");
+});
+
+test("versioned-read-if-not: a versioned read answers its version, only {version, unchanged} for that version, and its run never sees ifNot", async () => {
+  const server = lifeServerOf(
+    "connector",
+    new McpServer({ name: "test", version: "1" })
+  );
+  const seen: unknown[] = [];
+  let list = ["a", "b"];
+  tool(server, {
+    access: "read",
+    input: z.object({ limit: z.int().optional() }),
+    name: "made_up_read",
+    run: (args) => {
+      seen.push(args);
+      return Promise.resolve({ list, own: args.limit ?? null });
+    },
+    says: "A made-up read.",
+    versioned: true,
+  });
+  const call = async (args: Record<string, unknown>) => {
+    const response = await createMcpHandler(() => server.mcp).fetch(
+      new Request("https://life.example.test/mcp", {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: {
+            _meta: {
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                name: "phone",
+                version: "1",
+              },
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            },
+            arguments: args,
+            name: "made_up_read",
+          },
+        }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+          "mcp-method": "tools/call",
+          "mcp-name": "made_up_read",
+          "mcp-protocol-version": "2026-07-28",
+        },
+        method: "POST",
+      })
+    );
+    const text = await response.text();
+    const body = JSON.parse(text.slice(text.indexOf("{")));
+    return JSON.parse(body.result.content[0].text);
+  };
+  const first = await call({ limit: 3 });
+  expect(first).toEqual({ list: ["a", "b"], own: 3, version: first.version });
+  expect(await call({ ifNot: first.version, limit: 3 })).toEqual({
+    unchanged: true,
+    version: first.version,
+  });
+  list = ["a"];
+  const changed = await call({ ifNot: first.version, limit: 3 });
+  expect(changed.list).toEqual(["a"]);
+  expect(changed.version).not.toBe(first.version);
+  expect(seen).toEqual([{ limit: 3 }, { limit: 3 }, { limit: 3 }]);
+  // The four reads his apps keep in sync: a fixture dropping one fails here.
+  expect(
+    CONNECTOR_TOOLS.filter((t) => t.versioned)
+      .map((t) => t.name)
+      .sort()
+  ).toEqual([
+    "read_instructions",
+    "read_people_and_organizations",
+    "read_registered_agents",
+    "read_settings",
+  ]);
 });

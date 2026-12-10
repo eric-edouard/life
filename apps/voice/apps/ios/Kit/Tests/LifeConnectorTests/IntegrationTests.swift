@@ -2,10 +2,10 @@
 import Foundation
 import Testing
 
-/// Every integration as Life sends it (`status_integrations.json`, written by the server's tests and read by Life.app
+/// Every integration as Life sends it (`read_integrations.json`, written by the server's tests and read by Life.app
 /// too), with fields this build doesn't read (`howFarBack`, `holds`, `backfill`): every group of the server's union.
 @Test func whatHeCanTurnOnDecodesAsLifeSendsIt() throws {
-    let list = try IntegrationList.parsed(wireText("life/status_integrations.json"))
+    let list = try IntegrationList.parsed(wireText("life/read_integrations.json"))
     #expect(
         list.all.map(\.id) == [
             "ai", "source:notes", "source:gmail", "network:telegram", "pendant", "source:apple-health",

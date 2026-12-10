@@ -10,6 +10,7 @@
         "agent": null,
         "asker": "planner",
         "at": "2026-11-18T10:00:00.000Z",
+        "cardVersion": "0000000000000001",
         "clips": [],
         "context": "A made-up reason to ask.",
         "deadline": "2026-11-18T10:00:00.000Z",
@@ -53,12 +54,14 @@
             "label": "Send it",
             "outgoing": true,
             "takes": null,
-            "icon": "send"
+            "icon": "send",
+            "role": "send"
           },
           {
             "id": "wait",
             "label": "Wait",
-            "takes": null
+            "takes": null,
+            "role": "put-off"
           },
           {
             "icon": "drop",
@@ -82,7 +85,6 @@
         },
         "subject": null,
         "title": "Ask Kit",
-        "cardVersion": "0000000000000001",
         "confirm": [],
         "head": {
           "name": "Kit Moreau",

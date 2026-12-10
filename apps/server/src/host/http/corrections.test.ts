@@ -4,6 +4,7 @@ import { logEvents, logFileOf } from "../../core/log";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as inbox from "../cards/inbox";
@@ -77,9 +78,9 @@ test("connector-dismiss-check: his token dismisses one of Life's own questions a
 
 test("a memory correction answers the lines it wrote, as the door's does; one with no `correction` is refused", async () => {
   const correction = { kind: "wrong", observations: ["obs_000000000001"] };
-  expect(await correct({ correction, kind: "memory" })).toMatchObject({
-    done: [correction],
-  });
+  const done = await correct({ correction, kind: "memory" });
+  expectWire("correct_memory", done, true);
+  expect(done).toMatchObject({ done: [correction] });
   await expect(correct({ kind: "memory" })).rejects.toThrow(
     "give the `correction`"
   );

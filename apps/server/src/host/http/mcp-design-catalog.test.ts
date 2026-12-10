@@ -26,5 +26,5 @@ test("read_design_catalog is conditional and has no write arguments", async () =
     version: first.version,
   });
   // The shape Kit decodes: one wire fixture, which drifts on either side first.
-  expectWire("design-catalog", first);
+  expectWire("read_design_catalog", first);
 });

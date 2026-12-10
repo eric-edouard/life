@@ -20,6 +20,7 @@ import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
+import { answerVersionOf, unchangedOf } from "../cards/inbox";
 import type { Caller } from "../connector/tool-call";
 
 // How an MCP tool of Life's is registered: its arguments checked, its answer as text, every call logged (`mcp.call`).
@@ -45,11 +46,14 @@ const ANNOTATIONS = {
 export const notHis = () =>
   notDone("this app was paired as an agent, and an agent's words are not his.");
 
+/** What a tool answers: words, an object, a list, or nothing. */
+type ToolAnswer = string | Record<string, unknown> | readonly unknown[] | null;
+
 /** A tool's work: its arguments and its caller. */
 export type Tool<S extends z.ZodObject> = (
   args: z.infer<S>,
   caller: Caller<LifeServer>
-) => Promise<string | Record<string, unknown> | readonly unknown[] | null>;
+) => Promise<ToolAnswer>;
 
 /**
  * One tool: its `name`, `says` (its description whole, or its short line then its tool page, made when it is
@@ -69,6 +73,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   paged?: string;
   run: Tool<S>;
   says: string | readonly [says: string, page: string | (() => string)];
+  /** Its answer carries `version`, and `ifNot` with that version answers only `{version, unchanged: true}` (`versionedOf`). */
+  versioned?: true;
 }
 
 /** One of the connector's tools (`host/http/tools/`), whatever its input: `surfaces`, the servers it is on (`reads`: a read alone). */
@@ -342,6 +348,7 @@ export function tool<S extends z.ZodObject>(
     run,
     says: description,
     surfaces,
+    versioned,
   } = def;
   const on: readonly LifeServer["mode"][] = surfaces ?? [server.mode];
   if (access !== "read" && on.includes("reads")) {
@@ -352,7 +359,10 @@ export function tool<S extends z.ZodObject>(
   }
   const annotations = ANNOTATIONS[access];
   // Every input strict, here alone: an argument no tool reads is refused, never silently dropped.
-  const inputSchema = (paged ? input.extend(PAGE.shape) : input).strict();
+  const inputSchema = input
+    .extend(paged ? PAGE.shape : {})
+    .extend(versioned ? { ifNot: IfNot } : {})
+    .strict();
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
@@ -440,14 +450,14 @@ export function tool<S extends z.ZodObject>(
           if (isHisOnly && agent) {
             throw notHis();
           }
-          if (!paged) {
-            return run(parsed.data as z.infer<S>, caller);
-          }
-          const { cursor, limit, ...rest } = parsed.data as z.infer<S> &
+          // The page and the version are the definition's, never its run's: they are taken off its arguments.
+          const { cursor, limit, ...unpaged } = parsed.data as z.infer<S> &
             z.infer<typeof PAGE>;
-          return run(rest as z.infer<S>, caller).then((a) =>
-            answerPageOf(a, paged, limit, cursor)
-          );
+          const base = paged ? unpaged : parsed.data;
+          const { ifNot, ...own } = base as { ifNot?: string };
+          return run((versioned ? own : base) as z.infer<S>, caller)
+            .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
+            .then((a) => (versioned ? versionedOf(a, ifNot) : a));
         },
         isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined
@@ -515,6 +525,19 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
     return result;
   });
 }
+
+/** A versioned read's answer (`ToolDefinition.versioned`): its own version, the digest of what it answers, never of the files it read (what it reads may change with the clock under the same files); only `unchangedOf` it when the caller holds that version. */
+const versionedOf = (
+  answer: ToolAnswer,
+  ifNot: string | undefined
+): ToolAnswer => {
+  // Words (a person read's "no one") or a list carry no version: they answer whole.
+  if (typeof answer === "string" || answer === null || Array.isArray(answer)) {
+    return answer;
+  }
+  const version = answerVersionOf(JSON.stringify(answer));
+  return version === ifNot ? unchangedOf(version) : { ...answer, version };
+};
 
 /** A versioned read's `ifNot`: the `version` of the caller's last answer. */
 export const IfNot = z

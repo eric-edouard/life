@@ -5,6 +5,7 @@ import { clock, DAY } from "../../core/clock";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { rpc } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   hasPairedPhone,
   isPairedClient,
@@ -696,7 +697,10 @@ test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone an
       await invoke(signed.access_token, "change_design", {
         change: { kind: "resetAll" },
       });
-      await invoke(signed.access_token, "open_mac_step", { step: "pair" });
+      expectWire(
+        "open_mac_step",
+        await invoke(signed.access_token, "open_mac_step", { step: "pair" })
+      );
       const old = await registered("Old app");
       await signIn(old, pair());
       await invoke(signed.access_token, "revoke_paired_app", {
