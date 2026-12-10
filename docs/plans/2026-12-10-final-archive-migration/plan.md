@@ -22,7 +22,8 @@ are quoted from those documents, **not newly verified owner counts**. Approval u
 later copy proof.
 
 Paths beginning `derived/` in the change list mean `LIFE_STATE_DIR/`, not necessarily the checkout's derived folder.
-Memory and capture archives are under `LIFE_OWNER_DATA_DIR`; phone and voice-server stores belong to those apps.
+Memory is under `LIFE_OWNER_DATA_DIR`, and the capture archive is under `LIFE_MACHINE_DIR/archive` (`sources/archived.ts`);
+phone and voice-server stores belong to those apps.
 Life never opens the voice server's database as a second API: its own migration component owns that database.
 The final release coordinates those components as one conversion, not independent live cutovers.
 
@@ -34,7 +35,7 @@ branch supplying the new reader, even where that branch's change-list repeats a 
 
 | Source / line | Store or file | Old → new; exact mapping | Treatment | New-shape reader / owner |
 |---|---|---|---|---|
-| M, retired release steps | `host/migrate.ts` (code) | Seven startup steps and `runReleaseMigrations` removed → one bounded final conversion; do not revive recurring startup rewrites | No stored rows | App startup barrier proposed below; historical functions at `fd16cd81f^:apps/server/src/host/migrate.ts` define mappings |
+| M, retired release steps | `host/migrate.ts` (code) | Eight retired startup rewrites from `fd16cd81f^:apps/server/src/host/migrate.ts`: dry run counts old-shape lines with one predicate each (`isOldCorrection`, `attention:` keys, old decision names, `OLD_FILE`, missing senders, seen-decisions file, old calendar tags, all 7 retired settings keys); count 0 → recorded with no rewrite code; count > 0 → that rewrite and its test only | Count first, rewrite only if count > 0 | App startup barrier proposed below; `final-migration-replays-retired-release-steps` asserts the 8 counts |
 | M, historical settings | State `settings.json` | Delete only retired top-level `agents`, `notifications`, `aura`; preserve all other values | Map; already reported run, detect rather than assume | M `core/settings.ts`, `core/setting-definitions.ts` |
 | H9, settings | State `settings.json` | Delete nested `desk.handOut`, `desk.asksAnsweredBy`, `personal.relationshipReads`, `voice.backups`; missing keys are no-ops | Map | H9 `core/settings.ts` strict schema |
 | M, historical corrections | `memory/corrections.jsonl` | `not-worth-naming` → `decision-dismissed` with `name:<key>`; `check-dismissed` → `decision-dismissed`; in deleted corrections' `shown` and `keptMatterVersions[].key`, `attention:` → `matter:`; preserve ids, words, time, order and unrelated fields | Map; already reported run | M `memory/deletions.ts`, `memory/decisions/decisions.ts` |
@@ -61,12 +62,12 @@ branch supplying the new reader, even where that branch's change-list repeats a 
 | I, add-on cursors | State `memory/addon-cursors.json` | New schemaVersion 1: messaging cursors, mail stamps, reply/correction FileCursors, pending-month backlog and opaque person-month digests; no writing text | Rebuild from sources; preserve summaries; no paid replay on a reset cursor: proven by the zero-model-call check below, not assumed | I `personal/{addon-cursors,histories}.ts` |
 | H1, voice authentication | State `voice-quiet/secrets.json` | Add random `lifeToken` only if absent, retain existing secrets; host passes hash as `LIFE_TOKEN_HASH`; Life stops authenticating with `deviceToken` | Automatic, verify only (`host/voice.ts:66` `mintVoiceSecrets`); no second minter; never print | H1 `host/voice.ts:mintVoiceSecrets`, `sources/voice-server/voice-server-call.ts` |
 | H8, phone library | Phone `library.sqlite` | Drop `feed_text` virtual search table and `feed_rows_conversation` index using existing library migration; retain feed rows, cursor, outbox and download state | Automatic, verify only (the library migrator) | H8 `apps/voice/apps/ios/Kit/Sources/Library/LibraryStore.swift`; `LibraryCacheTests.swift` |
-| M, matters set-aside | `memory/matter-log.jsonl` | Preserve whole old log as `memory/matter-log.pre-rebuild.jsonl`; refuse pre-existing destination on first run; clean new log from last 60 days' raw sources via `screenChunks` | Preserve original; recompute agreed derived readings | M `memory/matters/{matter-catch,matter-observer,matter-events}.ts`; temporary recompute runner proposed |
+| M, matters set-aside | `memory/matter-log.jsonl` | Preserve whole old log as `memory/matter-log.pre-rebuild.jsonl`; refuse pre-existing destination on first run; clean new log from last 60 days' raw sources via `screenChunks` (`matter-arrival.ts`) | Preserve original; recompute agreed derived readings | M `memory/matters/{matter-arrival,matter-catch,matter-observer,matter-events}.ts`; temporary recompute runner proposed |
 | M, matters delivery | State `memory/matter-deliveries.json` | `notified` log events → explicit delivered-at-baseline mark for every recomputed/carried open matter; missing file also reads delivered now | Rebuild baseline, not migrate notification events | M `memory/matters/matter-delivery.ts`, gate readers |
 | M, retired matter events | New `memory/matter-log.jsonl` | No `notified`, `legacy`, `pin` or `legacy` closure proof; retain those bytes only in pre-rebuild input | Fresh event format, no compatibility parser | M `records/matter-event.ts`, `memory/matters/matter-events.ts` after final removal |
 | M, new matter fields | New `memory/matter-log.jsonl` | Fresh `closed.why: quiet`, `closing.ask`, `closing.nextLook`, extraction-produced `step_ended`; use current writers and raw evidence, not guessed backfills | Recompute under unchanged 7-day quiet and held-ending rules | M `memory/{extract,matters/matter-events,matters/matter-sweep}.ts` |
 | M, non-observer matters | Pre-rebuild → new log | Carry every still-open `origin: ask` (reported 10) and `origin: agent` (43); deterministic `matterIdOf`, preserve owner/agent words and evidence, no retired event kinds; closed remain retired | Must-map, not replace with model guesses; ids unchanged; deduplicate against the recompute by id | M `records/matter-event.ts`, index and `desk/door/open-matter.ts` |
-| M, old matter controls | `memory/corrections.jsonl` | Keep historical `move-ended` and all unrelated corrections, especially deletions/instructions; drop only pre-rebuild matter `deferred` Laters and `matter-*` overrides, never non-matter Later cards | Explicit approved exception to line-count preservation; report counts by kind and exact predicate. `writeWhole` changes the file's inode and offsets, resetting the corrections FileCursor in `addon-cursors.json` (`personal/addon-cursors.ts:34-41`) and the memory index's file cursors: the migration seeds those cursors at the new end, and the proof asserts zero model calls on the first histories pass | M `memory/matters/{move-ended,held-matters}.ts`, decision Later readers |
+| M, old matter controls | `memory/corrections.jsonl` | Keep historical `move-ended`, `matter-reopened` (explicitly kept), and all unrelated corrections, especially deletions/instructions; drop **exactly** `RETIRED_MATTER_CORRECTION_KINDS` (`records/observation.ts`) plus `deferred` lines matching a named matter test (carrying a `matter` field or a matter-card ref), never non-matter Later cards; delete parse-only legacy schemas in the same change | Explicit approved exception to line-count preservation; report counts by kind and exact predicate. `writeWhole` changes the file's inode and offsets, resetting the corrections FileCursor in `addon-cursors.json` (`personal/addon-cursors.ts:34-41`) and the memory index's file cursors: the migration seeds those cursors at the new end, and the proof asserts zero model calls on the first histories pass | M `memory/matters/{move-ended,held-matters}.ts`, `memory/retirements.ts`, decision Later readers |
 | M, desk assignments | State `desk/desk.sqlite` | Reported 6 open matter assignments: 2 owner-opened keep their carried matter (ids unchanged); 4 desk-opened close via the desk's own missing-matter rule unless the recompute reproduces their matter | No store step, no raw SQL; verify on the copy | M `desk/wakes/matter-net.ts`, `records/matter-event.ts:50` |
 | M, matter wire/index | State `memory/matter-index.sqlite`, wire | `probably_done` → `closing`, `sourceRef` → `ref`, `ownerHoldsSince` → `control` + `heldSince`, add `reopenedAt`; current `INDEX_VERSION` | Automatic, verify only (rebuilds on `INDEX_VERSION`); wire has no historical file to rewrite | M `memory/matters/matter-index*.ts`, `host/matter-talk-read.ts`, iOS `Models/Matter.swift` |
 
@@ -78,10 +79,9 @@ unconditionally on the first writable open by any process (`voice-store.ts:52-56
 a worktree, so it may already have happened; "stop for reconciliation" cannot be honoured. Instead:
 
 1. Back up `watch/voice.sqlite` (SQLite backup API) before anything opens it writable.
-2. Preflight with the read-only `readStore` (`voice-store.ts:121`); a store already at version 3 is accepted.
+2. Preflight with the read-only `readStore` (`voice-store.ts:121`): count existing `chapters` and `jobs` rows before the first writable open, check which voice-server SQL migrations are already applied, and accept a store already at version 3.
 3. The backup is the preservation of any `chapters`/`jobs` rows.
-4. Order inside the barrier: mint the voice token (automatic, `host/voice.ts:66`), start the voice server (its own
-   SQL migrations run), fold until `feed_state.refolding = 0` (`voice-server-feed.ts:258-265`), then matters.
+4. Order inside the barrier: hold the voice server start until the owner OKs `search_clusters` (preflight checks if already applied); mint the voice token (automatic, `host/voice.ts:66`), start the voice server (its own SQL migrations run), then the coordinator runs the voice-feed replay step (`voice-server-feed.ts`) while `watch` remains parked until `feed_state.refolding = 0` (`voice-server-feed.ts:258-265`), then matters.
 5. A turn the replay does not return loses its `seen_at` (`refold_turn_seen` is cleared at the end,
    `voice-server-feed.ts:260`). The proof counts seen turns before and after and requires the replay to cover every
    stored turn.
@@ -98,10 +98,11 @@ Use the positive live guard from `core/platform.ts`: `isAppState(LIFE_STATE_DIR)
 The migration is not a CLI task for the owner. A diagnostic dry-run and copy harness call the same implementation;
 commands below are proposed interfaces, not features that exist today.
 
-The coordinator holds, for the whole run, the four service locks in `MACHINE_DIR` (`archive`, `gateway`, `watcher`,
-`desk`: `hold`, `core/lock.ts`; `docs/operations.md:82`) and `memory-lock.ts:locked` (no `unlockedFor`); preflight
-refuses if any is held. Every worktree shares the live data, so a narrower lock is not enough. Startup remains parked
-throughout all components. No desk store step is needed: matters are carried with their ids unchanged (`matterIdOf` is a pure function of key
+The coordinator holds, for the whole run, every service lock in `SERVICES` (`archive`, `gateway`, `watch`, `desk`,
+`chat-sync`: `hold`, `core/lock.ts`; `docs/operations.md:82`), `memory-lock.ts:locked` (no `unlockedFor`), and the
+night's own `NIGHT_LOCK`; preflight refuses if any lock is held or if any `com.ericedouard.life*` launchd job is loaded
+(the voice server holds no service lock, yet its store is migrated). Every worktree shares the live data, so a narrower
+lock is not enough. Startup remains parked throughout local components. No desk store step is needed: matters are carried with their ids unchanged (`matterIdOf` is a pure function of key
 and primary source, `records/matter-event.ts:50`), so owner-opened assignments keep their matter. The desk closes an
 assignment whose matter is gone by itself (`matterEndOutcomeOf`, `desk/wakes/matter-net.ts`: a missing matter closes
 with `MATTER_MISSING_OUTCOME`), so a desk-opened assignment whose matter the recompute does not reproduce closes on
@@ -116,7 +117,10 @@ implementing PR adds one exported statement list to the openers' schema (the exi
 `DROP INDEX IF EXISTS messages_at` is a one-time step. The additive voice search table needs explicit approval below.
 
 1. **Preflight, no writes:** validate final reader schemas, expected old shapes, space for backup + staging + WAL,
-   stopped writer barrier and data repo without a remote. Count proposed changes, unexpected kinds and unresolved
+   stopped writer barrier (all locks free and 0 `com.ericedouard.life*` launchd jobs loaded) and data repo without a
+   remote. Count proposed changes, the 8 retired `host/migrate.ts` predicates (including all 7 retired settings keys),
+   `chapters`/`jobs` rows in `watch/voice.sqlite`, which voice-server SQL migrations are already applied, every matter
+   that would flip open → closed on replay (sent to the owner before the run), unexpected kinds and unresolved
    refs. Read raw settings before strict validation. Dry-run prints aggregate before/after counts by file/table,
    retained/dropped/mapped categories, schema versions, SQL operations and estimated model work; no text, ids,
    credentials, calendar edits, model calls, cache deletion or marker creation. Refuse unknown/ambiguous shapes.
@@ -128,10 +132,11 @@ implementing PR adds one exported statement list to the openers' schema (the exi
    approved correction drops and fresh matter log. Detect malformed records and torn UTF-8 tails by bytes; fail
    without dropping data, preserve original bytes for diagnosis. Unchanged files are not rewritten: no reparsing or
    pretty-printing of unchanged lines. Frozen units, source exports, original attachments and send history stay unchanged.
-4. **Component stores:** apply capture index DDL and voice additive migration through their owners; perform voice
-   projection catch-up. Apply the phone migration on its own local store when that app starts, as a recorded
-   component of this release; do not claim phone completion from Mac success. Build fresh derived indexes only
-   after authoritative files are published. No background model sweep is launched by the conversion.
+4. **Component stores:** apply capture index DDL (from the single exported opener statement list) and hold the voice
+   server start until the owner OKs `search_clusters` (then let its own migrator run and run the coordinator's voice
+   feed replay while `watch` stays parked). The phone is outside the coordinator and migrates on its own next update via
+   its existing `LibraryStore` migrator (never blocks the Mac's restart; do not claim phone completion from Mac success).
+   Build fresh derived indexes only after authoritative files are published. No background model sweep is launched by the conversion.
 5. **Matters:** the 60-day recompute is a resumable step after Life restarts, not inside the barrier: Life starts on an
    empty matter log (a missing deliveries file already reads "delivered now") with carried matters published, so a
    quota stop never leaves Life down. First time one day-chunk, report cost/ETA, then prove three days on a copy before the approved 60-day
@@ -153,9 +158,9 @@ implementing PR adds one exported statement list to the openers' schema (the exi
    old migrator's 2000–2100 interval and document its bounds; retag only matches, preserve event IDs/content/times/
    guests/reminders. Refuse missing or conflicting `lifeCard`/`lifeDecision`, never invent an id (deliberate: the old step wrote an empty
    `lifeDecision` when `lifeCard` was missing). Requery after writes;
-   failures remain pending. The 9 Dec keyring timeout is **not proof of completion**. Copy proof uses a fake calendar
-   adapter, never Google. Local success and external completion have separate status; no final done marker until
-   both and required component proofs pass. No event create/delete/send occurs.
+   failures remain pending and retry on each app start until a requery is clean (never blocks the Mac's restart). The 9 Dec keyring timeout is **not proof of completion**. Copy proof uses a fake calendar
+   adapter, never Google. Local success lifts the local startup barrier on local proof; external calendar completion is
+   tracked separately until clean. No event create/delete/send occurs.
 8. **Finish:** validate all readers, commit the completion receipt with input/output hashes and aggregate counts
    privately, resume only once the barrier passes. Second run is a no-op, including tokens, matters, assignments
    and calendar tags. Remove the temporary recompute runner and one-time migration code only after proven app-run
@@ -172,12 +177,13 @@ backups are local state, not new facts in memory. Preflight never treats a marke
 The implementer supplies reviewed absolute source paths and a private destination; never discover them by a broad
 home-directory scan. Keep Life and all writers stopped for a consistent multi-store snapshot.
 
-1. Allocate private directories for `backup`, `trial/data`, `trial/state`, `trial/voice` and `trial/phone` (mode 700).
+1. Allocate private directories for `backup`, `trial/data`, `trial/state`, `trial/machine` and `trial/voice` (mode 700;
+   no `trial/phone` — prove the phone change with `LibraryCacheTests` on a fixture).
    Record source→destination manifest and permissions locally. Copy ordinary files with `cp -p`: all relevant
    `memory/` JSONL and folders, `truth/`, imports required by readers, state settings/cursors/marks and secret files.
    Copy the data repo's local history if needed for its commit invariant, preserving **no remote**. Never add a remote.
-2. For **each SQLite** in the manifest (capture archive DBs, memory SQLite, state voice/desk/index DBs and authorized
-   voice/phone snapshots), use the SQLite backup API, not `cp` of DB/WAL/SHM. Exact per-file pattern:
+2. For **each SQLite** in the manifest (capture archive DBs into `trial/machine/archive`, memory SQLite, state voice/desk/index DBs and authorized
+   voice snapshot), use the SQLite backup API, not `cp` of DB/WAL/SHM. Exact per-file pattern:
 
    ```sh
    # Variables are reviewed manifest entries, not default owner paths. Paths must contain no SQL quote/newline.
@@ -189,19 +195,20 @@ home-directory scan. Keep Life and all writers stopped for a consistent multi-st
    ```
 
    Create parents first. Inventory every database by format, including SQLite files without a `.sqlite` suffix;
-   exclude their sidecars from ordinary-file copying. Phone snapshot must be acquired via its app/device-authorized
-   backup path; no assumption that its library lives on the Mac. Preserve secret files privately, never log values.
-3. Before importing Life modules, set **both** `LIFE_OWNER_DATA_DIR="$trial/data"` and
-   `LIFE_STATE_DIR="$trial/state"`; configure the voice server and phone test adapters to their trial stores.
+   exclude their sidecars from ordinary-file copying. Preserve secret files privately, never log values.
+3. Before importing Life modules, set **all three** env vars: `LIFE_OWNER_DATA_DIR="$trial/data"`,
+   `LIFE_STATE_DIR="$trial/state"`, and `LIFE_MACHINE_DIR="$trial/machine"` (the real app run sets **none** of them:
+   `core/platform.ts` throws if `LIFE_MACHINE_DIR` is set on his own Life); configure the voice server test adapter to
+   its trial store.
    Canonicalize every resolved path and reject any production path, symlink escape or live machine-store fallback.
    All Google, send, push, scheduler and dispatch adapters are fake/offline; no production network credentials are
    used. Reads that normally reach local Mac databases use supplied copy adapters or fail closed.
 4. The proposed `scripts/final-archive-migration-proof.ts` harness invokes the same coordinator:
 
    ```sh
-   LIFE_OWNER_DATA_DIR="$trial/data" LIFE_STATE_DIR="$trial/state" \
+   LIFE_OWNER_DATA_DIR="$trial/data" LIFE_STATE_DIR="$trial/state" LIFE_MACHINE_DIR="$trial/machine" \
      bun scripts/final-archive-migration-proof.ts --dry-run
-   LIFE_OWNER_DATA_DIR="$trial/data" LIFE_STATE_DIR="$trial/state" \
+   LIFE_OWNER_DATA_DIR="$trial/data" LIFE_STATE_DIR="$trial/state" LIFE_MACHINE_DIR="$trial/machine" \
      bun scripts/final-archive-migration-proof.ts --apply
    ```
 
@@ -232,7 +239,9 @@ home-directory scan. Keep Life and all writers stopped for a consistent multi-st
 
 Required synthetic regression cases in the implementation, one per risk: `final-migration-dry-run-no-writes`,
 `final-migration-idempotent-resume`, `final-migration-preserves-archive-rows`, `final-migration-preserves-voice-seen`,
-`final-migration-carries-owner-and-agent-matters`, and `final-migration-refuses-live-checkout`.
+`final-migration-carries-owner-and-agent-matters`, `final-migration-refuses-live-checkout`, and
+`final-migration-replays-retired-release-steps` (asserting the 8 retired `host/migrate.ts` counts including all 7 retired
+settings keys). Prove the phone `LibraryStore` migration with `LibraryCacheTests` on a fixture.
 Keep existing matter cases from #2978, especially reopen/deletion/held-ending, incoming-only watches, raw proof and
 7-day quiet behaviour. Do not remove cases beyond the five already approved there. Report the existing producer
 cases and bounded replay results, not a claimed new full-history proof.

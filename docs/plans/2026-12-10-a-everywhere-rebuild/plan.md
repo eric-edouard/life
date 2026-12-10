@@ -890,9 +890,15 @@ From `docs/plans/2026-12-10-final-archive-migration/plan.md` on `main`, fixed in
 
 ## 11. Tracker (tick as steps land)
 
-- [ ] Wave 0: §2 question sent · answers recorded here (A1–A5, F1–F10, M-a–M-f, R-a, R-b, each verbatim with time) ·
-  map criteria edit · approval lines · #2977 closed · migration doc fixed · `docs/builders.md` flake rule ·
-  `rebuild-briefs/a/` · tracker issues · stale worktrees removed
+- **Owner answers recorded verbatim (Wave 0 gate, 2026-12-10):**
+  - **Hard ruling (16:10 +07:00):** `NEVER Codex anywhere (not for code reviews, not for plan reviews, not for builders; drop R-b from Section 2.4 and keep non-critical plan reviews on Opus).`
+  - **M-a–M-f + T1 (16:12 +07:00):** `(Recommended) Yes to all: M-a through M-f and 5 s slow-test cap (T1)`
+  - **R-a (16:12 +07:00):** `(Recommended) Yes, run Opus builders and Sonnet helpers on Claude Primary`
+  - **Cleanup (16:12 +07:00):** `(Recommended) Delete all 18 r2/* worktrees and branches, close #2977 and #2978, keep #2444 parked and #2881 open until Wave 5`
+  - **A1–A5 (16:14 +07:00):** `(Recommended) Yes to all A1-A5 (archive indexes, immediate close + ask on non-record endings, facts-only wakes, DNS check)`
+  - **F1–F10 (16:14 +07:00):** `(Recommended) Yes to all F1-F10 (all 10 A-forced changes above)`
+- [x] Wave 0: §2 question sent · answers recorded here (A1–A5, F1–F10, M-a–M-f, T1, R-a, Cleanup; R-b dropped) ·
+  map criteria edit (`tooling.gating.honest-fixtures` placed in `tooling.gating` because `repo.gating` is at `health.py`'s max 6/cell; `health.py check` = `map ok`, 186 counted + `repo.simplicity.compatibility-inventory` = 187 A targets) · approval lines (`.claude/rules/sources.md`, `AGENTS.md`) · #2977 & #2978 closed (#2881 PR 7b ticked) · migration doc fixed (Fable's 7 fixes + G1–G4) · `docs/builders.md` flake rule · `rebuild-briefs/a/` · tracker issue #3004 · 18 `r2/*` + clean merged worktrees removed
 - [ ] Wave 1: W1-GATES pushed · W1-MOVE merged (landing time: __) · W1-ENGINE merged
 - [ ] Wave 2 tranche A: B-APPLE · B-MAC · B-VOICE · B-RELAY
 - [ ] Wave 2 tranche B: B-BASE · B-CAPTURE · B-MEMORY · B-CARDS · B-MATTERS · B-DESK · B-HOST · B-TOOLS-DOCS

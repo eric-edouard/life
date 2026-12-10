@@ -301,6 +301,20 @@
       }
     },
     {
+      "id": "foundations.structure.wire-home",
+      "area": "foundations",
+      "angle": "structure",
+      "question": "Do non-stored cross-boundary contracts live in wire/ while records/ holds only stored records?",
+      "anchors": {
+        "A": "Every non-stored cross-boundary contract lives in `wire/`, `records/` holds only stored records, and a gate fails a non-stored schema in `records/` or a stored one in `wire/`",
+        "B": "`wire/` holds the contracts; the few elsewhere carry a written reason",
+        "C": "`wire/` exists but several non-stored contracts sit in `records/` or `core/`",
+        "D": "Contracts mixed with stored records with no reason",
+        "E": "No home for contracts",
+        "F": "A wire change silently changes a stored shape on a traced path"
+      }
+    },
+    {
       "id": "foundations.structure.file-jobs",
       "area": "foundations",
       "angle": "structure",
@@ -1734,10 +1748,10 @@
       "id": "desk.scale.event-retention",
       "area": "desk",
       "angle": "scale",
-      "question": "Are consumed desk events retired, with bounded read work?",
+      "question": "Does consumed desk-event history stay out of tick work, every row kept?",
       "anchors": {
-        "A": "Old consumed data has no influence on tick work, and cleanup is scheduled incrementally",
-        "B": "Retention and indexed reads bound routine event work",
+        "A": "Old consumed rows have no influence on tick work, every row is kept (owner ruling: unlimited history), and a tick-budget query-plan test holds it",
+        "B": "Indexed reads keep routine event work bounded with every row kept",
         "C": "Some readers use indexed windows; others scan historical rows",
         "D": "Retention exists, but readers scan before filtering",
         "E": "Events are never pruned and ticks scan all history",
@@ -1792,8 +1806,8 @@
       "angle": "gating",
       "question": "Do tests stop lifecycle inconsistency and unbounded tick work?",
       "anchors": {
-        "A": "`bun run check` covers every lifecycle path (wait events, close, recover, retention) and tick budgets, rejecting malformed transitions and unbounded work",
-        "B": "Wait events, closing, recovery, retention and tick budgets have passing tests",
+        "A": "`bun run check` covers every lifecycle path (wait events, close, recover, event-history bounds) and tick budgets, rejecting malformed transitions and unbounded work",
+        "B": "Wait events, closing, recovery, event-history bounds and tick budgets have passing tests",
         "C": "Some recovery paths or tick budgets are uncovered",
         "D": "Happy-path turns only",
         "E": "No lifecycle or work guard",
@@ -2474,7 +2488,7 @@
       "angle": "native",
       "question": "Does background capture and sync bound its wake-ups, Bluetooth use and network use?",
       "anchors": {
-        "A": "Each background activity has a stated budget (wake-ups, scan duty, upload batch), battery use is measured and recorded, and work backs off on low power",
+        "A": "Each background activity has a stated budget enforced in code, its wake-ups and CPU time are logged against it, a test fails past budget, and work backs off on low power",
         "B": "Background work is batched and backs off, with stated limits per activity",
         "C": "The main paths are batched; one polls or scans continuously",
         "D": "Background work runs whenever it can",
@@ -2610,7 +2624,7 @@
       "angle": "frontend",
       "question": "Do screens keep render cost bounded (lazy lists, sized images, no work in view bodies)?",
       "anchors": {
-        "A": "Long lists are lazy with stable identity, images are decoded at display size off the main thread, view bodies do no I/O or heavy computation, and scrolling is profiled on the longest real thread",
+        "A": "Long lists are lazy with stable identity, images are decoded at display size off the main thread, view bodies do no I/O or heavy computation, and scrolling is profiled on a made-up thread at least as long as the longest real one (a count, no content), result recorded",
         "B": "Lists are lazy, images are sized, and bodies are free of heavy work",
         "C": "Main screens are efficient; some build eagerly or compute in bodies",
         "D": "Eager lists and full-size images are common",
@@ -2742,6 +2756,20 @@
         "D": "Strict concurrency is off for a target",
         "E": "No isolation discipline",
         "F": "A race in the supervisor or helper double-starts a job or drops dictation ranges"
+      }
+    },
+    {
+      "id": "mac.native.failure-visible",
+      "area": "mac",
+      "angle": "native",
+      "question": "Does every helper failure reach the menu bar and status with its reason rather than being swallowed?",
+      "anchors": {
+        "A": "Every helper failure (start failure, crash loop, decode failure, unreachable server) reaches the menu bar and status within one interval with its reason, none is swallowed by `try?`, each case tested",
+        "B": "Most reach the menu bar; a few `try?` with written reasons",
+        "C": "Some visible, others swallowed",
+        "D": "Logged only",
+        "E": "No signal",
+        "F": "A crash-looping helper or decode failure leaves the menu bar showing healthy (traced)"
       }
     },
     {
@@ -3039,6 +3067,20 @@
       }
     },
     {
+      "id": "tooling.gating.honest-fixtures",
+      "area": "tooling",
+      "angle": "gating",
+      "question": "Do performance and shape gates run on production schemas with dated, issue-backed exemptions?",
+      "anchors": {
+        "A": "Every performance and shape gate runs on the production schema and code path (no test-only indexes or schemas), every exemption is listed once with a date and an open issue, and the check fails when one is past due or its issue is closed",
+        "B": "Production shapes; exemptions listed with issues, a few undated",
+        "C": "Most gates on production shapes; some test-only fixture or undated folder exemption",
+        "D": "Several gates on test-only shapes or whole-folder exemptions",
+        "E": "Gates do not test production",
+        "F": "A gate passes while the guarded production path breaks its rule (traced)"
+      }
+    },
+    {
       "id": "tooling.simplicity.earned-tools",
       "area": "tooling",
       "angle": "simplicity",
@@ -3112,7 +3154,7 @@
       "id": "repo.gating.merge-gate",
       "area": "repo",
       "angle": "gating",
-      "question": "Does the check run on every push and gate every merge?",
+      "question": "Does the check run on every push and gate every merge (no CI, documented: the trace is local)?",
       "anchors": {
         "A": "The pre-push hook runs the check on what the diff touches and whole on a landing push, merges go only through the one merge door on the PR's current head, and neither can be skipped without leaving a trace",
         "B": "Every push runs the check, and every merge goes through the one door",
@@ -3190,6 +3232,20 @@
         "D": "Many dependencies duplicate each other or the standard library",
         "E": "Dependencies added freely",
         "F": "A patched or abandoned dependency blocks upgrades or ships a known flaw"
+      }
+    },
+    {
+      "id": "repo.simplicity.compatibility-inventory",
+      "area": "repo",
+      "angle": "simplicity",
+      "question": "Is every compatibility or legacy path inventoried with a removal condition and due date?",
+      "anchors": {
+        "A": "Every compatibility or legacy path is listed once with its removal condition and due date, the check fails on an unlisted one, and after the rebuild the list holds only owner-approved entries",
+        "B": "Listed with conditions, a few undated",
+        "C": "Partly listed",
+        "D": "Named \"earned until X\" in comments only",
+        "E": "No list",
+        "F": "A compatibility path rewrites or misreads stored data on a traced path"
       }
     },
     {
