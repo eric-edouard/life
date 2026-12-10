@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import lifeCatalog from "../../../../voice/apps/ios/Kit/Sources/LifeConnector/Resources/life-catalog.json";
 import { BLOCKS } from "../../wire/answer-blocks";
 import {
-  A2UI_COMPONENTS,
   A2UINode,
   BLOCKS_VERSION,
   bundledCatalog,
@@ -42,8 +41,8 @@ test("life-catalog.json enforces semantic tokens only, and no draft/send surface
     "radius",
     "style",
   ]);
-  expect(A2UI_COMPONENTS).not.toContain("Draft");
-  expect(A2UI_COMPONENTS).not.toContain("Send");
+  expect(Object.keys(lifeCatalog.components)).not.toContain("Draft");
+  expect(Object.keys(lifeCatalog.components)).not.toContain("Send");
   for (const def of Object.values(lifeCatalog.components)) {
     if ("properties" in def && def.properties) {
       for (const prop of Object.keys(def.properties)) {

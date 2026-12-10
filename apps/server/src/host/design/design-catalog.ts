@@ -11,9 +11,6 @@ import { BLOCKS } from "../../wire/answer-blocks";
 /** Building-block version from the canonical A2UI v1.0 catalog (`life-catalog.json`). */
 export const BLOCKS_VERSION = lifeCatalog.blocks;
 
-/** Closed A2UI v1.0 component allowlist drawn by `LifeA2UICatalog`. */
-export const A2UI_COMPONENTS = Object.keys(lifeCatalog.components);
-
 /** Closed actions a catalog component may fire: fixed in Swift, never invented in JSON. */
 export const CATALOG_ACTIONS = lifeCatalog.actions as [string, ...string[]];
 
