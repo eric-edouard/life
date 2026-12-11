@@ -1003,19 +1003,17 @@
   "const:MATTER_CHANGE": ["sha256:d29f5d75f502d5bc"],
   "const:MATTER_DONE_OUTCOME": ["\"its matter is done\""],
   "const:MATTER_EVAL_BAR": [
-    "{\"closureRecall\":0.5,\"precision\":0.75,\"recall\":0.75}"
+    "{\"closureRecall\":0.9,\"precision\":0.75,\"recall\":0.85}"
   ],
   "const:MATTER_EVAL_MIN_JUDGED": ["0.75"],
-  "const:MATTER_EVAL_MOST": [
-    "{\"criticalMissed\":0,\"duplicates\":0,\"falseCloses\":0,\"misworded\":0,\"unwanted\":1}"
-  ],
+  "const:MATTER_EVAL_MOST": ["{\"criticalMissed\":0,\"falseCloses\":0}"],
   "const:MATTER_FILTER_PROMPT": ["\"memory-matter-filter.v1\""],
   "const:MATTER_HANDED_BACK": ["\"matter.handed_back\""],
   "const:MATTER_MERGED_DUPLICATE_OUTCOME": [
     "\"its matter merged into one another assignment carries\""
   ],
   "const:MATTER_MISSING_OUTCOME": ["\"its matter is missing\""],
-  "const:MATTER_OBSERVER_PROMPT": ["\"memory-matter-observer.v11\""],
+  "const:MATTER_OBSERVER_PROMPT": ["\"memory-matter-observer.v12\""],
   "const:MATTER_OVERRIDES": [
     "[\"offer\",\"private\",\"high-impact\",\"low-impact\",\"direct\",\"no-direct\"]"
   ],

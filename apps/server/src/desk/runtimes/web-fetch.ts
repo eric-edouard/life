@@ -1,4 +1,4 @@
-import { htmlTextOf } from "../../../core/html-text";
+import { htmlTextOf } from "../../core/html-text";
 
 // A public page as text, one way for everyone who fetches one: a pi agent's `web_fetch` (`desk/runtimes/pi/web-tools.ts`)
 // and the desk's `pages` event channel (`events/event-channels.ts`), which compares what it gives between reads.

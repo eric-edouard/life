@@ -190,32 +190,6 @@
   },
   {
     "after": null,
-    "before": ["{\"closureRecall\":0.5,\"precision\":0.75,\"recall\":0.75}"],
-    "key": "const:MATTER_EVAL_BAR",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": null,
-    "before": ["0.75"],
-    "key": "const:MATTER_EVAL_MIN_JUDGED",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": null,
-    "before": [
-      "{\"criticalMissed\":0,\"duplicates\":0,\"falseCloses\":0,\"misworded\":0,\"unwanted\":1}"
-    ],
-    "key": "const:MATTER_EVAL_MOST",
-    "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["\"memory-matter-observer.v12\""],
-    "before": ["\"memory-matter-observer.v11\""],
-    "key": "const:MATTER_OBSERVER_PROMPT",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993)"
-  },
-  {
-    "after": null,
     "before": ["sha256:e7503fd8c7a8aad6"],
     "key": "const:MATTER_WORDS",
     "ruling": "round-1-unaudited: Wave 4 audit"

@@ -73,10 +73,10 @@ const MODEL_CALL_FILES = [
   "apps/server/src/desk/runtimes/codex/codex-app-runtime.ts",
   "apps/server/src/desk/runtimes/codex/codex-sessions.ts",
   "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
-  "apps/server/src/models/describer.ts",
   "apps/server/src/models/providers/api-routes.ts",
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
+  "apps/server/src/models/providers/local-photo.ts",
 ];
 // Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
@@ -674,6 +674,7 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
+    "apps/server/src/models/describer.ts",
     "scripts/evals/prompt-versions.ts",
   ]);
   expect(

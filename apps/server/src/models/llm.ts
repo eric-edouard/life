@@ -4,21 +4,29 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { CHARS_PER_TOKEN, Engine } from "../core/engine";
-import { log } from "../core/log";
+import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { OWNER_DATA_DIR } from "../core/paths";
 import { isOwnLife } from "../core/platform";
 import type { RuntimeName } from "../core/runtimes";
 import { BUILT_IN_RUNTIME } from "../core/runtimes";
 import { settings } from "../core/settings";
-import type { Quota } from "./model-call";
-import type { Answer, AskOnceOptions, Llm, Provider, Tier } from "./model-call";
+import type {
+  Answer,
+  AskOnceOptions,
+  Llm,
+  Provider,
+  Quota,
+  Tier,
+} from "./model-call";
 import { extractJson, failureOf } from "./model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
 import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";
 import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
+import type { LocalPhotoCall } from "./providers/local-photo";
+import { askLocalPhoto } from "./providers/local-photo";
 
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
@@ -191,7 +199,8 @@ export const hasQuota = (engine?: Engine) =>
   PROVIDERS[llmFor("main", engine).engine].quota !== undefined;
 
 /**
- * One shot with no tools, no MCP servers and no CLAUDE.md: `prompts/<prompt>.md` is the whole system prompt and
+ * Local photo calls use the fixed on-Mac vision provider and return its words with local timing, without remote dispatch.
+ * Other calls: one shot with no tools, no MCP servers and no CLAUDE.md: `prompts/<prompt>.md` is the whole system prompt and
  * `input` (as JSON) the whole user message. Code assembles everything the model sees, so the call stays small.
  * `context` (as JSON) is appended to the system prompt: the same for every call of a run, so it is cached.
  * The input and the reply are kept in `dir`, so anything made from a call can be checked against exactly what the
@@ -199,10 +208,18 @@ export const hasQuota = (engine?: Engine) =>
  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is
  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).
  */
-export async function askOnce(
+export function askOnce(opts: LocalPhotoCall): Promise<unknown>;
+export function askOnce(
   opts: AskOnceOptions,
+  retried?: boolean
+): Promise<unknown>;
+export async function askOnce(
+  opts: AskOnceOptions | LocalPhotoCall,
   retried = false
 ): Promise<unknown> {
+  if ("kind" in opts) {
+    return timedLocalModel("describer", 1, () => askLocalPhoto(opts));
+  }
   const { dir, llm, reads } = opts;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {
     throw new Error(

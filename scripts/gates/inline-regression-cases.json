@@ -1,5 +1,9 @@
 {
   "active": [
+    "tooling-matter-eval-baseline-sync",
+    "models-http-provider-only",
+    "desk-web-fetch-shared-home",
+    "host-action-log-bounded-window",
     "action-log-answered-reads-on",
     "action-log-card-acts-tied-instant-no-loss",
     "action-log-tie-across-pages",

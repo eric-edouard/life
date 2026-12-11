@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { webSearch } from "../../../web-search/backend";
 import type { WebResult } from "../../../web-search/contract";
-import { webFetch } from "./web-fetch";
+import { webFetch } from "../web-fetch";
 
 // `web_fetch` and `web_search` for an agent of his own Life on pi (Claude Code has its own), given by Life's pi
 // extension (`pi-extension.ts`). The web is free to his own agents (SECURITY.md, "Agents"). Search is Life's web search

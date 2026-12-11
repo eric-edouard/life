@@ -1,5 +1,5 @@
 // A page or a mail's HTML as its text: what Life reads of HTML mail (`sources/mail/mail.ts`) and of a page an agent fetches
-// (`desk/runtimes/pi/web-fetch.ts`). ponytail: tags and entities only, no Markdown structure.
+// (`desk/runtimes/web-fetch.ts`). ponytail: tags and entities only, no Markdown structure.
 
 const MAX_UNICODE_CODE_POINT = 1_114_111;
 
