@@ -23,7 +23,7 @@ import type { SentMail } from "../shared/contract";
 import { isSentToAny } from "../shared/contract";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
-import { mimePart, ownWordsOf } from "./mail-mime";
+import { mailWordsOf, mimePart } from "./mail-mime";
 
 // The Gmail reader: reads `archive/gmail-send.sqlite` (copied by `gmail-copy.ts`), never from Google (except on-demand file
 // bytes via `readGmailFileBytes`).
@@ -205,7 +205,7 @@ export function readGmail(
     more: (r) => ({
       account: r.account.toLowerCase(),
       files: JSON.parse(r.files ?? "[]") as SourceFile[],
-      text: ownWordsOf(r.text),
+      text: mailWordsOf(r.text),
       ...(r.bulk ? { bulk: true } : {}),
       ...(isToSelf(r.sender ?? "", r.recipients, mine)
         ? { marked: true as const }

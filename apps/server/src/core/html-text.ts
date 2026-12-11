@@ -10,9 +10,10 @@ const ENTITIES: Record<string, string> = {
   quot: '"',
 };
 
-/** `html`'s text: styles, scripts and the head dropped, block ends as line breaks, tags removed, entities read. */
+/** `html`'s text: comments, styles, scripts and the head dropped, block ends as line breaks, tags removed, entities read. */
 export const htmlTextOf = (html: string) =>
   html
+    .replace(/<!--[\s\S]*?-->/gu, " ")
     .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")

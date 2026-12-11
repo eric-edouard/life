@@ -232,8 +232,8 @@ const KEPT_FIRST = [
 /**
  * Someone's `now`, as data: their row, reach, details (a birthday dated; a phone or mail reach already opens is left
  * out; a work or family line with whom it names), the pictures he can pick from, how each writes to the other, what their time together was about, their situation, the parts Life holds
- * (`knows`), an organization's domains and people, his open checks about them on no matter, and their open matters, ranked. The whole answer serialized stays
- * within `chars` (`PART_CHARS`, less what wraps it): its lists are cut by `KEPT_FIRST`. Pure.
+ * (`knows`), an organization's domains and people, his open checks about them on no matter, and their open matters, ranked, those that need him first (a large passive group matter must not crowd out his ask). The whole
+ * answer serialized stays within `chars` (`PART_CHARS`, less what wraps it): its lists are cut by `KEPT_FIRST`. Pure.
  */
 export function personNowOf(i: NowInputs, chars = PART_CHARS) {
   const keyOf = (h: string) => contactKeyOf(h) ?? h;
@@ -267,7 +267,7 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
     details,
     episodes: i.episodes,
     knows: i.knows,
-    open: i.matters,
+    open: i.matters.toSorted((a, b) => Number(b.needsYou) - Number(a.needsYou)),
     ...(i.organization ?? {}),
     pictures: i.pictures,
     // Accounts reach had no room for are in `details`, cut there too: all of them, paged, are the `reach` part.
