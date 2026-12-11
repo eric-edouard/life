@@ -4,6 +4,7 @@ import { z } from "zod";
 import { cliEnv } from "../../core/cli-env";
 import { clock, DAY } from "../../core/clock";
 import { exec, readProgram } from "../../core/proc";
+import { settings } from "../../core/settings";
 import type { Quota } from "../model-call";
 import type { ModelCall, Provider, Tier, Tokens } from "../model-call";
 import { AI_VALUE, imageBlock } from "../model-call";
@@ -72,6 +73,16 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
   return fullest;
 }
 
+/** `cliEnv()` on the Claude Code login under `configDir` (none: its default login). */
+const claudeEnvOf = (configDir?: string): Record<string, string> => ({
+  ...cliEnv(),
+  ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
+});
+
+/** The login Life's own claude calls run on: the desk's (`desk.claudeLogin`), else Claude Code's default. */
+const readClaudeLoginDir = (): string | undefined =>
+  settings().desk?.claudeLogin?.configDir;
+
 /** Privacy: Claude Code asks Anthropic for usage only, with its own login; no memory text/token enters Life. Off: choose another engine. */
 async function readClaudeQuota() {
   const text = await runModelCli(
@@ -91,7 +102,7 @@ async function readClaudeQuota() {
       "/usage",
     ],
     {
-      env: { ...cliEnv(), LC_ALL: "C", TZ: "UTC" },
+      env: { ...claudeEnvOf(readClaudeLoginDir()), LC_ALL: "C", TZ: "UTC" },
       stdin: "",
       timeoutMs: 15_000,
     }
@@ -136,7 +147,7 @@ async function askClaude(call: ModelCall) {
       ...["--no-session-persistence", "--system-prompt", system],
     ],
     {
-      env: cliEnv(),
+      env: claudeEnvOf(readClaudeLoginDir()),
       stdin: JSON.stringify({
         message: {
           content: [
@@ -181,10 +192,7 @@ export async function readClaudeAuthStatus(
 ): Promise<{ email?: string; loggedIn: boolean }> {
   try {
     const { stdout } = await exec([program, "auth", "status", "--json"], {
-      env: {
-        ...cliEnv(),
-        ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}),
-      },
+      env: claudeEnvOf(configDir),
       timeout: 5000,
     });
     const { email, loggedIn } = JSON.parse(stdout);
@@ -207,7 +215,8 @@ export const claude: Provider = {
     const program = readProgram("claude");
     return {
       installed: program !== "claude",
-      signedIn: (await readClaudeAuthStatus(program)).loggedIn,
+      signedIn: (await readClaudeAuthStatus(program, readClaudeLoginDir()))
+        .loggedIn,
     };
   },
   contextTokens: 200_000,

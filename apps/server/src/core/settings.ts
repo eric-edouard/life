@@ -136,8 +136,9 @@ export const Settings = z
      * nothing is committed.
      * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
-     * `claudeLogin`: the Claude Code login his own agents' Claude sessions run on (`CLAUDE_CONFIG_DIR`, as T3's provider
-     * instances point theirs), and the account it must be signed in as: on another, or signed out, no Claude session
+     * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
+     * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`, as T3's provider instances point theirs),
+     * and the account it must be signed in as: on another, or signed out, no Claude session
      * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isDeskInHisClaudeApp`). Left out,
      * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
