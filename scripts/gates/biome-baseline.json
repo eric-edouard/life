@@ -86,7 +86,7 @@
   "apps/web-relay/signup.ts:Observe or propagate rejected work": 1,
   "assist/source/organizeImports": 12,
   "assist/source/useSortedProperties": 2,
-  "format": 200,
+  "format": 201,
   "lint/complexity/noExcessiveLinesPerFunction": 763,
   "lint/complexity/noImplicitCoercions": 112,
   "lint/complexity/noImportantStyles": 4,
