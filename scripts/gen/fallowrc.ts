@@ -744,29 +744,21 @@ const config = {
   typeAware: { enabled: true, require: "complete" },
   rules: { "private-type-leaks": "off" },
 };
-const fallowrcOf = (): string => {
-  const result = execSyncResult(
-    [
-      "bun",
-      "x",
-      "--no-install",
-      "biome",
-      "format",
-      "--stdin-file-path=.fallowrc.json",
-    ],
-    { stdin: JSON.stringify(config) }
-  );
+if (import.meta.main) {
+  const target = new URL("../../.fallowrc.json", import.meta.url);
+  await Bun.write(target, `${JSON.stringify(config, undefined, 2)}\n`);
+  const result = execSyncResult([
+    "bun",
+    "x",
+    "--no-install",
+    "biome",
+    "format",
+    "--write",
+    target.pathname,
+  ]);
   if (result.code !== 0) {
     throw new Error(result.stderr);
   }
-  return result.stdout;
-};
-
-if (import.meta.main) {
-  await Bun.write(
-    new URL("../../.fallowrc.json", import.meta.url),
-    fallowrcOf()
-  );
 }
 
-export { fallowrcOf };
+export { config as fallowrcConfig };
