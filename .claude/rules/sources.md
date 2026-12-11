@@ -1,8 +1,8 @@
 ---
 paths:
   - "apps/server/src/sources/**"
-  - "apps/server/src/host/bridges*.ts"
-  - "apps/server/src/memory/imports*.ts"
+  - "apps/server/src/host/messaging/bridges*.ts"
+  - "apps/server/src/memory/intake/imports*.ts"
   - "apps/server/src/memory/units/units.ts"
 ---
 

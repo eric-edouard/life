@@ -1,12 +1,10 @@
 ---
 paths:
-  - "apps/server/src/memory/draft*.ts"
-  - "apps/server/src/memory/decision*.ts"
+  - "apps/server/src/memory/decisions/**"
   - "apps/server/src/sources/**"
   - "apps/server/src/host/**"
   - "apps/server/src/todo-list/**"
   - "apps/server/src/apify/**"
-  - "apps/server/src/memory/directory*.ts"
 ---
 
 # What Life writes and sends, and the connector

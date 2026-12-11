@@ -48,7 +48,9 @@
   "areas": [
     {
       "key": "foundations",
-      "kinds": ["library"],
+      "kinds": [
+        "library"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/core/**",
@@ -59,13 +61,22 @@
     },
     {
       "key": "models",
-      "kinds": ["agent"],
-      "scope": ["apps/server/src/models/**", "prompts/**"],
-      "owns": ["the model output cache"]
+      "kinds": [
+        "agent"
+      ],
+      "scope": [
+        "apps/server/src/models/**",
+        "prompts/**"
+      ],
+      "owns": [
+        "the model output cache"
+      ]
     },
     {
       "key": "capture",
-      "kinds": ["pipeline"],
+      "kinds": [
+        "pipeline"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/sources/archive/**",
@@ -92,11 +103,16 @@
         "apps/server/src/web-search/**",
         "apps/server/src/sources/formats/**"
       ],
-      "owns": ["the archive (deleted messages and old note versions)"]
+      "owns": [
+        "the archive (deleted messages and old note versions)"
+      ]
     },
     {
       "key": "voice",
-      "kinds": ["server", "pipeline"],
+      "kinds": [
+        "server",
+        "pipeline"
+      ],
       "grows": true,
       "scope": [
         "apps/voice-server/**",
@@ -112,7 +128,9 @@
     },
     {
       "key": "memory",
-      "kinds": ["pipeline"],
+      "kinds": [
+        "pipeline"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/memory/*.ts",
@@ -157,28 +175,51 @@
     },
     {
       "key": "decisions",
-      "kinds": ["server"],
+      "kinds": [
+        "server"
+      ],
       "grows": true,
-      "scope": ["apps/server/src/memory/decisions/**"],
-      "owns": ["decisions.jsonl"]
+      "scope": [
+        "apps/server/src/memory/decisions/**"
+      ],
+      "owns": [
+        "decisions.jsonl"
+      ]
     },
     {
       "key": "matters",
-      "kinds": ["pipeline"],
+      "kinds": [
+        "pipeline"
+      ],
       "grows": true,
-      "scope": ["apps/server/src/memory/matters/**"],
-      "owns": ["matter-log.jsonl", "the matter index (matter-index.sqlite)"]
+      "scope": [
+        "apps/server/src/memory/matters/**"
+      ],
+      "owns": [
+        "matter-log.jsonl",
+        "the matter index (matter-index.sqlite)"
+      ]
     },
     {
       "key": "addons",
-      "kinds": ["pipeline"],
+      "kinds": [
+        "pipeline"
+      ],
       "grows": true,
-      "scope": ["apps/server/src/personal/**"],
-      "owns": ["personas/", "histories/"]
+      "scope": [
+        "apps/server/src/personal/**"
+      ],
+      "owns": [
+        "personas/",
+        "histories/"
+      ]
     },
     {
       "key": "desk",
-      "kinds": ["agent", "server"],
+      "kinds": [
+        "agent",
+        "server"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/desk/*.ts",
@@ -206,7 +247,10 @@
     },
     {
       "key": "connector",
-      "kinds": ["server", "agent"],
+      "kinds": [
+        "server",
+        "agent"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/host/http/**",
@@ -220,7 +264,9 @@
     },
     {
       "key": "host",
-      "kinds": ["server"],
+      "kinds": [
+        "server"
+      ],
       "grows": true,
       "scope": [
         "apps/server/src/host/*.ts",
@@ -256,14 +302,25 @@
     },
     {
       "key": "kit",
-      "kinds": ["frontend", "native"],
+      "kinds": [
+        "frontend",
+        "native"
+      ],
       "grows": true,
-      "scope": ["apps/ios/Kit/**", "apps/ios/LifeWire/**"],
-      "owns": ["the phone's read cache", "the phone's capture and upload queue"]
+      "scope": [
+        "apps/ios/Kit/**",
+        "apps/ios/LifeWire/**"
+      ],
+      "owns": [
+        "the phone's read cache",
+        "the phone's capture and upload queue"
+      ]
     },
     {
       "key": "phone",
-      "kinds": ["frontend"],
+      "kinds": [
+        "frontend"
+      ],
       "scope": [
         "apps/ios/Life/**",
         "apps/ios/LifeUI/**",
@@ -279,23 +336,44 @@
     },
     {
       "key": "mac",
-      "kinds": ["frontend", "native"],
-      "scope": ["apps/mac/**", "apps/voice-quiet/**"]
+      "kinds": [
+        "frontend",
+        "native"
+      ],
+      "scope": [
+        "apps/mac/**",
+        "apps/voice-quiet/**"
+      ]
     },
     {
       "key": "android",
-      "kinds": ["native"],
-      "scope": ["apps/android/**"]
+      "kinds": [
+        "native"
+      ],
+      "scope": [
+        "apps/android/**"
+      ]
     },
     {
       "key": "relay",
-      "kinds": ["server", "infra"],
-      "scope": ["apps/web-relay/**", "apps/push-relay/**"],
-      "owns": ["the relay's name registry"]
+      "kinds": [
+        "server",
+        "infra"
+      ],
+      "scope": [
+        "apps/web-relay/**",
+        "apps/push-relay/**"
+      ],
+      "owns": [
+        "the relay's name registry"
+      ]
     },
     {
       "key": "tooling",
-      "kinds": ["scripts", "infra"],
+      "kinds": [
+        "scripts",
+        "infra"
+      ],
       "scope": [
         "scripts/**",
         "tools/**",
@@ -1969,34 +2047,34 @@
       "id": "voice.server.access-capability",
       "area": "voice",
       "angle": "server",
-      "question": "Does each voice client hold only the access its role needs?",
+      "question": "Does the voice server keep local routes loopback-only behind Life while enforcing capability tokens on every non-local/paired client route?",
       "labels": {
-        "A": "explicit route rights, revocable",
-        "B": "distinct enforced capabilities",
+        "A": "loopback-only local routes, explicit revocable client rights",
+        "B": "loopback-only local routes, distinct enforced roles",
         "C": "broad access inherited",
         "D": "shared broad tokens",
-        "E": "no auth"
+        "E": "open remote routes"
       },
       "checks": [
         {
           "id": "tokens",
           "grade": "D",
-          "ask": "Does every route require a token?"
+          "ask": "Are non-local/client routes token-gated while loopback-only routes between Life and its own voice server stay bound to 127.0.0.1 (owner ruling: local loopback routes deliberately open)?"
         },
         {
           "id": "roles",
           "grade": "C",
-          "ask": "Are Life and the phone distinct client roles?"
+          "ask": "Are Life's local loopback access and paired phone access (via Life's connector) distinct roles?"
         },
         {
           "id": "enforced",
           "grade": "B",
-          "ask": "Does every route check the caller's role against the rights it needs?"
+          "ask": "Does every authenticated route check the caller's role against the rights it needs?"
         },
         {
           "id": "revocable",
           "grade": "A",
-          "ask": "Can each client's capability be revoked without affecting the others?"
+          "ask": "Can each paired client's capability be revoked without affecting the others?"
         }
       ]
     },
@@ -4648,29 +4726,29 @@
       "id": "connector.scale.server-lifetime",
       "area": "connector",
       "angle": "scale",
-      "question": "Are MCP server instances and event-subscriber state bounded and reused?",
+      "question": "Are per-request MCP server instances disposed cleanly and event-subscriber state bounded and idle-retired?",
       "labels": {
-        "A": "idle retired, state never rebuilt per request",
+        "A": "per-request cleanup, bounded queues, idle subscribers retired",
         "B": "explicit lifetimes, bounded queues",
         "C": "unbounded keys or lifetimes",
-        "D": "rebuilt per request",
+        "D": "leaked per-request state",
         "E": "leaks"
       },
       "checks": [
         {
           "id": "reused",
           "grade": "D",
-          "ask": "Are MCP server instances reused across requests?"
+          "ask": "Are per-request MCP server instances (intentional per owner ruling) closed/disposed on request end with no lingering listeners?"
         },
         {
           "id": "keyed",
           "grade": "C",
-          "ask": "Is the instance cache keyed by a bounded set (paired clients)?"
+          "ask": "Is subscriber/session state keyed by a bounded set (paired clients)?"
         },
         {
           "id": "lifetimes",
           "grade": "B",
-          "ask": "Does every instance and event subscriber have an explicit end of life?"
+          "ask": "Does every request server and event subscriber have an explicit end of life?"
         },
         {
           "id": "queues",
@@ -4680,7 +4758,7 @@
         {
           "id": "idle",
           "grade": "A",
-          "ask": "Are idle instances and subscribers retired by a timer or limit?"
+          "ask": "Are idle subscribers retired by a timer or limit?"
         }
       ]
     },
@@ -6663,8 +6741,8 @@
       "angle": "native",
       "question": "Does the supervisor keep the helper's commands running through crash, sleep, update and failure?",
       "labels": {
-        "A": "restart, sleep, update rollback, each tested",
-        "B": "restart with backoff, rollback",
+        "A": "restart with backoff, sleep/wake, clean Sparkle update, each tested",
+        "B": "restart with backoff, sleep/wake, clean update",
         "C": "one case handled by luck",
         "D": "restarts only",
         "E": "none"
@@ -6683,7 +6761,7 @@
         {
           "id": "rollback",
           "grade": "B",
-          "ask": "Does a failed update roll back by itself?"
+          "ask": "Does Sparkle update handling stop/relaunch helpers cleanly without orphans (automatic update rollback not required per owner ruling)?"
         },
         {
           "id": "sleep",
@@ -7306,19 +7384,19 @@
       "id": "relay.simplicity.small-relay",
       "area": "relay",
       "angle": "simplicity",
-      "question": "Is the relay only as much code as routing and sign-up need?",
+      "question": "Is the relay only as much code as routing, sign-up, limits and the admin kill switch need?",
       "labels": {
-        "A": "only routing, challenges, sign-up, limits",
+        "A": "only routing, challenges, sign-up, limits, admin kill switch",
         "B": "matches those jobs",
         "C": "unused config or paths",
-        "D": "features beyond routing",
+        "D": "features beyond scope",
         "E": "bloat"
       },
       "checks": [
         {
           "id": "no-store",
           "grade": "C",
-          "ask": "Is the relay free of a database or framework?"
+          "ask": "Is the relay free of an external database service or web framework (a tiny local SQLite registry for names and signup-pause state is intentional per owner ruling)?"
         },
         {
           "id": "used",
@@ -7333,7 +7411,7 @@
         {
           "id": "minimal",
           "grade": "A",
-          "ask": "Does the relay hold only routing, challenges, sign-up and limits?"
+          "ask": "Does the relay hold only routing, challenges, sign-up, limits and the admin kill switch?"
         }
       ]
     },

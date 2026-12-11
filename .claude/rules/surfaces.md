@@ -4,8 +4,8 @@ paths:
   - "apps/mac/**"
   - "apps/design/**"
   - "docs/design/**"
-  - "apps/server/src/host/report*.ts"
-  - "apps/server/src/host/nightly*.ts"
+  - "apps/server/src/host/outputs/report*.ts"
+  - "apps/server/src/host/night/nightly*.ts"
   - "assets/brand/**"
 ---
 

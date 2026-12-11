@@ -4,7 +4,8 @@ paths:
   - "apps/server/src/host/**"
   - "apps/server/src/events/**"
   - "apps/server/src/desk-store/**"
-  - "apps/server/src/memory/arrival-*.ts"
+  - "apps/server/src/memory/intake/arrival-*.ts"
+  - "apps/server/src/memory/matters/matter-arrival*.ts"
   - "apps/claude-plugin/**"
 ---
 
