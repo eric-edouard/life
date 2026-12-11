@@ -4,42 +4,45 @@ import ImageIO
 import LifeWire
 import Observation
 
-/// Pictures from `read_person_pictures` on disk when `directory` is set; caches are capped.
+/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, where
+/// they have always been kept. An id names one picture's bytes, so a kept file is never stale
+/// and is kept for good (the system may clear caches; a picture then comes again). Only the app fetches (`api`).
+/// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).
 @MainActor @Observable
 public final class PictureCache {
     /// The pictures on hand, by id. At most `capacity`: the least recently wanted goes first.
     public private(set) var shown: [String: Data] = [:]
-    /// Each picture on hand decoded, off the main actor, by id: what a disc draws.
+    /// Each picture on hand decoded, off the main actor, by id: what a disc draws. None for bytes that aren't an image.
     public private(set) var images: [String: CGImage] = [:]
+
     @ObservationIgnored private let directory: URL?
-    @ObservationIgnored private let files: FileManager
     @ObservationIgnored private let api: (any LifeAPI)?
     @ObservationIgnored private let capacity: Int
+    /// When each shown picture was last wanted (a tick of `wants`): the smallest goes first.
     @ObservationIgnored private var wantedAt: [String: Int] = [:]
     @ObservationIgnored private var wants = 0
+    /// Ids asked of Life since launch, oldest first, so a picture Life does not have is asked once, not on every read.
     @ObservationIgnored private var asked: [String] = []
     @ObservationIgnored private var askedSet: Set<String> = []
 
-    /// At most this many ids per call.
+    /// At most this many ids in one call (`MAX_IDS`, `host/http/tools/memory-read-tools.ts`).
     static let batch = 64
-    /// In-memory picture cap for several screens of faces.
+    /// Pictures held in memory: a screen draws a few dozen faces, so this keeps several screens' worth (a few MB of
+    /// small JPEGs). One let go is read again from disk, or asked of Life again when it has no file, on its next want.
     public static let shownCapacity = 256
+    /// Ids remembered as asked: one per face a pairing's reads named. Past this, the oldest is forgotten and costs at
+    /// most one more call if it is wanted again; well above what a pairing's reads name, so in use it never is.
     static let askedCapacity = 4096
-    @ObservationIgnored private let diskMaxFiles: Int
-    @ObservationIgnored private let diskMaxBytes: Int
-    @ObservationIgnored private var diskOrder: [String] = []
-    @ObservationIgnored private var diskBytes = 0
-    @ObservationIgnored private var diskSizes: [String: Int] = [:]
 
-    public init(
-        directory: URL?, api: (any LifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity,
-        diskMaxFiles: Int = 2_048, diskMaxBytes: Int = 33_554_432, files: FileManager = .default
-    ) {
-        (self.directory, self.files, self.api, self.capacity, self.diskMaxFiles, self.diskMaxBytes) =
-            (directory, files, api, capacity, diskMaxFiles, diskMaxBytes)
+    public init(directory: URL?, api: (any LifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity) {
+        self.directory = directory
+        self.api = api
+        self.capacity = capacity
     }
 
-    /// Puts named pictures on hand from disk or Life in batches while `isCurrent` holds.
+    /// Puts the pictures `ids` name on hand: from disk, else from Life, in as few calls as the batch allows. A call that
+    /// fails leaves its ids to the next want. Once `isCurrent` is false (the pairing it was asked under was replaced), it
+    /// asks nothing more and leaves what is asked alone.
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var missing: [String] = []
         for id in Set(ids) where Self.isPictureID(id) {
@@ -48,7 +51,6 @@ public final class PictureCache {
             } else if askedSet.contains(id) {
                 continue
             } else if let file = file(id), let data = try? Data(contentsOf: file) {
-                noteOnDisk(id: id, bytes: data.count)
                 await show(data, as: id)
             } else {
                 missing.append(id)
@@ -57,28 +59,31 @@ public final class PictureCache {
         guard let api, !missing.isEmpty, isCurrent() else { return }
         remember(asked: missing)
         for start in stride(from: 0, to: missing.count, by: Self.batch) {
-            let ids = Array(missing[start..<min(start + Self.batch, missing.count)])
+            let batch = Array(missing[start..<min(start + Self.batch, missing.count)])
             guard isCurrent() else { return }
-            guard let read = try? await api.readPersonPictures(ids)
+            guard let read = try? await api.readPersonPictures(batch)
             else {
-                if isCurrent() { forget(asked: ids) }
+                if isCurrent() { forget(asked: batch) }
                 continue
             }
-            if let directory { try? files.createDirectory(at: directory, withIntermediateDirectories: true) }
-            for picture in read.pictures where ids.contains(picture.id) {
-                if let path = file(picture.id) {
-                    try? picture.data.write(to: path, options: .atomic)
-                    noteOnDisk(id: picture.id, bytes: picture.data.count)
-                }
+            if let directory {
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            for picture in read.pictures where batch.contains(picture.id) {
+                if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
                 await show(picture.data, as: picture.id)
             }
         }
     }
 
+    /// Another Life is paired: what was asked of the last one is asked again. The files stay: an id names the bytes,
+    /// whichever Life sent them.
     public func forgetAsked() { (asked, askedSet) = ([], []) }
 
     private func touch(_ id: String) { wants += 1; wantedAt[id] = wants }
 
+    /// Holds a picture, letting the least recently wanted go past `capacity`. One let go is no longer "asked", so its
+    /// next want reads it again (from disk, else from Life).
     private func show(_ data: Data, as id: String) async {
         let image = await Self.decoded(data)
         (shown[id], images[id]) = (data, image)
@@ -89,6 +94,8 @@ public final class PictureCache {
         }
     }
 
+    /// A picture's bytes as an image, decoded now and off the main actor, upright as its orientation says (as
+    /// `UIImage(data:)` draws it); nil when they are no image.
     @concurrent nonisolated private static func decoded(_ data: Data) async -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -121,16 +128,7 @@ public final class PictureCache {
 
     private func file(_ id: String) -> URL? { directory?.appending(path: id + ".jpg") }
 
-    private func noteOnDisk(id: String, bytes: Int) {
-        guard directory != nil else { return }
-        if let prior = diskSizes[id] { diskBytes -= prior; diskOrder.removeAll { $0 == id } }
-        (diskSizes[id], diskBytes, diskOrder) = (bytes, diskBytes + bytes, diskOrder + [id])
-        while diskOrder.count > diskMaxFiles || diskBytes > diskMaxBytes, let oldest = diskOrder.first {
-            diskOrder.removeFirst()
-            if let prior = diskSizes.removeValue(forKey: oldest) { diskBytes -= prior }
-            if let path = file(oldest) { do { try files.removeItem(at: path) } catch { /* file already gone */  } }
-        }
-    }
-
+    /// A picture's id is its bytes' digest, 32 hex digits: never a path.
     private static func isPictureID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }
+
 }

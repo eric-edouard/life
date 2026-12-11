@@ -67,16 +67,6 @@ import Timeline
     #expect(try await library.outbox().map(\.id) == [ids[1]], "the refusal waits for the owner")
     let sent = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map { "\($0.method) \($0.path)" }
     #expect(sent == Array(repeating: "POST /quiet-ranges", count: 4))
-    // Regression case `kit-bounded-client-state`: each outbox read returns at most `outboxReadLimit` rows.
-    let capDirectory: URL = FileManager.default.temporaryDirectory.appending(
-        path: "outbox-cap-\(UUID().uuidString)")
-    let cappedLibrary: LibraryStore = try LibraryStore(directory: capDirectory)
-    let outboxLimit: Int = 200
-    for capIndex: Int in 0..<(outboxLimit + 5) {
-        try await cappedLibrary.enqueue(
-            .playbackQuiet(from: at(Double(capIndex)).date, to: at(Double(capIndex + 1)).date), id: UUID())
-    }
-    #expect(try await cappedLibrary.outbox().count == outboxLimit)
 }
 
 // MARK: Driver

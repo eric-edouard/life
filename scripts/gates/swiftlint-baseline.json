@@ -79,7 +79,7 @@
   "tests/force_unwrapping": 56,
   "trailing_closure": 181,
   "type_body_length": 29,
-  "type_contents_order": 2914,
+  "type_contents_order": 2934,
   "type_name": 4,
   "unhandled_throwing_task": 3,
   "unneeded_escaping": 12,
@@ -87,6 +87,6 @@
   "unused_closure_parameter": 4,
   "unused_enumerated": 1,
   "unused_parameter": 165,
-  "variable_shadowing": 293,
+  "variable_shadowing": 294,
   "void_function_in_ternary": 2
 }

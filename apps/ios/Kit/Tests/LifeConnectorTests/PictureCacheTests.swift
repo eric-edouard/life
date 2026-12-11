@@ -35,25 +35,18 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(life.pictureCalls.withLock { $0.count } == 4)
 }
 
-@MainActor @Test func aCacheWithNoFolderHoldsPicturesInMemoryOnly() async throws {
+@MainActor @Test func aCacheWithNoFolderHoldsPicturesInMemoryOnly() async {
     let life = FakeLife()
     let cache = PictureCache(directory: nil, api: life)
     await cache.want([kept])
     #expect(cache.shown[kept] == Data([0xFF, 0xD8, 0xFF, 0xD9]))
     await cache.want([kept])
     #expect(life.pictureCalls.withLock { $0.count } == 1)
-    // Regression case `kit-bounded-client-state`: disk files stay within the cache's caps.
-    let diskDirectory: URL = folder()
-    try FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
-    let diskIds: [String] = (1...3).map { String(format: "%032x", $0) }
-    for diskId: String in diskIds {
-        try Data(repeating: 1, count: 3).write(to: diskDirectory.appending(path: diskId + ".jpg"))
-    }
-    let diskCache = PictureCache(
-        directory: diskDirectory, api: nil, capacity: 64, diskMaxFiles: 2, diskMaxBytes: 6)
-    await diskCache.want(diskIds)
-    let diskFiles: [String] = try FileManager.default.contentsOfDirectory(atPath: diskDirectory.path())
-    #expect(diskFiles.count <= 2)
+    // Regression case `kit-bounded-client-state`: in-memory shown pictures stay within capacity.
+    let bounded = PictureCache(directory: nil, api: life, capacity: 2)
+    let many: [String] = (0..<3).map { String(format: "%032x", $0 + 16) }
+    await bounded.want(many)
+    #expect(bounded.shown.count <= 2)
 }
 
 @MainActor @Test func theLeastRecentlyWantedPictureGoesAndComesBackOnItsNextWant() async throws {

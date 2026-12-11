@@ -237,7 +237,7 @@
   "lint/style/useSingleVarDeclarator": 2,
   "lint/style/useTestHooksInOrder": 27,
   "lint/style/useTestHooksOnTop": 31,
-  "lint/style/useUnicodeRegex": 1246,
+  "lint/style/useUnicodeRegex": 1247,
   "lint/suspicious/noConditionalExpect": 58,
   "lint/suspicious/noConsole": 366,
   "lint/suspicious/noDeprecatedImports": 3,

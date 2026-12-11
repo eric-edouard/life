@@ -111,11 +111,7 @@ extension LibraryStore {
     /// older build queued and this one no longer makes, which nothing could ever send.
     public func outbox() throws -> [OutboxEntry] {
         var unreadable: [String] = []
-        let outboxReadLimit: Int64 = 200
-        let entries: [OutboxEntry] = try db.query(
-            "SELECT id, intent, created_ms, refused FROM outbox ORDER BY seq LIMIT ?1",
-            [.int(outboxReadLimit)]
-        ) {
+        let entries = try db.query("SELECT id, intent, created_ms, refused FROM outbox ORDER BY seq") {
             row -> OutboxEntry? in
             do {
                 return OutboxEntry(

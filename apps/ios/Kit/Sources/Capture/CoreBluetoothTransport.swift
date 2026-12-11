@@ -15,12 +15,6 @@ import PendantProtocol
 /// never times out) is always kept open so iOS relaunches us when the Pendant returns. Events from before `start()`
 /// (availability, restoration) wait in `events` until the drain reads them.
 public actor CoreBluetoothTransport: PendantTransport {
-    private static func needsBonding(_ error: any Error) -> Bool {
-        guard let attError = error as? CBATTError else { return false }
-        return [.insufficientAuthentication, .insufficientEncryption, .insufficientEncryptionKeySize].contains(
-            attError.code)
-    }
-
     private let serviceUUID = CBUUID(string: PendantGATT.service)
     private let controlUUID = CBUUID(string: PendantGATT.control)
     private let dataUUID = CBUUID(string: PendantGATT.data)
@@ -57,10 +51,11 @@ public actor CoreBluetoothTransport: PendantTransport {
     /// Build it synchronously during launch (`application(_:didFinishLaunchingWithOptions:)`'s call path): the central
     /// is recreated here, with its restore identifier, so a background relaunch hands the peripheral back.
     public init(restoreIdentifier: String = "pendant") {
-        // Capacity is bounded (`eventStreamBufferCapacity` = 256): the drain reads as fast as pages are stored.
-        let eventStreamBufferCapacity: Int = 256
-        (events, continuation) = AsyncStream.makeStream(
-            bufferingPolicy: .bufferingNewest(eventStreamBufferCapacity))
+        // Capacity: unbounded on purpose. A dropped notification is not always drained again: Omi firmware that frees
+        // records on delivery (`OmiFirmware`, `FakeOmiTransport.freesOnDelivery`) has already let a delivered record go,
+        // and the stream also carries link events (connect, disconnect, restoration) no drain repeats. The drain reads
+        // as fast as pages are stored, so the backlog is a few pages at most in use.
+        (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .unbounded)
         let queue = DispatchSerialQueue(label: "voice.pendant.bluetooth")
         let delegate = Delegate()
         self.queue = queue
@@ -302,6 +297,12 @@ public actor CoreBluetoothTransport: PendantTransport {
     /// Discovery failed: drop the link; the pending reconnect brings it back.
     private func drop(_ target: CBPeripheral) {
         central.cancelPeripheralConnection(target)
+    }
+
+    private static func needsBonding(_ error: any Error) -> Bool {
+        guard let error = error as? CBATTError else { return false }
+        return [.insufficientAuthentication, .insufficientEncryption, .insufficientEncryptionKeySize].contains(
+            error.code)
     }
 }
 

@@ -17,6 +17,7 @@ const FORBIDDEN_ACCESSORY_LINK =
   /product:\s*(?:LifeMessaging|LifeThreadState|LifeTransport|LifeReadState|Capture|MacLinkFramework)\b/;
 const BACKGROUND_CASES = /^\s*case (discovery, capturePoll[^\n]*)/gm;
 const CASE_SEPARATOR = /,\s*/;
+const LOSSY_EVENT_BUFFER = /buffering(?:Newest|Oldest)/;
 const OPTIONAL_PAIRING_TARGET = /for target: PairingTarget\?/;
 const BOOLEAN_DELIVERY = /mayQueue:\s*Bool/;
 const OPTION_ID_POLICY = /(?:option|\$0)\.id\s*[!=]=\s*"/;
@@ -431,8 +432,8 @@ test("every background activity is admitted by its worker and crash proof is nev
     `${LIFE_CODE_DIR}/${APPLE_SOURCES}Capture/CoreBluetoothTransport.swift`,
     "utf8"
   );
-  expect(stream).toContain(".bufferingNewest");
-  expect(stream).toContain("eventStreamBufferCapacity");
+  expect(stream).toContain(".unbounded");
+  expect(stream).not.toMatch(LOSSY_EVENT_BUFFER);
 });
 
 const appleContractErrors = (text: string) =>

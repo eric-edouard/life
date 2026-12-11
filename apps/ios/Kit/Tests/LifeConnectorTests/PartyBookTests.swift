@@ -126,7 +126,7 @@ func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
     let cappedParties = PartyBook(
         pictures: PictureCache(directory: nil), generation: PairingGeneration(), maxEntries: 3)
     let capPairing: Int = cappedParties.generation.current
-    for capIndex: Int in 0..<4 {
+    for capIndex in 0..<4 {
         cappedParties.remember(
             [Party(ref: "person:p\(capIndex)", name: "P\(capIndex)", kind: .person, line: nil, picture: nil)],
             at: later, pairing: capPairing)
