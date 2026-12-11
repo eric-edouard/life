@@ -5,14 +5,14 @@ import { readCorrections } from "../../memory/corrections/corrections";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { readAll } from "../../memory/decisions/agent-question-state";
 import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
-import { requestDecision } from "../../memory/decisions/decision-ask";
-import type { Decision } from "../../memory/decisions/life-decisions";
 import {
   AnswerDecisionInput,
   CARD_VERSION,
   cardVersionOf,
   STALE_DECISION,
-} from "../../memory/decisions/life-decisions";
+} from "../../memory/decisions/card-version";
+import { requestDecision } from "../../memory/decisions/decision-ask";
+import type { Decision } from "../../memory/decisions/life-decisions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { runCommander } from "../commands/cli-output";
 import { buildMemoryCommand } from "../commands/memory-command";

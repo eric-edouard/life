@@ -476,7 +476,7 @@ test("settings-visibility-needs: Swift Settings never selects visibility by a se
 });
 
 test("settings-write-trust-has-one-authorizer", () => {
-  for (const file of ["setting-tools", "design-tools", "mac-and-app-tools"]) {
+  for (const file of ["setting-tools", "design-tools", "pairing-tools"]) {
     const source = readFileSync(
       `apps/server/src/host/http/tools/${file}.ts`,
       "utf8"

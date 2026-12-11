@@ -25,7 +25,7 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   readDecisionRules,
   readDecisionSelfCheck,
-} from "../../memory/decisions/decision-request";
+} from "../../memory/decisions/decision-pages";
 import type { InboxDecision } from "../../memory/decisions/decisions";
 import { openById } from "../../memory/reads/open-by-id";
 import { localDate } from "../../memory/time/zone-store";

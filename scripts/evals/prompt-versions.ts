@@ -126,6 +126,7 @@ const RECEIPT_CODE = [
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
   "apps/server/src/memory/decisions/decision-request.ts",
+  "apps/server/src/memory/decisions/decision-pages.ts",
   "apps/server/src/memory/decisions/decision-preview.ts",
   "apps/server/src/desk/assignments/agent-packet.ts",
   "apps/server/src/desk/main-session/main-session-prompt.ts",
@@ -308,7 +309,7 @@ export async function readStageSystem(stage: string, file: string) {
     stage.startsWith("ask-")
   ) {
     const { readAskPage } = await import(
-      "@life/server/src/memory/decisions/decision-request"
+      "@life/server/src/memory/decisions/decision-pages"
     );
     if (stage === "decision-rules") {
       return readAskPage("ask/decision") ?? "";

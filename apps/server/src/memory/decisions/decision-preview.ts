@@ -6,9 +6,9 @@ import { bubblesOf, quotedWordsOf, sizeWords } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
 import { sourceOf } from "../units/sources";
 import { doneSeenByOf } from "./agent-question-lines";
+import { readDecisionSelfCheck } from "./decision-pages";
 import { planRoleOf } from "./decision-problems";
 import type { Ask, DONE_SEEN_BY, Option } from "./decision-request";
-import { readDecisionSelfCheck } from "./decision-request";
 import type { HisMail } from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
 

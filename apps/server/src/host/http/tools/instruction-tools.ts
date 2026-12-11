@@ -3,6 +3,9 @@ import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import { InstructionRequest } from "../../../memory/ledger/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-catch";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
+import { recordToldLife } from "../../../memory/units/record-told-life";
+import { enabledSources } from "../../../memory/units/sources";
+import { TellLife } from "../../../memory/units/told-life";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -70,3 +73,19 @@ export const RECORD_INSTRUCTION = sharedWrite({
 });
 
 export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
+
+// What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
+export const TELL_LIFE = sharedWrite({
+  access: "reversible",
+  doorRoles: ["main"],
+  input: TellLife,
+  isHisOnly: true,
+  isOffered: () => enabledSources().some((s) => s.toldLife),
+  name: "tell_life",
+  run: ({ asked, said }, caller) => {
+    recordToldLife(caller.hisWords(said), asked);
+    caller.acted({ kind: "done" });
+    return Promise.resolve("Kept: Life reads it at the night's run.");
+  },
+  says: 'Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',
+});

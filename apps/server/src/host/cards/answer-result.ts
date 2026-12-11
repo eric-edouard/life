@@ -40,6 +40,7 @@ import type {
   StartAgent,
 } from "../../memory/decisions/answer-decision";
 import { answerDecision, LATER } from "../../memory/decisions/answer-decision";
+import { STALE_WORDS } from "../../memory/decisions/card-version";
 import {
   ADD_LIMIT_MS,
   RUN_LIMIT_MS,
@@ -53,7 +54,6 @@ import {
 import type { BubbleEdit } from "../../memory/decisions/hand-edit";
 import { editDraftByHand } from "../../memory/decisions/hand-edit";
 import type { Decision } from "../../memory/decisions/life-decisions";
-import { STALE_WORDS } from "../../memory/decisions/life-decisions";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import {
   isAwaitingHisWord,

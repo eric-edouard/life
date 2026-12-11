@@ -1,6 +1,7 @@
 // The connector's reads for the desk's sessions (`READS_SERVER`): served by the door at `/reads/<agt_…>` (`desk-door.ts`),
 // given by every runtime the same way (`connectorReadsOf`), and to whom.
 
+import { doorUrlsAt } from "../../../../claude-plugin/door-wire";
 import { isMeasuredCopy } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import type { Agent } from "./contract";
@@ -26,7 +27,7 @@ export const isReadingAtDoor = (isMain: boolean, isOwn = isOwnLife()) =>
 /** Where agent `a`'s session reads the connector, with its door's key: beside its door, at `/reads/`. */
 export const connectorReadsOf = (a: Agent) => ({
   key: a.door.key,
-  url: a.door.url.replace("/mcp/", "/reads/"),
+  url: doorUrlsAt(a.door.url)?.reads ?? a.door.url,
 });
 
 /**

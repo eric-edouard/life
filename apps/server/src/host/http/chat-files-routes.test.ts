@@ -21,6 +21,7 @@ import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { ChatFile } from "../../wire/chat-message";
 import type { MessagingSource } from "../messaging/chat-fold";
+import { admittedPort } from "./auth";
 import type { ChatFilesDeps } from "./chat-files-routes";
 import { chatFileRoutes } from "./chat-files-routes";
 
@@ -202,9 +203,11 @@ async function get(
   deps = depsOf(),
   over: Record<string, unknown> = { agent: undefined }
 ) {
-  const res = await chatFileRoutes(verify, deps).request(
+  const res = await admittedPort(chatFileRoutes(deps), verify).request(
     `/chat-files/${t}${form ? `?form=${form}` : ""}`,
-    { headers: { authorization: `Bearer ${await token(over)}` } }
+    {
+      headers: { authorization: `Bearer ${await token(over)}` },
+    }
   );
   const body = Buffer.from(await res.arrayBuffer());
   return { body, res };

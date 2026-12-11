@@ -1,13 +1,17 @@
 import type { AuthInfo } from "@modelcontextprotocol/server";
+import type { MiddlewareHandler } from "hono";
+import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { JWTPayload, JWTVerifyGetKey } from "jose";
 import { jwtVerify } from "jose";
-import { text } from "../connector/connector-http";
+import { log } from "../../core/log";
+import { connector, text } from "../connector/connector-http";
 
 // The owner's sign-in, for the connector (/mcp, a Bearer token): Life's own issuer
 // (`oauth.ts`) issues the tokens for Life's resource; this checks them.
 
 export const SCOPE = "life:read";
+export const SCOPES = [SCOPE, "offline_access"];
 
 const refused = (refusal: "forbidden" | "invalid", why: string) => ({
   refusal,
@@ -71,14 +75,17 @@ export type Verify = ReturnType<typeof ownerTokens>;
  * his phone (`oauth.ts`'s `phone` claim, a Mac-link-proved pairing), never with an agent.
  */
 function extraOf(payload: JWTPayload) {
-  const agent = typeof payload.agent === "string" ? payload.agent : undefined;
+  const agent =
+    typeof payload.agent === "string" && payload.agent !== ""
+      ? payload.agent
+      : undefined;
   return {
-    ...(agent ? { agent } : {}),
-    ...(payload.phone === true && !agent ? { phone: true } : {}),
+    ...(agent === undefined ? {} : { agent }),
+    ...(payload.phone === true && agent === undefined ? { phone: true } : {}),
   };
 }
 
-/** What a route behind `admitted` reads: the token's `AuthInfo` (`c.get("auth")`), its own policy decided from it. */
+/** What a route behind `admittedPort` reads: the token's `AuthInfo` (`c.get("auth")`), its own policy decided from it. */
 export interface Admitted {
   Variables: { auth: AuthInfo };
 }
@@ -88,32 +95,121 @@ const deniedOf = ({ refusal }: Refused & { token: string }) =>
   refusal === "forbidden" ? text("forbidden", 403) : text("unauthorized", 401);
 
 /**
- * The public port's one admission: every protected route (`/mcp`, `/files`, `/chat-files`, `/web-address/proof`) runs
- * behind it. The Bearer token verified before the route, its `AuthInfo` (with the token) put on the context; a refused
- * one answered by `deny` (401 or 403); `isHisAppOnly`, an agent's token refused too (his own app's routes).
- * `apps/server/src/desk/door/route-admission.test.ts` proves no route of the port answers without it.
+ * A refused token's answer on `/mcp`: logged when one was given (never its body; none at all is OAuth discovery or a
+ * probe), 403 for someone else's, else 401 with the challenge naming the protected-resource metadata.
  */
-export function admitted(
+const tokenDeniedOf = ({
+  refusal,
+  token,
+}: Refused & { token: string }): Response => {
+  if (token) {
+    log("mcp.call", { error: true, refused: refusal });
+  }
+  if (refusal === "forbidden") {
+    return text("forbidden", 403);
+  }
+  const challenge = `Bearer resource_metadata="${connector().metadata}", scope="${SCOPES.join(" ")}"`;
+  return text("unauthorized", 401, {
+    "WWW-Authenticate": token
+      ? `${challenge}, error="invalid_token"`
+      : challenge,
+  });
+};
+
+/** Who may call a route of the public port: anyone, any paired token (`/mcp`), or his own app's token only. */
+export type RouteAdmission = "public" | "token" | "his-app";
+
+/**
+ * Every route of the public port by its registered path (a trailing `/*` covers the path and all under it), by who may
+ * call it: anyone (OAuth, Life's brand and icons, the voice server's own routes behind its own tokens), any paired
+ * token (`/mcp`), or his own app's token only. `admittedPort` refuses to start with a route no path covers; a path with
+ * no route still answers 404.
+ */
+export const PUBLIC_PORT_ROUTES: Readonly<
+  Record<RouteAdmission, readonly string[]>
+> = {
+  "his-app": ["/files/*", "/chat-files/*", "/web-address/proof"],
+  public: [
+    "/voice/*",
+    "/.well-known/*",
+    "/auth/*",
+    "/docs/brand.md",
+    "/assets/*",
+    "/icon.svg",
+    "/icon-512.png",
+  ],
+  token: ["/mcp"],
+};
+
+const WILD = "/*";
+
+/** Whether `row`'s path covers the registered `path`. */
+const isCoveredBy = (row: string, path: string): boolean =>
+  row.endsWith(WILD)
+    ? path === row.slice(0, -WILD.length) || path.startsWith(row.slice(0, -1))
+    : path === row;
+
+/** The registered routes of `routes` (middleware's catch-alls aside) that no row of `table` covers. */
+const unlistedRoutesOf = (
+  routes: Hono<Admitted>,
+  table: typeof PUBLIC_PORT_ROUTES
+): string[] => [
+  ...new Set(
+    routes.routes
+      .filter(
+        (r) =>
+          r.path !== "*" &&
+          r.path !== WILD &&
+          Object.values(table)
+            .flat()
+            .every((row) => !isCoveredBy(row, r.path))
+      )
+      .map((r) => `${r.method} ${r.path}`)
+  ),
+];
+
+/**
+ * The public port's one admission layer, in front of every route of `routes`: each row of `table` not public verifies
+ * the Bearer token before its routes and puts its `AuthInfo` (with the token) on the context; a refused one is answered
+ * 401 or 403 (with the OAuth challenge on `token` rows); `his-app` rows refuse an agent's token too. Throws at start on a
+ * route no row covers. `apps/server/src/desk/door/route-admission.test.ts` proves no route answers without it.
+ */
+export const admittedPort = (
+  routes: Hono<Admitted>,
   verify: Verify,
-  {
-    deny = deniedOf,
-    isHisAppOnly = false,
-  }: {
-    deny?: (refused: Refused & { token: string }) => Response;
-    isHisAppOnly?: boolean;
-  } = {}
-) {
-  return createMiddleware<Admitted>(async (c, next) => {
+  app: Hono = new Hono(),
+  table: typeof PUBLIC_PORT_ROUTES = PUBLIC_PORT_ROUTES
+): Hono => {
+  const unlisted = unlistedRoutesOf(routes, table);
+  if (unlisted.length > 0) {
+    throw new Error(`no admission row for ${unlisted.join(", ")}`);
+  }
+  for (const path of table.token) {
+    app.use(path, admitted(verify, tokenDeniedOf, { isHisAppOnly: false }));
+  }
+  const hisAppOnly = table["his-app"];
+  for (const path of hisAppOnly) {
+    app.use(path, admitted(verify, deniedOf, { isHisAppOnly: true }));
+  }
+  return app.route("/", routes);
+};
+
+/** The Bearer token verified, its `AuthInfo` on the context; refused, `deny`'s answer. */
+const admitted = (
+  verify: Verify,
+  deny: (refused: Refused & { token: string }) => Response,
+  { isHisAppOnly }: { isHisAppOnly: boolean }
+): MiddlewareHandler<Admitted> =>
+  createMiddleware<Admitted>(async (c, next) => {
     const header = c.req.header("authorization") ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
     const auth = await verify(token);
     if ("refusal" in auth) {
       return deny({ ...auth, token });
     }
-    if (isHisAppOnly && auth.extra?.agent) {
+    if (isHisAppOnly && auth.extra?.agent !== undefined) {
       return text("his app's token only", 403);
     }
     c.set("auth", { ...auth, token });
     await next();
   });
-}

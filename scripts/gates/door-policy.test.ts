@@ -1,8 +1,14 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode as Node } from "./gate-source.test";
-import { nodesOf, readCode, TEST_FILE, textOf } from "./gate-source.test";
+import {
+  isNode,
+  nodesOf,
+  readCode,
+  TEST_FILE,
+  textOf,
+} from "./gate-source.test";
 
 // The connector's and the door's policy is declared, never read back from names or words: a tool's turn rules live
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`
@@ -11,13 +17,8 @@ import { nodesOf, readCode, TEST_FILE, textOf } from "./gate-source.test";
 const POLICY = ["apps/server/src/desk/door", "apps/server/src/host/http/tools"];
 const BOUNDARY = ["apps/server/src/desk/door", "apps/server/src/host/http"];
 
-/**
- * Refusal words still written by hand, and exactly how many, so none grows back: `open-matter.ts` is the matters
- * thread's (its rebuild converts them).
- */
-const UNTYPED_REFUSALS: Record<string, number> = {
-  "apps/server/src/desk/door/open-matter.ts": 4,
-};
+/** The door's role policy (`capabilitiesOfRole`): the one file of the door and the connector that reads a role. */
+const ROLE_TABLE = "apps/server/src/desk/door/door-tool.ts";
 
 const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
@@ -50,19 +51,76 @@ function nameComparedOf(n: Node) {
     : [];
 }
 
-/** A caller's surface or a server's mode read in a run: a caller declares capabilities instead. */
-function surfaceReadOf(n: Node) {
-  if (n.type !== "MemberExpression" || n.computed) {
+/**
+ * A caller's surface, a server's mode, an agent's role or a caller's word read in a run: a caller declares what it may
+ * do instead (`Caller.can`), and only the door's role table (`door-tool.ts`) reads a role.
+ */
+function surfaceReadOf(n: Node, isRoleTable = false) {
+  if (
+    (n.type !== "MemberExpression" && n.type !== "OptionalMemberExpression") ||
+    n.computed
+  ) {
     return [];
   }
   const prop = (n.property as Node).name;
-  if (prop === "surface") {
-    return ["a caller's surface read"];
-  }
-  return prop === "mode" && nameRead(n.object as Node) === "server"
-    ? ["a server's mode read"]
-    : [];
+  const owner = isNode(n.object) ? nameRead(n.object) : undefined;
+  const checks: [boolean, string][] = [
+    [prop === "surface", "a caller's surface read"],
+    [prop === "role" && !isRoleTable, "an agent's role read"],
+    [
+      prop === "word" && owner !== "can",
+      "a caller's word read outside its capabilities",
+    ],
+    [prop === "mode" && owner === "server", "a server's mode read"],
+  ];
+  return checks.filter(([hit]) => hit).map(([, breach]) => breach);
 }
+
+/** A refusal with no kind: `throw new Error(…)` or a returned `{ error }`; a tool throws a `Refused` instead. */
+const untypedRefusalOf = (n: Node): string[] => {
+  const arg = isNode(n.argument) ? n.argument : undefined;
+  if (
+    n.type === "ThrowStatement" &&
+    arg?.type === "NewExpression" &&
+    isNode(arg.callee) &&
+    nameRead(arg.callee) === "Error"
+  ) {
+    return ["throw new Error"];
+  }
+  const props = Array.isArray(arg?.properties) ? arg.properties : [];
+  return n.type === "ReturnStatement" &&
+    arg?.type === "ObjectExpression" &&
+    props.some((p) => isNode(p) && isNode(p.key) && nameRead(p.key) === "error")
+    ? ["{ error } returned"]
+    : [];
+};
+
+const CONSTANT = /^[A-Z][A-Z0-9_]+$/u;
+
+/** The constants `code` throws as a refusal's words (`throw new Refused(kind, TYPED_ONLY_REFUSAL)`). */
+const refusalConstantsOf = (code: string): string[] =>
+  nodesOf(code).flatMap((n) => {
+    const arg = isNode(n.argument) ? n.argument : undefined;
+    const args = Array.isArray(arg?.arguments) ? arg.arguments : [];
+    return n.type === "ThrowStatement" && arg?.type === "NewExpression"
+      ? args.flatMap((a) =>
+          isNode(a) && a.type === "Identifier" && CONSTANT.test(String(a.name))
+            ? [String(a.name)]
+            : []
+        )
+      : [];
+  });
+
+/** Each refusal constant thrown from two files or more (`file → code`): one flow throws it, once. */
+const refusalsThrownTwiceOf = (codes: Record<string, string>): string[] => {
+  const files = new Map<string, Set<string>>();
+  for (const [file, code] of Object.entries(codes)) {
+    for (const name of refusalConstantsOf(code)) {
+      files.set(name, (files.get(name) ?? new Set()).add(file));
+    }
+  }
+  return [...files].filter(([, f]) => f.size > 1).map(([name]) => name);
+};
 
 /** `x as unknown as T`: a cast that erases a generic. */
 const isErasingCast = (n: Node) =>
@@ -71,11 +129,17 @@ const isErasingCast = (n: Node) =>
   ((n.expression as Node).typeAnnotation as Node).type === "TSUnknownKeyword";
 
 /** What `code` breaks of the door's and connector's policy (`policy`: a tool family's file) or of its boundary. */
-export function breachesOf(code: string, policy: boolean) {
+export function breachesOf(code: string, policy: boolean, isRoleTable = false) {
   return nodesOf(code).flatMap((n) => {
     const text = textOf(n);
     return [
-      ...(policy ? [...nameComparedOf(n), ...surfaceReadOf(n)] : []),
+      ...(policy
+        ? [
+            ...nameComparedOf(n),
+            ...surfaceReadOf(n, isRoleTable),
+            ...untypedRefusalOf(n),
+          ]
+        : []),
       ...(isErasingCast(n) ? ["as unknown as"] : []),
       ...(text !== undefined && REFUSAL.test(text)
         ? ["refusal words by hand"]
@@ -84,7 +148,7 @@ export function breachesOf(code: string, policy: boolean) {
   });
 }
 
-test("the door and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand", () => {
+test("the door and the connector declare their policy: no tool name compared, no surface read, no erasing cast, no refusal by hand or untyped", () => {
   const found: Record<string, string[]> = {};
   for (const file of repoFiles(LIFE_CODE_DIR, BOUNDARY, [".ts"])) {
     if (TEST_FILE.test(file)) {
@@ -92,19 +156,33 @@ test("the door and the connector declare their policy: no tool name compared, no
     }
     const breaches = breachesOf(
       readCode(file),
-      POLICY.some((d) => file.startsWith(`${d}/`))
+      POLICY.some((d) => file.startsWith(`${d}/`)),
+      file === ROLE_TABLE
     );
-    const allowed = UNTYPED_REFUSALS[file] ?? 0;
-    const kept = breaches.filter((b) => b !== "refusal words by hand");
-    const refusals = breaches.length - kept.length;
-    if (refusals !== allowed) {
-      kept.push(`refusal words by hand: ${refusals}, allowed ${allowed}`);
-    }
-    if (kept.length > 0) {
-      found[file] = kept;
+    if (breaches.length > 0) {
+      found[file] = breaches;
     }
   }
   expect(found).toEqual({});
+});
+
+describe("refusal constants", () => {
+  it("one-refusal-flow: a refusal constant is thrown from one file", () => {
+    const codes = Object.fromEntries(
+      repoFiles(LIFE_CODE_DIR, POLICY, [".ts"])
+        .filter((f) => !TEST_FILE.test(f))
+        .map((f) => [f, readCode(f)])
+    );
+    expect(refusalsThrownTwiceOf(codes)).toStrictEqual([]);
+    // Rejecting fixture: the typed-only refusal thrown by both surfaces, as before `askCardOf`.
+    const thrown = 'throw new Refused("not_asked", TYPED_ONLY_REFUSAL);';
+    expect(
+      refusalsThrownTwiceOf({
+        "desk/door/door-caller.ts": thrown,
+        "host/http/tools/request-decision.ts": thrown,
+      })
+    ).toStrictEqual(["TYPED_ONLY_REFUSAL"]);
+  });
 });
 
 test("the policy gate rejects each breach", () => {
@@ -117,6 +195,11 @@ test("the policy gate rejects each breach", () => {
     'throw new Error("Not done: no.");',
     "throw new Error(`Not asked: here.`);",
     'if (s.name === source || kind === "not_done") {}',
+    'function f() { throw new Error("no"); }',
+    'function g() { return { error: "no" }; }',
+    'if (a?.role === "main") {}',
+    'if (caller.word === "his") {}',
+    'if (caller.can.word === "his") {}',
   ].join("\n");
   expect(breachesOf(fixture, true)).toEqual([
     "tool name compared: read_packet",
@@ -124,7 +207,15 @@ test("the policy gate rejects each breach", () => {
     "a caller's surface read",
     "a server's mode read",
     "as unknown as",
+    "throw new Error",
     "refusal words by hand",
+    "throw new Error",
     "refusal words by hand",
+    "throw new Error",
+    "{ error } returned",
+    "an agent's role read",
+    "a caller's word read outside its capabilities",
   ]);
+  // The role table alone reads a role.
+  expect(breachesOf("const r = a?.role;", true, true)).toStrictEqual([]);
 });

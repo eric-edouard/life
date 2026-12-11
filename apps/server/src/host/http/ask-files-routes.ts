@@ -16,8 +16,7 @@ import { readVerifiedFile } from "../../memory/decisions/draft-send-parts";
 import { AgentQuestionId } from "../../memory/refs/ref-kinds";
 import { isGoneOf } from "../cards/life-thread";
 import { text } from "../connector/connector-http";
-import type { Verify } from "./auth";
-import { admitted } from "./auth";
+import type { Admitted } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
@@ -29,13 +28,11 @@ import { admitted } from "./auth";
 
 const ID = /^file_[0-9a-f]{64}$/;
 
-/** `/files` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
-export function askFileRoutes(verify: Verify) {
-  const his = admitted(verify, { isHisAppOnly: true });
-  return new Hono()
+/** `/files`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
+export function askFileRoutes() {
+  return new Hono<Admitted>()
     .post(
       "/files",
-      his,
       bodyLimit({
         maxSize: MAX_ASK_FILE_BYTES,
         onError: () => text("over 25 MiB", 413),
@@ -48,7 +45,7 @@ export function askFileRoutes(verify: Verify) {
         return c.json(await storeAskFile(bytes));
       }
     )
-    .get("/files/:id", his, (c) => {
+    .get("/files/:id", (c) => {
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
       const read = ID.test(id)
@@ -63,7 +60,7 @@ export function askFileRoutes(verify: Verify) {
       }
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
-    .get("/files/:card/:n", his, async (c) => {
+    .get("/files/:card/:n", async (c) => {
       const card = c.req.param("card");
       const n = Number(c.req.param("n"));
       const stored =

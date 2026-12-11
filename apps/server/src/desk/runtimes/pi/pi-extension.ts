@@ -6,7 +6,7 @@ import type {
   ProviderConfig,
   SessionEntry,
 } from "@earendil-works/pi-coding-agent";
-import { callDoor } from "../../../../../claude-plugin/hooks/door";
+import { callDoor } from "../../../../../claude-plugin/door-wire";
 import { recordAgentAct } from "../../../core/agent-acts";
 import { clock } from "../../../core/clock";
 import type { WebSearchProviderName } from "../../../core/web-search-provider";

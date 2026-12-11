@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Refused } from "../../../core/refused";
 import {
   CLOSED_PAGE,
   MATTER_STATES,
@@ -16,7 +17,7 @@ import {
 import { matterRowsNowOf, readMatterRowsNow } from "../../matters/matter-rows";
 import { readMatterTalk } from "../../matters/matter-talk-read";
 import { readMatterSpending } from "../../outputs/spending-read";
-import { connectorTool, IfNot, isHisRead } from "../mcp-tool";
+import { connectorTool, IfNot } from "../mcp-tool";
 
 // The connector's matters: the running ones (`read_matters`) and one whole (`read_matter`).
 
@@ -71,20 +72,20 @@ export const MATTER_TOOLS = [
         ),
     }),
     name: "read_matter",
-    run: async ({ id }, { agent, server }) => {
+    run: async ({ id }, { can }) => {
       const matter = await oneMatter([id], {
         agentsOf: readAgentsOnMatter,
         spendingOf: readMatterSpending,
       });
       if (!matter) {
-        throw new Error(`No matter ${id}.`);
+        throw new Refused("not_done", `No matter ${id}.`);
       }
       const open = await openDecisionsNow();
       const [row] = matterRowsNowOf([matter], open);
       return {
         ...row,
         ...readMatterTalk(matter.id),
-        decisions: matterDecisionsOf(open, matter.id, isHisRead(server, agent)),
+        decisions: matterDecisionsOf(open, matter.id, can.isHisRead),
         spending: matter.spending,
       };
     },

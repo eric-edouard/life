@@ -4,6 +4,7 @@ import { generateKeyPairSync } from "node:crypto";
 import * as clockModule from "../../core/clock";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { Verify } from "./auth";
+import { admittedPort } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
   certificateRetryMsOf,
@@ -82,7 +83,7 @@ test("the phone's proof route takes his app's token only, never an agent's or no
         ? { extra: { agent: "agent_1" } }
         : { refusal: "unauthorized" }
     )) as unknown as Verify;
-  const app = webAddressRoutes(verify);
+  const app = admittedPort(webAddressRoutes(), verify);
   const ask = (authorization?: string) =>
     app.request("/web-address/proof", {
       headers: authorization ? { authorization } : {},
@@ -150,7 +151,7 @@ test("a proof waits for setup's pick; with no pick an hour on, the random name i
 // Regression case: web-address-first-proof-time (a phone sending a fresh proof on each open never holds the fallback off).
 test("a second proof keeps the first proof's time, so the fallback still comes an hour after the first", async () => {
   const verify = (() => Promise.resolve({ extra: {} })) as unknown as Verify;
-  const app = webAddressRoutes(verify);
+  const app = admittedPort(webAddressRoutes(), verify);
   const at = new Date("2026-12-09T10:00:00Z");
   const later = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
   const now = spyOn(clockModule, "clock").mockReturnValue(at);

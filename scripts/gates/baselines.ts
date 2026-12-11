@@ -15,49 +15,67 @@ import { laterDuesOf, overdueOf, parseExemptions } from "./exemptions";
 import type { RetiringEntry } from "./retiring";
 import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
 
+/** In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. */
+const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
+  "scripts/gates/design-system.test.ts": [
+    "CAPS",
+    "SYSTEM_CAPS",
+    "APPLE_PRIMITIVES",
+    "EXEMPT_FILES",
+    "EXEMPT_DIRS",
+  ],
+  "scripts/gates/bounded-caches.test.ts": [
+    "BOUNDED_BY_CONSTRUCTION",
+    "MEMORY_JSONL_CAPS",
+  ],
+  "scripts/gates/names.test.ts": ["CAPS"],
+  "scripts/gates/prompts-in-code.test.ts": [
+    "INSTRUCTIONS_IN_CODE",
+    "TOOL_DESCRIPTIONS_IN_CODE",
+  ],
+  "scripts/gates/provider-imports.test.ts": ["PROVIDER_IMPORT_EXCEPTIONS"],
+  "scripts/gates/query-plans.test.ts": ["SCAN_OK"],
+  "scripts/gates/voice-query-plans.test.ts": ["BASELINE"],
+  "scripts/gates/real-time-in-tests.test.ts": ["CAPS"],
+  "scripts/gates/source-query-plans.test.ts": [
+    "BASELINE",
+    "MESSAGING_BASELINE",
+    "UNPLANNED",
+  ],
+  "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
+  "scripts/gates/surfaces.test.ts": ["CAPS"],
+  "scripts/gates/swift-toolchain.test.ts": [
+    "ESCAPES",
+    "APPLE_TARGET_LIMITS",
+    "MAC_EXCEPTIONS",
+  ],
+  "scripts/gates/test-only-exports.test.ts": ["KNOWN_TEST_ONLY_EXPORTS"],
+  "scripts/gates/tool-names.test.ts": ["CAPS", "PHONE_CAPS"],
+  "scripts/gates/whole-reads.test.ts": [
+    "BASELINE",
+    "UNRANGED_BASELINE",
+    "EPOCH_BASELINE",
+  ],
+  "scripts/gates/zones-and-cycles.test.ts": ["HTTP_IMPORTERS", "VOICE_CYCLES"],
+  "scripts/gates/imports.test.ts": [
+    "CAPS",
+    "INSTANTS_AT",
+    "LONG_LINES",
+    "TOTAL_LINE_CAPS",
+    "UNGUARDED",
+  ],
+  "scripts/gates/projection-engines.test.ts": ["WHOLE_MATTER_LOG_BASELINE"],
+  "scripts/gates/refusal-carriers.test.ts": [
+    "PREFIX_PARSE_BASELINE",
+    "HAND_THROW_BASELINE",
+  ],
+};
 /** In-code ratchet tables: `file` holds `const NAME … = <literal>`. */
-export const CODE_TABLES: [file: string, name: string][] = [
-  ["scripts/gates/design-system.test.ts", "CAPS"],
-  ["scripts/gates/design-system.test.ts", "SYSTEM_CAPS"],
-  ["scripts/gates/design-system.test.ts", "APPLE_PRIMITIVES"],
-  ["scripts/gates/design-system.test.ts", "EXEMPT_FILES"],
-  ["scripts/gates/design-system.test.ts", "EXEMPT_DIRS"],
-  ["scripts/gates/bounded-caches.test.ts", "BOUNDED_BY_CONSTRUCTION"],
-  ["scripts/gates/bounded-caches.test.ts", "MEMORY_JSONL_CAPS"],
-  ["scripts/gates/door-policy.test.ts", "UNTYPED_REFUSALS"],
-  ["scripts/gates/names.test.ts", "CAPS"],
-  ["scripts/gates/prompts-in-code.test.ts", "INSTRUCTIONS_IN_CODE"],
-  ["scripts/gates/prompts-in-code.test.ts", "TOOL_DESCRIPTIONS_IN_CODE"],
-  ["scripts/gates/provider-imports.test.ts", "PROVIDER_IMPORT_EXCEPTIONS"],
-  ["scripts/gates/query-plans.test.ts", "SCAN_OK"],
-  ["scripts/gates/voice-query-plans.test.ts", "BASELINE"],
-  ["scripts/gates/real-time-in-tests.test.ts", "CAPS"],
-  ["scripts/gates/source-query-plans.test.ts", "BASELINE"],
-  ["scripts/gates/source-query-plans.test.ts", "MESSAGING_BASELINE"],
-  ["scripts/gates/source-query-plans.test.ts", "UNPLANNED"],
-  ["scripts/gates/script-helpers.test.ts", "ARGV_EXEMPT"],
-  ["scripts/gates/script-helpers.test.ts", "SPAWN_SYNC_EXEMPT"],
-  ["scripts/gates/surfaces.test.ts", "CAPS"],
-  ["scripts/gates/swift-toolchain.test.ts", "ESCAPES"],
-  ["scripts/gates/swift-toolchain.test.ts", "APPLE_TARGET_LIMITS"],
-  ["scripts/gates/swift-toolchain.test.ts", "MAC_EXCEPTIONS"],
-  ["scripts/gates/test-only-exports.test.ts", "KNOWN_TEST_ONLY_EXPORTS"],
-  ["scripts/gates/tool-names.test.ts", "CAPS"],
-  ["scripts/gates/tool-names.test.ts", "PHONE_CAPS"],
-  ["scripts/gates/whole-reads.test.ts", "BASELINE"],
-  ["scripts/gates/whole-reads.test.ts", "UNRANGED_BASELINE"],
-  ["scripts/gates/whole-reads.test.ts", "EPOCH_BASELINE"],
-  ["scripts/gates/zones-and-cycles.test.ts", "HTTP_IMPORTERS"],
-  ["scripts/gates/zones-and-cycles.test.ts", "VOICE_CYCLES"],
-  ["scripts/gates/imports.test.ts", "CAPS"],
-  ["scripts/gates/imports.test.ts", "INSTANTS_AT"],
-  ["scripts/gates/imports.test.ts", "LONG_LINES"],
-  ["scripts/gates/imports.test.ts", "TOTAL_LINE_CAPS"],
-  ["scripts/gates/imports.test.ts", "UNGUARDED"],
-  ["scripts/gates/projection-engines.test.ts", "WHOLE_MATTER_LOG_BASELINE"],
-  ["scripts/gates/refusal-carriers.test.ts", "PREFIX_PARSE_BASELINE"],
-  ["scripts/gates/refusal-carriers.test.ts", "HAND_THROW_BASELINE"],
-];
+export const CODE_TABLES: [file: string, name: string][] = Object.entries(
+  CODE_TABLES_BY_FILE
+).flatMap(([file, names]) =>
+  names.map((name): [string, string] => [file, name])
+);
 
 /** Ratchet-named constants that are not ratchets, each with why. */
 export const NOT_RATCHETS: Record<string, string> = {

@@ -3,7 +3,7 @@ import type { JWK } from "jose";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { insideDataTagOf } from "../../core/data-tag";
 import { connector } from "../../host/connector/connector-http";
-import { ownerTokens } from "../../host/http/auth";
+import { admittedPort, ownerTokens } from "../../host/http/auth";
 import { createMcp } from "../../host/http/mcp";
 
 /** What the connector's tests share: an issuer's key, the connector built on it, a signed token and one JSON-RPC call to /mcp. */
@@ -32,7 +32,7 @@ export const verify = ownerTokens({
   ownerSub: OWNER,
   resource: RESOURCE,
 });
-export const mcpConnector = createMcp(verify, ISSUER);
+export const mcpConnector = admittedPort(createMcp(ISSUER), verify);
 
 export const SECONDS = Math.floor(NOW.getTime() / 1000);
 

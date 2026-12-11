@@ -28,13 +28,13 @@ import {
 } from "./agent-question-state";
 import { agentQuestionsNow, readOpenDecision } from "./agent-questions";
 import { takeMattersHeAnswered } from "./answered-himself";
+import { STALE_WORDS } from "./card-version";
 import type { AddEventByHisWord, RunApifyByHisWord } from "./decision-add";
 import { appendWithdrawals } from "./decision-ask";
 import { sendOnAnswer } from "./decision-send";
 import { isPending, isSameChat } from "./draft-contest";
 import { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
-import { STALE_WORDS } from "./life-decisions";
 
 // His answer to a card (agent-questions.ts) and the act it runs, each with its outcome line: his Send of its draft
 // (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add, a run or a look.

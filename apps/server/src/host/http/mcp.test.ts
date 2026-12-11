@@ -35,7 +35,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { hisDecisionsOf } from "../cards/inbox";
 import { buildServer } from "./mcp";
-import { isHisRead, notHis, withinBudgetOf } from "./mcp-tool";
+import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
@@ -732,6 +732,10 @@ test("delete_from_memory is his: an agent's token is refused, and `said` is requ
   expect(missing).toMatchObject({ isError: true });
   expect(missing.content[0].text).toContain("said");
 });
+
+/** Whether a call to `server` by `agent` is his own read (`capabilitiesAtConnector`). */
+const isHisRead = (...a: Parameters<typeof capabilitiesAtConnector>): boolean =>
+  capabilitiesAtConnector(...a).isHisRead;
 
 test("only his own app's read gets his payment cards' payee IBAN: never an agent's claim, never the reads-only server", () => {
   expect(isHisRead(buildServer())).toBe(true);

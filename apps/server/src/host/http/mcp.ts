@@ -4,9 +4,9 @@ import { Hono } from "hono";
 import { log } from "../../core/log";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { briefText } from "../../models/prompt-parts";
-import { connector, connectorOrigin, text } from "../connector/connector-http";
-import type { Refused, Verify } from "./auth";
-import { admitted, SCOPE } from "./auth";
+import { connector, connectorOrigin } from "../connector/connector-http";
+import type { Admitted } from "./auth";
+import { SCOPES } from "./auth";
 import type { LifeServer } from "./mcp-tool";
 import { lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
@@ -30,8 +30,6 @@ import { TODO_LIST_TOOLS } from "./tools/todo-list-tools";
 // no second implementation. Its writes are `CONNECTOR_WRITES` (`core/write-allowlists.ts`), each on his explicit word, and nothing else
 // (`.claude/rules/acts-and-sends.md`). Built `reads` (`buildServer("reads")`), for his own Life's main session and pi agents and a frozen copy's agents at the desk's door (`/reads/<agt_…>`, `isSecondLifeReading`), it registers only the reads, each within `READ_BUDGET`.
 // Auth: a Bearer JWT that the connector's OAuth server issued for this resource (EdDSA, `life:read`), to the owner only.
-
-const SCOPES = [SCOPE, "offline_access"];
 
 const ICONS: Record<string, string> = {
   "/icon-512.png": "image/png",
@@ -100,30 +98,15 @@ export function buildServer(
 }
 
 /**
- * The connector's routes: `/mcp`, the protected-resource metadata (naming `issuer`) and the icons.
+ * The connector's routes: `/mcp` (behind the port's admission, `admittedPort`), the protected-resource metadata
+ * (naming `issuer`) and the icons.
  */
-export function createMcp(verify: Verify, issuer: string) {
-  const { metadata, resource } = connector();
-  const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="${SCOPES.join(" ")}"`;
+export function createMcp(issuer: string) {
+  const { resource } = connector();
   // The SDK's own rejections (a request it refuses before any handler) are logged by their class: its text can quote the request.
   const handler = createMcpHandler(() => buildServer().mcp, {
     onerror: () => log("mcp.call", { error: true, refused: "rejected" }),
   });
-  /** The 401 or 403 that answers a refused token, logged when one was given (never its body; none at all is OAuth discovery or a probe). */
-  function denied({ refusal, token }: Refused & { token: string }) {
-    if (token) {
-      log("mcp.call", { error: true, refused: refusal });
-    }
-    if (refusal === "forbidden") {
-      return text("forbidden", 403);
-    }
-    return text("unauthorized", 401, {
-      "WWW-Authenticate": token
-        ? `${CHALLENGE}, error="invalid_token"`
-        : CHALLENGE,
-    });
-  }
-
   const resourceMetadata = () =>
     Response.json({
       authorization_servers: [issuer],
@@ -131,8 +114,8 @@ export function createMcp(verify: Verify, issuer: string) {
       resource,
       scopes_supported: SCOPES,
     });
-  const app = new Hono()
-    .all("/mcp", admitted(verify, { deny: denied }), (c) => {
+  const app = new Hono<Admitted>()
+    .all("/mcp", (c) => {
       const req = c.req.raw;
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout?.(req, 255);

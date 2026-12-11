@@ -12,9 +12,8 @@ import { askCardAtConnector } from "./request-decision";
 // once per call: the connector here (`connectorCallerOf`), the door in `desk/door/door-caller.ts`.
 
 /**
- * Who calls a shared write, as what it may do (never which surface it came through): `word`, whose word it acts on (`his`: his own token,
- * or the main session on a turn of his words; `complaint`: the caretaker, on his complaint's; `agent`: anyone else);
- * `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the door finds them in his
+ * Who calls a shared write, as what it may do (never which surface it came through; whose word it acts on is its
+ * `can.word`): `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the door finds them in his
  * turn or complaint, refusing words he never said); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
  * as the main session's answer (nothing elsewhere); `askCard`, a card asked as this caller asks it (`request_decision`);
  * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
@@ -36,7 +35,6 @@ export interface WriteCaller extends Caller {
   hisWords: (said: string | undefined) => string;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
-  word: "agent" | "complaint" | "his";
 }
 
 /** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
@@ -161,7 +159,6 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   hisWords: (said) => said ?? "",
   isSpoken: () => false,
   needsTapConfirm: true,
-  word: call.agent ? "agent" : "his",
 });
 
 /** A shared write as the connector registers it. */

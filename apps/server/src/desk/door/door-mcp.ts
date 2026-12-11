@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { notDone } from "../../core/refused";
+import { notDone, Refused } from "../../core/refused";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
   agentOf,
@@ -102,12 +102,45 @@ function assignmentOfCall(desk: Desk, id: string, named?: string) {
     const why = named
       ? `${named} is not one of your open assignments`
       : "You hold several: name one";
-    throw new Error(
+    throw new Refused(
+      "not_done",
       `${NO_TURN} ${why}:\n${open.map((x) => assignmentLineOf(desk, x)).join("\n")}`
     );
   }
   return { s, turn: undefined };
 }
+
+/** A desk act's answer, or its refusal (`{ error }`) thrown as the door's: its words unchanged. */
+const refusedOrAnswerOf = <T>(r: T): T => {
+  if (typeof r === "object" && r !== null && "error" in r) {
+    const why = r.error;
+    throw new Refused(
+      "not_done",
+      typeof why === "string" ? why : JSON.stringify(why)
+    );
+  }
+  return r;
+};
+
+const ASSIGNMENT = z
+  .string()
+  .optional()
+  .describe(
+    "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
+  );
+const DOOR_INPUTS = new Map<string, z.ZodObject>();
+
+/**
+ * Door tool `name`'s input with `assignment`, made on its first server and reused (`compiledToolOf` then compiles it
+ * once): the door's definitions are made per request, but a name's input never changes (ponytail: keyed by name, as
+ * each door tool's input is fixed by its definition; a per-agent input would need its own key).
+ */
+const doorInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
+  const known =
+    DOOR_INPUTS.get(name) ?? input.extend({ assignment: ASSIGNMENT });
+  DOOR_INPUTS.set(name, known);
+  return known;
+};
 
 /**
  * Agent `id`'s door: the tools of its role (`doorRoleOf`), registered as the connector's are (`tool()`), each refused
@@ -129,20 +162,17 @@ export function doorServer(desk: Desk, id: string) {
     doorRoles.includes(role) &&
     tool(server, {
       ...def,
-      input: def.input.extend({
-        assignment: z
-          .string()
-          .optional()
-          .describe(
-            "Only outside a desk turn (he wrote in your session himself): which of your open assignments this is on; with one open, leave it out."
-          ),
-      }),
+      input: doorInputOf(def.name, def.input),
       run: async ({ assignment, ...args }, call) => {
         const a = agentOf(desk.db, id);
         if (!turnRules.whileInactive && a?.status !== "active") {
           throw notDone(`${id} is not active.`);
         }
-        const at = assignmentOfCall(desk, id, assignment as string | undefined);
+        const at = assignmentOfCall(
+          desk,
+          id,
+          typeof assignment === "string" ? assignment : undefined
+        );
         refuseAtDoor(desk, turnRules, args, at.turn, a, at.s);
         const r = await run(
           args,
@@ -150,11 +180,7 @@ export function doorServer(desk: Desk, id: string) {
           at.turn,
           doorCallerOf(desk, a, at.s, at.turn, call)
         );
-        if (typeof r === "object" && r !== null && "error" in r) {
-          throw new Error(String(r.error));
-        }
-        const done =
-          (r as string | Record<string, unknown> | undefined) ?? "Done.";
+        const done = refusedOrAnswerOf(r) ?? "Done.";
         return turnRules.notesOffTurn && !at.turn
           ? `${NO_TURN}\n\n${done}`
           : done;

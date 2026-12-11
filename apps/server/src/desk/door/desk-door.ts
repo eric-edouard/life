@@ -1,6 +1,9 @@
 import { createMcpHandler } from "@modelcontextprotocol/server";
-import { z } from "zod";
-import { DOOR_PATH } from "../../../../claude-plugin/door-wire";
+import {
+  DOOR_PATH,
+  parseGuardBody,
+  parseSpend,
+} from "../../../../claude-plugin/door-wire";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
 import { agentOf } from "../../desk-store/desk-read";
@@ -124,29 +127,18 @@ async function mainSessionFetch(
   });
 }
 
-/** What `/spending` takes: `usd`, billed so far. */
-const Spend = z.object({ usd: z.number().min(0) });
-/** What `/guard` takes: one tool call as its hook read it (`GuardedCall`), the hook's other fields beside it. */
-const GuardBody = z
-  .object({
-    isHelper: z.boolean().optional(),
-    tool_input: z.unknown().optional(),
-    tool_name: z.string(),
-  })
-  .loose();
-
-/** A request's JSON body parsed by `schema`, or none (no JSON, or not its shape). */
-const bodyOf = async <S extends z.ZodType>(req: Request, schema: S) =>
-  schema.safeParse(await req.json().catch(() => undefined)).data as
-    | z.infer<S>
-    | undefined;
+/** A request's JSON body parsed by the door's wire (`parse`), or none (no JSON, or not its shape). */
+const bodyOf = async <T>(
+  req: Request,
+  parse: (v: unknown) => T | undefined
+): Promise<T | undefined> => parse(await req.json().catch(() => undefined));
 
 /** `POST /spending/<agt_…>`: the spending stop's answer for agent `id`'s running turn, `{ usd }` billed so far. */
 async function spendingFetch(desk: Desk, id: string, req: Request) {
-  const spend = await bodyOf(req, Spend);
-  return spend
-    ? Response.json({ stop: await spendingStopInTurn(desk, id, spend.usd) })
-    : text("not a spend", 400);
+  const spend = await bodyOf(req, parseSpend);
+  return spend === undefined
+    ? text("not a spend", 400)
+    : Response.json({ stop: await spendingStopInTurn(desk, id, spend.usd) });
 }
 
 /**
@@ -161,12 +153,12 @@ export function doorFetch(desk: Desk, readFacts = guardFacts) {
   const paths: Record<string, (req: Request, id: string) => Promise<Response>> =
     {
       guard: async (req) => {
-        const call = await bodyOf(req, GuardBody);
-        return call
-          ? Response.json({
+        const call = await bodyOf(req, parseGuardBody);
+        return call === undefined
+          ? text("not a call", 400)
+          : Response.json({
               refusal: sendRefusalOf(call, readFacts()) ?? null,
-            })
-          : text("not a call", 400);
+            });
       },
       mcp: (req, id) =>
         servedOnce(doorServer(desk, id), req, "door", { agent: id }),

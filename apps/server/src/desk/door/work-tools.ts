@@ -24,7 +24,7 @@ import type { Desk } from "../store/desk-writes";
 import { inQuietLineOrder, writeQuietLine } from "../store/desk-writes";
 import { AgentWaitAsk } from "../wakes/wake-rule";
 import type { DoorTool } from "./door-tool";
-import { doorTool } from "./door-tool";
+import { doorCapabilitiesOf, doorTool } from "./door-tool";
 import { openMatter } from "./open-matter";
 import { admitAssignmentCall } from "./turn-refusal";
 
@@ -51,7 +51,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
   };
   // The caretaker's work is his complaints: like its notes, it shows no quiet line.
   const writeQuietLineOf = (s: AssignmentRow, line: QuietLine, at: Date) =>
-    agentOf(desk.db, s.agent_id)?.role !== "caretaker" &&
+    doorCapabilitiesOf(agentOf(desk.db, s.agent_id)).writesQuietLine &&
     writeQuietLine(desk.db, s.id, line, at);
   return [
     doorTool({
@@ -86,7 +86,10 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       doorRoles: ["caretaker", "worker"],
       input: z.object({ outcome: z.string().min(1).max(300) }),
       name: "finish",
-      run: ({ outcome }, s) => finish(desk, s, outcome),
+      run: async ({ outcome }, s) => {
+        await finish(desk, s, outcome);
+        return "Done.";
+      },
       says: "End your work for good, with its `outcome` in one line; your open decision is withdrawn.",
       turnRules: ENDS_WORK,
     }),
@@ -138,9 +141,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       name: "open_matter",
       run: async (o, s, turn, caller) => {
         const opened = await openMatter(desk, s, turn, o);
-        if (!("error" in opened)) {
-          caller.acted({ kind: "done", matter: opened.id });
-        }
+        caller.acted({ kind: "done", matter: opened.id });
         return opened;
       },
       says: "Open a durable matter directly from the owner's verbatim words (replaces `promote`; never writes `truth/` and never starts an agent). On a worker turn, pass `ask` (its `ask.told` event id); on the main session's turn, pass `said` (his own words of this ask, verbatim). Optionally pass `name` (short plain title), `projects` (existing project slugs as context), and `people` (`person:<id>` refs). Idempotent per ask.",

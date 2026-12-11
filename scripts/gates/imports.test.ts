@@ -290,7 +290,7 @@ test("writeVoiceServer has only its known importers", () => {
 
 test("forward and recordCorrection have only their known importers", () => {
   expect(importers(["forward"], "voice-server-corrections")).toEqual([
-    "apps/server/src/host/http/tools/his-word-tools.ts",
+    "apps/server/src/host/http/tools/memory-correction-tools.ts",
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
@@ -301,7 +301,7 @@ test("forward and recordCorrection have only their known importers", () => {
     "apps/server/src/host/commands/memory-command.ts",
   ]);
   expect(importers(["correctByHisWord"], "correct-matter")).toEqual([
-    "apps/server/src/host/http/tools/his-word-tools.ts",
+    "apps/server/src/host/http/tools/memory-correction-tools.ts",
   ]);
 });
 
@@ -599,9 +599,8 @@ test("case desk-store-sql-ownership: no SQL in host or events names a desk table
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
-// folder but Claude Code's own types; the server reads only its wire contract, door-wire.ts, and hooks/door.ts's door client
-// (its tests drive the other hooks too).
-test("the Claude plugin is self-contained, and the server imports only its door wire and door client", () => {
+// folder but Claude Code's own types; the server reads only its wire contract, door-wire.ts (its tests drive the hooks too).
+test("the Claude plugin is self-contained, and the server imports only its door wire", () => {
   const PLUGIN = "apps/claude-plugin";
   const outside = repoFiles(LIFE_CODE_DIR, [PLUGIN], [".ts"]).flatMap((f) =>
     [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
@@ -617,9 +616,7 @@ test("the Claude plugin is self-contained, and the server imports only its door 
       [...text.matchAll(FROM)].map(([, spec = ""]) => join(dirname(f), spec))
     )
     .filter((to) => to.startsWith(`${PLUGIN}/`));
-  expect(new Set(intoPlugin)).toEqual(
-    new Set([`${PLUGIN}/door-wire`, `${PLUGIN}/hooks/door`])
-  );
+  expect(new Set(intoPlugin)).toEqual(new Set([`${PLUGIN}/door-wire`]));
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses

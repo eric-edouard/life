@@ -18,10 +18,11 @@ import type { samePersonPairsOf } from "../people/same-person";
 import type { GuessedQueueItem } from "../people/voice-guesses";
 import type { YourMoveInputs } from "../reads/your-move";
 import type { AgentQuestion } from "./agent-question-lines";
+import type { CardVersionAct } from "./card-version";
 import type { Quote } from "./decision-quotes";
 import type { NameContext, nameGroupsOf } from "./decision-sentences";
 import type { Fix } from "./fix-decisions";
-import type { BeingFixed, CardVersionAct, Decision } from "./life-decisions";
+import type { BeingFixed, Decision } from "./life-decisions";
 import { LIFE_DECISIONS } from "./life-decisions";
 
 // What every kind of check builder shares (`decisions.ts`): the lookups made once (`Ctx`) and a guess ranked by what rides on it.

@@ -25,7 +25,7 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import {
   RECIPIENT_RULE,
   readAskPage,
-} from "../../memory/decisions/decision-request";
+} from "../../memory/decisions/decision-pages";
 import { readLedger } from "../../memory/ledger/read-ledger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matters from "../../memory/matters/matters";
@@ -509,9 +509,7 @@ test("on his words the main session acts through its door: each act's `said` mus
   });
   // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
   const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
-  const { entry } = readToldAsk(t.desk, { id: own }, told?.id ?? "") as {
-    entry: number;
-  };
+  const entry = Number(readToldAsk(t.desk, { id: own }, told?.id ?? "").entry);
   t.desk.db.run("update thread_entry set screen = ? where id = ?", [
     JSON.stringify(screen),
     entry,

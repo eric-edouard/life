@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/server";
 import { setSettings, settings } from "../../core/settings";
-import { readAskPage } from "../../memory/decisions/decision-request";
+import { readAskPage } from "../../memory/decisions/decision-pages";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { buildServer, CONNECTOR_TOOLS } from "./mcp";
 import { saysOf } from "./mcp-tool";
