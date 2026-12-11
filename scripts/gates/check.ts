@@ -113,7 +113,6 @@ const voiceTestStep = (extraArgs: string[] = []): string[] => [
   "--timings=derived/check/voice-test-times.json",
   ...noteTestFile,
   "./apps/voice-server/",
-  "./scripts/bench/stt-bench/",
   "./packages/voice-db/",
 ];
 
@@ -157,7 +156,6 @@ let steps: Record<string, string[]> = {
     "-m",
     "py_compile",
     ...new Bun.Glob("apps/voice-identity/**/*.py").scanSync(),
-    ...new Bun.Glob("scripts/bench/stt-bench/**/*.py").scanSync(),
   ],
   // Vendored skills are upstream text; Life's own skills are scrubbed.
   scrub: [

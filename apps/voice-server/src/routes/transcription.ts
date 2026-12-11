@@ -3,11 +3,8 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import type { Services } from "../services";
 import { Instant } from "../shared/index";
-import {
-  captureWordsOfJob,
-  readStoredTranscript,
-  verifySignature,
-} from "../transcribe/index";
+import { storedTranscript } from "../store/index";
+import { captureWordsOfJob, verifySignature } from "../transcribe/index";
 import { IdParam, json, notFound, router, TimedWords } from "./common";
 
 export const MAX_PREPARED_SECONDS = 60 * 60; // the client sends ≤ ~30 min; leave headroom
@@ -67,7 +64,7 @@ export function transcriptionRoutes({
         },
       }),
       (c) => {
-        const row = readStoredTranscript(db, c.req.valid("param").id);
+        const row = storedTranscript(db, c.req.valid("param").id);
         if (!row) {
           return c.json(
             { error: "not_found" as const, message: "no transcript yet" },

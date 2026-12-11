@@ -1,11 +1,8 @@
 import { clock, iso } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
-import {
-  parseLedgerEntry,
-  readAsk,
-  readTasks,
-} from "../../memory/ledger/read-ledger";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import { parseLedgerEntry, readTasks } from "../../memory/ledger/read-ledger";
 import { feedPage, fileSource, parseCursor } from "../../memory/reads/changes";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { PAGE } from "../../memory/store/page-cursor";
@@ -51,7 +48,7 @@ export function ask(
     ...(timing ? { timing } : {}),
     why,
   } satisfies LedgerEntry;
-  const old = readAsk(line.id);
+  const old = readLedgerAskById(line.id);
   if (!old) {
     appendJsonl(LEDGER, LedgerEntry, [line]);
   }

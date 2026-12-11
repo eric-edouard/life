@@ -46,7 +46,6 @@ import {
 } from "./commands/cli-output";
 import { buildComputerCommand } from "./commands/computer-command";
 import { buildDesignCommand } from "./commands/design-command";
-import { runGatewayCommand } from "./commands/gateway-command";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
@@ -65,6 +64,7 @@ import {
   phonePairProblemOf,
 } from "./connector/connector-http";
 import { waitForEvents } from "./connector/event-poll";
+import { gateway } from "./gateway";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
@@ -76,7 +76,6 @@ import {
   pairTokenOf,
   prepareVoiceSecrets,
 } from "./processes/voice";
-import { runReleaseSteps } from "./release-steps/release-steps";
 import { changeSetting } from "./settings/settings-gate";
 import {
   applyGoogleConnectDefaults,
@@ -443,7 +442,14 @@ export function buildProgram(
     return 0;
   });
 
-  addSub(program, "gateway", slot, runGatewayCommand);
+  addSub(program, "gateway", slot, async () => {
+    await gateway((event) =>
+      console.log(
+        `${event.at} ${event.kind === "actions" ? `actions: ${event.state}` : "new code or sources: restarting"}`
+      )
+    );
+    return 0;
+  });
 
   addSub(program, "gog-keyring", slot, () => {
     const password = process.env.GOG_KEYRING_PASSWORD?.trim();
@@ -641,7 +647,6 @@ export async function main(
   process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
 
   try {
-    await runReleaseSteps("cutover");
     prepareVoiceSecrets();
     process.exit(await runCli(userArgs, extra));
   } catch (e) {

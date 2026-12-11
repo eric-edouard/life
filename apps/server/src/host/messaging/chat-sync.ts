@@ -585,9 +585,6 @@ const SYNC_RETRY_MS = 30_000;
 const IN_PLACE_STAT_MS = 500;
 const IN_PLACE_FALLBACK_MS = 5000;
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
-
 /**
  * Starts every producer; returns its stop. The `/sync` loop, the archive's stamps, each in-place store's stat trigger,
  * the typing lapse, network reach and the search index each run on their own, none awaited by another.
@@ -649,7 +646,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
       // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, resuming its committed cursor
       const result = await syncJob.run();
       if (!(isStopped || (result?.ok && result.value))) {
-        await sleep(SYNC_RETRY_MS);
+        await Bun.sleep(SYNC_RETRY_MS);
       }
     }
   })();

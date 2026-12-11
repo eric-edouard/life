@@ -25,8 +25,8 @@ import {
 } from "../../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { recordInstruction } from "../../memory/ledger/record-instruction";
 import {
   APPOINTMENT_EVENTS,
   CORRECTIONS,

@@ -11,7 +11,7 @@ import { mapPool } from "../shared/worker-pool";
 import { isExempt } from "./exemptions";
 
 const APPS_VOICE_SERVER_PATTERN =
-  /^(?:apps\/voice-server|packages\/voice-db|scripts\/bench\/stt-bench)\//u;
+  /^(?:apps\/voice-server|packages\/voice-db)\//u;
 
 const RERUN_MINUTES = 5;
 const TEST_TIMEOUT_MS = { voice: 60_000, other: 30_000 };

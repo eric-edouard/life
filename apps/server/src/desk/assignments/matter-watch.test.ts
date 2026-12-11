@@ -5,7 +5,7 @@ import { projectMatterLog } from "../../memory/matters/matter-events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { on, setup } from "../test-support/test-desk";
-import { finish, register, setWait } from "./assignment-writes";
+import { endAssignment, register, setWait } from "./assignment-writes";
 
 // #2662: a matter watch clears when its worker's wait has no message or payment trigger, and when its assignment ends.
 
@@ -57,6 +57,6 @@ test("desk-matter-watch-clears: a time-only wait and a finish clear the matter's
 
   await setWait(desk, on(desk, agent), messageWait);
   expect(watchOf(matterId)).toBeDefined();
-  await finish(desk, on(desk, agent), "done");
+  await endAssignment(desk, on(desk, agent), "done");
   expect(watchOf(matterId)).toBeUndefined();
 });

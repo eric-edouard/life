@@ -21,7 +21,6 @@ import {
   blockKey,
   blockKeyterms,
   bought,
-  commitFragment,
   coverFragment,
   fragmentFailures,
   fragmentKey,
@@ -30,6 +29,7 @@ import {
   hasJobAudio,
   holderOf,
   insertFragment,
+  inTransaction,
   openFragments,
   record,
   reportError,
@@ -431,7 +431,7 @@ export async function storeFragment(
   }
   const range = captureRange(upload.map) ?? { end: 0, start: 0 };
   try {
-    return commitFragment(db, (tx) => {
+    return inTransaction(db, (tx) => {
       const holder = holding(tx, upload);
       if (holder) {
         return holder;

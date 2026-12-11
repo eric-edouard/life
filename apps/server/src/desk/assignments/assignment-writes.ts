@@ -304,10 +304,6 @@ export const endAssignment = async (
   await clearEndedAssignmentWork(desk, s);
 };
 
-/** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. The door refuses it while his words wait unread (`refusalOf`). */
-export const finish = (desk: Desk, s: AssignmentRow, outcome: string) =>
-  endAssignment(desk, s, outcome);
-
 /** Stops the desk's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
 export async function stopOpenRun(
   desk: Desk,

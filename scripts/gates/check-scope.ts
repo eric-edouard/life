@@ -4,8 +4,7 @@
 const BRAND_FILE = /^assets\/brand\/.+\.(?<capture1>css|svg|png|jpe?g|webp)$/u;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/u;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
-const VOICE_TS =
-  /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db|scripts\/bench\/stt-bench)\//u;
+const VOICE_TS = /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db)\//u;
 const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//u;
 const PRODUCTION_BUILD_SCRIPT =
   /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/u;
@@ -41,7 +40,6 @@ export const isProductionFile = (f: string) =>
   (f.startsWith("apps/") && !f.startsWith("apps/design/")) ||
   f.startsWith("packages/") ||
   f.startsWith("fixtures/") ||
-  f.startsWith("scripts/bench/stt-bench/") ||
   f.startsWith("prompts/") ||
   f.startsWith("patches/") ||
   PRODUCTION_ASSET.test(f) ||
@@ -67,8 +65,8 @@ export const isVendoredSkill = (f: string) =>
 
 /** The gates' own code: a diff here runs biome, types and the gate tests. */
 const TS = /\.tsx?$/u;
-// The Python the check compiles: the identity service and the speech bench's runners.
-const PYTHON_APPS = /^(?:apps\/voice-identity|scripts\/bench\/stt-bench)\//u;
+// The Python the check compiles: the identity service.
+const PYTHON_APPS = /^apps\/voice-identity\//u;
 const LINTABLE = /\.(?:tsx?|json)$/u;
 const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const SWIFT_GATE_CONFIG =

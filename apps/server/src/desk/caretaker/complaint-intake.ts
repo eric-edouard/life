@@ -11,11 +11,8 @@ import {
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/integrations/paused-imports";
 import { recordComplaints } from "../../memory/ledger/complaint-record";
-import {
-  parseLedgerEntry,
-  readAsk,
-  readLedger,
-} from "../../memory/ledger/read-ledger";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import { parseLedgerEntry, readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { locate } from "../../memory/units/quote-check";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
@@ -55,7 +52,7 @@ export function complaintWordsIn(
     .map((w) => w.ask);
   const found = locate(
     said,
-    asks.map((a) => readAsk(a)?.instruction?.quote ?? "")
+    asks.map((a) => readLedgerAskById(a)?.instruction?.quote ?? "")
   );
   if (!found) {
     throw new Error(
@@ -174,8 +171,10 @@ export function readComplaint(
   s: Pick<AssignmentRow, "id">,
   ask: string
 ) {
-  const a =
-    complaintReceiptOf(db, ask)?.assignment === s.id ? readAsk(ask) : undefined;
+  if (complaintReceiptOf(db, ask)?.assignment !== s.id) {
+    return { error: `Not done: no complaint ${ask} was received here.` };
+  }
+  const a = readLedgerAskById(ask);
   const c = a && complaintOf(a);
   if (!(a && c)) {
     return { error: `Not done: no complaint ${ask} was received here.` };

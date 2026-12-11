@@ -8,9 +8,9 @@ import { DEFAULT_RADIUS_M, distanceM } from "@life/server/src/core/distance";
 import type { Db } from "@voice/db";
 import type { locationHistory } from "@voice/db/schema";
 import {
-  commitLocationFixes,
   insertLocationFixes,
   insertLocationVisits,
+  inTransaction,
   locationRowsBetween,
   logChange,
   namedFixConversations,
@@ -57,7 +57,7 @@ export function storeHistory(
   { fixes, visits }: { fixes: FixIn[]; visits: VisitIn[] }
 ) {
   const storedFixes = fixes.length
-    ? commitLocationFixes(db, (tx) => {
+    ? inTransaction(db, (tx) => {
         const rows = insertLocationFixes(
           tx,
           fixes.map((f) => ({

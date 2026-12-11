@@ -62,12 +62,7 @@ const CORE_USED_BY_VOICE_SCRIPTS = [
   "platform",
   "proc",
 ];
-const VOICE = [
-  "apps/voice-server/",
-  "packages/voice-db/",
-  "scripts/bench/stt-bench/",
-  "scripts/voice/",
-];
+const VOICE = ["apps/voice-server/", "packages/voice-db/", "scripts/voice/"];
 const SHARED = "apps/server/src/core/";
 const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   const dependencies = (file: string, text: string) => {
@@ -101,14 +96,7 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
 };
 
 test("voice runtime and dev scripts each use only their declared shared core closure", (): void => {
-  const files = new Map(
-    filesWithText([
-      "apps",
-      "packages",
-      "scripts/voice",
-      "scripts/bench/stt-bench",
-    ])
-  );
+  const files = new Map(filesWithText(["apps", "packages", "scripts/voice"]));
   expect(voiceSharedOf(files, false)).toStrictEqual(
     CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`)
   );
@@ -534,7 +522,6 @@ const HOST_FOLDERS = [
   "outputs",
   "platform",
   "processes",
-  "release-steps",
   "search",
   "settings",
   "setup",

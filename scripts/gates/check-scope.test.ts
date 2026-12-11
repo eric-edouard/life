@@ -490,29 +490,6 @@ describe("check-scope 8", () => {
   });
 });
 
-describe("check-scope 9", () => {
-  test("stt-bench-py-compile: a speech-bench-only diff compiles its Python", (): void => {
-    // regression case: stt-bench-py-compile
-    const files = ["scripts/bench/stt-bench/run.py"];
-    const scope = scopeOf(files);
-    expect(scope).not.toBeNull();
-    const kept = scopedSteps(
-      { "py compile": ["py"] },
-      files,
-      scope ?? { changed: false, extra: [], voice: false },
-      {
-        baseRef: "abc",
-        isPresent: (): true => true,
-        live: [],
-        testRoots: [],
-        testStep: (paths: string[]): string[] => paths,
-        voiceTestStep: (args: string[]): string[] => args,
-      }
-    );
-    expect(kept["py compile"]).toStrictEqual(["py"]);
-  });
-});
-
 describe("check-scope 10", () => {
   test("the Kit enum tests' server-source reads are covered by Bun without selecting Swift", async (): Promise<void> => {
     const reads = await readSwiftTestReads();
@@ -605,7 +582,6 @@ describe("check-scope 13", () => {
       "apps/push-relay/new.ts",
       "packages/future/new.ts",
       "fixtures/new.json",
-      "scripts/bench/stt-bench/new.ts",
       "scripts/future/new.ts",
       "scripts/packaging/helper.ts",
       "tools/new.sh",

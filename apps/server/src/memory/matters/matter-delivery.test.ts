@@ -2,12 +2,12 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
+import { recordInstruction } from "../ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
   matterOverridesNow,
 } from "../ledger/instructions";
-import { recordInstruction } from "../ledger/record-instruction";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import {
   askLookAtOf,

@@ -20,9 +20,9 @@ import {
   audioKey,
   backupHeld,
   backupsForSource,
-  commitRawBackup,
   deleteBackupRows,
   insertBackup,
+  inTransaction,
   jobAudioCounts,
   latestSourceSnapshot,
   packCounts,
@@ -127,7 +127,7 @@ export async function keepRaw(
   if (!(await storeAudio(audio, file.key, bytes))) {
     return false;
   }
-  const dropped = commitRawBackup(db, (tx) => {
+  const dropped = inTransaction(db, (tx) => {
     insertBackup(tx, {
       ...file,
       bytes: bytes instanceof Uint8Array ? bytes.length : bytes.size,

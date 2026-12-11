@@ -25,8 +25,7 @@
     "!scripts/packaging/app.ts",
     "!scripts/packaging/bundled-tools.ts",
     "!scripts/packaging/helper.ts",
-    "!scripts/packaging/windows.ts",
-    "!scripts/bench/stt-bench/**"
+    "!scripts/packaging/windows.ts"
   ],
   "production": [
     "prompts/**",
@@ -44,7 +43,6 @@
     "scripts/packaging/helper.ts",
     "scripts/packaging/windows.ts",
     "fixtures/**",
-    "scripts/bench/stt-bench/**",
     "apps/**",
     "!apps/design/**"
   ]

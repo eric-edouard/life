@@ -207,10 +207,6 @@ export function applyHandOver(
   return { id: from.id };
 }
 
-/** Assignment `id` due now, with why: its holder's next turn starts at the next wake. */
-const dueNow = (db: Desk["db"], id: string, reason: string) =>
-  markAssignmentDueNow(db, id, reason);
-
 /** Move `m` failed before its commit, or rolled back: why (`MoveFailure`). */
 function fail(db: Desk["db"], m: MoveRow, failure: MoveFailure) {
   markMoveFailed(db, m.ask, failure, now());
@@ -245,7 +241,7 @@ function commitMatterMove(
         runtime: m.to_runtime ?? "",
       }).id;
     moveAssignment(db, m.assignment_id ?? "", to, decisions);
-    dueNow(db, m.assignment_id ?? "", "moved to you");
+    markAssignmentDueNow(db, m.assignment_id ?? "", "moved to you");
     markMoveCompleted(db, m.ask, to, now());
   })();
 }
@@ -266,7 +262,11 @@ function commitSwitch(
   db.transaction(() => {
     recordMoveRuntimeOrigin(db, m.ask, a, now());
     switchRuntime(db, a.id, toRuntime, reusable);
-    dueNow(db, currentAssignmentOf(db, a.id)?.id ?? "", "its runtime changed");
+    markAssignmentDueNow(
+      db,
+      currentAssignmentOf(db, a.id)?.id ?? "",
+      "its runtime changed"
+    );
   })();
   return true;
 }
@@ -356,7 +356,7 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
   db.transaction(() => {
     if (m.assignment_id) {
       moveAssignment(db, m.assignment_id, m.agent_id, decisions);
-      dueNow(db, m.assignment_id, "his move did not go");
+      markAssignmentDueNow(db, m.assignment_id, "his move did not go");
       if (m.to_runtime && m.to_agent) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
       }

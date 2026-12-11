@@ -26,15 +26,6 @@ export function jobsInConversations(db: Db, holders: string[]) {
     .all();
 }
 
-export const recognizeOneJob = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-export const commitCandidateGroups = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-
 export const unnamedAssignmentSamples = (db: Db) =>
   assignmentSamples(
     db,
@@ -62,6 +53,3 @@ export const nearbyAssignmentSamples = (
       )
     )
   );
-
-export const writeRecognition = <T>(db: Db, decide: (tx: Db) => T) =>
-  db.transaction(decide);

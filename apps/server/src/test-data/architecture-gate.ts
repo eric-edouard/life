@@ -81,12 +81,3 @@ const NOT_CODE = /^(?:loc|extra|.*Comments|comments)$/;
 
 const TEST_FILE =
   /\.test\.tsx?$|\.d\.ts$|\/fixtures\/|\/test-data\/|\/test-support\//;
-
-/** Immediate syntax children from an array field; nested descendants stay with their own scope. */
-export const codeItemsOf = (value: unknown): CodeNode[] =>
-  Array.isArray(value)
-    ? value.flatMap((item) => {
-        const node = nodeOf(item);
-        return node ? [node] : [];
-      })
-    : [];

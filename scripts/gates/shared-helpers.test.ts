@@ -137,7 +137,6 @@ const hasPrivateLineDecoder = (text: string) => {
 const isProduction = (file: string) =>
   !(
     file.startsWith("scripts/voice/") ||
-    file.startsWith("scripts/bench/stt-bench/") ||
     file.endsWith(".test.ts") ||
     file.includes("/test-support/") ||
     file.includes("/test-data/")

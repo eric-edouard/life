@@ -23,8 +23,3 @@ export function updateTitle(
     .returning()
     .get();
 }
-
-export const writeTitle = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);

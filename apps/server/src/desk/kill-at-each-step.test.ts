@@ -9,7 +9,7 @@ import * as run from "../memory/runs/run";
 import { DECISIONS } from "../memory/store/memory-paths";
 import { reconcileDesk } from "./agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
-import { finish, register } from "./assignments/assignment-writes";
+import { endAssignment, register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
 import * as decisionAsks from "./decisions/decision-asks";
 import {
@@ -109,7 +109,7 @@ const live = async ({ card, desk, id, isCut, t }: Life): Promise<void> => {
         card.id = asked;
       }
     },
-    (): Promise<void> => finish(desk, on(desk, id), "done"),
+    (): Promise<void> => endAssignment(desk, on(desk, id), "done"),
   ];
   for (const stage of stages) {
     if (isCut() || currentAssignmentOf(desk.db, id)?.closed_at !== null) {

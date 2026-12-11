@@ -21,7 +21,7 @@ import { matterSituations } from "../../memory/matters/matter-situations";
 import { isRunning } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
-  matterBookAgain,
+  liveMatterBook,
   nextStepNow,
   readMatterRecords,
 } from "../../memory/matters/matters";
@@ -401,7 +401,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const people = await peopleIn(ctx);
       return projectSituations<MatterView>(people, {
         book: async (today) =>
-          matterBookAgain(
+          liveMatterBook(
             ctx.records ?? (await readMatterRecords(people)),
             today
           ),

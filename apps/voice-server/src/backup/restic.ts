@@ -24,8 +24,16 @@ import {
   recordResticSnapshot,
   resticKeptOn,
 } from "../store/index";
-import type { BackupConfig } from "./config";
+
 import { exportArchive } from "./export";
+
+interface BackupConfig {
+  AUDIO_DIR?: string;
+  DATABASE_PATH: string;
+  RESTIC_BINARY?: string;
+  RESTIC_PASSWORD?: string;
+  RESTIC_REPOSITORY?: string;
+}
 
 // A day's tries (index.ts tries at most hourly).
 const TRIES = 3;

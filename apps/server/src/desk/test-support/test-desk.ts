@@ -33,7 +33,11 @@ import type {
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
-import { finish, register, setWait } from "../assignments/assignment-writes";
+import {
+  endAssignment,
+  register,
+  setWait,
+} from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";
 import { doorFetch } from "../door/desk-door";
 import { refuseAtDoor } from "../door/turn-refusal";
@@ -244,7 +248,9 @@ export async function atDoor<T>(
 
 /** `finish` with "done", as agent `id`'s door calls it (`atDoor`). */
 export const finishAtDoor = (desk: Desk, id: string) =>
-  atDoor(desk, id, ENDS_WORK, {}, () => finish(desk, on(desk, id), "done"));
+  atDoor(desk, id, ENDS_WORK, {}, () =>
+    endAssignment(desk, on(desk, id), "done")
+  );
 
 /** Marks event `eventId` of assignment `assignment` handed to `times` made-up ended turns (`turn_input`), older than any real one. */
 export function markHanded(

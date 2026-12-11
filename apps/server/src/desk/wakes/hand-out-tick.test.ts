@@ -27,7 +27,7 @@ import * as findRefs from "../../memory/reads/find-refs";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { readPacket } from "../assignments/agent-packet";
 import {
-  finish,
+  endAssignment,
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
@@ -246,7 +246,7 @@ const ask = (desk: ReturnType<typeof deskOf>, id: string) =>
 test("a matter whose hand-out ended is not handed out again a week later without a new step, and is after one", async () => {
   const desk = deskOf();
   const [first = ""] = await handOutNext(desk, book().read);
-  await finish(desk, byId(desk, first), "nothing left for me");
+  await endAssignment(desk, byId(desk, first), "nothing left for me");
   expect(agentOf(desk.db, worker)?.status).toBe("active");
   MATTERS = [matterOf("mat_a")];
   try {

@@ -86,7 +86,7 @@
   {
     "locked": "single-line",
     "stored": "instructions.jsonl",
-    "writers": ["memory/ledger/record-instruction.ts:recordInstruction"]
+    "writers": ["memory/ledger/apply-instruction.ts:recordInstruction"]
   },
   {
     "locked": "single-line",

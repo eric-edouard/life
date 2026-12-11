@@ -70,7 +70,7 @@ test("a night writes the situation of a matter of two steps, never one of a sing
     matter(TWO),
     matter(ONE, { steps: [step(S1, "2026-11-12", "One step.")] }),
   ];
-  const bookOf = spyOn(matters, "matterBookAgain").mockReturnValue(book);
+  const bookOf = spyOn(matters, "liveMatterBook").mockReturnValue(book);
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     parts: [
       { cites: [S1, S2], markdown: "Ben quoted twice, on 12 and 20 Nov." },

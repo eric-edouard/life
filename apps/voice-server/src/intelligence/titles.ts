@@ -5,10 +5,10 @@
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import {
+  inTransaction,
   logChange,
   readConversation,
   updateTitle,
-  writeTitle,
 } from "../store/index";
 
 // When an edit counts as made: its own time, never later than now.
@@ -25,7 +25,7 @@ export function setOwnerTitle(
   editedAt?: string
 ) {
   const at = editTime(editedAt);
-  return writeTitle(db, (tx) => {
+  return inTransaction(db, (tx) => {
     const row = updateTitle(tx, id, title, at);
     if (row) {
       logChange(tx, "conversation", id);

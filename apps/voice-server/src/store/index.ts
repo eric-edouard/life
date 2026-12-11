@@ -56,7 +56,6 @@ export {
   archiveKeptOn,
   backupHeld,
   backupsForSource,
-  commitRawBackup,
   deleteBackupRows,
   insertBackup,
   latestResticSnapshot,
@@ -80,7 +79,6 @@ export {
 export { readConversation, readJobsIn } from "./conversation-reads";
 export { storeTurnsFingerprint } from "./conversation-rows";
 export {
-  commitConversationStates,
   openConversations,
   readConversationFacts,
   updateConversationState,
@@ -114,7 +112,7 @@ export {
   loadAll,
   neighboursOf,
 } from "./feed-rows";
-export { commitFragment, fragmentFailures } from "./fragments";
+export { fragmentFailures } from "./fragments";
 export {
   clearSourceDirty,
   closeAndClassify,
@@ -128,7 +126,6 @@ export {
   readGroupingWords,
   retireGroupedConversation,
   upsert,
-  writeSourceGrouping,
 } from "./grouping";
 export {
   latestHeartbeat,
@@ -138,9 +135,8 @@ export {
   refreshOwnerTimeZone,
   storeHeartbeat,
 } from "./heartbeats";
+export { inTransaction } from "./in-transaction";
 export {
-  claimJob,
-  completeJob,
   insertJobTranscript,
   markExcerptAttempted,
 } from "./job-lifecycle";
@@ -189,7 +185,6 @@ export {
   withdrawRows,
 } from "./jobs";
 export {
-  commitLocationFixes,
   insertLocationFixes,
   insertLocationVisits,
   locationRowsBetween,
@@ -197,7 +192,6 @@ export {
   namedFixes,
   namedLocationCircles,
 } from "./location";
-export { logMacChanged } from "./mac-state";
 export { liveNamingConversations } from "./naming-rows";
 export { loadChapters } from "./old-chapters";
 export { ownerClock } from "./owner-clock";
@@ -252,9 +246,6 @@ export {
   readPeopleByIds,
   readPeopleByName,
   updatePersonName,
-  writeMergedPerson,
-  writeOwnerAnswer,
-  writePersonName,
 } from "./people";
 export {
   type Clip,
@@ -286,13 +277,10 @@ export {
   writeStoreMacHeard,
 } from "./quiet-ranges";
 export {
-  commitCandidateGroups,
   jobsInConversations,
   nearbyAssignmentSamples,
-  recognizeOneJob,
   sampledLiveJobs,
   unnamedAssignmentSamples,
-  writeRecognition,
 } from "./recognition";
 export {
   type ConversationPosition,
@@ -333,7 +321,7 @@ export {
 } from "./status-reads";
 export { loadSwitches, type Switches, setSwitches, switches } from "./switches";
 export { recorded, saveTimeline } from "./timeline-spans";
-export { updateTitle, writeTitle } from "./titles";
+export { updateTitle } from "./titles";
 export { jobTurns, storedTranscript, turnsIn } from "./transcript-rows";
 export {
   deleteJobTurns,
@@ -341,7 +329,6 @@ export {
   landedEarlier,
   updateParsedTranscript,
 } from "./turn-rows";
-export { writeRebuiltTurns } from "./turn-writes";
 export {
   blockKeyterms,
   Keyterm,

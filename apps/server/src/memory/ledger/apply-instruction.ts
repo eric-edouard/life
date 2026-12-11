@@ -1,8 +1,13 @@
 import type { z } from "zod";
 import { clock } from "../../core/clock";
-import type { InstructionRequest, OwnerInstruction } from "./instructions";
-import { isLiveOf } from "./instructions";
-import { recordInstruction } from "./record-instruction";
+import { newId } from "../../core/hash";
+import { appendJsonl } from "../../core/jsonl";
+import {
+  INSTRUCTIONS,
+  InstructionRequest,
+  isLiveOf,
+  OwnerInstruction,
+} from "./instructions";
 import { applyRuleToOpenMatters } from "./rule-matches";
 
 // The one way an instruction of his comes in, whatever the door (the connector's and the main session's
@@ -38,4 +43,19 @@ export async function applyInstruction(
     await catchUp;
   }
   return { closed, line };
+}
+
+/** Appends his instruction `r`, stamped now; `until: "now"` stamps that same instant on Life's clock. */
+export function recordInstruction(r: z.input<typeof InstructionRequest>) {
+  const { until, ...parsed } = InstructionRequest.parse(r);
+  const at = clock().toISOString();
+  const line: OwnerInstruction = {
+    ...parsed,
+    at,
+    id: newId("ins"),
+    schemaVersion: 1,
+    ...(until !== undefined && { until: until === "now" ? at : until }),
+  };
+  appendJsonl(INSTRUCTIONS, OwnerInstruction, [line]);
+  return line;
 }

@@ -19,7 +19,6 @@ import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
 import { rotateProcessLogs } from "../processes/process-logs";
-import { runReleaseSteps } from "../release-steps/release-steps";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";
 import { sampleResources } from "./resource-sample";
@@ -171,11 +170,6 @@ const WATCH_JOB_DEFINITIONS: {
   run: () => unknown;
   timeout?: number;
 }[] = [
-  {
-    every: MIN,
-    name: "watch.release-steps",
-    run: () => runReleaseSteps("after-start"),
-  },
   {
     every: MIN,
     name: "watch.apple-health",

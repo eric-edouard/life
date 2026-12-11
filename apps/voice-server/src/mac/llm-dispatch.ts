@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { MacEngine } from "@voice/db/schema";
-import { logged, logMacChanged, record } from "../store/index";
+import { inTransaction, logChange, logged, record } from "../store/index";
 import type { MacOutput } from "./mac-llm";
 import { MAC_KILL_MS, macAnswer } from "./mac-llm";
 import type { Late, MacCall, MacLlm, ModelReply, Unable } from "./mac-types";
@@ -156,7 +156,9 @@ export function llmDispatch(
       reason,
     });
     // The feed's `mac.llm` changed: wake its long polls.
-    logged(db, "mac change", () => logMacChanged(db));
+    logged(db, "mac change", () =>
+      inTransaction(db, (tx) => logChange(tx, "mac", "mac"))
+    );
   };
 
   return {

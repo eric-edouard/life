@@ -25,7 +25,6 @@
         "apps/**",
         "packages/**",
         "scripts/**",
-        "!scripts/bench/stt-bench/**",
         "!apps/web-relay/**",
         "!apps/server/src/core/hash.ts",
         "!**/*.test.ts"

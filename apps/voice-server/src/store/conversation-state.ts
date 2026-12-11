@@ -32,6 +32,3 @@ export function readConversationFacts<T extends object>(
     conversationFactsSql(stalledBefore, stuck, scopedIds, runDue(db, scopedIds))
   );
 }
-
-export const commitConversationStates = <T>(db: Db, decide: (tx: Db) => T) =>
-  db.transaction(decide);

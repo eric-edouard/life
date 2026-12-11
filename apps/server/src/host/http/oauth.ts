@@ -72,7 +72,6 @@ const returnsTo = (redirects: string[], uri: string) =>
 
 /** What a pairing code is made of: no 0/O or 1/I to misread. */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const HTML_SPECIAL = /[&<>"]/g;
 
 /**
  * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
@@ -310,11 +309,6 @@ const page = (body: string) =>
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Life</title><link rel="stylesheet" href="/auth/page.css"><body>${body}</body>`,
     { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } }
   );
-const escapeHtml = (s: string) =>
-  s.replace(
-    HTML_SPECIAL,
-    (c) => ({ '"': "&quot;", "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c
-  );
 
 function approvalPage(
   client: Client,
@@ -324,12 +318,12 @@ function approvalPage(
   const hidden = Object.entries(data)
     .map(
       ([k, v]) =>
-        `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(String(v))}">`
+        `<input type="hidden" name="${Bun.escapeHTML(k)}" value="${Bun.escapeHTML(String(v))}">`
     )
     .join("");
   const back = new URL(data.redirect_uri).host;
   return page(
-    `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code Life shows (Pair an app, in Life's menu), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
+    `<h1>Connect ${Bun.escapeHTML(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${Bun.escapeHTML(back)}</span>. Type the pairing code Life shows (Pair an app, in Life's menu), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
   );
 }
 

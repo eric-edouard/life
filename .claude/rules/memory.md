@@ -33,7 +33,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `histories/*` | `personal/histories.ts:write` | always |
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
-| `instructions.jsonl` | `memory/ledger/record-instruction.ts:recordInstruction` | single synchronous append calls |
+| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:recordInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
@@ -60,7 +60,7 @@ What each writer is for, and a line is never rewritten:
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/ledger/record-instruction.ts`; a correction `replaces` a line), called only by
+- `instructions.jsonl`: `recordInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
   `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
@@ -137,8 +137,6 @@ Facts, his fact-check answers and corrections cite them (his decision). Never wi
 goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
-
-- Host one-time work uses `host/release-steps/release-steps.ts`: installed-helper authority, the memory lock, durable completion/cursor and a bounded slice budget; never a second host runner.
 
 - Under the 10 Dec 2026 rebuild ruling, live-data release steps (the retired startup migration module) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no

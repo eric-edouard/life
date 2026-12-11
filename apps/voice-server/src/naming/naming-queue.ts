@@ -360,7 +360,6 @@ function voicesIn(db: Db, id: string, ownerId: string) {
 }
 
 // The owner person, whose turns "talks with the owner" counts against.
-const ownerOf = (db: Db) => readOwnerPerson(db);
 
 // Unnamed voices as cards with the words naming them unlocks; media and brief strangers get none. A group
 // spans conversations (and days) through its unnamed group.
@@ -488,7 +487,7 @@ export function namingQueue(db: Db) {
   return {
     // A failed build throws, keeps what was there, and is retried by the next read.
     items() {
-      const owner = ownerOf(db);
+      const owner = readOwnerPerson(db);
       if (!owner) {
         kept = null;
         return [];

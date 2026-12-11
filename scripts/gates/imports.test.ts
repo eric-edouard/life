@@ -303,10 +303,8 @@ test("forward and recordCorrection have only their known importers", () => {
 
 // His instructions come in one way (`applyInstruction`), so a mode or a `suppress` reaches the open matters from any
 // door: the connector's and the main session's `record_instruction` (one definition) and `bun life instructions`.
-test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction has one importer, applyInstruction, which every door calls", () => {
-  expect(importers(["recordInstruction"], "record-instruction")).toEqual([
-    "apps/server/src/memory/ledger/apply-instruction.ts",
-  ]);
+test("case instruction-out-reaches-open-matters-from-every-door: recordInstruction stays inside applyInstruction, which every door calls", () => {
+  expect(importers(["recordInstruction"], "apply-instruction")).toEqual([]);
   expect(importers(["applyInstruction"], "apply-instruction")).toEqual([
     "apps/server/src/host/commands/instructions-command.ts",
     "apps/server/src/host/http/tools/instruction-tools.ts",
@@ -351,12 +349,9 @@ const linesMatching = (
   [
     ...among,
     ...(voice
-      ? [
-          "apps/voice-server",
-          "packages/voice-db",
-          "scripts/bench/stt-bench",
-          "scripts/voice",
-        ].flatMap(codeUnder)
+      ? ["apps/voice-server", "packages/voice-db", "scripts/voice"].flatMap(
+          codeUnder
+        )
       : []),
   ].flatMap(([f, text]) =>
     except.includes(f)
