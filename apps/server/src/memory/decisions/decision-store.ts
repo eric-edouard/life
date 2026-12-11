@@ -236,9 +236,13 @@ function expandBySameChat<T>(
       .all(channel)
       .map((r) => r.chat)
       .filter((chat) => wanted.has(fold.chatKeyOf(channel, chat)));
+    // Its unsettled cards, and the settled ones with a line since the oldest of those was asked (a send ahead, a later
+    // card taking its place): never the chat's older history, which no unsettled card's read depends on.
     const rows = db
       .query<CardMeta, [string, string]>(
-        `select ${CARD_META_COLS} from decision_cards where channel = ? and chat in (select value from json_each(?))`
+        `select ${CARD_META_COLS} from decision_cards c where channel = ?1 and chat in (select value from json_each(?2))
+         and (is_settled = 0 or (select max(seq) from decision_lines l where l.id = c.id) >= (
+           select min(first_seq) from decision_cards where channel = ?1 and chat in (select value from json_each(?2)) and is_settled = 0))`
       )
       .all(channel, JSON.stringify(chats));
     grew = addCards(rows, byId) || grew;

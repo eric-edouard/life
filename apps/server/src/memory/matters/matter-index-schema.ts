@@ -11,7 +11,8 @@
 // 12: `step_ended` fold-closes open matters when their last actionable step ends.
 // 14: the projection engine's cursor and `deletions` stamp replace `meta`; `position` is a log ordinal, not a byte.
 // 15: Life's `revised` and `watch` that change nothing are refused.
-export const INDEX_VERSION = 15;
+// 16: `changed_at`, a matter's last event instant, so the sweep reads recently closed matters by index.
+export const INDEX_VERSION = 16;
 
 export const SCHEMA = `
 create table if not exists matters (
@@ -21,12 +22,14 @@ create table if not exists matters (
   merged_into text,
   primary_ref text not null,
   latest_ref_at integer,
+  changed_at integer not null,
   matter_json text not null,
   holds_json text not null,
   accepted_json text not null
 );
 create index if not exists matters_by_status on matters (status, position);
 create index if not exists matters_by_primary_ref on matters (primary_ref, status);
+create index if not exists matters_by_changed on matters (status, changed_at);
 create index if not exists matters_by_latest_ref on matters (latest_ref_at) where latest_ref_at is not null;
 create table if not exists hidden_closures (id text primary key, closure_json text not null);
 create table if not exists log_refs (

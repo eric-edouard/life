@@ -23,10 +23,10 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./agent-question-lines";
+import { isSendingOf } from "./agent-question-state";
 import {
   agentQuestionsNow,
   isOnMatter,
-  isSendingOf,
   readOpenDecision,
   sentDraftsNow,
 } from "./agent-questions";

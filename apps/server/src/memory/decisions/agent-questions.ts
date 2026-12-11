@@ -1,18 +1,17 @@
 import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { noLongerOpen, notDone } from "../../core/refused";
-import { isNewMessageDraft } from "../asks/draft";
 import { sentDraftsOf } from "../communication-styles/style-samples";
 import { readMergedInto } from "../matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import type { AgentQuestion } from "./agent-question-lines";
 import { DECISIONS, isTypedCard } from "./agent-question-lines";
 import {
-  actDueOf,
   actEndsAtOf,
-  actOutcomeOf,
   CARD_FOLD,
   foldDecisionLine,
+  isSendingOf,
+  isSettledOf,
   REVISION_WAIT,
   readAll,
   sendsAheadEndOf,
@@ -59,16 +58,8 @@ const PROJECT_OR_AREA = /^(?:project|area):/;
  */
 const settledReads = new WeakMap<object, AgentQuestion>();
 
-const isSettledRead = (d: AgentQuestion) => {
-  if (d.matter !== undefined) {
-    return false;
-  }
-  if (d.state === "withdrawn" || d.state === "seen") {
-    return true;
-  }
-  const act = actDueOf(d);
-  return d.state === "answered" && (!act || actOutcomeOf(d, act) !== undefined);
-};
+const isSettledRead = (d: AgentQuestion): boolean =>
+  d.matter === undefined && isSettledOf(d);
 
 /** Card `stored` as it stands at `now` on its own: its act's outcome (or one that never ended), its matter as folded, its state. */
 function ownReadOf(
@@ -386,13 +377,6 @@ export function withSupersededOf<D extends AgentQuestion>(
     return next ? { ...d, state: "lapsed", supersededBy: next.id } : d;
   });
 }
-
-/** Whether his answer to `d` started a new message's send (`isNewMessageDraft`) and its outcome is not in: its chat is still held. A reaction or edit going, typed or an agent's, holds nothing; it only takes its turn (one send per chat). */
-export const isSendingOf = (d: AgentQuestion) =>
-  d.state === "answered" &&
-  actDueOf(d) === "send" &&
-  !d.send &&
-  isNewMessageDraft(d.draft);
 
 /** Decision `id` while it is open (`isWaitingToo`: or waiting; `withTyped`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
 export function readOpenDecision(

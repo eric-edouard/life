@@ -22,6 +22,7 @@ import { chatMessagesShownOf } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { isTypedCard } from "../../memory/decisions/agent-question-lines";
+import { isSendingOf } from "../../memory/decisions/agent-question-state";
 import {
   agentQuestionsNow,
   sentDraftsNow,
@@ -145,10 +146,6 @@ const isForHim = (c: SuggestionChat, m: ChatMessage) =>
   Boolean(c.messages.find((x) => m.replyTo && x.id === m.replyTo)?.fromMe) ||
   QUESTION.test(m.text);
 
-/** A card sending now: his answer taken, its send's outcome not written yet. */
-const isSending = (d: AgentQuestion) =>
-  d.state === "answered" && Boolean(d.draft) && !d.send;
-
 /**
  * Whether card `d` holds its chat against a suggestion: an agent's pending or sending card, or his typed card sending;
  * an open typed card holds nothing (§5.1). An agent card a newer message blocked (`newest`) holds it only while its
@@ -161,9 +158,9 @@ function isHolding(
   now: Date
 ) {
   if (isTypedCard(d)) {
-    return isSending(d);
+    return isSendingOf(d);
   }
-  if (!(isPending(d) || isSending(d))) {
+  if (!(isPending(d) || isSendingOf(d))) {
     return false;
   }
   const blocked = d.notSent?.wrote?.id === newest ? d.notSent : undefined;

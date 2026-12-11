@@ -856,8 +856,9 @@ One rebuildable derived SQLite store in `derived/memory/matter-index.sqlite` (WA
   and `projection_stamps` (`deletions`, a digest of only the deleted and cut refs that touch `log_refs`; a change
   forgets the cursor, so the next sync rebuilds).
 - `matters`: one row per matter (`id`, `position` = first log offset, `status` `open`/`closing`/`closed`/`merged`,
-  `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including its revision, his holds on it,
-  and its accepted event ids), indexed on `(status, position)`, `(primary_ref, status)` and `latest_ref_at` where not null. The latter is null
+  `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, integer `changed_at` (its last event instant), folded `MatterNow` JSON
+  including its revision, his holds on it, and its accepted event ids), indexed on `(status, position)`, `(primary_ref, status)`,
+  `(status, changed_at)` (the sweep's recently closed matters, `readSweepMatters`) and `latest_ref_at` where not null. The latter is null
   for merged or dropped matters; otherwise the newest source or first step-ref instant (`Date.parse`). Answers
   `readOpenMatters`, `readMatterById`, `readMergedInto`, `readMatterByKey`, and
   `readMattersSince` without folding the log. Extraction reads only rows citing records since its input window.

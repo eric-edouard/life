@@ -52,6 +52,24 @@ function setup() {
   return { file };
 }
 
+describe("matter-control-busy-refused", () => {
+  it("his Done on a matter whose index another process holds is refused as busy, never a silent no-op", async () => {
+    const opts = setup();
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    try {
+      expect(() => recordMatterControl(ID, { kind: "handled" }, opts)).toThrow(
+        expect.objectContaining({ kind: "not_done" })
+      );
+    } finally {
+      lock.mockRestore();
+    }
+    expect(readMatterById(ID, undefined, opts.file)?.closed).toBeUndefined();
+  });
+});
+
 test("later-baseline-unchanged: primary first, null deadline, identical source versions and no gate change after putting off", () => {
   const opts = setup();
   appendMatterEvent(

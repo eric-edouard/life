@@ -1,6 +1,5 @@
-import { clock, DAY, isMeasuredCopy, iso } from "../../core/clock";
+import { clock, DAY, iso } from "../../core/clock";
 import type { Engine } from "../../core/engine";
-import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { readPreferences } from "../../core/settings";
@@ -16,26 +15,29 @@ import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import { matterRecheckOf } from "./matter-attention";
-import { recordMatterControl } from "./matter-controls";
 import type { AskPreferences, GateMatter } from "./matter-delivery";
-import { askLookOf, readGateMatters, shouldInterrupt } from "./matter-delivery";
+import { askLookOf, readGateMatters } from "./matter-delivery";
 import {
   isActionableStepKind,
   isActiveMatter,
   isClosingMatter,
   isOpenMatter,
 } from "./matter-events";
-import { isPolicyStale, matterSubjectOf } from "./matter-filter";
+import {
+  isPolicyStale,
+  matterSubjectOf,
+  REOPEN_WINDOW_MS,
+} from "./matter-filter";
 import {
   readMatterById,
-  readUnmergedMatters,
+  readSweepMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserveResult, ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
-import { isActiveWithinQuietDays, isOwedByHim } from "./matter-steps";
+import { isActiveWithinQuietDays } from "./matter-steps";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 
@@ -210,7 +212,16 @@ async function lookAtOneMatter(
   ctx: SweepRunnerContext,
   opts: { ask?: ObserverAsk; engine?: Engine }
 ) {
-  const expected = new Map([[m.id, m.revision]]);
+  // Every matter a look writes to, as the look read it (its lookups too): a change since drops its events.
+  const expectedOf = (
+    drafts: readonly MatterEventDraft[]
+  ): Map<string, number> =>
+    new Map(
+      drafts.flatMap((x) => {
+        const read = x.matterId === m.id ? m : ctx.pool.get(x.matterId);
+        return read ? [[x.matterId, read.revision] as const] : [];
+      })
+    );
   try {
     const res = await observeMatter(
       { items: [], lookup: [...ctx.pool.values()], matters: [lookedAt] },
@@ -219,7 +230,7 @@ async function lookAtOneMatter(
     ctx.inspected.add(m.id);
     if (res.events.length > 0) {
       if (ctx.persist) {
-        ctx.commitDrafts(res.events, res.readInRun, expected);
+        ctx.commitDrafts(res.events, res.readInRun, expectedOf(res.events));
       } else {
         ctx.applied.push(...res.applied);
       }
@@ -233,7 +244,7 @@ async function lookAtOneMatter(
       ctx.prefs
     );
     if (advanced) {
-      ctx.commitDrafts([advanced], undefined, expected);
+      ctx.commitDrafts([advanced], undefined, expectedOf([advanced]));
     }
   } catch (e) {
     ctx.failed.push(m.id);
@@ -246,7 +257,7 @@ async function lookAtOneMatter(
       ctx.prefs
     );
     if (backedOff) {
-      ctx.commitDrafts([backedOff], undefined, expected);
+      ctx.commitDrafts([backedOff], undefined, expectedOf([backedOff]));
     }
   }
 }
@@ -272,7 +283,12 @@ export async function sweepMatters(
   const gateById = new Map(
     readGateMatters(d, refOf, file).map((g) => [g.id, g])
   );
-  const rawMatters = readUnmergedMatters(d, file).map((m) => {
+  // Open and closing matters, and those closed within the reopen window: never the whole history.
+  const rawMatters = readSweepMatters(
+    now.getTime() - REOPEN_WINDOW_MS,
+    d,
+    file
+  ).map((m) => {
     const resolved = resolveMatterPeople(m, refOf);
     return {
       ...resolved,
@@ -375,77 +391,4 @@ export async function sweepMatters(
     lookedAt: inspected.size,
   });
   return { applied, checked: due.length, failed };
-}
-
-/** Measured-copy wait check dump (`sweep-matters <out> --only <ids> [--defer <ids>]`). */
-export async function writeWaitChecks(
-  out: string,
-  only: readonly string[],
-  defer: readonly string[] = [],
-  readers?: ObserverReaders
-) {
-  if (!isMeasuredCopy()) {
-    throw new Error("sweep-matters runs on a measured copy only");
-  }
-  for (const id of defer) {
-    recordMatterControl(id, { kind: "defer" });
-  }
-  const res = await sweepMatters({ only, readers });
-  const now = clock();
-  const live = readGateMatters();
-  const open = live.filter(isOpenMatter);
-  const byId = new Map(live.map((m) => [m.id, m]));
-  const selected: GateMatter[] = only.flatMap((id) => {
-    const g = byId.get(id);
-    if (g) {
-      return [g];
-    }
-    const m = readMatterById(id);
-    return m ? [{ ...m, delivered: undefined }] : [];
-  });
-  writeJson(out, {
-    matters: selected.map((m) => ({
-      closingRefs: m.closingRefs ?? [],
-      deferredAt: m.deferredAt ?? null,
-      id: m.id,
-      interrupts: shouldInterrupt(m, now),
-      nextLook: m.nextLook ?? m.watch?.until ?? null,
-      state: m.lifecycle,
-      wait: m.watch ?? null,
-    })),
-    open: open.length,
-    openWithoutNextLook: open.filter((m) => !(m.nextLook ?? m.watch?.until))
-      .length,
-  });
-  return { failed: res.failed.length };
-}
-
-/** Look now at the requested matters, or all open owner steps including quiet ones. */
-export async function lookAt(
-  ids: readonly string[],
-  opts: { limit?: number; moves?: boolean; parallel?: number } = {},
-  readers?: ObserverReaders
-) {
-  const picked = opts.moves
-    ? readUnmergedMatters(deletionsNow())
-        .filter(
-          (m) =>
-            isOpenMatter(m) &&
-            m.steps.some((s) => isOwedByHim(s.kind ?? "to_do") && !s.ending)
-        )
-        .map((m) => m.id)
-    : ids;
-  const only = picked.slice(0, opts.limit ?? picked.length);
-  const lanes = Math.min(Math.max(1, opts.parallel ?? 4), only.length);
-  const results = await Promise.all(
-    Array.from({ length: lanes }, (_, l) =>
-      sweepMatters({ only: only.filter((_m, i) => i % lanes === l), readers })
-    )
-  );
-  const applied = results.flatMap((r) => r.applied);
-  return {
-    closed: [...new Set(applied.filter((m) => m.closed).map((m) => m.id))],
-    failed: results.flatMap((r) => r.failed),
-    lookedAt: only.length,
-  };
 }

@@ -9,7 +9,6 @@ import { decisionsText } from "../../memory/decisions/decisions-text";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
 import { matterOpsOf } from "../../memory/matters/matter-catch";
-import { lookAt, writeWaitChecks } from "../../memory/matters/matter-sweep";
 import { readPlacesVisited } from "../../memory/people/places";
 import { changeFeed, readObservation } from "../../memory/reads/changes";
 import { readsOnce } from "../../memory/reads/find-refs";
@@ -39,6 +38,7 @@ import { searchFor } from "../search/search-worker";
 import { changeSetting } from "../settings/settings-gate";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
+import { lookAt, writeWaitChecks } from "./matter-look-commands";
 import { runNightlyCommand } from "./nightly-command";
 import { rebuildDerived } from "./rebuild-derived";
 

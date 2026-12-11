@@ -25,6 +25,7 @@ import {
   NO_DELETIONS,
 } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
+import { DECISIONS_VERSION } from "../../memory/decisions/agent-question-lines";
 import { chatKeyOf } from "../../memory/decisions/draft-contest";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
@@ -142,6 +143,35 @@ test("suggestions-only-when-needed: the pre-check holds before any model call", 
       card({ at: ago(2 * MIN), id: "q_2", revises: "q_1", state: "withdrawn" }),
     ])
   ).toBe("A draft is on its way");
+});
+
+describe("answered-without-send-holds-nothing", () => {
+  const options: AgentQuestion["options"] = [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "dont", label: "Don't send" },
+  ];
+  const answered = (picked: string[], note?: string): AgentQuestion =>
+    card({
+      answer: {
+        at: ago(MIN),
+        id: "q_1",
+        kind: "answered",
+        options: picked,
+        schemaVersion: DECISIONS_VERSION,
+        via: "connector",
+        ...(note === undefined ? {} : { note }),
+      },
+      options,
+      state: "answered",
+    });
+  const need = (d: AgentQuestion): string | undefined =>
+    suggestionNeedOf(chatWith(), [d], KEY, NOW);
+
+  it("only a card whose send is running holds the chat; one he answered without sending never does", () => {
+    expect(need(answered(["send"]))).toBe("A draft is on its way");
+    expect(need(answered(["dont"]))).toBeUndefined();
+    expect(need(answered([], "I'll call her"))).toBeUndefined();
+  });
 });
 
 let dir: string;

@@ -16,6 +16,7 @@ import {
   Ended,
   isTypedCard,
   Ran,
+  SendFailed,
   withdrawnOf,
 } from "./agent-question-lines";
 import type { Act } from "./agent-question-state";
@@ -272,9 +273,13 @@ export async function answerAgentQuestion(
     schemaVersion: DECISIONS_VERSION,
     via,
   };
-  // A look that never finished is only worked out when read: write its `not_found`, so this answer is the one kept.
-  if (d.doneSeen?.state === "not_found" && readAll().get(id)?.answer) {
-    appendJsonl(DECISIONS, DoneSeen, [d.doneSeen]);
+  // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
+  // line, so the stored fold voids the old answer too and this one is kept.
+  const voidedNow = readAll().get(id)?.answer ? d.voided?.at(-1) : undefined;
+  if (voidedNow?.doneSeen) {
+    appendJsonl(DECISIONS, DoneSeen, [voidedNow.doneSeen]);
+  } else if (voidedNow?.notSent) {
+    appendJsonl(DECISIONS, SendFailed, [voidedNow.notSent]);
   }
   appendJsonl(DECISIONS, Answered, [line]);
   const stored = readAll().get(id);
