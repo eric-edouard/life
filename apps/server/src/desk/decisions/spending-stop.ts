@@ -1,4 +1,3 @@
-import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
@@ -8,12 +7,11 @@ import {
   assignmentOf,
   COMPACTION,
   HIS_ASK_CAUSES,
-  MAX_ACTIVE,
   openTurn,
   SPENDING_STOP,
 } from "../../desk-reads/desk-read";
 import {
-  assignmentTurnsOf,
+  assignmentSpendOf,
   spendStampOf,
 } from "../../desk-reads/desk-turn-reads";
 import {
@@ -24,8 +22,6 @@ import {
 import { readAgentQuestionsByIds } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
-import type { TurnSpent } from "../../memory/runs/spends";
-import { spendOfTurn } from "../../memory/runs/spends";
 import { briefText } from "../../models/prompt-parts";
 import type { Desk } from "../store/desk-writes";
 import {
@@ -82,16 +78,6 @@ export function recordSpendingStopDecision(
   });
 }
 
-/** What turn `t` cost: what its provider billed (pi on OpenRouter, its searches too), else its model's list price (a plan's runtime: Claude, Codex). */
-const turnUsdOf = (t: TurnSpent) =>
-  (t.cost_usd ?? spendOfTurn(t).equivalentUsd ?? 0) + (t.search_usd ?? 0);
-
-/** Each assignment's counted turns' cost, kept while their stamp (`spendStampOf`) is unchanged: a repeated read with no new turn runs one query. One per active agent's assignment at most. */
-const spentTurns = new BoundedCache<
-  string,
-  { stamp: string; turns: { id: number; usd: number }[] }
->(MAX_ACTIVE);
-
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
  * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
@@ -99,18 +85,9 @@ const spentTurns = new BoundedCache<
  * after `since` (0 with none; a new budget instruction starts afresh).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
-  const { bound, stamp } = spendStampOf(db, id);
-  const kept = spentTurns.get(id);
-  const turns =
-    kept?.stamp === stamp
-      ? kept.turns
-      : assignmentTurnsOf(db, id).map((t) => ({ id: t.id, usd: turnUsdOf(t) }));
-  if (kept?.stamp !== stamp) {
-    spentTurns.set(id, { stamp, turns });
-  }
-  const usd = turns.reduce((n, t) => n + t.usd, 0);
+  const { bound } = spendStampOf(db, id);
   if (bound.length === 0) {
-    return { isWaitingApproval: false, stoppedAtUsd: 0, usd };
+    return { isWaitingApproval: false, ...assignmentSpendOf(db, id) };
   }
   const now = clock();
   const byId = new Map(
@@ -146,10 +123,7 @@ function spentOf(db: Desk["db"], id: string, since = "") {
       approvedTurn = Math.max(approvedTurn, row.turnId);
     }
   }
-  const stoppedAtUsd = turns
-    .filter((t) => t.id <= approvedTurn)
-    .reduce((n, t) => n + t.usd, 0);
-  return { isWaitingApproval, stoppedAtUsd, usd };
+  return { isWaitingApproval, ...assignmentSpendOf(db, id, approvedTurn) };
 }
 
 /**

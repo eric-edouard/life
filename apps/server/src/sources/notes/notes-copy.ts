@@ -44,22 +44,36 @@ interface StoreNote {
 const entity = (name: string) =>
   `(select Z_ENT from Z_PRIMARYKEY where Z_NAME = '${name}')`;
 
-export const listNotes = (db: Database) =>
-  db
-    .query<StoreNote & { modified: number | null }, []>(
-      `select o.Z_PK as pk, o.ZIDENTIFIER as id, o.ZTITLE1 as title, f.ZTITLE2 as folder,
+/** Note metadata held in memory per SQL page, in primary-key order. */
+export const NOTES_PAGE = 250;
+
+export const listNotes = function* listNotes(
+  db: Database
+): Generator<StoreNote> {
+  let after = 0;
+  const query = db.query<
+    StoreNote & { modified: number | null },
+    [number, number]
+  >(
+    `select o.Z_PK as pk, o.ZIDENTIFIER as id, o.ZTITLE1 as title, f.ZTITLE2 as folder,
               o.ZSERVERSHAREDATA is not null as shared, o.ZMODIFICATIONDATE1 as modified,
               coalesce(f.ZFOLDERTYPE = 1 or o.ZMARKEDFORDELETION = 1, 0) as deleted,
               coalesce(o.ZISPASSWORDPROTECTED = 1 or o.ZNEEDSINITIALFETCHFROMCLOUD = 1
                 or o.ZMODIFICATIONDATE1 is null, 0) as unreadable
          from ZICCLOUDSYNCINGOBJECT o left join ZICCLOUDSYNCINGOBJECT f on f.Z_PK = o.ZFOLDER
-        where o.Z_ENT = ${entity("ICNote")}`
-    )
-    .all()
-    .map(({ modified, ...n }) => ({
-      ...n,
-      at: fromAppleS(modified ?? 0).toISOString(),
-    }));
+        where o.Z_ENT = ${entity("ICNote")} and o.Z_PK > ? order by o.Z_PK limit ?`
+  );
+  while (true) {
+    const page = query.all(after, NOTES_PAGE);
+    if (page.length === 0) {
+      return;
+    }
+    for (const { modified, ...n } of page) {
+      after = n.pk;
+      yield { ...n, at: fromAppleS(modified ?? 0).toISOString() };
+    }
+  }
+};
 
 const field = (buf: Uint8Array | undefined, n: number) =>
   buf ? fieldsOf(buf).get(n) : undefined;
@@ -268,23 +282,15 @@ function collectNoteVersions(
 ) {
   const latest = new Map(archive.latestVersions().map((v) => [v.note, v]));
   const seenAt = new Date(o.now).toISOString();
-  const notes = listNotes(store);
-  const present = new Set(notes.map((n) => n.id));
-  for (const key of checked.keys()) {
-    if (
-      key.startsWith(`${o.dir}\n`) &&
-      !present.has(key.slice(o.dir.length + 1))
-    ) {
-      checked.delete(key);
-    }
-  }
+  const present = new Set<string>();
   const versions: NoteVersion[] = [];
   const nextChecked: [string, string][] = [];
   let isOpen = false;
   let decoded = 0;
   // ponytail: a note is compared again only when its edit time moves, so a change that leaves the time alone (Apple's
   // OCR of a photo finishing later) waits for the next edit.
-  for (const n of notes) {
+  for (const n of listNotes(store)) {
+    present.add(n.id);
     const key = `${o.dir}\n${n.id}`;
     const last = latest.get(n.id);
     const stamp = `${last?.rowid} ${n.at} ${n.deleted}`;
@@ -308,6 +314,14 @@ function collectNoteVersions(
       })
     );
     nextChecked.push([key, stamp]);
+  }
+  for (const key of checked.keys()) {
+    if (
+      key.startsWith(`${o.dir}\n`) &&
+      !present.has(key.slice(o.dir.length + 1))
+    ) {
+      checked.delete(key);
+    }
   }
   versions.push(...goneVersions([...latest.values()], present, o.dir, seenAt));
   return { isOpen, nextChecked, versions };

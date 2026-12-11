@@ -1,4 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readSync,
+} from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { fullDiskErrorOf } from "../../core/file-access";
@@ -111,7 +118,35 @@ function readSeenCounts(dir: string, checkpointPath: string) {
 }
 
 /** Biome records read per pass across its files (F6); a file's index moves only as far as was read. */
-export const SCREEN_SLICE = 5000;
+const SCREEN_SLICE = 5000;
+/** Maximum bytes of one SEGB file, including a growth probe before decoding. */
+const SCREEN_FILE_BYTES = 33_554_432;
+
+const readScreenBytes = (fd: number, expected: number): Buffer => {
+  const bytes = Buffer.alloc(expected + 1);
+  let size = 0;
+  while (size < bytes.length) {
+    const read = readSync(fd, bytes, size, bytes.length - size, size);
+    if (read === 0) {
+      return bytes.subarray(0, size);
+    }
+    size += read;
+  }
+  throw new Error("file grew while reading; retry on the next pass");
+};
+
+const readScreenFile = (path: string): Buffer => {
+  const fd = openSync(path, "r");
+  try {
+    const expected = fstatSync(fd).size;
+    if (expected > SCREEN_FILE_BYTES) {
+      throw new Error(`file exceeds ${SCREEN_FILE_BYTES} bytes`);
+    }
+    return readScreenBytes(fd, expected);
+  } finally {
+    closeSync(fd);
+  }
+};
 
 /**
  * The new kept records of the Biome files into the archive, at most `slice` a pass, each file from its persisted index.
@@ -151,7 +186,7 @@ export function copyScreen(
         break;
       }
       try {
-        const bytes = readFileSync(f.path);
+        const bytes = readScreenFile(f.path);
         const prev = seen.get(f.path) ?? 0;
         const total = countOf(bytes);
         const through = Math.min(total, prev > total ? budget : prev + budget);
@@ -191,3 +226,5 @@ export function copyScreen(
   }
   return copied;
 }
+
+export { SCREEN_FILE_BYTES, SCREEN_SLICE };

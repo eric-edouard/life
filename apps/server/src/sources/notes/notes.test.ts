@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { HOUR } from "../../core/clock";
@@ -9,7 +9,7 @@ import {
   runFixture,
 } from "../../test-data/store-fixtures";
 import { readAppleNotes } from "./notes";
-import { copyNotes, noteBody } from "./notes-copy";
+import { copyNotes, listNotes, NOTES_PAGE, noteBody } from "./notes-copy";
 
 const versions = (dir: string) =>
   new Database(join(dir, "notes.sqlite"))
@@ -31,8 +31,8 @@ test("a body is read from gzip and old zlib, checklist lines marked by UTF-16 ru
     attachments: ["A1"],
     text: "Shop 🛒\n[x] Milk\n[ ] Eggs\n\nend",
   };
-  expect(noteBody(noteData(text, runs))).toEqual(body);
-  expect(noteBody(noteData(text, runs, deflateSync))).toEqual(body);
+  expect(noteBody(noteData(text, runs))).toStrictEqual(body);
+  expect(noteBody(noteData(text, runs, deflateSync))).toStrictEqual(body);
 });
 
 test("a new note, an edit, a tick and a save that changes nothing each make the versions they should", () => {
@@ -62,7 +62,7 @@ test("a new note, an edit, a tick and a save that changes nothing each make the 
   expect(copyNotes(source, dir, now + 15_000)).toBe(0);
   save(1, noteData("Plan\nCall Ana\nBook flight"), { agoS: 180 });
   expect(copyNotes(source, dir, now + 20_000)).toBe(1);
-  expect(versions(dir).map((v) => v.text)).toEqual([
+  expect(versions(dir).map((v) => v.text)).toStrictEqual([
     "Plan\n[ ] Call Ana",
     "Plan\n[x] Call Ana",
     "Plan\nCall Ana\nBook flight",
@@ -92,7 +92,7 @@ test("locked and not-downloaded notes leave nothing in the archive and are never
     new Database(join(dir, "notes.sqlite"))
       .query("select note, shared, deleted from versions")
       .all()
-  ).toEqual([{ deleted: 0, note: "N3", shared: 1 }]);
+  ).toStrictEqual([{ deleted: 0, note: "N3", shared: 1 }]);
 });
 
 test("a note moved to Recently Deleted, restored, then purged is deleted twice and keeps its last text", () => {
@@ -108,7 +108,7 @@ test("a note moved to Recently Deleted, restored, then purged is deleted twice a
   db.run("delete from ZICCLOUDSYNCINGOBJECT where Z_PK = 1");
   expect(copyNotes(source, dir, now + 15_000)).toBe(1);
   expect(copyNotes(source, dir, now + 20_000)).toBe(0);
-  expect(versions(dir)).toEqual([
+  expect(versions(dir)).toStrictEqual([
     { deleted: 0, note: "N1", text: "Old flat keys" },
     { deleted: 0, note: "N2", text: "Already binned" },
     { deleted: 1, note: "N2", text: "" },
@@ -120,7 +120,7 @@ test("a note moved to Recently Deleted, restored, then purged is deleted twice a
     new Database(join(dir, "notes.sqlite"))
       .query("select note, text from deleted order by deletedSeenAt")
       .all()
-  ).toEqual([
+  ).toStrictEqual([
     { note: "N2", text: "Already binned" },
     { note: "N1", text: "Old flat keys" },
     { note: "N1", text: "Old flat keys" },
@@ -157,7 +157,7 @@ test("an attachment is kept as its id, type, file in Notes' Media folder and App
     )
     .all();
   expect(row?.text).toBe("Receipt\n");
-  expect(JSON.parse(row?.files ?? "")).toEqual([
+  expect(JSON.parse(row?.files ?? "")).toStrictEqual([
     {
       id: "A1",
       name: "IMG_1.jpeg",
@@ -177,7 +177,7 @@ test("a note gone from the store that comes back unchanged is live again", () =>
   expect(copyNotes(source, dir, now + 5000)).toBe(1);
   save(1, noteData("Keys"));
   expect(copyNotes(source, dir, now + 10_000)).toBe(1);
-  expect(versions(dir).map((v) => v.deleted)).toEqual([0, 0, 1, 0]);
+  expect(versions(dir).map((v) => v.deleted)).toStrictEqual([0, 0, 1, 0]);
 });
 
 test("an edit made just before the note goes to Recently Deleted is kept", () => {
@@ -187,7 +187,7 @@ test("an edit made just before the note goes to Recently Deleted is kept", () =>
   save(1, noteData("v2 important"), { agoS: 30 });
   db.run("update ZICCLOUDSYNCINGOBJECT set ZFOLDER = 102 where Z_PK = 1");
   expect(copyNotes(source, dir, now + 200_000)).toBe(2);
-  expect(versions(dir).map((v) => [v.text, v.deleted])).toEqual([
+  expect(versions(dir).map((v) => [v.text, v.deleted])).toStrictEqual([
     ["v1", 0],
     ["v2 important", 0],
     ["", 1],
@@ -227,14 +227,14 @@ test("a version reads as what it changed: the first whole, an edit and a tick as
       e.text.length > 100 ? e.text.length : e.text,
       e.deleted ? "deleted" : e.sender,
     ]);
-  expect(shown(0)).toEqual([
+  expect(shown(0)).toStrictEqual([
     ["Note 1", "Trip\n[ ] Passport\n[ ] Tickets", "me"],
     ["Note 2 (shared)", "Shared list", "shared note"],
     ["Note 3", 9000, "me"],
     ["Note 1", "− [ ] Passport\n+ [x] Passport\n+ Hotel", "me"],
     ["Note 1", "[deleted the note Note 1]", "deleted"],
   ]);
-  expect(shown(now - HOUR)).toEqual(shown(0).slice(3));
+  expect(shown(now - HOUR)).toStrictEqual(shown(0).slice(3));
 });
 
 test("a failed insert does not mark the note checked, so the next poll archives its version", () => {
@@ -255,5 +255,34 @@ test("a failed insert does not mark the note checked, so the next poll archives 
     archive.close();
   }
   expect(copyNotes(source, dir, now + 10_000)).toBe(1);
-  expect(versions(dir).map((v) => v.text)).toEqual(["v1", "v2 after retry"]);
+  expect(versions(dir).map((v) => v.text)).toStrictEqual([
+    "v1",
+    "v2 after retry",
+  ]);
+});
+
+const EXTRA_NOTES = 3;
+
+const pagedNotesFixture = (): ReturnType<typeof notesFixture> => {
+  const fixture = notesFixture();
+  for (let pk = 1; pk <= NOTES_PAGE + 2; pk += 1) {
+    fixture.save(pk, noteData("locked"), { locked: 1 });
+  }
+  return fixture;
+};
+describe("capture-bounded-ingest", () => {
+  it("notes release primary-key pages and sees a later page inserted while iterating", () => {
+    const { source, save } = pagedNotesFixture();
+    const db = new Database(join(source, "NoteStore.sqlite"));
+    const notes = listNotes(db);
+    try {
+      expect(notes.next().value?.pk).toBe(1);
+      save(NOTES_PAGE + EXTRA_NOTES, noteData("locked"), { locked: 1 });
+      const ids = Array.from(notes, (n) => n.pk);
+      expect(ids).toHaveLength(NOTES_PAGE + EXTRA_NOTES - 1);
+      expect(ids.at(-1)).toBe(NOTES_PAGE + EXTRA_NOTES);
+    } finally {
+      db.close();
+    }
+  });
 });
