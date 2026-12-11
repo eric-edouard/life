@@ -217,8 +217,10 @@ export const storeIndexesStep: StoreStep = {
 
 /** Every table and index `SCHEMA` names. */
 const SCHEMA_NAMES = [
-  ...SCHEMA.matchAll(/create (?:unique )?(?:table|index) if not exists (\w+)/gu),
-].map((m) => m[1] ?? "");
+  ...SCHEMA.matchAll(
+    /create (?:unique )?(?:table|index) if not exists (?<name>\w+)/gu
+  ),
+].map((m) => m.groups?.name ?? "");
 
 /**
  * The schema-complete step (parity audit M1, 11 Dec 2026): #2981's indexes and any table of `SCHEMA` (`role_runtime_seen`)

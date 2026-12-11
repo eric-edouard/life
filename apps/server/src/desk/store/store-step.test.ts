@@ -380,7 +380,7 @@ const VERSIONS = Array.from(
   (_: unknown, version: number): number => version
 );
 /** Version 2 put back to version 0: the shape the 9 Dec 2026 steps changed, with a row for each step to map. */
-const V0_CHANGES = [
+const V0_CHANGES: string[] = [
   "alter table agent add column project text",
   "create index agent_by_project on agent (project)",
   "create table project_handoff (project text primary key)",
