@@ -13,7 +13,7 @@ import SwiftUI
 /// Step 0, pairing with the Mac by its QR code.
 extension OnboardingFlowView {
     var isWaitingForQR: Bool {
-        return life.pairOffer == nil
+        life.pairOffer == nil
     }
 
     var pairBodyContent: some View {

@@ -77,7 +77,7 @@ final class AppleHealthReader {
     }
 
     private func readMeasurements(type: HKSampleType, from: Date?) async throws -> [AppleHealthMeasurement] {
-        return try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: type,
                 predicate: HKQuery.predicateForSamples(withStart: from, end: nil),
