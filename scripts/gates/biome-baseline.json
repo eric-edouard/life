@@ -225,7 +225,7 @@
   "lint/style/noImplicitBoolean": 4,
   "lint/style/noInlineStyles": 11,
   "lint/style/noJsxLiterals": 38,
-  "lint/style/noMagicNumbers": 9778,
+  "lint/style/noMagicNumbers": 9776,
   "lint/style/noNegationElse": 2,
   "lint/style/noNestedTernary": 3,
   "lint/style/noProcessEnv": 400,

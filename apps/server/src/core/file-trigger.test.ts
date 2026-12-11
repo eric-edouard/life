@@ -149,22 +149,23 @@ const realWatches = (): ReturnType<typeof spyOn<typeof fs, "watch">> => {
   return spyOn(fs, "watch");
 };
 
-/** Waits for the real watch to hear an unrelated probe before the test's write: FSEvents drops events before startup. */
+/** Each phase hears its own unrelated probe: a late event from an earlier phase cannot satisfy this barrier. */
 async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
   const index = watches.mock.calls.findIndex(
     (call: readonly unknown[]) => call[0] === dir
   );
   const watcher = watches.mock.results[index]?.value as fs.FSWatcher;
+  const probe = `probe-${crypto.randomUUID()}.txt`;
   let heard = false;
   const onChange = (_: string, file: unknown) => {
-    heard ||= String(file) === "probe.txt";
+    heard ||= String(file) === probe;
   };
   watcher.on("change", onChange);
   const end = Date.now() + REAL_WATCH_MS;
   while (!heard && Date.now() < end) {
-    writeFileSync(join(dir, "probe.txt"), String(Date.now()));
+    writeFileSync(join(dir, probe), String(Date.now()));
     // biome-ignore lint/performance/noAwaitInLoops: one write at a time, until one is heard
-    await until(() => heard, 1000);
+    await until(() => heard, 100);
   }
   watcher.off("change", onChange);
   expect(heard).toBe(true);
@@ -222,7 +223,8 @@ test.concurrent(
     expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
       true
     );
-    await wait(100);
+    // A new delivered batch separates the rename from the following append.
+    await watchLive(watches, dirname(path));
     const ran = runs.length;
     appendFileSync(path, "{}\n");
     expect(await until(() => watchRanAfter(runs, ran), REAL_WATCH_MS)).toBe(
@@ -258,7 +260,8 @@ test.concurrent(
     expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
       true
     );
-    await wait(200);
+    // A new delivered batch separates deletion from recreation, which FSEvents may otherwise coalesce.
+    await watchLive(watches, dirname(path));
     const between = runs.length;
     writeFileSync(path, "{}\n");
     expect(await until(() => watchRanAfter(runs, between), REAL_WATCH_MS)).toBe(
