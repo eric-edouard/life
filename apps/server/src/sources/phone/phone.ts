@@ -1,10 +1,11 @@
-import { DAY, HOUR, iso, SECOND } from "../../core/clock";
+import { HOUR, iso, SECOND } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import {
   ARCHIVE,
   newestArchived,
   openArchiveReadOnly,
 } from "../archive/archived";
+import { MAX_CALL } from "../bridges/bridged-reads";
 import {
   handleKey,
   readContacts,
@@ -87,7 +88,7 @@ function readCalls(
         since.toISOString(),
         before?.toISOString() ?? null,
         ...(by === "end"
-          ? [new Date(since.getTime() - 2 * DAY).toISOString()]
+          ? [new Date(since.getTime() - MAX_CALL).toISOString()]
           : [])
       )
       .map((r) => {

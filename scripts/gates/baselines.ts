@@ -41,7 +41,6 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/source-query-plans.test.ts": [
     "BASELINE",
     "MESSAGING_BASELINE",
-    "UNPLANNED",
   ],
   "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
   "scripts/gates/surfaces.test.ts": ["CAPS"],

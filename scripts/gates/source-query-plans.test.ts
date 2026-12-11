@@ -137,9 +137,8 @@ const READ_PATHS: Record<
   store: "no: the copier's app store, its reads in the copier tests",
   zoneSamples: "plan",
 };
-const UNPLANNED: (keyof typeof READ_PATHS)[] = [];
 const METHODS = (Object.keys(READ_PATHS) as (keyof typeof READ_PATHS)[])
-  .filter((k) => READ_PATHS[k] === "plan" && !UNPLANNED.includes(k))
+  .filter((k) => READ_PATHS[k] === "plan")
   .toSorted();
 const BIG_TABLES = [
   "messages",
