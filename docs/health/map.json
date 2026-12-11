@@ -3,34 +3,25 @@
   "scorers": [
     {
       "slot": "a",
-      "family": "opus",
-      "bucket": "claude-overflow",
-      "label": "Claude Opus 5.5 (Overflow)",
+      "family": "sonnet",
+      "bucket": "claudeAgent",
+      "label": "Claude Sonnet 5.5 (Primary)",
       "target": {
-        "providerInstanceId": "claude-overflow",
-        "model": "claude-opus-5-5",
-        "options": [
-          {
-            "id": "effort",
-            "value": "medium"
-          }
-        ]
+        "providerInstanceId": "claudeAgent",
+        "model": "claude-sonnet-5-5"
       }
     },
     {
       "slot": "b",
-      "family": "astra",
+      "family": "sol",
       "bucket": "codex",
-      "label": "GPT-6.2 Astra (Codex)",
+      "label": "GPT-6.2 Sol (Codex)",
       "target": {
         "providerInstanceId": "codex",
-        "model": "gpt-6.2-astra",
-        "options": [
-          {
-            "id": "reasoningEffort",
-            "value": "medium"
-          }
-        ]
+        "model": "gpt-6.2-sol",
+        "options": {
+          "reasoningEffort": "medium"
+        }
       }
     }
   ],
@@ -98,7 +89,8 @@
         "apps/server/src/todo-list/**",
         "apps/server/src/payments/**",
         "apps/server/src/apify/**",
-        "apps/server/src/web-search/**"
+        "apps/server/src/web-search/**",
+        "apps/server/src/sources/formats/**"
       ],
       "owns": ["the archive (deleted messages and old note versions)"]
     },
@@ -122,7 +114,28 @@
       "key": "memory",
       "kinds": ["pipeline"],
       "grows": true,
-      "scope": ["apps/server/src/memory/*.ts"],
+      "scope": [
+        "apps/server/src/memory/*.ts",
+        "apps/server/src/memory/appointments/**",
+        "apps/server/src/memory/asks/**",
+        "apps/server/src/memory/communication-styles/**",
+        "apps/server/src/memory/corrections/**",
+        "apps/server/src/memory/episodes/**",
+        "apps/server/src/memory/identity/**",
+        "apps/server/src/memory/index/**",
+        "apps/server/src/memory/intake/**",
+        "apps/server/src/memory/ledger/**",
+        "apps/server/src/memory/observations/**",
+        "apps/server/src/memory/pages/**",
+        "apps/server/src/memory/people/**",
+        "apps/server/src/memory/reads/**",
+        "apps/server/src/memory/refs/**",
+        "apps/server/src/memory/runs/**",
+        "apps/server/src/memory/search/**",
+        "apps/server/src/memory/store/**",
+        "apps/server/src/memory/time/**",
+        "apps/server/src/memory/units/**"
+      ],
       "owns": [
         "units/",
         "episodes/",
@@ -181,7 +194,9 @@
         "apps/server/src/desk/test-support/**",
         "apps/server/src/desk/wakes/**",
         "apps/server/src/desk-store/**",
-        "apps/server/src/events/**"
+        "apps/server/src/events/**",
+        "apps/server/src/desk/tests/**",
+        "apps/server/src/desk/wake-rule/**"
       ],
       "owns": [
         "the desk store (desk.sqlite)",
@@ -210,7 +225,26 @@
       "scope": [
         "apps/server/src/host/*.ts",
         "apps/server/src/host/status/**",
-        "apps/server/src/host/windows/**"
+        "apps/server/src/host/windows/**",
+        "apps/server/src/host/acts/**",
+        "apps/server/src/host/agents/**",
+        "apps/server/src/host/backups/**",
+        "apps/server/src/host/cards/**",
+        "apps/server/src/host/commands/**",
+        "apps/server/src/host/connector/**",
+        "apps/server/src/host/design/**",
+        "apps/server/src/host/integrations/**",
+        "apps/server/src/host/matters/**",
+        "apps/server/src/host/messaging/**",
+        "apps/server/src/host/night/**",
+        "apps/server/src/host/outputs/**",
+        "apps/server/src/host/platform/**",
+        "apps/server/src/host/processes/**",
+        "apps/server/src/host/release-steps/**",
+        "apps/server/src/host/search/**",
+        "apps/server/src/host/settings/**",
+        "apps/server/src/host/setup/**",
+        "apps/server/src/host/watcher/**"
       ],
       "owns": [
         "ledger.jsonl (the to-do ledger)",
@@ -278,7 +312,11 @@
         "tsconfig.json",
         "bunfig.toml",
         ".work-on-code.json",
-        "*.swift-format"
+        "*.swift-format",
+        ".periphery.yml",
+        ".swiftlint.yml",
+        "sgconfig.yml",
+        "rules/**"
       ]
     },
     {
