@@ -6,10 +6,9 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { Fields } from "../store/index";
 import {
-  commitCandidateGroups,
   expireVoiceSamples,
+  inTransaction,
   ownerClock,
-  recognizeOneJob,
   record,
   recordedOn,
   reportError,
@@ -34,7 +33,7 @@ export async function sweep(db: Db) {
   let changed = 0;
   for (const { jobId } of jobs) {
     // One transcript per transaction keeps each write short.
-    const done = recognizeOneJob(db, (tx) =>
+    const done = inTransaction(db, (tx) =>
       recognizeJob(tx, jobId, profiles, nearby)
     );
     changed += done ? 1 : 0;
@@ -95,9 +94,7 @@ export async function regroup(db: Db) {
   const changes = voices
     .flatMap((v) => v.rows)
     .filter((r) => r.candidateId !== wanted.get(r.id));
-  return commitCandidateGroups(db, (tx) =>
-    storeCandidateGroups(tx, changes, wanted)
-  );
+  return inTransaction(db, (tx) => storeCandidateGroups(tx, changes, wanted));
 }
 
 const UPKEEP_HOUR = 3;

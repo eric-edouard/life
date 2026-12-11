@@ -16,7 +16,7 @@ import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { ConversationState, waitingReasons } from "@voice/db/schema";
 import {
-  commitConversationStates,
+  inTransaction,
   latestHeartbeat,
   logChange,
   openConversations,
@@ -175,7 +175,7 @@ export function conversationStates(db: Db, inputs: Inputs) {
         : [{ id: f.id, reason, sinceKept: reason === f.reason, state }];
     });
     if (changed.length > 0) {
-      commitConversationStates(db, (tx) => {
+      inTransaction(db, (tx) => {
         for (const c of changed) {
           updateConversationState(tx, c.id, {
             state: c.state,

@@ -18,8 +18,8 @@ import {
   atScribe,
   claimDueJobs,
   claimForSpeech,
-  claimJob,
   heldBack,
+  inTransaction,
   logChange,
   onSend,
   ownerZoneAt,
@@ -165,7 +165,7 @@ function claim(w: Worker) {
   if (room <= 0) {
     return { picked: [], quiet: [], transcriber };
   }
-  return claimJob(w.db, (tx) => {
+  return inTransaction(w.db, (tx) => {
     const due = claimDueJobs(tx, at, w.vouched(), room);
     const quiet = due
       .filter((job) => job.map && touchesQuiet(tx, job.map))

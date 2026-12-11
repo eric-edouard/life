@@ -19,6 +19,7 @@ import {
   groupingConversations,
   groupingSource,
   groupingSpans,
+  inTransaction,
   liveGroupingEdits,
   logChange,
   logPlacedIn,
@@ -28,7 +29,6 @@ import {
   reportError,
   retireGroupedConversation,
   upsert,
-  writeSourceGrouping,
 } from "../store/index";
 
 // Epoch milliseconds, [start, end).
@@ -263,7 +263,7 @@ interface Written {
 // what changed last. One transaction: a change marking the source meanwhile waits, then marks it
 // for the next. A failure leaves it for the tick.
 export function groupSource(db: Db, sourceId: string) {
-  return writeSourceGrouping(db, (tx) => {
+  return inTransaction(db, (tx) => {
     const source = groupingSource(tx, sourceId);
     if (!source) {
       return { changed: 0 };

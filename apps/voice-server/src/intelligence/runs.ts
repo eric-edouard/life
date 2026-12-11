@@ -7,16 +7,16 @@ import { readValidRun } from "../store/index";
 import { renderSpeakers, tokenNames } from "./speaker-tokens";
 import { LAST_SUMMARY_VERSION, Result } from "./voices-call";
 
-// The latest valid run, of any prompt version, with its result read. Null without one.
-export const latestValid = (db: Db, conversationId: string) =>
-  validRun(db, conversationId);
-
 // The latest valid run that holds a summary (prompt version 11 or before), which new runs
 // don't replace: the feed's title and TLDR, and the text its tokens render in.
 export const latestSummary = (db: Db, conversationId: string) =>
-  validRun(db, conversationId, LAST_SUMMARY_VERSION);
+  latestValid(db, conversationId, LAST_SUMMARY_VERSION);
 
-function validRun(db: Db, conversationId: string, maxVersion?: number) {
+export function latestValid(
+  db: Db,
+  conversationId: string,
+  maxVersion?: number
+) {
   const run = readValidRun(db, conversationId, maxVersion);
   const result = Result.safeParse(run?.result).data;
   return run && result ? { ...run, result } : null;

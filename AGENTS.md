@@ -6,7 +6,7 @@ always-on archive of deleted messages and old note versions. Shipped as Life.app
 
 Voice, Life's voice layer (the pendant pipeline: the phone app, the voice server, the Mac helper), lives in
 `apps/ios`, `apps/voice-server`, `apps/voice-identity`, `apps/voice-quiet`, `apps/android` and `packages/voice-db`.
-Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/` and `scripts/bench/stt-bench/`. Life.app runs the voice server and the Mac helper as launchd jobs
+Its pipeline rules are in `apps/voice-server/AGENTS.md`; read them before changing any of these or `scripts/voice/`. Life.app runs the voice server and the Mac helper as launchd jobs
 (`apps/server/src/host/processes/voice.ts`). The voice server runs as its own process; Life reads it only through its
 REST contract (`apps/voice-server/openapi.json`), never its code or its database; the voice server may use
 Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client

@@ -6,6 +6,7 @@ import {
   createNamedPerson,
   deleteMergedPerson,
   existingPerson,
+  inTransaction,
   jobAssignmentRows,
   loadTranscript,
   logChange,
@@ -14,8 +15,6 @@ import {
   mergingPeople,
   moveVoiceProfiles,
   setEvidence,
-  writeMergedPerson,
-  writeOwnerAnswer,
   writeOwnerAssignment,
 } from "../store/index";
 import { aliasesOf, personRow } from "./named-people";
@@ -45,7 +44,7 @@ export function assign(
   }
 ) {
   const { jobId, speakerLabel, target, turnIndex } = input;
-  return writeOwnerAnswer(db, (tx) => {
+  return inTransaction(db, (tx) => {
     const turns = loadTranscript(tx, jobId)?.parsed.turns ?? [];
     const exists =
       turnIndex === null
@@ -112,7 +111,7 @@ function resolveTarget(db: Db, target: Target) {
 // Moves every piece of evidence and every assignment of `fromId` to `intoId`, then
 // deletes `fromId`. A replay, `fromId` gone and `intoId` there, answers `intoId` as it is.
 export function merge(db: Db, intoId: string, fromId: string) {
-  return writeMergedPerson(db, (tx) => {
+  return inTransaction(db, (tx) => {
     const found = mergingPeople(tx, intoId, fromId);
     const into = found.find((p) => p.id === intoId);
     const from = found.find((p) => p.id === fromId);

@@ -78,10 +78,8 @@ test("script-folders: a flat file, a shared name and a test away from its script
 });
 
 test("script-folders: every script sits in its kind folder or a dated row", () => {
-  const files = repoFiles(LIFE_CODE_DIR, ["scripts"], [""]).filter(
-    (f) =>
-      // The standalone transcription-bench workspace retains its own package layout.
-      f.startsWith("scripts/") && !f.startsWith("scripts/bench/stt-bench/")
+  const files = repoFiles(LIFE_CODE_DIR, ["scripts"], [""]).filter((f) =>
+    f.startsWith("scripts/")
   );
   expect(layoutProblemsOf(files, readExemptions())).toEqual([]);
 });

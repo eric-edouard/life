@@ -3,16 +3,6 @@ import type { Db } from "@voice/db";
 import { transcripts } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-export const claimJob = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-
-export const completeJob = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-
 export function insertJobTranscript(
   tx: Db,
   jobId: string,

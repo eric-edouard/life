@@ -21,7 +21,7 @@ import { isHeldOf } from "../../memory/matters/held-matters";
 import { LOCK } from "../../memory/store/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import {
-  finish,
+  endAssignment,
   register,
   setWait,
   writeNotes,
@@ -456,7 +456,7 @@ test("W20: finish ends the agent and withdraws its open decision", async () => {
   advance(HOUR);
   await wakeDue(desk);
   expect(fake.said.at(-1)?.message).toContain(asked.id);
-  await finish(desk, on(desk, id), "done");
+  await endAssignment(desk, on(desk, id), "done");
   await end(id);
   expect(agentOf(desk.db, id)?.status).toBe("ended");
   expect(agentQuestionsNow().find((d) => d.id === asked.id)?.state).toBe(
@@ -652,7 +652,11 @@ test("a first turn not begun within its runtime's limit ends its agent not start
 test("an agent that finished in its own words, even 'not started: …', keeps its matter: only the desk's field frees it", async () => {
   const { desk } = setup();
   const id = await started(desk, "matter_b011");
-  await finish(desk, on(desk, id), "not started: the client never replied");
+  await endAssignment(
+    desk,
+    on(desk, id),
+    "not started: the client never replied"
+  );
   expect(currentAssignmentOf(desk.db, id)?.why_not_started).toBeNull();
   expect(holds(desk, "matter_b011")).toBe(true);
 });
@@ -660,7 +664,7 @@ test("an agent that finished in its own words, even 'not started: …', keeps it
 test("an agent that finished holds its step until its matter has a newer step, however long ago it ended", async () => {
   const { desk } = setup();
   const id = await started(desk, "matter_b012");
-  await finish(desk, on(desk, id), "done");
+  await endAssignment(desk, on(desk, id), "done");
   advance(8 * DAY);
   expect(holds(desk, "matter_b012")).toBe(true);
   expect(holds(desk, "matter_b012", clock().toISOString())).toBe(false);
@@ -675,7 +679,7 @@ test("an agent that finished while another's wake was launching gets no turn: ea
   fake.duringSend = async () => {
     if (!isFinished) {
       isFinished = true;
-      await finish(desk, on(desk, second), "done in his own session");
+      await endAssignment(desk, on(desk, second), "done in his own session");
     }
   };
   await wakeDue(desk);

@@ -32,7 +32,6 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
       "watch.voice-naming",
       "watch.icons",
       "watch.appointments",
-      "watch.release-steps",
       "watch.apple-health",
       "watch.todo-list",
       "watch.lock",

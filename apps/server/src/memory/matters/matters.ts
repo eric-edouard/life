@@ -163,12 +163,6 @@ export const ownerStepsAgain = (
     today
   );
 
-/** The book again on `today` from records already read. */
-export const matterBookAgain = (
-  records: Awaited<ReturnType<typeof readMatterRecords>>,
-  today: string
-) => liveMatterBook(records, today);
-
 /** Every matter on `today`, as the stored lines and the records say now. */
 export const readMatterBook = async (people: People, today: string) =>
   (await readMatterBookAndRecords(people, today)).book;

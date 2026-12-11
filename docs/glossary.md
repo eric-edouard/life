@@ -545,7 +545,7 @@ their formats are in [SCHEMA.md](SCHEMA.md).
 | processing run | One scheduled batch of processing steps: `nightly` (`PROCESSING_RUNS`; `backfill` names past runs still in the log). | |
 | processing step | One part of a processing run (`PROCESSING_STEPS`, `host/night/processing-steps.ts`: ordered in night order and read by the nightly, the memory CLI and the backfill), shown as a step on the status card (`processingSteps`, tracked by `trackProcessingSteps`). Not a matter step. | |
 | background operation | One independently supervised host job (`supervisedJob`, `host/watcher/job-status.ts`): its cadence, one in-flight execution and durable health. An overdue run stays held until it settles. | |
-| release step | App-only one-time work (`ReleaseStep`, `host/release-steps/release-steps.ts`) with a dated retirement and runner-owned completion marker and bounded continuation. A component owns its transform; the desk keeps its existing store steps. | |
+| release step | App-only one-time work for a stored-shape change, approved by the owner and removed after it runs. A component owns its transform; the desk keeps its existing store steps. | |
 | step run | One processing step's execution inside a processing run, in prose only; the run log records it as a logged run. | |
 | logged run | A processing run, a step run or an eval, as the run log records it (`recordRun`, `RunRecorder`). | |
 | call reads | The units a model call was shown, counted by source on its `model.run` line (`CallReads`, made only by `readsOf` from the units' real ids; `memory` for Life's own lines), never ids or text. `askOnce` refuses a call that names none. | |

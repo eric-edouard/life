@@ -31,7 +31,6 @@ const SCANNED = [
   "apps/server/src",
   "apps/voice-server",
   "packages/voice-db",
-  "scripts/bench/stt-bench",
   "scripts/voice",
   "apps/claude-plugin",
 ];

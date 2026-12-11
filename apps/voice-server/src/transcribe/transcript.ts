@@ -19,7 +19,6 @@ import {
   quietForTurns,
   readConversation,
   speakerOf,
-  storedTranscript,
   turnsIn,
   voiceId,
 } from "../store/index";
@@ -261,7 +260,3 @@ export const personOf = (
   assigned?.status === "person" && assigned.personId && assigned.personName
     ? { id: assigned.personId, name: assigned.personName }
     : null;
-
-// A job's stored parsed transcript, if it has one.
-export const readStoredTranscript = (db: Db, jobId: string) =>
-  storedTranscript(db, jobId);

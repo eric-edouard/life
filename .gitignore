@@ -12,7 +12,7 @@ apps/mac/.build/
 apps/mac/Frameworks/
 # Swift and Xcode scratch builds (scripts/gates/check.ts and scripts/voice/).
 .build/
-# Python bytecode, wherever a script runs (apps/voice-identity, scripts/bench/stt-bench/local)
+# Python bytecode, wherever a script runs (apps/voice-identity)
 __pycache__/
 docs/research/2026-11-26-ios-e2e/*.mp4
 .metadata_never_index

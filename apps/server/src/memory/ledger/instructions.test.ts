@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { recordInstruction } from "./apply-instruction";
 import type { EFFECTS } from "./instructions";
 import {
   decidingOf,
@@ -10,7 +11,6 @@ import {
   modeOf,
   readInForce,
 } from "./instructions";
-import { recordInstruction } from "./record-instruction";
 
 // His instructions: one writer, one reader. Made-up people and projects.
 

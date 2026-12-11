@@ -174,7 +174,7 @@ and the feed show it with the switches):
   The routed turns are cut from the block's own Ogg Opus (packets moved, a
   quarter second around each) and sent to Scribe once, without a webhook; their words come back into the turns'
   seconds with the service's speakers. The transcript has Scribe's shape, so turns, conversations, speakers, the
-  feed and Life read it the same. Why these models: `docs/voice/research/transcription-bench.md`; the router's numbers: `bench context` (`scripts/bench/stt-bench`).
+  feed and Life read it the same. Why these models: `docs/voice/research/transcription-bench.md`. The historical bench records the router's numbers.
 - `local`: each block goes to the speech service too, and nothing is routed to Scribe: every language it hears is within
   the service's set. Its jobs are `speech` jobs; repeated failures or unreadable audio fail locally and never fall back
   to Scribe.

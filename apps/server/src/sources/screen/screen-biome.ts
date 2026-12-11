@@ -26,10 +26,10 @@ export const BIOME_SYNC_SHAPE: StoreShape = {
   DevicePeer: ["device_identifier", "me", "platform"],
 };
 
-const keptPeers = keptOver(
-  (biome: string) => readStoreStamp(join(biome, "sync/sync.db")),
-  (biome: string) => {
-    const path = join(biome, "sync/sync.db");
+export const readPeers = keptOver(
+  (biome: string = BIOME) => readStoreStamp(join(biome, "sync/sync.db")),
+  (biome?: string) => {
+    const path = join(biome ?? BIOME, "sync/sync.db");
     if (!existsSync(path)) {
       return [];
     }
@@ -45,6 +45,3 @@ const keptPeers = keptOver(
     }
   }
 );
-
-/** This Mac's device id and each synced device's platform (2 iOS, 3 macOS), from Biome's sync database (stamp-cached). */
-export const readPeers = (biome = BIOME) => keptPeers(biome);

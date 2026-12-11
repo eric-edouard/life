@@ -12,7 +12,6 @@ export {
   type LoadedTurn,
   loadTurns,
   personOf,
-  readStoredTranscript,
   shownWords,
   timedWords,
 } from "./transcript";

@@ -7,6 +7,7 @@ import type { Vector } from "../shared/index";
 import type { Assignment, assignmentSamples } from "../store/index";
 import {
   holdingConversations,
+  inTransaction,
   jobsInConversations,
   loadTranscript,
   logChange,
@@ -15,7 +16,6 @@ import {
   recognitionSamples,
   replaceRecognizedAssignments,
   unnamedAssignmentSamples,
-  writeRecognition,
 } from "../store/index";
 import { movedVoice, NO_PROFILES, nearbyMatch, nearbyPerson } from "./decide";
 import type { ProfilesByModel } from "./profiles";
@@ -170,7 +170,7 @@ const ownerIn = (profiles: ProfilesByModel) =>
 // samples already stored. Safe to run any number of times; never transcribes. Whether anything
 // changed; null without a transcript. `nearby` is the pass's, when it is one of many.
 export function recognize(db: Db, jobId: string, nearby = nearbyVoices()) {
-  return writeRecognition(db, (tx) =>
+  return inTransaction(db, (tx) =>
     recognizeJob(tx, jobId, readProfiles(tx), nearby)
   );
 }

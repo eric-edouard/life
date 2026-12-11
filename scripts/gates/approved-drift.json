@@ -221,10 +221,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["150"],
-    "before": ["600"],
+    "after": null,
+    "before": ["150", "600"],
     "key": "const:MAX_SECONDS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
     "after": null,
@@ -626,5 +626,130 @@
     "before": ["\"/^UUID: ([0-9A-F-]{36}) \\\\((\\\\w+)\\\\) (.+)$/gm\""],
     "key": "const:UUID_LINE",
     "ruling": "owner 11 Dec 2026 folder cleanup: dsyms.ts moved unchanged from scripts/voice/ to scripts/release/, outside the baseline's scope"
+  },
+  {
+    "after": null,
+    "before": ["[\"en\",\"fr\",\"fr+en\"]"],
+    "key": "const:DRIFT",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"euh\",\"heu\",\"hum\",\"hmm\",\"mm\",\"mhm\",\"uh\",\"uhm\",\"um\",\"umm\"]"
+    ],
+    "key": "const:FILLERS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\\b(\\\\p{L}{1,4})-(?=\\\\1)/giu\""],
+    "key": "const:FRAGMENT",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": [
+      "\"/[.,]/g\"",
+      "[[\"all\",\"Everything\"],[\"person\",\"People and organizations\"],[\"project\",\"Projects\"],[\"matter\",\"Matters\"],[\"channel\",\"Chats\"]]"
+    ],
+    "before": ["[\"en\",\"fr\",\"fr+en\",\"th\",\"mixed\"]"],
+    "key": "const:GROUPS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["\"/[&<>\\\"]/g\""],
+    "key": "const:HTML_SPECIAL",
+    "ruling": "Owner-approved Ponytail P2 scope 7: replace the OAuth HTML escaper with Bun.escapeHTML; displayed text and attribute values unchanged."
+  },
+  {
+    "after": null,
+    "before": ["\"/[\u2019'`-]/g\""],
+    "key": "const:JOINERS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": [
+      "{\"en\":\"eng\",\"eng\":\"eng\",\"english\":\"eng\",\"fr\":\"fra\",\"fra\":\"fra\",\"french\":\"fra\",\"th\":\"tha\",\"tha\":\"tha\",\"thai\":\"tha\"}"
+    ],
+    "key": "const:LANGUAGES",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
+    "key": "const:LATIN",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["45"],
+    "key": "const:MIN_SECONDS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["sha256:bb7745e5c821659c"],
+    "key": "const:MODELS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["175"],
+    "key": "const:PER_KIND",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["{\"en\":18,\"fr\":18,\"fr+en\":18,\"mixed\":8,\"th\":8}"],
+    "key": "const:QUOTA",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": [
+      "[[\"gonna\",\"going to\"],[\"gotta\",\"got to\"],[\"ok\",\"okay\"],[\"wanna\",\"want to\"]]"
+    ],
+    "key": "const:SPELLED",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": ["\"/^([^:\\\\n]{1,120}): ?([\\\\s\\\\S]*)$/\""],
+    "before": ["{\"en\":\"eng\",\"fr\":\"fra\",\"th\":\"tha\"}"],
+    "key": "const:SPOKEN",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": [
+      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
+    ],
+    "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
+    "key": "const:SYMBOLS",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": ["\"/[\u0e00-\u0e7f]/\""],
+    "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
+    "key": "const:THAI",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["\"/[\\\\u0E00-\\\\u0E7F]+|[^\\\\u0E00-\\\\u0E7F]+/g\""],
+    "key": "const:THAI_OR_NOT",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": null,
+    "before": ["0.3"],
+    "key": "const:THAI_SHARE",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+  },
+  {
+    "after": ["\"a.ZDATECREATED >= ? and (? is null or a.ZDATECREATED < ?)\""],
+    "before": ["120"],
+    "key": "const:WINDOW",
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   }
 ]

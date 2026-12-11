@@ -98,6 +98,3 @@ export function namedLocationCircles(db: Db) {
     .where(isNotNull(locationHistory.placeName))
     .all();
 }
-
-export const commitLocationFixes = <T>(db: Db, decide: (tx: Db) => T) =>
-  db.transaction(decide);

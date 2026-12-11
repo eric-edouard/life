@@ -5,8 +5,7 @@
 // goes to Scribe whole (why: docs/decisions.md).
 //
 // The result is a transcript in Scribe's own shape, so it is stored, parsed and turned into turns
-// exactly like one of Scribe's (job-results.ts `complete`). The transcription bench routes by the same
-// rule (apps/stt-bench/src/context.ts imports it).
+// exactly like one of Scribe's (job-results.ts `complete`).
 
 import type { Word } from "@voice/db/schema";
 import type { CutSpan } from "../cut/index";

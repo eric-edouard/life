@@ -9,7 +9,6 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/voice-server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
 - `apps/voice-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
 - `apps/voice-identity`: the optional Python speaker-embedding service.
-- `scripts/bench/stt-bench`: the transcription bench, Scribe against open models on the Mac (`docs/voice/research/transcription-bench.md`).
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
 
 Folded into Life's repo on 24 Oct 2026 (Life's root `AGENTS.md`): one Bun workspace, one TypeScript config and one gate,

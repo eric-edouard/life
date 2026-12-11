@@ -9,13 +9,13 @@ import type { JobMap, ParsedTranscript, TurnWord } from "@voice/db/schema";
 import {
   deleteJobTurns,
   insertJobTurns,
+  inTransaction,
   jobTranscriptRow,
   landedEarlier,
   logChange,
   logPlacedIn,
   turnKey,
   updateParsedTranscript,
-  writeRebuiltTurns,
 } from "../store/index";
 import { PARSER_VERSION, parseTranscript } from "./elevenlabs";
 import { captureMillis, keptAt, ownWords } from "./transcript";
@@ -75,7 +75,7 @@ function buildTurns(parsed: ParsedTranscript, language: string, map: JobMap) {
 // already there: a voice that speaks earlier renumbers its "Speaker N" (transcript.ts
 // `speakerNames`). Returns the rows written.
 export const rebuildTurns = (db: Db, jobId: string) =>
-  writeRebuiltTurns(db, (tx) => rebuildTurnsIn(tx, jobId));
+  inTransaction(db, (tx) => rebuildTurnsIn(tx, jobId));
 
 // `rebuildTurns` in the caller's transaction (a completion, a moved map), so the words land with
 // what made them; it logs, so only other logs may follow it.

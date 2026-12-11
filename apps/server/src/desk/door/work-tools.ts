@@ -14,7 +14,11 @@ import {
 import { PersonRef, slug } from "../../records/fields";
 import { QuietLine } from "../../records/registered-agent";
 import { readPacket } from "../assignments/agent-packet";
-import { finish, setWait, writeNotes } from "../assignments/assignment-writes";
+import {
+  endAssignment,
+  setWait,
+  writeNotes,
+} from "../assignments/assignment-writes";
 import { readComplaint } from "../caretaker/complaint-intake";
 import { readContestedDecision } from "../decisions/decision-asks";
 import { answerQuestion, readQuestion } from "../main-session/main-questions";
@@ -87,7 +91,7 @@ export function workToolsOf(desk: Desk, id: string): DoorTool<z.ZodObject>[] {
       input: z.object({ outcome: z.string().min(1).max(300) }),
       name: "finish",
       run: async ({ outcome }, s) => {
-        await finish(desk, s, outcome);
+        await endAssignment(desk, s, outcome);
         return "Done.";
       },
       says: "End your work for good, with its `outcome` in one line; your open decision is withdrawn.",

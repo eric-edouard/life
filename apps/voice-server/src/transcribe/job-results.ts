@@ -8,10 +8,10 @@ import type { z } from "zod";
 import { regroupAfterCommit } from "../cut/index";
 import type { Job, ProviderMatch, SubmittedPosition } from "../store/index";
 import {
-  completeJob,
   completeJobRow,
   findJob,
   insertJobTranscript,
+  inTransaction,
   LOST_AFTER_MS,
   logChange,
   markDirty,
@@ -60,7 +60,7 @@ export function complete(
   if (!job) {
     return "unknown_job";
   }
-  const outcome = completeJob(db, (tx) => {
+  const outcome = inTransaction(db, (tx) => {
     const updated = completeJobRow(tx, job, match, transcriptionId, billing);
     if (!updated) {
       return "duplicate" as const;

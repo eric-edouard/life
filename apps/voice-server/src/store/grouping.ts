@@ -198,11 +198,6 @@ export const readGroupingWords = (
 ) =>
   readJobWordsIn(tx, sourceId, overlapping(turns.startAt, turns.endAt, bounds));
 
-export const writeSourceGrouping = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-
 export const overlapping = (
   start: SQLiteColumn,
   end: SQLiteColumn,

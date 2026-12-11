@@ -19,8 +19,8 @@ import {
 } from "../../memory/decisions/decision-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test makes one card's gating throw
 import * as problems from "../../memory/decisions/decision-problems";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { replyHourOf } from "../../memory/people/exchange-counts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/runs/run";

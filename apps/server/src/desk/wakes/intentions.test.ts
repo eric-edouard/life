@@ -4,8 +4,8 @@ import { DAY } from "../../core/clock";
 import type { AssignmentRow } from "../../desk-reads/desk-read";
 import { assignmentOfDecision } from "../../desk-reads/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { register } from "../assignments/assignment-writes";
 import { askDecision } from "../decisions/decision-asks";
 import {

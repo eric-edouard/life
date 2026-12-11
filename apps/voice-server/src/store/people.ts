@@ -35,11 +35,6 @@ export function updatePersonName(
     .get();
 }
 
-export const writePersonName = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-
 export function existingPerson(db: Db, personId: string) {
   return db
     .select({ id: people.id })
@@ -88,12 +83,3 @@ export function moveVoiceProfiles(
 export function deleteMergedPerson(tx: Db, fromId: string) {
   return tx.delete(people).where(eq(people.id, fromId)).run();
 }
-
-export const writeOwnerAnswer = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);
-export const writeMergedPerson = <T>(
-  db: Db,
-  decide: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => T
-) => db.transaction(decide);

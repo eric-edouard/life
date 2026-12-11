@@ -9,14 +9,14 @@ import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-c
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { recordInstruction } from "../../memory/ledger/record-instruction";
 import {
   closeAssignment,
   endTurnsCutByRestart,
 } from "../agent-turns/recover-agent-turns";
 import {
-  finish,
+  endAssignment,
   openAssignment,
   register,
 } from "../assignments/assignment-writes";
@@ -482,7 +482,7 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
       refusalOf(desk, rules, {}, { cause: "event" } as never, null, s)
     ).toBeNull();
   }
-  await finish(desk, s, "a thanks: nothing to do");
+  await endAssignment(desk, s, "a thanks: nothing to do");
   expect(assignmentOf(desk.db, id)?.closed_at).not.toBeNull();
   expect(agentQuestionsNow()).toHaveLength(before);
   setSystemTime();

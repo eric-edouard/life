@@ -7,11 +7,11 @@ import { setSettings } from "../../core/settings";
 import { quietLineOf } from "../../desk-reads/thread-reads";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
+import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsFor,
 } from "../../memory/ledger/instructions";
-import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { apply } from "../../sources/voice-server/voice-server-feed";

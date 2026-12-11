@@ -1,10 +1,6 @@
 import { LedgerEntry } from "../../records/ledger-entry";
 import { tasksOf } from "../store/agent-tasks";
-import {
-  readLedgerAskById,
-  readLedgerByKind,
-  readLedgerIncremental,
-} from "./ledger-store";
+import { readLedgerByKind, readLedgerIncremental } from "./ledger-store";
 
 /** The actions ledger, in order: fed incrementally by `seq > lastSeq` from `index.sqlite` (`ledger_lines`). */
 export const readLedger = (): readonly LedgerEntry[] =>
@@ -13,10 +9,6 @@ export const readLedger = (): readonly LedgerEntry[] =>
 /** Where ask `id` is in the actions ledger (its index in `readLedger`), if recorded. */
 export const readAskPlace = (id: string) =>
   readLedgerIncremental().asks.get(id);
-
-/** The ask `id` in the actions ledger, if recorded (`ledger_lines` index lookup). */
-export const readAsk = (id: string): LedgerEntry | undefined =>
-  readLedgerAskById(id);
 
 /** One actions ledger line, null for a blank one. */
 export const parseLedgerEntry = (line: string) =>

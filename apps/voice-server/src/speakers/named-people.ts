@@ -2,10 +2,10 @@
 import type { Db } from "@voice/db";
 import type { people } from "@voice/db/schema";
 import {
+  inTransaction,
   logChange,
   personById,
   updatePersonName,
-  writePersonName,
 } from "../store/index";
 
 // A person as the feed and the routes send them.
@@ -53,7 +53,7 @@ export function renamePerson(
     return;
   }
   const newName = name ?? old.name;
-  return writePersonName(db, (tx) => {
+  return inTransaction(db, (tx) => {
     const renamed = updatePersonName(tx, id, {
       aliases: aliasesOf(newName, aliases ?? old.aliases),
       name: newName,

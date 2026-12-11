@@ -86,9 +86,6 @@ export function deleteBackupRows(tx: Db, keys: string[]) {
   return tx.delete(backupFiles).where(inArray(backupFiles.key, keys)).run();
 }
 
-export const commitRawBackup = <T>(db: Db, decide: (tx: Db) => T) =>
-  db.transaction(decide);
-
 export function recordResticSnapshot(
   db: Db,
   summary: { snapshot_id: string; data_added?: number },

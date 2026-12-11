@@ -24,7 +24,7 @@ import { dayNow } from "../time/zone-store";
 import { clip } from "../units/units";
 import { laterShownOf, matterPeopleOf } from "./matter-steps";
 import type { MatterView, readMatterRecords } from "./matters";
-import { matterBookAgain, readMatterBookAndRecords } from "./matters";
+import { liveMatterBook, readMatterBookAndRecords } from "./matters";
 
 const NIGHT_CHARS = 120_000;
 const SHOWN_STEPS = 12;
@@ -137,7 +137,7 @@ export async function matterSituations(
 ) {
   const mayKeep = readMayKeep();
   const { book, records: read } = records
-    ? { book: matterBookAgain(records, today), records }
+    ? { book: liveMatterBook(records, today), records }
     : await readMatterBookAndRecords(people, today);
   const paged = book.filter(isPaged);
   const due = paged.flatMap((v) => {

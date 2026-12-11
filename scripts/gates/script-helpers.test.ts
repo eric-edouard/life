@@ -61,12 +61,7 @@ const scriptHelperViolationsOf = (files: [string, string][]) => {
 
 describe("script-helpers 1", () => {
   it("script-helpers-gates: scripts use parseArgs/parseScriptArgs, execOk/exec/git, and scripts/e2e/simulator.ts alone calls simctl", () => {
-    const dirs = [
-      "scripts",
-      "scripts/voice",
-      "apps/voice-server/scripts",
-      "scripts/bench/stt-bench/src",
-    ];
+    const dirs = ["scripts", "scripts/voice", "apps/voice-server/scripts"];
     const files = repoFiles(LIFE_CODE_DIR, dirs, [".ts"])
       .filter((f) => !f.endsWith(".test.ts"))
       .map((f): [string, string] => [
