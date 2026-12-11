@@ -41,6 +41,7 @@ import {
   isSessionElsewhere,
   matterCodingRepoOf,
 } from "../t3/coding-worktree";
+import { unreadLinesOf } from "./desk-polls";
 import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -48,7 +49,6 @@ import {
   readIsHeld,
   STARTS_PER_TICK,
 } from "./wake-rule";
-import { unreadLinesOf } from "./desk-polls";
 
 // The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.

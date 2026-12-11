@@ -36,7 +36,6 @@ import { readWorkerBrief } from "../assignments/role-agents";
 import type { Desk } from "../store/desk-writes";
 import { parkAgentMatterWork, queue } from "../store/desk-writes";
 import { advance, asgOf, seeding, setup } from "../test-support/test-desk";
-import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,
@@ -46,6 +45,7 @@ import {
 } from "./arrival-route";
 import { readPeopleOnce } from "./desk-polls";
 import { pollHandBacks } from "./hand-back";
+import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 
 /** Every agent of desk `d`, oldest first: what a wake must never add to. */
 const agentIdsOf = (d: Desk) =>

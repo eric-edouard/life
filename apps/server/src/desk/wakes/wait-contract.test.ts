@@ -41,9 +41,9 @@ import {
   setup,
   started,
 } from "../test-support/test-desk";
-import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
+import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 /** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, id: string, at = "") =>

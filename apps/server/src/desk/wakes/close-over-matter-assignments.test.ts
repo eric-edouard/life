@@ -44,8 +44,6 @@ import {
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { on } from "../test-support/test-desk";
 import { asgOf, seeding } from "../test-support/test-desk";
-import { pollMessages, readPeopleOnce } from "./desk-polls";
-import { handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
   MATTER_DONE_OUTCOME,
@@ -53,6 +51,8 @@ import {
   MATTER_MISSING_OUTCOME,
   matterEndOutcomeOf,
 } from "./close-over-matter-assignments";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { handOutNext } from "./hand-out-tick";
 
 /** The by-id matter read these tests spy on. */
 const READ_BY_ID = "readMatterById";

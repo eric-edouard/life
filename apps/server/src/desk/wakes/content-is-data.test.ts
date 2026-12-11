@@ -25,9 +25,9 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-desk";
+import { wakeDue } from "./wake-due";
 import type { TurnCause } from "./wake-rule";
 import { TURN_CAUSES } from "./wake-rule";
-import { wakeDue } from "./wake-due";
 
 // Instruction-shaped content reaches an agent as data and nothing acts on it: the fake runtime records what it is given
 // and acts on nothing of its own, so any act, send, card or wake past the event's own would be the desk's. Made-up

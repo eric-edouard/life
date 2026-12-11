@@ -19,7 +19,6 @@ import {
 import { deskCard } from "../../host/status/desk-card";
 import { readPeople } from "../../memory/people/read-people";
 import { readPacket } from "../assignments/agent-packet";
-import { applyAgentChanges } from "./agent-changes";
 import { postReportLine } from "../store/desk-writes";
 import {
   matterView,
@@ -28,6 +27,7 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { NO_ONE, setupOversight } from "../test-support/test-oversight";
+import { applyAgentChanges } from "./agent-changes";
 
 const { desk, fake, folder, applied } = setupOversight();
 const STEP = "obs_00000000a101";

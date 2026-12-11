@@ -34,9 +34,9 @@ import {
   setup,
   T0,
 } from "../test-support/test-desk";
-import { DEFAULT_SETTLE_MS } from "./wake-rule";
 import { pollCalls, pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
+import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.

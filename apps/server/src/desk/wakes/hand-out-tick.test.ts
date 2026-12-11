@@ -47,12 +47,12 @@ import {
   withBook,
   withMatters,
 } from "../test-support/test-desk";
-import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
-import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
   MATTER_DONE_OUTCOME,
 } from "./close-over-matter-assignments";
+import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
+import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
 import { wakeDue } from "./wake-due";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.

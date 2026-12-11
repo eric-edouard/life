@@ -3,15 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { iso, MIN } from "../../../core/clock";
 import { CLAUDE_HOME } from "../../../core/platform";
-import { claudeSdkRuntime } from "./claude-sdk-runtime";
-import type { Agent, RunEnd, Runtime } from "../contract";
-import { doorOf } from "../door-keys";
 import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import {
   expectSpendRecorded,
   readCutSpend,
   readRecordedSpend,
 } from "../../test-support/spend-checks";
+import type { Agent, RunEnd, Runtime } from "../contract";
+import { doorOf } from "../door-keys";
+import { claudeSdkRuntime } from "./claude-sdk-runtime";
 
 // desk-spend-every-end-per-runtime, Claude: a completed, failed, cancelled and stopped turn of the Claude runtime (over a
 // made-up SDK) and one a restart cut (its transcript read) each record what it spent on the turn's row.
