@@ -656,6 +656,11 @@ public final class ChatPageStore {
 
     // MARK: Files
 
+    /// A file's bytes in `form` (`read_chat_file`): a sticker, a voice note, a photo copied whole.
+    public func readFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await api.readChatFile(token: token, form: form)
+    }
+
     /// A GIF's loop on `page`, once read (`keepLoop`).
     public func loop(of token: String, on page: UUID) -> URL? { loops[LoopKey(page: page, token: token)] }
 

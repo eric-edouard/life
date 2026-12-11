@@ -83,7 +83,7 @@ final class CameraQRController: UIViewController, DataScannerViewControllerDeleg
 
     private func showNote() {
         let note = UILabel()
-        note.text = "This device can't scan a code."
+        note.text = "This device can’t scan a code."
         note.textColor = .white
         note.textAlignment = .center
         note.numberOfLines = 0
