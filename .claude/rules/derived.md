@@ -44,3 +44,5 @@ its next pass starts fresh, his app rereading once. `quick-suggestions/` (one fi
 phone's next read takes them again.
 
 A derived store reset preserves Life-local columns and gates new judgments until caught up; display reads keep stored output available, never create/reset an off source, and never fail a night on refolding.
+
+`voice-truth-stamp.json` is rebuildable: `syncVoiceUnits` records the truth stamp only after a successful full sync; missing, the watcher resyncs all voice names once. Search reindexing never consumes it.

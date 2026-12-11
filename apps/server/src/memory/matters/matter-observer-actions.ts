@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DAY } from "../../core/clock";
+import { DAY, iso, MIN } from "../../core/clock";
 import { isoDate, isoDateTime, PersonRef, slug } from "../../records/fields";
 import { NextStep } from "../../records/matter";
 import type { MatterNow } from "../../records/matter-event";
@@ -34,6 +34,9 @@ import type { MatterEventDraft } from "./matter-writer";
 // Action schemas, evidence checks, and `MatterEventDraft` builders for the v12 matter observer.
 
 const MAX_CLOSING_LOOK_DAYS = 30;
+const MAX_LOOK_MS: number = MAX_CLOSING_LOOK_DAYS * DAY;
+const MINIMUM_LOOK_MINUTES = 15;
+const MINIMUM_LOOK_MS: number = MINIMUM_LOOK_MINUTES * MIN;
 const str = (max: number) => z.string().trim().min(1).max(max);
 const goalStr = str(400).transform((s) => s.slice(0, 200));
 
@@ -52,15 +55,13 @@ const ObserverNextStep = z.preprocess((val) => {
     : cleaned;
 }, NextStep);
 
-const ObserverStep = z
-  .object({
-    due: isoDate.optional(),
-    ending: MatterEnding.optional(),
-    kind: MatterStepKind,
-    ref: str(200),
-    text: str(200).optional(),
-  })
-  .strict();
+const ObserverStep = z.strictObject({
+  due: isoDate.optional(),
+  ending: MatterEnding.optional(),
+  kind: MatterStepKind,
+  ref: str(200),
+  text: str(200).optional(),
+});
 
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
@@ -85,53 +86,43 @@ const sharedFields = {
 
 const refsField = z.array(RawRef).min(1).max(6);
 export const ObserverAction = z.discriminatedUnion("action", [
-  z
-    .object({
-      ...sharedFields,
-      action: z.literal("open"),
-      evidence: MatterEvidence,
-      goal: goalStr,
-      impact: MatterImpact,
-      matterKey: str(120),
-      primary: str(200).optional(),
-      sources: refsField,
-      title: str(160),
-    })
-    .strict(),
-  z
-    .object({
-      ...sharedFields,
-      action: z.literal("revise"),
-      id: MatterId,
-      sources: refsField,
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal("closing"),
-      ask: z.literal(true).optional(),
-      id: MatterId,
-      nextLook: isoDateTime.nullable().optional(),
-      refs: refsField,
-    })
-    .strict(),
-  z
-    .object({
-      action: z.literal("close"),
-      ending: MatterEnding,
-      id: MatterId,
-      refs: refsField,
-    })
-    .strict(),
-  z
-    .object({
-      ...sharedFields,
-      action: z.literal("reopen"),
-      id: MatterId,
-      materialChange: z.enum(["condition_changed", "new_option"]),
-      refs: refsField,
-    })
-    .strict(),
+  z.strictObject({
+    ...sharedFields,
+    action: z.literal("open"),
+    evidence: MatterEvidence,
+    goal: goalStr,
+    impact: MatterImpact,
+    matterKey: str(120),
+    primary: str(200).optional(),
+    sources: refsField,
+    title: str(160),
+  }),
+  z.strictObject({
+    ...sharedFields,
+    action: z.literal("revise"),
+    id: MatterId,
+    sources: refsField,
+  }),
+  z.strictObject({
+    action: z.literal("closing"),
+    ask: z.literal(true).optional(),
+    id: MatterId,
+    nextLook: isoDateTime.nullable().optional(),
+    refs: refsField,
+  }),
+  z.strictObject({
+    action: z.literal("close"),
+    ending: MatterEnding,
+    id: MatterId,
+    refs: refsField,
+  }),
+  z.strictObject({
+    ...sharedFields,
+    action: z.literal("reopen"),
+    id: MatterId,
+    materialChange: z.enum(["condition_changed", "new_option"]),
+    refs: refsField,
+  }),
 ]);
 export type ObserverAction = z.infer<typeof ObserverAction>;
 type MutateAction = Extract<
@@ -353,68 +344,96 @@ function buildCloseOrClosing(
   ) {
     return reject("raising_line_only", a.id);
   }
-  if (a.action === "closing") {
-    if (
-      a.nextLook &&
-      Date.parse(a.nextLook) - ctx.nowMs > MAX_CLOSING_LOOK_DAYS * DAY
-    ) {
-      return reject("next_look_too_far", a.id);
-    }
-    return {
-      drafts: [
-        {
-          ...defined({ ask: a.ask, nextLook: a.nextLook }),
-          at: ctx.at,
-          by: "model",
-          kind: "closing",
-          matterId: a.id,
-          refs: sources,
-        } as MatterEventDraft,
-      ],
-      matterId: a.id,
-    };
+  if (
+    a.action === "closing" &&
+    typeof a.nextLook === "string" &&
+    Date.parse(a.nextLook) - ctx.nowMs > MAX_LOOK_MS
+  ) {
+    return reject("next_look_too_far", a.id);
   }
   return {
     drafts: [
       {
+        ...(a.action === "closing"
+          ? defined({ ask: a.ask, kind: "closing", nextLook: a.nextLook })
+          : { ending: a.ending, kind: "closed" }),
         at: ctx.at,
         by: "model",
-        ending: a.ending,
-        kind: "closed",
         matterId: a.id,
         refs: sources,
-      },
+      } as MatterEventDraft,
     ],
     matterId: a.id,
   };
 }
 
-const existingOf = (
-  a: MutateAction,
-  givenRefs: readonly RawRef[],
-  ctx: BuildContext
-) =>
+const existingOf = (a: MutateAction, ctx: BuildContext) =>
   a.action === "open"
-    ? sameMatterOf(a.matterKey, a.primary ?? givenRefs[0]?.ref ?? "", [
+    ? sameMatterOf(a.matterKey, a.primary ?? a.sources[0]?.ref ?? "", [
         ...ctx.byId.values(),
         ...ctx.lookup,
       ])
     : ctx.byId.get(a.id);
 
+/** Restores the observer's timing bounds without overriding his active snooze. */
+const nextLookOf = (
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  now: number
+): { nextLook?: string | null } | { rejection: ObserveRejection } => {
+  const deadline = a.deadline === undefined ? existing?.deadline : a.deadline;
+  const deadlineMs =
+    typeof deadline === "string"
+      ? Date.parse(deadline)
+      : Number.POSITIVE_INFINITY;
+  if (deadlineMs <= now) {
+    return reject("deadline_passed", existing?.id);
+  }
+  const requested =
+    typeof a.nextLook === "string" ? Date.parse(a.nextLook) : undefined;
+  if (
+    requested !== undefined &&
+    (requested <= now || requested > now + MAX_LOOK_MS)
+  ) {
+    return reject("next_check_out_of_range", existing?.id);
+  }
+  if (
+    typeof existing?.snoozedUntil === "string" &&
+    Date.parse(existing.snoozedUntil) > now
+  ) {
+    return { nextLook: existing.snoozedUntil };
+  }
+  return {
+    nextLook:
+      requested !== undefined ||
+      (typeof deadline === "string" &&
+        (a.deadline !== undefined ||
+          a.nextLook !== undefined ||
+          typeof existing?.nextLook !== "string"))
+        ? iso(
+            Math.min(
+              deadlineMs,
+              now + MAX_LOOK_MS,
+              Math.max(now + MINIMUM_LOOK_MS, requested ?? deadlineMs - DAY)
+            )
+          )
+        : a.nextLook,
+  };
+};
+
 function validateMutateAction(
   a: MutateAction,
   ctx: BuildContext
 ):
-  | { existing?: MatterNow; sources: RawRef[] }
+  | { existing?: MatterNow; nextLook?: string | null; sources: RawRef[] }
   | { rejection: ObserveRejection } {
-  const givenRefs = refsOfAction(a);
-  const existing = existingOf(a, givenRefs, ctx);
+  const existing = existingOf(a, ctx);
   if (a.action !== "open" && !existing) {
     return reject("unknown_id", a.id);
   }
   const { sources, unread } = checkSources(
     existing,
-    givenRefs,
+    refsOfAction(a),
     ctx.readInRun,
     a.action === "reopen"
   );
@@ -438,7 +457,11 @@ function validateMutateAction(
   });
   return bad
     ? reject(bad.reason, existing?.id, bad)
-    : (checkReopen(a, existing, sources) ?? { existing, sources });
+    : (checkReopen(a, existing, sources) ?? {
+        existing,
+        ...nextLookOf(a, existing, ctx.nowMs),
+        sources,
+      });
 }
 
 function buildMutateDrafts(
@@ -453,22 +476,27 @@ function buildMutateDrafts(
   at: string
 ): MatterEventDraft[] {
   const drafts: MatterEventDraft[] = [];
+  const base = { at, by: "model" as const, matterId };
+  const timing = defined({
+    deadline: a.deadline,
+    delivery: a.delivery,
+    materialChange: a.materialChange,
+    nextLook: a.nextLook,
+  });
+  const extra = defined({
+    areas: a.areas,
+    nextStep: a.nextStep,
+    unknowns: a.unknowns,
+  });
   const goal = a.goal ?? existing?.goal ?? "";
   if (a.action === "open" && !existing) {
     drafts.push({
-      ...defined({
-        deadline: a.deadline,
-        delivery: a.delivery,
-        materialChange: a.materialChange,
-        nextLook: a.nextLook,
-      }),
-      at,
-      by: "model",
+      ...timing,
+      ...base,
       evidence: a.evidence,
       goal: a.goal,
       impact: a.impact,
       kind: "opened",
-      matterId,
       matterKey: a.matterKey,
       origin: "inferred",
       people,
@@ -477,49 +505,33 @@ function buildMutateDrafts(
       projects,
       title: a.title,
     } as MatterEventDraft);
-    const extra = defined({
-      areas: a.areas,
-      nextStep: a.nextStep,
-      unknowns: a.unknowns,
-    });
     if (sources.length > 1 || Object.keys(extra).length > 0) {
       drafts.push({
         ...extra,
-        at,
-        by: "model",
+        ...base,
         kind: "revised",
-        matterId,
         refs: sources,
       } as MatterEventDraft);
     }
   } else {
     if (a.action === "reopen") {
       drafts.push({
-        at,
-        by: "model",
+        ...base,
         kind: "reopened",
-        matterId,
         refs: sources,
       });
     }
     drafts.push({
+      ...extra,
+      ...timing,
       ...defined({
-        areas: a.areas,
-        deadline: a.deadline,
-        delivery: a.delivery,
         evidence: a.evidence,
         impact: a.impact,
-        materialChange: a.materialChange,
         matterKey: a.matterKey,
-        nextLook: a.nextLook,
-        nextStep: a.nextStep,
         title: a.title,
-        unknowns: a.unknowns,
       }),
-      at,
-      by: "model",
+      ...base,
       kind: "revised",
-      matterId,
       policyHash,
       refs: sources,
     } as MatterEventDraft);
@@ -556,7 +568,6 @@ function targetOf(
   };
 }
 
-/** Validates one observer action and builds its candidate `MatterEventDraft[]`. */
 export function buildObserverAction(
   a: ObserverAction,
   ctx: BuildContext
@@ -584,7 +595,7 @@ export function buildObserverAction(
     watch: watchNow,
   });
   const drafts = buildMutateDrafts(
-    a,
+    { ...a, nextLook: valid.nextLook },
     existing,
     matterId,
     primary,

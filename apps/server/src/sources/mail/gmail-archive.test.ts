@@ -458,7 +458,7 @@ test("a mail two accounts hold is read once", async () => {
   ]);
 });
 
-test("a get that fails for any reason but a gone message pauses the account before its backfill cursor moves", async () => {
+test("a get that fails for any reason but a gone or malformed message pauses the account before its backfill cursor moves", async () => {
   const g = fakeGog();
   g.pages.set(`${ME}|`, { ids: ["b"], next: "p2" });
   const archive = dir();
@@ -483,16 +483,23 @@ test("a get that fails for any reason but a gone message pauses the account befo
   expect(g.searches().some((c) => c.includes("--page=p2"))).toBe(false);
 });
 
-test("a page of newer mail that is all gone never hides the older mail behind it", async () => {
+test("gmail-malformed-message-does-not-pause-account: gone or malformed mail never hides valid mail or pauses the account", async () => {
   const g = fakeGog();
-  g.livePages.set(`${ME}|`, { ids: ["gone1", "gone2"], next: "p2" });
-  g.livePages.set(`${ME}|p2`, { ids: ["older"] });
-  g.dangling.add("gone1");
-  g.dangling.add("gone2");
-  g.messages.set("older", got("older"));
+  g.livePages
+    .set(`${ME}|`, {
+      ids: ["gone1", "gone2", "malformed"],
+      next: "p2",
+    })
+    .set(`${ME}|p2`, { ids: ["older"] });
+  g.dangling.add("gone1").add("gone2");
+  g.messages
+    .set("malformed", { ...got("malformed"), body: 0 })
+    .set("older", got("older"));
+  g.pages.set(`${ME}|`, { ids: ["malformed"] });
   const archive = dir();
   at(0);
-  await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
+  const copy = gmailCopier({ accounts: () => [ME], archive, run: g.run });
+  expect(await copy()).toBe(1);
   expect(readAll(archive).map((e) => e.id)).toEqual([
     "gmail:th-older/older.mid@mail.example.com",
   ]);

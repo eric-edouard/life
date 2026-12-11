@@ -242,8 +242,8 @@ function writeAccountCheckpoint(
 
 /**
  * Stores each of `ids` the archive doesn't hold yet for `account` (`get` reads one message): how many were new. A
- * message gone between the search and its get is skipped; any other failure throws, so a revoked token pauses the
- * account before its checkpoint or backfill cursor moves past mail it never stored. `isExport` writes them as export
+ * gone or malformed message is logged and skipped; other failures throw, so a revoked token pauses the account
+ * before its checkpoint or backfill cursor moves past mail it never stored. `isExport` writes them as export
  * rows. Each message and its file rows commit in a single SQLite transaction.
  */
 async function insertNew(
@@ -264,7 +264,7 @@ async function insertNew(
       // biome-ignore lint/performance/noAwaitInLoops: one get a message, one gog at a time
       got = await get(id);
     } catch (e) {
-      if (!GONE.test((e as Error).message)) {
+      if (!(e instanceof z.ZodError || GONE.test((e as Error).message))) {
         throw e;
       }
       log("source.read", { ...errorOf(e), ok: false, source: "gmail" });

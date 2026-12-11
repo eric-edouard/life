@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { isSectionOn } from "../../core/add-ons";
 import { EMBEDDER_MODEL, textHashOf } from "../../core/embedder";
 import { readChangeStamp } from "../../core/file-stamp";
-import { newestIn } from "../../core/files";
+import { newestIn, readJson } from "../../core/files";
 import { openWritable } from "../../core/sqlite";
 import type { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
@@ -30,7 +30,6 @@ import {
   syncObservationsInDb,
   syncUnitsInDb,
   syncUnresolvedInDb,
-  withMemoryStore,
 } from "../index/memory-store";
 import { frozenOnlyOf } from "../pages/page-format";
 import { hasFrozen, readParsedPages } from "../pages/status-inputs";
@@ -45,7 +44,13 @@ import { onlyHisWithOf } from "../people/person-units";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { lidPhonesNow } from "../people/who";
-import { INDEX, PAGES, READ_REPLIES, VERDICTS } from "../store/memory-paths";
+import {
+  INDEX,
+  PAGES,
+  READ_REPLIES,
+  VERDICTS,
+  VOICE_TRUTH_STAMP,
+} from "../store/memory-paths";
 import {
   advanceCursor,
   IN,
@@ -308,19 +313,13 @@ const episodeRowsOf = (
   };
 };
 
-/** Whether `truth/` has changed since the last `reindex()` (for `watch.ts` voice-unit resync). */
-export function hasTruthChanged(path = INDEX): boolean {
+/** Whether `truth/` has changed since the last full voice-unit sync; search reindexing cannot consume it. */
+export function hasTruthChanged(): boolean {
   const current = String(newestIn(TRUTH));
   if (current === "0") {
     return false;
   }
-  if (!existsSync(path)) {
-    return true;
-  }
-  return withMemoryStore(
-    (db) => readProjectionStamp(db, "truth_mtime") !== current,
-    path
-  );
+  return readJson<string>(VOICE_TRUTH_STAMP) !== current;
 }
 
 /** Deletes `ids`' rows from each `[table, column]` of `where`, in the caller's transaction. */
