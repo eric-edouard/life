@@ -161,21 +161,18 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensOut += m.output;
 }
 
-/** What pi's session file lines `lines` spent after `since` (ISO; empty: from its start): its assistant messages' calls (`addSpent`); none when none. */
+/** What pi's raw or already-parsed session rows spent after since (empty: from the start); none when none. */
 export const spentSinceOf = (
-  lines: string[],
-  since: string
-): Usage | undefined => spentRowsSinceOf(lines.map(parseLine), since);
-
-const spentRowsSinceOf = (
-  rows: (PiLine | undefined)[],
+  rows: readonly unknown[],
   since: string,
   u = noUsage()
 ): Usage | undefined => {
   const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
   let calls = 0;
   for (const row of rows) {
-    const e = row as (PiLine & { timestamp?: string }) | undefined;
+    const e = (typeof row === "string" ? parseLine(row) : row) as
+      | (PiLine & { timestamp?: string })
+      | undefined;
     if (
       e?.type === "message" &&
       e.message?.role === "assistant" &&
@@ -196,7 +193,6 @@ const spendReads = new BoundedCache<
   string,
   { cursor: FileCursor; usage?: Usage }
 >(SPEND_SESSIONS_MAX);
-const SESSION_ROW = z.custom<PiLine>();
 
 /** The spending window's totals, folding only newly completed session rows after the first read. */
 export const readPiSpentSince = (
@@ -205,13 +201,13 @@ export const readPiSpentSince = (
 ): Usage | undefined => {
   const key = `${file}\0${since}`;
   const last = spendReads.get(key);
-  const { cursor, reset, rows } = readLogSince(file, last?.cursor, SESSION_ROW);
+  const { cursor, reset, rows } = readLogSince(file, last?.cursor, z.unknown());
   if (!cursor) {
     spendReads.delete(key);
     return undefined;
   }
   const usage =
-    spentRowsSinceOf(
+    spentSinceOf(
       rows,
       since,
       !reset && last?.usage ? { ...last.usage } : noUsage()
