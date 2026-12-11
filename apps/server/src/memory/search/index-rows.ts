@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { redact } from "../../core/redact";
 import type { SourceName } from "../../core/source-name";
 import type { Episode } from "../../records/episode";
@@ -64,7 +65,7 @@ export const observationLine = (r: Row) => {
   const q = r.quote.replace(/\s+/g, " ");
   const from = `${r.channel} "${clip(r.title ?? "", TITLE_MAX)}"${r.people ? `; ${r.people}` : ""}`;
   const about = `${r.when ? ` (for ${r.when})` : ""}${byOf(r)}${r.confidence < SURE_AT ? " (unsure)" : ""}`;
-  return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${q.slice(0, QUOTE_MAX)}…` : q}" (${from})`;
+  return `- ${r.id} ${r.date} ${r.type}: ${r.text}${about} "${q.length > QUOTE_MAX ? `${sliceWellFormedOf(q, QUOTE_MAX)}…` : q}" (${from})`;
 };
 
 export interface UnitRow {

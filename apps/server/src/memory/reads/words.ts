@@ -1,3 +1,4 @@
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { DAY } from "../../core/clock";
 import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
@@ -86,7 +87,7 @@ function pageOf(
     chars += text.length;
     page.push(
       text.length > PAGE_CHARS
-        ? `${text.slice(0, PAGE_CHARS)}… (clipped: ${text.length} characters)`
+        ? `${sliceWellFormedOf(text, PAGE_CHARS)}… (clipped: ${text.length} characters)`
         : text
     );
   }

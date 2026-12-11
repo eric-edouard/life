@@ -63,7 +63,8 @@ in the release's notes.
 
 ## From GitHub's runner, attested
 
-`.github/workflows/release.yml`, the repository's one workflow, runs `scripts/release/release.ts` on GitHub's macOS runner for
+PR checks and merge gates run locally, never in GitHub Actions. The sole release exception,
+`.github/workflows/release.yml`, runs `scripts/release/release.ts` on GitHub's macOS runner for
 each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
 `gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Running it by hand (`workflow_dispatch`, a version)

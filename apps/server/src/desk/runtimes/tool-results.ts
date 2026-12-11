@@ -6,6 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { CHARS_PER_TOKEN } from "../../core/engine";
@@ -145,7 +146,7 @@ function keptOutOf({ text, toolCallId }: ToolCallResult, dir: string) {
   const file = join(dir, `${toolCallId.replace(/[^\w-]/g, "_")}.txt`);
   writeFileSync(file, text, { mode: 0o600 });
   const half = PREVIEW_CHARS / 2;
-  return `${text.slice(0, half)}\n…(${text.length} characters in all: the whole result is in ${file}, read it there.)…\n${text.slice(-half)}`;
+  return `${sliceWellFormedOf(text, half)}\n…(${text.length} characters in all: the whole result is in ${file}, read it there.)…\n${text.slice(-half)}`;
 }
 
 /** Deletes kept results older than a day: a result is for its own turn (an earlier turn's answers leave the context). */

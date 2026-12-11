@@ -1,0 +1,14 @@
+language js
+
+or {
+  JsTemplateExpression() as $template where {
+    $template <: r"(?s).*….*",
+    $template <: contains `$s.slice(0, $n)` as $slice,
+    $s <: not `Array.from($value)`,
+    register_diagnostic(span=$slice, message="Use sliceWellFormedOf from core/clip-words for ellipsis truncation")
+  },
+  `$s.slice(0, $n) + "…"` as $slice where {
+    $s <: not `Array.from($value)`,
+    register_diagnostic(span=$slice, message="Use sliceWellFormedOf from core/clip-words for ellipsis truncation")
+  }
+}

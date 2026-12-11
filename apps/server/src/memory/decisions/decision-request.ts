@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR } from "../../core/clock";
 import { SourceName } from "../../core/source-name";
 import { ContextMarkdown, isoDateTime } from "../../records/fields";
@@ -114,7 +115,7 @@ export function typedRequestOf(
   const flat = typed.name.replace(/\s+/g, " ").trim();
   const name =
     flat.length > TYPED_NAME_MAX
-      ? `${flat.slice(0, TYPED_NAME_MAX - 1)}…`
+      ? `${sliceWellFormedOf(flat, TYPED_NAME_MAX - 1)}…`
       : flat;
   return {
     ask: "Send your message",

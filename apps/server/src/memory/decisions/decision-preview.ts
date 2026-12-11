@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { digest as hexHash } from "../../core/hash";
 import { SourceName } from "../../core/source-name";
 import type { StoredDraft } from "../asks/draft";
@@ -177,9 +178,9 @@ const clippedOf = (text: string, max: number) => {
   if (line.length <= max) {
     return line;
   }
-  const head = line.slice(0, max - 1);
+  const head = sliceWellFormedOf(line, max - 1);
   const cut = head.lastIndexOf(" ");
-  return `${(cut > 0 ? head.slice(0, cut) : head).trim()}…`;
+  return `${(cut > 0 ? sliceWellFormedOf(head, cut) : head).trim()}…`;
 };
 
 /** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`DecisionNotification.drafted`). */

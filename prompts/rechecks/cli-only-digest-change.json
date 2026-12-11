@@ -232,5 +232,38 @@
       }
     ],
     "diff": "diff --git a/apps/server/src/memory/decisions/decision-preview.ts b/apps/server/src/memory/decisions/decision-preview.ts\nindex 7c1121b11..910795af6 100644\n--- a/apps/server/src/memory/decisions/decision-preview.ts\n+++ b/apps/server/src/memory/decisions/decision-preview.ts\n@@ -57,15 +57,12 @@ const HIDDEN_PUTOFF_LABELS = new Set([\"Later\", \"Not now\", \"Not yet\"]);\n const HIDDEN_PUTOFF_IDS = new Set([\"wait\", \"not-now\"]);\n \n /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */\n-const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined => {\n-  if (\n-    option.icon === \"later\" ||\n-    HIDDEN_PUTOFF_IDS.has(option.id) ||\n-    HIDDEN_PUTOFF_LABELS.has(option.label)\n-  ) {\n-    return \"his phone shows its own Later button\";\n-  }\n-};\n+const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined =>\n+  option.icon === \"later\" ||\n+  HIDDEN_PUTOFF_IDS.has(option.id) ||\n+  HIDDEN_PUTOFF_LABELS.has(option.label)\n+    ? \"his phone shows its own Later button\"\n+    : undefined;\n \n /** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed only on legacy `start` plan cards (`filled?.role == .start`). */\n const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {\n@@ -73,15 +70,15 @@ const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {\n     ask.plan?.length &&\n     ask.options.some((o) => planRoleOf(o.id) === \"start\")\n   ) {\n-    return;\n+    return undefined;\n   }\n   const scheme = ask.needs?.find((n) => n.kind === \"account\")?.scheme;\n   if (scheme === \"th_account\" || scheme === \"promptpay\") {\n     return \"Bank app: K PLUS (Pay here, then come back)\";\n   }\n-  if (scheme === \"iban\" || scheme === \"swift\") {\n-    return \"Bank app: Revolut (Pay here, then come back)\";\n-  }\n+  return scheme === \"iban\" || scheme === \"swift\"\n+    ? \"Bank app: Revolut (Pay here, then come back)\"\n+    : undefined;\n };\n \n /** Muted footer line the phone draws under the card body (`AskLook.swift:foot`). */\n@@ -95,9 +92,9 @@ const footerLineOf = (\n   if (ask.options.some((o) => o.runs)) {\n     return \"Footer: I search once and stop at the limit.\";\n   }\n-  if (isPaymentLookedFor) {\n-    return \"Footer: I watch your bank and close this when the transfer shows.\";\n-  }\n+  return isPaymentLookedFor\n+    ? \"Footer: I watch your bank and close this when the transfer shows.\"\n+    : undefined;\n };\n \n /** The draft as its block shows it: the chat, its last messages, the message replied to, then the draft (`DraftBlock.swift`). */\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex 62bcb8d97..e0fcf4334 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -81,11 +81,11 @@ export function draftPartsRefusalOf(\n   isTyped = false\n ): string | undefined {\n   if (isTyped) {\n-    return;\n-  }\n-  if (TYPED_ONLY.some((k) => d?.[k] !== undefined)) {\n-    return TYPED_ONLY_REFUSAL;\n+    return undefined;\n   }\n+  return TYPED_ONLY.some((k) => d?.[k] !== undefined)\n+    ? TYPED_ONLY_REFUSAL\n+    : undefined;\n }\n \n /** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */\n"
+  },
+  "wellFormedEllipsisSlices": {
+    "kind": "unicode-clipping-receipt-reattestation",
+    "reason": "Wave 1-A replaces raw UTF-16 prefix slices with sliceWellFormedOf in preview/request clipping. Prompt markdown, conditions, schemas and instruction strings are unchanged; the difference only preserves valid UTF-16 boundaries in clipped values. Existing fabricated case inputs, stored outputs and provider logs are retained. This re-attestation uses no live model calls.",
+    "beforeCodeSha256": "b0720a4471250d3c126b3c01fa5b288612d15b8d706bdcd1e9ba5c861474c3fa",
+    "afterCodeSha256": "08454273dd2acdc293d988ce6dcb69044c18dbc9d5349f24738dd0eeff52705d",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      {
+        "path": "apps/server/src/memory/decisions/decision-preview.ts",
+        "beforeSha256": "e41063a12e6a19ab177acf863aefc016f69e9ac42e78f009f8887213c3674c08",
+        "afterSha256": "c2d0f96790fd5d5cd411b16f3acaa98f55a4994113906313cafa28c60a0263a3"
+      },
+      {
+        "path": "apps/server/src/memory/decisions/decision-request.ts",
+        "beforeSha256": "b9e80457ae98822e3e6a45280dadfde5cb84cfde9217102e0b7defbac39ba8f4",
+        "afterSha256": "595be466090d4ecd9b787e68d7c1c994df0e82dfba0674f2e130ed831eda72f9"
+      }
+    ],
+    "diff": "diff --git a/apps/server/src/memory/decisions/decision-preview.ts b/apps/server/src/memory/decisions/decision-preview.ts\nindex 910795af6..122377292 100644\n--- a/apps/server/src/memory/decisions/decision-preview.ts\n+++ b/apps/server/src/memory/decisions/decision-preview.ts\n@@ -1,4 +1,5 @@\n import type { z } from \"zod\";\n+import { sliceWellFormedOf } from \"../../core/clip-words\";\n import { digest as hexHash } from \"../../core/hash\";\n import { SourceName } from \"../../core/source-name\";\n import type { StoredDraft } from \"../asks/draft\";\n@@ -177,9 +178,9 @@ const clippedOf = (text: string, max: number) => {\n   if (line.length <= max) {\n     return line;\n   }\n-  const head = line.slice(0, max - 1);\n+  const head = sliceWellFormedOf(line, max - 1);\n   const cut = head.lastIndexOf(\" \");\n-  return `${(cut > 0 ? head.slice(0, cut) : head).trim()}…`;\n+  return `${(cut > 0 ? sliceWellFormedOf(head, cut) : head).trim()}…`;\n };\n \n /** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`DecisionNotification.drafted`). */\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex e0fcf4334..35eca4336 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -1,4 +1,5 @@\n import { z } from \"zod\";\n+import { sliceWellFormedOf } from \"../../core/clip-words\";\n import { HOUR } from \"../../core/clock\";\n import { SourceName } from \"../../core/source-name\";\n import { ContextMarkdown, isoDateTime } from \"../../records/fields\";\n@@ -114,7 +115,7 @@ export function typedRequestOf(\n   const flat = typed.name.replace(/\\s+/g, \" \").trim();\n   const name =\n     flat.length > TYPED_NAME_MAX\n-      ? `${flat.slice(0, TYPED_NAME_MAX - 1)}…`\n+      ? `${sliceWellFormedOf(flat, TYPED_NAME_MAX - 1)}…`\n       : flat;\n   return {\n     ask: \"Send your message\",\n"
   }
 }

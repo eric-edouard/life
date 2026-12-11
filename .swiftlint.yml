@@ -1,7 +1,7 @@
 # SwiftLint 0.65.1 owns semantic lint; swift format owns layout.
-included: [apps/ios, apps/mac, apps/voice-quiet]
-excluded: ['**/.build', '**/DerivedData', '**/Frameworks']
-opt_in_rules: [all]
+included: [ apps/ios, apps/mac, apps/voice-quiet ]
+excluded: [ "**/.build", "**/DerivedData", "**/Frameworks" ]
+opt_in_rules: [ all ]
 # Analyzer rules need compiler logs; Periphery owns unused declarations/imports.
 strict: true
 disabled_rules:
