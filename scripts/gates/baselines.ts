@@ -45,6 +45,8 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   ],
   "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
   "scripts/gates/surfaces.test.ts": ["CAPS"],
+  "scripts/gates/swift-lint.ts": ["SWIFT_CEILINGS"],
+  "scripts/gates/swift-suppressions.test.ts": ["SWIFT_SUPPRESSIONS"],
   "scripts/gates/swift-toolchain.test.ts": [
     "ESCAPES",
     "APPLE_TARGET_LIMITS",
@@ -343,6 +345,23 @@ export function isMovedOff(
   );
 }
 
+export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
+const SWIFT_RULE_PREFIX = /^swift-([^:]+).*$/;
+
+/** The ast-grep inventory without the rules the base did not have: a new rule's first count is nothing risen. Pure. */
+export const withoutNewSwiftRules = (
+  file: string,
+  inventory: Record<string, number>,
+  existedAtBase: (path: string) => boolean
+): Record<string, number> =>
+  file === SWIFT_AST_BASELINE
+    ? Object.fromEntries(
+        Object.entries(inventory).filter(([key]) =>
+          existedAtBase(key.replace(SWIFT_RULE_PREFIX, "rules/swift/$1.yml"))
+        )
+      )
+    : inventory;
+
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue, entry.args]);
 const exemptionKey = (row: Exemption) =>
@@ -396,7 +415,7 @@ export function baselineRisesOf(
       problems.push(
         ...risesOf(
           JSON.parse(sides.base),
-          JSON.parse(sides.head),
+          withoutNewSwiftRules(file, JSON.parse(sides.head), existedAtBase),
           file,
           existedAtBase
         )

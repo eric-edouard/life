@@ -1,4 +1,5 @@
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// The window's content: the step he is on, drawn over the brand's black.

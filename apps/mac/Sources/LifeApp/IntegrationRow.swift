@@ -1,4 +1,5 @@
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// One integration's row: its state as a dot, its name, under it why it waits or what it is reading, and any direct Mac fix.

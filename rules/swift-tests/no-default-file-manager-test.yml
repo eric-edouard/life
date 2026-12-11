@@ -1,0 +1,5 @@
+id: swift-no-default-file-manager
+valid:
+- "files.fileExists(atPath: path)"
+invalid:
+- "let there = FileManager.default.fileExists(atPath: path)"

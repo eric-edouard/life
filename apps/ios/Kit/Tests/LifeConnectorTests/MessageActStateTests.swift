@@ -1,3 +1,4 @@
+import LifeMessaging
 @testable import LifeWire
 import Foundation
 import Testing

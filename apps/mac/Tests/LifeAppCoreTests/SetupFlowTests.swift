@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import LifeAppWire
+import LifeWire
 import Testing
 
 @testable import LifeAppCore

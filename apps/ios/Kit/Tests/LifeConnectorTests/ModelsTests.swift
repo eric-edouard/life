@@ -3,6 +3,7 @@
 import Foundation
 import Testing
 
+import UserNotifications
 import Wire
 
 private func decoded<V: Decodable>(_ type: V.Type, _ text: String) throws -> V {

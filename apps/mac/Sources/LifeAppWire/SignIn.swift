@@ -37,7 +37,7 @@ public struct SignInStep: Decodable, Sendable, Equatable {
         case displayAndWait = "display_and_wait"
         case unknown
 
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
             self = Self(rawValue: raw) ?? .unknown
         }
@@ -73,7 +73,7 @@ public struct SignInStep: Decodable, Sendable, Equatable {
             case special
             case unknown
 
-            public init(from decoder: Decoder) throws {
+            public init(from decoder: any Decoder) throws {
                 let raw = try decoder.singleValueContainer().decode(String.self)
                 self = Self(rawValue: raw) ?? .unknown
             }
@@ -93,7 +93,7 @@ public struct SignInStep: Decodable, Sendable, Equatable {
             case nothing
             case unknown
 
-            public init(from decoder: Decoder) throws {
+            public init(from decoder: any Decoder) throws {
                 let raw = try decoder.singleValueContainer().decode(String.self)
                 self = Self(rawValue: raw) ?? .unknown
             }

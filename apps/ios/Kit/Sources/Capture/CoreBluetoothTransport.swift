@@ -309,11 +309,11 @@ public actor CoreBluetoothTransport: PendantTransport {
 /// CoreBluetooth calls these on the transport's own queue, which is the actor's executor.
 private final class Delegate: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     /// Set in the transport's `init` before its queue runs anything, so never `nil` in a callback.
-    unowned var owner: CoreBluetoothTransport!
+    unowned var owner: CoreBluetoothTransport?
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         let state = central.state
-        owner.assumeIsolated { $0.didUpdateState(state) }
+        owner?.assumeIsolated { $0.didUpdateState(state) }
     }
 
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
@@ -321,7 +321,7 @@ private final class Delegate: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         guard let restored = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first else {
             return
         }
-        owner.assumeIsolated { $0.willRestore(restored) }
+        owner?.assumeIsolated { $0.willRestore(restored) }
     }
 
     func centralManager(
@@ -329,46 +329,48 @@ private final class Delegate: NSObject, CBCentralManagerDelegate, CBPeripheralDe
         rssi RSSI: NSNumber
     ) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String
-        owner.assumeIsolated { $0.didDiscover(peripheral, name: name) }
+        owner?.assumeIsolated { $0.didDiscover(peripheral, name: name) }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        owner.assumeIsolated { $0.didConnect(peripheral) }
+        owner?.assumeIsolated { $0.didConnect(peripheral) }
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
-        owner.assumeIsolated { $0.didDisconnect(peripheral, error: error, failedToConnect: true) }
+        owner?.assumeIsolated { $0.didDisconnect(peripheral, error: error, failedToConnect: true) }
     }
 
     func centralManager(
         _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?
     ) {
-        owner.assumeIsolated { $0.didDisconnect(peripheral, error: error, failedToConnect: false) }
+        owner?.assumeIsolated { $0.didDisconnect(peripheral, error: error, failedToConnect: false) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        owner.assumeIsolated { $0.didDiscoverServices(peripheral, error: error) }
+        owner?.assumeIsolated { $0.didDiscoverServices(peripheral, error: error) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
-        owner.assumeIsolated { $0.didDiscoverCharacteristics(peripheral, service: service, error: error) }
+        owner?.assumeIsolated { $0.didDiscoverCharacteristics(peripheral, service: service, error: error) }
     }
 
     func peripheral(
         _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
         error: (any Error)?
     ) {
-        owner.assumeIsolated { $0.didUpdateNotificationState(peripheral, characteristic: characteristic, error: error) }
+        owner?.assumeIsolated { owner in
+            owner.didUpdateNotificationState(peripheral, characteristic: characteristic, error: error)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?)
     {
         let value = error == nil ? characteristic.value : nil
-        owner.assumeIsolated { $0.didUpdateValue(characteristic, value: value) }
+        owner?.assumeIsolated { $0.didUpdateValue(characteristic, value: value) }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?)
     {
-        owner.assumeIsolated { $0.didWrite(error: error) }
+        owner?.assumeIsolated { $0.didWrite(error: error) }
     }
 }

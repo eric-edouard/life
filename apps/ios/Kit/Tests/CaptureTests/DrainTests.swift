@@ -5,6 +5,7 @@ import SourceStore
 import Testing
 
 @testable import Capture
+import Timeline
 
 // The fake Pendant's pages start at index 100.
 

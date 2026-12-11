@@ -1,0 +1,13 @@
+id: swift-no-literal-sleep
+language: Swift
+severity: error
+message: Take the wait from a named duration or an injected sleep, never a literal
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  kind: call_expression
+  regex: ^(Task|Thread)\.sleep\(\s*\w+:\s*(\w*\.\w+\(\s*)?[0-9]

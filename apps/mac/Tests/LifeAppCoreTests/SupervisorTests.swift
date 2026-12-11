@@ -1,6 +1,8 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 import Testing
+import os
 
 @testable import LifeAppCore
 
@@ -411,10 +413,10 @@ func nightlyTimerCadence() async throws {
     "mac-secondary-failures-visible: voice refresh and each archive action publish accurate, dismissible errors until recovery"
 )
 func secondaryOperationsSurfaceAndRecover() async throws {
-    var voiceCode: Int32 = 1
+    let voiceCode = OSAllocatedUnfairLock<Int32>(initialState: 1)
     let ready = try answer(wanted: [])
     let supervisor = Supervisor(
-        readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: { voiceCode },
+        readInfo: { .success(ready) }, process: { _ in Process() }, refreshVoice: { voiceCode.withLock { $0 } },
         readIntegrations: { _ in .success([]) }, runProcess: { _ in })
     defer { supervisor.stop() }
     await supervisor.start()
@@ -436,7 +438,7 @@ func secondaryOperationsSurfaceAndRecover() async throws {
             $0.id == "voiceRefresh" && $0.reason == "Life couldn't refresh voice." && $0.canRetry
         })
     #expect(supervisor.failures.filter { $0.id.hasPrefix("voice") }.count == 3)
-    voiceCode = 0
+    voiceCode.withLock { $0 = 0 }
     await supervisor.retry("voiceRefresh")
     #expect(!supervisor.failures.contains { $0.id == "voiceRefresh" })
     #expect(supervisor.failures.contains { $0.id == "voiceExport" && !$0.canRetry })

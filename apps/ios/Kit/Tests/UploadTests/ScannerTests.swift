@@ -208,7 +208,7 @@ func aDictationIsLeftOutWhereTheSkewedPendantClockPlacesItsSpeechAndShrinksAtIts
 
 @Test func droppedConnectionIsTransientButABadRequestIsNot() throws {
     // What URLSession threw on a 5G drop, bridged from NSError as the app catches it.
-    let dropped = try #require(NSError(domain: NSURLErrorDomain, code: -1005) as Error as? URLError)
+    let dropped = try #require(NSError(domain: NSURLErrorDomain, code: -1005) as any Error as? URLError)
     #expect(dropped.isTransient)
     #expect(URLError(.notConnectedToInternet).isTransient)
     #expect(!URLError(.badURL).isTransient)

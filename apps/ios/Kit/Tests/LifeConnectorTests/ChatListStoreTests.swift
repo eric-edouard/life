@@ -1,10 +1,12 @@
 @testable import LifeMessaging
+import LifeNavigation
 @testable import LifeReadState
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 /// Calls a test answers one at a time, oldest first: each waits until `give`, or throws once its task is cancelled.
 final class Held<Value: Sendable>: Sendable {

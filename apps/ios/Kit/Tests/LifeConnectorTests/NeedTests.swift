@@ -1,6 +1,7 @@
 @testable import LifeWire
 import Foundation
 import Testing
+import UserNotifications
 
 private func need(_ json: String) throws -> Decision.Need {
     try JSONDecoder().decode(Decision.Need.self, from: Data(json.utf8))

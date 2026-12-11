@@ -5,6 +5,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 // A chat page's Sends (§5.1 "Several in a row", §10.5) and the one Messaging answer entry (`MessagingStore.answerSend`,
 // §10.3), with a fake Life and a fake clock.

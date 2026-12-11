@@ -1,0 +1,20 @@
+id: swift-no-literal-sleep
+snapshots:
+  "Task.sleep(nanoseconds: 500)":
+    labels:
+    - source: "Task.sleep(nanoseconds: 500)"
+      style: primary
+      start: 0
+      end: 28
+  "Thread.sleep(forTimeInterval: 1.5)":
+    labels:
+    - source: "Thread.sleep(forTimeInterval: 1.5)"
+      style: primary
+      start: 0
+      end: 34
+  "try await Task.sleep(for: .seconds(1))":
+    labels:
+    - source: "Task.sleep(for: .seconds(1))"
+      style: primary
+      start: 10
+      end: 38

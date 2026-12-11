@@ -1,5 +1,6 @@
 import Foundation
 @testable import ServerAPI
+import Synchronization
 import Testing
 
 /// 23 Oct: a new iPhone got its token before it was paired; the one send at launch failed and nothing sent it again,

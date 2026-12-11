@@ -58,7 +58,7 @@ public enum CatalogJSON: Equatable, Sendable {
 }
 
 extension CatalogJSON: Decodable {
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let single = try decoder.singleValueContainer()
         if single.decodeNil() {
             self = .null

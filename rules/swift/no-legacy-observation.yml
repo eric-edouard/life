@@ -1,0 +1,14 @@
+id: swift-no-legacy-observation
+language: Swift
+severity: error
+message: Use @Observable, not ObservableObject and its wrappers
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+rule:
+  any:
+  - kind: type_identifier
+    regex: ^(ObservableObject|StateObject|ObservedObject|EnvironmentObject|Published)$

@@ -18,7 +18,7 @@ import MacLink
 
 /// Answers the pairing's one read with the status the test set for its host.
 private final class Verdict: URLProtocol {
-    nonisolated(unsafe) static var status = [String: Int]()  // set by each test before its request is made
+    nonisolated(unsafe) static var status: [String: Int] = [:]  // set by each test before its request is made
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}

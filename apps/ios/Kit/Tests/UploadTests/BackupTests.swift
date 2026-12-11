@@ -5,6 +5,7 @@ import Foundation
 import Library
 @testable import ServerAPI
 import SourceStore
+import Synchronization
 import Testing
 import Timeline
 @testable import Upload

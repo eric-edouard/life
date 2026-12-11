@@ -2,5 +2,14 @@
   "version": 1,
   "indentation": { "spaces": 4 },
   "lineLength": 120,
-  "rules": { "AllPublicDeclarationsHaveDocumentation": false, "NeverForceUnwrap": true, "NeverUseForceTry": true }
+  "rules": {
+    "AllPublicDeclarationsHaveDocumentation": false,
+    "AlwaysUseLiteralForEmptyCollectionInit": true,
+    "NeverForceUnwrap": true,
+    "NeverUseForceTry": true,
+    "NeverUseImplicitlyUnwrappedOptionals": true,
+    "NoLeadingUnderscores": true,
+    "UseEarlyExits": true,
+    "UseWhereClausesInForLoops": true
+  }
 }

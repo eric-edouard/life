@@ -1,3 +1,5 @@
+import Foundation
+
 /// Ask Life's field's rules (`AskComposer` draws them).
 public enum Composer {
     /// What its keys are: Stop while Life answers and nothing is written or attached (outside a draft's hand-edit), else

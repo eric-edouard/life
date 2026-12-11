@@ -1,0 +1,10 @@
+id: swift-no-literal-sleep
+valid:
+- "Task.sleep(for: duration)"
+- "try await Task.sleep(for: Self.interval)"
+- "clock.sleep(for: .seconds(1))"
+- "// Task.sleep(for: .seconds(1))"
+invalid:
+- "try await Task.sleep(for: .seconds(1))"
+- "Thread.sleep(forTimeInterval: 1.5)"
+- "Task.sleep(nanoseconds: 500)"

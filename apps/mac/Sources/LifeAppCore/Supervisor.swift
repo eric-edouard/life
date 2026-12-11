@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 import Observation
 
 /// One restart rule, shared by launch failures and exits; refresh never bypasses a pending retry.
@@ -90,21 +91,19 @@ public final class Supervisor {
                     reason: command.backoff.failures >= CommandBackoff.crashLoopThreshold
                         ? "Life keeps stopping. It will try again shortly." : failure.reason))
         }
-        for operation in Operation.allCases {
-            if operationFailures[operation] != nil {
-                let reason: String
-                switch operation {
-                case .computer, .automation: reason = "Life couldn't check this Mac."
-                case .voiceRefresh: reason = "Life couldn't refresh voice."
-                case .voiceExport: reason = "Life couldn't export these recordings."
-                case .voiceImport: reason = "Life couldn't import these recordings."
-                default: reason = "Life couldn't read its status."
-                }
-                rows.append(
-                    Failure(
-                        id: operation.rawValue, reason: reason,
-                        canRetry: operation == .voiceRefresh, canDismiss: true))
+        for operation in Operation.allCases where operationFailures[operation] != nil {
+            let reason: String
+            switch operation {
+            case .computer, .automation: reason = "Life couldn't check this Mac."
+            case .voiceRefresh: reason = "Life couldn't refresh voice."
+            case .voiceExport: reason = "Life couldn't export these recordings."
+            case .voiceImport: reason = "Life couldn't import these recordings."
+            default: reason = "Life couldn't read its status."
             }
+            rows.append(
+                Failure(
+                    id: operation.rawValue, reason: reason,
+                    canRetry: operation == .voiceRefresh, canDismiss: true))
         }
         if nightlyFailure != nil {
             rows.append(Failure(id: "nightly", reason: "Life couldn't finish updating your memory."))

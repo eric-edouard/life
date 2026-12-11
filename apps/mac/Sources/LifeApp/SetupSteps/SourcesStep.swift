@@ -1,6 +1,7 @@
 import AppKit
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// Step 5, what Life reads: one permission opens most of it, so it is asked once and what needs it is grouped apart from

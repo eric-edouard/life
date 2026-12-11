@@ -1,6 +1,7 @@
 import AppKit
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// Step 6, messaging apps on this Mac: WhatsApp reader (Full Disk Access) + optional send-bridge QR, plus Telegram,

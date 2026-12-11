@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
+import { SWIFT_PACKAGES } from "./swift-check-steps";
 
 const SWIFT_TARGET_DEFINITION =
   /\.target\(\s*name:\s*"(\w+)",\s*dependencies:\s*\[([^\]]*)\]/g;
@@ -58,6 +59,34 @@ test("every Swift target builds in Swift 6 with complete concurrency checks", ()
   expect(lax).toEqual([]);
   expect(LAX_CONCURRENCY.test("swiftSettings: [.swiftLanguageMode(.v5)]")).toBe(
     true
+  );
+});
+
+const STRICT_FEATURES = [
+  "ExistentialAny",
+  "InferIsolatedConformances",
+  "MemberImportVisibility",
+];
+const laxPackageErrors = (manifest: string) =>
+  [".treatAllWarnings(as: .error)", ...STRICT_FEATURES].filter(
+    (setting) => !manifest.includes(setting)
+  );
+
+test("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", () => {
+  for (const [dir] of SWIFT_PACKAGES) {
+    const manifest = readFileSync(
+      `${LIFE_CODE_DIR}/${dir}/Package.swift`,
+      "utf8"
+    );
+    expect(laxPackageErrors(manifest)).toEqual([]);
+    const targets =
+      manifest.match(/\.(?:target|testTarget|executableTarget)\(/g) ?? [];
+    expect(manifest.match(/swiftSettings: kSettings/g)).toHaveLength(
+      targets.length
+    );
+  }
+  expect(laxPackageErrors(".treatAllWarnings(as: .error)")).toEqual(
+    STRICT_FEATURES
   );
 });
 
@@ -192,16 +221,16 @@ test("the Mac decodes Life's answers only in LifeAppWire and runs processes only
 
 // Each split target has one measured lower-only line allowance. Registration in baselines.ts rejects a raised budget.
 const APPLE_TARGET_LIMITS: Record<string, number> = {
-  BackgroundWork: 76,
-  CaptureTypes: 298,
-  LifeActions: 294,
-  LifeMessaging: 2776,
-  LifeNavigation: 407,
-  LifeOnboarding: 112,
-  LifeReadState: 558,
-  LifeThreadState: 1950,
-  LifeTransport: 1528,
-  LifeWire: 9974,
+  BackgroundWork: 75,
+  CaptureTypes: 288,
+  LifeActions: 282,
+  LifeMessaging: 2722,
+  LifeNavigation: 398,
+  LifeOnboarding: 109,
+  LifeReadState: 542,
+  LifeThreadState: 1923,
+  LifeTransport: 1490,
+  LifeWire: 9888,
 };
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
@@ -230,6 +259,13 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
   LifeTransport: ["LifeWire", "MacLink", "Wire"],
   LifeWire: ["Wire"],
 };
+// Imports are not code: MemberImportVisibility makes each file name every module it reads.
+const IMPORT_LINE = /^(?:@\w+ )?(?:public )?import /;
+const codeLinesOf = (text: string) =>
+  text
+    .trimEnd()
+    .split("\n")
+    .filter((line) => !IMPORT_LINE.test(line)).length;
 const lineBudgetErrors = (
   actual: Record<string, number>,
   limits: Record<string, number>
@@ -256,8 +292,7 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
     ).reduce(
       (sum, path) =>
         sum +
-        readFileSync(`${LIFE_CODE_DIR}/${path}`, "utf8").trimEnd().split("\n")
-          .length,
+        codeLinesOf(readFileSync(`${LIFE_CODE_DIR}/${path}`, "utf8")),
       0
     );
   }

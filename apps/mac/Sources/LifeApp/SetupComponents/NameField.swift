@@ -1,4 +1,5 @@
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// The name as a field, in the address's own face: as wide as what he typed, a line under it that turns sage when the

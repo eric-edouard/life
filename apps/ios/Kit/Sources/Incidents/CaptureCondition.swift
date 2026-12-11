@@ -1,5 +1,6 @@
 import CaptureTypes
 import Foundation
+import PendantProtocol
 
 /// What the app knows about capture beside the Pendant's own status.
 public struct CaptureContext: Sendable, Equatable {

@@ -11,7 +11,7 @@ public enum WebAddressCheck: Decodable, Sendable, Equatable {
         case reserved
         case unknown
 
-        public init(from decoder: Decoder) throws {
+        public init(from decoder: any Decoder) throws {
             self = Blocked(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
         }
     }
@@ -24,7 +24,7 @@ public enum WebAddressCheck: Decodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey { case status, suggestions, reason }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         switch try c.decode(String.self, forKey: .status) {
         case "free": self = .free
@@ -51,7 +51,7 @@ public enum WebAddressPickLine: Decodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey { case stage, done, waiting, refused, error }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         if let stage = try c.decodeIfPresent(Stage.self, forKey: .stage) {
             self = .stage(stage)

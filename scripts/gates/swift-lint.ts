@@ -1,3 +1,4 @@
+import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
 
@@ -5,6 +6,28 @@ export const SWIFT_LINT_ZEROS = [
   "production/force_try",
   "production/force_unwrapping",
 ];
+/** The longest, most nested thing each size rule may meet, as [production, tests]: the codebase's worst on the day it was
+ * set. The baseline only counts violations of SwiftLint's own limits, so without these one could grow without bound. */
+const SWIFT_CEILINGS: Record<string, [number, number]> = {
+  closure_body_length: [76, 30],
+  cyclomatic_complexity: [34, 17],
+  file_length: [787, 785],
+  function_body_length: [121, 604],
+  type_body_length: [636, 439],
+};
+const LAST_NUMBER = /(\d+)\D*$/;
+
+export function ceilingFindingsOf(findings: GateFinding[]): GateFinding[] {
+  return findings.flatMap((finding) => {
+    const rule = finding.key;
+    const ceiling = SWIFT_CEILINGS[rule]?.[isSwiftTest(finding.path) ? 1 : 0];
+    const size = Number(LAST_NUMBER.exec(finding.message)?.[1]);
+    return ceiling === undefined || size <= ceiling
+      ? []
+      : [{ ...finding, key: `ceiling/${rule}` }];
+  });
+}
+
 export function readSwiftLintFindings() {
   if (swiftCommand(["swiftlint", "version"]).trim() !== "0.65.1") {
     throw new Error("SwiftLint 0.65.1 required");
@@ -15,7 +38,7 @@ export function readSwiftLintFindings() {
       [0, 2]
     )
   ) as { file: string; line: number; reason: string; rule_id: string }[];
-  return rows.map((row) => {
+  const findings = rows.map((row) => {
     const path = swiftPath(row.file);
     const safety = ["force_try", "force_unwrapping"].includes(row.rule_id);
     return {
@@ -27,6 +50,7 @@ export function readSwiftLintFindings() {
       path,
     };
   });
+  return [...findings, ...ceilingFindingsOf(findings)];
 }
 if (import.meta.main) {
   runFindingGate(() =>

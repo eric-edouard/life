@@ -1,0 +1,18 @@
+id: swift-no-standard-defaults
+language: Swift
+severity: error
+message: Inject the UserDefaults this target reads
+ignores:
+- '**/Tests/**'
+- '**/*Tests.swift'
+- '**/.build/**'
+- '**/DerivedData/**'
+- '**/Frameworks/**'
+files:
+- apps/ios/Kit/Sources/**
+- apps/ios/LifeWire/Sources/**
+- apps/mac/Sources/LifeAppCore/**
+- apps/mac/Sources/LifeAppWire/**
+- apps/voice-quiet/Sources/QuietCore/**
+rule:
+  pattern: UserDefaults.standard

@@ -1,0 +1,6 @@
+id: swift-no-standard-defaults
+valid:
+- "defaults.object(forKey: key)"
+- "init(defaults: UserDefaults = .standard) {}"
+invalid:
+- "let a = UserDefaults.standard.object(forKey: key)"

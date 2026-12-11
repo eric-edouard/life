@@ -1,8 +1,14 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 // Life.app: the menu-bar app that runs Life's helper (updated by Sparkle), its rules in LifeAppCore, and life-eventkit,
 // the permissions helper an access card checks and asks through, and the Past calendar on an Apple calendar through
 // EventKit (`scripts/packaging/app.ts` assembles the bundle).
 import PackageDescription
+
+private let kSettings: [SwiftSetting] =
+    [.treatAllWarnings(as: .error)]
+    + [
+        "ExistentialAny", "InferIsolatedConformances", "MemberImportVisibility",
+    ].map { .enableUpcomingFeature($0) }
 
 let package = Package(
     name: "LifeApp",
@@ -17,22 +23,29 @@ let package = Package(
         .binaryTarget(name: "Sparkle", path: "Frameworks/Sparkle.xcframework"),
         .executableTarget(
             name: "LifeApp", dependencies: ["Sparkle", "LifeAppWire", "LifeAppCore"], path: "Sources/LifeApp",
+            swiftSettings: kSettings,
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
-        .testTarget(name: "HelperTests", dependencies: ["LifeApp"], path: "Tests/HelperTests"),
+        .testTarget(
+            name: "HelperTests", dependencies: ["LifeApp"], path: "Tests/HelperTests", swiftSettings: kSettings),
         // The helper and gateway answers, using LifeWire's integration shape and the server-written wire fixtures.
         .target(
             name: "LifeAppWire", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
-            path: "Sources/LifeAppWire"),
-        .testTarget(name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests"),
+            path: "Sources/LifeAppWire", swiftSettings: kSettings),
+        .testTarget(
+            name: "LifeAppWireTests", dependencies: ["LifeAppWire"], path: "Tests/LifeAppWireTests",
+            swiftSettings: kSettings),
         // The app's rules without its windows, pure rules plus the sign-in driver (SwiftUI only for `Layout`): setup's step
         // order, language mode and phone check, the network sign-in and its web view's policy, the pills' wrapping,
         // and the supervisor lifecycle with host effects supplied by LifeApp.
         // WrapLayout stays beside its pure origins algorithm so the geometry and its deterministic tests share one target.
         .target(
             name: "LifeAppCore",
-            dependencies: ["LifeAppWire", .product(name: "LifeWire", package: "LifeWire")], path: "Sources/LifeAppCore"),
-        .testTarget(name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests"),
+            dependencies: ["LifeAppWire", .product(name: "LifeWire", package: "LifeWire")], path: "Sources/LifeAppCore",
+            swiftSettings: kSettings),
+        .testTarget(
+            name: "LifeAppCoreTests", dependencies: ["LifeAppCore"], path: "Tests/LifeAppCoreTests",
+            swiftSettings: kSettings),
         // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
-        .executableTarget(name: "LifeEventKit", path: "Sources/LifeEventKit"),
+        .executableTarget(name: "LifeEventKit", path: "Sources/LifeEventKit", swiftSettings: kSettings),
     ]
 )

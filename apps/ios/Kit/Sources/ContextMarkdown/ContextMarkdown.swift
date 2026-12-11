@@ -109,7 +109,7 @@ public enum ContextMarkdown {
         switch markup {
         case let heading as Heading: [.heading(level: heading.level, inlines(heading))]
         case let paragraph as Paragraph: [.paragraph(inlines(paragraph))]
-        case let list as ListItemContainer: [.list(items(list, isNested: false))]
+        case let list as any ListItemContainer: [.list(items(list, isNested: false))]
         case let code as CodeBlock: [.code(codeText(code))]
         case let html as HTMLBlock: [.paragraph(line(html))]
         case let table as Table:
@@ -156,11 +156,11 @@ public enum ContextMarkdown {
 
     private static func line(_ block: any Markup) -> [Inline] {
         switch block {
-        case let container as InlineContainer: return inlines(container)
+        case let container as any InlineContainer: return inlines(container)
         case let quote as BlockQuote:
             let (text, source) = quoted(quote)
             return text + (source.map { [Inline("\n")] + $0 } ?? [])
-        case let list as ListItemContainer:
+        case let list as any ListItemContainer:
             return items(list, isNested: true).enumerated().flatMap { index, item in
                 (index > 0 ? [Inline("\n")] : []) + [Inline(item.marker + " ")] + item.text
             }
@@ -186,14 +186,14 @@ public enum ContextMarkdown {
         return inlines(emphasis)
     }
 
-    private static func items(_ list: ListItemContainer, isNested: Bool) -> [ContextListItem] {
+    private static func items(_ list: any ListItemContainer, isNested: Bool) -> [ContextListItem] {
         var number = (list as? OrderedList).map { Int($0.startIndex) }
         var found: [ContextListItem] = []
         for item in list.listItems {
             let marker = number.map { "\($0)." } ?? "•"
             number = number.map { $0 + 1 }
-            let words = lines(item.children.filter { !($0 is ListItemContainer) })
-            let nested = item.children.compactMap { $0 as? ListItemContainer }.flatMap { items($0, isNested: true) }
+            let words = lines(item.children.filter { !($0 is any ListItemContainer) })
+            let nested = item.children.compactMap { $0 as? any ListItemContainer }.flatMap { items($0, isNested: true) }
             if isNested {
                 found.append(ContextListItem(marker: marker, text: words, items: []))
                 found.append(contentsOf: nested)

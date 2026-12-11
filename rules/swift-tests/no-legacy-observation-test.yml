@@ -1,0 +1,11 @@
+id: swift-no-legacy-observation
+valid:
+- "@Observable final class Store {}"
+- "struct V: View { @State private var store = Store() }"
+- "let s = \"ObservableObject\""
+invalid:
+- "final class Store: ObservableObject {}"
+- "struct V: View { @StateObject var store = Store() }"
+- "struct V: View { @ObservedObject var store: Store }"
+- "struct V: View { @EnvironmentObject var store: Store }"
+- "final class Store { @Published var count = 0 }"

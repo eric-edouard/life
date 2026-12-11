@@ -102,9 +102,8 @@ public struct Driver: Sendable {
         }
         done("outbox")
         // Never behind the feed: a pull that keeps failing would keep the owner's notifications on a token Apple refuses.
-        if let fields = await PushToken.send(
-            with: client, in: tokenSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard)
-        {
+        let defaults: UserDefaults = tokenSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        if let fields = await PushToken.send(with: client, in: defaults) {
             event("push.device_token", fields)
         }
         // Read before the store is scanned: what the status vouches for is already saved.
@@ -112,9 +111,9 @@ public struct Driver: Sendable {
         if let capture {
             try? await capture.worker.requeueStaleAnalysis()
             await capture.worker.run { try await capture.uploader.scanner.index($0) }
-            let evicted = UserDefaults.standard.object(forKey: Self.evictedKey) as? Date ?? .distantPast
+            let evicted = defaults.object(forKey: Self.evictedKey) as? Date ?? .distantPast
             if Date.now.timeIntervalSince(evicted) > 86_400, (try? await capture.worker.evictPlayback()) != nil {
-                UserDefaults.standard.set(Date.now, forKey: Self.evictedKey)
+                defaults.set(Date.now, forKey: Self.evictedKey)
             }
             done("audio")
         }
