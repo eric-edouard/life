@@ -225,14 +225,15 @@ describe("compaction turns (desk-compaction-turn-no-drift)", () => {
   it("a restart cuts a compaction once: its run ending later keeps the cut and records its spend", async () => {
     const { ref } = await compacting();
     endTurnsCutByRestart(t.desk);
-    const cutAt = compactionRow()?.endedAt;
+    const cut = compactionRow();
     t.fake.exit(ref, true, {
       usage: COMPACTION_USAGE,
     });
     await new Promise((r) => {
       setImmediate(r);
     });
-    expect(compactionRow()).toStrictEqual({ endedAt: cutAt, outcome: "cut" });
+    expect(cut?.outcome).toBe("cut");
+    expect(compactionRow()).toStrictEqual(cut);
     expect(
       t.desk.db
         .query<{ tokensIn: number | null }, []>(
