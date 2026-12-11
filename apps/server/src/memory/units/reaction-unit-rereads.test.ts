@@ -22,9 +22,9 @@ import {
 } from "../../test-data/store-fixtures";
 import { loadTruth } from "../identity/read-truth";
 import { localDate } from "../time/zone-store";
+import { readBuiltFor } from "./build-units";
 import { gather } from "./gather";
 import { hasReader, sourceOf } from "./sources";
-import { builtFor } from "./units";
 
 async function expectReread(
   name: SourceName,
@@ -53,7 +53,7 @@ async function expectReread(
     if (!first) {
       throw new Error("missing unit");
     }
-    const again = builtFor(first.unit, () => null);
+    const again = readBuiltFor(first.unit, () => null);
     expect(again?.messages.filter((m) => m.reaction)).toEqual(
       first.messages.filter((m) => m.reaction)
     );

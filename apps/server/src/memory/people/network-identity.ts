@@ -66,7 +66,7 @@ const READ = 30;
 const LINE_CHARS = 120;
 
 /**
- * A network identity from someone's 1:1 chat-day and its messages (`builtFor`: only that chat's). `ownerName` names
+ * A network identity from someone's 1:1 chat-day and its messages (`readBuiltFor`: only that chat's). `ownerName` names
  * his own newest message. Pure.
  */
 export function networkIdentityOf(

@@ -9,8 +9,9 @@ import { keysOf } from "../people/name-reading";
 import { locate } from "../units/quote-check";
 import { kindOf } from "../units/sources";
 import { areaOf } from "../units/tags";
+import { isAutomatedOf } from "../units/unit-rules";
 import type { Built, HandleFrom, Resolve } from "../units/units";
-import { conversationKeyOf, isAutomatedOf, UNKNOWN } from "../units/units";
+import { conversationKeyOf, UNKNOWN } from "../units/units";
 
 // Who the people not in the directory are: what the episodes call is asked about a day, and its answer checked (every quote
 // must be in a unit it read). No disk, network or clock.

@@ -12,7 +12,12 @@ import { deletedEventsOf, isGone } from "../corrections/deletions";
 import { normalize } from "../identity/unit-names";
 import { parseRef } from "../refs/refs";
 import { PASSAGES } from "../store/memory-paths";
-import { dayRanges, localDate, windowRanges } from "../time/zone-store";
+import {
+  dayRanges,
+  localDate,
+  readZones,
+  windowRanges,
+} from "../time/zone-store";
 import type { DayRange, Window } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
 import type { Tables } from "./sources";
@@ -24,7 +29,8 @@ import {
   tables,
 } from "./sources";
 import { dayUnitId } from "./unit-ids";
-import { isLifeOutput, searchableMail, textOf } from "./units";
+import { searchableMail } from "./unit-rules";
+import { isLifeOutput, textOf } from "./units";
 
 // Rebuildable source text, independent of index.sqlite. Each passage belongs to its first message's unit.
 const GAP = 30 * MIN;
@@ -310,7 +316,7 @@ export function preparePassages(
   path = PASSAGES,
   deferredDays: ReadonlySet<string> = new Set()
 ) {
-  const ranges = windowRanges(window);
+  const ranges = windowRanges(window, readZones());
   const from = ranges[0]?.from;
   const to = ranges.at(-1)?.to;
   if (!(from && to)) {

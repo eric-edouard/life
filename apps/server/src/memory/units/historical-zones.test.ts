@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeWhole } from "../../core/files";
 import { EPISODES, MEMORY, UNITS, ZONES } from "../store/memory-paths";
-import { zoneAt, zones } from "../time/zone-store";
+import { readZones, zoneAt } from "../time/zone-store";
 import {
   fixedZoneOf,
   historicalZonesOf,
@@ -300,9 +300,9 @@ test("zones follow the derivation over the whole era only: a narrower window app
     );
     expect(readFileSync(ZONES, "utf8")).toBe(initial);
     await prepareHistoricalZones(whole, evidence);
-    expect(zones().filter((z) => z.source === "photos").length).toBeGreaterThan(
-      0
-    );
+    expect(
+      readZones().filter((z) => z.source === "photos").length
+    ).toBeGreaterThan(0);
     expect(zoneAt("2018-01-02T12:00:00Z")).toBe("Etc/GMT-7");
     expect(zoneAt("2018-01-06T12:00:00Z")).toBe("Etc/GMT+5");
     expect(zoneAt("2018-01-20T12:00:00Z")).toBe("Etc/GMT-7");

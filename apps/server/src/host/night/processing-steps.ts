@@ -4,7 +4,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { settings } from "../../core/settings";
-import { appointments } from "../../memory/appointments/appointments";
+import { appointments } from "../../memory/appointments/build-appointments";
 import { communicationStyles } from "../../memory/communication-styles/communication-styles";
 import { sentDraftsNow } from "../../memory/decisions/agent-questions";
 import { shownClipsOf } from "../../memory/decisions/voice-decisions";

@@ -147,10 +147,7 @@ function isSummaryValid(
   const firstIdx = order.get(firstKey) ?? 0;
   const talk = talkOf.get(firstKey);
   const earlier = talk === undefined ? undefined : talkTainted.get(talk);
-  if (earlier?.some((t) => t.idx < firstIdx && line.at < t.at)) {
-    return false;
-  }
-  return true;
+  return !earlier?.some((t) => t.idx < firstIdx && line.at < t.at);
 }
 
 /** Maps each spoken conversation id to the `(orderIndex, deletedAt)` pairs of its deleted or cut turns. */
@@ -187,12 +184,17 @@ let heldCache:
     }
   | undefined;
 
+/** What can change a stored summary's validity, even without a new summary reply. */
+export const readSummaryValidationStamp = (): string => {
+  const voiceFile = storeFiles().file;
+  return `${listening()}/${readChangeStamp([voiceFile, `${voiceFile}-wal`, CORRECTIONS])}`;
+};
+
 function heldCacheKeyOf(open: typeof openStore, where: string) {
   if (open !== openStore && open !== readStore) {
     return;
   }
-  const voiceFile = storeFiles().file;
-  return `${where}\n${readChangeStamp([where, voiceFile, `${voiceFile}-wal`, CORRECTIONS])}`;
+  return `${where}\n${readChangeStamp([where])}/${readSummaryValidationStamp()}`;
 }
 
 /**
@@ -469,7 +471,7 @@ export async function conversationSummaries(
     ));
   const failed = new Set<string>();
   let [calls, stored] = [0, 0];
-  for (;;) {
+  while (true) {
     const work = pendingOf(
       found.parts,
       // biome-ignore lint/performance/noAwaitInLoops: what a pass stored decides the next

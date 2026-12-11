@@ -1,7 +1,12 @@
 import { daysBefore, HOUR, iso } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
-import { dayStart, wallMinuteRanges, windowRanges } from "../time/zone-store";
+import {
+  dayStart,
+  readZones,
+  wallMinuteRanges,
+  windowRanges,
+} from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
 import { readUnitsFor } from "./read-units";
 
@@ -139,7 +144,7 @@ export function episodeRangesOf({ allDay, from, to }: EpisodeSpan) {
     return [];
   }
   const ranges = allDay
-    ? windowRanges({ from, to: daysBefore(to, 1) })
+    ? windowRanges({ from, to: daysBefore(to, 1) }, readZones())
     : [{ from, to }];
   return ranges.flatMap((r) =>
     r.from ? [{ from: Date.parse(r.from), to: Date.parse(r.to) }] : []

@@ -19,7 +19,7 @@ import {
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
-import { readSituationNow } from "../pages/situations";
+import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
 import { conversationSummaryPart } from "../people/conversation-summaries";
 import { detailRefOf, detailsOf, readCards } from "../people/details";

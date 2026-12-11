@@ -17,6 +17,7 @@ const WHOLE = new Set([
   "episodesWhere",
   "agentQuestionsNow",
   "currentSummaries",
+  "readKeptObservationRows",
 ]);
 /** Indexed readers whose bound argument is required: calling one with fewer than its required args counts as a whole read. */
 const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
@@ -35,6 +36,7 @@ const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readLedgerForTodoPrefix: 1,
   readLedgerNearDay: 1,
   readObservationById: 1,
+  readReachedObservationRows: 2,
   readObservationsAhead: 2,
   readObservationsForDays: 2,
   readObservationsForExtract: 2,
@@ -56,18 +58,9 @@ function isWholeCall(name: string, args: unknown[], file: string) {
       name === "readAnsweredCorrections") ||
     WHOLE.has(name) ||
     (["readUnits", "readLedger", "readReplies"].includes(name) &&
-      args.length === 0) ||
-    (name === "readObservationsForSubjects" && args.some(keepsAll))
+      args.length === 0)
   );
 }
-
-/** A `{ includeAllKeepAt: true }` argument: every observation at the importance, whatever its subjects. */
-const keepsAll = (arg: unknown) =>
-  ((nodeOf(arg)?.properties as unknown[] | undefined) ?? []).some(
-    (p) =>
-      codeNameOf(nodeOf(p)?.key) === "includeAllKeepAt" &&
-      nodeOf(nodeOf(p)?.value)?.value === true
-  );
 
 const callNameOf = (value: unknown, aliases: Map<string, string>): string =>
   aliases.get(calledOf(value)) ?? calledOf(value);
@@ -226,12 +219,14 @@ const BASELINE: Record<string, Record<string, number>> = {
 const UNRANGED = new Set([
   "currentSummaries",
   "readReplies",
-  "readObservationsForSubjects",
+  "readKeptObservationRows",
 ]);
 const UNRANGED_BASELINE: typeof BASELINE = {
-  "apps/server/src/memory/pages:readObservationsForSubjects": {
-    "apps/server/src/memory/pages/pages.ts": 1,
-  },
+  // The existing pages allowance moves to the new cursor file.
+  "apps/server/src/memory/index/page-observation-reads.ts:readKeptObservationRows":
+    {
+      "apps/server/src/memory/index/page-observation-reads.ts": 1,
+    },
   "apps/server/src/memory/people:currentSummaries": {
     "apps/server/src/memory/people/conversation-summaries.ts": 2,
   },
@@ -240,7 +235,7 @@ const UNRANGED_BASELINE: typeof BASELINE = {
     "apps/server/src/memory/reads/read-day.ts": 1,
   },
   "apps/server/src/memory/search:currentSummaries": {
-    "apps/server/src/memory/search/index-writer.ts": 1,
+    "apps/server/src/memory/search/summary-index-work.ts": 1,
     "apps/server/src/memory/search/search.ts": 1,
   },
 };
@@ -272,7 +267,7 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
       epochs[file] = epoch;
     }
     for (const call of calls) {
-      const key = `${dirname(file)}:${call}`;
+      const key = `${call === "readKeptObservationRows" ? file : dirname(file)}:${call}`;
       const table = UNRANGED.has(call) ? unranged : found;
       table[key] ??= {};
       const callers = table[key];
@@ -306,15 +301,15 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
   expect(
     wholeReadsOf(`import { readObservations as r } from './memory';
     r(); readUnits(); readLedger(); episodesWhere((m) => m.day > d); readReplies(); readReplies(where);
-    currentSummaries(readStore); readObservationsForSubjects(people, { includeAllKeepAt: true, minImportance: 2 });
+    currentSummaries(readStore); readKeptObservationRows(db);
     readObservationsForSubjects(people, { minImportance: 2, subjects });`)
   ).toEqual({
     calls: [
       "currentSummaries",
       "episodesWhere",
+      "readKeptObservationRows",
       "readLedger",
       "readObservations",
-      "readObservationsForSubjects",
       "readReplies",
       "readUnits",
     ],
@@ -329,7 +324,7 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
   // Required-bound indexed readers called without their required bound count as whole reads.
   expect(
     wholeReadsOf(
-      "readPastEvents(now); readEpisodesOverlapping(range); readObservationsInRange(people); readLedgerNearDay(); readAgentQuestionById();"
+      "readPastEvents(now); readEpisodesOverlapping(range); readObservationsInRange(people); readLedgerNearDay(); readAgentQuestionById(); readReachedObservationRows(db);"
     )
   ).toEqual({
     calls: [
@@ -338,6 +333,7 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
       "readLedgerNearDay",
       "readObservationsInRange",
       "readPastEvents",
+      "readReachedObservationRows",
     ],
     epoch: 0,
   });

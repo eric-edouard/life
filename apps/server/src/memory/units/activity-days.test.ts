@@ -9,7 +9,8 @@ import {
   measurementDayText,
   photoDayText,
 } from "./activity-days";
-import { applyRules, messageUnits } from "./units";
+import { messageUnits } from "./build-units";
+import { applyRules } from "./unit-rules";
 
 const stint = (from: number, until: number, text: string): SourceEvent => ({
   at: iso(Date.parse("2026-10-09T10:00:00.000Z") + from * MIN),

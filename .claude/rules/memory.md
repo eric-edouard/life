@@ -21,7 +21,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | File | Its named writers | Lock |
 |---|---|---|
 | `appointment-events.jsonl` | `host/outputs/appointments-calendar.ts:appendEvent` | single synchronous append calls |
-| `appointments.json` | `memory/appointments/appointments.ts:appointments` | always |
+| `appointments.json` | `memory/appointments/build-appointments.ts:appointments` | always |
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
 | `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |

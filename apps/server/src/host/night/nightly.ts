@@ -38,6 +38,7 @@ import {
   lastDays,
   localTime,
   readZoneHere,
+  readZones,
   windowRanges,
 } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
@@ -124,7 +125,7 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
   try {
     const y = daysBefore(day, 1);
     const line = screenLine(
-      windowRanges({ from: y, to: y }).flatMap(({ from, to }) =>
+      windowRanges({ from: y, to: y }, readZones()).flatMap(({ from, to }) =>
         enabledSources().flatMap(
           (s) =>
             s.stints?.(from ? new Date(from) : new Date(0), new Date(to)) ?? []

@@ -6,6 +6,7 @@ import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
+import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import { refKeyOf } from "../corrections/deletions";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
@@ -382,12 +383,47 @@ export function readObservationById(
 }
 
 /** `observation_lines` rows matching `where`, as the collector takes them. */
-const obsLines = (db: Database, where: string, ...args: (string | number)[]) =>
+const readObservationRows = (
+  db: Database,
+  where: string,
+  ...args: (string | number)[]
+) =>
   db
     .query<{ raw_json: string; seq: number }, (string | number)[]>(
       `select seq, raw_json from observation_lines where ${where}`
     )
     .all(...args);
+
+/** The pages' whole-history fallback, used only when its cursor must be rebuilt. */
+export const readKeptObservationRows = (
+  db: Database
+): ReturnType<typeof readObservationRows> =>
+  readObservationRows(db, "importance >= ?", KEEP_AT);
+
+/** Kept siblings of reached units, including older facts reached by reverse supersession. */
+export const readReachedObservationRows = (
+  db: Database,
+  query: {
+    days: readonly string[];
+    ids: readonly string[];
+    recentFrom: string;
+    unitIds: readonly string[];
+  }
+): ReturnType<typeof readObservationRows> =>
+  readObservationRows(
+    db,
+    `importance >= ? and unit in (
+    with recursive reached(id) as (
+      select id from observation_lines where id ${IN} or unit ${IN} or date ${IN} or date >= ?
+      union select s.obs_id from supersession_lines s join reached r on s.by_id = r.id
+    ) select distinct o.unit from observation_lines o join reached r on o.id = r.id
+  )`,
+    KEEP_AT,
+    JSON.stringify(query.ids),
+    JSON.stringify(query.unitIds),
+    JSON.stringify(query.days),
+    query.recentFrom
+  );
 
 function obsCollector() {
   const seen = new Map<number, Observation>();
@@ -463,7 +499,7 @@ export function readObservationsByIds<S extends Observation>(
     return emptyHydratedObservations(people, indexPath);
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    collect(obsLines(db, `id ${IN}`, JSON.stringify(ids)));
+    collect(readObservationRows(db, `id ${IN}`, JSON.stringify(ids)));
   });
 }
 
@@ -487,9 +523,13 @@ export function readObservationsForRefs(
     syncObservationsInDb(db);
     const bag = obsCollector();
     const normalized = [...new Set(query.sourceRefs.map(refKeyOf))];
-    bag.collect(obsLines(db, `id ${IN}`, JSON.stringify(query.ids)));
-    bag.collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
-    bag.collect(obsLines(db, `source_ref ${IN}`, JSON.stringify(normalized)));
+    bag.collect(readObservationRows(db, `id ${IN}`, JSON.stringify(query.ids)));
+    bag.collect(
+      readObservationRows(db, `unit ${IN}`, JSON.stringify(query.unitIds))
+    );
+    bag.collect(
+      readObservationRows(db, `source_ref ${IN}`, JSON.stringify(normalized))
+    );
     return bag.sorted();
   }, indexPath);
 }
@@ -505,9 +545,11 @@ export function readObservationsAhead<S extends Observation>(
   indexPath = INDEX_PATH
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    collect(obsLines(db, "when_day >= ?", query.fromDay));
-    collect(obsLines(db, "date >= ?", query.undatedFromDay));
-    collect(obsLines(db, `id ${IN}`, JSON.stringify(query.includeIds)));
+    collect(readObservationRows(db, "when_day >= ?", query.fromDay));
+    collect(readObservationRows(db, "date >= ?", query.undatedFromDay));
+    collect(
+      readObservationRows(db, `id ${IN}`, JSON.stringify(query.includeIds))
+    );
   });
 }
 
@@ -519,7 +561,12 @@ export function readObservationsInRange<S extends Observation>(
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
     collect(
-      obsLines(db, "date >= ? and date <= ? order by seq", range.from, range.to)
+      readObservationRows(
+        db,
+        "date >= ? and date <= ? order by seq",
+        range.from,
+        range.to
+      )
     );
   });
 }
@@ -534,8 +581,12 @@ export function readObservationsForUnits<S extends Observation>(
     return emptyHydratedObservations(people, indexPath);
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
-    collect(obsLines(db, `id ${IN}`, JSON.stringify(query.extraIds ?? [])));
+    collect(
+      readObservationRows(db, `unit ${IN}`, JSON.stringify(query.unitIds))
+    );
+    collect(
+      readObservationRows(db, `id ${IN}`, JSON.stringify(query.extraIds ?? []))
+    );
   });
 }
 
@@ -562,8 +613,8 @@ export function readObservationsForDays<S extends Observation>(
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
     const json = JSON.stringify(query.dates);
-    collect(obsLines(db, `date ${IN}`, json));
-    collect(obsLines(db, `when_day ${IN}`, json));
+    collect(readObservationRows(db, `date ${IN}`, json));
+    collect(readObservationRows(db, `when_day ${IN}`, json));
   });
 }
 
@@ -582,11 +633,13 @@ export function readObservationsForExtract<S extends Observation>(
     people,
     indexPath,
     (db, collect) => {
-      collect(obsLines(db, "date >= ?", query.recentFromDay));
-      collect(obsLines(db, `unit ${IN}`, JSON.stringify(query.unitIds)));
+      collect(readObservationRows(db, "date >= ?", query.recentFromDay));
+      collect(
+        readObservationRows(db, `unit ${IN}`, JSON.stringify(query.unitIds))
+      );
       if (query.priorSubjects.length > 0) {
         collect(
-          obsLines(
+          readObservationRows(
             db,
             `id in (select obs_id from obs_subjects_raw where subject ${IN}) and date >= ?`,
             JSON.stringify(rawSubjectsFor(db, people, query.priorSubjects)),
@@ -626,26 +679,21 @@ export function readObservationsForExtract<S extends Observation>(
   );
 }
 
-/** Observations at or above `minImportance` matching `subjects` (or owner/area targets when `includeAllKeepAt` is set). */
+/** Observations at or above `minImportance` matching `subjects`. */
 export function readObservationsForSubjects<S extends Observation>(
   people: PeopleReads<S>,
   query: {
-    includeAllKeepAt?: boolean;
     minImportance: number;
     subjects: readonly string[];
   },
   indexPath = INDEX_PATH
 ) {
-  if (!query.includeAllKeepAt && query.subjects.length === 0) {
+  if (query.subjects.length === 0) {
     return emptyHydratedObservations(people, indexPath);
   }
   return readHydratedObservations(people, indexPath, (db, collect) => {
-    if (query.includeAllKeepAt) {
-      collect(obsLines(db, "importance >= ?", query.minImportance));
-      return;
-    }
     collect(
-      obsLines(
+      readObservationRows(
         db,
         `id in (select obs_id from obs_subjects_raw where subject ${IN}) and importance >= ? order by seq`,
         JSON.stringify(rawSubjectsFor(db, people, query.subjects)),

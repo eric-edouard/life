@@ -8,9 +8,10 @@ import {
   runFixture,
 } from "../../test-data/store-fixtures";
 import { dayStart, localDate } from "../time/zone-store";
+import { messageUnits } from "./build-units";
 import { showFiles } from "./message-files";
+import { applyRules } from "./unit-rules";
 import { chatLines } from "./unit-words";
-import { applyRules, messageUnits } from "./units";
 
 /** The units of the notes copied to `dir`, read since `since`, their files shown. */
 const notesUnits = (since: Date, archive: string) =>

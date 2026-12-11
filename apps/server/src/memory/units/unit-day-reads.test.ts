@@ -18,8 +18,8 @@ import { readPeople } from "../people/read-people";
 import { readFetch } from "../reads/words";
 import { UNITS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
+import { readBuiltFor } from "./build-units";
 import { spokenLines } from "./unit-words";
-import { builtFor } from "./units";
 
 const date = "2030-04-02";
 const at = (clock: string) => `${date}T${clock}.000Z`;
@@ -120,7 +120,7 @@ test("a written unit's original range never rereads another date's messages", as
     read: () => rows,
   });
   try {
-    const built = builtFor(held, () => null);
+    const built = readBuiltFor(held, () => null);
     expect(built?.messages.map((m) => m.text)).toEqual([
       "First visit",
       "Second visit",
@@ -174,9 +174,9 @@ test("a Mail unit of an account Gmail now reads is read again from Gmail's copy,
     () => [sources.sourceOf("gmail")] as never
   );
   try {
-    expect(builtFor(held, () => null)?.messages.map((m) => m.text)).toEqual([
-      "Valuation attached",
-    ]);
+    expect(readBuiltFor(held, () => null)?.messages.map((m) => m.text)).toEqual(
+      ["Valuation attached"]
+    );
   } finally {
     stub.mockRestore();
     on.mockRestore();

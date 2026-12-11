@@ -14,7 +14,8 @@ import { preparePassages } from "./passages";
 import { readUnitDays } from "./read-units";
 import { recordPublication } from "./record-publication";
 import { isStoredOnly, kindOf, sourceOf } from "./sources";
-import { applyRules, isFrozen } from "./units";
+import { applyRules } from "./unit-rules";
+import { isFrozen } from "./units";
 
 /** Publishes the collected window only when every available source finished. */
 export async function publishUnits(evidence: Evidence, passages?: () => void) {

@@ -11,12 +11,8 @@ import { OWNER } from "../identity/read-truth";
 import { inputsOf } from "../runs/run";
 import { situationPath } from "../store/memory-paths";
 import { situationBlock } from "./situation-parts";
-import {
-  readSituationNow,
-  situationEpisodesOf,
-  situationInputOf,
-  targetsOf,
-} from "./situations";
+import { readSituationNow } from "./situation-reads";
+import { situationEpisodesOf, situationInputOf, targetsOf } from "./situations";
 
 const MARKERS = /<!-- \/?part(:\w+)? -->/g;
 const MAY_KEEP_PART = /<!-- part:mayKeep -->.*?<!-- \/part -->/;

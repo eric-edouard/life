@@ -20,8 +20,8 @@ import {
 } from "../../test-data/store-fixtures";
 import { styleSampleOf } from "../communication-styles/style-samples";
 import { cutOf, deletedEventsOf, NO_DELETIONS } from "../corrections/deletions";
+import { messageUnits } from "./build-units";
 import { chatLines } from "./unit-words";
-import { messageUnits } from "./units";
 
 const reactionOf = (events: SourceEvent[]) =>
   events.filter((e) => e.isReaction);

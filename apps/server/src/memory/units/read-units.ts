@@ -73,7 +73,7 @@ export const readJudgments = (): ReadonlyMap<string, Imported> =>
   readAppendedLatest(IMPORTED, Imported, (i) => i.conversation);
 
 /** The imported conversations the import step kept. */
-export const keptConversations = () =>
+export const readKeptConversations = () =>
   new Set(
     [...readJudgments().values()].flatMap((i) =>
       i.keep ? [i.conversation] : []

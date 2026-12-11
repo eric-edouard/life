@@ -24,19 +24,18 @@ import { loadTruth } from "../identity/read-truth";
 import { foldsOf } from "../people/who";
 import { UNITS } from "../store/memory-paths";
 import { dayRange, dayStart, time } from "../time/zone-store";
+import { messageUnits, readBuiltFor } from "./build-units";
 import { gather } from "./gather";
 import { readUnits } from "./read-units";
 import { SOURCES } from "./sources";
 import { unitId } from "./unit-ids";
 import { unitNow } from "./unit-now";
+import { applyRules } from "./unit-rules";
 import { syncVoiceUnits, writeUnits } from "./unit-writer";
 import {
-  applyRules,
-  builtFor,
   conversationLabel,
   isFrozen,
   MARKED,
-  messageUnits,
   oneToOne,
   speakerOf,
 } from "./units";
@@ -351,7 +350,7 @@ test("a stored repo-day is read from what it kept: its subjects under its first 
     summary: "Change 1; Change 2; Change 3",
     title: "photo-app: 3 commits (2 by others), +300 −60",
   };
-  const built = builtFor(unit, () => null);
+  const built = readBuiltFor(unit, () => null);
   expect(built?.text).toBe(
     "photo-app: 3 commits (2 by others), +300 −60\nChange 1; Change 2; Change 3"
   );

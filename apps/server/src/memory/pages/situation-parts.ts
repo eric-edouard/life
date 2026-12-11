@@ -14,7 +14,7 @@ import { readMayKeep } from "../identity/read-truth";
 import type { People } from "../people/read-people";
 import { lifeRefsOf } from "../refs/refs";
 import { replyLines } from "../runs/run";
-import { MEMORY } from "../store/memory-paths";
+import { MEMORY, situationPath } from "../store/memory-paths";
 import { locate, unsupportedNumbersOf } from "../units/quote-check";
 
 // The situations' one set of rules (docs/glossary.md: situation): a person's, a project's and a matter's are written by
@@ -48,6 +48,10 @@ export const readStoredSituation = (path: string, key: string) => {
     ? p.data
     : null;
 };
+
+/** A person's stored situation, as his deletions leave it. */
+export const readSituation = (ref: string) =>
+  readStoredSituation(situationPath(ref), shownKeyOf.situation(ref));
 
 /** The parts whose every cite is among `live`. */
 export const partsCitingOnly = (

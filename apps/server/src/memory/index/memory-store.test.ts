@@ -15,7 +15,7 @@ import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { madeBy, unit } from "../../test-data/record-fixtures";
-import { observationsAheadOf } from "../appointments/appointments";
+import { observationsAheadOf } from "../appointments/build-appointments";
 import { episodesNow } from "../corrections/status-folds";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { readAll } from "../decisions/agent-question-state";

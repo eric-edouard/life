@@ -67,7 +67,7 @@ export const githubSource: Descriptor = {
 };
 
 // Git and GitHub left Life (his word of 30 Nov 2026) and are not read again: their stored units stay, read from what
-// each kept (`units.ts` `builtFor`).
+// each kept (`units.ts` `readBuiltFor`).
 export const gitSource: Descriptor = {
   integration: {
     privacy:

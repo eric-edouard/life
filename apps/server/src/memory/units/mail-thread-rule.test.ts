@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SourceEvent } from "../../records/source";
-import { applyRules, messageUnits } from "./units";
+import { messageUnits } from "./build-units";
+import { applyRules } from "./unit-rules";
 
 const mail = (
   chat: string,

@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { daysBefore } from "../../core/clock";
+import { writeWhole } from "../../core/files";
 import { packed } from "../../core/lists";
 import { callCharsOf } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
@@ -260,9 +261,9 @@ export const fresh = (
   });
 };
 
-async function writeDay(day: string, list: Episode[]) {
+export async function writeDay(day: string, list: Episode[]) {
   await mkdir(EPISODES, { recursive: true });
-  await Bun.write(
+  writeWhole(
     join(EPISODES, `${day}.jsonl`),
     list.map((m) => `${JSON.stringify(Episode.parse(m))}\n`).join("")
   );

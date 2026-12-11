@@ -7,9 +7,9 @@ import { reconcile } from "../appointments/calendar-events";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
-import { localDate, windowRanges } from "../time/zone-store";
+import { localDate, readZones, windowRanges } from "../time/zone-store";
+import { messageUnits } from "../units/build-units";
 import { dayUnitId } from "../units/unit-ids";
-import { messageUnits } from "../units/units";
 import {
   isBeforeScreenWindow,
   SCREEN_OF,
@@ -98,7 +98,8 @@ test("the screen window starts no earlier than the calendar listing (a day befor
 
 test("an app open across midnight is charged to each date and split in the Past calendar", () => {
   const day = localDate(iso(T0));
-  const edge = windowRanges({ from: day, to: day })[0]?.to as string;
+  const edge = windowRanges({ from: day, to: day }, readZones())[0]
+    ?.to as string;
   const at = iso(Date.parse(edge) - 7 * MIN);
   const until = iso(Date.parse(edge) + 13 * MIN);
   const app = { ...stint("MAC", 0, 1, "com.google.Chrome"), at, until };
@@ -112,7 +113,10 @@ test("an app open across midnight is charged to each date and split in the Past 
 });
 
 test("a deleted original device-day cannot reappear as the clipped remainder of a website visit", async () => {
-  const [range] = windowRanges({ from: "2026-10-10", to: "2026-10-10" });
+  const [range] = windowRanges(
+    { from: "2026-10-10", to: "2026-10-10" },
+    readZones()
+  );
   const midnight = Date.parse(range?.from ?? "");
   const from = iso(midnight - 5 * MIN);
   const raw = {

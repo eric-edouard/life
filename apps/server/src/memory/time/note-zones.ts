@@ -2,7 +2,7 @@ import { clock, iso } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { Zone } from "../../records/zone";
 import { ZONES } from "../store/memory-paths";
-import { cutAt, zoneAt, zoneNow, zones } from "./zone-store";
+import { cutAt, readZones, zoneAt, zoneNow } from "./zone-store";
 
 /**
  * Records `tz`, where he is now (`readZoneHere`), when it is not the last one recorded: launchd's tick calls it, every
@@ -15,7 +15,7 @@ export async function noteZone(tz: string | undefined, now = clock()) {
     const from = cutAt(now, effective, tz).getTime();
     // Neutralize an older future cut in place. A past instant never gains a new zone.
     const pending = new Set(
-      zones()
+      readZones()
         .filter((z) => z.from > now.getTime())
         .map((z) => z.from)
     );

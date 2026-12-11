@@ -6,18 +6,18 @@ import type { ReadReply } from "../../records/read-reply";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import { READS } from "../people/read-replies";
 import {
-  appointmentReadingsOf,
-  arrivalsCitedBy,
-  heldIdsOf,
-  observationsAheadOf,
-  checkedAppointments as projectAppointments,
-} from "./appointments";
-import {
   arrivalAppointmentsOf,
   checkedAppointmentReply,
   isSameMeeting,
   meetingKeyOf,
 } from "./arrival-appointments";
+import {
+  appointmentReadingsOf,
+  arrivalsCitedBy,
+  heldIdsOf,
+  observationsAheadOf,
+  checkedAppointments as projectAppointments,
+} from "./build-appointments";
 
 const checkedAppointments = (
   answer: unknown,

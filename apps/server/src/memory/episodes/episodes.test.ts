@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
+import { open } from "node:fs/promises";
+import { join } from "node:path";
 import type { Correction } from "../../records/correction";
-import type { Episode } from "../../records/episode";
+import { Episode } from "../../records/episode";
 import type { MemoryLabel } from "../../records/memory-label";
 import type { Unit } from "../../records/unit";
 import type { Verdict } from "../../records/verdict";
@@ -8,6 +10,7 @@ import { ledger, madeBy, unit, verdict } from "../../test-data/record-fixtures";
 import { isRereadSince, rereadAt } from "../corrections/corrections";
 import { episodesNow } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
+import { EPISODES } from "../store/memory-paths";
 import { daysOf } from "../time/zone-time";
 import { areaLookup } from "../units/tags";
 import type { Built } from "../units/units";
@@ -22,6 +25,7 @@ import {
   fresh,
   heldDaysOf,
   unread,
+  writeDay,
 } from "./episodes";
 
 const built = (id: string, over: Parameters<typeof unit>[0] = {}): Built => ({
@@ -49,6 +53,25 @@ const episode = (over: Partial<Episode> = {}): Episode => ({
   what: "w",
   within: null,
   ...over,
+});
+
+describe("episode file", () => {
+  it("atomic-episode-publication: a reader of the previous file keeps its complete contents after publication", async () => {
+    const previous = episode();
+    const next = episode({ title: "New title" });
+    const path = join(EPISODES, `${previous.day}.jsonl`);
+    await writeDay(previous.day, [previous]);
+    const reader = await open(path, "r");
+    try {
+      await writeDay(previous.day, [next]);
+      expect(await reader.readFile("utf8")).toBe(
+        `${JSON.stringify(Episode.parse(previous))}\n`
+      );
+      expect(await Bun.file(path).json()).toStrictEqual(next);
+    } finally {
+      await reader.close();
+    }
+  });
 });
 
 test("a day's reply is checked: verdicts and episodes for its own units only, people from the directory, ids kept or minted", () => {

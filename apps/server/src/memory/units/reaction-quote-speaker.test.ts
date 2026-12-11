@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import type { SourceEvent } from "../../records/source";
 import { madeBy } from "../../test-data/record-fixtures";
+import { messageUnits } from "./build-units";
 import { parseObservations } from "./quote-check";
 import { chatLines } from "./unit-words";
-import { messageUnits, oneLineOf } from "./units";
+import { oneLineOf } from "./units";
 
 const words = "The workshop opens on Tuesday morning";
 const resolve = (handle: string) =>

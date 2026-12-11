@@ -9,7 +9,7 @@ import { Unresolved } from "../../records/unresolved";
 import { action } from "../../test-data/record-fixtures";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readAgent } from "../units/agent-source";
-import { messageUnits } from "../units/units";
+import { messageUnits } from "../units/build-units";
 import { readUnresolvedPeople } from "./read-people";
 
 afterAll(() => {
