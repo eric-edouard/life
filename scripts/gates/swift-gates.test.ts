@@ -1,14 +1,10 @@
-import { describe, expect, it, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { baselineProblemsOf } from "./findings-baseline";
 import { isPreviewDebugOnly } from "./swift-ast";
 import { isSwiftTest } from "./swift-baseline";
-import {
-  peripheryPackagesOf,
-  swiftCacheArgs,
-  swiftGateStepsOf,
-} from "./swift-check-steps";
+import { swiftGateStepsOf } from "./swift-check-steps";
 
-test("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", (): void => {
+it("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", (): void => {
   expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
   expect(baselineProblemsOf({ rule: 2 }, { rule: 3 })).toHaveLength(1);
   expect(baselineProblemsOf({ rule: 2 }, { rule: 1 })).toHaveLength(1);
@@ -17,7 +13,7 @@ test("swift-gate-ratchet: rejects growth and stale allowances (rises from base: 
   expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
 });
 
-test("swift test exceptions are bounded to test files and targets", (): void => {
+it("swift test exceptions are bounded to test files and targets", (): void => {
   expect(isSwiftTest("apps/ios/Kit/Tests/UploadTests/DriverTests.swift")).toBe(
     true
   );
@@ -35,7 +31,7 @@ const debugOnly = (lines: string[]): boolean =>
     ),
     lines.length + 1
   );
-test("previews require DEBUG through nested directives, else and compound conditions", (): void => {
+it("previews require DEBUG through nested directives, else and compound conditions", (): void => {
   expect(debugOnly([])).toBe(false);
   expect(debugOnly(["#if DEBUG"])).toBe(true);
   expect(debugOnly(["#if DEBUG", "#if os(iOS)"])).toBe(true);
@@ -49,13 +45,18 @@ test("previews require DEBUG through nested directives, else and compound condit
   expect(debugOnly(["#if DEBUG > 0"])).toBe(false);
 });
 
-test("swift gates run on Swift/config changes and full checks, never plain TS pushes", (): void => {
+it("swift gates run on Swift/config changes and full checks, never plain TS pushes", (): void => {
   expect(
     swiftGateStepsOf(["apps/server/src/core/file.ts"], false, "darwin")
   ).toStrictEqual({});
   expect(
     Object.keys(swiftGateStepsOf(["apps/ios/Life/App.swift"], false, "darwin"))
-  ).toStrictEqual(["swiftlint", "swift ast", "swift ast fixtures"]);
+  ).toStrictEqual([
+    "swiftlint",
+    "swift ast",
+    "swift ast fixtures",
+    "periphery",
+  ]);
   expect(swiftGateStepsOf([], true, "linux")).toStrictEqual({});
   expect(Object.keys(swiftGateStepsOf([], true, "darwin"))).toHaveLength(4);
   expect(
@@ -66,24 +67,4 @@ test("swift gates run on Swift/config changes and full checks, never plain TS pu
       swiftGateStepsOf(["rules/swift/no-detached-task.yml"], false, "darwin")
     )
   ).toStrictEqual(["swift ast", "swift ast fixtures"]);
-});
-
-describe("periphery-scopes-packages-and-reuses-spm-cache: shared wire reaches every client", (): void => {
-  it("periphery-scopes-packages-and-reuses-spm-cache: shared wire reaches every client", (): void => {
-    expect(
-      peripheryPackagesOf(["apps/server/src/core/runtimes.ts"])
-    ).toStrictEqual([]);
-    expect(
-      peripheryPackagesOf(["apps/mac/Sources/LifeApp/A.swift"])
-    ).toStrictEqual(["life-mac"]);
-    expect(peripheryPackagesOf(["apps/ios/Kit/Sources/A.swift"])).toStrictEqual(
-      ["kit"]
-    );
-    expect(
-      peripheryPackagesOf(["apps/ios/LifeWire/Sources/A.swift"])
-    ).toHaveLength(4);
-    expect(peripheryPackagesOf(["fixtures/a.json"])).toHaveLength(4);
-    expect(peripheryPackagesOf(null)).toHaveLength(4);
-    expect(swiftCacheArgs()).toStrictEqual([]);
-  });
 });

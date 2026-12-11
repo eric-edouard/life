@@ -10,7 +10,7 @@ public final class OnboardingFlowMachine {
     public var isPairVisible = true
     public private(set) var direction = 1
     public private(set) var isTransitioning = false
-    public enum Effect: Hashable { case access, pair, pairSwap, advance, pairAdvance }
+    public enum Effect: Hashable { case access, pairSwap, advance, pairAdvance }
     @ObservationIgnored private var effects: [Effect: Task<Void, Never>] = [:]
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var pendingTap: (@MainActor () -> Void)?

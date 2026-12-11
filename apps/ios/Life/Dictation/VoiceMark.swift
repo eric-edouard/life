@@ -1,15 +1,11 @@
 import AVFAudio
 import Accessibility
-import FieldDictation
-import Library
 import LifeUI
-import ServerAPI
 import SwiftUI
 
 struct VoiceMark: View {
     let level: Double
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let heights: [CGFloat] = [8, 14, 20, 14, 8]
 
     var body: some View {

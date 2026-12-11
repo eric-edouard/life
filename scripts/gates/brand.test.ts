@@ -173,7 +173,6 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
     onboardingLead: "thread-body",
     onboardingTitle: "onboarding-title",
     profileName: "profile",
-    quote: "header",
     rowTitle: "title",
     titleLight: "title",
   };

@@ -1,18 +1,13 @@
 import CaptureTypes
 import Capture
 import Incidents
-import Library
-import OwnerSettings
-import ServerAPI
 import SourceStore
 import SwiftUI
-import Timeline
 
 /// What the Pendant screen's controls do, against the stores. References and methods rather than closures, so the
 /// screen compares equal to itself while nothing it shows changed.
 struct PendantActions {
     let capture: CaptureStore
-    let sync: SyncStore
 
     /// What came of it: the condition it was for gone ("Reconnected", "Synced"), or still there. Opening iOS Settings
     /// has no answer here: the row changes when he comes back.

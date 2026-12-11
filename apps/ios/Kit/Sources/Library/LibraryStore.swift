@@ -110,13 +110,6 @@ public actor LibraryStore {
             """, [.int(visit.key), .blob(try encoder.encode(visit))])
     }
 
-    /// Fixes in `range`, for exports.
-    public func observations(in range: Range<CaptureInstant>) throws -> [PlaceObservation] {
-        try decode(
-            "SELECT json FROM observations WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY at_ms",
-            [.int(range.lowerBound.millis), .int(range.upperBound.millis)])
-    }
-
     /// Fixes and visits the server's location history doesn't have yet, oldest first, at most `limit` of each.
     public func unsentLocations(limit: Int) throws -> (fixes: [PlaceObservation], visits: [LocationVisit]) {
         (

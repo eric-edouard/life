@@ -1,4 +1,3 @@
-import LifeWire
 import LifeUI
 import SwiftUI
 import UIKit
@@ -14,14 +13,17 @@ struct StillRing: View {
     }
 
     var body: some View {
-        ZStack {
-            Circle().stroke(Palette.muted.opacity(Metrics.Opacity.wash * 2), lineWidth: size * 0.16)
+        let stroke = size * 0.16
+        // Half the stroke hangs outside the circle.
+        let overhang = stroke / 2
+        return ZStack {
+            Circle().stroke(Palette.muted.opacity(Metrics.Opacity.wash * 2), lineWidth: stroke)
             Circle().trim(from: 0, to: max(progress, 0.06)).stroke(
-                Palette.muted, style: StrokeStyle(lineWidth: size * 0.16, lineCap: .round)
+                Palette.muted, style: StrokeStyle(lineWidth: stroke, lineCap: .round)
             )
             .rotationEffect(.degrees(-90))
         }
-        .padding(size * 0.08).frame(width: size, height: size).accessibilityLabel(UICopy.underWay).accessibilityValue(
+        .padding(overhang).frame(width: size, height: size).accessibilityLabel(UICopy.underWay).accessibilityValue(
             Text(progress, format: .percent.precision(.fractionLength(0))))
     }
 }

@@ -100,10 +100,10 @@ import LifeWire
                             SheetHeader(title: "Settings") {}; SheetHeader {}
                         }
                     }
-                    .frame(height: 180)
+                    .frame(height: Metrics.CatalogFrame.sheet)
                 },
                 Sample("CloseItem") {
-                    SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: 96)
+                    SheetRouter { Color.clear.toolbar { CloseItem {} } }.frame(height: Metrics.CatalogFrame.toolbar)
                 },
                 Sample("TintPill") { TintPill(title: "Later") },
                 Sample("DurationText") {
@@ -164,10 +164,10 @@ import LifeWire
                     Button("Press") {}.buttonStyle(SpringPressStyle())
                 },
                 Sample("LaunchSplashOverlay") {
-                    LaunchSplashOverlay().frame(height: 140)
+                    LaunchSplashOverlay().frame(height: Metrics.CatalogFrame.splash)
                 },
                 Sample("OnboardingAmbientGlow") {
-                    OnboardingAmbientGlow().frame(height: 120)
+                    OnboardingAmbientGlow().frame(height: Metrics.CatalogFrame.glow)
                 },
                 Sample("OnboardingHeroMark") {
                     HStack(spacing: Metrics.Spacing.l) {
@@ -331,7 +331,7 @@ import LifeWire
             PageShell {
                 Text("Focus page content")
             }
-            .frame(height: 200)
+            .frame(height: Metrics.CatalogFrame.page)
         }
     }
 #endif

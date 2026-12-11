@@ -140,7 +140,7 @@ private struct RecordingButton: View {
                     .font(.caption2)
                     .opacity(Metrics.Opacity.faded * 2)
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
+            .frame(maxWidth: .infinity, minHeight: Metrics.watchButton)
         }
         .buttonStyle(.glassProminent)
         .tint(

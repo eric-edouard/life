@@ -11,6 +11,7 @@ public struct MessageTranslation: View {
     private let sharedVisibility: Binding<MessageTranslationVisibility>?
     @Environment(\.messageTranslationOwner) private var owner
     @State private var translated: String?
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var localVisibility = MessageTranslationVisibility.automatic
     @State private var isMissing = false
     @State private var download: TranslationSession.Configuration?

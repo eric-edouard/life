@@ -286,11 +286,6 @@ public struct QuickSuggestions: Decodable, Sendable, Equatable {
         why = try c.decodeIfPresent(String.self, forKey: .why)
     }
 
-    /// `read_quick_suggestions`' answer, if this build reads it.
-    public static func parsed(_ text: String) -> QuickSuggestions? {
-        try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))
-    }
-
     /// The suggestion a notification kept (its id), as Life holds it now.
     public func suggestion(_ id: String?) -> Suggestion? { suggestions.first { $0.id == id } }
 

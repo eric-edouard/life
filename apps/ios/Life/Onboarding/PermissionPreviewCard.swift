@@ -13,7 +13,7 @@ struct PermissionPreviewCard: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: Metrics.Radius.control * 0.75)
                         .fill(Palette.fg)
-                        .frame(width: 34, height: 34)
+                        .frame(width: Metrics.permissionDisc, height: Metrics.permissionDisc)
                     Glyph(.life, size: 17)
                         .foregroundStyle(Palette.on)
                 }
@@ -42,7 +42,7 @@ struct PermissionPreviewCard: View {
             HStack(spacing: Metrics.Spacing.m) {
                 Glyph(.pin, size: 17)
                     .foregroundStyle(Palette.fg)
-                    .frame(width: 34, height: 34)
+                    .frame(width: Metrics.permissionDisc, height: Metrics.permissionDisc)
                     .background(Palette.tint, in: .circle)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
                     Text("Café Lumen")
@@ -69,7 +69,7 @@ struct PermissionPreviewCard: View {
                 Spacer(minLength: 0)
                 Glyph(.mic, size: 17)
                     .foregroundStyle(Palette.fg)
-                    .frame(width: 34, height: 34)
+                    .frame(width: Metrics.permissionDisc, height: Metrics.permissionDisc)
                     .background(Palette.tint, in: .circle)
             }
             .padding(.leading, Metrics.Spacing.l)

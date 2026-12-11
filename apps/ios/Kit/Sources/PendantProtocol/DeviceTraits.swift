@@ -9,7 +9,6 @@ public struct DeviceTraits: Sendable {
     public let anchorsClock: Bool
     public let carriesDrainIntoNewLife: Bool
     public let restartsNumbersWhenCleared: Bool
-    public let source: String
 
     /// Existing capture defaults, kept byte-for-byte in behavior; protocol observations are recorded in docs/pendant.md.
     public static let ackBatchSize = 25
@@ -21,14 +20,14 @@ public struct DeviceTraits: Sendable {
     public static let stallTimeout: Duration = .seconds(360)
 
     public static let all: [DeviceKind: DeviceTraits] = [
+        // docs/research/pendant-vad.md; docs/pendant.md
         .limitless: .init(
             deviceID: "limitless-pendant", advertisedService: PendantGATT.service, clockStepMillis: nil,
-            holdsLink: true, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false,
-            source: "docs/research/pendant-vad.md; docs/pendant.md"),
+            holdsLink: true, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false),
+        // docs/research/omi.md; transport.c 3.0.21 and 3.0.24
         .omi: .init(
             deviceID: "omi-pendant", advertisedService: OmiGATT.audioService, clockStepMillis: 1000,
-            holdsLink: false, anchorsClock: false, carriesDrainIntoNewLife: true, restartsNumbersWhenCleared: true,
-            source: "docs/research/omi.md; transport.c 3.0.21 and 3.0.24"),
+            holdsLink: false, anchorsClock: false, carriesDrainIntoNewLife: true, restartsNumbersWhenCleared: true),
     ]
 }
 

@@ -1,5 +1,12 @@
-# Periphery 3.8.0; public APIs have consumers in the phone's Xcode targets.
-retain_public: true
+# Periphery 3.8.0 over every Swift client at once (scripts/gates/swift-periphery.ts), so a `public` nobody uses is dead.
+# Codable and Equatable properties mirror the wire and drive SwiftUI's diffing: never read by name, still used.
+# The notification extensions are NSObject subclasses, named only by their Info.plist.
+retain_objc_accessible: true
+retain_swift_ui_previews: true
+retain_codable_properties: true
+retain_equatable_properties: true
+# Access levels are not dead code.
+disable_redundant_public_analysis: true
 disable_update_check: true
 format: json
 quiet: true

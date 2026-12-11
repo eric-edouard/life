@@ -1,15 +1,20 @@
-import { stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
-import { parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import emptyProject from "./periphery-project.json" with { type: "json" };
 import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
-import { SWIFT_PACKAGES, swiftCacheArgs } from "./swift-check-steps";
+import {
+  phoneBuildCommand,
+  SWIFT_PACKAGES,
+  swiftCacheArgs,
+} from "./swift-check-steps";
 
 const BUILD_TIMEOUT_MS = 1_800_000;
 const SCAN_TIMEOUT_MS = 300_000;
-const LOCATION = /^(?<capture1>.*):(?<capture2>\d+):\d+$/u;
+const LOCATION = /^(?<path>.*):(?<line>\d+):\d+$/u;
 interface PeripheryFinding {
   hints: string[];
   kind: string;
@@ -17,20 +22,8 @@ interface PeripheryFinding {
   name: string;
 }
 
-const ensureIndex = async (
-  root: string,
-  name: string,
-  built: string[]
-): Promise<void> => {
-  if (
-    built.includes(name) &&
-    (await stat(resolve(`.build/${name}/out/v5`)).then(
-      (file) => file.isDirectory(),
-      () => false
-    ))
-  ) {
-    return;
-  }
+/** Incremental: a no-op when the check's own Swift steps just built. */
+const buildPackage = async (root: string, name: string): Promise<void> => {
   // Sparkle is fetched and verified by the existing packaging door, never launched.
   if (name === "life-mac") {
     await execOk(["bun", "scripts/packaging/app.ts", "--sparkle"], {
@@ -57,153 +50,92 @@ const ensureIndex = async (
   );
 };
 
-const findingsOf = (root: string, rows: PeripheryFinding[]): GateFinding[] =>
-  rows.flatMap(
-    (
-      row: PeripheryFinding
-    ): { key: string; line: number; message: string; path: string }[] => {
-      const location = LOCATION.exec(row.location);
-      if (!location) {
-        throw new Error(`Invalid Periphery location: ${row.location}`);
-      }
-      const path = swiftPath(location[1] ?? "");
-      if (!path.startsWith(`${root}/`) || isSwiftTest(path)) {
-        return [];
-      }
-      return row.hints.map(
-        (
-          hint: string
-        ): { key: string; line: number; message: string; path: string } => ({
-          key: `${path}:${row.kind}:${row.name}:${hint}`,
-          line: Number(location[2]),
-          message: `Periphery ${hint}: ${row.name}`,
-          path,
-        })
-      );
+const findingsOf = (rows: PeripheryFinding[]): GateFinding[] =>
+  rows.flatMap((row: PeripheryFinding): GateFinding[] => {
+    const location = LOCATION.exec(row.location);
+    if (!location) {
+      throw new Error(`Invalid Periphery location: ${row.location}`);
     }
-  );
+    const path = swiftPath(location.groups?.path ?? "");
+    if (!path.startsWith("apps/") || isSwiftTest(path)) {
+      return [];
+    }
+    return row.hints.map(
+      (hint: string): GateFinding => ({
+        key: `${path}:${row.kind}:${row.name}:${hint}`,
+        line: Number(location.groups?.line),
+        message: `Periphery ${hint}: ${row.name}`,
+        path,
+      })
+    );
+  });
 
-const readPackageFindings = async (
-  root: string,
-  name: string,
-  built: string[]
-): Promise<GateFinding[]> => {
-  await ensureIndex(root, name, built);
-  // Swift 6.4 stores the index at out/, not debug/index/store.
-  const output = await execOk(
-    [
-      "periphery",
-      "scan",
-      "--project-root",
-      root,
-      "--config",
-      resolve(".periphery.yml"),
-      "--index-store-path",
-      resolve(`.build/${name}/out`),
-    ],
-    { timeout: SCAN_TIMEOUT_MS }
+/** Every client's index store, built or incrementally refreshed. */
+const buildIndexes = async (): Promise<string[]> => {
+  await Promise.all(
+    SWIFT_PACKAGES.map(
+      ([root, name]: (typeof SWIFT_PACKAGES)[number]): Promise<void> =>
+        buildPackage(root, name)
+    )
   );
-  return findingsOf(root, JSON.parse(output));
+  await execOk(["tools/heavy.sh", ...phoneBuildCommand()], {
+    timeout: BUILD_TIMEOUT_MS,
+  });
+  return [
+    ...SWIFT_PACKAGES.map(([, name]: (typeof SWIFT_PACKAGES)[number]): string =>
+      resolve(`.build/${name}/out`)
+    ),
+    resolve(".build/DerivedData/Index.noindex/DataStore"),
+  ];
 };
 
-export const readPeripheryFindings = async (
-  names: string[] = SWIFT_PACKAGES.map(
-    ([, name]:
-      | readonly ["apps/ios/LifeWire", "life-wire"]
-      | readonly ["apps/ios/Kit", "kit"]
-      | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/voice-quiet", "voice-quiet"]):
-      | "life-wire"
-      | "kit"
-      | "voice-quiet"
-      | "life-mac" => name
-  ),
-  built: string[] = []
-): Promise<GateFinding[]> => {
+const scan = async (indexstores: string[]): Promise<PeripheryFinding[]> => {
+  const folder = await mkdtemp(join(tmpdir(), "life-periphery-"));
+  try {
+    const project = join(folder, "project.json");
+    // The extensions' principal classes are named only in their Info.plists.
+    const plists = await Array.fromAsync(
+      new Bun.Glob("apps/ios/{*,Watch/*}/Info.plist").scan(".")
+    );
+    await writeFile(
+      project,
+      JSON.stringify({
+        ...emptyProject,
+        indexstores,
+        plists: plists.map((path: string): string => resolve(path)),
+      })
+    );
+    const output = await execOk(
+      [
+        "periphery",
+        "scan",
+        "--config",
+        resolve(".periphery.yml"),
+        "--generic-project-config",
+        project,
+      ],
+      { timeout: SCAN_TIMEOUT_MS }
+    );
+    const rows: PeripheryFinding[] = JSON.parse(output);
+    return rows;
+  } finally {
+    await rm(folder, { force: true, recursive: true });
+  }
+};
+
+/** One scan over every client's index: only then is an unused `public` in Kit or LifeWire really unused. */
+export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
   if (swiftCommand(["periphery", "version"]).trim() !== "3.8.0") {
     throw new Error("Periphery 3.8.0 required");
   }
-  const packages = SWIFT_PACKAGES.filter(
-    ([, name]:
-      | readonly ["apps/ios/LifeWire", "life-wire"]
-      | readonly ["apps/ios/Kit", "kit"]
-      | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
-      names.includes(name)
-  );
-  return (
-    await Promise.all(
-      packages.map(
-        ([root, name]:
-          | readonly ["apps/ios/LifeWire", "life-wire"]
-          | readonly ["apps/ios/Kit", "kit"]
-          | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/voice-quiet", "voice-quiet"]): Promise<
-          GateFinding[]
-        > => readPackageFindings(root, name, built)
-      )
-    )
-  ).flat();
+  return findingsOf(await scan(await buildIndexes()));
 };
 
 if (import.meta.main) {
-  const { positionals, values } = parseScriptArgs({
-    allowPositionals: true,
-    options: { built: { type: "string", multiple: true } },
-    usage:
-      "Usage: bun scripts/gates/swift-periphery.ts [package…] [--built package…]",
-  });
-  const names =
-    positionals.length > 0
-      ? positionals
-      : SWIFT_PACKAGES.map(
-          ([, name]:
-            | readonly ["apps/ios/LifeWire", "life-wire"]
-            | readonly ["apps/ios/Kit", "kit"]
-            | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/voice-quiet", "voice-quiet"]):
-            | "life-wire"
-            | "kit"
-            | "voice-quiet"
-            | "life-mac" => name
-        );
-  if (
-    [...names, ...(values.built ?? [])].some((name: string): boolean =>
-      SWIFT_PACKAGES.every(
-        ([, known]:
-          | readonly ["apps/ios/LifeWire", "life-wire"]
-          | readonly ["apps/ios/Kit", "kit"]
-          | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
-          name !== known
-      )
-    )
-  ) {
-    throw new Error("Unknown Swift package");
-  }
   try {
-    const findings = await readPeripheryFindings(names, values.built);
+    const findings = await readPeripheryFindings();
     runFindingGate((): void =>
-      checkFindingBaseline(
-        "scripts/gates/periphery-baseline.json",
-        findings,
-        [],
-        SWIFT_PACKAGES.filter(
-          ([, name]:
-            | readonly ["apps/ios/LifeWire", "life-wire"]
-            | readonly ["apps/ios/Kit", "kit"]
-            | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
-            names.includes(name)
-        ).map(
-          ([root]:
-            | readonly ["apps/ios/LifeWire", "life-wire"]
-            | readonly ["apps/ios/Kit", "kit"]
-            | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/voice-quiet", "voice-quiet"]): string =>
-            `${root}/`
-        )
-      )
+      checkFindingBaseline("scripts/gates/periphery-baseline.json", findings)
     );
   } catch (error) {
     runFindingGate((): never => {

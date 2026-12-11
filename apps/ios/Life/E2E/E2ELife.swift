@@ -290,7 +290,7 @@ import LifeTransport
                 return Self.json([
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
-            case "/mcp": return tool(held: held, name: name, step: step, steps: Array(steps), log: log)
+            case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
             case let path where path.hasPrefix("/files/dec_"):
                 // A card's file: one made-up PDF for any of them.
                 log(["file": path])
@@ -451,7 +451,7 @@ import LifeTransport
 
         /// One `tools/call`.
         private func tool(
-            held: Held, name: String, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
+            held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
         ) -> Reply {
             let message = body
             let params = message["params"] as? [String: Any] ?? [:]

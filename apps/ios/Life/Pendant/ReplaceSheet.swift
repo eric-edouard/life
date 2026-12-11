@@ -1,5 +1,4 @@
 import CaptureTypes
-import Capture
 import LifeUI
 import SwiftUI
 import Upload

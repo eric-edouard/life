@@ -206,9 +206,4 @@ public struct AgentHealth: Decodable, Sendable, Equatable {
 
     public let verdict: Verdict
     public let why: [String]
-
-    public init(verdict: Verdict, why: [String]) {
-        self.verdict = verdict
-        self.why = why
-    }
 }

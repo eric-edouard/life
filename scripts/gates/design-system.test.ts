@@ -65,9 +65,6 @@ const RULES: Record<string, RegExp> = {
 };
 
 const CAPS: Record<string, Record<string, number>> = {
-  "Dictation/DictationStream.swift": {
-    height: 1,
-  },
   "Dictation/VoiceMark.swift": {
     capsule: 1,
     width: 1,
@@ -120,14 +117,9 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "Onboarding/OnboardingProgressIndicator.swift": {
     capsule: 1,
-    height: 1,
   },
   "Onboarding/PairMenuBarInstruction.swift": {
     radius: 1,
-  },
-  "Onboarding/PermissionPreviewCard.swift": {
-    height: 3,
-    width: 3,
   },
   "Pendant/CaptureStore.swift": {
     sleep: 2,
@@ -139,7 +131,6 @@ const CAPS: Record<string, Record<string, number>> = {
     capsule: 2,
   },
   "Root/LaunchSplashView.swift": {
-    colour: 1,
     sleep: 3,
   },
   "Root/RootView.swift": {
@@ -159,7 +150,6 @@ const CAPS: Record<string, Record<string, number>> = {
     blockRadius: 1,
   },
   "Watch/App/LifeWatchApp.swift": {
-    height: 1,
     sleep: 1,
     spinner: 1,
   },
@@ -178,11 +168,6 @@ const SYSTEM_RULES: Record<string, RegExp> = {
 const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   "Life/DesignSystem/Catalog/Catalog.swift": {
     capsule: 1,
-    height: 2,
-    width: 1,
-  },
-  "Life/DesignSystem/Catalog/CatalogAdditionalSamples.swift": {
-    height: 5,
   },
   "Life/DesignSystem/Catalog/CatalogMessagingSamples.swift": {
     blockRadius: 1,
@@ -214,10 +199,6 @@ const SYSTEM_CAPS: Record<string, Record<string, number>> = {
   },
   "LifeUI/MessageBubble.swift": {
     colour: 2,
-  },
-  "LifeUI/PayCodeBox.swift": {
-    height: 1,
-    width: 1,
   },
 };
 const swiftPathOf = (path: string) => {

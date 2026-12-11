@@ -10,8 +10,8 @@ public struct PageTempFiles: Sendable {
 
     public init(root: URL) { self.root = root }
 
-    /// Page `page`'s file `token`, named `name`: the one already there, else `read`'s bytes written once. So a page that
-    /// asks again (its view restarted on a tab switch back) never reads it twice.
+    // periphery:ignore:parameters isolation - runs on the caller's isolation
+    /// Page `page`'s file `token`: the one there, else `read`'s bytes written once, so a restarted view never reads twice.
     public func file(
         _ token: String, named name: String, page: UUID, isolation: isolated (any Actor)? = #isolation,
         read: () async throws -> Data

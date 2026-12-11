@@ -1,18 +1,13 @@
 import CaptureTypes
 import Capture
 import Incidents
-import Library
 import LifeUI
 import OwnerSettings
 import PendantProtocol
-import ServerAPI
 import SourceStore
 import SwiftUI
-import Timeline
-import Upload
 
 struct PendantScreen: View {
-    @Environment(\.dynamicTypeSize) private var size
     let capture: CaptureFacts
     let actions: PendantActions
 
@@ -32,7 +27,7 @@ struct PendantScreen: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Metrics.gutter) {
-                        status(reading, now: now)
+                        status(reading)
                         if reading.state != .noPendant { boxes }
                     }
                     .padding(.horizontal, Metrics.gutter)
@@ -60,7 +55,7 @@ struct PendantScreen: View {
 
     /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
-    private func status(_ reading: PendantReading, now: Date) -> some View {
+    private func status(_ reading: PendantReading) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
             let isOn = reading.state == .recording && !reading.isFlag
             Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)

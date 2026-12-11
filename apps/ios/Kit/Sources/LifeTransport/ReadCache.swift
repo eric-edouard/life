@@ -71,16 +71,6 @@ public struct ReadCache: Sendable {
         return (String(decoding: plain, as: UTF8.self), at)
     }
 
-    /// When the oldest read kept was asked, `except` one key (a file that is not a read); nil when none is kept.
-    public func oldest(except key: String) -> Date? {
-        let files =
-            (try? FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        return files.filter { $0.lastPathComponent != file(key).lastPathComponent }.compactMap {
-            try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        }.min()
-    }
-
     public static let maxFiles = 64
     public static let maxBytes: Int64 = 16 * 1024 * 1024
 

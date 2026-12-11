@@ -13,6 +13,7 @@ extension EnvironmentValues {
 struct PageShell<Content: View>: View {
     var trailingLabel: String?
     @ViewBuilder var content: () -> Content
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var position = ScrollPosition()
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 

@@ -33,10 +33,6 @@ public struct AgentChangeResult: Decodable, Sendable, Equatable {
     public let failed: Failure?
     /// A start that did not happen left nothing running.
     public let nothingRunning: Bool?
-    public init(action: String, state: State, agent: String?, move: String? = nil) {
-        (self.action, self.state, self.agent, self.move) = (action, state, agent, move)
-        (runtime, stages, failed, nothingRunning) = (nil, nil, nil, nil)
-    }
 
     public static func parsed(_ text: String) -> Self? {
         try? JSONDecoder.wire.decode(Self.self, from: Data(text.utf8))

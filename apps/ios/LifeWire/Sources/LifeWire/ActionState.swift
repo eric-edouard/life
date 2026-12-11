@@ -125,7 +125,6 @@ public enum ActionState<Proof: Sendable & Equatable>: Sendable, Equatable {
 /// after `stillWorkingAfter`, and it ends not done after `noAnswerAfter`. `noAnswer` is the one wording of a Mac that does
 /// not answer, the sync mark's too.
 public enum MacSilence {
-    public static let stillWorkingAfter: TimeInterval = 8
     public static let noAnswerAfter: TimeInterval = 20
     public static let noAnswer = "No answer from your computer"
 }

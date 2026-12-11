@@ -117,11 +117,6 @@ public struct RecordingGlance: Codable, Hashable, Sendable {
     /// When what this says turns out of date: the reading or the battery goes "last known", a request stops waiting.
     public var changeDates: [Date] { [currentUntil, pending?.until, batteryCurrentUntil].compactMap(\.self) }
 
-    /// The Pendant reported recording, recently, and is connected.
-    public func isRecording(now: Date) -> Bool {
-        if case .confirmed(.recording, _) = reading(now: now) { true } else { false }
-    }
-
     // MARK: Changes
 
     public enum Change: Sendable, Equatable {

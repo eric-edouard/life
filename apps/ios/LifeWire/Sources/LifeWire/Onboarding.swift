@@ -401,6 +401,5 @@ public struct Onboarding: Codable, Equatable, Sendable {
     }
     public static let setUpPhone = "Set up your phone"
     public static let allOnPhone = "That’s all I need on your phone."
-    public static let waits = "Sure. It waits with the rest, never a reminder."
     public static let leftLine = "From setup · Later"
 }

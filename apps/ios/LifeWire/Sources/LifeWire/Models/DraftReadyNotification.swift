@@ -98,8 +98,6 @@ public enum DraftReadyNotification {
     /// Every bubble whole, one per line, in order: what he sends is what he read, never clipped.
     public static func body(_ bubbles: [String]) -> String { bubbles.joined(separator: "\n") }
 
-    /// The fixed words of a push the service couldn't read (gone, none, timed out, the Mac asleep): no Send.
-    public static let fallback = "A draft is ready"
     /// The answer refused: the draft read again is not the one shown.
     public static let changed = "That draft changed. Open the chat"
     /// The tap found the draft gone: answered, withdrawn or replaced.

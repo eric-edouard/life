@@ -1,7 +1,6 @@
 import LifeWire
 import LifeUI
 import SwiftUI
-import Wire
 
 /// A passage of what was said, only its words with a Play (owner, 26 Nov 2026: "the clip is only its words read
 /// along"): a card's voice clip, or a chat's voice note (§10.6). While it plays, the words said so far are `fg` and the

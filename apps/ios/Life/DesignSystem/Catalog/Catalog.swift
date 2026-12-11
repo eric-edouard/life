@@ -9,6 +9,7 @@ import Wire
     /// The gallery and the named screenshot fixtures share these made-up samples.
     struct CatalogView: View {
         @State private var opened: Set<Int> = [0]
+        // periphery:ignore - read through `$`, which Periphery misses on `@State`
         @State private var position: ScrollPosition
         var close: (() -> Void)?
         private let page: String?
@@ -69,7 +70,9 @@ import Wire
                     }
                     .scrollPosition($position)
                     // The status bar's band stays the page's own colour: no sample above the one captured shows in it.
-                    .overlay(alignment: .top) { Palette.bg.frame(height: 0).ignoresSafeArea(edges: .top) }
+                    .overlay(alignment: .top) {
+                        Palette.bg.frame(height: Metrics.Spacing.zero).ignoresSafeArea(edges: .top)
+                    }
                 }
                 .foregroundStyle(Palette.fg).font(.body15).preferredColorScheme(Self.scheme)
                 .environment(\.isEveryAppInstalled, true)
@@ -509,7 +512,9 @@ import Wire
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("CopyButton") { CopyButton(text: "180", label: "Copy the amount") },
                 Sample("SpendLine") { SpendLine(line: "About 1 € more · 1 € so far") },
-                Sample("QRImage") { QRImage(text: "catalog sample").frame(width: 168, height: 168) },
+                Sample("QRImage") {
+                    QRImage(text: "catalog sample").frame(width: Metrics.payCode, height: Metrics.payCode)
+                },
                 Sample("PayCodeBox") {
                     let decision: Decision = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())

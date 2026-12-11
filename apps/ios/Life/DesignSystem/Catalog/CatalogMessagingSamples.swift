@@ -508,6 +508,7 @@ import LifeWire
     }
 
     private struct PlatformFilterBarSample: View {
+        // periphery:ignore - read through `$`, which Periphery misses on `@State`
         @State private var selection: Set<String> = []
 
         var body: some View {

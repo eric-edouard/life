@@ -1,9 +1,7 @@
 import AVFAudio
 import Accessibility
 import FieldDictation
-import Library
 import LifeUI
-import ServerAPI
 import SwiftUI
 
 struct DictationStream: View {
@@ -36,7 +34,7 @@ struct DictationStream: View {
                 }
             }
         }
-        .frame(height: 26)
+        .frame(height: Metrics.waveform)
         .accessibilityHidden(true)
     }
 }
