@@ -6,6 +6,7 @@ import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
 import { readAppointments } from "../appointments/appointments";
 import { deletionsNow } from "../corrections/corrections";
+import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { search } from "../search/search";
 import { dayNow } from "../time/zone-store";
@@ -63,12 +64,14 @@ const openStepsOf = (book: readonly MatterView[]) =>
     ])
   );
 
-async function readBookNow(today: string) {
+async function readBookNow(
+  today: string
+): Promise<{ book: MatterView[]; people: People } | undefined> {
   try {
     const people = await readPeople();
     return { book: await readMatterBook(people, today), people };
   } catch {
-    // unreadable: the look goes on without the book
+    return undefined; // unreadable: the look goes on without the book
   }
 }
 

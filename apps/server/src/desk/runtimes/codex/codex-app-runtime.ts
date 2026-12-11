@@ -561,14 +561,14 @@ const openOf =
           ...(a.model ? { model: a.model } : {}),
           ...(a.effort ? { effort: a.effort } : {}),
         })
-        .then((res) => {
+        .then((res): Promise<Record<string, unknown>> | undefined => {
           const t = res.turn as { id?: string } | undefined;
           named.resolve(t?.id);
           if (!t?.id) {
             if (turn.isCancelled) {
               turn.resolve(CANCELLED);
             }
-            return;
+            return undefined;
           }
           turn.turnId = t.id;
           if (turn.isCancelled) {
@@ -577,6 +577,7 @@ const openOf =
               turnId: t.id,
             });
           }
+          return undefined;
         })
         .catch((error) => {
           named.resolve(undefined);

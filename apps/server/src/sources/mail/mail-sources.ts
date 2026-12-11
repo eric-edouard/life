@@ -52,12 +52,13 @@ export const mailSource: Descriptor = {
   label: "Mail",
   macOnly: true,
   messageAt: (id) => readMailAt(id),
-  missing: () => {
+  missing: (): "Full Disk Access for Life" | undefined => {
     try {
       mailRoot();
     } catch {
       return FULL_DISK;
     }
+    return undefined;
   },
   name: "mail",
   newest: newestMail,

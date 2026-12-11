@@ -121,6 +121,18 @@ const storedStartOf = (db: Database) => ({
       .get(job, index)?.at,
 });
 
+/** Deletes the turn `<job>:<turn>`. Returns its stored start. */
+const dropTurn = (
+  db: Database,
+  ref: string
+): ReturnType<ReturnType<typeof storedStartOf>["turn"]> => {
+  const cut = ref.lastIndexOf(":");
+  const [job, index] = [ref.slice(0, cut), Number(ref.slice(cut + 1))];
+  const at = storedStartOf(db).turn(job, index);
+  db.run("delete from turns where job_id = ? and turn_index = ?", [job, index]);
+  return at;
+};
+
 /** Deletes what the feed says went: a conversation or a turn (`<job>:<turn>`). Returns its stored start. */
 function drop(db: Database, r: Page["removed"][number]) {
   if (r.kind === "conversation") {
@@ -128,16 +140,7 @@ function drop(db: Database, r: Page["removed"][number]) {
     db.run("delete from conversations where id = ?", [r.ref]);
     return at;
   }
-  if (r.kind === "turn") {
-    const cut = r.ref.lastIndexOf(":");
-    const [job, index] = [r.ref.slice(0, cut), Number(r.ref.slice(cut + 1))];
-    const at = storedStartOf(db).turn(job, index);
-    db.run("delete from turns where job_id = ? and turn_index = ?", [
-      job,
-      index,
-    ]);
-    return at;
-  }
+  return r.kind === "turn" ? dropTurn(db, r.ref) : undefined;
 }
 
 /** A page's recordings as stored rows. A withdrawn one (a removed `job` with its first page) is kept, not dropped: its pages are not in until the phone sends them again (`voice-server-speech.ts`). */

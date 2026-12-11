@@ -453,7 +453,7 @@ export async function readRefsProblem(
   reads: SharedReads,
   named: (id: string) => string,
   what: string
-) {
+): Promise<string | undefined> {
   for (const id of ids) {
     const ref = parseRef(id);
     // biome-ignore lint/performance/noAwaitInLoops: stops at the first dead ref
@@ -462,4 +462,5 @@ export async function readRefsProblem(
       return `${named(id)} opens nothing (${found.why}): ${what} is a ref \`fetch\` opens`;
     }
   }
+  return undefined;
 }

@@ -572,9 +572,7 @@ const workerStall = (name: string): { maxMs: number } | undefined => {
   if (name === "test") {
     return { maxMs: 150_000 };
   }
-  if (name === "voice test") {
-    return { maxMs: 180_000 };
-  }
+  return name === "voice test" ? { maxMs: 180_000 } : undefined;
 };
 const started = performance.now();
 const testReports = new Map<string, string>();

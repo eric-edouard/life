@@ -78,13 +78,23 @@ export function chatTakesOf(f?: RoomFeatures, isJoined = false): ChatTakes {
 }
 
 /** What of a draft's files the room can't take: a kind, a size, words with the first (its caption). */
-function fileProblemOf(d: Outgoing, f?: RoomFeatures) {
+function fileProblemOf(
+  d: Outgoing,
+  f?: RoomFeatures
+): `this chat ${string}` | undefined {
   for (const file of d.files ?? []) {
     const ff = f?.file?.[msgtypeOf(file.mime)];
     const types = ff?.mime_types ?? {};
-    const level =
-      types[file.mime] ?? types[`${file.mime.split("/")[0]}/*`] ?? types["*/*"];
-    if (!(ff && takes(level))) {
+    if (
+      !(
+        ff &&
+        takes(
+          types[file.mime] ??
+            types[`${file.mime.split("/")[0]}/*`] ??
+            types["*/*"]
+        )
+      )
+    ) {
       return `this chat takes no ${file.mime} files`;
     }
     if (ff.max_size && file.bytes.length > ff.max_size) {
@@ -94,6 +104,7 @@ function fileProblemOf(d: Outgoing, f?: RoomFeatures) {
       return "this chat takes no caption on a file: send the text as its own card";
     }
   }
+  return undefined;
 }
 
 /**

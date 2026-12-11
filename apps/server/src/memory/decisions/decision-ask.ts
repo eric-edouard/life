@@ -258,7 +258,7 @@ async function askCard(
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
   const contextProblem = await decisionRefsProblemOf(ask, reads);
-  if (contextProblem) {
+  if (contextProblem !== undefined) {
     throw notDone(`${contextProblem}.`);
   }
   const matter = isOnMatter(ask.subject)

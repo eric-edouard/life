@@ -27,7 +27,7 @@ export const isAhead = (
   const here = zoneNow();
   const { allDay, to } = meetingTimeOf(a, here, published);
   // A whole day ends at midnight where it is.
-  const end = allDay ? dayStart(to, a.zone ?? here) : new Date(to);
+  const end = allDay === true ? dayStart(to, a.zone ?? here) : new Date(to);
   return end.getTime() > now.getTime();
 };
 

@@ -55,7 +55,10 @@ export const openRouterKeyName = () =>
   engineKeys().openrouter?.[0] ?? "OPENROUTER_API_KEY";
 
 /** The key the code mints, or none when OpenRouter refused the exchange. */
-async function exchangeOf(code: string, verifier: string) {
+async function exchangeSignInCode(
+  code: string,
+  verifier: string
+): Promise<string | undefined> {
   try {
     const answered = await fetch(OPENROUTER_KEYS, {
       body: JSON.stringify({
@@ -72,6 +75,7 @@ async function exchangeOf(code: string, verifier: string) {
   } catch {
     // A refused or timed-out exchange mints no key; the caller prints the failure.
   }
+  return undefined;
 }
 
 /** OpenRouter's PKCE sign-in: a loopback server waits for his browser's answer, then the key it mints is kept. */
@@ -113,7 +117,7 @@ export async function signInOpenRouter(
   if (!code) {
     return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
   }
-  const key = await exchangeOf(code, verifier);
+  const key = await exchangeSignInCode(code, verifier);
   if (!key) {
     return { error: "OpenRouter refused the key's exchange.", ok: false };
   }

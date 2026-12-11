@@ -94,7 +94,7 @@ const onDomain = (cookie: string, domain: string) => {
 };
 
 /** A field's value from one of its sources, out of what the page did so far. */
-function sourceValue(s: Source, seen: Seen) {
+function sourceValue(s: Source, seen: Seen): string | undefined {
   if (s.type === "cookie") {
     const domain = s.cookie_domain?.replace(LEADING_DOT, "");
     return seen.cookies.find(
@@ -122,6 +122,7 @@ function sourceValue(s: Source, seen: Seen) {
       return value;
     }
   }
+  return undefined;
 }
 
 /** A request's JSON body, or nothing (none, not JSON, cut short). */

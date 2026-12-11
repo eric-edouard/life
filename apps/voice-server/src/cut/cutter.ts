@@ -241,12 +241,12 @@ async function close(
   endedOnSilence: boolean,
   isPastVouched: () => boolean,
   price: AdmissionPrice
-) {
+): Promise<"held" | undefined> {
   const parts = await readable(db, audio, block);
   const own = parts.map((p) => p.fragment);
   const [first] = own;
   if (!first) {
-    return;
+    return undefined;
   }
   // Each fragment was checked to join at upload.
   const joined = joinOggOpus(parts);
@@ -299,6 +299,7 @@ async function close(
   }
   await Promise.all(own.map((f) => dropAudio(db, audio, f)));
   record(db, "block.closed", { fragments: own.length, job: job.id });
+  return undefined;
 }
 
 // The block's fragments with their audio. Those bought already are covered and those a quiet range

@@ -32,7 +32,7 @@ const isMatchOf = (matcher: string | undefined, tool: string) => {
 export async function runClaudeHooks(
   groups: ClaudeHookGroup[],
   call: { cwd: string; tool_input: unknown; tool_name: string }
-) {
+): Promise<string | undefined> {
   const input = JSON.stringify({ hook_event_name: "PreToolUse", ...call });
   for (const g of groups.filter((x) => isMatchOf(x.matcher, call.tool_name))) {
     for (const h of g.hooks.filter((x) => x.type === "command")) {
@@ -43,6 +43,7 @@ export async function runClaudeHooks(
       }
     }
   }
+  return undefined;
 }
 
 /** A stream's text as far as it came within `READ_AFTER_EXIT_MS`. */
@@ -76,7 +77,7 @@ async function runHook(command: string, input: string, seconds: number) {
 }
 
 /** A hook's JSON answer's refusal (`permissionDecision: "deny"`, `decision: "block"`), or none. */
-function jsonRefusalOf(out: string) {
+function jsonRefusalOf(out: string): string | undefined {
   try {
     const o = JSON.parse(out) as {
       decision?: string;
@@ -99,4 +100,5 @@ function jsonRefusalOf(out: string) {
   } catch {
     // no JSON: the exit code was the hook's answer
   }
+  return undefined;
 }

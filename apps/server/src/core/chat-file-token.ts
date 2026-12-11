@@ -71,11 +71,11 @@ export function parseChatFileToken(
   key = secretIn("chatFileKey")
 ): ChatFileNamed | undefined {
   if (!token.startsWith(PREFIX)) {
-    return;
+    return undefined;
   }
   const bytes = Buffer.from(token.slice(PREFIX.length), "base64url");
   if (bytes.length <= IV + TAG) {
-    return;
+    return undefined;
   }
   try {
     const decipher = createDecipheriv(
@@ -93,4 +93,5 @@ export function parseChatFileToken(
   } catch {
     // Tampered, or sealed under another key: GCM's tag fails.
   }
+  return undefined;
 }

@@ -157,7 +157,7 @@ export function cutAt(now: Date, was: string, tz: string) {
  */
 export async function readZoneHere(
   read = { mac: systemZone, phone: readPhoneZone }
-) {
+): Promise<string | undefined> {
   try {
     return (await read.phone()) ?? read.mac();
   } catch (e) {
@@ -168,6 +168,7 @@ export async function readZoneHere(
       what: "zone",
     });
   }
+  return undefined;
 }
 
 /** The local calendar day of an instant: where he was then, whatever zone the Mac is in now. */

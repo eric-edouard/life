@@ -211,10 +211,10 @@ function storedDay(unit: Unit): Built {
  * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone; a source Life no
  * longer reads gives the text its unit kept (`storedDay`).
  */
-function readBuiltFor(unit: Unit, resolve: Resolve) {
+function readBuiltFor(unit: Unit, resolve: Resolve): Built | undefined {
   const source = sourceOf(unit.source);
   if (source.kind === "voice") {
-    return;
+    return undefined;
   }
   if (!hasReader(source)) {
     return storedDay(unit);
@@ -247,6 +247,7 @@ function readBuiltFor(unit: Unit, resolve: Resolve) {
   if (events.length > 0) {
     return cut(events, resolve);
   }
+  return undefined;
 }
 
 export { messageUnits, readBuiltFor, readEventsOf };

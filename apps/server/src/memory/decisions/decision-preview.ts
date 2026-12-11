@@ -57,15 +57,12 @@ const HIDDEN_PUTOFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
 const HIDDEN_PUTOFF_IDS = new Set(["wait", "not-now"]);
 
 /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */
-const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined => {
-  if (
-    option.icon === "later" ||
-    HIDDEN_PUTOFF_IDS.has(option.id) ||
-    HIDDEN_PUTOFF_LABELS.has(option.label)
-  ) {
-    return "his phone shows its own Later button";
-  }
-};
+const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined =>
+  option.icon === "later" ||
+  HIDDEN_PUTOFF_IDS.has(option.id) ||
+  HIDDEN_PUTOFF_LABELS.has(option.label)
+    ? "his phone shows its own Later button"
+    : undefined;
 
 /** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed only on legacy `start` plan cards (`filled?.role == .start`). */
 const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
@@ -73,15 +70,15 @@ const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
     ask.plan?.length &&
     ask.options.some((o) => planRoleOf(o.id) === "start")
   ) {
-    return;
+    return undefined;
   }
   const scheme = ask.needs?.find((n) => n.kind === "account")?.scheme;
   if (scheme === "th_account" || scheme === "promptpay") {
     return "Bank app: K PLUS (Pay here, then come back)";
   }
-  if (scheme === "iban" || scheme === "swift") {
-    return "Bank app: Revolut (Pay here, then come back)";
-  }
+  return scheme === "iban" || scheme === "swift"
+    ? "Bank app: Revolut (Pay here, then come back)"
+    : undefined;
 };
 
 /** Muted footer line the phone draws under the card body (`AskLook.swift:foot`). */
@@ -95,9 +92,9 @@ const footerLineOf = (
   if (ask.options.some((o) => o.runs)) {
     return "Footer: I search once and stop at the limit.";
   }
-  if (isPaymentLookedFor) {
-    return "Footer: I watch your bank and close this when the transfer shows.";
-  }
+  return isPaymentLookedFor
+    ? "Footer: I watch your bank and close this when the transfer shows."
+    : undefined;
 };
 
 /** The draft as its block shows it: the chat, its last messages, the message replied to, then the draft (`DraftBlock.swift`). */

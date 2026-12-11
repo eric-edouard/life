@@ -261,9 +261,12 @@ function wasJsonOf(zip: Buffer) {
 }
 
 /** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps (the file itself too); none when it isn't a Lottie. */
-async function lottieOf(f: ChatFile, path: string) {
+async function readLottie(
+  f: ChatFile,
+  path: string
+): Promise<string | undefined> {
   if (statSync(path).size > LOTTIE_MAX) {
-    return;
+    return undefined;
   }
   const ext = extname(f.name ?? path).toLowerCase();
   const bytes = Buffer.from(await Bun.file(path).bytes());
@@ -277,6 +280,7 @@ async function lottieOf(f: ChatFile, path: string) {
   } catch {
     // Not a Lottie, or past a cap: the phone shows the sticker's alt.
   }
+  return undefined;
 }
 
 /** One served form of the file, as a path and its type; none when it can't be made. */
@@ -299,13 +303,14 @@ async function formOf(
   if (form === "playable") {
     return playableOf(deps, named, f, path);
   }
-  if (form === "lottie") {
-    const made = await cachedOf(deps, named, "lottie", "json", async (out) => {
-      const json = await lottieOf(f, path);
-      return json !== undefined && (await Bun.write(out, json)) > 0;
-    });
-    return made ? { path: made, type: "application/json" } : undefined;
-  }
+  const made =
+    form === "lottie"
+      ? await cachedOf(deps, named, "lottie", "json", async (out) => {
+          const json = await readLottie(f, path);
+          return json !== undefined && (await Bun.write(out, json)) > 0;
+        })
+      : undefined;
+  return made ? { path: made, type: "application/json" } : undefined;
 }
 
 /** `/chat-files/<token>`, his own app's token only (`PUBLIC_PORT_ROUTES`). */

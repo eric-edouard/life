@@ -78,7 +78,7 @@ async function readSendable(
     throw new Error(HE_HOLDS);
   }
   const blocked = await readT3Block(t3);
-  if (blocked) {
+  if (blocked !== undefined) {
     throw new Error(`Not done: ${blocked}. Make the edits yourself.`);
   }
   const row = rowOf(desk.db, s.id);
@@ -236,7 +236,7 @@ export async function pollT3Threads(
       "select t.*, a.matter_id from t3_thread t join assignment a on a.id = t.assignment_id where a.closed_at is null"
     )
     .all();
-  if (!(t3.seat && rows.length) || (await readT3Block(t3))) {
+  if (!(t3.seat && rows.length) || (await readT3Block(t3)) !== undefined) {
     return;
   }
   const threads = await Promise.all(

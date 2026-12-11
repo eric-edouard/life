@@ -149,7 +149,9 @@ export const whatsappReactionIdOf = (
   `whatsapp:${chat}/reaction/${encodeURIComponent(onId)}/${encodeURIComponent(reaction.id)}/${Date.parse(reaction.at)}`;
 
 /** The archived target and reaction time encoded in a native reaction ref. */
-export function parseWhatsappReactionId(id: string) {
+export function parseWhatsappReactionId(
+  id: string
+): { at: string; chat: string; onId: string } | undefined {
   const parts = idPartsOf("whatsapp", id);
   const [kind, target, reaction, instant, ...rest] =
     parts?.key.split("/") ?? [];
@@ -163,11 +165,11 @@ export function parseWhatsappReactionId(id: string) {
       rest.length === 0
     )
   ) {
-    return;
+    return undefined;
   }
   const at = new Date(Number(instant));
   if (Number.isNaN(at.getTime())) {
-    return;
+    return undefined;
   }
   try {
     return {
@@ -178,4 +180,5 @@ export function parseWhatsappReactionId(id: string) {
   } catch {
     // Malformed percent encoding is not a native reaction ref.
   }
+  return undefined;
 }

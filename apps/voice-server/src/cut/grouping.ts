@@ -158,7 +158,7 @@ export function segment(input: GroupingInput) {
   const unclaimed = [input.previous, input.retired ?? []].map((anchors) =>
     [...anchors].sort((a, b) => a - b)
   );
-  const claim = (g: { end: number; start: number }) => {
+  const claim = (g: { end: number; start: number }): number | undefined => {
     for (const anchors of unclaimed) {
       const i = anchors.findIndex(
         (a) => g.start - POLICY.anchorToleranceMs <= a && a < g.end
@@ -167,6 +167,7 @@ export function segment(input: GroupingInput) {
         return anchors.splice(i, 1)[0];
       }
     }
+    return undefined;
   };
   const grouped = groups.map(
     (g): Grouped => ({ ...g, anchor: claim(g) ?? g.start })

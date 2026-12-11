@@ -57,7 +57,7 @@ export const readCode = (path: string) =>
   readFileSync(join(LIFE_CODE_DIR, path), "utf8");
 export const nameOf = (node: unknown): string | undefined => {
   if (!isNode(node)) {
-    return;
+    return undefined;
   }
   if (node.type === "Identifier") {
     return node.name as string;
@@ -65,6 +65,7 @@ export const nameOf = (node: unknown): string | undefined => {
   if (node.type === "StringLiteral") {
     return node.value as string;
   }
+  return undefined;
 };
 export const textOf = (node: SyntaxNode): string | undefined => {
   if (node.type === "StringLiteral") {
@@ -75,6 +76,7 @@ export const textOf = (node: SyntaxNode): string | undefined => {
       .map((part) => part.value.cooked ?? part.value.raw)
       .join("");
   }
+  return undefined;
 };
 
 export const importsOf = (nodes: SyntaxNode[]) =>

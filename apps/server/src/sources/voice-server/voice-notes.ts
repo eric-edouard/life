@@ -72,7 +72,11 @@ export async function toOggOpus(path: string, mime: string) {
 export async function readVoiceNoteWords(
   ogg: Uint8Array,
   { at, key }: { at: string; key: string }
-) {
+): Promise<
+  | { durationMs: number; text: string; words: [number, number, number][] }
+  | { durationMs: undefined; text: string; words: never[] }
+  | undefined
+> {
   try {
     return VoiceNoteWords.parse(
       await call(
@@ -91,6 +95,7 @@ export async function readVoiceNoteWords(
     }
     log("file.read", { ...errorOf(error), what: "voice note" });
   }
+  return undefined;
 }
 
 /**

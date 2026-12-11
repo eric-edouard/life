@@ -143,7 +143,8 @@ async function checkOf(
         ? isOther(r)
         : "error" in ref || (b.kind === "pictures" && ref.kind !== "file");
     return (
-      wrongKind || !!(await readRefsProblem([r], reads, (x) => x, "a ref"))
+      wrongKind ||
+      (await readRefsProblem([r], reads, (x) => x, "a ref")) !== undefined
     );
   };
   const bad = await Promise.all(all.map(isBad));

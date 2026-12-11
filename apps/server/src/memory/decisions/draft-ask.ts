@@ -34,7 +34,7 @@ import { fileKindOf, messageWordsOf } from "../units/message-files";
 import { enabledSources, sourceOf } from "../units/sources";
 import { oneLineOf, speakerOf } from "../units/units";
 import type { ChatSource, Sending } from "./draft-send-parts";
-import { isSending, pathRefusalOf, readRaw } from "./draft-send-parts";
+import { isSending, readPathRefusal, readRaw } from "./draft-send-parts";
 
 // A card's draft as it is asked (.claude/rules/acts-and-sends.md, "Life sends only…"): which chat it names and what of it
 // the chat takes, checked and stamped when the card is asked (`resolveDraft`), and what the card shows beside it. The
@@ -451,7 +451,7 @@ export async function resolveDraft(
     recent,
     to: name,
   };
-  const refusal = await pathRefusalOf(
+  const refusal = await readPathRefusal(
     s.send,
     stored,
     files.map((f) => f.bytes)

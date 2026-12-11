@@ -341,6 +341,7 @@ export function valueProblemOf(
     ].find(missing);
     return bad === undefined ? undefined : `${bad} is not in its source`;
   }
+  return undefined;
 }
 
 /** A fence opening a `life:` block: up to 3 spaces, three or more backticks or tildes, then `life:<kind>` and anything after. */

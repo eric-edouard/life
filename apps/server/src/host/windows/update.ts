@@ -77,7 +77,7 @@ export async function downloadUpdate(
   asset: FeedAsset,
   source: string,
   packages: string
-) {
+): Promise<string> {
   const file = join(packages, asset.FileName);
   const from = inFeed(source, asset.FileName);
   await mkdir(packages, { recursive: true });
@@ -146,23 +146,25 @@ export interface UpdateMachine {
 }
 
 /** The newest release's Full package, downloaded and checked, or none: a look that failed changes nothing. */
-const lookForUpdate = async () => {
+const lookForUpdate = async (): Promise<string | undefined> => {
+  let file: string | undefined;
   try {
     const root = velopackRoot();
     const source = updateFeed();
     if (!(root && source) || settings().updateChecks === false) {
-      return;
+      return file;
     }
     const asset = newestUpdateOf(
       process.env.LIFE_VERSION ?? DEFAULT_VERSION,
       await readFeed(source)
     );
-    return asset
-      ? await downloadUpdate(asset, source, join(root, "packages"))
-      : undefined;
+    if (asset) {
+      file = await downloadUpdate(asset, source, join(root, "packages"));
+    }
   } catch {
     // No feed, no network, or a package that is not the one the feed names: nothing is installed.
   }
+  return file;
 };
 
 /** `lookForUpdate`'s package handed to `Update.exe`, where Velopack installed Life. */

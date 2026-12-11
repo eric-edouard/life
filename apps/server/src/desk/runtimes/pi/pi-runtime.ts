@@ -48,13 +48,14 @@ import { closeDanglingCalls } from "./pi-session-repair";
 import type { PiTerminalLaunch } from "./pi-terminal";
 
 /** The session file of `ref` under `sessions`, if pi wrote one (`<time>_<ref>.jsonl`). */
-const piSessionFileOf = (sessions: string, ref: string) => {
+const piSessionFileOf = (sessions: string, ref: string): string | undefined => {
   try {
     const name = new Bun.Glob(`*_${ref}.jsonl`).scanSync(sessions).next().value;
     return name ? join(sessions, name) : undefined;
   } catch {
     // no sessions folder yet
   }
+  return undefined;
 };
 
 // The pi runtime (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`): the pinned pi
@@ -237,12 +238,13 @@ const settingsOf = (
 });
 
 /** A file's text, or none when it is not there. */
-const readTextIfThere = (path: string) => {
+const readTextIfThere = (path: string): string | undefined => {
   try {
     return readFileSync(path, "utf8");
   } catch {
     // not there: none
   }
+  return undefined;
 };
 
 /** How deep `@` imports are followed, as Claude Code follows them. */
@@ -396,10 +398,10 @@ export function piRowOf(
       );
     }
     const file = isNew ? undefined : piSessionFileOf(sessions, ref);
-    if (!(isNew || file)) {
+    if (!(isNew || file !== undefined)) {
       throw new Error(`pi has no session ${ref}`);
     }
-    if (file) {
+    if (file !== undefined) {
       closeDanglingCalls(file);
     }
     return {
@@ -445,7 +447,7 @@ export function piRowOf(
     // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
     async readExchanges(ref) {
       const file = piSessionFileOf(sessions, ref);
-      return file ? piExchangesOf(linesOf(file)) : [];
+      return file === undefined ? [] : piExchangesOf(linesOf(file));
     },
     async readSessionState(ref): Promise<SessionState> {
       // A pi on this session that the desk does not drive (his terminal, an orphaned run): never a second one beside it.
@@ -454,11 +456,13 @@ export function piRowOf(
       ) {
         return "running";
       }
-      return piSessionFileOf(sessions, ref) ? "idle" : "gone";
+      return piSessionFileOf(sessions, ref) === undefined ? "gone" : "idle";
     },
     readSpentSince(ref, since) {
       const file = piSessionFileOf(sessions, ref);
-      return file ? spentSinceOf(linesOf(file), since) : undefined;
+      return file === undefined
+        ? undefined
+        : spentSinceOf(linesOf(file), since);
     },
     async spawn(a, ref, isNew, isAsk) {
       const run = runOfMode(a, ref, isNew, true, isAsk);
@@ -507,9 +511,9 @@ export function piRowOf(
         id,
         "--session-dir",
         sessions,
-        ...(file
-          ? ["--session", file]
-          : ["--session-id", ref, "--name", a.title]),
+        ...(file === undefined
+          ? ["--session-id", ref, "--name", a.title]
+          : ["--session", file]),
         ...(effort ? ["--thinking", effort] : []),
         "-e",
         extension,

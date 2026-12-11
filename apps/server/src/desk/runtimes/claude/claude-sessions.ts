@@ -74,7 +74,7 @@ export async function continueInClaudeApp(_: Agent, ref: string) {
  * 2026); only his typing there does, which the desk's session-open rule and take-back handle. Never throws: a failure is logged.
  */
 export async function listInClaudeApp(a: Agent, ref: string) {
-  if (!(isDeskInHisClaudeApp() && transcriptOf(ref))) {
+  if (!(isDeskInHisClaudeApp() && transcriptOf(ref) !== undefined)) {
     return;
   }
   const code = await openInClaudeApp(ref, false);
@@ -87,7 +87,7 @@ export async function listInClaudeApp(a: Agent, ref: string) {
 // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
 export async function readClaudeExchanges(ref: string) {
   const file = transcriptOf(ref);
-  return file ? claudeExchangesOf(linesOf(file)) : [];
+  return file === undefined ? [] : claudeExchangesOf(linesOf(file));
 }
 
 /** An answer's `usage`, as Claude's API counts it (cache reads apart, cache writes billed as input). */
@@ -177,7 +177,9 @@ export const readClaudeSpentSince = (
   since: string
 ): Usage | undefined => {
   const file = transcriptOf(ref);
-  return file ? claudeSpentSinceOf(linesOf(file), since) : undefined;
+  return file === undefined
+    ? undefined
+    : claudeSpentSinceOf(linesOf(file), since);
 };
 
 /** The bytes of a transcript read for its folder: Claude names it in its first lines. */
@@ -186,9 +188,9 @@ const HEAD_BYTES = 256 * 1024;
 /** The folder Claude session `ref` ran in, as its transcript says; none without one. */
 export const readClaudeSessionFolder = (ref: string) => {
   const file = transcriptOf(ref);
-  return file
-    ? cwdOf(readFileSync(file).subarray(0, HEAD_BYTES).toString().split("\n"))
-    : undefined;
+  return file === undefined
+    ? undefined
+    : cwdOf(readFileSync(file).subarray(0, HEAD_BYTES).toString().split("\n"));
 };
 
 /** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */
@@ -199,7 +201,7 @@ export async function readClaudeSessionState(
   if (await isSessionOpen(ref)) {
     return "running";
   }
-  return transcriptOf(ref) ? "idle" : "gone";
+  return transcriptOf(ref) === undefined ? "gone" : "idle";
 }
 
 /** The hosts of this Mac's loopback, as `URL.hostname` gives them. */

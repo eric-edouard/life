@@ -249,9 +249,9 @@ function wordsProblemOf(d: MessageDraft): string | undefined {
   if (d.translation && !d.text) {
     return "`translation` goes with `text` only";
   }
-  if (d.translations && d.translations.length !== d.bubbles?.length) {
-    return "`translations` goes with `bubbles`, one per bubble";
-  }
+  return d.translations && d.translations.length !== d.bubbles?.length
+    ? "`translations` goes with `bubbles`, one per bubble"
+    : undefined;
 }
 
 /** What breaks an act's rules: a reaction, a forward or an edit carries only its own part (the edit its new `text`). */
@@ -267,12 +267,10 @@ function actProblemOf(d: MessageDraft): string | undefined {
   if (d.forwards && given.length > 1) {
     return "a `forwards` draft carries nothing else: Life copies that message's words and files";
   }
-  if (
-    d.replacesMessage &&
+  return d.replacesMessage &&
     given.some((k) => !["replacesMessage", "text", "translation"].includes(k))
-  ) {
-    return "a `replacesMessage` draft is its new `text` alone";
-  }
+    ? "a `replacesMessage` draft is its new `text` alone"
+    : undefined;
 }
 
 /** What breaks the draft's rules beyond its shape, in words the agent can fix; none when nothing does. */

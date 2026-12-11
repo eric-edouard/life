@@ -77,8 +77,11 @@ export function startTodoListRead(): () => void {
 }
 
 /** The minute's read, for a backend with no files here. */
-export function readTodoListEachMinute() {
+export function readTodoListEachMinute():
+  | ReturnType<typeof readTodoList>
+  | undefined {
   if (isReadEachMinute) {
     return readTodoList();
   }
+  return undefined;
 }

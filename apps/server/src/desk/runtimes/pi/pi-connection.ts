@@ -119,6 +119,7 @@ function updateOf(l: PiLine): Update | undefined {
       title: l.toolName ?? "",
     };
   }
+  return undefined;
 }
 
 /**
@@ -282,14 +283,14 @@ function logMeasures(a: Agent, l: PiLine) {
 }
 
 /** Why pi's answer to a prompt means no run comes; none when it started one. */
-function promptRefusalOf(r: PiLine) {
+function promptRefusalOf(r: PiLine): string | undefined {
   if (r.success === false) {
     return r.error ?? "pi refused the prompt";
   }
   // A prompt pi handled itself (an extension's command) starts no run: no `agent_settled` comes.
-  if (r.data?.disposition === "handled") {
-    return "pi handled the prompt as a command";
-  }
+  return r.data?.disposition === "handled"
+    ? "pi handled the prompt as a command"
+    : undefined;
 }
 
 /** Each line of `out` to `hear`, split on line feeds only (pi's rpc.md): a reader by lines would also split a JSON string at U+2028 or U+2029. */
@@ -439,8 +440,8 @@ export const piOpenOf =
         usage: noUsage(),
       });
       ask({ message, type: "prompt" }).then((r) => {
-        const why = promptRefusalOf(r);
-        if (why) {
+        const why = promptRefusalOf(r) ?? "";
+        if (why !== "") {
           turn.resolve({
             end: { ok: false, why },
             isProviderError: false,
