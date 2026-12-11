@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import UserNotifications
 import Wire
@@ -87,7 +86,7 @@ public enum DraftReadyNotification {
     /// lists of bubbles join to the same bytes.
     public static func digest(of bubbles: [String]) -> String {
         let joined = bubbles.map { "\($0.utf8.count):\($0)" }.joined()
-        return SHA256.hash(data: Data(joined.utf8)).map { String(format: "%02x", $0) }.joined()
+        return sha256Hex(Data(joined.utf8))
     }
 
     /// Whether the bubbles read again are the ones the notification showed.

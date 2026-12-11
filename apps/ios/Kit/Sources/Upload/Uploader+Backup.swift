@@ -1,11 +1,11 @@
 import BackgroundWork
 import AudioPipeline
-import CryptoKit
 import Foundation
 import Library
 import ServerAPI
 import SourceStore
 import Timeline
+import Wire
 
 /// The raw backup (docs/formats.md "Backup"): what the bucket needs so the archive survives losing the phone. The app
 /// runs one round at a time in a lane of its own, beside the driver's runs, on Wi-Fi or power only: an item can take
@@ -75,7 +75,7 @@ extension Uploader {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
             }
-            let server = Dictionary(held.packs.map { ($0.name, $0) }, uniquingKeysWith: { $1 })
+            let server = Dictionary(held.packs.map { ($0.name, $0) }) { $1 }
             packs = try packs.filter { pack in
                 guard let file = server[pack.name], file.bytes == pack.bytes else { return true }
                 try record("pack", pack.name, bytes: file.bytes, sha256: file.sha256, "held")
@@ -131,7 +131,7 @@ extension Uploader {
         }.sorted().dropLast()
         // A skipped pack (bytes 0) stays skipped; a sent one goes again only if its size changed.
         let done = try db.query("SELECT name, bytes FROM backup WHERE kind = 'pack'") { ($0.text(0), $0.int(1)) }
-        let sent = Dictionary(done, uniquingKeysWith: { $1 })
+        let sent = Dictionary(done) { $1 }
         return try ids.compactMap { id in
             let url = folder.appending(path: "\(id).pack")
             let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
@@ -143,7 +143,7 @@ extension Uploader {
         // Mapped, not read, then sent from the file: 64 MB stays on disk.
         let (sha, bytes) = try await paced {
             let body = try Data(contentsOf: pack.url, options: .alwaysMapped)
-            return (Self.hex(SHA256.hash(data: body)), Int64(body.count))
+            return (sha256Hex(body), Int64(body.count))
         }
         try await client.putPack(source: deviceID, name: pack.name, file: pack.url, sha256: sha)
         try record("pack", pack.name, bytes: bytes, sha256: sha, "sent")
@@ -159,7 +159,7 @@ extension Uploader {
             try SQLite(path: source.directory.appending(path: "source.sqlite").path, readOnly: true)
                 .execute("VACUUM INTO '\(file.path.replacing("'", with: "''"))'")
             let body = try Data(contentsOf: file, options: .alwaysMapped)
-            return (Self.hex(SHA256.hash(data: body)), Int64(body.count))
+            return (sha256Hex(body), Int64(body.count))
         }
         try await client.putSourceDB(source: deviceID, file: file, sha256: sha)
         try record("snapshot", date, bytes: bytes, sha256: sha, "sent")
@@ -263,10 +263,6 @@ extension Uploader {
     /// Names of the items of `kind` done for good.
     func sent(_ kind: String) throws -> [String] {
         try db.query("SELECT name FROM backup WHERE kind = ?1", [.text(kind)]) { $0.text(0) }
-    }
-
-    private static func hex(_ digest: SHA256.Digest) -> String {
-        digest.map { String(format: "%02x", $0) }.joined()
     }
 }
 

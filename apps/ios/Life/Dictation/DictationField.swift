@@ -143,9 +143,7 @@ struct DictationField: View {
 
     func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
         if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
-        dictation.fix {
-            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        }
+        dictation.fix(openSettings: openAppSettings)
     }
 }
 

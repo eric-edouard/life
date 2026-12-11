@@ -50,18 +50,18 @@ struct InstructionPage: View {
 
     var body: some View {
         SettingsScroll {
-            part("Applies to") {
+            SettingPart("Applies to") {
                 Text(line?.name ?? fixed?.name ?? view?.groups.first { $0.kind == "all" }?.title ?? "Everything")
                     .font(.rowTitle)
             }
-            part("Effect") {
+            SettingPart("Effect") {
                 let choices = effectChoices
                 ChoicePills(choices: Array(choices.labels.prefix(choices.shown)), selection: $effect)
                 if choices.shown < choices.labels.count {
                     QuietChip("More effects", symbol: "ellipsis") { showsAllEffects = true }
                 }
             }
-            part(line == nil ? GlanceCopy.yourWords : GlanceCopy.text) {
+            SettingPart(line == nil ? GlanceCopy.yourWords : GlanceCopy.text) {
                 Field(prompt: "What should Life do?", text: $text)
             }
             HStack {
@@ -74,7 +74,7 @@ struct InstructionPage: View {
                 }
             }
             if let line {
-                part("You said") {
+                SettingPart("You said") {
                     SaidMessage(text: line.said, line: line.at.formatted(.dateTime.day().month().year()))
                 }
                 HStack(spacing: Metrics.Spacing.s) {
@@ -118,13 +118,6 @@ struct InstructionPage: View {
             guard let line else { return }
             effect = line.effect == nil ? Instruction.noEffect : line.label
             text = line.text
-        }
-    }
-
-    private func part<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Caps(label)
-            content()
         }
     }
 

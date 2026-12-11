@@ -395,7 +395,7 @@ struct OnboardingView: View {
             ActionPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
         } else if PhoneAccess.needsSettings(status) || status == .half {
-            ActionPill(title: GlanceCopy.settings, isFilled: false, state: state) { openSettings() }
+            ActionPill(title: GlanceCopy.settings, isFilled: false, state: state) { openAppSettings() }
                 .accessibilityIdentifier(AID.onboarding("settings-\(access.rawValue)"))
         }
     }
@@ -474,10 +474,6 @@ struct OnboardingView: View {
                 }
             }
         }
-    }
-
-    private func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 
     /// Re-reads iOS permissions when returning from Settings and plays the checkmark morph in place for newly granted rows.

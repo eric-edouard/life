@@ -122,7 +122,7 @@ extension OnboardingFlowView {
                 case .notAsked:
                     ActionPill(isCompact: false, title: "Allow camera", action: requestCameraAccess)
                 case .denied:
-                    ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openIOSSettings)
+                    ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openAppSettings)
                 case .live:
                     EmptyView()
                 }

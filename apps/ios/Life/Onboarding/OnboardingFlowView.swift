@@ -5,7 +5,6 @@ import AVFoundation
 import Capture
 import Incidents
 import LifeUI
-import MacLink
 import PendantProtocol
 import SwiftUI
 
@@ -336,7 +335,7 @@ struct OnboardingFlowView: View {
                 // Always a way out, even with Bluetooth refused or a scan under way.
                 ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
             } else if needsSettings && state == .idle {
-                ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openIOSSettings)
+                ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openAppSettings)
             } else {
                 ActionPill(
                     isCompact: false,
@@ -535,12 +534,6 @@ struct OnboardingFlowView: View {
 
     private func finishFlow() {
         onboarding.completeFlow()
-    }
-
-    func openIOSSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-            UIApplication.shared.open(url)
-        }
     }
 
     private func returnedFromSettings() { Task { await handleReturnFromSettings() } }
