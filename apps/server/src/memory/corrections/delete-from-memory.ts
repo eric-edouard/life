@@ -27,6 +27,7 @@ import { reindex } from "../search/index-writer";
 import { search } from "../search/search";
 import { locked } from "../store/memory-lock";
 import { SITUATIONS } from "../store/memory-paths";
+import { contiguousDayWindows } from "../time/zone-time";
 import { gather } from "../units/gather";
 import { locate } from "../units/quote-check";
 import { readUnitDays } from "../units/read-units";
@@ -526,15 +527,7 @@ async function readDaysAgain(
     const published: string[] = [];
     let publishError: string | undefined;
     try {
-      const runs: { from: string; to: string }[] = [];
-      for (const day of [...new Set(days)].sort()) {
-        const last = runs.at(-1);
-        if (last && daysBefore(day, 1) === last.to) {
-          last.to = day;
-        } else {
-          runs.push({ from: day, to: day });
-        }
-      }
+      const runs = contiguousDayWindows(days);
       if (runs.length > 0) {
         const people = await readPeople();
         await runs.reduce(async (previous, run) => {
