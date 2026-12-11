@@ -198,11 +198,9 @@ const totalOf = (value: unknown): number => {
   return 0;
 };
 
-/** The repo path an entry names (`apps/x.ts:take` → `apps/x.ts`), or undefined when it names none. */
-const pathOf = (entry: string) => {
-  const [path = ""] = entry.split(":");
-  return path.includes("/") ? path : undefined;
-};
+/** The repo path an entry names (`apps/x.ts:take` or `rule:apps/x.ts:line` → `apps/x.ts`), or undefined when it names none. */
+const pathOf = (entry: string) =>
+  entry.split(":").find((part) => part.includes("/"));
 
 /**
  * Each way `head` rose over `base`: a number up, a key or item added. An added path-keyed entry passes when its path
