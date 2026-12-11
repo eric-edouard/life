@@ -82,4 +82,16 @@ describe("relay-dialer-retry-tracked", () => {
     await settle();
     expect(closes).toStrictEqual(["c2"]);
   });
+
+  it("two visitors on one failed connection share one retry, never evicting it", async () => {
+    const closes: string[] = [];
+    const dialer = macDialer(retryingEndpoint(closes, never()), irohStub);
+    await Promise.all([
+      dialer.stream(mac, WEB_ALPN),
+      dialer.stream(mac, WEB_ALPN),
+    ]);
+    dialer.close(mac);
+    await settle();
+    expect(closes).toStrictEqual(["c2"]);
+  });
 });

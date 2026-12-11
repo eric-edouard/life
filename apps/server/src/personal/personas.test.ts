@@ -596,6 +596,11 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
       tablesSpy.mockRestore();
     }
   };
+  // His persona gone: read again now, though he was read in full within the week.
+  const ownerGone = async (): Promise<void> => {
+    await rm(personaPath(OWNER));
+    expect(await night()).toStrictEqual([OWNER]);
+  };
   try {
     setSettings({ personal: { personas: {} } });
     writeOwner();
@@ -615,6 +620,7 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
     expect(await night()).toEqual(["Test Pb"]);
     await movedWhileWaiting();
     await ownerWeekly();
+    await ownerGone();
   } finally {
     setSettings({ personal: was ?? null });
     peopleSpy.mockRestore();

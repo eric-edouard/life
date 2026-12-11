@@ -568,7 +568,9 @@ export async function personas(
   const was = PersonaCursor.safeParse(periods.state).data;
   let ownerReadAt: string | undefined = was?.ownerReadAt;
   // addons-persona-owner-weekly: his unchanged persona stays old; read whole within the week, he is not read again.
+  // An absent or hidden persona of his is rebuilt now, whenever he was last read.
   const isOwnerRead =
+    Boolean(existing.get(OWNER)) &&
     ownerReadAt !== undefined &&
     step.now.getTime() - Date.parse(ownerReadAt) < REBUILD_AFTER;
   const eligible = timeEligible.filter((ref) => ref !== OWNER || !isOwnerRead);
