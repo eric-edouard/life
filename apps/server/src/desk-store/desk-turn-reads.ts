@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
 import type { TurnSpent } from "../memory/runs/spends";
 import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
@@ -69,6 +70,25 @@ export const turnsEndedIn = (db: Database, from: string, to: string) =>
       .all(from, to)
   );
 
+/** The turns after turn `after`, oldest first, each with its session ref once it has one (the replay's pointers). */
+export const turnsAfterTurn = (
+  db: Database,
+  after: number
+): { id: number; session: string | null }[] =>
+  db
+    .query<{ id: number; session: string | null }, [number]>(
+      "select id, session from turn where id > ? order by id"
+    )
+    .all(after);
+
+/** How many turns have ended (the e2e demo's wait). */
+export const endedTurnsCount = (db: Database): number =>
+  db
+    .query<{ n: number }, []>(
+      "select count(*) as n from turn where ended_at is not null"
+    )
+    .get()?.n ?? 0;
+
 /** The ended turns of each agent's current session, with the session's start: what its read shows it has spent. */
 export function sessionTurnsOf(db: Database, agentIds: string[]) {
   if (agentIds.length === 0) {
@@ -98,16 +118,47 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
   return { sessions, turns: attachLegacyRuntimes(db, raw) };
 }
 
+/** The turns a spending stop counts: ended, ran a model, not his own asks (`HIS_ASK_CAUSES`). */
+const COUNTED_TURNS = `ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
+
 /** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`); his own asks (`HIS_ASK_CAUSES`) never count toward it. */
 export const assignmentTurnsOf = (db: Database, id: string) =>
   attachLegacyRuntimes(
     db,
     db
       .query<RawTurnSpent, [string]>(
-        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")}) and assignment_id = ?`
+        `select ${SPENT_COLS} from turn where ${COUNTED_TURNS} and assignment_id = ?`
       )
       .all(id)
   );
+
+/** An assignment's `spending_stop_decision` rows, as `spendStampOf` reads them. */
+const BoundRows = z.array(
+  z.object({
+    approveOption: z.string(),
+    decisionId: z.string(),
+    turnId: z.number(),
+  })
+);
+
+/**
+ * One read of where assignment `id`'s spend stands: a stamp of its counted turns (how many, the last, what they were
+ * billed and used: unchanged, their cost is too) and its `spending_stop_decision` rows. What `spentOf` keeps its cost on.
+ */
+export const spendStampOf = (
+  db: Database,
+  id: string
+): { bound: z.infer<typeof BoundRows>; stamp: string } => {
+  const row = db
+    .query<{ bound: string; stamp: string }, [string]>(
+      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'decisionId', decision_id, 'turnId', turn_id)) from spending_stop_decision where assignment_id = ?1) as bound from turn where ${COUNTED_TURNS} and assignment_id = ?1`
+    )
+    .get(id);
+  return {
+    bound: BoundRows.parse(JSON.parse(row?.bound ?? "[]")),
+    stamp: row?.stamp ?? "",
+  };
+};
 
 /** The ended turns of every assignment bound directly to `matterId` (`assignment.matter_id`). */
 export const matterDirectTurnsOf = (db: Database, matterId: string) =>
@@ -147,7 +198,11 @@ const HANDED_GUESS_MS: Record<HandedKind, number> = {
  * When handed work `h` ended, null while it runs: a project when its assignment closes; other work when the first turn
  * of its assignment that began after the hand-over ends (the agent's next card or `finish`).
  */
-export const HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${DESK_RUN}) end)`;
+export const HANDED_END =
+  "(case when h.kind = 'project' then s.closed_at else min(t.ended_at) end)";
+
+/** What `HANDED_END` reads, joined to handed work row `h` (each row its own group: `group by h.entry_id, h.assignment_id`): its assignment `s` and the turns `t` that began after the hand-over. */
+export const HANDED_END_JOINS = `left join assignment s on s.id = h.assignment_id left join turn t on h.kind <> 'project' and t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and t.${DESK_RUN}`;
 
 /** How many of a kind's last hand-overs `estimateOf` reads, and how many it needs before it trusts them over its guess. */
 const ESTIMATE_OF_LAST = 20;
@@ -161,7 +216,7 @@ export function estimateOf(db: Database, kind: HandedKind) {
   const took = db
     .query<{ ms: number }, [string, number]>(
       `select (julianday(${HANDED_END}) - julianday(h.handed_at)) * 86400000 as ms
-        from handed_work h where h.kind = ? order by h.handed_at desc limit ?`
+        from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.entry_id, h.assignment_id`
     )
     .all(kind, ESTIMATE_OF_LAST)
     .flatMap((r) => (r.ms === null ? [] : [r.ms]))

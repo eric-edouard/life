@@ -1,9 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
 import { SourceName } from "../../apps/server/src/core/source-name";
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
@@ -547,55 +546,58 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
 
 // The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the
 // same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
+const DESK = "desk";
+const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
+  [...files]
+    .filter(
+      ([f, text]) =>
+        (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
+        !f.startsWith("apps/server/src/desk/") &&
+        DESK_IMPORT.test(text)
+    )
+    .map(([f]) => f);
 test("nothing outside the desk imports it", () => {
+  // The inverse edge, made up: the store's zone importing the desk is reported; the desk importing its store is not.
   expect(
-    [...codeOf()]
-      .filter(
-        ([f, text]) =>
-          (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
-          !f.startsWith("apps/server/src/desk/") &&
-          DESK_IMPORT.test(text)
-      )
-      .map(([f]) => f)
-  ).toEqual([]);
+    outsideDeskImportersOf([
+      [
+        "apps/server/src/desk-store/x.ts",
+        `import { openDesk } from "../${DESK}/store/desk-writes";`,
+      ],
+      [
+        "apps/server/src/desk/wakes/x.ts",
+        'import { readCursor } from "../../desk-store/desk-read";',
+      ],
+    ])
+  ).toEqual(["apps/server/src/desk-store/x.ts"]);
+  expect(outsideDeskImportersOf(codeOf())).toEqual([]);
 });
 
-// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-store/`, beside the schema it depends on; host
-// and events call its readers.
-const DESK_TABLES = [
-  ...SCHEMA.matchAll(/create table if not exists (\w+)/gi),
-].map((m) => m[1]);
-const DESK_SQL = new RegExp(
-  `\\b(?:from|join|into|update)\\s+(?:${DESK_TABLES.join("|")})\\b`,
-  "i"
-);
-const STRING_LITERAL =
-  /`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
-const DESK_WRITE_SQL = new RegExp(
-  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+(?:${DESK_TABLES.join("|")})\\b`,
-  "i"
-);
-const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/;
-const DESK_STORE_OR_SUPPORT =
-  /^apps\/server\/src\/desk\/(?:store|test-support)\//;
-const hasDeskWrite = (text: string) =>
-  (text.match(STRING_LITERAL) ?? []).some((s) => DESK_WRITE_SQL.test(s)) ||
-  DESK_DB_WRITE.test(text);
-test("case desk-store-sql-ownership: no SQL in host or events names a desk table, and writable desk SQL lives only in desk/store/", () => {
-  expect(DESK_TABLES).toContain("thread_entry");
-  expect(hasDeskWrite('db.run("update agent set status = ?")')).toBe(true);
-  expect(hasDeskWrite('db.query("select id from agent")')).toBe(false);
-  const hostEvents = [
-    ...codeUnder("apps/server/src/host"),
-    ...codeUnder("apps/server/src/events"),
-  ].filter(([, t]) =>
-    (t.match(STRING_LITERAL) ?? []).some((s) => DESK_SQL.test(s))
+// One runtime choice for a start (`desk/runtimes/runtime-fallback.ts`: `startBlockOf`, `runnableAgentOf`): the rest of
+// the desk asks it, never naming the built-in runtime itself. `core/runtimes.ts` and `models/llm.ts` sit outside the desk.
+const builtInRuntimeImportersOf = (
+  among: Iterable<[string, string]>
+): string[] =>
+  importers(["BUILT_IN_RUNTIME"], "core/runtimes", new Map(among)).filter(
+    (f) =>
+      f.startsWith("apps/server/src/desk/") &&
+      !f.startsWith("apps/server/src/desk/runtimes/")
   );
-  expect(hostEvents.map(([f]) => f)).toEqual([]);
-  const deskWrites = codeUnder("apps/server/src/desk")
-    .filter(([f, t]) => !DESK_STORE_OR_SUPPORT.test(f) && hasDeskWrite(t))
-    .map(([f]) => f);
-  expect(deskWrites).toEqual([]);
+describe("the desk's runtime choice", () => {
+  it("desk-runtime-for-start: BUILT_IN_RUNTIME is imported in the desk only under desk/runtimes/", () => {
+    const named = 'import { BUILT_IN_RUNTIME } from "../../core/runtimes";';
+    expect(
+      builtInRuntimeImportersOf([
+        ["apps/server/src/desk/wakes/x.ts", named],
+        ["apps/server/src/desk/runtimes/x.ts", named],
+        [
+          "apps/server/src/models/x.ts",
+          'import { BUILT_IN_RUNTIME } from "../core/runtimes";',
+        ],
+      ])
+    ).toStrictEqual(["apps/server/src/desk/wakes/x.ts"]);
+    expect(builtInRuntimeImportersOf(texts())).toStrictEqual([]);
+  });
 });
 
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its

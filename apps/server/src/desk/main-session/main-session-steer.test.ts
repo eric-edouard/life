@@ -4,7 +4,7 @@ import { agentInRole, openTurn } from "../../desk-store/desk-read";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
 import type { TestDesk } from "../test-support/test-desk";
-import { reply, setup } from "../test-support/test-desk";
+import { flush, reply, setup } from "../test-support/test-desk";
 import {
   askMainSession,
   stopMainSession,
@@ -39,13 +39,13 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
     { words: "Book the plumber" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   const queued: MainSessionLine[] = [];
   const second = askMainSession(t.desk, { words: "Tuesday, not Monday" }, (l) =>
     queued.push(l)
   );
-  await Bun.sleep(5);
+  await flush();
   expect(queued).toEqual([
     { kind: "status", state: "received" },
     { kind: "thinking" },
@@ -77,7 +77,7 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
     { words: "Tuesday, not Monday" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const spoken = askMainSession(
     t.desk,
     { spoken: {}, words: "Make it the morning" },
@@ -88,7 +88,7 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
     { words: "And ask for a quote" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   expect(t.fake.said).toHaveLength(1);
   expect(t.fake.steered.map((s) => s.text)).toEqual([
     expect.stringContaining("Tuesday, not Monday"),
@@ -116,7 +116,7 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
     { words: "Book the plumber" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const onItsWay = Promise.withResolvers<void>();
   t.fake.duringSteer = () => onItsWay.promise;
   const turn = openTurn(
@@ -128,7 +128,7 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
     { key: "k-2", words: "Tuesday, not Monday" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   // Its words count from before the steer lands; Stop comes while it is on its way.
   expect(hisWordsIn(t.desk, turn, "Tuesday, not Monday")).toBe(
     "Tuesday, not Monday"
@@ -152,14 +152,14 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   const first = askMainSession(t.desk, { key: "k1", words: "One" }, (l) =>
     lines.push(l)
   );
-  await Bun.sleep(5);
+  await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Yes." });
   const queued: MainSessionLine[] = [];
   const second = askMainSession(t.desk, { words: "Two" }, (l) =>
     queued.push(l)
   );
-  await Bun.sleep(1);
+  await flush();
   // It says it waits behind his last ask, never "thinking" before its turn.
   expect(queued).toEqual([
     { kind: "status", state: "received" },
@@ -194,7 +194,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   // The second runs once the first ended, on the same session.
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(5);
+    await flush();
   }
   expect(t.fake.said[1]?.message).toContain('"Two"');
   t.fake.hear(ref, { kind: "words", text: "Two it is." });
@@ -226,7 +226,7 @@ test("an act binds to one ask of the turn: the same words twice are one request,
     { key: "k-1", words: "Fix the export button" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const turn = openTurn(
     t.desk.db,
     agentInRole(t.desk.db, "main")?.id ?? ""
@@ -237,13 +237,13 @@ test("an act binds to one ask of the turn: the same words twice are one request,
     { key: "k-2", words: "Fix the export button" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const third = askMainSession(
     t.desk,
     { key: "k-3", words: "Don't fix the export button yet" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const refOf = (said: string) => hisAskRefOf(t.desk, turn, said, "x");
   // His whole words of the two alike asks: the oldest, every time; never the third, which holds them too.
   expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
@@ -264,7 +264,7 @@ test("an ask steered into a running turn is that turn's: a retry after a restart
     { key: "k-1", words: "Fix the export button" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const turn = openTurn(
     t.desk.db,
     agentInRole(t.desk.db, "main")?.id ?? ""
@@ -275,7 +275,7 @@ test("an ask steered into a running turn is that turn's: a retry after a restart
     { key: "k-2", words: "Fix the export button" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   // Cut here by a restart: the retry of the steered ask, on a reopened store, is refused like the first's.
   const restarted = openDesk(t.path);
   for (const key of ["k-1", "k-2"]) {
@@ -302,7 +302,7 @@ test("the same words about two different things on his screen are refused, never
     { key: "k-1", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const turn = openTurn(
     t.desk.db,
     agentInRole(t.desk.db, "main")?.id ?? ""
@@ -313,7 +313,7 @@ test("the same words about two different things on his screen are refused, never
     { key: "k-2", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   expect(hisAskRefOf(t.desk, turn, "Fix this", "x")).toBe(
     "tell-life:ask:k-1:x"
   );
@@ -322,7 +322,7 @@ test("the same words about two different things on his screen are refused, never
     { key: "k-3", screen: { open: "card:b" }, words: "Fix this" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   expect(() => hisAskRefOf(t.desk, turn, "Fix this", "x")).toThrow(
     "different things on his screen"
   );

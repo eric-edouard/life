@@ -3,9 +3,11 @@
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
 // on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
-// lives in `matter_work` (one row per leased `matter_id`). A new table or index needs no store step: `SCHEMA` makes it on open.
+// lives in `matter_work` (one row per leased `matter_id`). Any change to it, a new table or index included, is one
+// numbered store step (`desk/store/store-step.ts`) making the same change; `store-step.test.ts` fails a store stepped
+// from any version that differs from a fresh one.
 
-/** The store's whole shape: `openDesk` runs it on every open, and the shape check (`desk-shape.ts`) derives each table's columns from it. */
+/** The store's whole shape: `openDesk` makes a fresh store from it (stamped `STORE_VERSION`), and the shape check (`desk-shape.ts`) derives each table's columns from it. */
 export const SCHEMA = `
 -- An agent's role is code's one list (\`AgentRole\`), never a check here, so a new role needs no store step.
 create table if not exists agent (
@@ -99,7 +101,7 @@ create index if not exists turn_by_assignment on turn (assignment_id, id);
 create index if not exists turn_by_ended on turn (ended_at);
 create index if not exists turn_by_session on turn (session, started_at, cause, id);
 -- What each turn was handed, one row a thing (the turn-input ledger): an \`event\` (\`ref\` its \`event_id@received_at\`) or a
--- matter \`step\` its packet showed; \`applied_at\` when the turn took it in (\`handEventsTo\`, \`applyRefusal\`, \`matterRecordOf\`).
+-- matter \`step\` its packet showed; \`applied_at\` when the turn took it in (\`claimAgentTurn\`, \`handSteeredEventsTo\`, \`applyRefusal\`, \`matterRecordOf\`).
 create table if not exists turn_input (
   turn_id integer not null,
   source text not null check (source in ('event', 'step')),
@@ -269,4 +271,16 @@ create table if not exists runtime_fallback (
   from_model text,
   from_effort text,
   at text not null
-);`;
+);
+-- Store step 3 (\`desk/store/store-step.ts\`): the indexes of the tick's and the ask's reads.
+create index if not exists event_by_assignment_name on event (assignment_id, name);
+create index if not exists turn_by_session_ended on turn (session, ended_at);
+create index if not exists turn_by_assignment_started on turn (assignment_id, started_at);
+create index if not exists thread_entry_by_turn on thread_entry (turn_id);
+create index if not exists thread_entry_settings_offer on thread_entry (id) where instr(answer, '\`\`\`life:settings') > 0;
+create index if not exists thread_entry_reacted_at on thread_entry (unixepoch(json_extract(reactions, '$[#-1].at'))) where reactions != '[]' and deleted_at is null;
+create index if not exists main_question_by_assignment on main_question (assignment_id);
+create index if not exists decision_owner_by_assignment on decision_owner (assignment_id);
+create index if not exists life_work_follow_untold on life_work_follow (id) where told_at is null;
+create index if not exists assignment_by_opened on assignment (opened_by, opened_at);
+create index if not exists assignment_by_closed_matter on assignment (closed_at, matter_id);`;

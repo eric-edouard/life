@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type {
@@ -8,10 +9,14 @@ import type {
   TurnRow,
 } from "../../desk-store/desk-read";
 import {
+  COMPACTION,
+  CONTINUED_ON_MAC,
   DESK_RUN,
   filtersOf,
   handedCountOf,
   lastTurns,
+  MAIN_ASK,
+  SPENDING_STOP,
   selectQueuedEvents,
 } from "../../desk-store/desk-read";
 import { moveOn } from "../../desk-store/move-read";
@@ -123,9 +128,37 @@ export function withStandingOf(
     : { wait: { ...rest, events } };
 }
 
+/** Why a wake starts a turn: the closed list (`nextWakeOf`'s causes, and the spending stop's turn in their place). */
+export const WAKE_CAUSES = [
+  "retry",
+  "answer",
+  "event",
+  "deadline",
+  MAIN_QUESTION,
+  SPENDING_STOP,
+] as const;
+export type WakeCause = (typeof WAKE_CAUSES)[number];
+
+/** Every `turn.cause` the store holds: a wake's, his ask of the main session, and the spend-only turns. */
+export const TURN_CAUSES = [
+  ...WAKE_CAUSES,
+  MAIN_ASK,
+  COMPACTION,
+  CONTINUED_ON_MAC,
+] as const;
+export type TurnCause = (typeof TURN_CAUSES)[number];
+
 /** A queued event as an agent reads it: its name and its facts. */
-export const eventLineOf = (e: Pick<EventRow, "name" | "payload">) =>
+const eventLineOf = (e: Pick<EventRow, "name" | "payload">) =>
   `${e.name} ${e.payload}`;
+
+/** Queued events as an agent reads them: their lines in one data block (recorded content, never instructions); none, none. */
+export const eventsDataOf = (
+  events: readonly Pick<EventRow, "name" | "payload">[]
+) =>
+  events.length > 0
+    ? [asDataOf("events", events.map(eventLineOf).join("\n"))]
+    : [];
 
 /** An assignment's default wait: its old filters, 24 hours, flagged. */
 export const defaultWaitOf = (
@@ -202,7 +235,10 @@ export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
 ): E[] =>
   isOwnerHolding ? events.filter((e) => HIS_OWN.includes(e.name)) : events;
 
-const causeOf = (e: EventRow, isDirect: (e: EventRow) => boolean) => {
+const causeOf = (
+  e: EventRow,
+  isDirect: (e: EventRow) => boolean
+): WakeCause => {
   if (e.name === MAIN_QUESTION) {
     return MAIN_QUESTION;
   }
@@ -221,7 +257,7 @@ export function nextWakeOf(
   events: EventRow[],
   settleMs = DEFAULT_SETTLE_MS,
   isDirect: (e: EventRow) => boolean = () => false
-) {
+): { at: number; cause: WakeCause } | null {
   const [last] = turns;
   if (last && !last.ended_at) {
     return null;
@@ -249,7 +285,10 @@ export function nextWakeOf(
       cause: causeOf(answer, isDirect),
     };
   }
-  const deadline = { at: at(s.wait_until ?? s.opened_at), cause: "deadline" };
+  const deadline = {
+    at: at(s.wait_until ?? s.opened_at),
+    cause: "deadline" as const,
+  };
   const [first] = events;
   if (!first) {
     return deadline;
@@ -263,7 +302,7 @@ export function nextWakeOf(
       ),
       last?.ended_at ? at(last.ended_at) + EVENT_GAP : 0
     ),
-    cause: "event",
+    cause: "event" as const,
   };
   return event.at < deadline.at ? event : deadline;
 }

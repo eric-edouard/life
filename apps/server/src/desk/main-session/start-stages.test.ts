@@ -16,6 +16,7 @@ import { register } from "../assignments/assignment-writes";
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { seeding } from "../test-support/test-desk";
 import { ticking } from "../test-support/test-ticker";
 import {
   readToldAsk,
@@ -78,10 +79,10 @@ beforeAll(async () => {
     folder,
     runtime: "claude",
   });
-  desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    "2099-01-01T00:00:00.000Z",
-    worker,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set wait_until = ? where agent_id = ?",
+    ["2099-01-01T00:00:00.000Z", worker]
+  );
   book = spyOn(
     await import("../../memory/matters/matters"),
     "readMatterBook"
@@ -124,7 +125,7 @@ async function start(n: number, said: string, limitMs = 5000, after = 300) {
     session.running = false;
   }
   // With a wait set: a turn that ends with none is reminded, and runs again.
-  desk.db.run(
+  seeding(desk.db).run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
     [worker]
   );
@@ -190,7 +191,9 @@ test("solocal-parity-2026-12-09: a start with different words on a matter leaves
 test("a runtime that does not answer is not_started at its stage, with nothing running", async () => {
   fake.blocked = "claude: command not found";
   // A new agent needs its runtime, or else pi (a matter's start does not), while no worker is active.
-  desk.db.run("update agent set status = 'ended' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'ended' where id = ?", [
+    worker,
+  ]);
   const stop = ticking(desk, 300);
   const result = await changeRegisteredAgent(
     { action: "start", said: "Test: be my new agent" },
@@ -201,7 +204,9 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
     5000
   );
   await stop();
-  desk.db.run("update agent set status = 'active' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
+    worker,
+  ]);
   fake.blocked = undefined;
   expect(result).toMatchObject({
     agent: null,

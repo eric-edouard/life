@@ -19,7 +19,14 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { continueOnMac } from "../moves/continue-on-mac";
 import type { Agent } from "../runtimes/contract";
-import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  on,
+  seeding,
+  setup,
+} from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";
 import { wakeDue } from "../wakes/wake-due";
 // biome-ignore lint/performance/noNamespaceImport: test spies on matterCodingRepoOf
@@ -131,7 +138,7 @@ test("take, edit in the worktree, hand back: the coding agent wakes at once in t
     folder: repo,
     runtime: "pi",
   });
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     MATTER,
     asgOf(desk, id),
   ]);

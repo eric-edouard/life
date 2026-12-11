@@ -37,7 +37,7 @@ import { COMPLAINTS_CURSOR, queue, saveCursor } from "../store/desk-writes";
 // never started with no complaint since (`roleStartBlockOf`), leaves it, and the complaints after it, for a later tick. No
 // age limit: a complaint waits for the caretaker however long. Its complaint record row is written first
 // (`recordComplaints`, for the pending ones only, which also recovers any a crash left out), so a receipt always has its
-// row. An assignment that closes gives back what it never handed (`closeAssignmentRow`): received again here.
+// row. An assignment that closes gives back what it never handed (`closeOpenAssignment`): received again here.
 
 const ROWS_PER_TICK = 1000;
 

@@ -76,7 +76,7 @@ export async function roleStartBlockOf(
   }
   return (
     notStartedOf(agentInRole(desk.db, role), newestAt, `the ${role} agent`) ??
-    (await startBlockOf(desk, runtimeOf({ role })))
+    (await startBlockOf(desk, { role }))
   );
 }
 
@@ -103,7 +103,7 @@ export async function workerStartBlockOf(desk: Desk, newestAt: () => string) {
       newestWorkerOn(desk.db, readWorkerBrief()),
       newestAt,
       "the worker"
-    ) ?? (await startBlockOf(desk, runtimeOf({})))
+    ) ?? (await startBlockOf(desk, {}))
   );
 }
 

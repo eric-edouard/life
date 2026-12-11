@@ -1,8 +1,9 @@
 import { clock, HOUR, MIN } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { isAskSqlOf } from "../../desk-store/ask-files";
-import { COMPACTION, DESK_RUN } from "../../desk-store/desk-read";
+import { DESK_RUN } from "../../desk-store/desk-read";
 import { briefText } from "../../models/prompt-parts";
-import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
+import { runCompactionTurn } from "../agent-turns/run-agent-turn";
 import type { Runtime, Usage } from "../runtimes/contract";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
@@ -118,22 +119,23 @@ export const keptNow = (db: Desk["db"]) => {
 };
 
 /**
- * Compacts agent `a`'s main session (`Runtime.compact`), recording how it went and what it spent (a spend-only turn,
- * `recordSpendTurn`); the caller checked `isCompactable` in the same step, so an ask that comes now finds it `compacting` (`freshenSession`).
+ * Compacts agent `a`'s main session (`Runtime.compact`) as its claimed compaction turn (`runCompactionTurn`, which
+ * records what it spent), noting how it went; the caller checked `isCompactable` in the same step, so an ask that comes
+ * now finds it `compacting` (`freshenSession`).
  */
 export async function compactSession(
-  db: Desk["db"],
+  desk: Desk,
   compact: () => Promise<Usage | undefined>,
-  a: Parameters<typeof recordSpendTurn>[1] & { session: string }
+  a: Parameters<typeof runCompactionTurn>[1] & { session: string }
 ) {
   const { session } = a;
-  const c = compactionsOf(db);
+  const c = compactionsOf(desk.db);
   c.compacting = session;
   const at = clock().getTime();
   try {
-    const usage = await compact();
-    c.last = { at, isCompacted: true, session };
-    recordSpendTurn(db, a, COMPACTION, usage);
+    if (await runCompactionTurn(desk, a, compact)) {
+      c.last = { at, isCompacted: true, session };
+    }
   } catch (error) {
     c.last = { at, isCompacted: false, session };
     throw error;
@@ -146,7 +148,10 @@ export async function compactSession(
 export const isCompacting = (db: Desk["db"], session: string) =>
   compactionsOf(db).compacting === session;
 
-/** His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty). */
+/**
+ * His last exchanges before thread entry `entry`, for a fresh main session's first message to open with (none: empty):
+ * recorded content of earlier turns in one data block, never this turn's instruction.
+ */
 export function carriedOf(db: Desk["db"], entry: number) {
   const last = db
     .query<
@@ -158,7 +163,7 @@ export function carriedOf(db: Desk["db"], entry: number) {
     .all(entry, CARRIED)
     .reverse();
   return last.length
-    ? `${briefText("main-session-carried.v1", [], { exchanges: last.map((e) => JSON.stringify({ answered: e.answer.slice(0, CARRIED_CHARS), asked: e.words, ...(e.files ? { files: e.files } : {}) })).join(" ") })}\n\n`
+    ? `${briefText("main-session-carried.v1", [], { exchanges: asDataOf("carried_exchanges", last.map((e) => JSON.stringify({ answered: e.answer.slice(0, CARRIED_CHARS), asked: e.words, ...(e.files ? { files: e.files } : {}) })).join(" ")) })}\n\n`
     : "";
 }
 

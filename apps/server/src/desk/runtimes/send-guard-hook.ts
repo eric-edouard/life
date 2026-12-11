@@ -18,6 +18,9 @@ import { CONNECTOR_TOOL, DOOR_TOOL, OUTSIDE_NOTICE } from "./tool-results";
 // shell's or an MCP server's result but the door's `OUTSIDE_NOTICE` beside it (`tool-results.ts`): Codex's hooks can't
 // rewrite a result (`updatedMCPToolOutput` is refused, a block reads as a failed command; Codex 0.172, 0.173). The
 // connector's reads come wrapped from their source: none. Codex's web search runs at OpenAI, where no hook sees it.
+// Recorded content stays data under Codex all the same: it reaches the model only through the packet (wrapped where it
+// is built, `asDataOf`) and the connector's reads (wrapped at their source); a shell's read of his recorded data gets
+// the notice, the one mechanism Codex allows.
 
 /** The head of a Codex session file's first line: its parent comes before its long instructions. */
 const HEAD_BYTES = 64 * 1024;

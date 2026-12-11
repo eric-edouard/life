@@ -128,8 +128,10 @@ test.skipIf(!codex)(
       readProgram: () => program,
     });
     const run = await rt.start(agent, "go");
-    expect(await run.ended).toEqual({
+    // A stopped turn still carries what it spent.
+    expect(await run.ended).toMatchObject({
       ok: false,
+      usage: { tokensOut: expect.any(Number) },
       why: "mcp__desk__read_note was called wrong 5 times",
     });
     expect(outputs[0]).toContain("Agents don't send");

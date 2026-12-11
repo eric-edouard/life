@@ -148,8 +148,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/desk/decisions:agentQuestionsNow": {
     "apps/server/src/desk/decisions/answer-poll.ts": 1,
     "apps/server/src/desk/decisions/decision-asks.ts": 8,
-    "apps/server/src/desk/decisions/gate.ts": 1,
-    "apps/server/src/desk/decisions/spending-stop.ts": 1,
   },
   "apps/server/src/desk/door:agentQuestionsNow": {
     "apps/server/src/desk/door/apify-reads.ts": 1,
@@ -160,7 +158,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "apps/server/src/desk/wakes:agentQuestionsNow": {
     "apps/server/src/desk/wakes/desk-polls.ts": 1,
-    "apps/server/src/desk/wakes/hand-out-tick.ts": 2,
   },
   "apps/server/src/events:agentQuestionsNow": {
     "apps/server/src/events/events.ts": 1,

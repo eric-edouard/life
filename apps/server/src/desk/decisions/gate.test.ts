@@ -17,12 +17,15 @@ import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
+// biome-ignore lint/performance/noNamespaceImport: a test makes one card's gating throw
+import * as problems from "../../memory/decisions/decision-problems";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordInstruction } from "../../memory/ledger/record-instruction";
 import { replyHourOf } from "../../memory/people/exchange-counts";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as run from "../../memory/runs/run";
 import { openDesk } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
 import type { GateReadings } from "./gate";
 import {
   effectsOf,
@@ -386,18 +389,22 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
     });
   const [a, b] = [await ask(1), await ask(2)];
   const failing = spyOn(run, "begin").mockRejectedValue(new Error("down"));
-  // The first card's assignment can't be read: its gating throws.
-  const card = spyOn(decisionOwners, "decisionAssignmentsOf").mockReturnValue(
-    new Map([[a.id, "asg_broken"]])
+  // The first card's instructions can't be read: its gating throws.
+  const real = problems.decisionInstructionsOf;
+  let calls = 0;
+  const turns = spyOn(problems, "decisionInstructionsOf").mockImplementation(
+    (on) => {
+      calls += 1;
+      if (calls === 1) {
+        throw new Error("a broken ledger");
+      }
+      return real(on);
+    }
   );
-  const turns = spyOn(deskRead, "lastTurns").mockImplementation(() => {
-    throw new Error("a broken store");
-  });
   try {
     await gateDecisions(desk);
   } finally {
     failing.mockRestore();
-    card.mockRestore();
     turns.mockRestore();
   }
   const lines = agentQuestionsNow().filter(
@@ -644,13 +651,20 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
       decisionOwners,
       "decisionAssignmentsOf"
     ).mockReturnValue(new Map([[card.id, "asg_x"]]));
-    const turns = spyOn(deskRead, "lastTurns").mockReturnValue([
-      {
-        cause: "answer",
-        ended_at: null,
-        started_at: iso(tickStart.getTime() - HOUR),
-      },
-    ] as never);
+    const turns = spyOn(deskRead, "lastTurnsOf").mockReturnValue(
+      new Map([
+        [
+          "asg_x",
+          [
+            {
+              cause: "answer",
+              ended_at: null,
+              started_at: iso(tickStart.getTime() - HOUR),
+            },
+          ],
+        ],
+      ]) as never
+    );
     // The tick began at `tickStart`; its line is written five minutes on.
     setSystemTime(new Date(tickStart.getTime() + 5 * 60_000));
     try {
@@ -676,11 +690,11 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
     setSystemTime(tickTime);
     const agentId = "agt_000000000001";
     const assignmentId = "asg_000000000001";
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, ?, ?, ?, ?, ?)",
       [agentId, "brief", "fake", dir, "active", tickTime.toISOString()]
     );
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path) values (?, ?, ?, ?, ?, ?)",
       [
         assignmentId,

@@ -197,7 +197,7 @@ export function compactMainSession(desk: Desk, limit = MAIN_COMPACT_LIMIT) {
     () => runtime?.stop(session).catch(() => undefined),
     limit
   );
-  compactSession(desk.db, () => compact(sessionAgentFor(desk.db, a), session), {
+  compactSession(desk, () => compact(sessionAgentFor(desk.db, a), session), {
     ...a,
     session,
   })
@@ -489,14 +489,36 @@ async function answerNow(
     const result = await runAgentTurn(desk, {
       agent: a,
       assignmentId: s.id,
-      awaitEnd: (run, { ref }) =>
-        endWithinLimit(runtime, { ...run, ref: ref ?? "" }),
-      beforeDispatch: (turn) => {
+      cause: MAIN_ASK,
+      context: {
+        awaitEnd: (run, { ref }) =>
+          endWithinLimit(runtime, { ...run, ref: ref ?? "" }),
+        entry,
+        mode: "ask",
+        onDispatched: () => {
+          // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
+          asked();
+          // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
+          const brief = readMainBrief();
+          if (a.brief !== brief) {
+            updateAgentProfile(db, a.id, { brief });
+          }
+        },
+        prepareSettleInTx: async (end, isOwnFailure) => {
+          const settled = await settleAnswerOf(
+            end,
+            heard,
+            state,
+            entry,
+            isOwnFailure
+          );
+          answerResult = settled.answer;
+          return settled.write;
+        },
+      },
+      dispatch: async ({ signal, turn }) => {
         claimedTurn = turn;
         turnsIn(db).set(turn, state);
-      },
-      cause: MAIN_ASK,
-      dispatch: async ({ signal, turn }) => {
         if (signal.aborted) {
           throw new PrePromptCancelled("cancelled");
         }
@@ -533,34 +555,12 @@ async function answerNow(
         return {
           cancel: cancelRun,
           isFresh,
-          kind: "launched",
           run,
           session: { link: run.link, ref: run.ref },
         };
       },
       move,
-      onDispatched: () => {
-        // His words reached the session only now: a failure before keeps no retry key, so a retry asks again.
-        asked();
-        // The stored brief follows the code's, as a record (the agents view's title reads it); no session hangs on it.
-        const brief = readMainBrief();
-        if (a.brief !== brief) {
-          updateAgentProfile(db, a.id, { brief });
-        }
-      },
-      prepareSettleInTx: async (end, _turn, isOwnFailure) => {
-        const settled = await settleAnswerOf(
-          end,
-          heard,
-          state,
-          entry,
-          isOwnFailure
-        );
-        answerResult = settled.answer;
-        return settled.write;
-      },
       signal: handle.abort.signal,
-      threadEntryId: entry,
     });
     if (result.kind === "busy") {
       return failBeforeTurn("Life is still answering your last words.");

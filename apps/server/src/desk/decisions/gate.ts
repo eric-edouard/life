@@ -3,20 +3,22 @@ import { z } from "zod";
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import { lastTurns, MAIN_ASK } from "../../desk-store/desk-read";
+import { sentBackCardIdsOf } from "../../desk-store/agent-reads";
+import { lastTurnsOf, MAIN_ASK, readCursor } from "../../desk-store/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { ownerMomentNow } from "../../host/cards/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DELIVERED_NOTE_MAX } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { CARD_FOLD } from "../../memory/decisions/agent-question-state";
+import { readAgentQuestionsByIds } from "../../memory/decisions/agent-questions";
 import {
   deliveryOf,
   recordDelivered,
 } from "../../memory/decisions/decision-delivery";
 import { decisionInstructionsOf } from "../../memory/decisions/decision-problems";
+import { readDecisionLinesSinceSeq } from "../../memory/decisions/decision-store";
 import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
@@ -32,7 +34,9 @@ import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Desk } from "../store/desk-writes";
-import { queue } from "../store/desk-writes";
+import { queue, saveCursor } from "../store/desk-writes";
+import type { TickCards } from "./decision-asks";
+import { tickCardsOf } from "./decision-asks";
 
 const Level = z.enum(["low", "normal", "high"]);
 
@@ -338,19 +342,33 @@ export const SENT_BACK = "decision.sent_back";
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
 
-/** Whether card `d` was asked in a turn that follows what he just did (its assignment's turn running when it was asked). */
-function isFollowUpOf(
+/** How many of each owner's last turns `followUpsOf` reads: enough to find the one running when its card was asked. */
+const FOLLOW_UP_TURNS = 20;
+
+/** The cards of `pending` asked in a turn that follows what he just did (their assignment's turn running when each was asked), from each owner's last turns read in one query. */
+const followUpsOf = (
   db: Desk["db"],
-  d: AgentQuestion,
-  assignment: string | null
-) {
-  const turn =
-    assignment &&
-    lastTurns(db, assignment, 20).find(
-      (t) => t.started_at <= d.at && (!t.ended_at || t.ended_at >= d.at)
-    );
-  return Boolean(turn && FOLLOW_UP_CAUSES.has(turn.cause));
-}
+  pending: readonly AgentQuestion[],
+  owners: ReadonlyMap<string, string>
+): Set<string> => {
+  const turns = lastTurnsOf(
+    db,
+    pending.flatMap((d) => owners.get(d.id) ?? []),
+    FOLLOW_UP_TURNS
+  );
+  return new Set(
+    pending.flatMap((d) => {
+      const turn = turns
+        .get(owners.get(d.id) ?? "")
+        ?.find(
+          (t) => t.started_at <= d.at && (!t.ended_at || t.ended_at >= d.at)
+        );
+      return turn !== undefined && FOLLOW_UP_CAUSES.has(turn.cause)
+        ? [d.id]
+        : [];
+    })
+  );
+};
 
 /** Key matching a prior `sent_back` card on the same subject and assignment (preserving `undefined` subjects and null assignments). */
 const sentBackKeyOf = (
@@ -378,68 +396,133 @@ const gateCardOf = (d: AgentQuestion): GateDecision => ({
   title: d.title,
 });
 
-/** Reconciles every sent-back card into its agent's event queue (idempotent by `eventId`): the single queuing site, safe across crashes after `recordDelivered`. */
-function queueSentBacks(
-  desk: Desk,
-  sentBack: readonly AgentQuestion[],
-  owners: ReadonlyMap<string, string>
-) {
-  const events = sentBack.flatMap((d) => {
-    if (d.state !== "sent_back") {
+/** How far the gate queued sent-back cards: the card index's position (`decision_lines` seq) and its epoch. */
+const SENT_BACK_CURSOR = "gate:sent_back";
+/** The tick cards each store last queued sent-back cards through, all of them owned: an unchanged tick reads nothing. */
+const queuedThrough = new WeakMap<Desk["db"], TickCards["all"]>();
+
+/**
+ * Queues each card sent back since the cursor (`SENT_BACK_CURSOR`) into its assignment's queue (idempotent by `eventId`),
+ * the cursor advanced in the same transaction: a crash after `recordDelivered` leaves the line past the cursor, queued
+ * next tick. A card whose owner does not resolve keeps the cursor before it, retried next tick; one settled since
+ * (withdrawn, answered) wakes no one.
+ */
+export const queueSentBacks = ({ db }: Desk, cards: TickCards): void => {
+  if (queuedThrough.get(db) === cards.all) {
+    return;
+  }
+  // `<epoch> <seq>`: the epoch names the index's copy of the log (a rebuilt one starts again from its first line).
+  const [epoch = "", seq = "0"] = (
+    readCursor(db, SENT_BACK_CURSOR) ?? ""
+  ).split(" ");
+  const read = readDecisionLinesSinceSeq(Number(seq), epoch, CARD_FOLD);
+  const sentBack = new Set(
+    read.rows.flatMap((l) =>
+      l.kind === "delivered" && l.verdict === "send_back" ? [l.id] : []
+    )
+  );
+  let isOwned = true;
+  const events = cards.all.flatMap((d) => {
+    if (!sentBack.has(d.id) || d.state !== "sent_back") {
       return [];
     }
-    const assignment = owners.get(d.id);
+    const assignment = cards.owners.get(d.id);
+    isOwned &&= assignment !== undefined;
     return assignment
       ? [{ assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } }]
       : [];
   });
-  if (events.length > 0) {
-    queue(desk.db, SENT_BACK, events);
+  db.transaction(() => {
+    if (events.length > 0) {
+      queue(db, SENT_BACK, events);
+    }
+    if (isOwned) {
+      saveCursor(db, SENT_BACK_CURSOR, `${read.epoch} ${read.lastSeq}`);
+    }
+  })();
+  if (isOwned) {
+    queuedThrough.set(db, cards.all);
   }
-}
+};
+
+/** The keys (`sentBackKeyOf`) of the cards sent back that `pending`'s owners asked: the unsettled ones and those their queues heard. */
+const sentBackKeysOf = (
+  db: Desk["db"],
+  cards: TickCards,
+  pending: readonly AgentQuestion[],
+  now: Date
+): Set<string> => {
+  const unsettled = cards.all.filter(
+    (o) => deliveryOf(o, now).state === "sent_back"
+  );
+  const unsettledIds = new Set(unsettled.map((o) => o.id));
+  const heard = sentBackCardIdsOf(
+    db,
+    pending.flatMap((d) => cards.owners.get(d.id) ?? []),
+    SENT_BACK
+  ).filter((r) => !unsettledIds.has(r.id));
+  const read = new Map(
+    readAgentQuestionsByIds(
+      heard.map((r) => r.id),
+      now
+    ).map((d) => [d.id, d] as const)
+  );
+  return new Set([
+    ...unsettled.map((o) =>
+      sentBackKeyOf(o.subject, cards.owners.get(o.id) ?? null)
+    ),
+    ...heard.flatMap((r) => {
+      const o = read.get(r.id);
+      return o && deliveryOf(o, now).state === "sent_back"
+        ? [sentBackKeyOf(o.subject, r.assignment)]
+        : [];
+    }),
+  ]);
+};
 
 /**
- * The gate's step of the desk's tick: reconciles any sent-back card into its agent's queue (`SENT_BACK`, facts only),
+ * The gate's step of the desk's tick: queues any newly sent-back card into its agent's queue (`SENT_BACK`, facts only),
  * then gives each agent's card not gated yet (`deliveryOf` pending) its verdict, one `delivered` line
  * (`recordDelivered`); a follow-up to what he just did is delivered unread. A hold ends by itself at its time
  * (`deliveryOf`). Every pending card at once, each call within 5 seconds, his moment read once: a burst is gated in
- * one tick, never let through by `PENDING_FOR`.
+ * one tick, never let through by `PENDING_FOR`. The cards are the tick's (`tickCardsOf`), never the whole fold.
  */
 export async function gateDecisions(desk: Desk, now = clock()) {
-  const all = agentQuestionsNow(now);
+  const cards = tickCardsOf(desk.db, now);
+  queueSentBacks(desk, cards);
+  const { all, owners } = cards;
   const pending = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
   );
-  const sentBack = all.filter((o) => deliveryOf(o, now).state === "sent_back");
-  if (pending.length === 0 && sentBack.length === 0) {
-    return;
-  }
-  const owners = decisionAssignmentsOf(desk.db, [...pending, ...sentBack]);
-  queueSentBacks(desk, sentBack, owners);
   if (pending.length === 0) {
     return;
   }
   const waiting = all.filter(
     (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
   ).length;
-  const sentBackKeys = new Set(
-    sentBack.map((o) => sentBackKeyOf(o.subject, owners.get(o.id) ?? null))
-  );
+  const sentBackKeys = sentBackKeysOf(desk.db, cards, pending, now);
+  const followUps = followUpsOf(desk.db, pending, owners);
   const moment = await ownerMomentNow(now);
   // ponytail: one call per pending card at once; a burst of hundreds would want a pool.
   await Promise.all(
     pending.map((d) =>
-      gateCard(desk, d, owners, sentBackKeys, waiting, moment, now).catch(
-        (error: unknown) => {
-          // One card that fails never holds the others, nor itself: it goes through, with no push.
-          log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
-          recordDelivered(d.id, {
-            rules: ["gate failed"],
-            silent: true,
-            verdict: "deliver",
-          });
-        }
-      )
+      gateCard(
+        d,
+        owners.get(d.id) ?? null,
+        followUps.has(d.id),
+        sentBackKeys,
+        waiting,
+        moment,
+        now
+      ).catch((error: unknown) => {
+        // One card that fails never holds the others, nor itself: it goes through, with no push.
+        log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
+        recordDelivered(d.id, {
+          rules: ["gate failed"],
+          silent: true,
+          verdict: "deliver",
+        });
+      })
     )
   );
 }
@@ -455,16 +538,15 @@ function momentReadAgainOf(stored: unknown): GateReadings | null {
 
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
-  desk: Desk,
   d: AgentQuestion,
-  owners: ReadonlyMap<string, string>,
+  assignment: string | null,
+  isFollowUp: boolean,
   sentBackKeys: ReadonlySet<string>,
   waiting: number,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  const assignment = owners.get(d.id) ?? null;
-  if (isFollowUpOf(desk.db, d, assignment)) {
+  if (isFollowUp) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }

@@ -1,15 +1,23 @@
 import type { z } from "zod";
 import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import {
+  decisionAssignmentsOf,
+  ownedDecisionsOf,
+} from "../../desk-store/decision-owner-reads";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import { agentOf, assignmentOf, siblingOn } from "../../desk-store/desk-read";
 import { countsAsAskedOf } from "../../desk-store/move-read";
+import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
   askerStateOf,
   isDroppedOf,
 } from "../../memory/decisions/agent-question-state";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import {
+  agentQuestionsNow,
+  readAgentQuestionsByIds,
+  readOpenAgentQuestionsWithClosure,
+} from "../../memory/decisions/agent-questions";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { agentDecisionOf } from "../../memory/decisions/decision-problems";
 import type { DecisionRequest } from "../../memory/decisions/decision-request";
@@ -21,6 +29,30 @@ import { recordSpendingStopDecision } from "./spending-stop";
 
 // An assignment's cards: which are its, asking one (`request_decision`), reading one in a contest with its own
 // (`read_decision`), and withdrawing them when it closes.
+
+/**
+ * The last tick cards per store (`tickCardsOf`), kept while the card index returns the same read (its files' stamp and
+ * clock window unchanged) and every agent's card in it has its owner: an owner row is written with its card's line, so
+ * only an unresolved owner (its agent's first assignment not yet opened) can change without the cards changing.
+ */
+const keptTickCards = new WeakMap<Desk["db"], TickCards>();
+
+/** The cards assignments `ids` own: their `decision_owner` rows, and the unsettled cards owned by the legacy rule (`TickCards`), each with its own. */
+const ownedCardsOf = (
+  db: Desk["db"],
+  ids: ReadonlySet<string>,
+  cards: TickCards
+): Map<string, string> => {
+  const owned = new Map(
+    ownedDecisionsOf(db, [...ids]).map((r) => [r.decisionId, r.assignmentId])
+  );
+  for (const [card, assignment] of cards.owners) {
+    if (ids.has(assignment) && !owned.has(card)) {
+      owned.set(card, assignment);
+    }
+  }
+  return owned;
+};
 
 /** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`decisionAssignmentsOf`): a card folded with its assignment is its new agent's. */
 export function assignmentDecisionsOf(
@@ -55,12 +87,55 @@ export const pendingDecisionsOf = (
   list = agentQuestionsNow()
 ) => assignmentDecisionsOf(db, s, list.filter(isPending));
 
-/** Whether assignment `s` has a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in time closes (`isDecisionOverdue`). */
-export const hasAsked = (
+/** The tick's cards: every unsettled card with its cross-card closure (the card index's read, never the whole fold), and each one's owning assignment. */
+export interface TickCards {
+  all: readonly AgentQuestion[];
+  owners: ReadonlyMap<string, string>;
+}
+
+/** The tick's cards now (`TickCards`): built once while nothing changed, so the gate, the hand-out and an unchanged tick share one read. */
+export const tickCardsOf = (db: Desk["db"], now = clock()): TickCards => {
+  const { all } = readOpenAgentQuestionsWithClosure(now);
+  const kept = keptTickCards.get(db);
+  if (kept?.all === all) {
+    return kept;
+  }
+  const cards = { all, owners: decisionAssignmentsOf(db, all) };
+  if (all.every((d) => !d.agent || cards.owners.has(d.id))) {
+    keptTickCards.set(db, cards);
+  }
+  return cards;
+};
+
+/**
+ * The assignments among `rows` with a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in
+ * time closes (`isDecisionOverdue`). Their cards (`ownedCardsOf`) are the tick's, else read by id: never the whole fold.
+ */
+export const askedAssignmentsOf = (
   db: Desk["db"],
-  s: Pick<AssignmentRow, "agent_id" | "id">,
-  list = agentQuestionsNow()
-) => assignmentDecisionsOf(db, s, list).some(countsAsAskedOf(db, s));
+  rows: readonly Pick<AssignmentRow, "agent_id" | "id">[],
+  cards: TickCards = tickCardsOf(db)
+): Set<string> => {
+  const owned = [...ownedCardsOf(db, new Set(rows.map((s) => s.id)), cards)];
+  const unsettled = new Map(cards.all.map((d) => [d.id, d]));
+  const settled = owned.flatMap(([card]) =>
+    unsettled.has(card) ? [] : [card]
+  );
+  const read = new Map(
+    readAgentQuestionsByIds(settled).map((d) => [d.id, d] as const)
+  );
+  return new Set(
+    rows.flatMap((s) => {
+      const counts = countsAsAskedOf(db, s);
+      return owned.some(([card, assignment]) => {
+        const d = unsettled.get(card) ?? read.get(card);
+        return assignment === s.id && d !== undefined && counts(d);
+      })
+        ? [s.id]
+        : [];
+    })
+  );
+};
 
 /** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the desk asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
 export async function withdrawOpenDecisions(
@@ -79,6 +154,31 @@ export async function withdrawOpenDecisions(
     });
   }
 }
+
+/**
+ * What a crash left after an assignment closed or an agent stopped (`reconcileDesk`): each of his pending cards
+ * whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would have; a card
+ * withdrawn is pending no more, so a second run writes nothing. Bounded by his pending cards. The cards it reached.
+ */
+export const withdrawOrphanedDecisions = async (
+  db: Desk["db"]
+): Promise<string[]> => {
+  const pending = agentQuestionsNow().filter(isPending);
+  const owners = decisionAssignmentsOf(db, pending);
+  const orphans = pending.flatMap((d) => {
+    const s = assignmentOf(db, owners.get(d.id) ?? "");
+    const isStopped = agentOf(db, s?.agent_id ?? "")?.status === "stopped";
+    const isClosed = Boolean(s?.closed_at);
+    return isStopped || isClosed
+      ? [{ d, why: isStopped ? "he stopped its agent" : "its agent finished" }]
+      : [];
+  });
+  for (const { d, why } of orphans) {
+    // biome-ignore lint/performance/noAwaitInLoops: one append at a time
+    await requestDecision(DESK_AGENT, { agent: d.agent, why, withdraw: d.id });
+  }
+  return orphans.map(({ d }) => d.id);
+};
 
 /**
  * `request_decision`: asks him as the desk, stamped with the agent's id and its session's link first, one open card

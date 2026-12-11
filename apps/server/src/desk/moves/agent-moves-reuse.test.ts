@@ -24,6 +24,7 @@ import {
   advance,
   ahead,
   on,
+  seeding,
   setup,
   toDo,
   withBook,
@@ -44,7 +45,7 @@ const STEP = "obs_00000000a078";
 function move(desk: Desk, c: Omit<AgentChange, "action">, ask: string) {
   return desk.db.transaction(() => {
     const r = applyHandOver(desk, ask, { action: "hand_over", ...c }, {});
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
       [
         ask,
@@ -337,7 +338,7 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
 
 test("a parked session comes back with the model and effort it ran on, and only within a day of its end", async () => {
   const { desk, old, other } = await holding();
-  desk.db.run(
+  seeding(desk.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
     [old]
   );
@@ -371,7 +372,7 @@ test("a parked session comes back with the model and effort it ran on, and only 
 
 test("a switch back within a day reopens the parked session on the model and effort it ran on", async () => {
   const { desk, old, other } = await holding();
-  desk.db.run(
+  seeding(desk.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
     [old]
   );

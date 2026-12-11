@@ -10,14 +10,18 @@ import { eventRefOf } from "../../desk-store/desk-read";
 import {
   isBeforeAskTold,
   isBeforeDeskAnchors,
+  storeVersionOf,
 } from "../../desk-store/desk-shape";
 import { projectMatterLog } from "../../memory/matters/matter-events";
-import { closeAssignmentRow, endWhenIdle } from "./desk-writes";
+import { closeOpenAssignment, endWhenIdle, writing } from "./desk-writes";
 
 // The desk's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the desk helper runs them,
-// at its start, in order; `openDesk` never migrates. A new step is appended to `STORE_STEPS`, nothing else: its new
-// columns in `SCHEMA` make an older store old-shape (`desk-store/desk-shape.ts`) until it runs. Delete it once it has run
-// on his store; a later change to the store takes in, unchanged, any step not known to have run there.
+// at its start, in order; `openDesk` never migrates. Step n is `STORE_STEPS[n - 1]`; a store at version n
+// (`pragma user_version`) has run steps 1..n. Every change to `SCHEMA` is one step appended here, `STORE_VERSION` raised
+// with it, the same change made by both; steps are kept forever, so a restored older copy runs the ones it misses.
+// Written baseline: version 0 is the store's shape before the 9 Dec 2026 steps (`isBeforeDeskAnchors`'); an unstamped
+// store runs only the steps its `isBefore` probes say it needs, then is stamped. A copy older than version 0 (its columns
+// match no version) is refused by `openDesk` and the readers (`NOT_MIGRATED`), never misread.
 
 /** One change to the store's shape: whether a store still needs it, and the change, run in one transaction. */
 export interface StoreStep {
@@ -81,7 +85,7 @@ function bindMappedAnchors(db: Database, matterLog?: string) {
 
 /**
  * Closes each open assignment still held only by steps no matter holds (no `matter_id`, no intention): its open turn cut
- * first, so nothing resumes it; an active agent's through `closeAssignmentRow` (it gives back, and ends the agent when
+ * first, so nothing resumes it; an active agent's through `closeOpenAssignment` (it gives back, and ends the agent when
  * idle), any other's closed as is, a stopped agent then ended when it holds no open assignment (`endWhenIdle`).
  */
 function closeUnmapped(db: Database) {
@@ -95,18 +99,19 @@ function closeUnmapped(db: Database) {
       "update turn set ended_at = ?, outcome = 'cut' where assignment_id = ? and ended_at is null",
       [at, id]
     );
-    if (!closeAssignmentRow(db, id, { outcome: UNMAPPED_OUTCOME })) {
-      db.run(
-        "update assignment set closed_at = ?, outcome = ? where id = ? and closed_at is null",
-        [at, UNMAPPED_OUTCOME, id]
-      );
-      if (
-        db
-          .query("select 1 from agent where id = ? and status = 'stopped'")
-          .get(agent_id)
-      ) {
-        endWhenIdle(db, agent_id, "ended", UNMAPPED_OUTCOME);
-      }
+    if (closeOpenAssignment(db, id, { outcome: UNMAPPED_OUTCOME })) {
+      continue;
+    }
+    db.run(
+      "update assignment set closed_at = ?, outcome = ? where id = ? and closed_at is null",
+      [at, UNMAPPED_OUTCOME, id]
+    );
+    if (
+      db
+        .query("select 1 from agent where id = ? and status = 'stopped'")
+        .get(agent_id)
+    ) {
+      endWhenIdle(db, agent_id, "ended", UNMAPPED_OUTCOME);
     }
   }
 }
@@ -175,16 +180,52 @@ export const askToldStep: StoreStep = {
   isBefore: isBeforeAskTold,
 };
 
-/** Every store step, in order; append only. Each before it has run on his store and gone. */
+/** Step 3's indexes, each made once (`if not exists`): the tick's and the ask's reads (`desk-query-plans.test.ts`). */
+const STORE_INDEXES = [
+  "event_by_assignment_name on event (assignment_id, name)",
+  "turn_by_session_ended on turn (session, ended_at)",
+  "turn_by_assignment_started on turn (assignment_id, started_at)",
+  "thread_entry_by_turn on thread_entry (turn_id)",
+  "thread_entry_settings_offer on thread_entry (id) where instr(answer, '```life:settings') > 0",
+  "thread_entry_reacted_at on thread_entry (unixepoch(json_extract(reactions, '$[#-1].at'))) where reactions != '[]' and deleted_at is null",
+  "main_question_by_assignment on main_question (assignment_id)",
+  "decision_owner_by_assignment on decision_owner (assignment_id)",
+  "life_work_follow_untold on life_work_follow (id) where told_at is null",
+  "assignment_by_opened on assignment (opened_by, opened_at)",
+  "assignment_by_closed_matter on assignment (closed_at, matter_id)",
+];
+
+/** The store-indexes step (B-DESK, 10 Dec 2026): indexes only; SQLite builds them from the rows there. */
+export const storeIndexesStep: StoreStep = {
+  change: (db: Database): void => {
+    for (const index of STORE_INDEXES) {
+      db.run(`create index if not exists ${index}`);
+    }
+  },
+  id: "2026-12-10-store-indexes",
+  isBefore: (db: Database): boolean =>
+    STORE_INDEXES.some(
+      (index: string): boolean =>
+        db
+          .query(
+            "select 1 from sqlite_master where type = 'index' and name = ?"
+          )
+          .get(index.split(" ")[0] ?? "") === null
+    ),
+};
+
+/** Every store step, in order: step n is the n-th. Append only, never delete; its length is `STORE_VERSION`. */
 export const STORE_STEPS: readonly StoreStep[] = [
   deskAnchorsStep(),
   askToldStep,
+  storeIndexesStep,
 ];
 
 /**
- * Runs each step the store at `path` still needs, in order: nothing for none at all or a checkout on the app's state.
- * Each behind its own dated copy (`backUpDb`), then in one transaction; a step that throws rolls back and throws, naming
- * its id, before any later step runs.
+ * Brings the store at `path` to the last of `steps`: nothing for none at all or a checkout on the app's state. Step n
+ * runs when the store's version is below n and its probe says it is needed, behind its own dated copy (`backUpDb`), in
+ * one transaction that also stamps the store n; one not needed only stamps. A step that throws rolls back and throws,
+ * naming its id, before any later step runs.
  */
 export function runStoreSteps(
   path = DESK_STORE,
@@ -196,19 +237,31 @@ export function runStoreSteps(
   }
   const db = openWritable(path, 5000, { strict: true });
   try {
-    for (const step of steps) {
-      if (!step.isBefore(db)) {
-        continue;
+    const done = storeVersionOf(db);
+    for (const [i, step] of steps.slice(done).entries()) {
+      const n = done + i + 1;
+      const isNeeded = step.isBefore(db);
+      if (isNeeded) {
+        backUpDb(path, `desk-before-${step.id}-`);
       }
-      backUpDb(path, `desk-before-${step.id}-`);
       try {
-        db.transaction(() => step.change(db))();
+        writing(db, () => {
+          if (isNeeded) {
+            step.change(db);
+          }
+          db.run(`pragma user_version = ${n}`);
+        });
       } catch (error) {
         throw new Error(`store step ${step.id}: ${errorOf(error).error}`, {
           cause: error,
         });
       }
-      log("desk.store_step", { id: step.id, ok: true });
+      log("desk.store_step", {
+        id: step.id,
+        ok: true,
+        ran: isNeeded,
+        version: n,
+      });
     }
   } finally {
     db.close();

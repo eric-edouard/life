@@ -7,9 +7,12 @@ import { HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";
+import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { cwdOf, isMissing } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
+import type { TokenBreakdown } from "./codex-turn-watch";
+import { codexTurnUsageOf, isSpent } from "./codex-turn-watch";
 
 // Codex's host sessions: its sign-in, the trust its app server gives Life's hooks, and its rollouts (state, folder,
 // exchanges). The runtime is `codex-app-runtime.ts`.
@@ -88,8 +91,9 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
       (l) => l.includes('"id":2'),
       { env, timeout: 30_000 }
     );
+    const list: HookList = JSON.parse(line ?? "{}");
     const hashes = Object.fromEntries(
-      ((JSON.parse(line ?? "{}") as HookList).result?.data ?? [])
+      (list.result?.data ?? [])
         .flatMap((d) => d.hooks ?? [])
         .filter((h) => h.key?.startsWith(SESSION_FLAGS) && h.currentHash)
         .map((h) => [h.key, { trusted_hash: h.currentHash as string }])
@@ -114,7 +118,8 @@ export const isRolloutTurnOpen = (lines: string[]) =>
   lines
     .flatMap((l) => {
       try {
-        return [JSON.parse(l) as { payload?: { type?: string } }];
+        const e: { payload?: { type?: string } } = JSON.parse(l);
+        return [e];
       } catch {
         return [];
       }
@@ -165,6 +170,66 @@ export async function readCodexExchanges(ref: string, isOwn: boolean) {
   const file = codexRolloutOf(ref, isOwn);
   return file ? codexExchangesOf(rolloutLinesOf(file)) : [];
 }
+
+/** `key` in camelCase: Codex's rollout writes snake_case. */
+const camelKeyOf = (key: string): string =>
+  key
+    .split("_")
+    .map((w, i) => (i > 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w))
+    .join("");
+
+/** `JSON.parse`'s reviver: every object's keys in camelCase (`camelKeyOf`). */
+const camelCased = (_key: string, value: unknown): unknown =>
+  value instanceof Object && !Array.isArray(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([k, v]) => [camelKeyOf(k), v])
+      )
+    : value;
+
+/** The thread's total at a rollout line (`token_count`), as `codexTurnUsageOf` reads it; none on any other line. */
+const threadTotalsOf = (l: string): { at: number; total: TokenBreakdown }[] => {
+  try {
+    const e: {
+      payload?: { info?: { totalTokenUsage?: TokenBreakdown } | null };
+      timestamp?: string;
+    } = JSON.parse(l, camelCased);
+    const total = e.payload?.info?.totalTokenUsage;
+    return total ? [{ at: Date.parse(e.timestamp ?? ""), total }] : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * What Codex rollout lines `lines` spent after `since` (ISO; empty: from its start): the thread's last total less its
+ * last total at or before `since` (`codexTurnUsageOf`); none when nothing was spent.
+ */
+export const codexSpentSinceOf = (
+  lines: string[],
+  since: string
+): Usage | undefined => {
+  const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
+  const totals = lines.flatMap(threadTotalsOf);
+  const last = totals.at(-1);
+  const u =
+    last && last.at > sinceMs
+      ? codexTurnUsageOf(
+          last.total,
+          totals.findLast((t) => t.at <= sinceMs)?.total
+        )
+      : undefined;
+  return u && isSpent(u) ? u : undefined;
+};
+
+/** What Codex session `ref` spent after `since`, as its rollout holds it (`codexSpentSinceOf`); none without one. */
+export const readCodexSpentSince = (
+  ref: string,
+  since: string,
+  isOwn: boolean
+): Usage | undefined => {
+  const file = codexRolloutOf(ref, isOwn);
+  return file ? codexSpentSinceOf(rolloutLinesOf(file), since) : undefined;
+};
 
 /**
  * Whether Codex session `ref` is running his turn (rollout's last turn open and written within `OPEN_FOR`), idle on

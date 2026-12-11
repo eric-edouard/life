@@ -561,9 +561,9 @@
     "after": [
       "\"create table if not exists vectors (hash text primary key, vector blob not null, partition integer not null)\"",
       "sha256:33738f6e657b0bb2",
-      "sha256:4c163d1570fb58a7",
       "sha256:7628e576a300e947",
       "sha256:a1471035450eaf69",
+      "sha256:c26672a650fba42f",
       "sha256:c493a52ca47eb540",
       "sha256:d3347f579133daa8"
     ],
@@ -573,7 +573,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3)"
   },
   {
     "after": ["\"/^# Me\\\\n\\\\n((?!#)[^\\\\n]+(?:\\\\n(?!#)[^\\\\n]+)*)/\""],

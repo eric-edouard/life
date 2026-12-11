@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
@@ -24,18 +24,23 @@ import {
 } from "../assignments/assignment-writes";
 import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
 import type { Runtime } from "../runtimes/contract";
-import { SessionLive } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
   advance,
   ahead,
   asgOf,
+  flush,
   markHanded,
   on,
+  seeding,
   setup,
 } from "../test-support/test-desk";
+import {
+  BEGIN_WITHIN_MS,
+  MAX_HANDED,
+  nextWakeOf,
+} from "../wake-rule/wake-rule";
 import { wakeDue } from "../wakes/wake-due";
-import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,
@@ -43,11 +48,7 @@ import {
   fenceOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
-import {
-  claimAgentTurn,
-  revalidateSelectedEvents,
-  runAgentTurn,
-} from "./run-agent-turn";
+import { claimAgentTurn, revalidateSelectedEvents } from "./run-agent-turn";
 import {
   markTurnBegun,
   settleAgentTurn,
@@ -68,7 +69,7 @@ function withTurn(desk: ReturnType<typeof setup>["desk"]) {
   const s = currentAssignmentOf(desk.db, agent)?.id ?? "";
   const open = () =>
     Number(
-      desk.db.run(
+      seeding(desk.db).run(
         "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'deadline', ?)",
         [agent, s, clock().toISOString()]
       ).lastInsertRowid
@@ -107,20 +108,20 @@ async function heldAtTheEnd() {
   return { ...made, agent, release, reminders, turn };
 }
 
-test("a run that ends late never closes the turn after its own", async () => {
+it("a run that ends late never closes the turn after its own", async () => {
   const { desk } = setup();
   const { open } = withTurn(desk);
   const first = open();
-  desk.db.run("update turn set ended_at = ?, outcome = 'waited' where id = ?", [
-    clock().toISOString(),
-    first,
-  ]);
+  seeding(desk.db).run(
+    "update turn set ended_at = ?, outcome = 'waited' where id = ?",
+    [clock().toISOString(), first]
+  );
   const next = open();
   await settleAgentTurn(desk, first, { ok: false, why: "Test: late end" });
   expect(turnOf(desk.db, next)?.ended_at).toBeNull();
 });
 
-test("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
+it("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
   const { desk } = setup();
   const { open } = withTurn(desk);
   const turn = open();
@@ -147,15 +148,15 @@ test("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves
   expect(endedLines()).toHaveLength(1);
 });
 
-test("a run that begins after its turn was closed counts no event as handed", async () => {
-  const { desk } = setup();
+it("a run that begins after its turn was closed counts no event as handed", async () => {
+  const { desk, seed } = setup();
   const { open, s } = withTurn(desk);
-  desk.db.run(
+  seed.run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_test', 'message.received', '{}', ?)",
     [s, clock().toISOString()]
   );
   const turn = open();
-  desk.db.run("update turn set ended_at = ?, outcome = 'failed' where id = ?", [
+  seed.run("update turn set ended_at = ?, outcome = 'failed' where id = ?", [
     clock().toISOString(),
     turn,
   ]);
@@ -170,7 +171,7 @@ test("a run that begins after its turn was closed counts no event as handed", as
   ).toBe(0);
 });
 
-test("a turn ending with neither while his app holds the session is reminded once, when the session is idle", async () => {
+it("a turn ending with neither while his app holds the session is reminded once, when the session is idle", async () => {
   const { agent, desk, eventRow, release, reminders, turn } =
     await heldAtTheEnd();
   expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
@@ -184,7 +185,7 @@ test("a turn ending with neither while his app holds the session is reminded onc
   expect(eventRow(agent, "evt_test")?.dropped_at).toBeNull();
 });
 
-test("a reminder held by his app survives a restart of the desk", async () => {
+it("a reminder held by his app survives a restart of the desk", async () => {
   const { agent, desk, eventRow, path, release, reminders } =
     await heldAtTheEnd();
   const restarted = { ...desk, db: openDesk(path) };
@@ -194,26 +195,26 @@ test("a reminder held by his app survives a restart of the desk", async () => {
   expect(eventRow(agent, "evt_test")?.dropped_at).toBeNull();
 });
 
-test("a reminder held by his app is dropped when he stops the agent: its turn ends with the default wait", async () => {
-  const { agent, desk, reminders, turn } = await heldAtTheEnd();
-  desk.db.run("update agent set status = 'stopped' where id = ?", [agent]);
+it("a reminder held by his app is dropped when he stops the agent: its turn ends with the default wait", async () => {
+  const { agent, desk, reminders, seed, turn } = await heldAtTheEnd();
+  seed.run("update agent set status = 'stopped' where id = ?", [agent]);
   await endLostTurns(desk);
   expect(reminders()).toBe(0);
   expect(turnOf(desk.db, turn)?.outcome).toBe("default_wait");
   expect(turnOf(desk.db, turn)?.ended_at).not.toBeNull();
 });
 
-test("a reminder held by his app ends with the agent when its session finishes it", async () => {
-  const { agent, desk, reminders, turn } = await heldAtTheEnd();
-  desk.db.run("update turn set outcome = 'finished' where id = ?", [turn]);
-  desk.db.run("update agent set status = 'ended' where id = ?", [agent]);
+it("a reminder held by his app ends with the agent when its session finishes it", async () => {
+  const { agent, desk, reminders, seed, turn } = await heldAtTheEnd();
+  seed.run("update turn set outcome = 'finished' where id = ?", [turn]);
+  seed.run("update agent set status = 'ended' where id = ?", [agent]);
   await endLostTurns(desk);
   expect(reminders()).toBe(0);
   expect(turnOf(desk.db, turn)?.outcome).toBe("finished");
   expect(turnOf(desk.db, turn)?.ended_at).not.toBeNull();
 });
 
-test("a reminded turn records each run's usage exactly once, even with racing duplicate finalizers or reminder send failure", async () => {
+it("a reminded turn records each run's usage exactly once, even with racing duplicate finalizers or reminder send failure", async () => {
   const { agent, desk, fake, release, turn } = await heldAtTheEnd();
   release();
   await endLostTurns(desk);
@@ -224,7 +225,7 @@ test("a reminded turn records each run's usage exactly once, even with racing du
     settleAgentTurn(desk, turn, { ok: true, usage: usageOf(7) }),
   ]);
   fake.exit(ref, true, { usage: usageOf(7) });
-  await Bun.sleep(0);
+  await flush();
   expect(
     desk.db
       .query<{ tokens_out: number }, [number]>(
@@ -256,12 +257,12 @@ test("a reminded turn records each run's usage exactly once, even with racing du
   ).toBe(9);
 });
 
-test("stopWithdrawn: his Undo removes the answer's queued event, so the agent never hears it and his next answer queues anew", async () => {
+it("stopWithdrawn: his Undo removes the answer's queued event, so the agent never hears it and his next answer queues anew", async () => {
   const { desk } = setup();
   const { id } = await requestDecision("desk", {
     agent: "agt_0123456789ab",
     context: "A made-up reason.",
-    deadline: new Date(Date.now() + DAY).toISOString(),
+    deadline: new Date(clock().getTime() + DAY).toISOString(),
     onSilence: null,
     options: [
       { id: "yes", label: "Yes" },
@@ -271,7 +272,7 @@ test("stopWithdrawn: his Undo removes the answer's queued event, so the agent ne
     title: "Book the table",
   });
   await answerAgentQuestion(id, ["yes"]);
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'decision.answered', '{}', ?)",
     [`${id}.answered`, new Date().toISOString()]
   );
@@ -283,24 +284,22 @@ test("stopWithdrawn: his Undo removes the answer's queued event, so the agent ne
   });
 });
 
-test("at the helper's start, the turns a restart cut are closed and their wake is due again", () => {
-  const { desk, path } = setup();
+it("at the helper's start, the turns a restart cut are closed and their wake is due again", () => {
+  const { desk, path, seed } = setup();
   const begun = withTurn(desk);
   const unbegun = withTurn(desk);
   const waited = withTurn(desk);
-  desk.db.run(
+  seed.run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_test', 'decision.answered', '{}', ?)",
     [begun.s, clock().toISOString()]
   );
   markHanded(desk, begun.s, "evt_test");
   const cut = begun.open();
-  desk.db.run("update turn set begun_at = started_at where id = ?", [cut]);
-  desk.db.run("update agent set status = 'stopped' where id = ?", [
-    begun.agent,
-  ]);
+  seed.run("update turn set begun_at = started_at where id = ?", [cut]);
+  seed.run("update agent set status = 'stopped' where id = ?", [begun.agent]);
   const notBegun = unbegun.open();
   const set = waited.open();
-  desk.db.run("update turn set outcome = 'waited' where id = ?", [set]);
+  seed.run("update turn set outcome = 'waited' where id = ?", [set]);
   const restarted = { ...desk, db: openDesk(path) };
   endTurnsCutByRestart(restarted);
   for (const id of [cut, notBegun]) {
@@ -339,12 +338,12 @@ const restartedWith = (
   runtimes: { fake: { ...fake.runtime, readSpentSince } },
 });
 
-test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
-  const { desk, fake, path } = setup();
+it("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says it spent since it started, read once", () => {
+  const { desk, fake, path, seed } = setup();
   const { agent, open } = withTurn(desk);
-  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  seed.run("update agent set session = 'ses_test' where id = ?", [agent]);
   const cut = open();
-  desk.db.run("update turn set session = 'ses_test' where id = ?", [cut]);
+  seed.run("update turn set session = 'ses_test' where id = ?", [cut]);
   const asked: string[] = [];
   const restarted = restartedWith({ desk, fake, path }, (ref, since) => {
     asked.push(`${ref} ${since}`);
@@ -365,13 +364,13 @@ test("cut-turn-spend-lost: a turn a restart cut keeps what its session's file sa
   expect(asked).toHaveLength(1);
 });
 
-test("a reminded turn a restart cut counts each run once: its first run was counted at the reminder", () => {
-  const { desk, fake, path } = setup();
+it("a reminded turn a restart cut counts each run once: its first run was counted at the reminder", () => {
+  const { desk, fake, path, seed } = setup();
   const { agent, open } = withTurn(desk);
-  desk.db.run("update agent set session = 'ses_test' where id = ?", [agent]);
+  seed.run("update agent set session = 'ses_test' where id = ?", [agent]);
   const cut = open();
   const remindedAt = new Date(clock().getTime() + 60_000).toISOString();
-  desk.db.run(
+  seed.run(
     "update turn set session = 'ses_test', reminded_at = ?, tokens_in = 0, tokens_cached = 0, tokens_out = 100 where id = ?",
     [remindedAt, cut]
   );
@@ -390,8 +389,8 @@ test("a reminded turn a restart cut counts each run once: its first run was coun
   ).toEqual({ tokens_out: 150 });
 });
 
-test("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
-  const { desk, end, eventRow, fake, queue, waiting } = setup();
+it("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
+  const { desk, end, eventRow, fake, queue, seed, waiting } = setup();
   const id = await waiting(DAY);
   const asg = on(desk, id);
   // Queue evt_1 at T0, then wake.
@@ -404,7 +403,7 @@ test("exact event selection & settlement: late same-instant events and replaceme
     "evt_withdrawn",
   ]);
   // Withdraw evt_withdrawn before revalidation.
-  desk.db.run(
+  seed.run(
     "delete from event where assignment_id = ? and event_id = 'evt_withdrawn'",
     [asg.id]
   );
@@ -420,7 +419,7 @@ test("exact event selection & settlement: late same-instant events and replaceme
   };
   await wakeDue(desk);
   fake.duringSend = undefined;
-  await Bun.sleep(0);
+  await flush();
   // Only evt_1 was selected and handed; evt_late_same_instant has handed === 0.
   expect(eventRow(id, "evt_1")?.handed).toBe(1);
   expect(eventRow(id, "evt_late_same_instant")?.handed).toBe(0);
@@ -445,7 +444,7 @@ test("exact event selection & settlement: late same-instant events and replaceme
   });
   expect(turn).not.toBeNull();
   // Delete and re-insert evt_late_same_instant at a new instant (replacement row).
-  desk.db.run(
+  seed.run(
     "delete from event where assignment_id = ? and event_id = 'evt_late_same_instant'",
     [asg.id]
   );
@@ -457,13 +456,13 @@ test("exact event selection & settlement: late same-instant events and replaceme
   expect(eventRow(id, "evt_late_same_instant")?.consumed_at).toBeNull();
 });
 
-test("a settled event keeps its state on its own row: the turn-input ledger forgets it, and it still reads as handed", async () => {
+it("a settled event keeps its state on its own row: the turn-input ledger forgets it, and it still reads as handed", async () => {
   const { desk, end, eventRow, queue, waiting } = setup();
   const id = await waiting(DAY);
   queue(id, "evt_settled");
   advance(10 * MIN);
   await wakeDue(desk);
-  await Bun.sleep(0);
+  await flush();
   expect(eventRow(id, "evt_settled")?.handed).toBe(1);
   await setWait(desk, on(desk, id), {
     events: [],
@@ -480,7 +479,7 @@ test("a settled event keeps its state on its own row: the turn-input ledger forg
   expect(isEventHandedToTurn(desk.db, "evt_settled")).toBe(true);
 });
 
-test("move fencing stops and settles an open turn and unbegun timeout settles once; quiet background turn stays running", async () => {
+it("move fencing stops and settles an open turn and unbegun timeout settles once; quiet background turn stays running", async () => {
   const { desk, fake } = setup();
   const id = register(desk, { brief: "Test", runtime: "fake" });
   fake.holdBegun();
@@ -498,7 +497,7 @@ test("move fencing stops and settles an open turn and unbegun timeout settles on
   await wakeDue(desk);
   const t2 = openTurn(desk.db, id2);
   fake.begin(agentOf(desk.db, id2)?.session ?? "");
-  await Bun.sleep(0);
+  await flush();
   advance(BEGIN_WITHIN_MS + MIN);
   await endUnbegunTurns(desk);
   await endLostTurns(desk);
@@ -513,35 +512,8 @@ test("move fencing stops and settles an open turn and unbegun timeout settles on
   expect(turnOf(desk.db, t3?.id ?? 0)?.outcome).toBe("failed");
 });
 
-test("runAgentTurn rolls back unstarted claim on SessionLive and settles uncertain dispatch as failed", async () => {
-  const { desk } = setup();
-  const id = register(desk, { brief: "Test", runtime: "fake" });
-  const a = agentOf(desk.db, id);
-  const s = currentAssignmentOf(desk.db, id);
-  if (!(a && s)) {
-    throw new Error("Test: missing agent");
-  }
-  const refused = await runAgentTurn(desk, {
-    agent: a,
-    assignmentId: s.id,
-    cause: "deadline",
-    dispatch: () => Promise.reject(new SessionLive("busy")),
-  });
-  expect(refused).toMatchObject({ kind: "refused", reason: "session_live" });
-  expect(lastTurns(desk.db, s.id)).toHaveLength(0);
-
-  const failed = await runAgentTurn(desk, {
-    agent: a,
-    assignmentId: s.id,
-    cause: "deadline",
-    dispatch: () => Promise.reject(new Error("transport dropped")),
-  });
-  expect(failed).toMatchObject({ kind: "settled" });
-  expect(lastTurns(desk.db, s.id)[0]?.outcome).toBe("failed");
-});
-
-test("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", () => {
-  const { desk } = setup();
+it("sessionSpeedOf picks fast for interactive starts, cheap for background starts, and stays sticky across a session's lifetime", () => {
+  const { desk, seed } = setup();
   const main = register(desk, { brief: "Main", role: "main", runtime: "fake" });
   const mainRow = agentOf(desk.db, main);
   if (!mainRow) {
@@ -563,7 +535,7 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
       session: null,
     })
   ).toBe("fast");
-  desk.db.run(
+  seed.run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'ses_fast', 'deadline', '2026-12-01T10:00:00Z')",
     [ownerAgent, ownerAsg]
   );
@@ -596,7 +568,7 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
       session: null,
     })
   ).toBe("cheap");
-  desk.db.run(
+  seed.run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'ses_bg', 'event', '2026-12-01T10:00:00Z')",
     [worker, workerAsg]
   );
@@ -626,85 +598,14 @@ test("sessionSpeedOf picks fast for interactive starts, cheap for background sta
   ).toBe("fast");
 });
 
-test("finishLaunchedTurn stops and skips recordSession when fenced/cancelled during dispatch", async () => {
-  const { desk, fake } = setup();
-  const id = register(desk, { brief: "Test", runtime: "fake" });
-  const a = agentOf(desk.db, id);
-  const s = currentAssignmentOf(desk.db, id);
-  if (!(a && s)) {
-    throw new Error("Test: missing agent");
-  }
-  const gate = Promise.withResolvers<void>();
-  let cancelled = false;
-  const running = runAgentTurn(desk, {
-    agent: a,
-    assignmentId: s.id,
-    cause: "deadline",
-    dispatch: async () => {
-      await gate.promise;
-      return {
-        cancel: () => {
-          cancelled = true;
-        },
-        isFresh: true,
-        kind: "launched",
-        run: {
-          begun: Promise.resolve(),
-          ended: new Promise(() => undefined),
-        },
-        session: { link: "fake://ses_late", ref: "ses_late" },
-      };
-    },
-  });
-  await Bun.sleep(5);
-  await fenceOpenTurn(desk, id, () => true, "fenced before launch");
-  gate.resolve();
-  await running;
-  expect(cancelled).toBe(true);
-  expect(agentOf(desk.db, id)?.session).toBeNull();
-  expect(fake.stopped).toEqual([]);
-
-  // Without custom `cancel`, `finishLaunchedTurn` stops `session.ref` via `runtime.stop` (matching `wake-due.ts`).
-  const id2 = register(desk, { brief: "Test 2", runtime: "fake" });
-  const a2 = agentOf(desk.db, id2);
-  const s2 = currentAssignmentOf(desk.db, id2);
-  if (!(a2 && s2)) {
-    throw new Error("Test: missing agent 2");
-  }
-  const gate2 = Promise.withResolvers<void>();
-  const running2 = runAgentTurn(desk, {
-    agent: a2,
-    assignmentId: s2.id,
-    cause: "deadline",
-    dispatch: async () => {
-      await gate2.promise;
-      return {
-        isFresh: true,
-        kind: "launched",
-        run: {
-          begun: Promise.resolve(),
-          ended: new Promise(() => undefined),
-        },
-        session: { link: "fake://ses_stop_me", ref: "ses_stop_me" },
-      };
-    },
-  });
-  await Bun.sleep(5);
-  await fenceOpenTurn(desk, id2, () => true, "fenced before launch 2");
-  gate2.resolve();
-  await running2;
-  expect(fake.stopped).toContain("ses_stop_me");
-  expect(agentOf(desk.db, id2)?.session).toBeNull();
-});
-
-test("concurrent Run-1 settleAgentTurn during async reminder send never falls through to default_wait or doubles usage", async () => {
+it("concurrent Run-1 settleAgentTurn during async reminder send never falls through to default_wait or doubles usage", async () => {
   const { desk, eventRow, fake, queue, waiting } = setup();
   const id = await waiting(DAY);
   queue(id, "evt_reminded");
   advance(10 * MIN);
   await wakeDue(desk);
   const turn = openTurn(desk.db, id)?.id ?? 0;
-  await Bun.sleep(0);
+  await flush();
   expect(eventRow(id, "evt_reminded")?.handed).toBe(1);
 
   const ref = agentOf(desk.db, id)?.session ?? "";
@@ -717,7 +618,7 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
     await sendGate.promise;
   };
   const first = settleAgentTurn(desk, turn, { ok: true, usage: usageOf(5) });
-  await Bun.sleep(5);
+  await flush();
   const second = await settleAgentTurn(desk, turn, {
     ok: true,
     usage: usageOf(5),
@@ -740,7 +641,7 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
     until: ahead(HOUR),
   });
   fake.exit(ref, true, { usage: usageOf(4) });
-  await Bun.sleep(5);
+  await flush();
   expect(turnOf(desk.db, turn)?.outcome).toBe("waited");
   expect(eventRow(id, "evt_reminded")?.consumed_at).not.toBeNull();
   expect(
@@ -752,14 +653,14 @@ test("concurrent Run-1 settleAgentTurn during async reminder send never falls th
   ).toBe(9);
 });
 
-test("SessionLive reminder park preserves handedEvents in-process so Run 2 still consumes the handed event", async () => {
+it("SessionLive reminder park preserves handedEvents in-process so Run 2 still consumes the handed event", async () => {
   const { desk, eventRow, fake, queue, waiting } = setup();
   const id = await waiting(DAY);
   queue(id, "evt_parked");
   advance(10 * MIN);
   await wakeDue(desk);
   const turn = openTurn(desk.db, id)?.id ?? 0;
-  await Bun.sleep(0);
+  await flush();
   expect(eventRow(id, "evt_parked")?.handed).toBe(1);
 
   // Keep session running so reminder send throws SessionLive and parks the turn.
@@ -784,7 +685,7 @@ test("SessionLive reminder park preserves handedEvents in-process so Run 2 still
     until: ahead(HOUR),
   });
   fake.exit(ref, true, { usage: usageOf(3) });
-  await Bun.sleep(5);
+  await flush();
   expect(turnOf(desk.db, turn)?.outcome).toBe("waited");
   expect(eventRow(id, "evt_parked")?.consumed_at).not.toBeNull();
   expect(

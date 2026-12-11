@@ -26,7 +26,11 @@ import { register } from "../assignments/assignment-writes";
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { doorToolsOf, fetchAtReadsOf } from "../test-support/test-desk";
+import {
+  doorToolsOf,
+  fetchAtReadsOf,
+  seeding,
+} from "../test-support/test-desk";
 import { doorCallerOf } from "./door-caller";
 
 // The fourteen writes the connector and the door share (one definition each, `host/http/tools/shared-write.ts`): what each
@@ -87,7 +91,7 @@ const main = register(desk, {
   folder: dir,
   runtime: "fake",
 });
-desk.db.run("update agent set role = 'main' where id = ?", [main]);
+seeding(desk.db).run("update agent set role = 'main' where id = ?", [main]);
 const mainDoorTools = () => doorToolsOf(desk, main);
 
 const digestsOf = (tools: Listed) =>

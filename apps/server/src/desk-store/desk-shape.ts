@@ -1,10 +1,18 @@
 import { Database } from "bun:sqlite";
 import { SCHEMA } from "./desk-schema";
 
-// The desk store's shape, derived from `SCHEMA`: a store whose table has other columns than `SCHEMA` gives it is of an
-// old shape, which only the desk helper's store steps (`desk/store/store-step.ts`) change; `openDesk` and the readers
-// refuse it. Only columns are compared: a missing table is made on open, a table `SCHEMA` no longer names is ignored.
-// A step that changes no column puts its `isBefore` here and adds it to `isOldShape`.
+// The desk store's shape: its version (`pragma user_version`, the number of store steps it has run,
+// `desk/store/store-step.ts`) and its columns, derived from `SCHEMA`. A store holding a table of `SCHEMA` with other columns
+// is of an old shape, which only the desk helper's store steps change: `openDesk` and the readers refuse it, and
+// `openDesk` a store missing a table of `SCHEMA` or below `STORE_VERSION` too. A table `SCHEMA` no longer names is ignored. The
+// `isBefore` probes here place an unstamped store (version 0) among the steps.
+
+/** The store's version: how many store steps made it (`desk/store/store-step.ts`'s `STORE_STEPS`). */
+export const STORE_VERSION = 3;
+
+/** The store's `pragma user_version`: 0 for one never stamped. */
+export const storeVersionOf = (db: Database): number =>
+  Number(db.query<[number], []>("pragma user_version").values()[0]?.[0] ?? 0);
 
 /** Whether the store has `table`. */
 export const hasTable = (db: Database, table: string) =>
@@ -39,8 +47,8 @@ export const isBeforeDeskAnchors = (db: Database) =>
       .get() !== null);
 
 /**
- * Whether the store is before the ask-told step (`desk/store/store-step.ts`): an `event` row still named `ask.spoken`.
- * ponytail: a scan of `event` (no index on `name`) on each open; deleted with its step once that has run on his store.
+ * Whether the store is before the ask-told step (`desk/store/store-step.ts`): an `event` row still named `ask.spoken`
+ * (`event_by_name_received` finds it). Probed only on an unstamped store, by the steps.
  */
 export const isBeforeAskTold = (db: Database) =>
   hasTable(db, "event") &&
@@ -73,16 +81,14 @@ function schemaColumnsNow() {
   return schemaColumns;
 }
 
-/** Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns, or a step that changes no column not yet run. */
-export const isOldShape = (db: Database) => {
-  const expected = schemaColumnsNow();
-  return (
-    isBeforeDeskAnchors(db) ||
-    isBeforeAskTold(db) ||
-    [...columnsOf(db)].some(
-      ([table, columns]) =>
-        expected.has(table) && expected.get(table) !== columns
-    )
+/**
+ * Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns, or, for `openDesk`
+ * (`isMissingOld`), lacks; the readers guard a missing table themselves (`hasTable`).
+ */
+export const isOldShape = (db: Database, isMissingOld = false) => {
+  const columns = columnsOf(db);
+  return [...schemaColumnsNow()].some(([table, c]) =>
+    columns.has(table) ? columns.get(table) !== c : isMissingOld
   );
 };
 

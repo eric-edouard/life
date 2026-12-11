@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,15 +7,16 @@ import {
   latestTurnOfAgent,
   waitingSinceOf,
 } from "../../desk-store/agent-reads";
-import { COMPACTION, lastTurns } from "../../desk-store/desk-read";
+import { CONTINUED_ON_MAC, lastTurns } from "../../desk-store/desk-read";
 import { tokensSince } from "../../desk-store/desk-turn-reads";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
+import { seeding } from "../test-support/test-desk";
 import { openDesk } from "./desk-writes";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.
 
-test("waiting since its oldest unheard event; failures in a row up to the first that was not", () => {
+it("waiting since its oldest unheard event; failures in a row up to the first that was not", () => {
   const db = openDesk(
     join(mkdtempSync(join(tmpdir(), "life-health-")), "d.sqlite")
   );
@@ -24,25 +25,25 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
     ["asg_open", null],
     ["asg_closed", at(1)],
   ] as const) {
-    db.run(
+    seeding(db).run(
       "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, closed_at) values (?, 'agt_a', ?, 'owner', '', ?, ?)",
       [id, at(1), at(1), closed]
     );
   }
   const event = (s: string, id: string, h: number, isHanded = false) => {
-    db.run(
+    seeding(db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
       [s, id, at(h)]
     );
     if (isHanded) {
-      db.run(
+      seeding(db).run(
         "insert into turn (id, agent_id, assignment_id, cause, started_at) values (-1, 'agt_a', ?1, 'event', ?2)",
         [s, at(h)]
       );
-      db.run("insert into turn_input values (-1, 'event', ?1, ?2, ?2)", [
-        `${id}@${at(h)}`,
-        at(h),
-      ]);
+      seeding(db).run(
+        "insert into turn_input values (-1, 'event', ?1, ?2, ?2)",
+        [`${id}@${at(h)}`, at(h)]
+      );
     }
   };
   expect(waitingSinceOf(db, "agt_a")).toBeNull();
@@ -52,7 +53,7 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
   event("asg_open", "e4", 4);
   expect(waitingSinceOf(db, "agt_a")).toBe(at(3));
   const turn = (outcome: string) =>
-    db.run(
+    seeding(db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values ('agt_a', 'asg_open', 'event', ?, ?, ?)",
       [at(5), at(5), outcome]
     );
@@ -62,12 +63,11 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
   turn("failed");
   turn("failed");
   expect(failedInARowOf(db, "agt_a")).toBe(2);
-  // A spend-only turn (a compaction's) is no run of the desk's: the streak, the agent's last turn and the
+  // A spend-only turn (his run on his Mac) is no run of the desk's: the streak, the agent's last turn and the
   // assignment's last turns read past it; spending still counts it.
   recordSpendTurn(
     db,
     { effort: null, id: "agt_a", model: null, runtime: "pi", session: "s1" },
-    COMPACTION,
     {
       contextFirst: null,
       contextLast: null,
@@ -79,7 +79,7 @@ test("waiting since its oldest unheard event; failures in a row up to the first 
   expect(failedInARowOf(db, "agt_a")).toBe(2);
   expect(latestTurnOfAgent(db, "agt_a")?.outcome).toBe("failed");
   expect(lastTurns(db, "asg_open").map((t) => t.cause)).not.toContain(
-    COMPACTION
+    CONTINUED_ON_MAC
   );
   expect(tokensSince(db, at(0)).map((t) => t.tokens_in)).toContain(10);
 });

@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { agentInRole } from "../../desk-store/desk-read";
 import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
+import { askedOf, callDoorOf, flush, setup } from "../test-support/test-desk";
 import { askMainSession } from "./main-session";
 import { hisWordsIn } from "./main-session-turn-state";
 
@@ -51,7 +51,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
     },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const message = t.fake.said[1]?.message ?? "";
   expect(message).toMatch(LATE);
   expect(message).toMatch(CHANGED);
@@ -78,7 +78,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
     { words: "Thanks", wroteAt: clock().toISOString() },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   expect(t.fake.said[2]?.message).toStartWith(
     'His words, through Ask Life: "Thanks"\n'
   );

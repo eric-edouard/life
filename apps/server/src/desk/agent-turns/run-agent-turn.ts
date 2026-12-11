@@ -9,12 +9,14 @@ import type {
 import {
   agentOf,
   assignmentOf,
-  openTurn,
+  COMPACTION,
+  currentAssignmentOf,
+  openClaimOf,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
-import type { Run, RunEnd } from "../runtimes/contract";
+import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { writeDoorFile } from "../runtimes/door-keys";
 import { runtimeFor } from "../runtimes/runtime-fallback";
@@ -24,18 +26,22 @@ import {
   setMatterWorkLease,
   upsertMatterWork,
 } from "../store/desk-writes";
-import { claimTurnRow, rollbackUnbegunTurnRows } from "../store/turn-writes";
+import {
+  claimTurn,
+  endSpendOnlyTurn,
+  recordTurnInputEvents,
+  rollbackUnbegunTurn,
+} from "../store/turn-writes";
 import { trackActiveTurn, unwatchTurn } from "./active-turns";
 import {
-  markTurnBegun,
+  hasRunBegun,
   settleAgentTurn,
   watchTurnRun,
 } from "./settle-agent-turn";
 
-// Unified agent-turn claim, dispatch, and lifecycle runner for both the desk clock and Ask Life: freezes and
-// revalidates exact assignment-scoped event rows, installs turn claim + thread_entry linkage in one transaction, rolls
-// back only on proven pre-prompt refusal (`SessionLive` or `PrePromptCancelled`), and routes every completion through
-// `settleAgentTurn`.
+// The one claim core of every desk turn, by mode (`TurnContext`: a clock wake, his ask, a compaction): claims in one
+// transaction (the turn row, the event rows it is handed, an ask's thread entry link), rolls back only on a proven
+// pre-prompt refusal (`SessionLive` or `PrePromptCancelled`), and routes every completion through `settleAgentTurn`.
 
 const now = () => clock().toISOString();
 
@@ -62,35 +68,55 @@ export interface ClaimTurnInput {
   canClaim?: () => boolean;
   cause: string;
   move?: string | null;
+  /** The event rows frozen for it: those still queued are handed to it in the claim (`turn_input`). */
   selectedEvents?: SelectedEvent[];
   threadEntryId?: number;
 }
 
 /**
- * Installs a turn claim (and optional Ask Life `thread_entry.turn_id` link) in one SQLite transaction, refusing when
- * the agent already has an open turn or `canClaim` returns false. Tracks the claimed turn in-process immediately.
+ * Installs a turn claim in one SQLite transaction: the turn row, the frozen event rows still queued handed to it
+ * (`turn_input`, settled only once it begins), and an Ask Life `thread_entry.turn_id` link; refused when the agent
+ * already has an open turn or `canClaim` returns false. Tracks the claimed turn in-process immediately.
  */
 export function claimAgentTurn(
   db: Desk["db"],
   input: ClaimTurnInput
 ): number | null {
   const turn = db.transaction(() => {
-    if (openTurn(db, input.agent.id)) {
+    const startedAt = now();
+    const open = openClaimOf(db, input.agent.id);
+    // His ask never waits on a compaction: it ends it here, and the ask's fresh session stops its run (`freshenSession`).
+    const isPreempted =
+      open?.cause === COMPACTION &&
+      input.threadEntryId !== undefined &&
+      endSpendOnlyTurn(db, open.id, startedAt, undefined) > 0;
+    if (open && !isPreempted) {
       return null;
     }
-    if (input.canClaim && !input.canClaim()) {
+    if (
+      agentOf(db, input.agent.id)?.status !== "active" ||
+      assignmentOf(db, input.assignmentId)?.closed_at !== null ||
+      (input.canClaim && !input.canClaim())
+    ) {
       return null;
     }
-    const id = claimTurnRow(db, {
+    const id = claimTurn(db, {
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
       cause: input.cause,
       model: turnModelOf(input.agent),
       move: input.move ?? null,
       session: input.agent.session,
-      startedAt: now(),
+      startedAt,
       threadEntryId: input.threadEntryId,
     });
+    recordTurnInputEvents(
+      db,
+      id,
+      input.selectedEvents ?? [],
+      startedAt,
+      startedAt
+    );
     const matterId = assignmentOf(db, input.assignmentId)?.matter_id;
     if (matterId) {
       upsertMatterWork(db, {
@@ -103,9 +129,7 @@ export function claimAgentTurn(
     return id;
   })();
   if (turn !== null) {
-    trackActiveTurn(db, turn, {
-      selectedEvents: input.selectedEvents,
-    });
+    trackActiveTurn(db, turn);
   }
   return turn;
 }
@@ -118,7 +142,7 @@ export function claimAgentTurn(
 export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   return db.transaction(() => {
     const row = turnOf(db, turn);
-    if (rollbackUnbegunTurnRows(db, turn)) {
+    if (rollbackUnbegunTurn(db, turn)) {
       const matterId = row
         ? assignmentOf(db, row.assignment_id)?.matter_id
         : null;
@@ -137,62 +161,58 @@ export function rollbackUnstartedTurn(db: Desk["db"], turn: number): boolean {
   })();
 }
 
-export type DispatchResult =
-  | {
-      cancel?: () => Promise<void> | void;
-      isFresh?: boolean;
-      kind: "launched";
-      run: Run;
-      session?: { link: string; ref: string };
-    }
-  | {
-      end: RunEnd;
-      kind: "skipped";
-    };
+/** What a dispatch launched: its run, how to cancel it, and a fresh session it started. */
+export interface Launched {
+  cancel?: () => Promise<void> | void;
+  isFresh?: boolean;
+  run: Run;
+  session?: { link: string; ref: string };
+}
 
-export interface RunAgentTurnOptions {
-  agent: AgentRow;
-  assignmentId: string;
-  /**
-   * When provided (e.g. Ask Life), `runAgentTurn` awaits completion synchronously through this function and settles the
-   * turn once before returning. When omitted (desk clock), `runAgentTurn` attaches `watchTurnRun` and returns once
-   * dispatched.
-   */
-  awaitEnd?: (
+/** A clock wake: claimed only while `canClaim` still holds, handed the event rows frozen for it. */
+export interface WakeTurn {
+  canClaim: () => boolean;
+  mode: "wake";
+  selectedEvents: SelectedEvent[];
+}
+
+/** His ask (Ask Life, spoken, told): linked to his thread entry, awaited to its end, its answer settled in the same transaction. */
+export interface AskTurn {
+  /** Awaits the run's end within the ask's own limit; `isEndedSettled` when it ended on its own. */
+  awaitEnd: (
     run: Run,
     ctx: { ref?: string; signal: AbortSignal; turn: number }
   ) => Promise<{ end: RunEnd; isEndedSettled: boolean }>;
-  /** Called right before invoking `dispatch` (after claim). */
-  beforeDispatch?: (turn: number) => void;
-  /** Optional guard inside the claim transaction. */
-  canClaim?: () => boolean;
-  cause: string;
-  /** Dispatches the prompt (or skips without beginning, e.g. notes turn with no session). */
-  dispatch: (ctx: {
-    events: SelectedEvent[];
-    signal: AbortSignal;
-    turn: number;
-  }) => Promise<DispatchResult>;
-  /** Optional log label for dispatch errors (`desk.runtime`, `what`). */
-  logWhat?: string;
-  move?: string | null;
-  /** Called immediately after `dispatch` returns `{ kind: "launched" }`. */
-  onDispatched?: (turn: number, ref?: string) => void;
-  /**
-   * Optional `settleInTx` builder for synchronous settlement (e.g. writing `thread_entry` answer/error atomically);
-   * `isOwnFailure` when the end is Life's own failure (dispatch or its follow-up threw), not the runtime's.
-   */
-  prepareSettleInTx?: (
+  entry: number;
+  mode: "ask";
+  /** Called once his words reached the session (the run launched, not cancelled meanwhile). */
+  onDispatched: () => void;
+  /** Builds the write of his thread entry's answer, run inside the settle transaction; `isOwnFailure` when Life itself failed. */
+  prepareSettleInTx: (
     end: RunEnd,
-    turn: number,
     isOwnFailure?: boolean
   ) => Promise<
     ((db: Desk["db"], t: TurnRow, outcome: TurnOutcome) => void) | undefined
   >;
-  selectedEvents?: SelectedEvent[];
+}
+
+/** The mode a turn runs in: each carries only its own parameters. */
+export type TurnContext = AskTurn | WakeTurn;
+
+export interface RunAgentTurnOptions {
+  agent: AgentRow;
+  assignmentId: string;
+  cause: string;
+  context: TurnContext;
+  /** Dispatches the prompt in its runtime, for the claimed turn `turn` and the event rows it was handed. */
+  dispatch: (ctx: {
+    events: SelectedEvent[];
+    signal: AbortSignal;
+    turn: number;
+  }) => Promise<Launched>;
+  move?: string | null;
   /** Optional external abort signal (keyed Stop, move fence). */
   signal?: AbortSignal;
-  threadEntryId?: number;
 }
 
 export type RunAgentTurnResult =
@@ -223,14 +243,36 @@ function startSession(
   }
 }
 
-/** Finishes a launched run: stops and exits cleanly if cancelled/closed during dispatch, else records any fresh session and watches or awaits settlement. */
+/** How a turn ended: its run's end, and whether the failure was Life's own (dispatch or its follow-up threw). */
+interface Ending {
+  end: RunEnd;
+  isOwnFailure?: boolean;
+}
+
+/** Settles turn `turn` as `ending` says, writing its ask context's settle-time row in the same transaction. */
+const settleWith = async (
+  desk: Desk,
+  context: TurnContext,
+  turn: number,
+  { end, isOwnFailure }: Ending
+): Promise<RunAgentTurnResult> => {
+  const settleInTx =
+    context.mode === "ask"
+      ? await context.prepareSettleInTx(end, isOwnFailure)
+      : undefined;
+  await settleAgentTurn(desk, turn, end, { settleInTx });
+  return { end, kind: "settled", turn };
+};
+
+/** Finishes a launched run: stops and exits cleanly if cancelled/closed during dispatch, else records any fresh session and watches (a wake) or awaits (an ask) its settlement. */
 async function finishLaunchedTurn(
   desk: Desk,
   options: RunAgentTurnOptions,
   turn: number,
   controller: AbortController,
-  dispatched: Extract<DispatchResult, { kind: "launched" }>
+  dispatched: Launched
 ): Promise<RunAgentTurnResult> {
+  const { context } = options;
   const { isFresh, run, session } = dispatched;
   const alreadyClosed = Boolean(turnOf(desk.db, turn)?.ended_at);
   if (controller.signal.aborted || alreadyClosed) {
@@ -247,11 +289,9 @@ async function finishLaunchedTurn(
     const end: RunEnd = { ok: false, why: "cancelled" };
     if (alreadyClosed) {
       unwatchTurn(desk.db, turn);
-    } else {
-      const settleInTx = await options.prepareSettleInTx?.(end, turn);
-      await settleAgentTurn(desk, turn, end, { settleInTx });
+      return { end, kind: "settled", turn };
     }
-    return { end, kind: "settled", turn };
+    return await settleWith(desk, context, turn, { end });
   }
   if (dispatched.cancel) {
     const cancelRun = dispatched.cancel;
@@ -265,16 +305,13 @@ async function finishLaunchedTurn(
   if (isFresh && session) {
     startSession(desk, options.agent, turn, session);
   }
-  options.onDispatched?.(turn, session?.ref);
-  if (!options.awaitEnd) {
+  if (context.mode === "wake") {
     watchTurnRun(desk, turn, run);
     return { kind: "started", turn };
   }
-  const begun = run.begun.then(
-    () => markTurnBegun(desk.db, turn),
-    () => false
-  );
-  const { end, isEndedSettled } = await options.awaitEnd(run, {
+  context.onDispatched();
+  const begun = hasRunBegun(desk, turn, run);
+  const { end, isEndedSettled } = await context.awaitEnd(run, {
     ref: session?.ref,
     signal: controller.signal,
     turn,
@@ -282,21 +319,20 @@ async function finishLaunchedTurn(
   if (isEndedSettled) {
     await begun;
   }
-  const settleInTx = await options.prepareSettleInTx?.(end, turn);
-  await settleAgentTurn(desk, turn, end, { settleInTx });
-  return { end, kind: "settled", turn };
+  return await settleWith(desk, context, turn, { end });
 }
 
 /**
- * Runs one agent turn through the unified lifecycle: claim (+ optional thread_entry link) → revalidate frozen events →
- * dispatch → record fresh session → watch or await completion → settle once. Proven pre-prompt refusals (`SessionLive`,
- * `PrePromptCancelled`) roll back the unstarted claim and link atomically; uncertain dispatch errors settle as `failed`.
+ * Runs one agent turn through the one lifecycle: claim (its context's extras in the same transaction) → dispatch →
+ * record a fresh session → watch (a wake) or await (an ask) → settle once. Proven pre-prompt refusals (`SessionLive`,
+ * `PrePromptCancelled`) roll back the unstarted claim atomically; uncertain dispatch errors settle as `failed`.
  */
 export async function runAgentTurn(
   desk: Desk,
   options: RunAgentTurnOptions
 ): Promise<RunAgentTurnResult> {
   const { db } = desk;
+  const { context } = options;
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
   if (options.signal) {
@@ -308,11 +344,11 @@ export async function runAgentTurn(
   const turn = claimAgentTurn(db, {
     agent: options.agent,
     assignmentId: options.assignmentId,
-    canClaim: options.canClaim,
     cause: options.cause,
     move: options.move,
-    selectedEvents: options.selectedEvents,
-    threadEntryId: options.threadEntryId,
+    ...(context.mode === "wake"
+      ? { canClaim: context.canClaim, selectedEvents: context.selectedEvents }
+      : { threadEntryId: context.entry }),
   });
   if (turn === null) {
     options.signal?.removeEventListener("abort", onExternalAbort);
@@ -324,27 +360,19 @@ export async function runAgentTurn(
     },
   });
   try {
-    options.beforeDispatch?.(turn);
     if (controller.signal.aborted) {
       rollbackUnstartedTurn(db, turn);
       return { kind: "refused", reason: "cancelled", why: "cancelled" };
     }
-    const events = revalidateSelectedEvents(db, options.selectedEvents ?? []);
-    trackActiveTurn(db, turn, { selectedEvents: events });
+    const events =
+      context.mode === "wake"
+        ? revalidateSelectedEvents(db, context.selectedEvents)
+        : [];
     const dispatched = await options.dispatch({
       events,
       signal: controller.signal,
       turn,
     });
-    if (dispatched.kind === "skipped") {
-      // Unrun turn (e.g. move notes with no session): settle directly without `markTurnBegun`.
-      const settleInTx = await options.prepareSettleInTx?.(
-        dispatched.end,
-        turn
-      );
-      await settleAgentTurn(desk, turn, dispatched.end, { settleInTx });
-      return { end: dispatched.end, kind: "settled", turn };
-    }
     return await finishLaunchedTurn(
       desk,
       options,
@@ -361,19 +389,51 @@ export async function runAgentTurn(
         why: error.message || "cancelled",
       };
     }
-    if (options.logWhat) {
+    if (context.mode === "wake") {
       log("desk.runtime", {
         agent: options.agent.id,
         ...errorOf(error),
         ok: false,
-        what: options.logWhat,
+        what: "wake",
       });
     }
-    const end: RunEnd = { ok: false, why: errorOf(error).error };
-    const settleInTx = await options.prepareSettleInTx?.(end, turn, true);
-    await settleAgentTurn(desk, turn, end, { settleInTx });
-    return { end, kind: "settled", turn };
+    return await settleWith(desk, context, turn, {
+      end: { ok: false, why: errorOf(error).error },
+      isOwnFailure: true,
+    });
   } finally {
     options.signal?.removeEventListener("abort", onExternalAbort);
   }
 }
+
+/**
+ * Runs `compact` (Life's compaction of agent `a`'s session) as a claimed turn on its current assignment: refused while
+ * another turn of its is open, ended with what it spent, never begun, reminded or retried; an ask preempts it
+ * (`claimAgentTurn`) and a restart cuts it (`endTurnsCutByRestart`). Every desk run's reader skips it (`openTurn`,
+ * `DESK_RUN`). False when it could not claim.
+ */
+export const runCompactionTurn = async (
+  desk: Desk,
+  a: ClaimTurnInput["agent"],
+  compact: () => Promise<Usage | undefined>
+): Promise<boolean> => {
+  const s = currentAssignmentOf(desk.db, a.id);
+  const turn =
+    s &&
+    claimAgentTurn(desk.db, {
+      agent: a,
+      assignmentId: s.id,
+      cause: COMPACTION,
+    });
+  if (!turn) {
+    return false;
+  }
+  let usage: Usage | undefined;
+  try {
+    usage = await compact();
+  } finally {
+    desk.db.transaction(() => endSpendOnlyTurn(desk.db, turn, now(), usage))();
+    unwatchTurn(desk.db, turn);
+  }
+  return true;
+};

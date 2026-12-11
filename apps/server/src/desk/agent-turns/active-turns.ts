@@ -1,4 +1,3 @@
-import type { SelectedEvent } from "../../desk-store/desk-read";
 import type { Desk } from "../store/desk-writes";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
@@ -11,8 +10,6 @@ export interface ActiveTurn {
   isReminding?: boolean;
   /** True while this process actively watches a run for this turn (false while parked on `SessionLive`). */
   isWatched?: boolean;
-  /** Exact event rows revalidated and handed to this turn's prompt. */
-  selectedEvents?: SelectedEvent[];
   /** What its agent's other assignments woke on, already steered into it (`steerRunningTurns`): each goes once. */
   steeredFacts?: Set<string>;
   /** The model step its run is on (`Run.step`): none on a runtime that names none. */

@@ -64,7 +64,8 @@ export function routeOf<T extends { assignment: string; eventId: string }>(
 }
 
 /**
- * Each open assignment's wakes by `events`: those its wait or its matter wants (`wakeFiltersOf`, `matcherOf`), from after it was opened (by the event's
+ * Each open assignment's wakes by `events`: those its wait wants (`filtersOf`, `matcherOf`; its matter's watch
+ * wakes it only as a facts-only `matter.woke`, `pollMatterWakes`), from after it was opened (by the event's
  * instant, else by its day against the local day it was opened), each filter read through `filterOf` (a call's,
  * `callFilterOf`): nothing before is new to it; one assignment per agent
  * (`routeOf`). One already queued for the agent is refused by `queue`.

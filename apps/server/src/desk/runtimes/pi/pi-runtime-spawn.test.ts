@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
+import { clock, DAY } from "../../../core/clock";
 import { routingOf } from "../../../models/runtime-auth";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
 import { connectorReadsOf } from "../connector-reads";
@@ -232,7 +233,7 @@ test("main session on pi runs with isolated tools, no skills, hooks or context f
   const stale = sessionConfigOf(place.dir, "ref-stale");
   mkdirSync(stale, { recursive: true });
   writeFileSync(join(stale, "settings.json"), "{}");
-  const dayAgo = (Date.now() - 2 * 24 * 3600 * 1000) / 1000;
+  const dayAgo = (clock().getTime() - 2 * DAY) / 1000;
   utimesSync(join(stale, "settings.json"), dayAgo, dayAgo);
 
   const row = piRowOf(true, place);

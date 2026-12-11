@@ -46,7 +46,14 @@ import { doorOf } from "../runtimes/door-keys";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, reply, setup } from "../test-support/test-desk";
+import {
+  askedOf,
+  callDoorOf,
+  flush,
+  reply,
+  seeding,
+  setup,
+} from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { askMainSession, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
@@ -120,7 +127,7 @@ test("his first words register the main session and start its session holding it
   expect(t.fake.said[0]?.message).toContain(
     'His words, through Ask Life: "Where is my passport?"'
   );
-  await Bun.sleep(0);
+  await flush();
   expect(turnsOf(a?.id ?? "")).toEqual([
     { cause: "main_ask", ended_at: expect.any(String), outcome: "replied" },
   ]);
@@ -139,14 +146,14 @@ test("his next words go to the same session without its brief, with his screen's
   await wakeDue(t.desk);
   expect(t.fake.said).toHaveLength(1);
   // The regression case: a brief changed in code once opened a new session, its conversation lost (30 Nov 2026).
-  t.desk.db.run("update agent set brief = 'old' where role = 'main'");
+  seeding(t.desk.db).run("update agent set brief = 'old' where role = 'main'");
   const lines: MainSessionLine[] = [];
   const next = askMainSession(
     t.desk,
     { screen: { open: "matter:mat_x", tab: "inbox" }, words: "And this one?" },
     (l) => lines.push(l)
   );
-  await Bun.sleep(5);
+  await flush();
   expect(t.fake.said[1]).toEqual({
     message:
       'His words, through Ask Life: "And this one?"\nOn his screen (refs; `fetch` opens one): {"open":"matter:mat_x","tab":"inbox"}\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min.',
@@ -173,7 +180,7 @@ test("the setup interview's line comes after his screen only while his phone's t
     },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const interview = t.fake.said[1]?.message ?? "";
   expect(interview).toContain(
     'On his screen (refs; `fetch` opens one): {"tab":"setup interview"}'
@@ -190,7 +197,7 @@ test("the setup interview's line comes after his screen only while his phone's t
     { screen: { tab: "thread" }, words: "And this one?" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   expect(t.fake.said[2]?.message).not.toContain("Setup interview:");
   t.fake.hear(first.ref, { kind: "words", text: "It waits on Ana." });
   t.fake.exit(first.ref);
@@ -214,7 +221,7 @@ test("an ask its session would not take keeps no retry key: the retry asks again
     { key: "k", words: "Again" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   const ref = t.fake.said.at(-1)?.ref ?? "";
   expect(t.fake.said.at(-1)?.message).toContain('"Again"');
   t.fake.hear(ref, { kind: "words", text: "Hi again." });
@@ -231,7 +238,7 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
   );
   expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
   const failing = askMainSession(t.desk, { words: "Again" }, () => undefined);
-  await Bun.sleep(5);
+  await flush();
   const logged = spyOn(lifeLog, "log");
   t.fake.exit(t.fake.said[1]?.ref ?? "", false, { why: "rate_limit" });
   expect(await failing).toMatchObject({
@@ -244,7 +251,7 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
     why: "rate_limit",
   });
   logged.mockRestore();
-  await Bun.sleep(0);
+  await flush();
   expect(turnsOf(main()?.id ?? "").map((x) => x.outcome)).toEqual([
     "replied",
     "failed",
@@ -268,7 +275,7 @@ test("the door: his words by the local key stream NDJSON lines then the answer; 
     (await post({ react: { entry: 1, with: "👍" }, words: "Hi" })).status
   ).toBe(400);
   const res = await post({ words: "Hi" });
-  await Bun.sleep(5);
+  await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Hello." });
   // Its door lists no worker's tool: `finish` is unknown to it.
@@ -352,7 +359,7 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
     { key: "k2", words: "Again" },
     () => undefined
   );
-  await Bun.sleep(5);
+  await flush();
   t.fake.runtime.state = state;
   expect(openTurn(t.desk.db, main()?.id ?? "")?.ended_at).toBeNull();
   expect(
@@ -370,7 +377,9 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   t.desk.runtimes = {};
   expect(await keepMainSession(t.desk)).toBe(MOVE_REASONS.blocked("pi"));
   t.desk.runtimes = { pi: t.fake.runtime };
-  t.desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+  seeding(t.desk.db).run("update agent set status = 'stopped' where id = ?", [
+    id,
+  ]);
   expect(await keepMainSession(t.desk)).toBe("Life's main session is stopped.");
   expect(t.fake.kept).toEqual([]);
 });
@@ -381,14 +390,14 @@ test("the main session with no session, its runtime unable to run, answers on pi
   const claude = fakeRuntime();
   claude.blocked = "Test: claude can't run";
   t.desk.runtimes.claude = claude.runtime;
-  t.desk.db.run(
+  seeding(t.desk.db).run(
     "update agent set runtime = 'claude', session = null where id = ?",
     [id]
   );
   const answer = askMainSession(t.desk, { words: "Again" }, () => undefined);
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(5);
+    await flush();
   }
   const ref = t.fake.said.at(-1)?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "On pi." });
@@ -441,10 +450,16 @@ test("on his words the main session acts through its door: each act's `said` mus
   const results: Record<string, string> = {};
   // Another asker's card, which his word may close (case parity-close-expired-cards).
   const { id: stale } = await requestDecision("planner", card("Stale?"));
-  const ticking = setInterval(() => {
-    applyAgentChanges(t.desk);
-    receiveComplaints(t.desk);
-  }, 50);
+  // The desk's tick, as often as the event loop turns, until the ask is answered.
+  const asking = new AbortController();
+  const ticking = (async (): Promise<void> => {
+    while (!asking.signal.aborted) {
+      // biome-ignore lint/performance/noAwaitInLoops: one tick after the other
+      await applyAgentChanges(t.desk);
+      receiveComplaints(t.desk);
+      await flush();
+    }
+  })();
   let answered: unknown;
   try {
     ({ answer: answered } = await asked(words, async (r) => {
@@ -487,7 +502,8 @@ test("on his words the main session acts through its door: each act's `said` mus
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }));
   } finally {
-    clearInterval(ticking);
+    asking.abort();
+    await ticking;
   }
   expect(results.notHis).toContain("must be his own words");
   expect(results.self).toContain("never changes itself");
@@ -510,11 +526,11 @@ test("on his words the main session acts through its door: each act's `said` mus
   // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
   const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
   const entry = Number(readToldAsk(t.desk, { id: own }, told?.id ?? "").entry);
-  t.desk.db.run("update thread_entry set screen = ? where id = ?", [
+  seeding(t.desk.db).run("update thread_entry set screen = ? where id = ?", [
     JSON.stringify(screen),
     entry,
   ]);
-  t.desk.db.run("update thread_entry set screen = ? where id != ?", [
+  seeding(t.desk.db).run("update thread_entry set screen = ? where id != ?", [
     JSON.stringify({ open: "unit_other" }),
     entry,
   ]);

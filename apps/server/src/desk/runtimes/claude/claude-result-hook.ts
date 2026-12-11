@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { recordAgentAct } from "../../../core/agent-acts";
 import { AGENT_ACTS, LIFE_STATE_DIR } from "../../../core/paths";
 import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../contract";
+import { RECORDED_ROOTS } from "../recorded-roots";
 import { agentActOf } from "../send-guard";
 import { resultTextOf } from "../tool-results";
 
@@ -139,7 +140,8 @@ export function resultHookOf(
                 toolName: tool,
               },
               dir,
-              window
+              window,
+              RECORDED_ROOTS
             )
           )
         : undefined;

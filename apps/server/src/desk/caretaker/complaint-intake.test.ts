@@ -5,8 +5,9 @@ import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import type { PausedImport } from "../../host/integrations/paused-imports";
 import type { Desk } from "../store/desk-writes";
-import { closeAssignmentRow, openDesk } from "../store/desk-writes";
+import { closeOpenAssignment, openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { seeding } from "../test-support/test-desk";
 import { receivePausedImports } from "./complaint-intake";
 
 // The caretaker's intake of an export Life cannot read: one event per paused import, ever, its payload facts only.
@@ -81,7 +82,7 @@ test("a paused import its caretaker never read is given back when the assignment
         "select assignment_id from event where name = 'import.paused'"
       )
       .get()?.assignment_id as string;
-    closeAssignmentRow(desk.db, assignment, { outcome: "done" });
+    closeOpenAssignment(desk.db, assignment, { outcome: "done" });
     expect(events()).toHaveLength(0);
     await receivePausedImports(desk);
     expect(events().map((e) => e.event_id)).toEqual([
@@ -99,7 +100,7 @@ test("a stopped caretaker leaves a paused import for a later tick", async () => 
     )
     .get();
   if (stopped) {
-    desk.db.run("update agent set status = 'stopped' where id = ?", [
+    seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
       stopped.id,
     ]);
   }

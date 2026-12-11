@@ -2,7 +2,14 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { HOUR } from "../../core/clock";
 import { agentOf } from "../../desk-store/desk-read";
 import { setWait } from "../assignments/assignment-writes";
-import { advance, ahead, on, setup, started } from "../test-support/test-desk";
+import {
+  advance,
+  ahead,
+  flush,
+  on,
+  setup,
+  started,
+} from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 
 afterEach(() => {
@@ -28,12 +35,12 @@ test("a turn's context is kept as its run reports it, the session's first call o
     });
   await wait();
   fake.exit(ref, true, { usage: usage(30_000) });
-  await Bun.sleep(5);
+  await flush();
   advance(HOUR);
   await wakeDue(desk);
   await wait();
   fake.exit(ref, true, { usage: usage(60_000) });
-  await Bun.sleep(5);
+  await flush();
   expect(
     desk.db
       .query("select context_used from turn where agent_id = ? order by id")
@@ -59,14 +66,14 @@ test("a first turn that is reminded still sets the session's first call, from it
   });
   // Ends with no set_wait: reminded, its run starts later in the conversation.
   fake.exit(ref, true, { usage: usage(30_000) });
-  await Bun.sleep(5);
+  await flush();
   await setWait(desk, on(desk, id), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
   });
   fake.exit(ref, true, { usage: usage(60_000) });
-  await Bun.sleep(5);
+  await flush();
   expect(
     desk.db
       .query("select context_at_first_call from session where ref = ?")
@@ -99,7 +106,7 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
           tokensOut: 1,
         },
       });
-      await Bun.sleep(5);
+      await flush();
     }
     return desk.db
       .query("select cost_usd, search_usd from turn where agent_id = ?")

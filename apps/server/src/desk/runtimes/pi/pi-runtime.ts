@@ -37,6 +37,7 @@ import {
   readSendFacts,
 } from "../host-sessions";
 import { providerPause } from "../provider-pause";
+import { RECORDED_ROOTS } from "../recorded-roots";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import type { PiRow } from "./pi-connection";
@@ -527,6 +528,7 @@ export function piRowOf(
         [PI_EXTENSION_ENV.doorUrl]: a.door.url,
         [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
+        [PI_EXTENSION_ENV.roots]: JSON.stringify(RECORDED_ROOTS),
         // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
         ...(isOwn || isSecondLifeReading()
           ? {

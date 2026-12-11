@@ -32,10 +32,12 @@ import {
   advance,
   ahead,
   asgOf,
+  flush,
   markHanded,
   matterView,
   on,
   pastFirstDecision,
+  seeding,
   setup,
   started,
   withMatters,
@@ -71,7 +73,7 @@ test("a turn on one assignment never consumes another's events", async () => {
     [first, "e1"],
     [second, "e2"],
   ] as const) {
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
       [assignment, eventId, clock().toISOString()]
     );
@@ -207,7 +209,7 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
         .all();
     // One turn at a time: b is due too; a's running turn is told so, and b's own turn comes once a's ends.
     expect(turns().slice(1)).toEqual([{ assignment_id: a, cause: "deadline" }]);
-    await Bun.sleep(0);
+    await flush();
     await steerRunningTurns(desk);
     expect(fake.steered.at(-1)?.text).toContain(
       `Assignment ${b} (matter mat_b): `
@@ -367,7 +369,7 @@ test("a card stays its asking assignment's when its subject is later anchored on
   await withMatters(MATTERS, async () => {
     pollAnswers(desk);
     const { id: card } = await askDecision(desk, own(), yesNo("obs_b1"));
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into anchor (assignment_id, step, added_at) values (?, 'obs_b1', ?)",
       [onA().id, clock().toISOString()]
     );
@@ -393,14 +395,14 @@ test("a card stays its asking assignment's when its subject is later anchored on
 test("closing one assignment during a turn on another leaves that turn and its events as they were", async () => {
   const { desk, end, id, onA, own } = await twoAssignments();
   advance(3 * HOUR + MIN);
-  desk.db.run("delete from turn where assignment_id = ?", [onA().id]);
+  seeding(desk.db).run("delete from turn where assignment_id = ?", [onA().id]);
   const ownEvent = "test-own-event";
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
     [own().id, ownEvent, clock().toISOString()]
   );
   markHanded(desk, own().id, ownEvent);
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at) values (?, ?, ?, 'event', ?, ?)",
     [
       id,
@@ -525,7 +527,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its matte
 // assignment. Its owner is written first: when that fails, no card is written.
 test("a card whose owner cannot be written is never written", async () => {
   const { desk, id, onA } = await twoAssignments();
-  desk.db.run(
+  seeding(desk.db).run(
     "create trigger test_no_card before insert on decision_owner begin select raise(abort, 'test: no write'); end"
   );
   await withMatters(MATTERS, async () => {
@@ -697,14 +699,16 @@ test("independent cards on one assignment are all asked; a second on the same ma
       "already asks"
     );
     // A card expires on its own: once its deadline passes, the matter takes another.
-    setSystemTime(new Date(Date.now() + 2 * HOUR));
+    setSystemTime(new Date(clock().getTime() + 2 * HOUR));
     try {
       const next = await askDecision(desk, onA(), {
         ...yesNo(),
         changed: ["deadline"],
       });
       // Still his until the new card reaches him (card-past-deadline): then it takes its place.
-      const delivered = agentQuestionsNow(new Date(Date.now() + 15 * MIN));
+      const delivered = agentQuestionsNow(
+        new Date(clock().getTime() + 15 * MIN)
+      );
       expect(
         pendingDecisionsOf(desk.db, onA(), delivered).map((d) => d.id)
       ).toEqual([next.id]);

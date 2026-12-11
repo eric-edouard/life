@@ -11,7 +11,6 @@ import type {
 import {
   agentOf,
   assignmentOf,
-  CONTINUED_ON_MAC,
   isOwnAssignmentOf,
   lastSweptEnd,
   modelOf,
@@ -27,7 +26,7 @@ import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
-import { spendingStopNow } from "../decisions/spending-stop";
+import { spendingGateOf } from "../decisions/spending-stop";
 import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -42,13 +41,14 @@ import {
   isSessionElsewhere,
   matterCodingRepoOf,
 } from "../t3/coding-worktree";
-import { unreadLinesOf } from "./desk-polls";
+import type { WakeCause } from "../wake-rule/wake-rule";
 import {
   assignmentWakeOf,
-  eventLineOf,
+  eventsDataOf,
   readIsHeld,
   STARTS_PER_TICK,
-} from "./wake-rule";
+} from "../wake-rule/wake-rule";
+import { unreadLinesOf } from "./desk-polls";
 
 // The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.
@@ -63,7 +63,7 @@ const sinceLineOf = (since?: string) =>
 
 /** The message that wakes a session: why, what it is woken on (its matter's record, or `sinceLineOf` and handoff notes on a switched own wake), the channels it waits on that cannot be read (`unreadLinesOf`), and each queued event's facts (who, where, when, the id to read). */
 const wakeMessageOf = (
-  cause: string,
+  cause: WakeCause,
   events: readonly Pick<EventRow, "name" | "payload">[],
   on: string[],
   unread: string[]
@@ -72,7 +72,7 @@ const wakeMessageOf = (
     `Woken by the desk: ${cause}.`,
     ...on,
     ...unread,
-    ...events.map(eventLineOf),
+    ...eventsDataOf(events),
   ].join("\n");
 
 /**
@@ -101,7 +101,7 @@ function dueOf(
 }
 
 /**
- * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`: pi in Terminal, on Life's key):
+ * What his own run of `a`'s session on his Mac spent, once it let go (`readSpentSince`):
  * a spend-only turn of what its file holds after the session's last row, a desk turn's or an earlier spend's, so nothing
  * counts twice. ponytail: an opening and its end both while the helper was down are never seen, so never counted.
  */
@@ -111,7 +111,7 @@ function recordSpentOnMac(desk: Desk, a: AgentRow) {
     return;
   }
   const since = lastEndOnSession(desk.db, a.id, a.session) ?? "";
-  recordSpendTurn(desk.db, a, CONTINUED_ON_MAC, read(a.session, since));
+  recordSpendTurn(desk.db, a, read(a.session, since));
 }
 
 /**
@@ -146,27 +146,35 @@ async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
   if (!found || found.at > clock().getTime()) {
     return false;
   }
-  // Its spending stop read here, not at the tick: a cap or month's amount changed while a runtime was asked counts.
-  const stop =
-    found.rank > 0
-      ? await spendingStopNow(db, s, monthBudgetOf()?.monthly)
-      : null;
-  if (stop === "waits") {
+  // Read here, not at the tick (a cap or month's amount changed while a runtime was asked counts); his answer landing
+  // meanwhile wins the claim (`canClaim`, pinned by stop-loses-to-answer).
+  const gate = await Promise.resolve(
+    spendingGateOf(db, s, {
+      cause: found.cause,
+      isHisAnswer: found.rank === 0,
+    })
+  );
+  if (gate === "waits") {
     return false;
   }
+  const stop = gate === "exempt" ? undefined : gate;
   const cause = stop ? SPENDING_STOP : found.cause;
   const due = { ...found, cause };
   const result = await runAgentTurn(desk, {
     agent: due.a,
     assignmentId: s.id,
-    // His answer landing while the stop was read outranks this wake: the next tick wakes on it.
-    canClaim: () => {
-      const again = dueOf(db, a.id, s.id);
-      return Boolean(
-        again && again.at <= clock().getTime() && again.rank === found.rank
-      );
-    },
     cause: due.cause,
+    context: {
+      // His answer landing while the stop was read outranks this wake: the next tick wakes on it.
+      canClaim: () => {
+        const again = dueOf(db, a.id, s.id);
+        return Boolean(
+          again && again.at <= clock().getTime() && again.rank === found.rank
+        );
+      },
+      mode: "wake",
+      selectedEvents: due.selectedEvents,
+    },
     dispatch: async ({ events, signal, turn }) =>
       await dispatchWake(
         desk,
@@ -182,9 +190,7 @@ async function wake(desk: Desk, a: AgentRow, s: AssignmentRow) {
         },
         state
       ),
-    logWhat: "wake",
     move: due.move,
-    selectedEvents: due.selectedEvents,
   });
   return result.kind === "started" || result.kind === "settled";
 }
@@ -203,7 +209,7 @@ async function dispatchWake(
     turn,
   }: {
     a: AgentRow;
-    cause: string;
+    cause: WakeCause;
     events: SelectedEvent[];
     move: string | null;
     s: AssignmentRow;
@@ -264,7 +270,6 @@ async function dispatchWake(
     const started = await runtime.start(agent, packet);
     return {
       isFresh: true,
-      kind: "launched" as const,
       run: started,
       session: { link: started.link, ref: started.ref },
     };
@@ -275,10 +280,7 @@ async function dispatchWake(
     [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
     unreadLinesOf(db, s)
   );
-  return {
-    kind: "launched" as const,
-    run: await runtime.send(agent, session, msg),
-  };
+  return { run: await runtime.send(agent, session, msg) };
 }
 
 /** How much later a wake that is not his answer comes once the month's amount is passed. */

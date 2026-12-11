@@ -34,12 +34,15 @@ import {
   readCodexHooksTrust,
   readCodexSessionFolder,
   readCodexSessionState,
+  readCodexSpentSince,
 } from "./codex-sessions";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
   codexTurnUsageOf,
+  isSpent,
   itemUpdateOf,
   stoppedEndOf,
+  turnUsageOf,
   watchTurnOf,
 } from "./codex-turn-watch";
 
@@ -294,13 +297,9 @@ function handleTurnCompleted(
         status?: string;
       }
     | undefined;
-  const { prevTotal, total } = turn;
-  const usage = total
-    ? codexTurnUsageOf(total, prevTotal, turn.first, turn.last)
-    : undefined;
   if (t?.status === "completed") {
     turn.resolve({
-      end: { ok: true, usage },
+      end: { ok: true },
       isProviderError: false,
       logged: {},
     });
@@ -545,14 +544,17 @@ const openOf =
             logged: errorOf(fromModel(error)),
           });
         });
+      // Every end (completed, failed, cancelled, stopped, the server gone) carries what the turn spent; the next turn
+      // counts from this one's total, so each token is counted once.
       const tracked = ended.then((end) => {
         named.resolve(undefined);
         clearTimeout(turn.silence);
         clearTimeout(turn.stopFallback);
+        const usage = turnUsageOf(turn);
         if (turn.total) {
           lastThreadTotal = turn.total;
         }
-        return end;
+        return { ...end, usage };
       });
       return { begun, ended: tracked };
     };
@@ -611,13 +613,9 @@ const openOf =
       }
       const after = lastThreadTotal;
       const usage =
-        before && after
-          ? codexTurnUsageOf(after, before, null, null)
-          : undefined;
+        before && after ? codexTurnUsageOf(after, before) : undefined;
       // A replayed or no-op total spends nothing: none, never a turn of zero tokens.
-      return usage && usage.tokensIn + usage.tokensCached + usage.tokensOut > 0
-        ? usage
-        : undefined;
+      return usage && isSpent(usage) ? usage : undefined;
     };
 
     return {
@@ -646,6 +644,7 @@ const codexSessionRow = (
   readExchanges: (ref) => readCodexExchanges(ref, isOwn),
   readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
   readSessionState: (ref) => readCodexSessionState(ref, isOwn),
+  readSpentSince: (ref, since) => readCodexSpentSince(ref, since, isOwn),
 });
 
 /** Codex as a native runtime: each agent's thread on one shared `codex app-server` (`codex-server.ts`). */

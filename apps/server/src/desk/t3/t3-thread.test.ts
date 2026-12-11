@@ -21,7 +21,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
-import { asgOf, setup } from "../test-support/test-desk";
+import { asgOf, seeding, setup } from "../test-support/test-desk";
 import type { T3 } from "./t3-seat";
 import { readT3Seat } from "./t3-seat";
 import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
@@ -58,7 +58,7 @@ esac
   chmodSync(bin, 0o755);
   const store = join(dir, "statev2.sqlite");
   const db = new Database(store);
-  db.run(
+  seeding(db).run(
     "create table orchestration_v2_projection_messages (message_id text primary key, thread_id text not null, role text not null, created_at text not null, payload_json text not null)"
   );
   db.close();
@@ -143,7 +143,7 @@ function onSeat(isOn = true) {
     runtime: "fake",
   });
   const asg = asgOf(desk, id);
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     MATTER,
     asg,
   ]);
@@ -210,7 +210,7 @@ test("one T3 thread across his takeover in T3 and his hand-back in Life; each se
   });
 
   // He types in the thread: the matter is his, once; Life sends it nothing.
-  const typedAt = new Date(Date.now() + 60_000).toISOString();
+  const typedAt = new Date(clock().getTime() + 60_000).toISOString();
   t.typed(typedAt);
   await pollT3Threads(desk, t.t3);
   expect(readIsOwnerHolding()(MATTER)).toBe(true);
@@ -264,8 +264,8 @@ test("his typing between two polls takes the matter at Life's next send, which g
   const { call, t } = onSeat();
   await call(1, "Fix the export button");
   t.show("completed", "run-1");
-  t.typed(new Date(Date.now() + 60_000).toISOString());
-  setSystemTime(new Date(Date.now() + 120_000));
+  t.typed(new Date(clock().getTime() + 60_000).toISOString());
+  setSystemTime(new Date(clock().getTime() + 120_000));
   await expect(call(2, "go on")).rejects.toThrow("he holds this matter");
   expect(readIsOwnerHolding()(MATTER)).toBe(true);
   expect(existsSync(join(t.dir, "sends"))).toBe(false);

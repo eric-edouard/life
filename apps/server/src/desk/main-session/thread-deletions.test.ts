@@ -25,7 +25,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { register } from "../assignments/assignment-writes";
 import { openDesk } from "../store/desk-writes";
-import { askedOf, on, setup } from "../test-support/test-desk";
+import { askedOf, on, seeding, setup } from "../test-support/test-desk";
 import { applyThreadDeletions, askAssignment } from "./main-questions";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 
@@ -87,7 +87,7 @@ test("the door: the preview lists the entries and instructions holding the words
   const desk = openDesk(DESK_STORE);
   try {
     const entry = (words: string, answer: string, refs: string[] = []) =>
-      desk.run(
+      seeding(desk).run(
         "insert into thread_entry (asked_at, words, answer, refs, screen) values (?, ?, ?, ?, '{}')",
         [AT, words, answer, JSON.stringify(refs)]
       );
@@ -96,7 +96,7 @@ test("the door: the preview lists the entries and instructions holding the words
     entry("Any news?", "Nothing new today.");
     // An agent's quiet line quoting the words (its `doing`), and one that does not.
     const quiet = (id: string, doing: string, rev = "r1") =>
-      desk.run(
+      seeding(desk).run(
         "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, null, ?, ?)",
         [id, doing, AT, rev]
       );
@@ -232,13 +232,13 @@ test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes i
   const desk = openDesk(DESK_STORE);
   try {
     const entry = (words: string) =>
-      desk.run(
+      seeding(desk).run(
         "insert into thread_entry (asked_at, words, answer, refs) values (?, ?, 'Noted.', '[]')",
         [AT, words]
       );
     entry("Remind me about the green folder");
     entry("Any news?");
-    desk.run(
+    seeding(desk).run(
       "insert into thread_entry_file (entry_id, position, file_id, name, type) values (1, 0, 'file_a', 'folder-scan.pdf', 'application/pdf')"
     );
     const ask = { refs: ["thread:1"], said: "delete that ask" };

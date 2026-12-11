@@ -3,7 +3,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { BUILT_IN_RUNTIME } from "../../core/runtimes";
 import type { AgentRow } from "../../desk-store/desk-read";
-import { agentOf, openTurn } from "../../desk-store/desk-read";
+import { agentOf, openTurn, runtimeOf } from "../../desk-store/desk-read";
 import type { ParkedSession } from "../../desk-store/move-read";
 import { runtimeBlocksOf, unfinishedMoves } from "../../desk-store/move-read";
 import {
@@ -33,8 +33,15 @@ export const blockOf = async (desk: Desk, runtime: string) => {
   return r ? await r.block() : `no runtime ${runtime} the desk drives`;
 };
 
-/** Why a start on `runtime` can't run: none while it, or else pi, runs. */
-export async function startBlockOf(desk: Desk, runtime: string) {
+/**
+ * Why `start` can't run: none while the runtime it takes (`runtimeOf`: the one it names, else its role's, else the
+ * desk's default), or else pi, runs. Every start asks here once, never naming a runtime itself.
+ */
+export async function startBlockOf(
+  desk: Desk,
+  start: Parameters<typeof runtimeOf>[0]
+) {
+  const runtime = runtimeOf(start);
   const why = await blockOf(desk, runtime);
   if (!why || runtime === BUILT_IN_RUNTIME) {
     return why;

@@ -1,18 +1,27 @@
-import type { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWritable } from "../../core/sqlite";
-import { isOldShape } from "../../desk-store/desk-shape";
+import { SCHEMA } from "../../desk-store/desk-schema";
+import {
+  isOldShape,
+  NOT_MIGRATED,
+  STORE_VERSION,
+  storeVersionOf,
+} from "../../desk-store/desk-shape";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
-import { openDesk, queue } from "./desk-writes";
+import { openDesk, queue, writing } from "./desk-writes";
 import type { StoreStep } from "./store-step";
 import {
   askToldStep,
   deskAnchorsStep,
   runStoreSteps,
+  STORE_STEPS,
+  storeIndexesStep,
   UNMAPPED_OUTCOME,
 } from "./store-step";
 
@@ -36,6 +45,13 @@ function fresh() {
   return { dir, path };
 }
 
+/** A fresh store put back to `version` (0: unstamped), for steps written in a test. */
+const freshAt = (version: number): { dir: string; path: string } => {
+  const f = fresh();
+  stamp(f.path, version);
+  return f;
+};
+
 const hasNote = (db: Parameters<StoreStep["isBefore"]>[0], note: string) =>
   db.query("select 1 from cursor where name = ?").get(note) !== null;
 
@@ -53,7 +69,7 @@ const step = (id: string, ran: string[], after?: string): StoreStep => ({
 });
 
 test("store steps run in order, each behind its own copy, and skip once done", () => {
-  const { dir, path } = fresh();
+  const { dir, path } = freshAt(0);
   const ran: string[] = [];
   const steps = [step("first", ran), step("second", ran, "first")];
   runStoreSteps(path, dir, steps);
@@ -70,7 +86,7 @@ test("store steps run in order, each behind its own copy, and skip once done", (
 });
 
 test("a store step that throws rolls back and throws its id, before any later step", () => {
-  const { dir, path } = fresh();
+  const { dir, path } = freshAt(0);
   const ran: string[] = [];
   const failing: StoreStep = {
     change: (db) => {
@@ -86,19 +102,31 @@ test("a store step that throws rolls back and throws its id, before any later st
   expect(ran).toEqual([]);
   const store = openWritable(path, 5000, { strict: true });
   expect(store.query("select name from cursor").all()).toEqual([]);
+  expect(storeVersionOf(store)).toBe(0);
   store.close();
 });
 
-test("the old shape is derived from the schema: a column gone is old, a table gone is not", () => {
-  const { path } = fresh();
-  const db = openWritable(path, 5000, { strict: true });
-  expect(isOldShape(db)).toBe(false);
-  db.run("drop table life_work_follow");
-  expect(isOldShape(db)).toBe(false);
-  db.run("alter table quiet_line drop column eta");
-  expect(isOldShape(db)).toBe(true);
-  db.close();
-  expect(() => openDesk(path)).toThrow("not migrated");
+describe("the old shape", () => {
+  it("a column gone is old; a table SCHEMA lacks is ignored; a table of SCHEMA gone is old to openDesk only", () => {
+    const { path } = fresh();
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run("create table retired_one (x text)");
+    const withRetired = isOldShape(db);
+    db.run("drop table life_work_follow");
+    const shapes = [withRetired, isOldShape(db), isOldShape(db, true)];
+    db.run("alter table quiet_line drop column eta");
+    shapes.push(isOldShape(db));
+    db.close();
+    expect(shapes).toStrictEqual([false, false, true, true]);
+  });
+
+  it("openDesk refuses a store below the last step's version, and opens it once stamped", () => {
+    const { path } = fresh();
+    stamp(path, STORE_VERSION - 1);
+    const below = isRefused(path);
+    stamp(path, STORE_VERSION);
+    expect([below, isRefused(path)]).toStrictEqual([true, false]);
+  });
 });
 
 /** No active or stopped agent is left holding no open assignment (`endWhenIdle`'s invariant), after a step. */
@@ -146,6 +174,7 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
     ).toBeUndefined();
   }
   const db = openWritable(path, 5000, { strict: true });
+  db.run("pragma user_version = 0");
   db.run("alter table agent add column project text");
   db.run("create index agent_by_project on agent (project)");
   db.run("create table project_handoff (project text primary key)");
@@ -192,8 +221,9 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   );
   expect(isOldShape(db)).toBe(true);
   db.close();
-  runStoreSteps(path, dir, [deskAnchorsStep(log)]);
-  runStoreSteps(path, dir, [deskAnchorsStep(log)]);
+  const steps = [deskAnchorsStep(log), askToldStep, storeIndexesStep];
+  runStoreSteps(path, dir, steps);
+  runStoreSteps(path, dir, steps);
   expect(
     readdirSync(dir).filter((f) =>
       f.startsWith("desk-before-2026-12-09-desk-anchors-")
@@ -295,7 +325,8 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
 });
 
 test("ask-told-store-step: a stored ask.spoken event is old-shape until the step names it ask.told, payload and all kept", () => {
-  const { dir, path } = fresh();
+  const { dir, path } = freshAt(1);
+  const steps = [deskAnchorsStep(join(dir, "none.jsonl")), askToldStep];
   const db = openWritable(path, 5000, { strict: true });
   for (const [id, name] of [
     ["ask_t1", "ask.spoken"],
@@ -306,14 +337,13 @@ test("ask-told-store-step: a stored ask.spoken event is old-shape until the step
       [id, name]
     );
   }
-  expect(isOldShape(db)).toBe(true);
   db.close();
   expect(() => openDesk(path)).toThrow("not migrated");
-  runStoreSteps(path, dir, [askToldStep]);
+  runStoreSteps(path, dir, steps);
   const rows = () => {
     const after = openWritable(path, 5000, { strict: true });
     try {
-      expect(isOldShape(after)).toBe(false);
+      expect(storeVersionOf(after)).toBe(2);
       return after
         .query("select event_id, name, payload from event order by event_id")
         .all();
@@ -331,9 +361,270 @@ test("ask-told-store-step: a stored ask.spoken event is old-shape until the step
   ];
   expect(rows()).toEqual(renamed);
   // A second run finds nothing to rename: no second copy, the rows as they were.
-  runStoreSteps(path, dir, [askToldStep]);
+  runStoreSteps(path, dir, steps);
   expect(rows()).toEqual(renamed);
   expect(
     readdirSync(dir).filter((f) => COPY_BEFORE_ASK_TOLD.test(f))
   ).toHaveLength(1);
+});
+
+// The store at each version, built from the frozen version-2 shape (`desk/test-support/desk-store-v2.sql`), never from
+// `SCHEMA`: a change to `SCHEMA` no step makes shows as a stepped store unlike a fresh one.
+const V2_SHAPE = join(import.meta.dir, "../test-support/desk-store-v2.sql");
+const AT = "2026-12-01T09:00:00.000Z";
+const WAIT_MS = 5000;
+const SPACES = /\s+/gu;
+const VERSIONS = Array.from(
+  { length: STORE_VERSION + 1 },
+  (_: unknown, version: number): number => version
+);
+/** Version 2 put back to version 0: the shape the 9 Dec 2026 steps changed, with a row for each step to map. */
+const V0_CHANGES = [
+  "alter table agent add column project text",
+  "create index agent_by_project on agent (project)",
+  "create table project_handoff (project text primary key)",
+  "create table answerer_event (id integer primary key)",
+  "alter table thread_entry drop column told",
+  "alter table assignment add column plan_done integer",
+  "alter table assignment add column plan_total integer",
+  "alter table assignment add column plan_now text",
+  `insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_v', 'b', 'fake', '/', 'active', 'personal', '${AT}')`,
+  `insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_v', 'agt_v', '${AT}', 'owner', '', '${AT}')`,
+  `insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_v', 'ask_v', 'ask.spoken', '{}', '${AT}')`,
+];
+const MAPPED_ROWS = {
+  agents: [{ id: "agt_v", role: "none", status: "active" }],
+  events: [{ eventId: "ask_v", name: "ask.told" }],
+};
+
+interface StoreShape {
+  indexes: string[];
+  tables: { columns: unknown[]; name: string }[];
+}
+interface VersionedStore {
+  dir: string;
+  path: string;
+  steps: StoreStep[];
+}
+
+/** The steps as `STORE_STEPS` holds them, the first reading a matter log in `dir` that is not there. */
+const stepsIn = (dir: string): StoreStep[] => [
+  deskAnchorsStep(join(dir, "no-matters.jsonl")),
+  askToldStep,
+  storeIndexesStep,
+];
+
+const stamp = (path: string, version: number): void => {
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  db.run(`pragma user_version = ${version}`);
+  db.close();
+};
+
+/** A store at `version`, stamped or not (0: unstamped either way). */
+const storeAt = async (
+  version: number,
+  isStamped: boolean
+): Promise<VersionedStore> => {
+  const dir = await mkdtemp(join(tmpdir(), "life-store-version-"));
+  dirs.push(dir);
+  const path = join(dir, "desk.sqlite");
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  db.run(`${await Bun.file(V2_SHAPE).text()};\n${V0_CHANGES.join(";\n")};`);
+  db.close();
+  runStoreSteps(path, dir, stepsIn(dir).slice(0, version));
+  if (!isStamped) {
+    stamp(path, 0);
+  }
+  return { dir, path, steps: stepsIn(dir) };
+};
+
+/** A store's shape, comparable across ways of making it: each table's columns, and each index's definition. */
+const shapeOf = (db: Database): StoreShape => ({
+  indexes: db
+    .query<{ name: string; sql: string | undefined }, []>(
+      "select name, sql from sqlite_master where type = 'index' order by name"
+    )
+    .all()
+    .map(
+      ({ name, sql }: { name: string; sql: string | undefined }): string =>
+        `${name}: ${(sql ?? "").replace(SPACES, " ")}`
+    ),
+  tables: db
+    .query<{ name: string }, []>(
+      "select name from sqlite_master where type = 'table' order by name"
+    )
+    .all()
+    .map(({ name }: { name: string }) => ({
+      columns: db
+        .query(
+          "select name, type, [notnull], dflt_value, pk from pragma_table_info(?) order by name"
+        )
+        .all(name),
+      name,
+    })),
+});
+
+const FRESH = ((): StoreShape => {
+  const db = new Database(":memory:");
+  db.run(SCHEMA);
+  const shape = shapeOf(db);
+  db.close();
+  return shape;
+})();
+
+/** The store at `path`: its shape, version and the rows the steps map. */
+const storeOf = (
+  path: string
+): { rows: typeof MAPPED_ROWS; shape: StoreShape; version: number } => {
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  const store = {
+    rows: {
+      agents: db
+        .query<{ id: string; role: string; status: string }, []>(
+          "select id, coalesce(role, 'none') as role, status from agent"
+        )
+        .all(),
+      events: db
+        .query<{ eventId: string; name: string }, []>(
+          "select event_id as eventId, name from event"
+        )
+        .all(),
+    },
+    shape: shapeOf(db),
+    version: storeVersionOf(db),
+  };
+  db.close();
+  return store;
+};
+
+/** The store at `version`, stamped or not, after the helper's step run, and the version `openDesk` then opens. */
+const steppedFrom = async (
+  version: number,
+  isStamped: boolean
+): Promise<{
+  from: string;
+  opened: number;
+  store: ReturnType<typeof storeOf>;
+}> => {
+  const { dir, path, steps } = await storeAt(version, isStamped);
+  runStoreSteps(path, dir, steps);
+  const db = openDesk(path);
+  const opened = storeVersionOf(db);
+  db.close();
+  return { from: `${version} ${isStamped}`, opened, store: storeOf(path) };
+};
+
+const STAMPINGS = [true, false];
+
+/** How many rows each step's change makes when run again on the stepped store at `path`. */
+const changesRunAgain = (path: string, steps: StoreStep[]): number[] => {
+  const db = openWritable(path, WAIT_MS, { strict: true });
+  const totalChanges = (): number =>
+    db.query<{ n: number }, []>("select total_changes() as n").get()?.n ?? 0;
+  const changes = steps.map((s: StoreStep): number => {
+    const before = totalChanges();
+    writing(db, (): void => s.change(db));
+    return totalChanges() - before;
+  });
+  db.close();
+  return changes;
+};
+
+const copiesIn = async (dir: string): Promise<string[]> =>
+  (await readdir(dir)).filter((f: string): boolean =>
+    f.startsWith("desk-before-")
+  );
+
+const isRefused = (path: string): boolean => {
+  try {
+    openDesk(path).close();
+    return false;
+  } catch (error) {
+    return String(error).includes(NOT_MIGRATED);
+  }
+};
+
+/** A store at `version` copied over a fresh one, as a restore does: refused until the helper's steps run on it. */
+const restoredFrom = async (
+  version: number,
+  isStamped: boolean
+): Promise<{ refused: boolean; shape: StoreShape; version: number }> => {
+  const old = await storeAt(version, isStamped);
+  const live = fresh();
+  await rm(live.path);
+  await copyFile(old.path, live.path);
+  const refused = isRefused(live.path);
+  runStoreSteps(live.path, live.dir, old.steps);
+  openDesk(live.path).close();
+  const { shape, version: now } = storeOf(live.path);
+  return { refused, shape, version: now };
+};
+
+describe("desk store versions", () => {
+  it("case desk-store-steps-from-every-version: a store at any version 0..3, stamped or not, steps to the fresh shape, its rows mapped once", async () => {
+    expect(STORE_STEPS.map((s: StoreStep): string => s.id)).toStrictEqual(
+      stepsIn("").map((s: StoreStep): string => s.id)
+    );
+    const stepped = await Promise.all(
+      VERSIONS.flatMap((v: number) =>
+        STAMPINGS.map((isStamped: boolean) => steppedFrom(v, isStamped))
+      )
+    );
+    expect(stepped).toStrictEqual(
+      VERSIONS.flatMap((v: number) =>
+        STAMPINGS.map((isStamped: boolean) => ({
+          from: `${v} ${isStamped}`,
+          opened: STORE_VERSION,
+          store: { rows: MAPPED_ROWS, shape: FRESH, version: STORE_VERSION },
+        }))
+      )
+    );
+  });
+
+  it("case desk-store-steps-from-every-version: steps are idempotent: run again, or each change run again, nothing changes", async () => {
+    const { dir, path, steps } = await storeAt(0, false);
+    runStoreSteps(path, dir, steps);
+    const once = storeOf(path);
+    const copies = await copiesIn(dir);
+    runStoreSteps(path, dir, steps);
+    expect({
+      changes: changesRunAgain(path, steps),
+      copies: await copiesIn(dir),
+      store: storeOf(path),
+    }).toStrictEqual({
+      changes: steps.map((): number => 0),
+      copies,
+      store: once,
+    });
+    expect(copies).toHaveLength(STORE_VERSION);
+  });
+});
+
+describe("desk store versions: restores and shape fixtures", () => {
+  it("case desk-store-steps-from-every-version: a restored older copy is refused until the helper's step run brings it up", async () => {
+    expect([
+      await restoredFrom(1, true),
+      await restoredFrom(0, false),
+    ]).toStrictEqual([
+      { refused: true, shape: FRESH, version: STORE_VERSION },
+      { refused: true, shape: FRESH, version: STORE_VERSION },
+    ]);
+  });
+
+  it("case desk-store-steps-from-every-version: a step SCHEMA lacks, or SCHEMA with an index no step makes, fails the fresh-equals-stepped comparison", async () => {
+    const extra: StoreStep = {
+      change: (db: Database): void => {
+        db.run("create index test_extra on agent (name)");
+      },
+      id: "test-extra",
+      isBefore: (): boolean => true,
+    };
+    const stepped = await storeAt(0, false);
+    runStoreSteps(stepped.path, stepped.dir, [...stepped.steps, extra]);
+    expect(storeOf(stepped.path).shape).not.toStrictEqual(FRESH);
+    const unstepped = new Database(":memory:");
+    unstepped.run(`${SCHEMA};\ncreate index test_unstepped on agent (name);`);
+    expect(shapeOf(unstepped)).not.toStrictEqual(FRESH);
+    unstepped.close();
+  });
 });

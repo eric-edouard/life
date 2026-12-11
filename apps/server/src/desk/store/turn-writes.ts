@@ -3,12 +3,13 @@ import type { SelectedEvent } from "../../desk-store/desk-read";
 import { eventRefOf, handedCountOf } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { Usage } from "../runtimes/contract";
+import { runWrite } from "./desk-writes";
 
 // Store write transitions for `turn`, `turn_input`, `spending_stop_decision`, and turn-linked `session` context.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
-/** Inserts a claimed open turn row and optionally links `thread_entry.turn_id`. Returns the new turn id. */
-export function claimTurnRow(
+/** Inserts a claimed open turn row (its agent active and its assignment open: `claimAgentTurn` checks) and optionally links `thread_entry.turn_id`. Returns the new turn id. */
+export function claimTurn(
   db: Database,
   t: {
     agentId: string;
@@ -22,7 +23,8 @@ export function claimTurnRow(
   }
 ) {
   const id = Number(
-    db.run(
+    runWrite(
+      db,
       "insert into turn (agent_id, assignment_id, session, cause, started_at, model, move) values (?, ?, ?, ?, ?, ?, ?)",
       [
         t.agentId,
@@ -36,7 +38,7 @@ export function claimTurnRow(
     ).lastInsertRowid
   );
   if (t.threadEntryId !== undefined) {
-    db.run("update thread_entry set turn_id = ? where id = ?", [
+    runWrite(db, "update thread_entry set turn_id = ? where id = ?", [
       id,
       t.threadEntryId,
     ]);
@@ -45,25 +47,31 @@ export function claimTurnRow(
 }
 
 /** Deletes an unbegun open turn row along with its `thread_entry` link and `turn_input` rows. True if a row was deleted. */
-export function rollbackUnbegunTurnRows(db: Database, turnId: number) {
-  const { changes } = db.run(
+export function rollbackUnbegunTurn(db: Database, turnId: number) {
+  const { changes } = runWrite(
+    db,
     "delete from turn where id = ? and begun_at is null and ended_at is null",
     [turnId]
   );
   if (changes === 0) {
     return false;
   }
-  db.run(
+  runWrite(
+    db,
     "update thread_entry set turn_id = null, told = '[]' where turn_id = ?",
     [turnId]
   );
-  db.run("delete from turn_input where turn_id = ?", [turnId]);
+  runWrite(db, "delete from turn_input where turn_id = ?", [turnId]);
   return true;
 }
 
 /** Stamps `begun_at` on turn `turnId`. */
-export const beginTurnRow = (db: Database, turnId: number, at: string) =>
-  db.run("update turn set begun_at = ? where id = ?", [at, turnId]);
+export const beginTurn = (db: Database, turnId: number, at: string) =>
+  runWrite(
+    db,
+    "update turn set begun_at = ? where id = ? and begun_at is null and ended_at is null",
+    [at, turnId]
+  );
 
 /** Records `events` still pending on `event` as handed to `turnId` in `turn_input`. */
 export function recordTurnInputEvents(
@@ -74,7 +82,8 @@ export function recordTurnInputEvents(
   appliedAt: string | null
 ) {
   for (const e of events) {
-    db.run(
+    runWrite(
+      db,
       "insert or ignore into turn_input (turn_id, source, ref, handed_at, applied_at) select ?, 'event', ?, ?, ? where exists (select 1 from event where assignment_id = ? and rowid = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null)",
       [
         turnId,
@@ -91,13 +100,14 @@ export function recordTurnInputEvents(
 }
 
 /** Records `usage` on turn `turnId` and sets `session.context_at_first_call` once if reported. */
-export function recordTurnUsageRows(
+export function recordTurnUsage(
   db: Database,
   turnId: number,
   sessionRef: string | null,
   usage: Usage
 ) {
-  db.run(
+  runWrite(
+    db,
     "update turn set tokens_in = coalesce(tokens_in, 0) + ?1, tokens_cached = coalesce(tokens_cached, 0) + ?2, tokens_out = coalesce(tokens_out, 0) + ?3, context_used = coalesce(?4, context_used), cost_usd = case when tokens_in is null then ?5 else cost_usd + ?5 end, search_usd = case when tokens_in is null then ?7 else search_usd + ?7 end where id = ?6",
     [
       usage.tokensIn,
@@ -110,15 +120,38 @@ export function recordTurnUsageRows(
     ]
   );
   if (typeof usage.contextFirst === "number" && sessionRef) {
-    db.run(
+    runWrite(
+      db,
       "update session set context_at_first_call = ? where ref = ? and context_at_first_call is null",
       [usage.contextFirst, sessionRef]
     );
   }
 }
 
-/** Inserts an ended spend-only turn row (`compaction` or `continued_on_mac`) with its usage. */
-export function insertSpendOnlyTurnRow(
+/** Ends open spend-only turn `turnId` once at `at`, with its usage: never begun, no outcome, no context. How many rows it ended (0 or 1). */
+export const endSpendOnlyTurn = (
+  db: Database,
+  turnId: number,
+  at: string,
+  usage: Usage | undefined
+): number => {
+  const { changes } = runWrite(
+    db,
+    "update turn set ended_at = ? where id = ? and ended_at is null",
+    [at, turnId]
+  );
+  if (changes > 0 && usage) {
+    recordTurnUsage(db, turnId, null, {
+      ...usage,
+      contextFirst: null,
+      contextLast: null,
+    });
+  }
+  return changes;
+};
+
+/** Inserts an ended spend-only turn row (`continued_on_mac`) with its usage (`endSpendOnlyTurn`). */
+export function recordSpendOnlyTurn(
   db: Database,
   t: {
     agentId: string;
@@ -131,16 +164,13 @@ export function insertSpendOnlyTurnRow(
   }
 ) {
   const id = Number(
-    db.run(
-      "insert into turn (agent_id, assignment_id, session, cause, started_at, ended_at, model) values (?, ?, ?, ?, ?, ?, ?)",
-      [t.agentId, t.assignmentId, t.session, t.cause, t.at, t.at, t.model]
+    runWrite(
+      db,
+      "insert into turn (agent_id, assignment_id, session, cause, started_at, model) values (?, ?, ?, ?, ?, ?)",
+      [t.agentId, t.assignmentId, t.session, t.cause, t.at, t.model]
     ).lastInsertRowid
   );
-  recordTurnUsageRows(db, id, null, {
-    ...t.usage,
-    contextFirst: null,
-    contextLast: null,
-  });
+  endSpendOnlyTurn(db, id, t.at, t.usage);
   return id;
 }
 
@@ -149,7 +179,7 @@ export function insertSpendOnlyTurnRow(
  * records `usage`, settles handed events (`consumed_at` or `dropped_at` at `maxHanded`), and prunes settled
  * `turn_input` event rows. Returns false if the turn was already closed.
  */
-export function closeTurnRows(
+export function closeTurn(
   db: Database,
   t: {
     assignmentId: string;
@@ -162,14 +192,22 @@ export function closeTurnRows(
     usage: Usage | undefined;
   }
 ) {
-  const { changes } = db.run(
+  const { changes } = runWrite(
+    db,
     "update turn set ended_at = ?, outcome = ? where id = ? and ended_at is null",
     [t.at, t.outcome, t.turnId]
   );
   if (changes === 0) {
     return false;
   }
-  db.run(
+  // A turn that never began read nothing it was handed at its claim: none of it counts as handed.
+  runWrite(
+    db,
+    "delete from turn_input where turn_id = ? and source = 'event' and (select begun_at from turn where id = turn_input.turn_id) is null",
+    [t.turnId]
+  );
+  runWrite(
+    db,
     t.outcome === "failed" || t.outcome === "cut"
       ? "delete from turn_input where turn_id = ? and source = 'step'"
       : "update turn_input set applied_at = ?2 where turn_id = ?1 and source = 'step'",
@@ -178,19 +216,23 @@ export function closeTurnRows(
       : [t.turnId, t.at]
   );
   if (t.usage) {
-    recordTurnUsageRows(db, t.turnId, t.session, t.usage);
+    recordTurnUsage(db, t.turnId, t.session, t.usage);
   }
   if (t.outcome !== "cut") {
     const settles =
       t.outcome === "waited" || t.outcome === "finished"
         ? "consumed_at = ?1 where true"
         : `dropped_at = ?1 where ${handedCountOf("event")} >= ${t.maxHanded}`;
-    db.run(
+    runWrite(
+      db,
       `update event set ${settles} and assignment_id = ?2 and consumed_at is null and dropped_at is null and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,
       [t.at, t.assignmentId, t.turnId, t.refusedBeforeIso]
     );
-    db.run(
-      `delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select ${eventRefOf("e")} from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
+    // From the assignment's handed refs (only unsettled ones remain), each settled event sought by its id: never a scan
+    // of the assignment's settled history. A ref's event id is all before its last `@` (`eventRefOf`).
+    runWrite(
+      db,
+      `delete from turn_input where rowid in (select i.rowid from turn t cross join turn_input i on i.turn_id = t.id and i.source = 'event' cross join event e on e.assignment_id = ?1 and e.event_id = substr(rtrim(i.ref, replace(i.ref, '@', '')), 1, length(rtrim(i.ref, replace(i.ref, '@', ''))) - 1) and i.ref = ${eventRefOf("e")} where t.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))`,
       [t.assignmentId]
     );
   }
@@ -199,14 +241,16 @@ export function closeTurnRows(
 
 /** Stamps `reminded_at` on open unreminded turn `turnId`. True if updated. */
 export const setTurnReminded = (db: Database, turnId: number, at: string) =>
-  db.run(
+  runWrite(
+    db,
     "update turn set reminded_at = ? where id = ? and reminded_at is null and ended_at is null",
     [at, turnId]
   ).changes > 0;
 
 /** Clears `reminded_at` on open turn `turnId` (setting fallback `default_wait` outcome if unset). True if updated. */
 export const clearTurnReminded = (db: Database, turnId: number) =>
-  db.run(
+  runWrite(
+    db,
     "update turn set reminded_at = null, outcome = coalesce(outcome, 'default_wait') where id = ? and ended_at is null",
     [turnId]
   ).changes > 0;
@@ -219,7 +263,8 @@ export function recordShownStepInputs(
   at: string
 ) {
   for (const step of steps) {
-    db.run(
+    runWrite(
+      db,
       "insert or ignore into turn_input (turn_id, source, ref, handed_at) values (?, 'step', ?, ?)",
       [turnId, step, at]
     );
@@ -232,7 +277,8 @@ export const markTurnEventInputsApplied = (
   turnId: number,
   at: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "update turn_input set applied_at = ? where turn_id = ? and source = 'event' and applied_at is null",
     [at, turnId]
   );
@@ -248,11 +294,12 @@ export const upsertSpendingStopDecision = (
     turnId: number;
   }
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert or replace into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
     [d.decisionId, d.assignmentId, d.turnId, d.approveOption, d.askedAt]
   );
 
 /** Marks turn `turnId` as stopped for spending in-turn. */
 export const markTurnStoppedSpending = (db: Database, turnId: number) =>
-  db.run("update turn set stopped_spending = 1 where id = ?", [turnId]);
+  runWrite(db, "update turn set stopped_spending = 1 where id = ?", [turnId]);

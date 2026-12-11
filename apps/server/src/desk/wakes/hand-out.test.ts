@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { heldByAgents } from "../../desk-store/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
-import { setup } from "../test-support/test-desk";
+import { seeding, setup } from "../test-support/test-desk";
 import { DECISION_WITHIN_MS, handOutOf, isDecisionOverdue } from "./hand-out";
 
 // What the desk starts an agent on. Made-up matters, steps and agents.
@@ -76,7 +76,9 @@ test("his stopped agent holds its matter; an agent on its own holds none", () =>
   const own = (subject: object) =>
     register(desk, { brief: "Test brief", runtime: "fake", ...subject });
   const stopped = own({ matter: "mat_a" });
-  desk.db.run("update agent set status = 'stopped' where id = ?", [stopped]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    stopped,
+  ]);
   own({});
   const holds = heldByAgents(desk.db);
   // An agent's own assignment holds nothing.

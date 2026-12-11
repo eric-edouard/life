@@ -15,7 +15,7 @@ import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import type { TestDesk } from "../test-support/test-desk";
-import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
+import { askedOf, callDoorOf, flush, setup } from "../test-support/test-desk";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.
@@ -157,7 +157,7 @@ test("“I paid the lawyer” closes the matter's open steps with his words; “
       "I've arrived at the lawyer's, what do I need to do again?",
       async (r) => {
         // The same kept session: let this ask reach it first.
-        await Bun.sleep(10);
+        await flush();
         t.fake.hear(r, {
           kind: "words",
           text: `**Pay** the lawyer.\n${fenced("items", [`life:${lawyer.id}`])}${fenced("items", ["life:obs_doesnotexist"])}`,
@@ -293,7 +293,7 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
       kind: "question",
       said: "Where are we with the plumber",
     });
-    await Bun.sleep(10);
+    await flush();
     const question =
       t.desk.db
         .query<{ event_id: string }, [string]>(

@@ -38,7 +38,7 @@ export class SessionLive extends Error {}
 /** Proven cancellation before a prompt was dispatched to the runtime: the turn claim rolls back cleanly. */
 export class PrePromptCancelled extends Error {}
 
-/** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used (none when it failed or the runtime can't say). */
+/** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
   ok: boolean;
   usage?: Usage;
@@ -156,9 +156,9 @@ export interface Runtime {
    */
   readSessionFolder?: (ref: string) => string | undefined;
   /**
-   * What session `ref` spent after `since` (ISO), as its own file holds it: read once his own run of it on his Mac let go
-   * (pi in Terminal, on Life's key), when the desk ran none meanwhile, and for a desk turn a restart cut (from its start);
-   * none when nothing was spent, and on a runtime whose spend there is his own app's (Claude, Codex).
+   * What session `ref` spent after `since` (ISO), as its own file holds it (Claude's transcript, Codex's rollout, pi's
+   * session file): read once his own run of it on his Mac let go, when the desk ran none meanwhile, and for a desk turn a
+   * restart cut (from its start); none when nothing was spent.
    */
   readSpentSince?: (ref: string, since: string) => Usage | undefined;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */

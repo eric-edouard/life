@@ -595,6 +595,33 @@
     "until": "B-MATTERS reads matters by id (C2, readEpisodesByIds) and deletes observationsNow, episodesWhere and their private whole readers"
   },
   {
+    "args": ["\\bwakeFiltersOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 1,
+    "until": "B-HOST deletes leasedWatchesOf and its wakeFiltersOf comment in host/agents/agents-now.ts (finding 8)"
+  },
+  {
+    "args": [
+      "\\bMAIN_ASK\\b",
+      "apps/server/src/desk/agent-turns/run-agent-turn.ts",
+      "apps/server/src/desk/agent-turns/settle-agent-turn.ts",
+      "apps/server/src/desk/agent-turns/recover-agent-turns.ts",
+      "apps/server/src/desk/store/turn-writes.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 0,
+    "until": "his ask's settle and recovery rules live in one row of turn-modes.ts; the shared turn code never tests for it"
+  },
+  {
+    "args": ["kind: \"skipped\"", "apps/server/src/desk"],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 0,
+    "until": "the dispatch result has no skipped kind"
+  },
+  {
     "args": [
       "\\bfunction askLookOf\\b|\\baskLookAtOf\\(",
       "apps/server/src",

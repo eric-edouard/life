@@ -34,8 +34,10 @@ import { refusalOf } from "../door/turn-refusal";
 import {
   advance,
   decisionFields,
+  flush,
   matterView,
   on,
+  seeding,
   setup,
   started,
   withMatters,
@@ -122,11 +124,11 @@ async function dispute() {
   const t = setup();
   const id = await started(t.desk, STEP);
   const s = on(t.desk, id);
-  t.desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(t.desk.db).run("update assignment set matter_id = ? where id = ?", [
     MATTER,
     s.id,
   ]);
-  t.desk.db.run("update turn set ended_at = ? where agent_id = ?", [
+  seeding(t.desk.db).run("update turn set ended_at = ? where agent_id = ?", [
     clock().toISOString(),
     id,
   ]);
@@ -328,7 +330,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   const answer = tellMatter(t.desk, ask, (l) => lines.push(l));
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(5);
+    await flush();
   }
   const said = t.fake.said.at(-1);
   expect(said?.message).toContain('"Done"');
@@ -363,7 +365,7 @@ test("no asker writes his hand edit; a worker never proposes past it; only one t
     )
   ).rejects.toThrow("`edit:hand` is his own edit");
   // A desk turn running on it: his hand edit since it began is unread, so the worker may not ask or finish.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, started_at, cause) select agent_id, id, ?, 'event' from assignment where id = ?",
     [clock().toISOString(), on(desk, id).id]
   );

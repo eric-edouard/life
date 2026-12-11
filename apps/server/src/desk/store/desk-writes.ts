@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { clock } from "../../core/clock";
@@ -16,7 +16,12 @@ import {
   readCursor,
 } from "../../desk-store/desk-read";
 import { SCHEMA } from "../../desk-store/desk-schema";
-import { isOldShape, NOT_MIGRATED } from "../../desk-store/desk-shape";
+import {
+  isOldShape,
+  NOT_MIGRATED,
+  STORE_VERSION,
+  storeVersionOf,
+} from "../../desk-store/desk-shape";
 import type { HandedKind } from "../../desk-store/desk-turn-reads";
 import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
 import type { EventChannel } from "../../events/event-channels";
@@ -33,7 +38,9 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
 
-// The desk's writes to its store (schema: `desk-store/desk-schema.ts`), and its one writable opener: only the desk writes it.
+// The desk's writes to its store (schema: `desk-store/desk-schema.ts`), and its one opener: only the store writes it.
+// The connection `openDesk` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
+// "attempt to write a readonly database", so no caller holds a writable handle.
 
 /** The desk: its store, the runtimes it drives by name, and the message sources it polls (all that are on, unless a test gives its own). */
 export interface Desk {
@@ -46,26 +53,76 @@ export interface Desk {
   sources?: ListenedSource[];
 }
 
+const writeDepths = new WeakMap<Database, number>();
+
 /**
- * Opens (and makes) the desk's store; one of the old shape is refused, never migrated here. Each commit is synced to disk
- * (`synchronous = full`): a card's owner row must survive a crash of the Mac before its card is written.
+ * Runs `fn`, the store's write, in one transaction with `db`'s query-only flag off (re-entrant: inside another write or
+ * a caller's transaction it is a savepoint, the flag off until the outermost ends), then puts the flag back as it was.
+ * `fn` must be synchronous: a returned promise throws before the commit, so no other code runs while the flag is off.
+ */
+export const writing = <T>(db: Database, fn: () => T): T => {
+  const depth = writeDepths.get(db) ?? 0;
+  const wasQueryOnly =
+    depth === 0 && db.query("pragma query_only").values()[0]?.[0] === 1;
+  writeDepths.set(db, depth + 1);
+  db.run("pragma query_only = 0");
+  try {
+    return db.transaction(() => {
+      const out = fn();
+      if (out instanceof Promise) {
+        out.catch((error: unknown) =>
+          log("desk.runtime", { ...errorOf(error), ok: false, what: "write" })
+        );
+        throw new Error("a store write runs synchronously");
+      }
+      return out;
+    })();
+  } finally {
+    writeDepths.set(db, depth);
+    if (wasQueryOnly) {
+      db.run("pragma query_only = 1");
+    }
+  }
+};
+
+/** One store statement, written through `writing`. */
+export const runWrite = (
+  db: Database,
+  sql: string,
+  ...bindings: SQLQueryBindings[][]
+): Changes => writing(db, () => db.run(sql, ...bindings));
+
+/**
+ * Opens the desk's store, query-only (`writing` writes it). A store with no table is made from `SCHEMA` and stamped
+ * `STORE_VERSION`; one of an old shape is refused, never migrated here (the helper's store steps run first). Each commit
+ * is synced to disk (`synchronous = full`): a card's owner row must survive a crash of the Mac before its card is written.
  */
 export function openDesk(path = DESK_STORE) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 5000, { strict: true });
   db.run("pragma synchronous = full");
-  if (isOldShape(db)) {
-    db.close();
-    throw new Error(NOT_MIGRATED);
+  if (
+    db.query("select 1 from sqlite_master where type = 'table' limit 1").get()
+  ) {
+    if (isOldShape(db, true) || storeVersionOf(db) < STORE_VERSION) {
+      db.close();
+      throw new Error(NOT_MIGRATED);
+    }
+  } else {
+    db.transaction(() => {
+      db.run(SCHEMA);
+      db.run(`pragma user_version = ${STORE_VERSION}`);
+    }).immediate();
   }
-  db.run(SCHEMA);
+  db.run("pragma query_only = 1");
   return db;
 }
 
 export const saveCursor = (db: Database, name: string, value: string | null) =>
   value === null
-    ? db.run("delete from cursor where name = ?", [name])
-    : db.run(
+    ? runWrite(db, "delete from cursor where name = ?", [name])
+    : runWrite(
+        db,
         "insert into cursor (name, value) values (?, ?) on conflict (name) do update set value = excluded.value",
         [name, value]
       );
@@ -101,14 +158,16 @@ export const saveSpokenAndToldAsksCursor = (
  * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
-  const back = db
-    .query<
-      { event_id: string; name: string },
-      [string, string, string, string]
-    >(
-      `delete from event where assignment_id = ? and name in (?, ?, ?) and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id, name`
-    )
-    .all(id, COMPLAINT_RECEIVED, ASK_TOLD, IMPORT_PAUSED);
+  const back = writing(db, () =>
+    db
+      .query<
+        { event_id: string; name: string },
+        [string, string, string, string]
+      >(
+        `delete from event where assignment_id = ? and name in (?, ?, ?) and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id, name`
+      )
+      .all(id, COMPLAINT_RECEIVED, ASK_TOLD, IMPORT_PAUSED)
+  );
   const complaints = back.flatMap((e) =>
     e.name === COMPLAINT_RECEIVED ? (readAskPlace(e.event_id) ?? []) : []
   );
@@ -138,8 +197,9 @@ export const writeWait = (
   w: AgentWait,
   isDefault: boolean
 ) =>
-  db.run(
-    "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ?",
+  runWrite(
+    db,
+    "update assignment set wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ? and closed_at is null",
     [JSON.stringify(w.events), w.until, w.reason, isDefault ? 1 : 0, id]
   );
 
@@ -163,7 +223,8 @@ export const recordDecisionOwner = (
   decisionId: string,
   assignmentId: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
     [decisionId, assignmentId]
   );
@@ -174,7 +235,8 @@ const pinDecisionOwner = (
   decisionId: string,
   assignmentId: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
     [decisionId, assignmentId]
   );
@@ -185,7 +247,8 @@ export const markTurnHeard = (
   s: { agent_id: string; id: string },
   outcome?: "waited" | "finished"
 ) =>
-  db.run(
+  runWrite(
+    db,
     "update turn set heard_at = ?, outcome = coalesce(?, outcome) where agent_id = ? and assignment_id = ? and ended_at is null",
     [clock().toISOString(), outcome ?? null, s.agent_id, s.id]
   );
@@ -201,7 +264,8 @@ export function queue(
   wakes: { assignment: string; eventId: string; payload: unknown }[]
 ) {
   for (const w of wakes) {
-    const { changes } = db.run(
+    const { changes } = runWrite(
+      db,
       "insert or ignore into event (assignment_id, event_id, name, payload, received_at) select ?1, ?2, ?3, ?4, ?5 where exists (select 1 from assignment where id = ?1 and closed_at is null) and not exists (select 1 from event e join assignment s on s.id = e.assignment_id where e.event_id = ?2 and s.agent_id = (select agent_id from assignment where id = ?1))",
       [
         w.assignment,
@@ -231,11 +295,13 @@ export function deleteStaleDecisionAnswers(
   keepEventId = ""
 ) {
   const { base, glob } = decisionAnswerEventMatchOf(decisionId);
-  return db
-    .query<{ assignment_id: string }, [string, string, string]>(
-      "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
-    )
-    .all(base, glob, keepEventId);
+  return writing(db, () =>
+    db
+      .query<{ assignment_id: string }, [string, string, string]>(
+        "delete from event where (event_id = ?1 or event_id glob ?2) and event_id <> ?3 and consumed_at is null and dropped_at is null returning assignment_id"
+      )
+      .all(base, glob, keepEventId)
+  );
 }
 
 const quietLineTurns = new WeakMap<Database, Map<string, Promise<void>>>();
@@ -273,7 +339,8 @@ export const writeQuietLine = (
   at: Date
 ) =>
   q.doing &&
-  db.run(
+  runWrite(
+    db,
     "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
     [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
   );
@@ -289,7 +356,8 @@ export const endWhenIdle = (
   status: "ended" | "handed_over",
   outcome: string | null
 ) =>
-  db.run(
+  runWrite(
+    db,
     `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ?
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
@@ -306,7 +374,8 @@ export const recordHandedWork = (
   kind: HandedKind,
   at: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert or ignore into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, ?, ?)",
     [entry, assignment, kind, at]
   );
@@ -334,7 +403,8 @@ export const upsertMatterWork = (
     session?: string | null;
   }
 ) =>
-  db.run(
+  runWrite(
+    db,
     `insert into matter_work (matter_id, agent_id, session, lease)
       values (?, ?, ?, ?)
       on conflict (matter_id) do update set
@@ -351,7 +421,8 @@ export const setMatterWorkLease = (
   lease: "idle" | "parked" | "running",
   session?: string | null
 ) =>
-  db.run(
+  runWrite(
+    db,
     "update matter_work set lease = ?, session = coalesce(?, session) where matter_id = ?",
     [lease, session ?? null, matterId]
   );
@@ -367,7 +438,8 @@ export const recordMatterWorkTurn = (
     session?: string | null;
   }
 ) =>
-  db.run(
+  runWrite(
+    db,
     "update matter_work set lease = ?, last_result = ?, last_turn_at = ?, session = coalesce(?, session) where matter_id = ?",
     [t.lease, t.lastResult, t.lastTurnAt, t.session ?? null, matterId]
   );
@@ -379,21 +451,23 @@ export const releaseMatterWork = (
   agentId?: string
 ) =>
   agentId
-    ? db.run("delete from matter_work where matter_id = ? and agent_id = ?", [
-        matterId,
-        agentId,
-      ])
-    : db.run("delete from matter_work where matter_id = ?", [matterId]);
+    ? runWrite(
+        db,
+        "delete from matter_work where matter_id = ? and agent_id = ?",
+        [matterId, agentId]
+      )
+    : runWrite(db, "delete from matter_work where matter_id = ?", [matterId]);
 
 /** Parks every `matter_work` lease held by `agentId` when that agent stops. */
 export const parkAgentMatterWork = (db: Database, agentId: string) =>
-  db.run("update matter_work set lease = 'parked' where agent_id = ?", [
+  runWrite(db, "update matter_work set lease = 'parked' where agent_id = ?", [
     agentId,
   ]);
 
 /** Resumes every parked `matter_work` lease held by `agentId` when that agent resumes. */
 export const unparkAgentMatterWork = (db: Database, agentId: string) =>
-  db.run(
+  runWrite(
+    db,
     "update matter_work set lease = 'idle' where agent_id = ? and lease = 'parked'",
     [agentId]
   );
@@ -405,7 +479,7 @@ export const unparkAgentMatterWork = (db: Database, agentId: string) =>
  * active, or, for a stopped agent he replaced by a new start (`replaced`), stopped: it then ends `handed_over`.
  * Whether it closed.
  */
-export function closeAssignmentRow(
+export function closeOpenAssignment(
   db: Database,
   id: string,
   end: { outcome: string | null; replaced?: true; whyNotStarted?: string }
@@ -418,7 +492,8 @@ export function closeAssignmentRow(
   if (!s) {
     return false;
   }
-  db.run(
+  runWrite(
+    db,
     "update assignment set closed_at = ?, outcome = ?, why_not_started = ? where id = ?",
     [clock().toISOString(), end.outcome, end.whyNotStarted ?? null, id]
   );
@@ -467,7 +542,7 @@ export function moveAssignment(
       pinDecisionOwner(db, d.id, owner);
     }
   }
-  db.run("update assignment set agent_id = ? where id = ?", [to, id]);
+  runWrite(db, "update assignment set agent_id = ? where id = ?", [to, id]);
   if (row.matter_id) {
     const toSession =
       db
@@ -488,7 +563,8 @@ export function moveAssignment(
 
 /** Forgets the matter steps assignment `id`'s turns were shown (`turn_input`): its next turn is shown them again. */
 export const forgetShownSteps = (db: Database, id: string) =>
-  db.run(
+  runWrite(
+    db,
     "delete from turn_input where source = 'step' and turn_id in (select id from turn where assignment_id = ?)",
     [id]
   );
@@ -498,7 +574,8 @@ export const postReportLine = (
   db: Database,
   r: { day: string; line: string; link?: string; source: string }
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert into report_line (source, day, line, link, posted_at) values (?, ?, ?, ?, ?) on conflict (source, day) do update set line = excluded.line, link = excluded.link, posted_at = excluded.posted_at",
     [r.source, r.day, r.line, r.link ?? null, clock().toISOString()]
   );
@@ -515,7 +592,7 @@ export function recordSession(
 ) {
   const at = clock().toISOString();
   try {
-    db.transaction(() => {
+    writing(db, () => {
       db.run(
         "update session set ended_at = ?, why_ended = 'fresh' where agent_id = ? and ended_at is null",
         [at, a.id]
@@ -534,7 +611,7 @@ export function recordSession(
         started.ref,
         a.id,
       ]);
-    })();
+    });
     return true;
   } catch (error) {
     log("desk.runtime", {

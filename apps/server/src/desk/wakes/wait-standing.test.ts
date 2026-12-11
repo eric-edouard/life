@@ -11,7 +11,7 @@ import {
   DEFAULT_SETTLE_MS,
   nextWakeOf,
   settleMsOf,
-} from "./wake-rule";
+} from "../wake-rule/wake-rule";
 
 // His decisions of 7 Dec 2026 on an agent's wait: the burst settle is his preference, a filter may ask longer for one
 // chatty person or matter, and a filter he asked to stand stays until he lifts it. Made-up chats only.

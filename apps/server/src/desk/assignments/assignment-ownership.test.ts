@@ -17,6 +17,7 @@ import { endWhenIdle, moveAssignment } from "../store/desk-writes";
 import {
   advance,
   pastFirstDecision,
+  seeding,
   setup,
   toDo,
   withBook,
@@ -36,10 +37,10 @@ const later = () => new Date(clock().getTime() + 30 * DAY).toISOString();
 /** An agent of the made-up desk, its own listening waiting a month. */
 function standing(desk: ReturnType<typeof setup>["desk"]) {
   const id = register(desk, { brief: "Test brief", runtime: "fake" });
-  desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    later(),
-    id,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set wait_until = ? where agent_id = ?",
+    [later(), id]
+  );
   return id;
 }
 
@@ -54,11 +55,13 @@ test("a start on matter A hands over only A of the stopped agent: its matter B k
     matter: "obs_test_b",
     openedBy: "owner",
   });
-  desk.db.run(
+  seeding(desk.db).run(
     "update assignment set wait_until = ?, wait_reason = 'Test: B waits' where id = ?",
     [later(), b]
   );
-  desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    worker,
+  ]);
   const shop = standing(desk);
   expect(
     startOnHisWords(
@@ -85,7 +88,7 @@ test("an agent's 51st open assignment is read and woken like its first", async (
     openAssignment(desk, id, { matter: `obs_test_${i}`, openedBy: "desk" })
   );
   const last = opened.at(-1) ?? "";
-  desk.db.run("update assignment set wait_until = ? where id <> ?", [
+  seeding(desk.db).run("update assignment set wait_until = ? where id <> ?", [
     later(),
     last,
   ]);
@@ -123,7 +126,9 @@ test("a card whose owner row never committed stays with the assignment that aske
     recommended: "yes",
     title: "a test",
   });
-  desk.db.run("delete from decision_owner where decision_id = ?", [asked.id]);
+  seeding(desk.db).run("delete from decision_owner where decision_id = ?", [
+    asked.id,
+  ]);
   const card = agentQuestionsNow().find((d) => d.id === asked.id);
   expect(card?.assignment).toBe(second);
   expect(assignmentOfDecision(desk.db, card ?? { id: "" })).toBe(second);
@@ -165,7 +170,9 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
         title: "a test",
       });
       // Asked before the desk kept owners.
-      desk.db.run("delete from decision_owner where decision_id = ?", [id]);
+      seeding(desk.db).run("delete from decision_owner where decision_id = ?", [
+        id,
+      ]);
       const card = { agent: worker, id };
       expect(assignmentOfDecision(desk.db, card)).toBe(own.id);
       moveAssignment(desk.db, onOld.id, worker, agentQuestionsNow());
@@ -192,11 +199,11 @@ test("a repeated Start reports the open assignment it found by matter_id, never 
     matter: "matter_00000000b001",
     openedBy: "owner",
   });
-  desk.db.run(
+  seeding(desk.db).run(
     "update assignment set closed_at = ?, outcome = 'test' where id = ?",
     [clock().toISOString(), closed]
   );
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into agent_change (ask, agent_id, applied_at) values ('entry_test', ?, ?)",
     [id, clock().toISOString()]
   );
@@ -310,14 +317,15 @@ test("a folded card opens its holder's session now, or none: never a session it 
     matter: "obs_test_fold",
     openedBy: "owner",
   });
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
     ["dec_test_fold", held]
   );
   // The asker's session was replaced since it asked (its old link stays on its cards).
-  desk.db.run("update agent set link = 'fake://asker-new' where id = ?", [
-    asker,
-  ]);
+  seeding(desk.db).run(
+    "update agent set link = 'fake://asker-new' where id = ?",
+    [asker]
+  );
   const cards = [
     { agent: asker, id: "dec_test_fold" },
     { agent: asker, id: "dec_test_own" },
@@ -328,7 +336,9 @@ test("a folded card opens its holder's session now, or none: never a session it 
     dec_test_fold: { agent: holder },
     dec_test_own: { agent: asker, session: "fake://asker-new" },
   });
-  desk.db.run("update agent set link = 'fake://holder' where id = ?", [holder]);
+  seeding(desk.db).run("update agent set link = 'fake://holder' where id = ?", [
+    holder,
+  ]);
   expect(shown().dec_test_fold).toEqual({
     agent: holder,
     session: "fake://holder",

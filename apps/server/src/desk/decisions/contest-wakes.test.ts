@@ -32,7 +32,7 @@ import {
   pastFirstDecision,
   setup,
 } from "../test-support/test-desk";
-import { nextWakeOf } from "../wakes/wake-rule";
+import { nextWakeOf } from "../wake-rule/wake-rule";
 import { pollAnswers } from "./answer-poll";
 import { askDecision, readContestedDecision } from "./decision-asks";
 

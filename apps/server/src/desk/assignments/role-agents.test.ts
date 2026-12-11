@@ -24,6 +24,7 @@ import {
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { seeding } from "../test-support/test-desk";
 import { readMainBrief } from "./agent-packet";
 import { insertAgent, openAssignment } from "./assignment-writes";
 import {
@@ -80,8 +81,8 @@ test("a change naming a role or a project is refused by its schema", () => {
 
 test("the main session and the caretaker stand from the desk's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
   const { db } = desk;
-  db.run("delete from assignment");
-  db.run("delete from agent");
+  seeding(db).run("delete from assignment");
+  seeding(db).run("delete from agent");
   const stand = () => {
     standUp(desk, "main", "answer his words");
     standUp(desk, "caretaker", "fix what went wrong");
@@ -103,17 +104,19 @@ test("the main session and the caretaker stand from the desk's start: an agent r
   });
   // A caretaker whose first turn never began: none again until a complaint (`roleStartBlockOf`); one that finished: again.
   const caretaker = agentInRole(db, "caretaker")?.id ?? "";
-  db.run(
+  seeding(db).run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, why_not_started, closed_at) values ('asg_t', ?, ?, 'owner', '', 'never began', ?)",
     [caretaker, clock().toISOString(), clock().toISOString()]
   );
-  db.run("update agent set status = 'ended', ended_at = ? where id = ?", [
-    clock().toISOString(),
-    caretaker,
-  ]);
+  seeding(db).run(
+    "update agent set status = 'ended', ended_at = ? where id = ?",
+    [clock().toISOString(), caretaker]
+  );
   stand();
   expect(agentInRole(db, "caretaker")?.id).toBe(caretaker);
-  db.run("update assignment set why_not_started = null where id = 'asg_t'");
+  seeding(db).run(
+    "update assignment set why_not_started = null where id = 'asg_t'"
+  );
   stand();
   expect(agentInRole(db, "caretaker")).toMatchObject({ status: "active" });
   expect(agentInRole(db, "caretaker")?.id).not.toBe(caretaker);
@@ -150,8 +153,8 @@ test("a fresh install, no runtime or AI provider in its settings: every role and
   const { engine } = settings();
   setSettings({ desk: { runtimes: {} }, engine: null });
   const { db } = desk;
-  db.run("delete from assignment");
-  db.run("delete from agent");
+  seeding(db).run("delete from assignment");
+  seeding(db).run("delete from agent");
   standUp(desk, "main", "answer his words");
   standUp(desk, "caretaker", "fix what went wrong");
   expect(
@@ -179,7 +182,7 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     runtimes: { claude: claude.runtime, pi: pi.runtime },
   };
   claude.blocked = "claude is not signed in";
-  expect(await startBlockOf(d, "claude")).toBeUndefined();
+  expect(await startBlockOf(d, { runtime: "claude" })).toBeUndefined();
   const { id: fresh } = insertAgent(d.db, {
     brief: "fix what went wrong",
     model: "opus",
@@ -189,7 +192,9 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     brief: "a project",
     runtime: "claude",
   });
-  d.db.run("update agent set session = 'ses_kept' where id = ?", [kept]);
+  seeding(d.db).run("update agent set session = 'ses_kept' where id = ?", [
+    kept,
+  ]);
   const asked: string[] = [];
   const block = (r: string) => {
     asked.push(r);
@@ -223,17 +228,17 @@ test("a runtime that can't run: a start goes on pi; an agent with no session tak
     brief: "moved",
     runtime: "claude",
   });
-  d.db.run(
+  seeding(d.db).run(
     "insert into move (ask, agent_id, to_runtime, asked_at) values ('ask_move', ?, 'claude', '2026-12-06T10:00:00Z')",
     [moving]
   );
-  d.db.run(
+  seeding(d.db).run(
     "insert into agent_change (ask, applied_at) values ('ask_move', '2026-12-06T10:00:00Z')"
   );
   const m = agentOf(d.db, moving);
   expect(m && (await runnableAgentOf(d, m, block))).toBe(m);
   pi.blocked = "pi needs OPENROUTER_API_KEY";
-  expect(await startBlockOf(d, "claude")).toBe(
+  expect(await startBlockOf(d, { runtime: "claude" })).toBe(
     "claude is not signed in; pi: pi needs OPENROUTER_API_KEY"
   );
 });
@@ -251,14 +256,14 @@ test("an agent on pi by the fallback goes back home once its runtime runs, betwe
   await (a && runnableAgentOf(d, a));
   expect(runtimeFallbackOf(d.db, id)).toBe("claude");
   // Its pi session, idle between turns.
-  d.db.run("update agent set session = 'ses_pi' where id = ?", [id]);
-  d.db.run(
+  seeding(d.db).run("update agent set session = 'ses_pi' where id = ?", [id]);
+  seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
     [id, clock().toISOString()]
   );
   pi.sessions.set("ses_pi", { running: false });
   // Unchecked or still blocked: it stays on pi.
-  d.db.run("delete from runtime_block");
+  seeding(d.db).run("delete from runtime_block");
   await returnFromFallbacks(d);
   await writeRuntimeBlocks(d);
   await returnFromFallbacks(d);
@@ -285,9 +290,10 @@ test("fallback-keeps-model: an agent on his chosen model falls back to pi and co
   };
   claude.blocked = "claude is not signed in";
   const { id } = insertAgent(d.db, { brief: "his model", runtime: "claude" });
-  d.db.run("update agent set model = 'opus', effort = 'high' where id = ?", [
-    id,
-  ]);
+  seeding(d.db).run(
+    "update agent set model = 'opus', effort = 'high' where id = ?",
+    [id]
+  );
   const a = agentOf(d.db, id);
   expect(await (a && runnableAgentOf(d, a))).toMatchObject({
     effort: null,
@@ -318,8 +324,8 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   openAssignment(d, id, { openedBy: "owner" });
   const a = agentOf(d.db, id);
   await (a && runnableAgentOf(d, a));
-  d.db.run("update agent set session = 'ses_trip' where id = ?", [id]);
-  d.db.run(
+  seeding(d.db).run("update agent set session = 'ses_trip' where id = ?", [id]);
+  seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_trip', '', ?)",
     [id, clock().toISOString()]
   );
@@ -362,7 +368,7 @@ test("fallback-return-carries-delta: the first turn back home is told pi's sessi
   expect(again).not.toContain("back on it");
   expect(again).toContain("Files it changed:\n- plan.md");
   // Its first session home started: nothing more told.
-  d.db.run(
+  seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_home', '', ?)",
     [id, new Date(clock().getTime() + 1000).toISOString()]
   );
@@ -382,8 +388,10 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   };
   const { id } = insertAgent(d.db, { brief: "a moved one", runtime: "claude" });
   openAssignment(d, id, { openedBy: "owner" });
-  d.db.run("update agent set session = 'ses_claude' where id = ?", [id]);
-  d.db.run(
+  seeding(d.db).run("update agent set session = 'ses_claude' where id = ?", [
+    id,
+  ]);
+  seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'claude', 'ses_claude', '', ?)",
     [id, clock().toISOString()]
   );
@@ -395,12 +403,12 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   }
   expect(await movedLinesOf(d, null, s, moved)).toEqual([]);
   // The trip home parks its pi session `'fallback'`, still reusable by a switch back.
-  d.db.run(
+  seeding(d.db).run(
     "insert or replace into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', ?)",
     [id, clock().toISOString()]
   );
-  d.db.run("update agent set session = 'ses_pi' where id = ?", [id]);
-  d.db.run(
+  seeding(d.db).run("update agent set session = 'ses_pi' where id = ?", [id]);
+  seeding(d.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'pi', 'ses_pi', '', ?)",
     [id, new Date(clock().getTime() + 1000).toISOString()]
   );
@@ -425,20 +433,20 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
 // orphan ask comes.
 test("an ended worker that never began blocks a new one until an ask newer than its end", async () => {
   const { db } = desk;
-  db.run("update agent set status = 'ended' where status <> 'ended'");
+  seeding(db).run("update agent set status = 'ended' where status <> 'ended'");
   const { id } = insertAgent(db, {
     brief: readWorkerBrief(),
     runtime: "pi",
   });
   const endedAt = "2026-12-06T10:00:00.000Z";
-  db.run(
+  seeding(db).run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, why_not_started, closed_at) values ('asg_loop', ?, ?, 'owner', '', 'never began', ?)",
     [id, endedAt, endedAt]
   );
-  db.run("update agent set status = 'ended', ended_at = ? where id = ?", [
-    endedAt,
-    id,
-  ]);
+  seeding(db).run(
+    "update agent set status = 'ended', ended_at = ? where id = ?",
+    [endedAt, id]
+  );
   expect(await workerStartBlockOf(desk, () => endedAt)).toBe(
     "the worker did not start (never began); what comes next tries again"
   );

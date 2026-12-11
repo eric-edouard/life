@@ -19,7 +19,14 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import type { SourceEvent } from "../../records/source";
 import { readGmail } from "../../sources/mail/gmail-archive";
 import { setWait } from "../assignments/assignment-writes";
-import { advance, ahead, asgOf, on, setup } from "../test-support/test-desk";
+import {
+  advance,
+  ahead,
+  asgOf,
+  on,
+  seeding,
+  setup,
+} from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 
 afterEach(() => {
@@ -116,7 +123,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       question: `${title}?`,
       title,
     });
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
       [asked.id, senderAsg]
     );
@@ -197,13 +204,13 @@ test("readGmail exposes `sendId` (`gmail:<id>`) for both live and export rows", 
   const archive = mkdtempSync(join(tmpdir(), "life-gmail-sendid-"));
   try {
     const db = new Database(join(archive, "gmail.sqlite"));
-    db.run(`create table messages (
+    seeding(db).run(`create table messages (
       id text not null, eventId text not null, chat text not null, chatName text,
       sender text, senderName text, fromMe integer not null, at text not null,
       type text not null, text text not null, deleted integer not null default 0,
       seenAt text not null, account text not null, bulk integer not null default 0, recipients text
     )`);
-    db.run(
+    seeding(db).run(
       "create table files (chat text not null, eventId text not null, files text not null)"
     );
     const insert = db.query(

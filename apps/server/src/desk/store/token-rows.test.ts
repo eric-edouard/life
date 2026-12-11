@@ -9,6 +9,7 @@ import {
   readAgentSection,
   tokenRowsOf,
 } from "../../host/agents/registered-agents";
+import { seeding } from "../test-support/test-desk";
 import { openDesk } from "./desk-writes";
 
 // The nightly report's token rows: turns summed by his local day and by matter, from made-up turns. The test zones
@@ -64,7 +65,7 @@ test("a turn running across a report is not listed; once ended it shows in the n
     ended: string | null,
     tokens: [number, number, number]
   ) =>
-    db.run(
+    seeding(db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, tokens_in, tokens_cached, tokens_out) values (?, ?, 'start', '2026-09-09T10:00:00.000Z', ?, ?, ?, ?)",
       [agent, `asg_${agent}`, ended, ...tokens]
     );
@@ -83,7 +84,7 @@ test("a turn running across a report is not listed; once ended it shows in the n
     relation: "7 in (3 cached) · 2 out",
   });
   // The running turn ends after that report: the next window holds it.
-  db.run(
+  seeding(db).run(
     "update turn set ended_at = '2026-09-11T10:00:00.000Z', tokens_in = 9 where ended_at is null"
   );
   expect(

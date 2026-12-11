@@ -16,7 +16,7 @@ import { answerEntry, openEntry } from "../main-session/thread-entries";
 import type { Desk } from "../store/desk-writes";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { on } from "../test-support/test-desk";
+import { on, seeding } from "../test-support/test-desk";
 import { openMatter } from "./open-matter";
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0);
@@ -56,7 +56,7 @@ test("c1-open-matter-no-truth: main session open_matter opens a matter from verb
   });
   const s = on(desk, mainId);
   const turnId = Number(
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'ask', ?)",
       [mainId, s.id, clock().toISOString()]
     ).lastInsertRowid
@@ -136,7 +136,7 @@ test("c1-open-matter-no-truth: worker open_matter requires a received ask.told e
     "told by main"
   );
   // Deliver its ask.told event to this assignment.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into event (assignment_id, name, event_id, payload, received_at) values (?, ?, ?, ?, ?)",
     [
       s.id,

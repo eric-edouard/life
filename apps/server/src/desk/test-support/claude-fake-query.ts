@@ -318,6 +318,7 @@ export function fakeQueryFactory(
             result: "",
             subtype: "success",
             type: "result",
+            usage: { input_tokens: 30, output_tokens: 4 },
           } as unknown as SDKMessage);
           continue;
         }

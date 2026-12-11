@@ -268,8 +268,8 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
 
 1. `runtimes/contract.ts`: the contract every runtime implements.
-2. `store/`: the store's writes and its one writable opener (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/imports.test.ts`; its shape changed only by `STORE_STEPS`, `store-step.ts`).
-3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure.
+2. `store/`: the store's writes and its one opener, query-only outside `writing` (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
+3. `wake-rule/wake-rule.ts`: the wake rule and wait contract, pure.
 4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
 5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
 6. `decisions/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.

@@ -1,4 +1,5 @@
 import { apifyToken } from "../../apify/backend";
+import { asDataOf } from "../../core/data-tag";
 import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import {
   LIFE_CODE_DIR,
@@ -35,7 +36,7 @@ import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { readLifeWork } from "../t3/life-work";
-import { eventLineOf } from "../wakes/wake-rule";
+import { eventsDataOf } from "../wake-rule/wake-rule";
 import { firstTurnOf } from "./first-turns";
 import {
   handStepsTo,
@@ -109,7 +110,8 @@ export const rulesOf = (
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to
- * `PROJECT_NOTES_MAX`), then its situation (`readProjectSituationNow`); its running matters are `read_matters`'. Nothing for a project no longer in his directory.
+ * `PROJECT_NOTES_MAX`), then its situation (`readProjectSituationNow`), in one data block; its running matters are
+ * `read_matters`'. Nothing for a project no longer in his directory.
  */
 function projectContextOf(
   { projects }: Pick<Truth, "projects">,
@@ -120,13 +122,18 @@ function projectContextOf(
   return p
     ? [
         [
-          projectHeaderOf(p),
-          clip(p.notes.trim(), PROJECT_NOTES_MAX),
-          situation,
+          asDataOf(
+            "project",
+            [
+              projectHeaderOf(p),
+              clip(p.notes.trim(), PROJECT_NOTES_MAX),
+              situation,
+            ]
+              .filter(Boolean)
+              .join("\n")
+          ),
           `Its running matters: \`read_matters\` with \`project: "${id}"\`.`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        ].join("\n"),
       ]
     : [];
 }
@@ -145,7 +152,7 @@ function subjectLineOf(
   if (intentionLine) {
     return intentionLine;
   }
-  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${JSON.stringify(matter ?? `No matter holds ${steps.join(", ")} now.`)}`;
+  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${matter ? asDataOf("matter", JSON.stringify(matter)) : JSON.stringify(`No matter holds ${steps.join(", ")} now.`)}`;
 }
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
@@ -177,7 +184,7 @@ export async function readPacket(
   }
   const held = agentWaitOf(a, s);
   const queued = selectedEvents ?? queuedEvents(db, s.id);
-  const events = queued.map(eventLineOf);
+  const notes = readNotes(s);
   const intention = s.matter_id ? undefined : intentionOf(db, s.id);
   const subject = s.matter_id ?? intention;
   const steps = subject ? [subject] : [];
@@ -204,20 +211,20 @@ export async function readPacket(
     ...projects.flat(),
     ...(others.length > 0
       ? [
-          `The other work under the same project, read-only (never their sessions):\n${others.join("\n")}`,
+          `The other work under the same project, read-only (never their sessions):\n${asDataOf("other_work", others.join("\n"))}`,
         ]
       : []),
     // Every desk runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_packet` (`turn === undefined`)
     // for sessions opened outside the desk (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     firstTurnOf(a, s).trim(),
-    `Your notes:\n${readNotes(s) || "(none yet)"}`,
+    `Your notes:\n${notes ? asDataOf("notes", notes) : "(none yet)"}`,
     ...(held
       ? [
           `Your wait${held.isDefault ? " (the default: the desk set it, replace it with set_wait)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
         ]
       : []),
-    `Events waiting:\n${events.join("\n") || "(none)"}`,
+    `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     `Your open decisions: ${
       pendingDecisionsOf(db, s)
         .map((d) => d.id)

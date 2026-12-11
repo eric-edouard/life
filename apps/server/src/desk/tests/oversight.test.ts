@@ -21,7 +21,12 @@ import { readPeople } from "../../memory/people/read-people";
 import { readPacket } from "../assignments/agent-packet";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { postReportLine } from "../store/desk-writes";
-import { matterView, on, withMatters } from "../test-support/test-desk";
+import {
+  matterView,
+  on,
+  seeding,
+  withMatters,
+} from "../test-support/test-desk";
 import { NO_ONE, setupOversight } from "../test-support/test-oversight";
 
 const { desk, fake, folder, applied } = setupOversight();
@@ -46,10 +51,10 @@ test("his word starts a worker, named, in its own folder, with no role", async (
   // The runtime's default model, from the desk's settings, until his word changes it.
   expect(a && modelOf(a)).toEqual({ effort: null, model: "test-model" });
   // Its own listening waits: the matter tests below wake only matters.
-  desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    new Date(clock().getTime() + 30 * DAY).toISOString(),
-    worker,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set wait_until = ? where agent_id = ?",
+    [new Date(clock().getTime() + 30 * DAY).toISOString(), worker]
+  );
 });
 
 test("his word on a matter gives it to the agent that takes it; a bad start is refused, saying why", async () => {
@@ -121,7 +126,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     `${agent} is active`
   );
   // His stop ends the turn under way too: its run is stopped (his yes of 20 Nov 2026).
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, session, cause, started_at) values (?, ?, 'sess-stop', 'deadline', ?)",
     [
       agent,
@@ -132,9 +137,10 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
   await applied({ action: "stop", agent });
   expect(agentOf(desk.db, agent)?.status).toBe("stopped");
   expect(fake.stopped).toContain("sess-stop");
-  desk.db.run("update turn set ended_at = ? where session = 'sess-stop'", [
-    clock().toISOString(),
-  ]);
+  seeding(desk.db).run(
+    "update turn set ended_at = ? where session = 'sess-stop'",
+    [clock().toISOString()]
+  );
   await applied({ action: "resume", agent });
   expect(agentOf(desk.db, agent)?.status).toBe("active");
   // A re-point names the matter it moves to.
@@ -159,11 +165,15 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     "give its `name`"
   );
   // An agent handed over to a newer one is over: it cannot be resumed.
-  desk.db.run("update agent set status = 'handed_over' where id = ?", [agent]);
+  seeding(desk.db).run("update agent set status = 'handed_over' where id = ?", [
+    agent,
+  ]);
   expect((await applied({ action: "resume", agent }))?.error).toBe(
     `${agent} is handed_over`
   );
-  desk.db.run("update agent set status = 'active' where id = ?", [agent]);
+  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
+    agent,
+  ]);
   // A spoken ask (no change yet) and a stale one are refused, not applied late.
   expect((await applied(null))?.error).toStartWith("only a change");
   expect(
@@ -176,7 +186,7 @@ test("his word stops, resumes, re-points, renames and changes the model of an ag
     desk.db.query<{ n: number }, []>("select count(*) as n from agent").get()
       ?.n;
   const before = count();
-  desk.db.run("delete from cursor where name = 'asks'");
+  seeding(desk.db).run("delete from cursor where name = 'asks'");
   await applyAgentChanges(desk);
   expect(count()).toBe(before);
 });
@@ -220,11 +230,11 @@ test("what his agents are doing: each with its matter, status, wait, link and am
   try {
     const shop = (await applied({ action: "start", folder, name: "Test shop" }))
       ?.agent_id;
-    desk.db.run(
+    seeding(desk.db).run(
       "update assignment set wait_is_default = 1 where agent_id = ?",
       [shop ?? ""]
     );
-    desk.db.run("update agent set link = 'fake://p' where id = ?", [
+    seeding(desk.db).run("update agent set link = 'fake://p' where id = ?", [
       shop ?? "",
     ]);
     const r = await readRegisteredAgents();
@@ -249,12 +259,12 @@ test("what his agents are doing: each with its matter, status, wait, link and am
     // A matter's agent is the one holding it.
     expect(readActiveAgentOf()("matter_00000000a001")).toBe(onMatter?.id);
     expect(readActiveAgentOf()("matter_00000000a999")).toBeUndefined();
-    // Its packet opens with its matter as read now: its goal and next step first.
+    // Its packet opens with its matter as read now, as data: its goal and next step first.
     expect(
       JSON.parse(
         (await readPacket(desk, on(desk, onMatter?.id ?? ""), true)).split(
           "\n"
-        )[1] ?? ""
+        )[2] ?? ""
       )
     ).toMatchObject({
       goal: { text: "The cake is collected" },

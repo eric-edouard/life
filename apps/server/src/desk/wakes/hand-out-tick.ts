@@ -9,7 +9,6 @@ import {
 } from "../../desk-store/desk-read";
 import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
 import { monthBudgetOf } from "../../host/outputs/spending";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { intentionsNow } from "../../memory/ledger/instructions";
 import { isHeldOf } from "../../memory/matters/held-matters";
@@ -24,7 +23,7 @@ import {
 } from "../../memory/matters/matter-list";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
-import { hasAsked } from "../decisions/decision-asks";
+import { askedAssignmentsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";
 import { saveCursor } from "../store/desk-writes";
 import {
@@ -109,10 +108,9 @@ export async function handOutNext(
     return [];
   }
   saveCursor(db, CURSOR, clock().toISOString());
-  const decisions = agentQuestionsNow();
-  const working = handedOutActive(db).filter((s) =>
-    isWorkingOf(s, hasAsked(db, s, decisions))
-  ).length;
+  const handed = handedOutActive(db);
+  const asked = askedAssignmentsOf(db, handed);
+  const working = handed.filter((s) => isWorkingOf(s, asked.has(s.id))).length;
   const standing = WORKING_AT_ONCE > working ? standingAgents(db) : [];
   if (standing.length === 0) {
     return [];
@@ -148,9 +146,10 @@ export async function handOutNext(
  */
 export async function endAgentsWithoutDecision(desk: Desk) {
   const now = clock().getTime();
-  const decisions = agentQuestionsNow();
-  for (const s of handedOutActive(desk.db)) {
-    if (isDecisionOverdue(s, hasAsked(desk.db, s, decisions), now)) {
+  const handed = handedOutActive(desk.db);
+  const asked = askedAssignmentsOf(desk.db, handed);
+  for (const s of handed) {
+    if (isDecisionOverdue(s, asked.has(s.id), now)) {
       // biome-ignore lint/performance/noAwaitInLoops: one card withdrawn at a time
       await closeAssignment(desk, s.id, NO_DECISION_OUTCOME);
     }

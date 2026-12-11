@@ -1,4 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { clock } from "../../core/clock";
 import { agentOf, openTurn } from "../../desk-store/desk-read";
 import { trackActiveTurn } from "../agent-turns/active-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
@@ -7,7 +8,15 @@ import {
   register,
   setWait,
 } from "../assignments/assignment-writes";
-import { ANA, ahead, finishAtDoor, on, setup } from "../test-support/test-desk";
+import {
+  ANA,
+  ahead,
+  finishAtDoor,
+  flush,
+  on,
+  seeding,
+  setup,
+} from "../test-support/test-desk";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
@@ -26,7 +35,7 @@ async function running() {
   });
   await wakeDue(t.desk);
   // Its run's `begun` settles: the turn is under way.
-  await Bun.sleep(0);
+  await flush();
   return { ...t, id, ref: agentOf(t.desk.db, id)?.session ?? "" };
 }
 
@@ -115,7 +124,7 @@ test("reaction-finished-away: his reaction mid-turn refuses finish; the turn it 
   });
   await end(id);
   await wakeDue(desk);
-  await Bun.sleep(0);
+  await flush();
   expect(eventRow(id, "react_1")?.handed).toBe(1);
   await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
@@ -132,7 +141,7 @@ test("steered-finish-refused: his words steered in refuse the next finish once; 
     "he spoke while you worked"
   );
   // The model's next step.
-  setSystemTime(Date.now() + 60_000);
+  setSystemTime(clock().getTime() + 60_000);
   await finishAtDoor(desk, id);
   expect(on(desk, id).closed_at).not.toBeNull();
 });
@@ -151,7 +160,7 @@ test("steered-words-kept: his steered words no refusal applied stay queued when 
   await end(id);
   expect(eventRow(id, "react_1")?.consumed_at).toBeNull();
   await wakeDue(desk);
-  await Bun.sleep(0);
+  await flush();
   expect(eventRow(id, "react_1")?.handed).toBe(2);
 });
 
@@ -161,7 +170,7 @@ test("steered-parallel-finish: both finish calls of one step are refused; the ne
   const { desk, id, queue } = await running();
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  const step = Date.now();
+  const step = clock().getTime();
   setSystemTime(step);
   const both = await Promise.allSettled([
     finishAtDoor(desk, id),
@@ -180,7 +189,7 @@ test("steered-step-by-id: with no step named, an act 1.9 s after the refusal is 
   const { desk, id, queue } = await running();
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  const at = Date.now();
+  const at = clock().getTime();
   setSystemTime(at);
   await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   setSystemTime(at + 1900);
@@ -195,7 +204,7 @@ test("steered-step-by-id: the same step 2.1 s on is refused; the next step 1.9 s
   fake.step = "msg_1";
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(desk);
-  const at = Date.now();
+  const at = clock().getTime();
   setSystemTime(at);
   await expect(finishAtDoor(desk, id)).rejects.toThrow("he spoke");
   setSystemTime(at + 2100);
@@ -239,7 +248,7 @@ test("steered-parallel-finish: his spoken ask steered in refuses both finish cal
   const { desk, id, queue } = await running();
   queue(id, "ask_1", "ask.told");
   await steerRunningTurns(desk);
-  const step = Date.now();
+  const step = clock().getTime();
   setSystemTime(step);
   const both = await Promise.allSettled([
     finishAtDoor(desk, id),
@@ -255,7 +264,7 @@ test("what is due on the busy agent's other assignment goes into its running tur
     matter: "matter_b1",
     openedBy: "owner",
   });
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:m2', 'message.received', '{}', ?)",
     [other, new Date().toISOString()]
   );

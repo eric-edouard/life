@@ -1,5 +1,6 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import type { Database } from "bun:sqlite";
+import { describe, expect, it, spyOn } from "bun:test";
+import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
@@ -10,16 +11,16 @@ import {
   isEventHandedToTurn,
   seenEventIdsOf,
 } from "../../desk-store/agent-reads";
-// biome-ignore lint/performance/noNamespaceImport: test spies on batched lookup inputs
-import * as decisionOwners from "../../desk-store/decision-owner-reads";
 import {
+  assignmentOf,
   decisionOwnersOf,
   queuedEvents,
+  readCursor,
   selectQueuedEvents,
 } from "../../desk-store/desk-read";
 import {
   hasPendingEventMatching,
-  reactedThreadEntriesOf,
+  reactedThreadEntriesSince,
 } from "../../desk-store/thread-reads";
 import { MESSAGE_RECEIVED } from "../../events/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
@@ -32,254 +33,364 @@ import {
   explainedOf,
   planProblemsOf,
 } from "../../test-data/query-plan-fixture";
-import {
-  insertAgentRow,
-  insertAssignmentRow,
-  stopAgentRow,
-} from "../store/agent-session-writes";
+import { stopAgent } from "../store/agent-session-writes";
 import { openDesk, queue, recordDecisionOwner } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
+import { endAgentsWithoutDecision } from "../wakes/hand-out-tick";
 import { pollAnswers } from "./answer-poll";
-import { assignmentDecisionsOf } from "./decision-asks";
-import { gateDecisions } from "./gate";
+import { gateDecisions, SENT_BACK } from "./gate";
+import { spendingGateOf } from "./spending-stop";
 
 // Regression case: desk-tick-card-work-budget
-// Proves card-owner SQL work stays O(1) across historical card counts, gateDecisions filters
-// `sent_back` cards before resolving owners, stopped agents keep open-assignment card ownership,
-// and indexed reads over retained event/thread_entry history execute without table scans.
+// Proves a tick's card work runs the same statements across history (cards and closed assignments), the gate's
+// sent-back cursor never passes a card whose owner does not resolve (desk-sent-back-cursor-never-skips), a repeated
+// spending check reads once, stopped agents keep open-assignment card ownership, and indexed reads over retained
+// event/thread_entry history execute without table scans.
 
-const dirs: string[] = [];
+const FEW_CARDS = 5;
+const MANY_CARDS = 1000;
+const CLOSED_ASSIGNMENTS = 200;
+const PER_CARD_CARDS = 50;
+/** A turn the spending gate checks: an event's, not his answer. */
+const EVENT_TURN = { cause: "event", isHisAnswer: false };
+const RETAINED_EVENTS = 200;
+const DEADLINE_HOURS = 48;
+const ID_DIGITS = 12;
+const HEX = 16;
+const OPTIONS = [
+  { id: "yes", label: "Yes" },
+  { id: "no", label: "No" },
+];
+const SENT_BACK_CURSOR = "gate:sent_back";
+const STORE_READ = /\bfrom (?:turn|spending_stop_decision)\b/u;
 
-afterEach(() => {
-  rmSync(DECISIONS, { force: true });
-  while (dirs.length > 0) {
-    const dir = dirs.pop();
-    if (dir) {
-      rmSync(dir, { force: true, recursive: true });
-    }
-  }
-});
+const deadlineOf = (): string => iso(clock().getTime() + DEADLINE_HOURS * HOUR);
 
-function makeDesk() {
-  const dir = mkdtempSync(join(tmpdir(), "life-card-budget-"));
-  dirs.push(dir);
-  const db = openDesk(join(dir, "d.sqlite"));
-  const nowIso = clock().toISOString();
-  const agent = { id: "agt_0123456789ab" };
-  insertAgentRow(db, {
-    brief: "Budget worker",
-    createdAt: nowIso,
-    effort: null,
-    folder: join(dir, "agent"),
-    id: agent.id,
-    model: null,
-    name: null,
-    role: null,
-    runtime: "claude",
-  });
-  const asg = { agent_id: agent.id, id: "asg_0123456789ab" };
-  insertAssignmentRow(db, {
-    agentId: agent.id,
-    id: asg.id,
-    matter: null,
-    notesPath: join(dir, "NOTES.md"),
-    openedAt: nowIso,
-    openedBy: "desk",
-    said: null,
-    waitReason: "budget test",
-  });
-  return { agent, asg, db, desk: { db, runtimes: {} } };
+/** An active agent `id` with open assignment `assignment`, written as rows. */
+const insertWorker = (
+  db: Database,
+  id: string,
+  assignment: string,
+  folder: string
+): void => {
+  const at = clock().toISOString();
+  seeding(db).run(
+    "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Budget worker', 'claude', ?, 'active', ?)",
+    [id, folder, at]
+  );
+  seeding(db).run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, wait_reason, notes_path) values (?, ?, ?, 'desk', ?, 'budget test', ?)",
+    [assignment, id, at, at, join(folder, "NOTES.md")]
+  );
+};
+
+interface MadeDesk {
+  agent: { id: string };
+  asg: { id: string };
+  db: Database;
+  desk: { db: Database; runtimes: Record<string, never> };
+  /** Closes the desk and removes its folder and the card log. */
+  done: () => Promise<void>;
 }
 
-async function seedCards(
-  db: ReturnType<typeof openDesk>,
+const makeDesk = async (): Promise<MadeDesk> => {
+  await rm(DECISIONS, { force: true });
+  const dir = await mkdtemp(join(tmpdir(), "life-card-budget-"));
+  const db = openDesk(join(dir, "d.sqlite"));
+  const agent = { id: "agt_0123456789ab" };
+  const asg = { id: "asg_0123456789ab" };
+  insertWorker(db, agent.id, asg.id, dir);
+  const done = async (): Promise<void> => {
+    db.close();
+    await rm(dir, { force: true, recursive: true });
+    await rm(DECISIONS, { force: true });
+  };
+  return { agent, asg, db, desk: { db, runtimes: {} }, done };
+};
+
+/** A settled card's two lines: asked by `agentId`, then withdrawn. */
+const settledCardLinesOf = (agentId: string, id: string, i: number): string => {
+  const at = clock().toISOString();
+  return [
+    JSON.stringify({
+      agent: agentId,
+      ask: `Historical ask ${i}`,
+      asker: "desk",
+      at,
+      context: "Made-up historical card.",
+      deadline: deadlineOf(),
+      id,
+      kind: "asked",
+      links: [],
+      options: OPTIONS,
+      question: `Historical question ${i}?`,
+      recommended: "yes",
+      schemaVersion: 3,
+      title: `Card ${i}`,
+    }).replace('"links":[]', '"links":[],"onSilence":null'),
+    JSON.stringify({ at, id, kind: "withdrawn", schemaVersion: 3, why: "old" }),
+  ].join("\n");
+};
+
+/** `count` settled cards of made-up assignment `assignmentId`, written as their lines (asked, then withdrawn) and owned. */
+const seedSettledCards = async (
+  db: Database,
   agentId: string,
   assignmentId: string,
   count: number
-) {
-  const deadline = iso(clock().getTime() + 48 * HOUR);
-  const ids: string[] = [];
+): Promise<void> => {
+  const lines = Array.from({ length: count }, (_, i) => {
+    const id = `dec_${i.toString(HEX).padStart(ID_DIGITS, "0")}`;
+    recordDecisionOwner(db, id, assignmentId);
+    return settledCardLinesOf(agentId, id, i);
+  });
+  await appendFile(DECISIONS, lines.map((l) => `${l}\n`).join(""));
+};
+
+/** `count` closed assignments of ended made-up agents. */
+const seedClosedAssignments = (db: Database, count: number): void => {
+  const at = clock().toISOString();
   for (let i = 0; i < count; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential append-only decision log
-    const card = await requestDecision("desk", {
-      agent: agentId,
-      ask: `Historical ask ${i}`,
-      context: "Made-up historical card.",
-      deadline,
-      options: [
-        { id: "yes", label: "Yes" },
-        { id: "no", label: "No" },
-      ],
-      question: `Historical question ${i}?`,
-      recommended: "yes",
-      title: `Card ${i}`,
-    });
-    recordDecisionOwner(db, card.id, assignmentId);
-    recordDelivered(card.id, {
-      rules: ["already delivered"],
-      verdict: i === 0 ? "send_back" : "deliver",
-    });
-    ids.push(card.id);
+    const agent = `agt_c${String(i).padStart(ID_DIGITS - 1, "0")}`;
+    const s = `asg_c${String(i).padStart(ID_DIGITS - 1, "0")}`;
+    seeding(db).run(
+      "insert into agent (id, brief, runtime, folder, status, created_at, ended_at) values (?, 'old', 'claude', '/', 'ended', ?, ?)",
+      [agent, at, at]
+    );
+    seeding(db).run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at) values (?, ?, ?, 'desk', ?, '/n', ?)",
+      [s, agent, at, at, at]
+    );
+    seeding(db).run(
+      "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?, ?, 'event', ?, ?, ?, 'waited')",
+      [agent, s, at, at, at]
+    );
   }
-  return ids;
-}
+};
 
-test("desk-tick-card-work-budget: pollAnswers, gateDecisions, and assignmentDecisionsOf stay O(1) in SQL as history grows", async () => {
-  async function measureFor(historyCount: number) {
-    rmSync(DECISIONS, { force: true });
-    const { agent, asg, db, desk } = makeDesk();
-    try {
-      await seedCards(db, agent.id, asg.id, historyCount);
-      const pending = await requestDecision("desk", {
-        agent: agent.id,
-        ask: "Pending ask",
-        context: "A pending card to gate.",
-        deadline: iso(clock().getTime() + 48 * HOUR),
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "no", label: "No" },
-        ],
-        question: "Pending question?",
-        recommended: "yes",
-        title: "Pending card",
-      });
-      recordDecisionOwner(db, pending.id, asg.id);
+const pendingCard = (agent: string): ReturnType<typeof requestDecision> =>
+  requestDecision("desk", {
+    agent,
+    ask: "Pending ask",
+    context: "A pending card to gate.",
+    deadline: deadlineOf(),
+    options: OPTIONS,
+    question: "Pending question?",
+    recommended: "yes",
+    title: "Pending card",
+  });
 
-      const all = agentQuestionsNow();
-      const pollQueries = explainedOf(() => pollAnswers(desk), "pollAnswers");
-      const asgQueries = explainedOf(
-        () => assignmentDecisionsOf(db, asg, all),
-        "assignmentDecisionsOf"
-      );
-      const ownerQueries = explainedOf(
-        () => decisionOwnersOf(db, all),
-        "decisionOwnersOf"
-      );
+/** Statements executed inside `work` (a prepared statement reused counts each run). */
+const executionsOf = async (work: () => Promise<void>): Promise<number> =>
+  (await explainedOf(work)).reduce((n, q) => n + (q.runs ?? 0), 0);
 
-      const lookedUpCounts: number[] = [];
-      const ownerSpy = spyOn(
-        decisionOwners,
-        "decisionAssignmentsOf"
-      ).mockImplementation((_d, cards) => {
-        lookedUpCounts.push(cards.length);
-        return new Map(cards.map((c) => [c.id, asg.id]));
-      });
-      const failingRun = spyOn(run, "begin").mockRejectedValue(
-        new Error("stubbed")
-      );
-      try {
-        const gateQueries = await explainedOf(
-          () => gateDecisions(desk),
-          "gateDecisions"
-        );
-        return {
-          asgCount: asgQueries.length,
-          gateCount: gateQueries.length,
-          lookedUpCounts,
-          ownerCount: ownerQueries.length,
-          pollCount: pollQueries.length,
-        };
-      } finally {
-        ownerSpy.mockRestore();
-        failingRun.mockRestore();
-      }
-    } finally {
-      db.close();
-    }
-  }
-
-  const small = await measureFor(5);
-  const large = await measureFor(100);
-
-  // SQL query counts remain constant regardless of 5 vs 100 historical cards.
-  expect(large.pollCount).toBe(small.pollCount);
-  expect(large.asgCount).toBe(small.asgCount);
-  expect(large.ownerCount).toBe(small.ownerCount);
-  expect(large.gateCount).toBe(small.gateCount);
-
-  // gateDecisions filters `sent_back` BEFORE owner lookup: only 1 pending + 1 sent_back card are looked up, never all 100.
-  expect(small.lookedUpCounts).toEqual([2]);
-  expect(large.lookedUpCounts).toEqual([2]);
-});
-
-test("desk-tick-card-work-budget: decisionOwnersOf keeps stopped agents' open assignments", async () => {
-  const { agent, asg, db } = makeDesk();
+/** The card work of one tick (answers, gate, hand-out's closes) on a desk with `cards` settled cards and `closed` closed assignments, in statements. */
+const cardWorkFor = async (
+  cards: number,
+  closed: number,
+  extra?: (db: Database) => void
+): Promise<number> => {
+  const { agent, asg, db, desk, done } = await makeDesk();
+  const failingRun = spyOn(run, "begin").mockRejectedValue(
+    new Error("stubbed")
+  );
   try {
-    const card = await requestDecision("desk", {
-      agent: agent.id,
-      ask: "Stopped agent card",
-      context: "Agent stopped while assignment stayed open.",
-      deadline: iso(clock().getTime() + 48 * HOUR),
-      options: [
-        { id: "ok", label: "OK" },
-        { id: "stop", label: "Stop" },
-      ],
-      question: "Keep going?",
-      recommended: "ok",
-      title: "Stopped card",
+    seedClosedAssignments(db, closed);
+    await seedSettledCards(db, agent.id, asg.id, cards);
+    recordDecisionOwner(db, (await pendingCard(agent.id)).id, asg.id);
+    return await executionsOf(async () => {
+      pollAnswers(desk);
+      await gateDecisions(desk);
+      await endAgentsWithoutDecision(desk);
+      extra?.(db);
     });
-    recordDecisionOwner(db, card.id, asg.id);
-    stopAgentRow(db, agent.id, clock().toISOString());
-
-    const owners = decisionOwnersOf(db, agentQuestionsNow());
-    expect(owners[card.id]).toEqual({ assignment: asg.id, holder: agent.id });
   } finally {
-    db.close();
+    failingRun.mockRestore();
+    await done();
   }
-});
+};
 
-test("desk-tick-card-work-budget: retained event history and thread reactions stay indexed with zero table scans", () => {
-  const { asg, db } = makeDesk();
-  try {
-    const settled = Array.from({ length: 200 }, (_, i) => ({
-      assignment: asg.id,
+/** A query per settled card, the shape the budget rejects. */
+const perCard = (db: Database): void => {
+  const one = db.query("select 1 from decision_owner where decision_id = ?");
+  for (const d of agentQuestionsNow()) {
+    one.get(d.id);
+  }
+};
+
+/** Retained history on `asg`: 200 consumed events, one pending, and two thread entries (one reacted). */
+const seedRetained = (db: Database, asg: string): void => {
+  queue(
+    db,
+    MESSAGE_RECEIVED,
+    Array.from({ length: RETAINED_EVENTS }, (_, i) => ({
+      assignment: asg,
       eventId: `evt_old_${i}`,
       payload: { i },
-    }));
-    queue(db, MESSAGE_RECEIVED, settled);
-    db.run(
-      "update event set consumed_at = '2026-10-01T00:00:00.000Z' where assignment_id = ?",
-      [asg.id]
-    );
-    queue(db, MESSAGE_RECEIVED, [
-      { assignment: asg.id, eventId: "evt_pending_1", payload: { fresh: 1 } },
-    ]);
-    db.run(
-      "insert into thread_entry (asked_at, words, answer, reactions) values ('2026-11-01T00:00:00.000Z', 'hi', 'ok', '[]')"
-    );
-    db.run(
-      `insert into thread_entry (asked_at, words, answer, reactions) values ('2026-11-02T00:00:00.000Z', 'hi2', 'ok2', '[{"at":"2026-11-02T01:00:00.000Z","by":"owner","with":"👍"}]')`
-    );
+    }))
+  );
+  seeding(db).run(
+    "update event set consumed_at = '2026-10-01T00:00:00.000Z' where assignment_id = ?",
+    [asg]
+  );
+  queue(db, MESSAGE_RECEIVED, [
+    { assignment: asg, eventId: "evt_pending_1", payload: { fresh: 1 } },
+  ]);
+  seeding(db).run(
+    "insert into thread_entry (asked_at, words, answer, reactions) values ('2026-11-01T00:00:00.000Z', 'hi', 'ok', '[]')"
+  );
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer, reactions) values ('2026-11-02T00:00:00.000Z', 'hi2', 'ok2', '[{"at":"2026-11-02T01:00:00.000Z","by":"owner","with":"👍"}]')`
+  );
+};
 
-    const queries = explainedOf(() => {
-      expect(queuedEvents(db, asg.id).map((e) => e.event_id)).toEqual([
-        "evt_pending_1",
-      ]);
-      expect(selectQueuedEvents(db, asg.id).map((e) => e.eventId)).toEqual([
-        "evt_pending_1",
-      ]);
-      expect(isEventHandedToTurn(db, "evt_old_10")).toBe(true);
-      expect(isEventHandedToTurn(db, "evt_pending_1")).toBe(false);
-      expect(seenEventIdsOf(db, ["evt_old_5", "evt_missing"])).toEqual(
-        new Set(["evt_old_5"])
-      );
-      expect(isEventHandedToAssignment(db, "evt_old_5", asg.id)).toBe(true);
-      expect(
-        agentWakesSince(db, "2026-11-01T00:00:00.000Z").length
-      ).toBeGreaterThanOrEqual(1);
-      expect(
-        hasPendingEventMatching(db, "evt_pending_1", "evt_pending_1.*")
-      ).toBe(true);
-      expect(droppedEventsSince(db, asg.id, "2026-10-01T00:00:00.000Z")).toBe(
-        0
-      );
-      expect(reactedThreadEntriesOf(db)).toHaveLength(1);
-    }, "indexedReads");
+/** The indexed reads over retained history, each read's answer. */
+const readRetained = (db: Database, asg: string): unknown[] => [
+  queuedEvents(db, asg).map((e) => e.event_id),
+  selectQueuedEvents(db, asg).map((e) => e.eventId),
+  isEventHandedToTurn(db, "evt_old_10"),
+  isEventHandedToTurn(db, "evt_pending_1"),
+  seenEventIdsOf(db, ["evt_old_5", "evt_missing"]),
+  isEventHandedToAssignment(db, "evt_old_5", asg),
+  agentWakesSince(db, "2026-11-01T00:00:00.000Z").length > 0,
+  hasPendingEventMatching(db, "evt_pending_1", "evt_pending_1.*"),
+  droppedEventsSince(db, asg, "2026-10-01T00:00:00.000Z"),
+  reactedThreadEntriesSince(db, 0).length,
+];
+const RETAINED_ANSWERS = [
+  ["evt_pending_1"],
+  ["evt_pending_1"],
+  true,
+  false,
+  new Set(["evt_old_5"]),
+  true,
+  true,
+  true,
+  0,
+  1,
+];
 
-    const problems = queries.flatMap((q) =>
-      planProblemsOf(q, ["event", "turn", "session", "thread_entry"])
+/** A card of `orphan`, an agent with no assignment yet, delivered with a send-back verdict, then a gate pass. */
+const sendBackOrphanCard = async (
+  desk: MadeDesk["desk"],
+  orphan: string
+): Promise<string> => {
+  const card = await pendingCard(orphan);
+  recordDelivered(card.id, {
+    note: "Say what it rests on.",
+    rules: ["sent back once"],
+    verdict: "send_back",
+  });
+  await gateDecisions(desk);
+  return card.id;
+};
+
+describe("desk-tick-card-work-budget", () => {
+  it("a tick's card work runs the same statements with 5 or 1,000 history cards, and 1 or 200 closed assignments", async () => {
+    expect(await cardWorkFor(MANY_CARDS, 1)).toBe(
+      await cardWorkFor(FEW_CARDS, 1)
     );
-    expect(problems).toEqual([]);
-  } finally {
-    db.close();
-  }
+    expect(await cardWorkFor(FEW_CARDS, CLOSED_ASSIGNMENTS)).toBe(
+      await cardWorkFor(FEW_CARDS, 1)
+    );
+  });
+
+  it("rejecting fixture: a per-card query injected into the work makes the counts differ", async () => {
+    expect(await cardWorkFor(PER_CARD_CARDS, 1, perCard)).not.toBe(
+      await cardWorkFor(FEW_CARDS, 1, perCard)
+    );
+  });
+
+  it("a repeated spending check with no new turn runs one store query", async () => {
+    const { asg, db, done } = await makeDesk();
+    try {
+      seedClosedAssignments(db, 1);
+      const s = assignmentOf(db, asg.id);
+      if (!s) {
+        throw new Error("no assignment");
+      }
+      spendingGateOf(db, s, EVENT_TURN);
+      expect(
+        explainedOf(() => spendingGateOf(db, s, EVENT_TURN)).filter((q) =>
+          STORE_READ.test(q.sql)
+        )
+      ).toHaveLength(1);
+    } finally {
+      await done();
+    }
+  });
+});
+
+describe("desk-tick-card-work-budget: reads", () => {
+  it("decisionOwnersOf keeps stopped agents' open assignments", async () => {
+    const { agent, asg, db, done } = await makeDesk();
+    try {
+      const card = await requestDecision("desk", {
+        agent: agent.id,
+        ask: "Stopped agent card",
+        context: "Agent stopped while assignment stayed open.",
+        deadline: deadlineOf(),
+        options: [
+          { id: "ok", label: "OK" },
+          { id: "stop", label: "Stop" },
+        ],
+        question: "Keep going?",
+        recommended: "ok",
+        title: "Stopped card",
+      });
+      recordDecisionOwner(db, card.id, asg.id);
+      stopAgent(db, agent.id, clock().toISOString());
+      const owners = decisionOwnersOf(db, agentQuestionsNow());
+      expect(owners[card.id]).toStrictEqual({
+        assignment: asg.id,
+        holder: agent.id,
+      });
+    } finally {
+      await done();
+    }
+  });
+
+  it("retained event history and thread reactions stay indexed with zero table scans", async () => {
+    const { asg, db, done } = await makeDesk();
+    try {
+      seedRetained(db, asg.id);
+      let answers: unknown[] = [];
+      const queries = explainedOf(() => {
+        answers = readRetained(db, asg.id);
+      }, "indexedReads");
+      expect(answers).toStrictEqual(RETAINED_ANSWERS);
+      expect(
+        queries.flatMap((q) =>
+          planProblemsOf(q, ["event", "turn", "session", "thread_entry"])
+        )
+      ).toStrictEqual([]);
+    } finally {
+      await done();
+    }
+  });
+});
+
+const ORPHAN = "agt_00000000000f";
+const LATE = "asg_00000000000f";
+
+describe("desk-sent-back-cursor-never-skips", () => {
+  it("a sent-back card whose owner does not resolve keeps the cursor before it, and is queued once it does", async () => {
+    const { db, desk, done } = await makeDesk();
+    try {
+      // An agent with no assignment yet: its card's owner resolves to none.
+      const card = await sendBackOrphanCard(desk, ORPHAN);
+      expect(readCursor(db, SENT_BACK_CURSOR)).toBeNull();
+      // Its assignment comes (its agent's first): the next tick queues the card and only then passes it.
+      insertWorker(db, ORPHAN, LATE, "/");
+      await gateDecisions(desk);
+      expect({
+        hasPassed: readCursor(db, SENT_BACK_CURSOR) !== null,
+        queued: queuedEvents(db, LATE).map((e) => e.event_id),
+      }).toStrictEqual({ hasPassed: true, queued: [`${card}.${SENT_BACK}`] });
+      await gateDecisions(desk);
+      expect(queuedEvents(db, LATE)).toHaveLength(1);
+    } finally {
+      await done();
+    }
+  });
 });

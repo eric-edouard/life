@@ -1,3 +1,4 @@
+import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
@@ -5,17 +6,22 @@ import type { AssignmentRow } from "../../desk-store/desk-read";
 import {
   agentOf,
   assignmentOf,
+  COMPACTION,
   HIS_ASK_CAUSES,
+  MAX_ACTIVE,
   openTurn,
   SPENDING_STOP,
 } from "../../desk-store/desk-read";
-import { assignmentTurnsOf } from "../../desk-store/desk-turn-reads";
+import {
+  assignmentTurnsOf,
+  spendStampOf,
+} from "../../desk-store/desk-turn-reads";
 import {
   budgetOf,
   monthBudgetOf,
   spendingStopOf,
 } from "../../host/outputs/spending";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { readAgentQuestionsByIds } from "../../memory/decisions/agent-questions";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import type { TurnSpent } from "../../memory/runs/spends";
@@ -80,6 +86,12 @@ export function recordSpendingStopDecision(
 const turnUsdOf = (t: TurnSpent) =>
   (t.cost_usd ?? spendOfTurn(t).equivalentUsd ?? 0) + (t.search_usd ?? 0);
 
+/** Each assignment's counted turns' cost, kept while their stamp (`spendStampOf`) is unchanged: a repeated read with no new turn runs one query. One per active agent's assignment at most. */
+const spentTurns = new BoundedCache<
+  string,
+  { stamp: string; turns: { id: number; usd: number }[] }
+>(MAX_ACTIVE);
+
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
  * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
@@ -87,30 +99,35 @@ const turnUsdOf = (t: TurnSpent) =>
  * after `since` (0 with none; a new budget instruction starts afresh).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
-  const turns = assignmentTurnsOf(db, id);
-  const usd = turns.reduce((n, t) => n + turnUsdOf(t), 0);
-  const bound = db
-    .query<
-      { approve_option: string; decision_id: string; turn_id: number },
-      [string]
-    >(
-      "select decision_id, approve_option, turn_id from spending_stop_decision where assignment_id = ?"
-    )
-    .all(id);
+  const { bound, stamp } = spendStampOf(db, id);
+  const kept = spentTurns.get(id);
+  const turns =
+    kept?.stamp === stamp
+      ? kept.turns
+      : assignmentTurnsOf(db, id).map((t) => ({ id: t.id, usd: turnUsdOf(t) }));
+  if (kept?.stamp !== stamp) {
+    spentTurns.set(id, { stamp, turns });
+  }
+  const usd = turns.reduce((n, t) => n + t.usd, 0);
   if (bound.length === 0) {
     return { isWaitingApproval: false, stoppedAtUsd: 0, usd };
   }
   const now = clock();
-  const byId = new Map(agentQuestionsNow(now).map((d) => [d.id, d]));
+  const byId = new Map(
+    readAgentQuestionsByIds(
+      bound.map((row) => row.decisionId),
+      now
+    ).map((d) => [d.id, d])
+  );
   const boundCards = bound.flatMap((row) => {
-    const d = byId.get(row.decision_id);
+    const d = byId.get(row.decisionId);
     return d ? [d] : [];
   });
   const owners = decisionAssignmentsOf(db, boundCards);
   let isWaitingApproval = false;
   let approvedTurn = -1;
   for (const row of bound) {
-    const d = byId.get(row.decision_id);
+    const d = byId.get(row.decisionId);
     if (!d || owners.get(d.id) !== id) {
       continue;
     }
@@ -124,14 +141,14 @@ function spentOf(db: Desk["db"], id: string, since = "") {
       d.state === "answered" &&
       d.answer &&
       d.answer.at >= since &&
-      d.answer.options.includes(row.approve_option)
+      d.answer.options.includes(row.approveOption)
     ) {
-      approvedTurn = Math.max(approvedTurn, row.turn_id);
+      approvedTurn = Math.max(approvedTurn, row.turnId);
     }
   }
   const stoppedAtUsd = turns
     .filter((t) => t.id <= approvedTurn)
-    .reduce((n, t) => n + turnUsdOf(t), 0);
+    .reduce((n, t) => n + t.usd, 0);
   return { isWaitingApproval, stoppedAtUsd, usd };
 }
 
@@ -142,7 +159,7 @@ function spentOf(db: Desk["db"], id: string, since = "") {
  * had spent at the stop he last approved (`spentOf`), so a turn that overshot its stop still gets a whole step; null
  * otherwise.
  */
-export function spendingStopNow(
+function spendingStopNow(
   db: Desk["db"],
   s: AssignmentRow,
   monthly: number | undefined,
@@ -172,6 +189,29 @@ export function spendingStopNow(
     }),
   };
 }
+
+/** A turn about to be claimed, as the spending gate reads it: its cause, and whether his answer to a card wakes it. */
+export interface GatedTurn {
+  cause: string;
+  isHisAnswer: boolean;
+}
+
+/**
+ * The spending stop before a turn starts, one table: his own words (his asks, `HIS_ASK_CAUSES`; his answer to a card)
+ * and Life's compaction of a session are `exempt`; any other turn `waits` while its stop card is open, is a stop to ask
+ * at (`SpendingStop`: the turn runs as `SPENDING_STOP`) once its work reached its stop, else null: it runs as it is.
+ * Read at the claim, not the tick: a cap or month's amount changed meanwhile counts.
+ */
+export const spendingGateOf = (
+  db: Desk["db"],
+  s: AssignmentRow,
+  turn: GatedTurn
+): SpendingStop | "exempt" | "waits" | null =>
+  turn.isHisAnswer ||
+  turn.cause === COMPACTION ||
+  HIS_ASK_CAUSES.includes(turn.cause)
+    ? "exempt"
+    : spendingStopNow(db, s, monthBudgetOf()?.monthly);
 
 /**
  * The spending stop inside agent `agent`'s running turn (pi's extension asks after each tool call: `/spending`), `usd`

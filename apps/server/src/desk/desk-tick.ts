@@ -47,6 +47,7 @@ import {
   pollMessages,
   readPeopleOnce,
 } from "./wakes/desk-polls";
+import type { ReadPeople } from "./wakes/event-queue";
 import { pollHandBacks } from "./wakes/hand-back";
 import {
   endAgentsWithoutDecision,
@@ -105,25 +106,46 @@ export function tickOnWrites(
   });
 }
 
-/** One step of the tick: its name (`desk.tick.<name>` in its error line), its run, and whether it guards the steps after it. */
-type TickStep = readonly [name: string, run: () => unknown, isGuard?: boolean];
+/** What a tick hands its phases, read once for all of them: the people (`readPeopleOnce`) and whether the poll is due. */
+interface TickInputs {
+  readonly isPollDue: boolean;
+  readonly people: ReadPeople;
+}
 
 /**
- * Each failing step's last error and its UTC log day, so a step that throws every tick logs once a day (the crash card
+ * One phase of the tick: its name (`desk.tick.<name>` in its error line), its run, the phases it must come after,
+ * whether it guards the phases after it, and whether it runs only when the poll is due.
+ */
+interface TickPhase {
+  readonly after: readonly string[];
+  readonly isGuard?: true;
+  readonly isPoll?: true;
+  readonly name: string;
+  readonly run: (desk: Desk, inputs: TickInputs) => unknown;
+}
+
+/**
+ * Each failing phase's last error and its UTC log day, so a phase that throws every tick logs once a day (the crash card
  * reads only today's log) and once more when it recovers.
  */
 const failing = new Map<string, string>();
 
 /**
- * Runs `steps` in order. One that throws is logged as a `run.error` of step `desk.tick.<name>` (once per step, error and day;
- * `desk.step_recovered` once it runs again; the crash card counts it), and the rest still run. A guard's failure ends
- * them instead and rejects (the helper crashes, as it always did): its later steps would undo what it guards.
+ * Runs `phases` in table order, a poll phase only when the poll is due. One that throws is logged as a `run.error` of
+ * step `desk.tick.<name>` (once per phase, error and day; `desk.step_recovered` once it runs again; the crash card
+ * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
+ * did): its later phases would undo what it guards.
  */
-export async function runSteps(steps: readonly TickStep[]) {
-  for (const [name, run, isGuard] of steps) {
+export async function runPhases(
+  phases: readonly TickPhase[],
+  desk: Desk,
+  inputs: TickInputs
+) {
+  const due = phases.filter((p) => !p.isPoll || inputs.isPollDue);
+  for (const { name, run, isGuard } of due) {
     try {
-      // biome-ignore lint/performance/noAwaitInLoops: the tick's steps run in order
-      await run();
+      // biome-ignore lint/performance/noAwaitInLoops: the tick's phases run in order
+      await run(desk, inputs);
       if (failing.delete(name)) {
         log("desk.step_recovered", { step: `${TICK_STEP}${name}` });
       }
@@ -146,7 +168,7 @@ export async function runSteps(steps: readonly TickStep[]) {
 }
 
 /**
- * One tick of the desk, its steps in order (`runSteps`: a failing step is logged and the rest run):
+ * The desk's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceMoves`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
@@ -165,66 +187,137 @@ export async function runSteps(steps: readonly TickStep[]) {
  *    with no card in time, the turns lost to a restart (what they queue is woken next tick), and what the polls
  *    brought for the running turns.
  */
-export async function tick(desk: Desk, isPollDue = true) {
-  const people = readPeopleOnce();
-  const polls: TickStep[] = [
-    ["runtime_blocks", () => writeRuntimeBlocks(desk)],
-    // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
-    [
-      "messages",
-      async () => {
-        if (await pollMessages(desk, people)) {
-          await pollMatterWakes(desk, people);
-        }
-      },
-    ],
-    ["calls", () => pollCalls(desk, people)],
-    ["channels", () => pollChannels(desk, people)],
-    ["t3", () => pollT3Threads(desk)],
-    ["life_work", () => tellLiveLifeWork(desk)],
-    ["over_matters", () => endAgentsOnOverMatters(desk)],
-    ["without_decision", () => endAgentsWithoutDecision(desk)],
-    ["lost_turns", () => endLostTurns(desk)],
-    // What the polls brought for a running turn reaches it this tick.
-    ["steer_after_polls", () => steerRunningTurns(desk)],
-  ];
-  await runSteps([
-    ["agent_changes", () => applyAgentChanges(desk), true],
-    ["runtime_settings", () => followRuntimeSettings(desk)],
-    ["moves", () => advanceMoves(desk)],
-    [
-      "stand_up",
-      () => {
-        standUp(desk, "main", readMainBrief());
-        standUp(desk, "caretaker", caretakerBriefOf());
-      },
-    ],
-    // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
-    ["take_back_main", () => takeBackMainIfLeft(desk)],
-    // A big, quiet main session shrinks while he is away; nothing waits on it.
-    ["compact_main", () => compactMainSession(desk)],
-    ["complaints", () => receiveComplaints(desk)],
-    ["paused_imports", () => receivePausedImports(desk)],
-    ["spoken_asks", () => receiveSpokenAndToldAsks(desk)],
-    ["intentions", () => openIntentions(desk)],
-    ["hand_out", () => handOutNext(desk)],
-    ["thread_deletions", () => applyThreadDeletions(desk.db)],
-    ...(isPollDue
-      ? [["ask_files", () => sweepAskFiles(desk.db)] as const]
-      : []),
-    // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
-    ["withdrawn", () => stopWithdrawn(desk), true],
-    ["answers", () => pollAnswers(desk)],
-    ["hand_backs", () => pollHandBacks(desk)],
-    ["unbegun_turns", () => endUnbegunTurns(desk)],
-    // What came for a running worker turn reaches it now, not at its next wake.
-    ["steer", () => steerRunningTurns(desk)],
-    ["wake_due", () => wakeDue(desk)],
-    // His Laters that wait for home end at his arrival there, kept before the gate reads them (`laterUntilOf`).
-    ["later_home", () => recordArrivalHome(clock())],
-    ["gate", () => gateDecisions(desk)],
-    ...(isPollDue ? polls : []),
-  ]);
+export const TICK_PHASES: readonly TickPhase[] = [
+  { after: [], isGuard: true, name: "agent_changes", run: applyAgentChanges },
+  {
+    after: ["agent_changes"],
+    name: "runtime_settings",
+    run: followRuntimeSettings,
+  },
+  { after: ["agent_changes"], name: "moves", run: advanceMoves },
+  {
+    after: ["agent_changes"],
+    name: "stand_up",
+    run: (desk) => {
+      standUp(desk, "main", readMainBrief());
+      standUp(desk, "caretaker", caretakerBriefOf());
+    },
+  },
+  // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
+  { after: ["stand_up"], name: "take_back_main", run: takeBackMainIfLeft },
+  // A big, quiet main session shrinks while he is away; nothing waits on it.
+  {
+    after: ["take_back_main"],
+    name: "compact_main",
+    run: (desk) => compactMainSession(desk),
+  },
+  { after: ["stand_up"], name: "complaints", run: receiveComplaints },
+  { after: ["stand_up"], name: "paused_imports", run: receivePausedImports },
+  { after: ["stand_up"], name: "spoken_asks", run: receiveSpokenAndToldAsks },
+  { after: [], name: "intentions", run: openIntentions },
+  {
+    after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
+    name: "hand_out",
+    run: (desk) => handOutNext(desk),
+  },
+  {
+    after: [],
+    name: "thread_deletions",
+    run: (desk) => applyThreadDeletions(desk.db),
+  },
+  {
+    after: [],
+    isPoll: true,
+    name: "ask_files",
+    run: (desk) => sweepAskFiles(desk.db),
+  },
+  // His Undo (or Undo + rapid re-answer) stops any unbegun turn on the superseded answer before new answers queue.
+  {
+    after: ["agent_changes"],
+    isGuard: true,
+    name: "withdrawn",
+    run: (desk) => stopWithdrawn(desk),
+  },
+  {
+    after: ["withdrawn"],
+    name: "answers",
+    run: pollAnswers,
+  },
+  {
+    after: ["withdrawn"],
+    name: "hand_backs",
+    run: (desk) => pollHandBacks(desk),
+  },
+  { after: ["withdrawn"], name: "unbegun_turns", run: endUnbegunTurns },
+  // What came for a running worker turn reaches it now, not at its next wake.
+  { after: ["answers", "hand_backs"], name: "steer", run: steerRunningTurns },
+  {
+    after: ["moves", "stand_up", "hand_out", "unbegun_turns", "steer"],
+    name: "wake_due",
+    run: wakeDue,
+  },
+  // His Laters that wait for home end at his arrival there, kept before the gate reads them (`laterUntilOf`).
+  { after: [], name: "later_home", run: () => recordArrivalHome(clock()) },
+  {
+    after: ["wake_due", "later_home"],
+    name: "gate",
+    run: (desk) => gateDecisions(desk),
+  },
+  { after: [], isPoll: true, name: "runtime_blocks", run: writeRuntimeBlocks },
+  // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
+  {
+    after: [],
+    isPoll: true,
+    name: "messages",
+    run: async (desk, { people }) => {
+      if (await pollMessages(desk, people)) {
+        await pollMatterWakes(desk, people);
+      }
+    },
+  },
+  {
+    after: ["messages"],
+    isPoll: true,
+    name: "calls",
+    run: (desk, { people }) => pollCalls(desk, people),
+  },
+  {
+    after: [],
+    isPoll: true,
+    name: "channels",
+    run: (desk, { people }) => pollChannels(desk, people),
+  },
+  { after: [], isPoll: true, name: "t3", run: (desk) => pollT3Threads(desk) },
+  {
+    after: [],
+    isPoll: true,
+    name: "life_work",
+    run: (desk) => tellLiveLifeWork(desk),
+  },
+  {
+    after: [],
+    isPoll: true,
+    name: "over_matters",
+    run: endAgentsOnOverMatters,
+  },
+  {
+    after: [],
+    isPoll: true,
+    name: "without_decision",
+    run: endAgentsWithoutDecision,
+  },
+  { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
+  // What the polls brought for a running turn reaches it this tick.
+  {
+    after: ["messages", "calls", "channels", "t3", "life_work", "lost_turns"],
+    isPoll: true,
+    name: "steer_after_polls",
+    run: steerRunningTurns,
+  },
+];
+
+export function tick(desk: Desk, isPollDue = true) {
+  return runPhases(TICK_PHASES, desk, { isPollDue, people: readPeopleOnce() });
 }
 
 /** The live helper respects pause; replay and isolated ticks still run their explicit work. */

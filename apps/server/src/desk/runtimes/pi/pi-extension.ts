@@ -15,10 +15,12 @@ import { DOOR_KEY_ENV, READS_SERVER } from "../contract";
 import type { SendFacts } from "../send-guard";
 import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "../send-guard";
 import { inTurnSpendingStop } from "../spending-in-turn";
+import type { RecordedRoots } from "../tool-results";
 import { DOOR_TOOL, pruneResults, resultTextOf } from "../tool-results";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { runClaudeHooks } from "./claude-hooks";
-import { registerSubagent } from "./pi-subagent";
+import type { SpentDetails } from "./pi-subagent";
+import { registerSubagent, SPENDING_TOOLS } from "./pi-subagent";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
 
 // The extension every pi session of the desk loads (`pi -e`, `pi-runtime.ts`): inside the pi process, before every tool
@@ -55,6 +57,8 @@ export const PI_EXTENSION_ENV = {
   provider: "LIFE_PI_PROVIDER",
   /** The connector's reads' address beside the door (`connectorReadsOf`), where its agents read; its key is the door's. */
   reads: "LIFE_CONNECTOR_READS",
+  /** Where his recorded data lies and the agent's own folders (JSON, `RECORDED_ROOTS`): a file read there is data. */
+  roots: "LIFE_PI_ROOTS",
   /** The agent's rules (`Agent.rules`): a section of every run's system prompt. */
   rules: "LIFE_PI_RULES",
   /** The providers `web_search` asks, in order (JSON, `desk.webSearch`), for his own Life. */
@@ -98,6 +102,8 @@ export interface LifeDeskConfig {
   reads?: { key: string; url: string };
   /** Where long tool results are kept (`tool-results.ts`). */
   results: string;
+  /** Where his recorded data lies and the agent's own folders (`PI_EXTENSION_ENV.roots`): a file read there is data. */
+  roots: RecordedRoots;
   /** The agent's rules, pinned as a system prompt section; none in a subagent. */
   rules?: string;
   /** The providers `web_search` asks, in order; none, no `web_search`. */
@@ -140,30 +146,32 @@ export function isolatedBashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /** The extension's config from the spawn's environment (`PI_EXTENSION_ENV`), its secrets taken out. */
 export function configOfEnv(): LifeDeskConfig {
   const env = PI_EXTENSION_ENV;
+  const vars = process.env;
   const apiKey = required(env.key);
   taken(env.key);
   const doorKey = required(env.doorKey);
   taken(env.doorKey);
-  const isOwn = process.env[env.own] === "1";
-  const isMainSession = process.env[env.main] === "1";
+  const isOwn = vars[env.own] === "1";
+  const isMainSession = vars[env.main] === "1";
   const reads = taken(env.reads);
-  const rules = process.env[env.rules];
-  const inForce = process.env[env.inForce];
-  const session = process.env[env.session];
+  const rules = vars[env.rules];
+  const inForce = vars[env.inForce];
+  const session = vars[env.session];
   return {
     apiKey,
     door: { key: doorKey, url: required(env.doorUrl) },
     facts: JSON.parse(required(env.facts)),
-    hooks: isOwn ? JSON.parse(process.env[env.hooks] ?? "[]") : [],
+    hooks: isOwn ? JSON.parse(vars[env.hooks] ?? "[]") : [],
     ...(inForce ? { inForce } : {}),
     ...(isMainSession ? { isMainSession } : {}),
     isOwn,
     provider: JSON.parse(required(env.provider)),
     // Given by the spawn only where its agents read (`pi-runtime.ts`).
     ...(reads ? { reads: { key: doorKey, url: reads } } : {}),
-    results: join(process.env.PI_CODING_AGENT_DIR ?? ".", "results"),
+    results: join(vars.PI_CODING_AGENT_DIR ?? ".", "results"),
+    roots: JSON.parse(vars[env.roots] ?? '{"own":[],"recorded":[]}'),
     ...(rules ? { rules } : {}),
-    search: isOwn ? JSON.parse(process.env[env.search] ?? "[]") : [],
+    search: isOwn ? JSON.parse(vars[env.search] ?? "[]") : [],
     ...(session ? { session } : {}),
   };
 }
@@ -335,22 +343,46 @@ function keepRecordOnCompaction(
   });
 }
 
-/** What the model calls of the current turn (since the last prompt) were billed, as pi read each response's cost. */
-const turnBilledOf = (entries: readonly SessionEntry[]) =>
-  entries
-    .slice(
-      entries.findLastIndex(
-        (e) => e.type === "message" && e.message.role === "user"
-      ) + 1
-    )
-    .reduce(
-      (n, e) =>
-        n +
-        (e.type === "message" && e.message.role === "assistant"
-          ? (e.message.usage?.cost?.total ?? 0)
-          : 0),
-      0
-    );
+/** What a spending tool's result (`SPENDING_TOOLS`) billed: its model calls and its searches, as the turn's end counts them. */
+const spendingToolUsdOf = (toolName: string, details: unknown): number => {
+  const spent: SpentDetails | undefined = SPENDING_TOOLS.includes(toolName)
+    ? (details ?? undefined)
+    : undefined;
+  const calls = spent?.usage ?? [];
+  const searches = spent?.searchUsd ?? [];
+  let usd = 0;
+  for (const u of calls) {
+    usd += u.cost?.total ?? 0;
+  }
+  for (const search of searches) {
+    usd += search ?? 0;
+  }
+  return usd;
+};
+
+/**
+ * What the current turn (since the last prompt) was billed, as pi read each response's cost, its spending tools'
+ * results' too; `heard` is the result just in, not yet in the session (counted once when it is).
+ */
+const turnBilledOf = (
+  entries: readonly SessionEntry[],
+  heard: { details?: unknown; toolCallId: string; toolName: string }
+): number => {
+  let usd = spendingToolUsdOf(heard.toolName, heard.details);
+  const from =
+    entries.findLastIndex(
+      (e) => e.type === "message" && e.message.role === "user"
+    ) + 1;
+  for (const e of entries.slice(from)) {
+    const m = e.type === "message" ? e.message : undefined;
+    if (m?.role === "assistant") {
+      usd += m.usage?.cost?.total ?? 0;
+    } else if (m?.role === "toolResult" && m.toolCallId !== heard.toolCallId) {
+      usd += spendingToolUsdOf(m.toolName, m.details);
+    }
+  }
+  return usd;
+};
 
 /** In Terminal (`PI_EXTENSION_ENV.status` set by Life's launcher): pi's status for its record, busy while a run works. */
 function writeStatus(pi: ExtensionAPI) {
@@ -370,14 +402,14 @@ function writeStatus(pi: ExtensionAPI) {
 }
 
 /** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the door after each call. */
-function stopAtSpendingStop(
+export function stopAtSpendingStop(
   pi: ExtensionAPI,
   door: { key: string; url: string }
 ) {
   const stop = inTurnSpendingStop(door);
   pi.on("agent_start", () => stop.begin());
-  pi.on("tool_result", async (_event, ctx) => {
-    await stop.heard(turnBilledOf(ctx.sessionManager.getBranch()));
+  pi.on("tool_result", async (event, ctx) => {
+    await stop.heard(turnBilledOf(ctx.sessionManager.getBranch(), event));
   });
   pi.on("tool_call", (event, ctx) => {
     const { isEnd, why } = stop.callOf(event.toolName);
@@ -499,7 +531,8 @@ export const lifeDeskOf =
           toolName: event.toolName,
         },
         config.results,
-        ctx.model?.contextWindow
+        ctx.model?.contextWindow,
+        config.roots
       );
       return text === undefined
         ? undefined

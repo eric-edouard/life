@@ -1,4 +1,13 @@
-import { afterEach, expect, mock, setSystemTime, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  mock,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -13,11 +22,26 @@ import {
 import { crashCard, TICK_STEP } from "../../host/status/crash-card";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
-import { runSteps, tickIfOn, tickOnWrites } from "../desk-tick";
+import { runPhases, TICK_PHASES, tickIfOn, tickOnWrites } from "../desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 
 const stops: (() => void)[] = [];
+
+/** Runs phases on no desk: the phases under test never read it. */
+const runAlone = (phases: Parameters<typeof runPhases>[0]) => {
+  const desk = {
+    get db(): never {
+      throw new Error("no store in this test");
+    },
+    runtimes: {},
+  };
+  return runPhases(phases, desk, {
+    isPollDue: true,
+    people: () => Promise.reject(new Error("no people in this test")),
+  });
+};
+
 afterEach(() => {
   for (const stop of stops.splice(0)) {
     stop();
@@ -84,27 +108,36 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
       logFileOf(lifeClock().toISOString()),
       "run.error"
     ).filter((e) => e.step === `${TICK_STEP}test_boom`);
+  // A repeat in the same process appends to the same day's log: count only this run's lines.
+  const before = errors().length;
   const store: { isBusy: boolean } = { isBusy: true };
   const ran: string[] = [];
   const steps = [
-    [
-      "test_boom",
-      () => {
+    {
+      after: [],
+      name: "test_boom",
+      run: () => {
         if (store.isBusy) {
           throw new Error("the store is busy");
         }
       },
-    ],
-    ["test_last", () => ran.push("last")],
-  ] as const;
-  await runSteps(steps);
-  await runSteps(steps);
+    },
+    {
+      after: [],
+      name: "test_last",
+      run: () => {
+        ran.push("last");
+      },
+    },
+  ];
+  await runAlone(steps);
+  await runAlone(steps);
   // Once per failure, not every 5 s; the crash card shows it.
   expect(ran).toEqual(["last", "last"]);
-  expect(errors()).toHaveLength(1);
+  expect(errors()).toHaveLength(before + 1);
   expect(crashCard(errors(), lifeClock().getTime()).tone).toBe("warn");
   store.isBusy = false;
-  await runSteps(steps);
+  await runAlone(steps);
   expect(
     logEvents<{ step: string }>(
       logFileOf(lifeClock().toISOString()),
@@ -114,15 +147,22 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
   // His Stop (`applyAgentChanges`) failing wakes no agent he may have stopped: the tick ends there.
   const woken: string[] = [];
   await expect(
-    runSteps([
-      [
-        "test_agent_changes",
-        () => {
+    runAlone([
+      {
+        after: [],
+        isGuard: true,
+        name: "test_agent_changes",
+        run: () => {
           throw new Error("no store");
         },
-        true,
-      ],
-      ["test_wake_due", () => woken.push("wake")],
+      },
+      {
+        after: [],
+        name: "test_wake_due",
+        run: () => {
+          woken.push("wake");
+        },
+      },
     ])
   ).rejects.toThrow("no store");
   expect(woken).toEqual([]);
@@ -134,26 +174,63 @@ test("desk-tick-step-fails-past-midnight: a step failing with the same error pas
       (e) => e.step === `${TICK_STEP}test_midnight`
     );
   const steps = [
-    [
-      "test_midnight",
-      () => {
+    {
+      after: [],
+      name: "test_midnight",
+      run: () => {
         throw new Error("still broken");
       },
-    ],
-  ] as const;
+    },
+  ];
+  const before = [errorsOn("2031-05-01").length, errorsOn("2031-05-02").length];
   try {
     setSystemTime(new Date("2031-05-01T23:59:00Z"));
-    await runSteps(steps);
-    await runSteps(steps);
+    await runAlone(steps);
+    await runAlone(steps);
     setSystemTime(new Date("2031-05-02T00:01:00Z"));
-    await runSteps(steps);
-    await runSteps(steps);
+    await runAlone(steps);
+    await runAlone(steps);
   } finally {
     setSystemTime();
   }
   // The crash card reads only today's log: a persistent failure stays on it.
-  expect(errorsOn("2031-05-01")).toHaveLength(1);
-  expect(errorsOn("2031-05-02")).toHaveLength(1);
+  expect([
+    errorsOn("2031-05-01").length,
+    errorsOn("2031-05-02").length,
+  ]).toStrictEqual(before.map((n) => n + 1));
+});
+
+/** Each phase whose table place breaks its `after`: a name no phase has, or one listed later. Empty when the order holds. */
+const phaseOrderErrorsOf = (
+  phases: readonly { after: readonly string[]; name: string }[]
+): string[] => {
+  const all = new Set(phases.map((p) => p.name));
+  const seen = new Set<string>();
+  return phases.flatMap(({ name, after }) => {
+    seen.add(name);
+    return after.flatMap((a) => {
+      if (!all.has(a)) {
+        return [`${name}: after unknown ${a}`];
+      }
+      return seen.has(a) ? [] : [`${name}: before ${a}`];
+    });
+  });
+};
+
+describe("the tick's phase table", () => {
+  it("desk-tick-phase-order: runs each phase after those it names, and a phase listed before its dependency is caught", () => {
+    expect(phaseOrderErrorsOf(TICK_PHASES)).toStrictEqual([]);
+    expect(
+      phaseOrderErrorsOf([
+        { after: ["withdrawn"], name: "answers" },
+        { after: [], name: "withdrawn" },
+        { after: ["nowhere"], name: "gate" },
+      ])
+    ).toStrictEqual([
+      "answers: before withdrawn",
+      "gate: after unknown nowhere",
+    ]);
+  });
 });
 
 test("settings-switches-preserve-config: a paused desk tick never reads or dispatches work", async () => {

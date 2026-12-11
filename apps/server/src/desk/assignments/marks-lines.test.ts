@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import type { AssignmentRow } from "../../desk-store/desk-read";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { rateDecision } from "../../memory/decisions/decision-after-answer";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { openDesk } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
 import { marksLinesOf } from "./packet-records";
 
 // His marks on an agent's cards reach its next turn. Made-up card and agent.
@@ -22,7 +24,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
   const db = openDesk(
     join(mkdtempSync(join(tmpdir(), "life-marks-")), "d.sqlite")
   );
-  db.run(
+  seeding(db).run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_0123456789ab', ?, 'owner', '', ?)",
     [NOW.toISOString(), at(48).toISOString()]
   );
@@ -44,7 +46,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     },
     NOW
   );
-  db.run(
+  seeding(db).run(
     "insert into decision_owner (decision_id, assignment_id) values (?, 'asg_a')",
     [id]
   );
@@ -53,20 +55,19 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     via: "connector",
   });
   const turn = (n: number, ended: Date) =>
-    db.run(
+    seeding(db).run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at) values (?, 'agt_0123456789ab', 'asg_a', 'test', ?, ?)",
       [n, ended.toISOString(), ended.toISOString()]
     );
   const s = { agent_id: "agt_0123456789ab", id: "asg_a" } as AssignmentRow;
   turn(1, at(1));
   rateDecision(id, "bad", at(2));
-  expect(marksLinesOf(db, s, 2)).toEqual([
-    `His mark on your card ${id} ("Which day suits you?"): bad.`,
-  ]);
+  const line = `His mark on your card ${id} ("Which day suits you?")`;
+  expect(marksLinesOf(db, s, 2)).toEqual([asDataOf("marks", `${line}: bad.`)]);
   turn(2, at(3));
   expect(marksLinesOf(db, s, 3)).toEqual([]);
   rateDecision(id, null, at(4));
   expect(marksLinesOf(db, s, 3)).toEqual([
-    `His mark on your card ${id} ("Which day suits you?"): taken back.`,
+    asDataOf("marks", `${line}: taken back.`),
   ]);
 });

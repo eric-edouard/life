@@ -69,7 +69,7 @@ test("a frozen copy's pause still clears after its real duration: it runs on the
     const pause = require("./provider-pause").providerPause("pi", ${JSON.stringify(fileOf())});
     pause.heard("m", "provider");
     const armed = pause.block("m") !== undefined;
-    const at = Date.now();
+    const at = new Date().getTime();
     Date.now = () => at + 31_000;
     console.log(JSON.stringify([clock().toISOString(), armed, pause.block("m")]));
   `;

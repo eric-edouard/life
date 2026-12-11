@@ -1,4 +1,5 @@
 import { clock } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
 import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
 import {
@@ -34,11 +35,14 @@ const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
 const RECORD_NOTES_CHARS = 1500;
 
-/** Assignment `s`'s notes clipped for a resumed wake (`matterRecordOf`, and a switched `isOwn` wake in `resumedRecordOf`). */
+/** Assignment `s`'s notes clipped for a resumed wake (`matterRecordOf`, and a switched `isOwn` wake in `resumedRecordOf`), as data. */
 const notesBlockOf = (
   s: Pick<AssignmentRow, "notes_path">,
   heading = "Your notes"
-) => `${heading}:\n${clip(readNotes(s), RECORD_NOTES_CHARS) || "(none yet)"}`;
+) => {
+  const notes = clip(readNotes(s), RECORD_NOTES_CHARS);
+  return `${heading}:\n${notes ? asDataOf("notes", notes) : "(none yet)"}`;
+};
 
 /** The standing intention steps `steps` are, when they are one instruction's id (`openIntentions`): his words, as its subject reads. */
 export function intentionLineOf(intention: string | undefined) {
@@ -133,19 +137,31 @@ async function matterRecordOf({ db }: Desk, s: AssignmentRow, turn: number) {
   return [
     `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? s.matter_id ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
     m
-      ? JSON.stringify({
-          goal: m.goal?.text,
-          id: m.id,
-          name: m.name,
-          nextStep: m.nextStep?.text,
-          status: m.status,
-        })
+      ? asDataOf(
+          "matter",
+          JSON.stringify({
+            goal: m.goal?.text,
+            id: m.id,
+            name: m.name,
+            nextStep: m.nextStep?.text,
+            status: m.status,
+          })
+        )
       : `No matter holds ${s.matter_id ?? "its step"} now.`,
     "Its steps new to you (never shown to you before):",
-    ...shown.map(
-      (x) =>
-        `- ${x.at} ${x.ref} (${x.kind}): ${clip(x.text, RECORD_STEP_CHARS)}`
-    ),
+    ...(shown.length > 0
+      ? [
+          asDataOf(
+            "matter_steps",
+            shown
+              .map(
+                (x) =>
+                  `- ${x.at} ${x.ref} (${x.kind}): ${clip(x.text, RECORD_STEP_CHARS)}`
+              )
+              .join("\n")
+          ),
+        ]
+      : []),
     ...(fresh.length === 0 ? ["(none)"] : []),
     ...(fresh.length > shown.length
       ? [
@@ -187,7 +203,7 @@ export function hisDraftChangesOf(db: Desk["db"], matter: string, asg: string) {
 
 /**
  * His marks ("How am I doing?") on assignment `s`'s cards since its last turn before `turn` that ran to its end (`lastSweptEnd`), one line each (a
- * mark taken back says so): data for its next turn, never his words.
+ * mark taken back says so), in one data block: data for its next turn, never his words; none, none.
  */
 export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
   const since = lastSweptEnd(db, s.id, turn) ?? "";
@@ -195,12 +211,13 @@ export function marksLinesOf(db: Desk["db"], s: AssignmentRow, turn?: number) {
     Boolean(d.rated && d.rated.at > since)
   );
   const owners = decisionAssignmentsOf(db, rated);
-  return rated
+  const lines = rated
     .filter((d) => owners.get(d.id) === s.id)
     .map(
       (d) =>
         `His mark on your card ${d.id} (${JSON.stringify(d.question)}): ${d.rated?.mark ?? "taken back"}.`
     );
+  return lines.length > 0 ? [asDataOf("marks", lines.join("\n"))] : [];
 }
 
 /** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`); null when none of these. */

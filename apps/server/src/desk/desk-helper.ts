@@ -14,7 +14,7 @@ import { off } from "../core/outputs";
 import { DESK_PARKED } from "../core/paths";
 import type { RuntimeName } from "../core/runtimes";
 import { dayNow } from "../memory/time/zone-store";
-import { endTurnsCutByRestart } from "./agent-turns/recover-agent-turns";
+import { reconcileDesk } from "./agent-turns/recover-agent-turns";
 import { tickIfOn, tickOnWrites } from "./desk-tick";
 import { openDoor } from "./door/desk-door";
 import { claudeSdkRuntime } from "./runtimes/claude/claude-sdk-runtime";
@@ -99,8 +99,8 @@ export const postDeskReportLine = (json: string): 0 => {
 };
 
 /**
- * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), turns a
- * restart cut ended, then its door. The
+ * The desk opened as its helper opens it, under its lock: the store brought to its shape (`runStoreSteps`), what a
+ * restart or a crash left reconciled once (`reconcileDesk`), then its door. The
  * helper's loop and the replay's one event (`replay-desk.ts`) both start here.
  */
 export async function openDeskHelper(): Promise<Desk> {
@@ -122,7 +122,7 @@ export async function openDeskHelper(): Promise<Desk> {
     await new Promise(() => setInterval(() => undefined, HOUR));
   }
   const d: Desk = { db: openDesk(), runtimes: RUNTIMES };
-  endTurnsCutByRestart(d);
+  await reconcileDesk(d);
   openDoor(d);
   return d;
 }

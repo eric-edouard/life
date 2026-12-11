@@ -35,11 +35,16 @@ import { caretakerBriefOf } from "../assignments/role-agents";
 import { doorFetch } from "../door/desk-door";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
-import { closeAssignmentRow, openDesk } from "../store/desk-writes";
+import { closeOpenAssignment, openDesk } from "../store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as t3Seat from "../t3/t3-seat";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { doorToolsOf, markAllHanded } from "../test-support/test-desk";
+import {
+  doorToolsOf,
+  isSettledAtOnce,
+  markAllHanded,
+  seeding,
+} from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { receiveComplaints } from "./complaint-intake";
 
@@ -175,26 +180,30 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
 
 test("a stopped caretaker leaves a complaint unreceived, his words kept; it is received once it resumes; one a caretaker received is never received again after it finished, and a new complaint starts a new caretaker", async () => {
   const caretaker = agentInRole(desk.db, "caretaker")?.id ?? "";
-  desk.db.run("update agent set status = 'stopped' where id = ?", [caretaker]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    caretaker,
+  ]);
   // Named as stopped, with how it resumes: never a promise of a fix that waits on nothing (regression: complaints held
   // unseen behind a caretaker stopped for days).
   // Refused at once.
-  const at = performance.now();
-  await expect(tell("key-3")).rejects.toThrow(
+  const refused = tell("key-3");
+  expect(await isSettledAtOnce(refused)).toBe(true);
+  await expect(refused).rejects.toThrow(
     `the caretaker (${caretaker}) is stopped, so nothing will fix it until it resumes`
   );
-  expect(performance.now() - at).toBeLessThan(4000);
-  desk.db.run("update agent set status = 'active' where id = ?", [caretaker]);
+  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
+    caretaker,
+  ]);
   const third = await tell("key-3");
   expect(received().at(-1)?.event_id).toBe(third.ask);
   // It finished, every complaint handed to its turns: its assignment closed, the caretaker ended.
   markAllHanded(desk);
   const asg = currentAssignmentOf(desk.db, caretaker)?.id ?? "";
   desk.db.transaction(() =>
-    closeAssignmentRow(desk.db, asg, { outcome: "all three handled" })
+    closeOpenAssignment(desk.db, asg, { outcome: "all three handled" })
   )();
   expect(complaintsAtWork(desk.db)).toEqual([]);
-  desk.db.run("delete from cursor where name = 'complaints'");
+  seeding(desk.db).run("delete from cursor where name = 'complaints'");
   await receiveComplaints(desk);
   expect(received()).toHaveLength(3);
   expect(await tell("key-3")).toEqual({ ...third, reached: "caretaker" });
@@ -228,7 +237,7 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
     shown([card])
   );
   // A newer card of another open assignment never shows.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) select 'asg_other', agent_id, opened_at, opened_by, notes_path, wait_until from assignment where id = ?",
     [nextAsg]
   );
@@ -240,7 +249,7 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   expect(alone([card, other])).toEqual([
     { context: "I read the card as shown.", line: "Is Dre your cousin?" },
   ]);
-  desk.db.run("delete from assignment where id = 'asg_other'");
+  seeding(desk.db).run("delete from assignment where id = 'asg_other'");
 }, 15_000);
 
 /** Calls tool `name` on agent `id`'s door with `args`, as its session would. */
@@ -273,7 +282,7 @@ const doorCallOf = (id: string) => async (name: string, args: object) => {
 test("the caretaker reads a complaint through its door only on the assignment that received it, and waits with no plan card first", async () => {
   const id = agentInRole(desk.db, "caretaker")?.id ?? "";
   const [, , , fourth] = received();
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
     [id, fourth?.assignment_id ?? "", clock().toISOString()]
   );
@@ -413,7 +422,7 @@ test("a caretaker that finishes while a complaint it never handed waits gives it
   expect(before?.assignment).toBeTruthy();
   // It finishes the complaints it handled: B came after its turn began.
   desk.db.transaction(() =>
-    closeAssignmentRow(desk.db, before?.assignment ?? "", {
+    closeOpenAssignment(desk.db, before?.assignment ?? "", {
       outcome: "handled the earlier ones",
     })
   )();
@@ -472,7 +481,7 @@ test("a caretaker whose first launch fails is not registered again for the same 
   markAllHanded(desk);
   const done = agentInRole(desk.db, "caretaker");
   desk.db.transaction(() =>
-    closeAssignmentRow(
+    closeOpenAssignment(
       desk.db,
       currentAssignmentOf(desk.db, done?.id ?? "")?.id ?? "",
       { outcome: "all handled" }
@@ -539,14 +548,9 @@ test("a caretaker whose first launch fails is not registered again for the same 
 });
 
 test("his complaint is answered at once, before the desk receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
-  const at = performance.now();
-  const told = await complainThroughAskLife(
-    WORDS,
-    "name:dre",
-    false,
-    "key-now"
-  );
-  expect(performance.now() - at).toBeLessThan(1000);
+  const answering = complainThroughAskLife(WORDS, "name:dre", false, "key-now");
+  expect(await isSettledAtOnce(answering)).toBe(true);
+  const told = await answering;
   expect(told).toEqual({
     ask: expect.stringMatching(ENTRY_ID),
     reached: "desk",

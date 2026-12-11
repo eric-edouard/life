@@ -1,8 +1,17 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clock, DAY, iso } from "../../core/clock";
+import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { writeJson } from "../../core/files";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { matcherOf } from "../../events/event-match";
@@ -14,10 +23,26 @@ import * as sourcesModule from "../../memory/units/sources";
 import { promptNameOf } from "../../models/prompt-parts";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
+import { carriedOf } from "../main-session/main-session-fresh";
+import { messageOf, steeredOf } from "../main-session/main-session-prompt";
 import type { Desk } from "../store/desk-writes";
 import { openDesk, writeWait } from "../store/desk-writes";
+import {
+  agentOnMatterOf,
+  endOnWaitOf,
+  placementProblemsOf,
+  queueMessageOf,
+} from "../test-support/data-placement";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { matterView, on, withMatters } from "../test-support/test-desk";
+import type { TestDesk } from "../test-support/test-desk";
+import {
+  advance,
+  matterView,
+  on,
+  seeding,
+  setup,
+  withMatters,
+} from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { readPacket } from "./agent-packet";
 import { openAssignment, register } from "./assignment-writes";
@@ -116,7 +141,7 @@ test("an agent on a project's matter gets the project's line, his notes clipped 
       );
       // His notes, cut at a word.
       expect(text).toContain(
-        'Flour…\nIts running matters: `read_matters` with `project: "test-bakery"`.'
+        'Flour…\n</life-data>\nIts running matters: `read_matters` with `project: "test-bakery"`.'
       );
       expect(text).not.toContain("Flour talk. ".repeat(130));
       expect(text).toContain('"id":"mine"');
@@ -277,4 +302,143 @@ test("agent-packet-pulls-styles: the packet keeps events as facts; styles are re
   } finally {
     sources.mockRestore();
   }
+});
+
+// Content as data (the desk's anchor): every turn kind is built from fixtures whose fields carry markers; recorded
+// content sits inside one data block, his own words of the turn outside every one.
+const markOf = (key: string): string => `MARK-${key}-0c7e`;
+
+/** Matter `id` holding steps `refs` under project test-marked, each step's text its marker. */
+const markedViewOf = (id: string, refs: string[], goal?: string): unknown => {
+  const v = { ...matterView(id, refs), projects: ["test-marked"] };
+  for (const step of v.steps) {
+    step.text = markOf(step.ref);
+  }
+  return goal === undefined ? v : { ...v, goal: { by: "life", text: goal } };
+};
+
+/** The due wakes while matter `marked` holds steps `refs` (its goal marked) and a peer's matter shares its project. */
+const wakeOnMarkedOf = (d: Desk, refs: string[]): Promise<void> =>
+  withMatters(
+    [
+      markedViewOf("marked", refs, markOf("goal")),
+      markedViewOf("peer", ["obs_peer"]),
+    ],
+    () => wakeDue(d)
+  );
+
+/** An agent on a matter, as `agentOnMatterOf` opens it. */
+type OnMatter = Awaited<ReturnType<typeof agentOnMatterOf>>;
+
+/** A thread entry of his words `words` and Life's `answer`, now. */
+const threadEntryOf = (db: Desk["db"], words: string, answer: string): number =>
+  Number(
+    seeding(db).run(
+      "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, '[]')",
+      [clock().toISOString(), words, answer]
+    ).lastInsertRowid
+  );
+
+/** A fresh packet: an agent on matter `marked` from his marked words, a peer on the same project, a queued event. */
+const freshPacketOf = async (
+  t: TestDesk
+): Promise<{ message: string; mine: OnMatter }> => {
+  project("test-marked", "", `Oven plan. ${markOf("project")}`);
+  const mine = await agentOnMatterOf(t.desk, "marked", {
+    notes: markOf("notes"),
+    said: markOf("said"),
+  });
+  await agentOnMatterOf(t.desk, "peer", { notes: markOf("peer") });
+  queueMessageOf(t.desk, mine.s, "a", { note: markOf("event") });
+  await wakeOnMarkedOf(t.desk, ["obs_m1"]);
+  const said = t.fake.said.find((x) => x.message.includes(markOf("said")));
+  return { message: said?.message ?? "", mine };
+};
+
+/** The resumed wake of `mine` after his redraft words, a new event and a new step. */
+const resumedWakeOf = async (t: TestDesk, mine: OnMatter): Promise<string> => {
+  await endOnWaitOf(t.desk, t.fake, mine);
+  const redraft = threadEntryOf(t.desk.db, markOf("redraft"), "");
+  seeding(t.desk.db).run(
+    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'redraft', ?)",
+    [redraft, mine.s.id, clock().toISOString()]
+  );
+  advance(HOUR);
+  queueMessageOf(t.desk, mine.s, "b", { note: markOf("event2") });
+  advance(HOUR);
+  await wakeOnMarkedOf(t.desk, ["obs_m1", "obs_m2"]);
+  const woken = t.fake.said.find((x) => x.message.includes(markOf("event2")));
+  return woken?.message ?? "";
+};
+
+/** His thread before his marked ask: a past exchange he reacted to since, and a late reply Life posted; his ask's entry. */
+const askThreadOf = (db: Desk["db"]): number => {
+  threadEntryOf(db, markOf("past-ask"), markOf("past-answer"));
+  advance(MIN);
+  seeding(db).run(
+    "insert into thread_entry (asked_at, answer, reactions) values (?, ?, '[]')",
+    [clock().toISOString(), markOf("posted")]
+  );
+  advance(MIN);
+  seeding(db).run("update thread_entry set reactions = ? where words = ?", [
+    JSON.stringify([{ at: clock().toISOString(), by: "owner", with: "❤️" }]),
+    markOf("past-ask"),
+  ]);
+  advance(MIN);
+  return threadEntryOf(db, markOf("ask"), "");
+};
+
+describe("content as data", () => {
+  it("desk-packet-his-words-never-wrapped: a fresh packet and a resumed wake carry recorded content in one data block and his words outside every one", async () => {
+    const t = setup();
+    const fresh = await freshPacketOf(t);
+    const woken = await resumedWakeOf(t, fresh.mine);
+    expect([
+      ...placementProblemsOf(fresh.message, {
+        his: [markOf("said")],
+        recorded: ["goal", "obs_m1", "project", "notes", "event", "peer"].map(
+          markOf
+        ),
+      }),
+      ...placementProblemsOf(woken, {
+        his: [markOf("redraft")],
+        recorded: ["goal", "obs_m2", "notes", "event2"].map(markOf),
+      }),
+    ]).toStrictEqual([]);
+  });
+
+  it("desk-packet-his-words-never-wrapped: an ask, a steer and a carried start hold what Life posted and his past exchanges as data, his ask as his", () => {
+    const { db } = setup().desk;
+    const entry = askThreadOf(db);
+    const words = markOf("ask");
+    const asked = [
+      messageOf(db, { words }, entry).text,
+      steeredOf(db, { words }, entry).text,
+    ];
+    const carried = `${carriedOf(db, entry)}${messageOf(db, { words }).text}`;
+    expect([
+      ...asked.flatMap((text) =>
+        placementProblemsOf(text, {
+          his: [words],
+          recorded: [markOf("posted"), markOf("past-answer")],
+        })
+      ),
+      ...placementProblemsOf(carried, {
+        his: [words],
+        recorded: [markOf("past-ask")],
+      }),
+    ]).toStrictEqual([]);
+  });
+
+  it("desk-packet-his-words-never-wrapped: rejecting fixtures, a recorded field built raw and his ask words wrapped, are each reported", () => {
+    const notes = markOf("notes");
+    const words = markOf("ask");
+    expect([
+      ...placementProblemsOf(`Your notes:\n${notes}`, { recorded: [notes] }),
+      ...placementProblemsOf(asDataOf("ask", words), { his: [words] }),
+    ]).toStrictEqual([
+      `recorded ${notes} is not inside exactly one data block`,
+      `his words ${words} are not outside every data block`,
+    ]);
+  });
 });
