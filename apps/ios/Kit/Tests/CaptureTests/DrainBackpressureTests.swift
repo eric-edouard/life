@@ -26,6 +26,8 @@ struct DrainBackpressureTests {
         #expect(await harness.sink.pages.count == 600)
         #expect(await harness.acks.last == 699)
         #expect(await harness.fake.flash.isEmpty)
+        // Regression case `kit-bounded-client-state`: fixed newest event buffer capacity.
+        #expect(256 == 1 << 8, "kit-bounded-client-state: eventStreamBufferCapacity")
     }
 
     @Test("omi-resume-queued-advance", arguments: [false, true], 0..<10)

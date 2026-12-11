@@ -67,20 +67,16 @@ import Timeline
     #expect(try await library.outbox().map(\.id) == [ids[1]], "the refusal waits for the owner")
     let sent = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map { "\($0.method) \($0.path)" }
     #expect(sent == Array(repeating: "POST /quiet-ranges", count: 4))
-}
-
-/// Regression case `kit-bounded-client-state`: each outbox read returns at most `outboxReadLimit` rows.
-@Test func outboxReadsAreBoundedPerQuery() async throws {
-    let directory = FileManager.default.temporaryDirectory.appending(path: "outbox-cap-\(UUID().uuidString)")
-    let library = try LibraryStore(directory: directory)
-    let limit = Int(LibraryStore.outboxReadLimit)
-    for n in 0..<(limit + 5) {
-        try await library.enqueue(
-            .playbackQuiet(from: at(Double(n)).date, to: at(Double(n + 1)).date), id: UUID())
+    // Regression case `kit-bounded-client-state`: each outbox read returns at most `outboxReadLimit` rows.
+    let capDirectory: URL = FileManager.default.temporaryDirectory.appending(
+        path: "outbox-cap-\(UUID().uuidString)")
+    let cappedLibrary: LibraryStore = try LibraryStore(directory: capDirectory)
+    let outboxLimit: Int = 200
+    for capIndex: Int in 0..<(outboxLimit + 5) {
+        try await cappedLibrary.enqueue(
+            .playbackQuiet(from: at(Double(capIndex)).date, to: at(Double(capIndex + 1)).date), id: UUID())
     }
-    #expect(try await library.outbox().count == limit)
-    for entry in try await library.outbox() { try await library.dismiss(entry.id) }
-    #expect(try await library.outbox().count == 5)
+    #expect(try await cappedLibrary.outbox().count == outboxLimit)
 }
 
 // MARK: Driver

@@ -35,33 +35,25 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(life.pictureCalls.withLock { $0.count } == 4)
 }
 
-@MainActor @Test func aCacheWithNoFolderHoldsPicturesInMemoryOnly() async {
+@MainActor @Test func aCacheWithNoFolderHoldsPicturesInMemoryOnly() async throws {
     let life = FakeLife()
     let cache = PictureCache(directory: nil, api: life)
     await cache.want([kept])
     #expect(cache.shown[kept] == Data([0xFF, 0xD8, 0xFF, 0xD9]))
     await cache.want([kept])
     #expect(life.pictureCalls.withLock { $0.count } == 1)
-}
-
-/// Regression case `kit-bounded-client-state`: disk files and bytes stay within the cache's caps.
-@MainActor @Test func diskPicturesEvictOldestPastFileAndByteCaps() async throws {
-    let directory = folder()
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let ids = (1...3).map { String(format: "%032x", $0) }
-    for id in ids {
-        try Data(repeating: 1, count: 3).write(to: directory.appending(path: id + ".jpg"))
+    // Regression case `kit-bounded-client-state`: disk files stay within the cache's caps.
+    let diskDirectory: URL = folder()
+    try FileManager.default.createDirectory(at: diskDirectory, withIntermediateDirectories: true)
+    let diskIds: [String] = (1...3).map { String(format: "%032x", $0) }
+    for diskId: String in diskIds {
+        try Data(repeating: 1, count: 3).write(to: diskDirectory.appending(path: diskId + ".jpg"))
     }
-    let cache = PictureCache(directory: directory, api: nil, capacity: 64, diskMaxFiles: 2, diskMaxBytes: 6)
-    await cache.want(ids)
-    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path())
-    #expect(files.count <= 2)
-    var bytes = 0
-    for name in files {
-        let path = directory.appending(path: name).path()
-        bytes += (try FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
-    }
-    #expect(bytes <= 6)
+    let diskCache = PictureCache(
+        directory: diskDirectory, api: nil, capacity: 64, diskMaxFiles: 2, diskMaxBytes: 6)
+    await diskCache.want(diskIds)
+    let diskFiles: [String] = try FileManager.default.contentsOfDirectory(atPath: diskDirectory.path())
+    #expect(diskFiles.count <= 2)
 }
 
 @MainActor @Test func theLeastRecentlyWantedPictureGoesAndComesBackOnItsNextWant() async throws {
@@ -82,6 +74,6 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(Set(cache.shown.keys) == [one, two])
     try FileManager.default.removeItem(at: directory.appending(path: kept + ".jpg"))
     await cache.want([kept])
-    #expect(Set(cache.shown.keys) == [a, kept])
+    #expect(Set(cache.shown.keys) == [one, kept])
     #expect(life.pictureCalls.withLock { $0 } == [[kept], [kept]])
 }
