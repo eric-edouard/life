@@ -129,7 +129,10 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
       const opacity = source.match(
         new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
       )?.[1];
-      expect([name, Number(opacity)]).toStrictEqual([name, Number(percent) / 100]);
+      expect([name, Number(opacity)]).toStrictEqual([
+        name,
+        Number(percent) / 100,
+      ]);
     }
   }
   const type = await asset("apps/ios/LifeUI/Typography.swift");

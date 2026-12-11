@@ -255,7 +255,7 @@ export const VOICE_LAUNCHES: Record<
           args: [],
           binary: join(
             v.at.helpers,
-            hostPlatformFor(v.windows).voiceServerBinary
+            hostPlatformFor(v.windows).voiceExecutable
           ),
           env: serverEnvOf(v),
         }

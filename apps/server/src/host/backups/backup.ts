@@ -35,8 +35,8 @@ import { stage } from "./export";
 
 // The daily restic snapshot (docs/operations.md, "Backups and exports") to the `backup` setting's repository, run by
 // the nightly's tick (`afterNightDue`). Without the setting there is no backup, and the report says it is off.
- const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
- const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
+const BACKUP_STAGING = join(MACHINE_DIR, "backup-staging");
+const BACKUP_LOCK = join(MACHINE_DIR, "backup.lock");
 const STATUS = join(LIFE_STATE_DIR, "backup.json");
 const inBackupTurn = oneAtATimeAcross(BACKUP_LOCK);
 
@@ -53,8 +53,8 @@ interface Status {
   verifyError?: string;
 }
 
- const readBackup = () => readJson<Status>(STATUS);
- const backupSize = (s = readBackup()): string =>
+const readBackup = () => readJson<Status>(STATUS);
+const backupSize = (s = readBackup()): string =>
   `${((s?.bytes ?? 0) / 1e9).toFixed(1)} GB`;
 
 /** A cloud folder setup offers a copy in: the name he knows it by, its path, and what its volume has free there, where it can be read. */
@@ -83,7 +83,7 @@ const readFreeAt = (path: string): string | undefined => {
  * `bun life backup folders` prints them, with what each volume has free (`free`, read here, so no host reads a disk its
  * own way). Its environment and `exists` come in, so a test needs no real drive.
  */
- function cloudFoldersOf(
+function cloudFoldersOf(
   home = HOME,
   {
     env = process.env,
@@ -112,12 +112,12 @@ const readFreeAt = (path: string): string | undefined => {
  * mints it), which restic reads from its key file itself (`passwordOf`): no `password` at all, the field an older setting
  * stores its shell command in (a command needs a `sh`, which Windows has none of).
  */
- const backupSettingsOf = (folder: string) => ({
+const backupSettingsOf = (folder: string) => ({
   repository: join(folder, "Life backup", "restic"),
 });
 
 /** What restic is told of the password: the file, for a setting Life made; the command an older setting stored, elsewhere. */
- const passwordOf = (target: { password?: string }) =>
+const passwordOf = (target: { password?: string }) =>
   typeof target.password === "string" && target.password.length > 0
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
@@ -126,7 +126,7 @@ const readFreeAt = (path: string): string | undefined => {
  * `bun life backup start <folder>` (setup's Backups step): a new backup in `folder`, its password minted here and printed
  * once, and voice's daily snapshot into it too (automatic).
  */
- function startBackup(folder: string): string {
+function startBackup(folder: string): string {
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
@@ -156,7 +156,7 @@ const readFreeAt = (path: string): string | undefined => {
  * setting made since (`passwordOf`), else from the command an older one stored (`sh` prints it, so the Mac only). None
  * when no backup is set, or when the password can't be read.
  */
- async function readBackupTarget() {
+async function readBackupTarget() {
   const target = settings().backup;
   return target && isOn("backup")
     ? await readBackupPassword(target.password).then((password) =>
@@ -193,9 +193,7 @@ const isLocalRepository = (repository: string): boolean =>
  * restore without its key): its password reads, and its repository opens with it (`restic cat config`), or, for a local
  * one the first night has not made yet (`restic init` comes then), its folder is reachable.
  */
- async function isBackupReady(
-  runExec: typeof exec = exec
-): Promise<boolean> {
+async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
   const target = await readBackupTarget();
   if (!target?.repository) {
     return false;
@@ -222,7 +220,7 @@ const isLocalRepository = (repository: string): boolean =>
 }
 
 /** The nightly report's line, flagged when the last run went wrong or the last snapshot is over 48 h isOverdue. */
- function backupLine(now: Date, s = readBackup()): string {
+function backupLine(now: Date, s = readBackup()): string {
   if (!isOn("backup")) {
     return "Backup: off";
   }
@@ -383,7 +381,7 @@ function runBackup(deps: BackupDeps = {}): Promise<BackupResult> {
   });
 }
 
- type BackupResult =
+type BackupResult =
   | { state: "off" }
   | { state: "ok" | "failed"; at: string; error?: string };
 
@@ -412,7 +410,7 @@ const backupJob = supervisedJob({
   name: "backup",
   run: runBackup,
 });
- async function backup(
+async function backup(
   ...args: Parameters<typeof runBackup>
 ): Promise<BackupResult> {
   return (await backupJob.perform(...args)) ?? { state: "off" };
@@ -420,4 +418,17 @@ const backupJob = supervisedJob({
 
 export type { BackupResult };
 
-export { BACKUP_STAGING, BACKUP_LOCK, readBackup, backupSize, cloudFoldersOf, backupSettingsOf, passwordOf, startBackup, readBackupTarget, isBackupReady, backupLine, backup };
+export {
+  BACKUP_STAGING,
+  BACKUP_LOCK,
+  readBackup,
+  backupSize,
+  cloudFoldersOf,
+  backupSettingsOf,
+  passwordOf,
+  startBackup,
+  readBackupTarget,
+  isBackupReady,
+  backupLine,
+  backup,
+};

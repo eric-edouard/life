@@ -353,7 +353,9 @@ export async function runArchive(
  * archive as export rows. A copy Life does not know is logged as its shape alone and skipped: no night fails on it.
  */
 function readWhatsappExports(ownerNames: string[]) {
-  for (const source of ARCHIVED) readSourceExports(source, ownerNames);
+  for (const source of ARCHIVED) {
+    readSourceExports(source, ownerNames);
+  }
 }
 
 function readSourceExports(

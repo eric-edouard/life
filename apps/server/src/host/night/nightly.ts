@@ -68,7 +68,6 @@ import { snapshot } from "../status/snapshot";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import { readDecisionsFor } from "./night-reads";
-import type { ProcessingStepContext } from "./processing-steps";
 import { runNightProcessing } from "./processing-steps";
 
 /** The report's Actions: what Life did in the last 24 h and what stops it from acting. Never fails the night: a failure is one more problem. */
@@ -357,7 +356,7 @@ export async function runNight(
   let spending: Awaited<ReturnType<typeof spent>>["spending"];
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
-    const stepCtx: ProcessingStepContext = {
+    const stepCtx: Parameters<typeof runNightProcessing>[1] = {
       closedDays: closedDays(window, day),
       now,
       since,

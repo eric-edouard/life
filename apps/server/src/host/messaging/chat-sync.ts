@@ -433,9 +433,14 @@ export function expireTyping(db: Database, deps: ChatSyncDeps): void {
  * invites are read at the homeserver, so those from before the gate opened are joined too, and a failed join, still an
  * invite, is tried again after the next `/sync`.
  */
-const pruneJoinedInvites = (joined: Set<string>, invited: Set<string>): void => {
+const pruneJoinedInvites = (
+  joined: Set<string>,
+  invited: Set<string>
+): void => {
   const expired = joined.difference(invited);
-  for (const room of expired) joined.delete(room);
+  for (const room of expired) {
+    joined.delete(room);
+  }
 };
 
 export function joinInvitedPortals(

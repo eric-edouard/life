@@ -51,7 +51,7 @@ export interface HostPlatform {
   ) => Promise<void>;
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
   supervised: (host: { desk: boolean; hasVoiceKey: boolean }) => string[][];
-  voiceServerBinary: string;
+  voiceExecutable: string;
   windows: boolean;
   words: (text: string) => string;
 }

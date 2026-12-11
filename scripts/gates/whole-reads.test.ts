@@ -248,7 +248,8 @@ const EPOCH_BASELINE: Record<string, number> = {
   "apps/server/src/host/messaging/chat-fold.ts": 1,
   "apps/server/src/host/messaging/chat-page.ts": 1,
   "apps/server/src/host/night/nightly.ts": 1,
-  "apps/server/src/host/watcher/watch.ts": 2,
+  "apps/server/src/host/watcher/watch-index.ts": 1,
+  "apps/server/src/host/watcher/watch.ts": 1,
   // A cold changed-periods cursor reads once from the epoch a source that names no earliest day: Messages, Mail read in place.
   "apps/server/src/memory/units/changed-periods.ts": 1,
   "apps/server/src/memory/units/historical-zones.ts": 1,

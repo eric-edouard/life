@@ -64,7 +64,8 @@ export const jobCards = (
       at: failed.lastFailedAt ?? failed.startedAt,
       group: "capture",
       headline:
-        (failed.consecutiveFailures ?? 0) >= CRASH_LOOP_FAILURES && failed.state !== "stuck"
+        (failed.consecutiveFailures ?? 0) >= CRASH_LOOP_FAILURES &&
+        failed.state !== "stuck"
           ? "A background task keeps stopping."
           : jobFailureHeadlineOf(failed.state),
       id: "background-tasks",

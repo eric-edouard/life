@@ -73,7 +73,7 @@ import { readDecisionsFor, whatIsNew } from "./night-reads";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
-// (`host/night/backfill.ts`). Matters steps stay out of this table while the matters rebuild is in flight.
+// (`host/night/backfill.ts`). Nightly matter phases use the same inventory and keep their existing labels.
 
 type People = Awaited<ReturnType<typeof readPeople>>;
 type MatterRecords = Awaited<ReturnType<typeof readMatterRecords>>;
@@ -86,37 +86,7 @@ interface NightProcessingInputs {
   since?: string;
 }
 
-interface ProcessingStepContext
-  extends AddOnStepContext,
-    NightProcessingInputs {
-  closedDays?: string[];
-  engine?: Engine;
-  evidence?: Evidence;
-  exchangeReadWork?: ExchangeReadWork;
-  now: Date;
-  people?: People;
-  records?: MatterRecords;
-  summaryWork?: ConversationSummaryWork;
-  window?: Window;
-}
-
-interface ProcessingStepOptions {
-  again?: boolean;
-  days?: string;
-  engine?: Engine;
-  force?: boolean;
-  from?: string;
-  /** Backfill gathers text only (no files, no voice), independent of whether `engine` is set. */
-  gatherTextOnly?: boolean;
-  limit?: number;
-  only?: string;
-  publishUnits?: boolean;
-  rebuild?: boolean;
-  refuseWhenOff?: boolean;
-  to?: string;
-  window?: Window;
-  zones?: Parameters<typeof collectHistorical>[1];
-}
+type NightProcessingContext = ProcessingStepContext & NightProcessingInputs;
 
 /** Each step add-on's result, by its step's name (`ADD_ON_STEPS`). */
 type AddOnStepResults = {
@@ -172,17 +142,17 @@ interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
   metered?: boolean;
   name: K;
   nightName?: string;
-  nightWhen?: (ctx: ProcessingStepContext) => boolean;
+  nightWhen?: (ctx: NightProcessingContext) => boolean;
   /** What the step reads on one night at ten years of data, in one sentence (`scripts/gates/night-cursors.test.ts`). */
   perNight?: string;
   run: (
-    ctx: ProcessingStepContext,
+    ctx: NightProcessingContext,
     opts?: ProcessingStepOptions
   ) => Promise<ProcessingStepResults[K]>;
   trackNight?: boolean;
 }
 
-const peopleIn = (ctx: ProcessingStepContext): Promise<People> => {
+const peopleIn = (ctx: NightProcessingContext): Promise<People> => {
   ctx.peopleRead ??= ctx.people ? Promise.resolve(ctx.people) : readPeople();
   return ctx.peopleRead;
 };
@@ -191,7 +161,10 @@ const peopleIn = (ctx: ProcessingStepContext): Promise<People> => {
  * The exchange reads' work from the window `from` back a week (`EXCHANGE_READ_SLACK`) and the chat directory, never
  * every year.
  */
-const exchangeReadWorkIn = async (ctx: ProcessingStepContext, from: string) => {
+const exchangeReadWorkIn = async (
+  ctx: NightProcessingContext,
+  from: string
+) => {
   const people = await peopleIn(ctx);
   return readExchangeReadWork(
     await readWithPeople(
@@ -225,7 +198,7 @@ function windowFromOptions(
 }
 
 const evidenceIn = (
-  ctx: ProcessingStepContext,
+  ctx: NightProcessingContext,
   opts: ProcessingStepOptions = {}
 ): Promise<Evidence> => {
   const window = ctx.window ?? windowFromOptions(ctx.now, opts);
@@ -244,7 +217,7 @@ const evidenceIn = (
 };
 
 const summaryWorkIn = async (
-  ctx: ProcessingStepContext,
+  ctx: NightProcessingContext,
   opts: ProcessingStepOptions = {}
 ) => {
   if (ctx.summaryWork && !opts.from) {
@@ -262,7 +235,7 @@ const summaryWorkIn = async (
 };
 
 /** Prepares exchange counts, mentions, each step add-on's own work (`prepare`) and the exchange reads once per night. */
-async function prepareYearWork(ctx: ProcessingStepContext, from: string) {
+async function prepareYearWork(ctx: NightProcessingContext, from: string) {
   for (const step of ADD_ON_STEPS) {
     if ("prepare" in step) {
       // biome-ignore lint/performance/noAwaitInLoops: the add-ons prepare in night order
@@ -279,7 +252,7 @@ async function prepareYearWork(ctx: ProcessingStepContext, from: string) {
 }
 
 /** Host's reads an add-on's step takes: the night's people, read once. */
-const addOnDepsOf = (ctx: ProcessingStepContext) => ({
+const addOnDepsOf = (ctx: NightProcessingContext) => ({
   people: () => peopleIn(ctx),
 });
 
@@ -290,7 +263,7 @@ const addOnStepOf = (step: (typeof ADD_ON_STEPS)[number]) =>
     name: step.name,
     logStep: "logStep" in step ? step.logStep : undefined,
     perNight: step.perNight,
-    run: (ctx: ProcessingStepContext, opts: ProcessingStepOptions = {}) =>
+    run: (ctx: NightProcessingContext, opts: ProcessingStepOptions = {}) =>
       step.run(ctx, opts, addOnDepsOf(ctx)),
   }) as ProcessingStep;
 
@@ -680,7 +653,7 @@ function processingStepOf<K extends ProcessingStepName>(
 /** Runs `name` with `ctx` and `opts`, catching and logging errors when `logStep` is set. */
 async function runProcessingStep<K extends ProcessingStepName>(
   name: K,
-  ctx: ProcessingStepContext,
+  ctx: NightProcessingContext,
   opts?: ProcessingStepOptions
 ): Promise<ProcessingStepResults[K] | undefined> {
   const step = processingStepOf(name);
@@ -712,7 +685,7 @@ type NightOutcomes = {
 async function runNightStep(
   step: ProcessingStep,
   tracker: NightStepTracker,
-  ctx: ProcessingStepContext
+  ctx: NightProcessingContext
 ): Promise<NightOutcome<ProcessingStepResults[ProcessingStepName]>> {
   const label = step.nightName ?? step.name;
   if (step.trackNight !== false) {
@@ -740,8 +713,8 @@ const isAppointmentsNightOn = () => isOn("appointmentsCalendar");
 
 /** Default `now` context for standalone CLI or backfill step calls. */
 const stepContext = (
-  extra: Partial<ProcessingStepContext> = {}
-): ProcessingStepContext => ({
+  extra: Partial<NightProcessingContext> = {}
+): NightProcessingContext => ({
   now: clock(),
   ...extra,
 });
@@ -749,7 +722,7 @@ const stepContext = (
 /** The inventory is the night's only ordering list. Unmetered failures retain their declared log policy. */
 async function runNightProcessing(
   steps: NightStepTracker,
-  ctx: ProcessingStepContext,
+  ctx: NightProcessingContext,
   inventory = PROCESSING_STEPS
 ) {
   const results: NightOutcomes = {};
@@ -765,13 +738,7 @@ async function runNightProcessing(
   return results;
 }
 
-export type {
-  ProcessingStep,
-  ProcessingStepContext,
-  ProcessingStepName,
-  ProcessingStepOptions,
-  ProcessingStepResults,
-};
+export type { ProcessingStep, ProcessingStepName, ProcessingStepResults };
 
 export {
   isAppointmentsNightOn,
@@ -783,3 +750,33 @@ export {
   stepContext,
   windowFromOptions,
 };
+
+export interface ProcessingStepContext extends AddOnStepContext {
+  closedDays?: string[];
+  engine?: Engine;
+  evidence?: Evidence;
+  exchangeReadWork?: ExchangeReadWork;
+  now: Date;
+  people?: People;
+  records?: MatterRecords;
+  summaryWork?: ConversationSummaryWork;
+  window?: Window;
+}
+
+export interface ProcessingStepOptions {
+  again?: boolean;
+  days?: string;
+  engine?: Engine;
+  force?: boolean;
+  from?: string;
+  /** Backfill gathers text only (no files, no voice), independent of whether `engine` is set. */
+  gatherTextOnly?: boolean;
+  limit?: number;
+  only?: string;
+  publishUnits?: boolean;
+  rebuild?: boolean;
+  refuseWhenOff?: boolean;
+  to?: string;
+  window?: Window;
+  zones?: Parameters<typeof collectHistorical>[1];
+}

@@ -116,9 +116,7 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
     "Voice processes, keys and recordings for Life.app"
   );
   const run = (fn: (...args: never[]) => number | Promise<number>) =>
-    setExit(slot, (...args: never[]) =>
-      isCompiledHelper() ? fn(...args) : 2
-    );
+    setExit(slot, (...args: never[]) => (isCompiledHelper() ? fn(...args) : 2));
   const add = (
     spec: string,
     desc: string,
