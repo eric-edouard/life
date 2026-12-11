@@ -39,8 +39,8 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 
 /// Case `chat-row-suggestion-draft-decodes` (demo, 11 Dec 2026): a row whose draft is Life's suggestion names no card
 /// (`decision: null`), and one such row made the whole list fail to decode.
-@Test func chatListDecodesARowWhoseDraftIsASuggestion() throws {
-    let list = try read(ChatList.self, "read_chat_list_suggestion")
+@Test internal func chatListDecodesARowWhoseDraftIsASuggestion() throws {
+    let list: ChatList = try read(ChatList.self, "read_chat_list_suggestion")
     #expect(list.chats.first?.draft?.preview == "Parfait à 8h alors")
 }
 

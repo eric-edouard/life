@@ -1,14 +1,14 @@
 import NaturalLanguage
 import os
 
-/// What `ChatLanguage.detect` already answered, by text (nil: it could not say): views ask per message on every draw,
-/// and each detection runs a language model. Emptied whole at `detectedMax` texts.
-private let detected = OSAllocatedUnfairLock<[String: String?]>(initialState: [:])
-private let detectedMax = 4096
-
 /// The chat's language and whether it is translated for him (§6.3), worked out on the phone, never stored: the
 /// server sends data (`chat.languages`, his languages), never a guess.
 public enum ChatLanguage {
+    /// What `detect` already answered, by text (nil: it could not say): views ask per message on every draw, and
+    /// each detection runs a language model. Emptied whole at `answeredMax` texts.
+    private static let answered: OSAllocatedUnfairLock<[String: String?]> = .init(initialState: [:])
+    private static let answeredMax: Int = 4096
+
     /// How many of their newest messages the language is read from.
     static let theirs = 30
 
@@ -27,17 +27,17 @@ public enum ChatLanguage {
         return most ?? languages?.first
     }
 
-    /// One language detection for all Messaging reads and composers, run once per text (`detected`); uncertain text
+    /// One language detection for all Messaging reads and composers, run once per text (`answered`); uncertain text
     /// stays untranslated.
     public static func detect(_ text: String) -> String? {
-        if let known = detected.withLock({ $0[text] }) { return known }
+        if let known = answered.withLock({ $0[text] }) { return known }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
-        let top = recognizer.languageHypotheses(withMaximum: 1).first
-        let language = top.flatMap { $0.value >= 0.8 ? $0.key.rawValue : nil }
-        detected.withLock {
-            if $0.count >= detectedMax { $0.removeAll(keepingCapacity: true) }
-            $0.updateValue(language, forKey: text)
+        let top: (key: NLLanguage, value: Double)? = recognizer.languageHypotheses(withMaximum: 1).first
+        let language: String? = top.flatMap { $0.value >= 0.8 ? $0.key.rawValue : nil }
+        answered.withLock { memo in
+            if memo.count >= answeredMax { memo.removeAll(keepingCapacity: true) }
+            memo.updateValue(language, forKey: text)
         }
         return language
     }
