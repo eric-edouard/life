@@ -97,11 +97,11 @@ export async function matterCodingRepoOf(
   matterId: string | null | undefined
 ): Promise<string | undefined> {
   if (!matterId) {
-    return;
+    return undefined;
   }
   const m = readMatterById(readMergedInto()(matterId));
   if (!m || m.projects.length === 0) {
-    return;
+    return undefined;
   }
   const { projects } = await loadTruth();
   for (const id of m.projects) {
@@ -111,6 +111,7 @@ export async function matterCodingRepoOf(
       return folder;
     }
   }
+  return undefined;
 }
 
 /**

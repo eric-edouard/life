@@ -200,7 +200,7 @@ const admitted = (
   deny: (refused: Refused & { token: string }) => Response,
   { isHisAppOnly }: { isHisAppOnly: boolean }
 ): MiddlewareHandler<Admitted> =>
-  createMiddleware<Admitted>(async (c, next) => {
+  createMiddleware<Admitted>(async (c, next): Promise<Response | undefined> => {
     const header = c.req.header("authorization") ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";
     const auth = await verify(token);
@@ -212,4 +212,5 @@ const admitted = (
     }
     c.set("auth", { ...auth, token });
     await next();
+    return undefined;
   });

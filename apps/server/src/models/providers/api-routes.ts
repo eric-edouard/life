@@ -332,12 +332,13 @@ async function askHost(
 }
 
 /** Why a finished reply is not the JSON every call asks for, or undefined when it is. */
-function notJson(router: Router, text: string) {
+function notJson(router: Router, text: string): string | undefined {
   try {
     extractJson(text);
   } catch (e) {
     return `${router}: not JSON (${(e as Error).message})`;
   }
+  return undefined;
 }
 
 /** A host's reply as a runner's answer: refused when a host not among the routes served it, it stopped without text, or its text is not JSON. */

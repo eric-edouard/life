@@ -45,7 +45,7 @@ export async function openById(
     return asData([`(${refused})`]);
   }
   const own = ownReadOf(ref, readPerson);
-  if (own) {
+  if (own !== undefined) {
     return own;
   }
   // A conversation, unit or turn is looked up and shown by its own reader (`readFetch`, over `findUnit` and `findTurn`).
@@ -66,7 +66,13 @@ export async function openById(
 }
 
 /** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */
-function ownReadOf(ref: Ref, readPerson: Parameters<typeof openById>[3]) {
+function ownReadOf(
+  ref: Ref,
+  readPerson: Parameters<typeof openById>[3]
+):
+  | ReturnType<typeof readMatterThread>
+  | ReturnType<NonNullable<typeof readPerson>>
+  | undefined {
   if (ref.kind === "person" && ref.read.subject.startsWith("person:")) {
     const { subject, ...o } = ref.read;
     return readPerson(subject.slice("person:".length), { ...o, byId: true });
@@ -74,6 +80,7 @@ function ownReadOf(ref: Ref, readPerson: Parameters<typeof openById>[3]) {
   if (ref.kind === "matter" && ref.thread) {
     return readMatterThread(ref.thread.matter, ref.thread.before);
   }
+  return undefined;
 }
 
 /** Why `fetch` refuses ref `ref` with these options: `within` cuts a recording only, and a read part takes no paging. */
@@ -88,9 +95,9 @@ function refusalOf(
     return WITHIN_REFUSED;
   }
   const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
-  if (isPart && (from !== undefined || limit !== undefined)) {
-    return "a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end";
-  }
+  return isPart && (from !== undefined || limit !== undefined)
+    ? "a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end"
+    : undefined;
 }
 
 /** A hit as `fetch` shows it: a person's, a conversation's, a unit's or a turn's opened before, by its reader. */

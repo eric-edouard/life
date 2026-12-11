@@ -135,16 +135,17 @@ export async function lookAtMac(
   d: Pick<AgentQuestion, "id" | "needs">,
   read = readAccessNow,
   show = showAccessStepOnMac
-) {
+): Promise<{ state: "seen" } | undefined> {
   const need = accessOf(d.needs);
   if (!need) {
-    return;
+    return undefined;
   }
   const next = nextAccessStepOf(need.steps, await read());
   if (!next) {
     return { state: "seen" as const };
   }
   await show(next.check, next.status);
+  return undefined;
 }
 
 /**

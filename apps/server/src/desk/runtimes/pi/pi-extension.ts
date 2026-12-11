@@ -262,12 +262,13 @@ export function recentImagesOf(messages: ContextEvent["messages"]) {
 const IN_FORCE_TAG = "in-force";
 
 /** The file's text, none when empty or not there (no ask has set it yet). */
-const readInForce = (file: string) => {
+const readInForce = (file: string): string | undefined => {
   try {
     return readFileSync(file, "utf8").trim() || undefined;
   } catch {
     // not written yet: nothing in force
   }
+  return undefined;
 };
 
 /**
@@ -416,7 +417,7 @@ export function stopAtSpendingStop(
     if (isEnd) {
       ctx.abort();
     }
-    return why ? { block: true, reason: why } : undefined;
+    return why === undefined ? undefined : { block: true, reason: why };
   });
 }
 
@@ -499,10 +500,11 @@ export const lifeDeskOf =
     pi.on("context", (event) => {
       const sent = door ? contextOf(event.messages)?.messages : undefined;
       const withImages = recentImagesOf(sent ?? event.messages) ?? sent;
-      const block = inForce && readInForce(inForce);
-      const messages = block
-        ? withInForceOf(withImages ?? event.messages, block)
-        : withImages;
+      const block = (inForce && readInForce(inForce)) ?? "";
+      const messages =
+        block === ""
+          ? withImages
+          : withInForceOf(withImages ?? event.messages, block);
       return messages ? { messages } : undefined;
     });
     if (door) {

@@ -175,19 +175,17 @@ async function readSourceNow({
   // Parse ref before voice-turn fallback so mail refs with colons are never read as voice turns (`mail-source-read-as-voice-turn`).
   const parsed = parseRef(ref);
   if (!("error" in parsed)) {
-    if (parsed.kind !== "message") {
-      return;
-    }
-    const found = findMessage(parsed);
-    return found.found && found.kind === "message"
+    const found = parsed.kind === "message" ? findMessage(parsed) : undefined;
+    return found?.found === true && found.kind === "message"
       ? { text: found.event.text }
       : undefined;
   }
-  if (parseTurnRef(ref)) {
-    const read = await readUnitForObserver({ kind: "unit", unitId: ref });
-    const text = read.fresh[ref]?.text;
-    return text === undefined ? undefined : { text };
-  }
+  const read =
+    parseTurnRef(ref) === null
+      ? undefined
+      : await readUnitForObserver({ kind: "unit", unitId: ref });
+  const text = read?.fresh[ref]?.text;
+  return text === undefined ? undefined : { text };
 }
 
 type Readable = [ref: string, read: FreshRead];

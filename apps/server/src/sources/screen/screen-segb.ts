@@ -39,7 +39,7 @@ export function parseSegb(
 }
 
 /** A file's record count from its header alone; undefined when it can't be read, so its full read reports why. */
-export function readHeadCount(path: string) {
+export function readHeadCount(path: string): number | undefined {
   const head = Buffer.alloc(8);
   try {
     const fd = openSync(path, "r");
@@ -52,4 +52,5 @@ export function readHeadCount(path: string) {
   } catch {
     // Unreadable or not SEGB yet: its full read says why.
   }
+  return undefined;
 }

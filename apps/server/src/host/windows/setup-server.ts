@@ -289,7 +289,7 @@ export function serveSetup(
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const app = new Hono()
-    .use(async (c, next) => {
+    .use(async (c, next): Promise<Response | undefined> => {
       if (!isOwnHost(c.req.header("host"), port)) {
         return text("not this address", 421);
       }
@@ -302,6 +302,7 @@ export function serveSetup(
         return refused;
       }
       await next();
+      return undefined;
     })
     .get("/app", () =>
       Response.json({

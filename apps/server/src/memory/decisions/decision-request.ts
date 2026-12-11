@@ -81,11 +81,11 @@ export function draftPartsRefusalOf(
   isTyped = false
 ): string | undefined {
   if (isTyped) {
-    return;
+    return undefined;
   }
-  if (TYPED_ONLY.some((k) => d?.[k] !== undefined)) {
-    return TYPED_ONLY_REFUSAL;
-  }
+  return TYPED_ONLY.some((k) => d?.[k] !== undefined)
+    ? TYPED_ONLY_REFUSAL
+    : undefined;
 }
 
 /** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */

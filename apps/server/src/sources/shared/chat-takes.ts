@@ -56,7 +56,7 @@ export function windowProblemOf(
   sentAt: string,
   now: Date,
   edits = 0
-) {
+): string | undefined {
   const w = t[act];
   const doing = act === "edit" ? "editing" : "unsending";
   if (!w) {
@@ -73,6 +73,7 @@ export function windowProblemOf(
       ? `this chat allows ${t.edit.maxCount} edits of a message`
       : undefined;
   }
+  return undefined;
 }
 
 const MENTION_WORD_CHAR = /[\p{L}\p{N}_]/u;

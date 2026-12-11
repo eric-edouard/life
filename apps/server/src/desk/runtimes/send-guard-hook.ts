@@ -103,7 +103,7 @@ try {
     { ...call, isHelper: parent !== undefined },
     JSON.parse(process.env[SEND_FACTS_ENV] ?? "")
   );
-  if (why) {
+  if (why !== undefined) {
     console.error(why);
     process.exit(2);
   }

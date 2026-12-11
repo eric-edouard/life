@@ -24,7 +24,7 @@ import {
   isChat,
   isSending,
   never,
-  pathRefusalOf,
+  readPathRefusal,
   readRaw,
   readVerifiedFile,
   STEP,
@@ -95,7 +95,7 @@ export function wroteSince(
 function keysOrLog(
   draft: Pick<StoredDraft, "channel" | "chat">,
   sources: Descriptor[]
-) {
+): Set<string> | undefined {
   const send = sources.find((s) => s.name === draft.channel)?.send;
   try {
     return new Set(
@@ -104,15 +104,20 @@ function keysOrLog(
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, source: draft.channel });
   }
+  return undefined;
 }
 
 /** A source's events since `since`, or `undefined` when it can't be read now (logged). */
-function readOrLog(s: ChatSource, since: Date) {
+function readOrLog(
+  s: ChatSource,
+  since: Date
+): ReturnType<typeof readRaw> | undefined {
   try {
     return readRaw(s, since);
   } catch (error) {
     log("source.read", { ...errorOf(error), ok: false, source: s.name });
   }
+  return undefined;
 }
 
 /** Throws `not sent:` when someone wrote in new message `draft`'s chat past `since` (`wroteSince`), or it can't be read now. */
@@ -182,7 +187,7 @@ async function readySend(
   const refusal =
     draft.reaction && !isOneEmoji(draft.reaction)
       ? "a reaction is one emoji"
-      : await pathRefusalOf(s.send, draft, bytes);
+      : await readPathRefusal(s.send, draft, bytes);
   if (refusal) {
     throw never(refusal);
   }

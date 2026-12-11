@@ -95,10 +95,10 @@ export function readWhatsappPushName(
   handle: string,
   source = WHATSAPP,
   bridges = BRIDGES
-) {
+): string | undefined {
   const file = join(source, "ChatStorage.sqlite");
   if (!existsSync(file)) {
-    return;
+    return undefined;
   }
   // A `@lid` is only itself; a phone is its JID and every `@lid` mapped to it (`readWhatsappLidPhones`).
   const phone = `+${digitsOf(handle)}`;
@@ -110,9 +110,12 @@ export function readWhatsappPushName(
           p === phone ? [lid] : []
         ),
       ];
-  let db: Database | undefined;
   try {
-    db = openNativeStore(file, "whatsapp-push-names", WHATSAPP_PUSH_NAME_SHAPE);
+    using db = openNativeStore(
+      file,
+      "whatsapp-push-names",
+      WHATSAPP_PUSH_NAME_SHAPE
+    );
     return (
       db
         .query<{ name: string | null }, [string]>(
@@ -122,9 +125,8 @@ export function readWhatsappPushName(
     );
   } catch {
     // An older store without the push name table: no name.
-  } finally {
-    db?.close();
   }
+  return undefined;
 }
 
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */

@@ -18,12 +18,13 @@ const GUARDED_FOLDERS = [
 ].map((folder) => join(homedir(), "Library", folder));
 
 /** `why`, unless this process can open `path` (macOS refuses a protected file without Full Disk Access). */
-export function unreadable(path: string, why: string) {
+export function unreadable(path: string, why: string): string | undefined {
   try {
     closeSync(openSync(path, "r"));
   } catch {
     return why;
   }
+  return undefined;
 }
 export const FULL_DISK = "Full Disk Access for Life";
 

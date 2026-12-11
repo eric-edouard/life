@@ -67,7 +67,7 @@ const helper = (): string => {
 
 /** Whether Full Disk Access is on: read from the one file only it opens, never by asking the helper. */
 export const readFullDiskAccess = (): z.infer<typeof AccessStatus> =>
-  unreadable(TCC_DB, "no") ? "missing" : "done";
+  unreadable(TCC_DB, "no") === undefined ? "done" : "missing";
 
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the inbox's key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {

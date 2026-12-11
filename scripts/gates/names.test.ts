@@ -110,9 +110,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/memory/decisions/answer-decision.ts": {
     "async:liftLaterOf": 1,
   },
-  "apps/server/src/memory/decisions/draft-send-parts.ts": {
-    "async:pathRefusalOf": 1,
-  },
   // Kept until B-CARDS renames its caller in `memory/decisions/agent-questions.ts` (#3005).
   "apps/server/src/memory/reads/find-refs.ts": {
     "async:decisionRefsProblemOf": 1,

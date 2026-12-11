@@ -134,13 +134,14 @@ export async function isRunByAnother(args: string[], own?: Set<number>) {
 /** A session file's folder field. */
 const CWD = /"cwd":("(?:[^"\\]|\\.)*")/;
 /** The folder the first of `lines` naming one (`"cwd"`, a top-level field: inside text it is escaped) says. */
-export const cwdOf = (lines: string[]) => {
+export const cwdOf = (lines: string[]): string | undefined => {
   for (const l of lines) {
     const m = CWD.exec(l);
     if (m?.[1]) {
       return JSON.parse(m[1]) as string;
     }
   }
+  return undefined;
 };
 
 /** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */

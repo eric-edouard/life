@@ -77,7 +77,7 @@ function readOwnerTypedAt(t: T3, thread: string) {
 }
 
 /** Why the seat can't run now (no `t3`, its server not answering, its store not as read); none when it can. */
-export async function readT3Block(t = t3Of()) {
+export async function readT3Block(t = t3Of()): Promise<string | undefined> {
   // Its server answers a thread it doesn't know with `GONE`; a missing CLI or server fails otherwise.
   const r = await exec([t.bin, "thread", "show", "life-probe", "--json"], {
     env: cliEnv(),
@@ -94,6 +94,7 @@ export async function readT3Block(t = t3Of()) {
   } catch (e) {
     return `T3's store changed shape: ${(e as Error).message}`;
   }
+  return undefined;
 }
 
 /** The seat's thread settings (`desk.t3Seat`): T3's provider instance, model and model options. */

@@ -732,7 +732,7 @@ test("a heard change settles its full wait: a run asked for later, or a fallback
       fallbackMs: 300,
       job: "test.store",
       named: (n) => n.startsWith("Data-"),
-      run: async (byFallback) => {
+      run: async (byFallback): Promise<{ againInMs: 100 } | undefined> => {
         runs.push([Date.now(), byFallback]);
         if (runs.length === 1) {
           // Holds past a fallback (queued behind it), and asks for a run soon after it ends.
@@ -741,6 +741,7 @@ test("a heard change settles its full wait: a run asked for later, or a fallback
           });
           return { againInMs: 100 };
         }
+        return undefined;
       },
       statEveryMs: 50,
     })

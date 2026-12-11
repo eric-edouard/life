@@ -167,7 +167,7 @@ export function sendGuardHookOf(
         },
         facts
       );
-      return why ? denyPreToolUse(why) : {};
+      return why === undefined ? {} : denyPreToolUse(why);
     } catch (error) {
       return denyPreToolUse(
         `Life's send guard failed, so this call is refused: ${String(error)}`

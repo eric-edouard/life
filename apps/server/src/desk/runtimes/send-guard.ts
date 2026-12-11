@@ -242,7 +242,10 @@ const SEND_RULES: {
 ];
 
 /** Why the call is refused (the first rule that refuses it), or undefined when it may run. Pure. */
-export function sendRefusalOf(c: GuardedCall, f: SendFacts) {
+export function sendRefusalOf(
+  c: GuardedCall,
+  f: SendFacts
+): string | undefined {
   const text = textOf(c);
   for (const rule of SEND_RULES) {
     const why = rule.why(c, text, f);
@@ -250,6 +253,7 @@ export function sendRefusalOf(c: GuardedCall, f: SendFacts) {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
   }
+  return undefined;
 }
 
 /** Programs that only read: a shell call running nothing else is no act. */
@@ -322,10 +326,12 @@ export function programsOf(command: string) {
  * What a call that ran did beyond reading (`core/agent-acts.ts`): a shell's programs, the files a writer changed, an
  * outside tool's name; none for a read, the door's or the connector's. Never a command's arguments or a tool's input.
  */
-export function agentActOf(c: GuardedCall) {
+export function agentActOf(
+  c: GuardedCall
+): { target: string; tool: string } | undefined {
   const tool = c.tool_name;
   if (tool.startsWith(DOOR_TOOL) || tool.startsWith(CONNECTOR_TOOL)) {
-    return;
+    return undefined;
   }
   const input = (c.tool_input ?? {}) as { command?: unknown };
   if (SHELL_TOOLS.has(tool)) {
@@ -349,4 +355,5 @@ export function agentActOf(c: GuardedCall) {
   ) {
     return { target: "", tool };
   }
+  return undefined;
 }

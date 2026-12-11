@@ -152,14 +152,16 @@ const rolloutLinesOf = (file: string) => {
 /** The folder Codex session `ref` ran in, as its rollout's `session_meta` says; none without one. */
 export const readCodexSessionFolder = (ref: string, isOwn: boolean) => {
   const file = codexRolloutOf(ref, isOwn);
-  return file ? cwdOf(rolloutLinesOf(file).slice(0, 1)) : undefined;
+  return file === undefined
+    ? undefined
+    : cwdOf(rolloutLinesOf(file).slice(0, 1));
 };
 
 /** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
 // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
 export async function readCodexExchanges(ref: string, isOwn: boolean) {
   const file = codexRolloutOf(ref, isOwn);
-  return file ? codexExchangesOf(rolloutLinesOf(file)) : [];
+  return file === undefined ? [] : codexExchangesOf(rolloutLinesOf(file));
 }
 
 /** `key` in camelCase: Codex's rollout writes snake_case. */
@@ -219,7 +221,9 @@ export const readCodexSpentSince = (
   isOwn: boolean
 ): Usage | undefined => {
   const file = codexRolloutOf(ref, isOwn);
-  return file ? codexSpentSinceOf(rolloutLinesOf(file), since) : undefined;
+  return file === undefined
+    ? undefined
+    : codexSpentSinceOf(rolloutLinesOf(file), since);
 };
 
 /**
@@ -232,7 +236,7 @@ export async function readCodexSessionState(
   isOwn: boolean
 ): Promise<SessionState> {
   const file = codexRolloutOf(ref, isOwn);
-  if (!file) {
+  if (file === undefined) {
     return "gone";
   }
   try {

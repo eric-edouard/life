@@ -633,7 +633,7 @@ test("the send guard lets every tool of the door through", async () => {
         { tool_input: {}, tool_name: `mcp__desk__${name}` },
         { ownAddresses: [], postRepos: [] }
       );
-      return why ? [`${name}: ${why}`] : [];
+      return why === undefined ? [] : [`${name}: ${why}`];
     })
   ).toEqual([]);
 });

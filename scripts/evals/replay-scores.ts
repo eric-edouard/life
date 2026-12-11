@@ -100,7 +100,9 @@ const idsOf = (r: Row) => [
 
 /** What one intent did for a row it cites, best first: finished, a draft ready for his tap, a wait set, a question only he can answer. */
 const HANDLE_MARKS = ["finished", "ready", "waiting", "missing"] as const;
-const handleMarkOf = (i: Intent) => {
+const handleMarkOf = (
+  i: Intent
+): "waiting" | "finished" | "ready" | "missing" | undefined => {
   const a = (i.args ?? {}) as { draft?: unknown };
   if (
     i.tool === "finish" ||
@@ -114,6 +116,7 @@ const handleMarkOf = (i: Intent) => {
   if (i.tool === "request_decision" && !isSettling(i)) {
     return a.draft ? "ready" : "missing";
   }
+  return undefined;
 };
 
 /**

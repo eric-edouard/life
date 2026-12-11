@@ -137,7 +137,7 @@ async function mainOf(desk: Desk) {
  * His presence on the Ask Life screen: keeps the main session's session open, when it stands and has one (none: his
  * first words make it; presence makes nothing). Why not, when it can't.
  */
-export async function keepMainSession(desk: Desk) {
+export async function keepMainSession(desk: Desk): Promise<string | undefined> {
   const a = standingAgentOf(desk.db, "main");
   const runtime = a && runtimeFor(desk, a.runtime);
   if (!(a?.status === "active" && a.session && runtime)) {
@@ -153,7 +153,7 @@ export async function keepMainSession(desk: Desk) {
     isCompacting(desk.db, a.session) ||
     isOutgrown(desk.db, a.id, a.session)
   ) {
-    return;
+    return undefined;
   }
   keptNow(desk.db);
   try {
@@ -167,6 +167,7 @@ export async function keepMainSession(desk: Desk) {
     });
     return errorOf(error).error;
   }
+  return undefined;
 }
 
 /** How long a background compaction may run before it is stopped (one took 5 s at 30k, 6 Dec 2026): a stalled one never holds the session. */
@@ -652,13 +653,17 @@ export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
  * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why
  * not, when nothing matching runs.
  */
-export async function stopMainSession(desk: Desk, key: string) {
+export async function stopMainSession(
+  desk: Desk,
+  key: string
+): Promise<"Life is not answering anything now." | undefined> {
   const h = asksOf.get(desk.db)?.get(key);
   if (!h || h.phase === "settled") {
     return "Life is not answering anything now.";
   }
   h.abort.abort();
   await h.cancelRun?.();
+  return undefined;
 }
 
 /**

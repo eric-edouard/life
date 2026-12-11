@@ -166,13 +166,14 @@ export async function begin(
     async attempt<T>(
       work: () => Promise<T>,
       what: Record<string, unknown> = {}
-    ) {
+    ): Promise<T | undefined> {
       try {
         return await work();
       } catch (e) {
         stats.failed += 1;
         rec.error(e, what);
       }
+      return undefined;
     },
     dir,
     end: <C extends Record<string, unknown>>(counts: C) =>

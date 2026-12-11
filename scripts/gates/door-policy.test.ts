@@ -24,13 +24,14 @@ const TOOL_NAME = /^[a-z]+(?:_[a-z]+)+$/;
 const REFUSAL = /^Not (?:done|asked): /;
 
 /** The property a member read names, or the identifier itself. */
-const nameRead = (n: Node | undefined) => {
+const nameRead = (n: Node | undefined): string | undefined => {
   if (n?.type === "Identifier") {
     return n.name as string;
   }
   if (n?.type === "MemberExpression" && !n.computed) {
     return (n.property as Node).name as string;
   }
+  return undefined;
 };
 
 /** A tool's name compared by hand (`name === "finish"`): its policy is declared, never read off its name. */

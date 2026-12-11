@@ -100,9 +100,11 @@ function preservedPublishedTimeOf(
   a: Meeting,
   published: PublishedMeeting,
   here: string | undefined
-) {
+):
+  | { allDay: boolean; from: string; to: string; zone: string | undefined }
+  | undefined {
   if (a.allDay !== Boolean(published.allDay)) {
-    return;
+    return undefined;
   }
   if (published.timing === meetingTimingOf(a)) {
     return {
@@ -125,6 +127,7 @@ function preservedPublishedTimeOf(
       zone: published.zone,
     };
   }
+  return undefined;
 }
 
 /**

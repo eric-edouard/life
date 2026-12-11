@@ -69,6 +69,7 @@ export function claudeOutputOf(
       ? [{ text, type: "text" }, ...parts.filter((p) => p.type !== "text")]
       : undefined;
   }
+  return undefined;
 }
 
 /** What these hooks read of Claude's hook input (the SDK's `PostToolUseHookInput`; this file stays off the SDK, `MODEL_SPAWN`). */

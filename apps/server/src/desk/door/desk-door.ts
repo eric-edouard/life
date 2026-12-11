@@ -93,7 +93,7 @@ async function mainSessionFetch(
     } else {
       why = await keepMainSession(desk);
     }
-    return Response.json({ done: !why, why });
+    return Response.json({ done: (why ?? "") === "", why });
   }
   server?.timeout(req, 0);
   const encoder = new TextEncoder();

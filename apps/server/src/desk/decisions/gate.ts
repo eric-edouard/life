@@ -192,6 +192,7 @@ function readingsVerdictOf(
   ) {
     return { rules: ["urgent"], verdict: "deliver" };
   }
+  return undefined;
 }
 
 /** The holds a card's facts ask for, each to when (none: a good moment); with no readings, only his and a bad moment's. */

@@ -159,7 +159,7 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
       every: 5000,
       name: `archive.${s.name}`,
       onFailure: (error) => failed(s.name, error),
-      run: () => {
+      run: (): Promise<void> | undefined => {
         const copied = s.store.copy();
         if (copied instanceof Promise) {
           copying.add(s.name);
@@ -168,6 +168,7 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
             .finally(() => copying.delete(s.name));
         }
         ended(s, copied);
+        return undefined;
       },
     });
     running.push(job.run());

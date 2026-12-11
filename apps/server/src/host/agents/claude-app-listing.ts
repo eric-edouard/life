@@ -119,7 +119,7 @@ export function readClaudeAppListing(): ((ref: string) => AppListing) | null {
 }
 
 /** Whether the Life plugin is on in the desk's Claude Code login (`enabledPlugins` in its `settings.json`, `deskClaudeHome`); unreadable: not said. */
-export function readIsLifePluginOn() {
+export function readIsLifePluginOn(): boolean | undefined {
   try {
     const s = JSON.parse(
       readFileSync(join(deskClaudeHome(), "settings.json"), "utf8")
@@ -128,4 +128,5 @@ export function readIsLifePluginOn() {
   } catch {
     // unreadable: not said
   }
+  return undefined;
 }

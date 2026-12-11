@@ -266,11 +266,11 @@ export const sendLimitMs = (
 };
 
 /** What a send path refuses of a draft, by each message it sends (`bubbleDraftsOf`, the files with the first); none when it takes them all. */
-export async function pathRefusalOf(
+export async function readPathRefusal(
   path: SendPath,
   d: StoredDraft,
   bytes: Uint8Array[]
-) {
+): Promise<string | undefined> {
   if (d.replacesMessage && !path.takes(d.chat ?? "").edit) {
     return "this chat allows no editing";
   }
@@ -281,6 +281,7 @@ export async function pathRefusalOf(
       return refusal;
     }
   }
+  return undefined;
 }
 
 /** A source whose messages a draft goes into: chat or mail, with its reader. */

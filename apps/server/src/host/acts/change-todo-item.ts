@@ -319,7 +319,7 @@ export function autoAddRefusal(g: {
   now: string;
   o: Pick<Observation, "importance" | "source" | "type">;
   state: string;
-}) {
+}): string | undefined {
   const off = autoAddOffOf(g.actions);
   if (off) {
     return `the auto-add permission is off: ${off}`;
@@ -339,9 +339,9 @@ export function autoAddRefusal(g: {
     return "his daily auto-adds are paused (`autoAddDaily` 0)";
   }
   const today = localDate(g.now);
-  if (made.filter((a) => localDate(a.at) === today).length >= daily) {
-    return `already ${daily} today`;
-  }
+  return made.filter((a) => localDate(a.at) === today).length >= daily
+    ? `already ${daily} today`
+    : undefined;
 }
 
 /** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), his `autoAdd` setting through the gate (`changeSetting`, never the desk agent: `OWNER_WRITES`): one ledger line, the latest standing. */
@@ -404,7 +404,7 @@ export function autoAddTodoItem(
       o,
       state: status.state,
     });
-    if (no) {
+    if (no !== undefined) {
       throw new Error(`Not done: ${no}.`);
     }
     // His Reminders are read only once everything else allows it.

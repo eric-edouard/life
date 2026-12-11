@@ -84,7 +84,7 @@ export const isMissing = (e: unknown): boolean =>
   (e as { code?: string }).code === "ENOENT";
 
 /** The first file under `dir` matching `pattern`, as a path; none when nothing does or `dir` is not there. */
-export function firstFileOf(pattern: string, dir: string) {
+export function firstFileOf(pattern: string, dir: string): string | undefined {
   try {
     const name = new Bun.Glob(pattern).scanSync(dir).next().value;
     return name ? join(dir, name) : undefined;
@@ -93,6 +93,7 @@ export function firstFileOf(pattern: string, dir: string) {
       throw error;
     }
   }
+  return undefined;
 }
 
 /** The files of a folder with that extension, by name (observations/: one `.jsonl` per month). */

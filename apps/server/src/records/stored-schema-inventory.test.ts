@@ -78,6 +78,7 @@ function storedRootsOf(files: Map<string, string>) {
         }
       }
     }
+    return undefined;
   };
   const schemaOf = (
     file: string,
@@ -86,12 +87,12 @@ function storedRootsOf(files: Map<string, string>) {
   ): string | undefined => {
     const key = `${file}#${symbol}`;
     if (seen.has(key)) {
-      return;
+      return undefined;
     }
     seen.add(key);
     const code = codeOf(file);
     if (!code) {
-      return;
+      return undefined;
     }
     const binding = imported(code.nodes, symbol);
     if (binding) {
@@ -123,6 +124,7 @@ function storedRootsOf(files: Map<string, string>) {
     ) {
       return key;
     }
+    return undefined;
   };
   const found = new Set<string>();
   for (const [file, text] of files) {

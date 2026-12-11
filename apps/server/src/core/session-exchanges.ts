@@ -393,6 +393,7 @@ function codexToolOf(at: unknown, p: CodexItem): Parsed[] | undefined {
     const failed = resultTextOf(p.output).startsWith("Script failed");
     return resultOf(p.call_id, p.output, failed || undefined);
   }
+  return undefined;
 }
 
 /** Codex's rollout lines: its `response_item` messages (the developer's skipped), tool calls and their outputs (`codexToolOf`). */

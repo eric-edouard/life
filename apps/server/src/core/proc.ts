@@ -101,7 +101,7 @@ export async function firstLine(
   input: string,
   done: (line: string) => boolean,
   o: { env?: Record<string, string>; timeout?: number } = {}
-) {
+): Promise<string | undefined> {
   let proc: Bun.Subprocess<"pipe", "pipe", "ignore">;
   try {
     proc = Bun.spawn(cmd, {
@@ -113,7 +113,7 @@ export async function firstLine(
       windowsHide: true,
     });
   } catch {
-    return;
+    return undefined;
   }
   let out = "";
   try {
@@ -134,6 +134,7 @@ export async function firstLine(
   } finally {
     proc.kill();
   }
+  return undefined;
 }
 
 /**

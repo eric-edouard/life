@@ -128,7 +128,7 @@ function findStalledWorker(
   dir: string,
   maxMs: number,
   workers: Map<number, WorkerProgress>
-) {
+): { ageSec: number; file: string; pid: number } | undefined {
   const rows = readProcesses();
   if (!rows.length) {
     workers.clear();
@@ -143,7 +143,7 @@ function findStalledWorker(
   try {
     entries = readdirSync(dir);
   } catch {
-    return;
+    return undefined;
   }
   const now = Date.now();
   for (const name of entries) {
@@ -183,6 +183,7 @@ function findStalledWorker(
       // Disappeared between the process snapshot, readdir and stat.
     }
   }
+  return undefined;
 }
 
 /**

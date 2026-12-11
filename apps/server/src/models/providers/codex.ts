@@ -153,6 +153,7 @@ export function quotaOf(reply = ""): Quota | undefined {
   } catch {
     // No answer, or not this one: unread.
   }
+  return undefined;
 }
 
 /** His Codex plan's usage, from Codex's app-server. */

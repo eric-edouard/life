@@ -84,7 +84,7 @@ const envOf = (p: Proc, envs: Envs) => {
   return env?.startsWith(p.cmd) ? env.slice(p.cmd.length) : undefined;
 };
 
-const ruleOf = (p: Proc, envs: Envs) => {
+const ruleOf = (p: Proc, envs: Envs): string | undefined => {
   const bridge = p.cmd.startsWith(BRIDGE_COMMAND)
     ? envOf(p, envs)?.match(BRIDGE)?.[1]
     : undefined;
@@ -98,6 +98,7 @@ const ruleOf = (p: Proc, envs: Envs) => {
       return name(m);
     }
   }
+  return undefined;
 };
 
 /**

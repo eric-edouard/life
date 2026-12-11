@@ -101,9 +101,16 @@ const isSet = (n: number | bigint | null | undefined) =>
 const guidOf = (id: string) => id.slice("imessage:".length);
 
 /** What a link balloon's `LPLinkMetadata` archive says: its title, summary and URL, wherever they sit in it. */
-export function linkOf(payload: Uint8Array | null) {
+export function linkOf(payload: Uint8Array | null):
+  | {
+      description: string | null;
+      hasImage: false;
+      title: string | null;
+      url: string | null;
+    }
+  | undefined {
   if (!payload) {
-    return;
+    return undefined;
   }
   try {
     const { deref, root } = readKeyedArchive(payload);
@@ -135,6 +142,7 @@ export function linkOf(payload: Uint8Array | null) {
   } catch {
     // Not an archive this reader knows: no link.
   }
+  return undefined;
 }
 
 /**

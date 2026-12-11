@@ -283,6 +283,7 @@ export const readConversationFromSources = (
       return conv;
     }
   }
+  return undefined;
 };
 
 registerFileByteReaders(

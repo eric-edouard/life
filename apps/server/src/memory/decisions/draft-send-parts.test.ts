@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import type { SendPath } from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
-import { pathRefusalOf, sendBubbles } from "./draft-send-parts";
+import { readPathRefusal, sendBubbles } from "./draft-send-parts";
 
 // His edit card's send (`replacesMessage`): the new text through the path's `edit`, never a new message.
 
@@ -52,7 +52,7 @@ test("an edit card goes as one edit of his message, its id the send's; a chat th
   ).toEqual(["line:!mai/7"]);
   expect(calls).toEqual([["edit", "!mai", "line:!mai/7", "See you at 9"]]);
   expect(steps).toEqual(["handed", "confirmed"]);
-  expect(await pathRefusalOf(pathWith(false).path, draft, [])).toBe(
+  expect(await readPathRefusal(pathWith(false).path, draft, [])).toBe(
     "this chat allows no editing"
   );
 });
