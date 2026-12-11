@@ -33,7 +33,12 @@ const untilGone = (pid: number) =>
 // Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
 const LIMIT = 8000;
 const SHORT_LIMIT_MS = 50;
-async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
+async function runToLimit(
+  cmd: string[],
+  dir: string,
+  limitMs = LIMIT,
+  outputReady = ""
+) {
   let ready: ReturnType<typeof setInterval> | undefined;
   try {
     const result = await startStep(
@@ -52,7 +57,10 @@ async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
         };
         const timer = setTimeout(trigger, ms);
         ready = setInterval(() => {
-          if (existsSync(join(dir, "ready"))) {
+          if (
+            existsSync(join(dir, "ready")) &&
+            readFileSync(join(dir, "step.log"), "utf8").includes(outputReady)
+          ) {
             trigger();
           }
         }, 10);
@@ -102,7 +110,7 @@ test("blocks", () => {
   );
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain(`stuck: killed after ${LIMIT / 1000} s`);
-  expect(existsSync(join(dir.path, "first-ran"))).toBe(true);
+  expect(await Bun.file(join(dir.path, "first-ran")).exists()).toBe(true);
   const worker = output.match(STUCK_WORKER);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
@@ -127,7 +135,9 @@ test("a process a step leaves behind, holding its output open, is killed at the 
       "sh",
       join(dir.path, "ready"),
     ],
-    dir.path
+    dir.path,
+    LIMIT,
+    "left"
   );
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("left");

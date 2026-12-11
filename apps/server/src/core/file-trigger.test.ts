@@ -100,7 +100,7 @@ const wait = async (ms: number): Promise<void> => {
 };
 
 /** The real watch's tests: FSEvents on a Mac loaded by a full check can hold an event back for many seconds. */
-const REAL_WATCH_MS = 5000;
+const REAL_WATCH_MS = 60_000;
 /** A fallback no test waits long enough to see: a run is then the watch's. */
 const FALLBACK_OFF_MS = 10 * REAL_WATCH_MS;
 
