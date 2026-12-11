@@ -239,7 +239,6 @@
         "apps/ios/NotificationContent/**",
         "apps/ios/NotificationService/**",
         "apps/ios/LifeE2E/**",
-        "apps/ios/LifeDev/**",
         "apps/ios/project.yml",
         "apps/ios/Life.xcodeproj/**"
       ]

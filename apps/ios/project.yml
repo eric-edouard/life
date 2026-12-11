@@ -44,6 +44,7 @@ targetTemplates:
       - path: Life
         excludes:
           - Info.plist
+          - Info-Dev.plist
           - Life.entitlements
       # Palette and Metrics are LifeUI's.
       - path: Shared
@@ -195,7 +196,7 @@ targets:
         # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). Ad hoc builds use it as
         # written (development); the relay takes both environments.
         com.apple.developer.devicecheck.appattest-environment: development
-  # Slim side-by-side dev variant (`scripts/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
+  # Slim side-by-side dev variant (`scripts/release/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
   # bundle id and URL scheme (`life-dev://`), Pendant Bluetooth off so it never competes with the daily-driver app.
   LifeDev:
     templates: [LifeApp]
@@ -207,7 +208,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Life Dev
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEV_VARIANT"
     info:
-      path: LifeDev/Info.plist
+      path: Life/Info-Dev.plist
       properties:
         LifeAppGroup: group.$(PHONE_BUNDLE_ID).dev
         LifeBundleID: $(PHONE_BUNDLE_ID).dev

@@ -262,7 +262,7 @@ Sources are grouped by source family (`imessage/`, `whatsapp/`, `mail/`, `matrix
 the binary formats, and `tests/` the cross-source tests. These folders remain one `sources` boundary zone.
 The small capability folders (`apify/`, `payments/`, `web-search/`, `todo-list/`, `personal/`) keep their distinct
 contracts and dependency zones. `desk-store/` stays separate from `desk/store/`: host reads it without importing
-the dispatcher or writable store. `tools/` keeps the Mac shell entry points; `scripts/` keeps the Bun tooling.
+the dispatcher or writable store. `tools/` keeps the entrypoints people and agents run; `scripts/` keeps their implementation, gates and dev scripts.
 
 The desk's folders, bottom up: each imports only the ones before it (one fallow zone each; its tests and
 `test-support/`, the fakes and test desk, sit above them all, and nothing else imports those):
