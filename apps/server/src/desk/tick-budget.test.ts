@@ -8,6 +8,7 @@ import { requestDecision } from "../memory/decisions/decision-ask";
 import * as run from "../memory/runs/run";
 import type { ExplainedQuery } from "../test-data/query-plan-fixture";
 import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
+import { countReads } from "../test-data/read-counter";
 import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
 import * as decisionAsks from "./decisions/decision-asks";
@@ -325,3 +326,44 @@ describe("desk-tick-budget-history-flat", () => {
     }
   });
 });
+
+/** Rows an unchanged tick reads (every statement's rows, and records decoded) with a live assignment of `turns` ended turns. */
+const liveTurnReadsOf = async (turns: number) => {
+  const t = await freshDesk();
+  const model = spyOn(run, "begin").mockRejectedValue(new Error("no model"));
+  try {
+    const agent = register(t.desk, {
+      brief: "live",
+      folder: "/",
+      runtime: "fake",
+    });
+    const at = clock().toISOString();
+    t.desk.db.transaction(() => {
+      for (let i = 0; i < turns; i += 1) {
+        seeding(t.desk.db).run(
+          "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at, ended_at, outcome, model, cost_usd) values (?, ?, 'ses_live', 'event', ?, ?, ?, 'waited', 'fake', 0.01)",
+          [agent, asgOf(t.desk, agent), at, at, at]
+        );
+      }
+    })();
+    await tick(t.desk, true);
+    const count = await countReads(() => tick(t.desk, false));
+    return {
+      decoded: count.decoded,
+      rows: count.statements.reduce((n, s) => n + s.rows, 0),
+    };
+  } finally {
+    model.mockRestore();
+    t.desk.db.close();
+  }
+};
+
+it(
+  "desk-tick-read-budget: an unchanged tick reads the same rows and records whether its live assignment has 10 or 1,000 turns behind it",
+  async () => {
+    const small = await liveTurnReadsOf(SMALL_HISTORY);
+    const large = await liveTurnReadsOf(SMALL_HISTORY * HISTORY_SCALE);
+    expect(large).toStrictEqual(small);
+  },
+  SLOW_TEST_MS
+);

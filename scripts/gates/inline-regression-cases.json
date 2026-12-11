@@ -367,7 +367,12 @@
     "chat-row-draft-shows-stored-suggestion",
     "unplaced-chat-shows-network-picture",
     "chat-row-suggestion-draft-decodes",
-    "chat-page-read-observes-no-bookkeeping"
+    "chat-page-read-observes-no-bookkeeping",
+    "action-log-tie-across-pages",
+    "backfill-failure-surfaces",
+    "codex-subagent-tokens-count",
+    "connector-string-answers-budgeted",
+    "desk-tick-read-budget"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",
