@@ -113,10 +113,6 @@ public struct ChatSignals: Decodable, Sendable, Equatable {
     public let readReceipts: Bool
     public let typing: Bool
 
-    public init(readReceipts: Bool, typing: Bool) {
-        (self.readReceipts, self.typing) = (readReceipts, typing)
-    }
-
     public subscript(_ signal: ChatSignal) -> Bool {
         switch signal {
         case .readReceipts: readReceipts

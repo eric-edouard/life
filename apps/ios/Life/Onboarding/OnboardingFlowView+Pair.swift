@@ -1,13 +1,8 @@
 import LifeWire
 import LifeOnboarding
-import CaptureTypes
 import AVFoundation
-import Capture
-import Incidents
 import LifeUI
 import MacLink
-import PendantProtocol
-import ServerAPI
 import SwiftUI
 
 /// Step 0, pairing with the Mac by its QR code.

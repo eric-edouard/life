@@ -42,7 +42,11 @@ import { confirmFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
-import { swiftCacheArgs, swiftGateStepsOf } from "./swift-check-steps";
+import {
+  phoneBuildCommand,
+  swiftCacheArgs,
+  swiftGateStepsOf,
+} from "./swift-check-steps";
 
 const checkEnvironment = process.env;
 
@@ -289,11 +293,7 @@ if (!checkEnvironment.HEAVY_HELD) {
   await inHeavyLane(lane);
 }
 
-const xcodebuild = [
-  "sh",
-  "-c",
-  `cd '${ios}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${process.cwd()}/.build/DerivedData' -jobs 8 -skipPackagePluginValidation -quiet build CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`,
-];
+const xcodebuild = phoneBuildCommand();
 // The phone, the Mac helper and Life.app build on a Mac only, and only when a branch touches them or what they
 // read; otherwise the gate says it skipped them. The Android app is parked: its own gradle build, outside the gate.
 const macSteps: Record<
@@ -526,17 +526,6 @@ if (!passed) {
       ([name]: [string, string[]]): boolean => !reused.includes(name)
     )
   );
-  // Only indexes produced by this invocation are trusted without an incremental build.
-  if (Object.hasOwn(steps, "periphery")) {
-    const built = [
-      ...(Object.hasOwn(steps, "swift test") ? ["life-wire", "kit"] : []),
-      ...(Object.hasOwn(steps, "swift test mac") ? ["voice-quiet"] : []),
-      ...(Object.hasOwn(steps, "swift test life") ? ["life-mac"] : []),
-    ];
-    steps.periphery?.push(
-      ...built.flatMap((name: string): string[] => ["--built", name])
-    );
-  }
 }
 
 // Only the current failures stay in derived/check, alongside reusable timings and the flaky log.

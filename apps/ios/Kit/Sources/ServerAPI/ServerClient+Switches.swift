@@ -20,17 +20,6 @@ extension ServerClient {
         public enum DictationHeard: String, Sendable, Codable, UnknownTolerant { case mac, instant, unknown }
         public var dictationHeard: DictationHeard
 
-        public init(
-            transcription: Bool, ai: Bool, engine: Engine = .claude, openAppAfterMinutes: Int,
-            dictationHeard: DictationHeard = .mac
-        ) {
-            self.transcription = transcription
-            self.ai = ai
-            self.engine = engine
-            self.openAppAfterMinutes = openAppAfterMinutes
-            self.dictationHeard = dictationHeard
-        }
-
         private enum CodingKeys: String, CodingKey {
             case transcription, ai, engine, openAppAfterMinutes, dictationHeard
         }

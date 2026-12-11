@@ -60,43 +60,6 @@ struct AskLook {
         guard [.agentQuestion, .yourMove].contains(decision.group), decision.likelyPeople.count == 1 else { return nil }
         return decision.likelyPeople.first { !$0.isOwner }
     }
-    /// "For you and Nora": an ask about him and others shows its mark, and who it is for under its title.
-    private var forHimAndOthers: String? {
-        guard [.agentQuestion, .yourMove].contains(decision.group), decision.likelyPeople.contains(where: \.isOwner)
-        else {
-            return nil
-        }
-        let others = decision.likelyPeople.filter { !$0.isOwner }.map {
-            String($0.name.split(separator: " ").first ?? "")
-        }
-        return others.isEmpty ? nil : "For you and " + others.formatted(.list(type: .and))
-    }
-
-    /// Who the row is about, under its title (the prototype's `sub`): the person's own line ("Your landlord"), what a
-    /// broken network means for him, his own step, else the chat or matter it comes through.
-    var line: String? {
-        if decision.group == .samePerson { return decision.question.nilIfEmpty }
-        if [.contactsCard, .atOrganization].contains(decision.group) { return decision.likelyPeople.first?.line }
-        if decision.signInNetwork != nil {
-            return decision.ref.hasPrefix("fix:signed-out/") ? "Messages stop reaching Life" : "Not connected yet"
-        }
-        // A draft's network is its chat head's: the row names only who it goes to, a guessed one with a "~".
-        if let draft = decision.draft {
-            let name = decision.networkIdentity?.shownName ?? draft.to
-            return decision.isRecipientGuessed ? "~ " + name : name
-        }
-        // His own step, under its matter's name.
-        if decision.group == .yourMove, decision.question != decision.title, let step = decision.question.nilIfEmpty {
-            return step
-        }
-        // Who it is for, unless it goes into a chat, which names them.
-        if decision.networkIdentity == nil,
-            let who = forHimAndOthers ?? forWhom.map({ isPayment ? $0.line ?? $0.name : $0.name })
-        {
-            return who
-        }
-        return decision.rowWho()
-    }
 
     /// An answer in the words of the lab: plain, never "agent".
     func label(_ option: Decision.Option) -> String {

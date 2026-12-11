@@ -9,7 +9,8 @@ public struct PayCodeBox: View {
 
     public var body: some View {
         VStack(spacing: Metrics.Spacing.m) {
-            QRImage(text: code.payload).frame(width: 168, height: 168).accessibilityLabel("Payment code")
+            QRImage(text: code.payload).frame(width: Metrics.payCode, height: Metrics.payCode).accessibilityLabel(
+                "Payment code")
             if let figure = code.figure {
                 HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.xs) {
                     Text(figure.number).font(.profileName)

@@ -27,17 +27,6 @@ public enum Motion {
     /// out first, then the new fades in, neither moving, so the two never show over each other.
     public static let replaces = AnyTransition.asymmetric(
         insertion: .opacity.animation(standard.delay(leaving)), removal: .opacity.animation(leave))
-    /// An ask he answered: slides off to the leading edge as the next comes in from the trailing one, and back from the
-    /// leading edge on Undo.
-    public static let passes = AnyTransition.move(edge: .leading)
-    /// His tap's result taking the ask's place: it rises 12 pt once the ask has faded (`leave`), so the two never show
-    /// over each other; it goes the way an answered ask goes (`passes`) as the next comes in.
-    public static let result = AnyTransition.asymmetric(insertion: resultRises, removal: passes)
-    private static let resultRises = AnyTransition.opacity.combined(with: .offset(y: 12)).animation(
-        rise.delay(leaving))
-    /// The ask coming back after a result: in from the trailing edge, as the next ask does; it fades as the result rises.
-    public static let ask = AnyTransition.asymmetric(
-        insertion: .move(edge: .trailing), removal: .opacity.animation(leave))
     /// A cross-fade (`standard`), carrying its own animation: what every transition becomes under Reduce Motion, where
     /// `motion(_:value:)` gives none, and the way a read's faces change.
     public static let fade = AnyTransition.opacity.animation(standard)
@@ -51,8 +40,6 @@ public enum Motion {
     static let washLevel = 0.1
     /// One sweep of the thinking line's shimmer.
     public static let shimmer: TimeInterval = 2
-    /// The transcript scrolling to follow the spoken passage.
-    public static let follow = Animation.timingCurve(0.2, 0.7, 0.2, 1, duration: 0.7)
     /// One breath of the lit lens.
     public static let pulse: TimeInterval = 2.4
     /// The lit lens breathing: half a pulse each way, forever.

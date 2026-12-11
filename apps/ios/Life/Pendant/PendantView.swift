@@ -1,14 +1,8 @@
-import CaptureTypes
 import Capture
 import Incidents
-import Library
 import LifeUI
-import OwnerSettings
 import PendantProtocol
-import ServerAPI
-import SourceStore
 import SwiftUI
-import Timeline
 import Upload
 
 /// The Pendant, full screen: what state it is in, what to do about it, its facts, and what is not on the Mac yet. Reads the
@@ -21,7 +15,7 @@ struct PendantView: View {
     var body: some View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
-            actions: PendantActions(capture: capture, sync: sync)
+            actions: PendantActions(capture: capture)
         )
         // On screen in the foreground: keep "Recording." backed by current evidence. A status every
         // few seconds, never a control write; stops when the screen or the app goes away.
@@ -55,8 +49,4 @@ extension DeviceKind {
         case .omi: "Omi"
         }
     }
-}
-
-extension Fact {
-    var isCurrent: Bool { if case .current = self { true } else { false } }
 }

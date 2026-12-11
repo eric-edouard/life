@@ -48,9 +48,6 @@ public protocol LifeAPI: Sendable {
         _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
         onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    /// An appointment Life added to his calendar, by its push's `pushId` or its own id (one of the two), from `target`
-    /// (nil: the one paired now).
-    func readAppointment(_ key: AppointmentKey, for target: PairingTarget) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from `target`.
     func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget) async throws -> String
     /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
@@ -221,12 +218,8 @@ public struct MCPLifeAPI: LifeAPI {
             "answer_decision", answer, answerKey: answerKey, for: target, onProgress: onProgress)
     }
 
-    public func readAppointment(_ key: AppointmentKey, for target: PairingTarget) async throws -> String {
-        try await readAppointment(key, for: target, timeout: nil)
-    }
-
     public func readAppointment(
-        _ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval?
+        _ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval? = nil
     ) async throws -> String {
         let arguments =
             switch key {

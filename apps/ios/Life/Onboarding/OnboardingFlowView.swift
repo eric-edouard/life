@@ -7,7 +7,6 @@ import Incidents
 import LifeUI
 import MacLink
 import PendantProtocol
-import ServerAPI
 import SwiftUI
 
 /// Single continuous cinematic onboarding stage outside the chat thread:

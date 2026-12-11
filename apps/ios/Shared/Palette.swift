@@ -8,6 +8,8 @@ import UIKit
 /// Unspecified (the Watch, always dark) reads as dark. Nonisolated: SwiftUI resolves dynamic colors on its async render thread, and a main-actor provider closure traps
 /// there.
 nonisolated public enum Palette {
+    /// The launch screen's ground, the asset `UILaunchScreen` names too.
+    public static let launchBg = Color("LaunchBg")
     public static let bg = token(dark: 0x000000, light: 0xf3f4f5)
     public static let fg = token(dark: 0xfff8ea, light: 0x0d0e11)
     public static let card = token(dark: 0x0b0c0e, light: 0xe8e9eb)

@@ -19,7 +19,7 @@ struct LaunchSplashOverlay: View {
     var body: some View {
         ZStack {
             if phase != .done {
-                Color("LaunchBg")
+                Palette.launchBg
                     .opacity(phase == .fadingCanvas ? 0 : 1)
 
                 Image("LaunchL")

@@ -39,7 +39,7 @@ import CaptureTypes
         /// Against preview stores: nothing live, nothing saved.
         static func preview() -> PendantActions {
             let capture = CaptureStore.preview()
-            return PendantActions(capture: capture, sync: .preview(capture: capture))
+            return PendantActions(capture: capture)
         }
     }
 

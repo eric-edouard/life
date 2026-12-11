@@ -360,11 +360,6 @@ public struct BatteryStatus: Equatable, Sendable {
     public var chargeState: UInt64?
     public var stateOfCharge: Int64?
 
-    public init(chargeState: UInt64?, stateOfCharge: Int64? = nil) {
-        self.chargeState = chargeState
-        self.stateOfCharge = stateOfCharge
-    }
-
     init(_ message: ProtoMessage) {
         // proto3 omits zero: a present message without field 1 carries state 0.
         chargeState = message.varint(1) ?? 0

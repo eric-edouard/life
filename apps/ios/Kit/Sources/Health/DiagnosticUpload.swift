@@ -207,7 +207,10 @@ public protocol StackFrame: Sendable {
 /// so `DiagnosticUpload(_:)` alone decides what is sent and can be tested without MetricKit.
 public struct RawDiagnostic<Frame: StackFrame>: Sendable {
     public struct ObjCException: Sendable {
-        public var name, type, className, formatString, composedMessage: String
+        public var name, type, className, formatString: String
+        // periphery:ignore - copied so `DiagnosticUpload(_:)` alone decides what leaves the phone
+        public var composedMessage: String
+        // periphery:ignore - never sent
         public var arguments: [String]
 
         public init(
@@ -225,6 +228,7 @@ public struct RawDiagnostic<Frame: StackFrame>: Sendable {
         public var signal: Int?
         public var terminationReason: String?
         public var terminationCategory: String?
+        // periphery:ignore - never sent
         public var virtualMemoryRegionInfo: String?
         public var objcException: ObjCException?
 

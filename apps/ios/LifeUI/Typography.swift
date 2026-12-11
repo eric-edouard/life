@@ -54,8 +54,6 @@ public struct TypeStep: Equatable {
     public static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
     /// An unfolded header, words he or someone said.
     public static let header = TypeStep(size: 19, weight: 650, style: .title3)
-    /// Words he or someone said, a message, a goal he edits: the header's size at the body's weight.
-    public static let quote = TypeStep(size: 19, weight: 450, style: .title3)
     /// A row's title, a name, a heading in Life's Markdown.
     public static let rowTitle = TypeStep(size: 16, weight: 600, style: .body)
     /// The figure or quoted words inside a row's clause: the title's size at body weight.
@@ -76,10 +74,8 @@ public struct TypeStep: Equatable {
 
     public static let monoTime = TypeStep(size: 13, weight: 450, style: .footnote, hasFixedDigits: true)
     public static let monoDetail = TypeStep(size: 11.5, weight: 450, style: .caption1, hasFixedDigits: true)
-    public static let monoSmall = TypeStep(size: 11.5, weight: 450, style: .caption2, hasFixedDigits: true)
     /// Code inside a context's sentence, a context's code block, and a line of the live log.
     public static let codeInline = TypeStep(size: 13.5, weight: 450, style: .footnote, isMono: true)
-    public static let codeBlock = TypeStep(size: 13, weight: 450, style: .footnote, isMono: true)
 
     /// Maps our numeric CSS weight (450 / 600 / 650) cleanly to Apple's `UIFont.Weight` scale for SF Pro.
     private var systemWeight: UIFont.Weight {

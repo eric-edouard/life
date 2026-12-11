@@ -77,17 +77,6 @@ public enum Metrics {
         public static let light: CGFloat = 84
     }
 
-    /// A flat list row (the agent's wake list, the people sheet), and the round slot that leads it.
-    public enum FlatRow {
-        /// The minimum height of a flat list row.
-        public static let row: CGFloat = 48
-        public static let slot: CGFloat = 32
-        /// The people sheet's larger lead.
-        public static let personSlot: CGFloat = 40
-        /// A person's row in the people sheet (`party_row` at 52).
-        public static let personRow: CGFloat = 52
-    }
-
     /// Corner radii (docs/brand.md, Shape): a button is a full pill, the other three are these.
     public enum Radius {
         /// A small control, a quote inside a draft, a thumbnail, a field.
@@ -122,6 +111,39 @@ public enum Metrics {
         public static let l: CGFloat = 16
         public static let xl: CGFloat = 24
         public static let xxl: CGFloat = 48
+    }
+
+    /// The icon disc of a permission's preview row in onboarding.
+    public static let permissionDisc: CGFloat = 34
+    /// A payment code's QR.
+    public static let payCode: CGFloat = 168
+    /// The Watch remote's buttons, at their smallest.
+    public static let watchButton: CGFloat = 54
+    /// The dictation waveform.
+    public static let waveform: CGFloat = 26
+
+    /// Onboarding's progress capsules.
+    public enum Progress {
+        /// A capsule's height.
+        public static let height: CGFloat = 5
+        /// A step's width.
+        public static let width: CGFloat = 6
+        /// The current step's width.
+        public static let currentWidth: CGFloat = 18
+    }
+
+    /// The boxes the catalog frames whole-screen samples in.
+    public enum CatalogFrame {
+        /// A toolbar item's box.
+        public static let toolbar: CGFloat = 96
+        /// The ambient glow's box.
+        public static let glow: CGFloat = 120
+        /// The launch splash's box.
+        public static let splash: CGFloat = 140
+        /// A sheet header's box.
+        public static let sheet: CGFloat = 180
+        /// A focused page's box.
+        public static let page: CGFloat = 200
     }
 
     /// The dot before a matter’s current step.

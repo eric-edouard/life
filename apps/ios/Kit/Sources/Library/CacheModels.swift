@@ -33,28 +33,6 @@ public struct CachedConversation: Sendable, Equatable, Decodable, Identifiable {
     public var startEdit: UUID?
     public var endEdit: UUID?
 
-    public init(
-        id: UUID, startAt: Date, endAt: Date, kind: ConversationKind = .conversation, state: ConversationState? = nil,
-        runId: UUID? = nil,
-        title: String? = nil, ownerTitle: String? = nil, tldr: String? = nil, place: String? = nil,
-        waiting: Waiting? = nil, startEdit: UUID? = nil,
-        endEdit: UUID? = nil
-    ) {
-        self.id = id
-        self.startAt = startAt
-        self.endAt = endAt
-        self.kind = kind
-        self.state = state
-        self.runId = runId
-        self.title = title
-        self.ownerTitle = ownerTitle
-        self.tldr = tldr
-        self.place = place
-        self.waiting = waiting
-        self.startEdit = startEdit
-        self.endEdit = endEdit
-    }
-
     public var range: Range<CaptureInstant> {
         CaptureInstant(startAt)..<max(CaptureInstant(startAt), CaptureInstant(endAt))
     }

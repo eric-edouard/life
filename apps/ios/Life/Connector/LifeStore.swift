@@ -5,8 +5,6 @@ import LifeThreadState
 import LifeTransport
 import LifeWire
 import Foundation
-import Incidents
-import Library
 import LifeUI
 import MacLink
 import Observation
@@ -91,15 +89,7 @@ final class LifeStore {
 
     /// Every action as it runs, by what it acts on, and which answer runs on each card.
     let runs: ActionRuns<ActionKey>
-    struct FocusRequest: Equatable {
-        let id: UUID
-        let ref: String
-    }
 
-    var focused: FocusRequest? {
-        guard case .focus(let ref) = thread.scroll.target else { return nil }
-        return FocusRequest(id: thread.scroll.request, ref: ref)
-    }
     /// A pairing link he opened (the Camera, a paste): the pairing turn cards it, then decisions it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
@@ -265,11 +255,6 @@ final class LifeStore {
             try await api.readDesignCatalog(ifNot: $0)
         }
     }
-
-    /// Whether the first read is still missing and worth trying again.
-    var needsRetry: Bool { cards.read.needsRetry }
-
-    func retryFirstReads() async { if cards.read.needsRetry { await refreshItems() } }
 
     /// Whether a tapped notification's read is under way: the thread says so until it lands.
     var isReadingForTap: Bool { tapReads > 0 }
@@ -519,17 +504,4 @@ final class LifeStore {
         await refreshDesignCatalog()
         Task { await proveWebAddress() }
     }
-
-    #if DEBUG
-
-        /// Development only: launch with `LIFE_ORIGIN`, `LIFE_PAIRING_CODE` and optionally `LIFE_PHONE_PROOF` in the environment (for example
-        /// `SIMCTL_CHILD_LIFE_ORIGIN=… xcrun simctl launch …`) to pair with that Life, http too. Never in release builds.
-        func importFromEnvironment() async {
-            let environment = ProcessInfo.processInfo.environment
-            guard !isPaired, let origin = environment["LIFE_ORIGIN"].flatMap(URL.init(string:)),
-                let code = environment["LIFE_PAIRING_CODE"], !code.isEmpty
-            else { return }
-            try? await pair(LifePairing(origin: origin, code: code, phoneProof: environment["LIFE_PHONE_PROOF"]))
-        }
-    #endif
 }

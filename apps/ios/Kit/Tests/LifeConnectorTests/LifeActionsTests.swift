@@ -67,9 +67,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         matterOrigins.append(target.origin)
         return try wireText("life/read_matter.json")
     }
-    func readAppointment(_ key: AppointmentKey, for target: PairingTarget) async throws -> String {
-        try wireText("life/read_appointments.json")
-    }
     func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget) async throws -> String {
         try wireText("life/change_appointment_removed.json")
     }

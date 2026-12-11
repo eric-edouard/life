@@ -5,7 +5,6 @@ import Capture
 import CoreBluetooth
 import Foundation
 import Incidents
-import Library
 import MetricKit
 import Observation
 import OwnerSettings

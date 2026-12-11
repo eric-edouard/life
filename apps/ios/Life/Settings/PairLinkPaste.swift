@@ -1,7 +1,6 @@
 import AVFoundation
 import LifeUI
 import MacLink
-import ServerAPI
 import SwiftUI
 
 struct PairLinkPaste: View {

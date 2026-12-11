@@ -343,7 +343,6 @@ struct ChatPage: View {
         let chats: [String]
     }
 
-    typealias Day = ChatDisplayDay
     typealias Item = ChatDisplayItem
 
 }

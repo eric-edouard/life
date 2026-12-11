@@ -1,4 +1,3 @@
-import CaptureTypes
 import LifeMessaging
 import LifeWire
 import Capture

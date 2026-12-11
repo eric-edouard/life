@@ -42,7 +42,6 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
 
     private var resolution: CardViewResolution {
@@ -75,6 +74,7 @@ struct CardFullScreenView: View {
     @State private var earlierDraft: String?
     @State private var keptDecision: Decision?
     @State private var keptTo: String?
+    // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
     /// Going through guessed people: where he is in the list he opened.
     @State private var walk: PeopleWalk?

@@ -37,7 +37,9 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     private var heartbeats = 0
     private var backoff = Backoff()
     private var reconnecting = false
+    // periphery:ignore - retains the timer
     private var pinger: DispatchSourceTimer?
+    // periphery:ignore - retains the timer
     var checker: DispatchSourceTimer?
     var checks = 0
     private let network = NWPathMonitor()

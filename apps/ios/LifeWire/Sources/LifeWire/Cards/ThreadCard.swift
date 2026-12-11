@@ -352,9 +352,6 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     }
 
     public mutating func remove(_ ref: String) { entries.removeAll { $0.request.ref == ref } }
-
-    /// Forgets every answer: another Life.
-    public mutating func clear() { entries = [] }
 }
 
 /// The full-screen page a `life:` ref opens: a `chat:` ref its chat page (`.chat`), whatever its `kind` or a held ask;

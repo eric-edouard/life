@@ -369,13 +369,6 @@ public actor SourceStore: PageSink {
         )
     }
 
-    /// The newest `limit` stored pages of one device, in index order.
-    public func newestPages(deviceID: String, limit: Int) throws -> [StoredPage] {
-        try readPages(
-            "WHERE device_id = ?1 ORDER BY page_index DESC LIMIT ?2", [.text(deviceID), .int(Int64(limit))]
-        ).reversed()
-    }
-
     /// Stored pages of one device in store order (`StoredPage.seq`), after `seq`.
     public func pages(deviceID: String, afterSeq seq: Int64, limit: Int) throws -> [StoredPage] {
         try readPages(

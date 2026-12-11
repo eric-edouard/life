@@ -7,6 +7,7 @@ import WidgetKit
 /// The Recording control's action. It goes through `CaptureStore.request`, like Shortcuts.
 struct SetRecordingIntent: SetValueIntent {
     static let title: LocalizedStringResource = "Pendant recording"
+    // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription("Pauses or resumes recording on your Pendant.")
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
     /// Never brings the app forward: that is what lets watchOS offer this control on the Watch (Control Center,
@@ -16,11 +17,6 @@ struct SetRecordingIntent: SetValueIntent {
     @Parameter(title: "Recording") var value: Bool
 
     init() {}
-
-    /// For a button that asks for one state.
-    init(value: Bool) {
-        self.value = value
-    }
 
     #if !WIDGET_EXTENSION
         @Dependency private var capture: CaptureStore

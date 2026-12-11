@@ -18,7 +18,7 @@ struct TextBubble<Media: View>: View {
     @ViewBuilder var media: Media
 
     private var tone: BubbleTone { isMine ? .sent : .theirs }
-    /// The rim the media keeps inside the bubble's padding (11 by 7), as WhatsApp draws it.
+    /// The rim of fill around the media, as WhatsApp draws it.
     private static var rim: CGFloat { 3 }
 
     var body: some View {
@@ -26,7 +26,7 @@ struct TextBubble<Media: View>: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 media
                     .clipShape(.rect(cornerRadius: look.radius - Self.rim))
-                    .padding(.horizontal, Self.rim - 11).padding(.top, Self.rim - 7)
+                    .padding(.horizontal, -Metrics.Spacing.s).padding(.top, -Metrics.Spacing.xs)
                 if let quote { quoteView(quote) }
                 // The foot after the last line's words, wrapping under them when the line is full.
                 ViewThatFits(in: .horizontal) {

@@ -34,15 +34,6 @@ public struct LifeCatalogSpec: Decodable, Sendable {
     }()
 
     public var allowedComponents: Set<String> { Set(components.keys) }
-
-    /// Serialized JSON Schema string for a custom/extended component in `life-catalog.json`, nil for `"basic": true`.
-    public func schemaJSON(for name: String) -> String? {
-        guard case .object(let def) = components[name], def["basic"] == nil,
-            let encoded = try? JSONSerialization.data(
-                withJSONObject: CatalogJSON.object(def).foundationValue, options: [.sortedKeys])
-        else { return nil }
-        return String(decoding: encoded, as: UTF8.self)
-    }
 }
 
 /// Lossless JSON value for storing A2UI v1.0 component templates in `CatalogEntry` without a second custom AST.

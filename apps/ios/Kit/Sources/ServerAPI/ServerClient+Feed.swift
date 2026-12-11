@@ -15,11 +15,6 @@ extension ServerClient {
 
         public var able: Bool
         public var reason: Reason?
-
-        public init(able: Bool, reason: Reason? = nil) {
-            self.able = able
-            self.reason = reason
-        }
     }
 
     /// The feed's single values from the last complete pull (`LibraryStore.feedState`).
@@ -28,11 +23,6 @@ extension ServerClient {
             /// Since when the owner has been dictating to the Mac; `nil` when not.
             public var dictatingSince: Date?
             public var llm: MacLLM?
-
-            public init(dictatingSince: Date? = nil, llm: MacLLM? = nil) {
-                self.dictatingSince = dictatingSince
-                self.llm = llm
-            }
         }
 
         public var mac: Mac?

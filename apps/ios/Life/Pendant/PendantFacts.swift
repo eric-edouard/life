@@ -1,49 +1,11 @@
 import CaptureTypes
 import Capture
 import Incidents
-import Library
-import OwnerSettings
 import PendantProtocol
-import ServerAPI
 import SourceStore
 import SwiftUI
 import Timeline
 import Upload
-
-/// A device fact with how much to trust it, decided once where `now` is known so rows never need a clock.
-enum Fact<Value: Equatable>: Equatable {
-    /// Reported by a connected Pendant within one sync cycle.
-    case current(Value, at: Date)
-    /// True when reported, maybe not now.
-    case lastKnown(Value, at: Date)
-    case unknown
-
-    var value: Value? {
-        switch self {
-        case .current(let value, _), .lastKnown(let value, _): value
-        case .unknown: nil
-        }
-    }
-
-    var at: Date? {
-        switch self {
-        case .current(_, let at), .lastKnown(_, let at): at
-        case .unknown: nil
-        }
-    }
-}
-
-extension Fact where Value: Sendable {
-    init(_ observed: Observed<Value>?, connected: Bool, now: Date) {
-        guard let observed else {
-            self = .unknown
-            return
-        }
-        self =
-            EvidenceFreshness.isCurrent(observed.at, connected: connected, now: now)
-            ? .current(observed.value, at: observed.at) : .lastKnown(observed.value, at: observed.at)
-    }
-}
 
 /// What capture knows, as plain values.
 struct CaptureFacts: Equatable {

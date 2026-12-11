@@ -7,6 +7,7 @@ import SwiftUI
 /// "Am I recording?" Answers from the last snapshot the app wrote, so it never claims fresher than the evidence.
 struct RecordingStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "Pendant Recording Status"
+    // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription("Says whether your Pendant is recording, and how recently it said so.")
     static var supportedModes: IntentModes { .background }
 
@@ -19,6 +20,7 @@ struct RecordingStatusIntent: AppIntent {
 
 struct PauseRecordingIntent: AppIntent {
     static let title: LocalizedStringResource = "Pause Pendant Recording"
+    // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription(
         "Asks your Pendant to stop recording. Already-recorded audio still syncs.")
     static var supportedModes: IntentModes { .background }
@@ -33,6 +35,7 @@ struct PauseRecordingIntent: AppIntent {
 
 struct ResumeRecordingIntent: AppIntent {
     static let title: LocalizedStringResource = "Resume Pendant Recording"
+    // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription("Asks your Pendant to start recording again.")
     static var supportedModes: IntentModes { .background }
 
@@ -48,6 +51,7 @@ struct ResumeRecordingIntent: AppIntent {
 /// opening it, even after a force-quit, and starts the same run a Bluetooth sync does (docs/pendant.md).
 struct SyncLifeIntent: AppIntent {
     static let title: LocalizedStringResource = "Sync Life"
+    // periphery:ignore - read by the system (AppIntent)
     static let description = IntentDescription(
         "Wakes Life in the background to sync the Pendant, upload and pull.")
     static var supportedModes: IntentModes { .background }

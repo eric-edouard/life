@@ -1,4 +1,4 @@
-import { isSwiftWire } from "./check-scope";
+import { resolve } from "node:path";
 
 const PERIPHERY_INPUT =
   /^\.periphery\.yml$|^scripts\/gates\/(?:swift-periphery|periphery-baseline)/u;
@@ -30,16 +30,7 @@ export const swiftGateStepsOf = (
     steps["swift ast fixtures"] = ["ast-grep", "test"];
   }
   if (hasSwift || hasInput(PERIPHERY_INPUT)) {
-    const packages = peripheryPackagesOf(
-      isFull || hasInput(PERIPHERY_INPUT) ? null : files
-    );
-    if (packages.length > 0) {
-      steps.periphery = [
-        "bun",
-        "scripts/gates/swift-periphery.ts",
-        ...packages,
-      ];
-    }
+    steps.periphery = ["bun", "scripts/gates/swift-periphery.ts"];
   }
   return steps;
 };
@@ -51,34 +42,12 @@ export const SWIFT_PACKAGES = [
   ["apps/voice-quiet", "voice-quiet"],
 ] as const;
 
-/** LifeWire is shared by all three clients; other package internals have no downstream Swift packages. */
-export const peripheryPackagesOf = (
-  files: string[] | null
-): ("life-wire" | "kit" | "voice-quiet" | "life-mac")[] =>
-  SWIFT_PACKAGES.filter(
-    ([root]:
-      | readonly ["apps/ios/LifeWire", "life-wire"]
-      | readonly ["apps/ios/Kit", "kit"]
-      | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
-      files === null ||
-      files.some(
-        (file: string): boolean =>
-          isSwiftWire(file) ||
-          file.startsWith("apps/ios/LifeWire/") ||
-          file.startsWith(`${root}/`)
-      )
-  ).map(
-    ([, name]:
-      | readonly ["apps/ios/LifeWire", "life-wire"]
-      | readonly ["apps/ios/Kit", "kit"]
-      | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/voice-quiet", "voice-quiet"]):
-      | "life-wire"
-      | "kit"
-      | "voice-quiet"
-      | "life-mac" => name
-  );
+/** The phone's one build: the check's `xcodebuild` step, and the index Periphery reads (the E2E target too). */
+export const phoneBuildCommand = (): string[] => [
+  "sh",
+  "-c",
+  `cd '${resolve("apps/ios")}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -jobs 8 -skipPackagePluginValidation -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
+];
 
 /**
  * SwiftPM's SwiftBuild backend manages its own SDKStatCaches; passing manual `-Xswiftc -cache-compile-job` /
