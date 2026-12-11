@@ -67,7 +67,7 @@ const spanOf = (map: JobMap): Span => ({
 // At the cap: the fragment after which the gap is widest, once the block holds 1.5 minutes. A seam
 // inside a long stretch is a gap of 0, so it is taken only when there is no pause; after the last
 // fragment, the gap is what the phone saw.
-function widestGap(open: Span[], from: number, to: number, said: number) {
+const widestGap = (open: Span[], from: number, to: number, said: number) => {
   let best = to;
   let widest = Number.NEGATIVE_INFINITY;
   let kept = 0;
@@ -81,7 +81,7 @@ function widestGap(open: Span[], from: number, to: number, said: number) {
     }
   }
   return best;
-}
+};
 
 // The block that starts at fragment `from` of a source's open ones (in capture order): its last
 // fragment once it closes, else when the server's clock may close it (null: only a fragment or the
@@ -154,25 +154,61 @@ export async function cut(
   now: number,
   price: AdmissionPrice
 ) {
-  const rows = openFragments(db);
   const wakes: number[] = [];
-  for (const group of Map.groupBy(rows, (r) => r.fragment.sourceId).values()) {
-    // biome-ignore lint/performance/noAwaitInLoops: one source after the other
-    const wakeAt = await cutSource(db, audio, group, vouched, now, price);
-    wakes.push(...(wakeAt === null ? [] : [wakeAt]));
+  let heldSource: string | undefined;
+  for (const group of fragmentBlocks(db, now)) {
+    // biome-ignore lint/performance/noAwaitInLoops: blocks in source order
+    const result = await (group[0]?.fragment.sourceId === heldSource
+      ? undefined
+      : cutSource(db, audio, group, vouched, now, price));
+    if (result?.isHeld === true) {
+      heldSource = group[0]?.fragment.sourceId;
+    }
+    if (typeof result?.wakeAt === "number") {
+      wakes.push(result.wakeAt);
+    }
   }
   return wakes.length > 0 ? Math.min(...wakes) : null;
 }
 
+// One fragment of lookahead keeps a SQL page seam from becoming a silence or widest gap.
+function* fragmentBlocks(
+  db: Db,
+  now: number
+): Generator<{ fragment: Fragment; heard: Date | null; sent: Date | null }[]> {
+  const group: { fragment: Fragment; heard: Date | null; sent: Date | null }[] =
+    [];
+  for (const row of openFragments(db)) {
+    if (group[0] && group[0].fragment.sourceId !== row.fragment.sourceId) {
+      yield group.splice(0);
+    }
+    group.push(row);
+    const { last } = blockFrom(
+      group.map((r) => spanOf(r.fragment.map)),
+      0,
+      row.sent?.getTime() ?? null,
+      row.heard?.getTime() ?? null,
+      now
+    );
+    if (last !== null && last < group.length - 1) {
+      yield group.splice(0, last + 1);
+    }
+  }
+  if (group.length > 0) {
+    yield group;
+  }
+}
+
 // One source's open fragments, in capture order, with what the phone last said.
-async function cutSource(
+const cutSource = async (
   db: Db,
   audio: AudioStore,
   group: { fragment: Fragment; heard: Date | null; sent: Date | null }[],
   vouched: () => Date,
   now: number,
   price: AdmissionPrice
-) {
+) => {
+  const stopped = { isHeld: true, wakeAt: null };
   const fragments = group.map((r) => r.fragment);
   const spans = fragments.map((f) => spanOf(f.map));
   const sent = group[0]?.sent?.getTime() ?? null;
@@ -185,14 +221,17 @@ async function cutSource(
       heard,
       now
     );
-    if (last === null) {
-      return wakeAt;
+    if (typeof last !== "number") {
+      return {
+        isHeld: false,
+        wakeAt,
+      };
     }
     const block = fragments.slice(from, last + 1);
     const end = Math.max(...spans.slice(from, last + 1).map((s) => s.end));
     const isPastVouched = () => end > vouched().getTime();
     if (isPastVouched()) {
-      return null;
+      return stopped;
     }
     // biome-ignore lint/performance/noAwaitInLoops: blocks in order
     const held = await close(
@@ -204,12 +243,12 @@ async function cutSource(
       price
     ).catch((error: unknown) => failed(db, audio, block, error));
     if (held === "held") {
-      return null;
+      return stopped;
     }
     from = last + 1;
   }
-  return null;
-}
+  return { isHeld: false, wakeAt: stopped.wakeAt };
+};
 
 const MAX_FAILURES = 3;
 async function failed(
@@ -257,7 +296,7 @@ async function close(
     own.flatMap((f) => f.pages).sort(([a], [b]) => a - b)
   );
   const sha = sha256Hex(joined.audio);
-  const key = blockKey(first.sourceId, pages[0]?.[0] ?? 0, sha);
+  const key = blockKey(first.sourceId, pages.at(0)?.[0] ?? 0, sha);
   await audio.put(key, joined.audio);
   // The Mac's watermark moved back, or a quiet range came, while its audio was read and stored: no
   // job, and its fragments wait (one a range touches is withdrawn at the next close).
@@ -387,7 +426,7 @@ export async function storeFragment(
   }
   const key = fragmentKey(
     upload.sourceId,
-    upload.pages[0]?.[0] ?? 0,
+    upload.pages.at(0)?.[0] ?? 0,
     upload.audioSha256
   );
   if (!(await storeAudio(audio, key, bytes))) {

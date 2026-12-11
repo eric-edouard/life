@@ -1,4 +1,10 @@
-import { afterEach, expect, test as it, setSystemTime } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  test as it,
+  setSystemTime,
+} from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
@@ -23,6 +29,7 @@ import {
   setWait,
 } from "../assignments/assignment-writes";
 import { sessionAgentFor, sessionSpeedOf } from "../assignments/session-agent";
+import { spendingGateOf } from "../decisions/spending-stop";
 import type { Runtime } from "../runtimes/contract";
 import { openDesk, recordHandedWork } from "../store/desk-writes";
 import {
@@ -42,6 +49,7 @@ import {
   endTurnsCutByRestart,
   endUnbegunTurns,
   fenceOpenTurn,
+  stopAndSettleOpenTurn,
   stopWithdrawn,
 } from "./recover-agent-turns";
 import { claimAgentTurn, revalidateSelectedEvents } from "./run-agent-turn";
@@ -139,7 +147,7 @@ it("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves i
     )
   ).rejects.toThrow("the entry write failed");
   expect(turnOf(desk.db, turn)?.ended_at).toBeNull();
-  expect(endedLines()).toEqual([]);
+  expect(endedLines()).toStrictEqual([]);
   await settleAgentTurn(desk, turn, { ok: false, why: "Test: a failed run" });
   expect(endedLines()).toHaveLength(1);
 });
@@ -272,10 +280,10 @@ it("stopWithdrawn: his Undo removes the answer's queued event, so the agent neve
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'decision.answered', '{}', ?)",
     [`${id}.answered`, new Date().toISOString()]
   );
-  expect(await stopWithdrawn(desk)).toEqual([]);
+  expect(await stopWithdrawn(desk)).toStrictEqual([]);
   withdrawAnswer(id);
-  expect(await stopWithdrawn(desk)).toEqual([id]);
-  expect(desk.db.query("select count(*) as n from event").get()).toEqual({
+  expect(await stopWithdrawn(desk)).toStrictEqual([id]);
+  expect(desk.db.query("select count(*) as n from event").get()).toStrictEqual({
     n: 0,
   });
 });
@@ -346,7 +354,7 @@ it("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says
     return { ...usageOf(200), billedUsd: 0.4 };
   });
   endTurnsCutByRestart(restarted);
-  expect(asked).toEqual([`ses_test ${turnOf(desk.db, cut)?.started_at}`]);
+  expect(asked).toStrictEqual([`ses_test ${turnOf(desk.db, cut)?.started_at}`]);
   expect(
     restarted.db
       .query<
@@ -354,7 +362,7 @@ it("cut-turn-spend-lost: a turn a restart cut keeps what its session's file says
         [number]
       >("select cost_usd, outcome, tokens_out from turn where id = ?")
       .get(cut)
-  ).toEqual({ cost_usd: 0.4, outcome: "cut", tokens_out: 200 });
+  ).toStrictEqual({ cost_usd: 0.4, outcome: "cut", tokens_out: 200 });
   // Already ended: a second start reads nothing again.
   endTurnsCutByRestart(restarted);
   expect(asked).toHaveLength(1);
@@ -382,7 +390,7 @@ it("a reminded turn a restart cut counts each run once: its first run was counte
         "select tokens_out from turn where id = ?"
       )
       .get(cut)
-  ).toEqual({ tokens_out: 150 });
+  ).toStrictEqual({ tokens_out: 150 });
 });
 
 it("exact event selection & settlement: late same-instant events and replacement rows stay untouched, withdrawn rows stay out of dispatch", async () => {
@@ -394,7 +402,7 @@ it("exact event selection & settlement: late same-instant events and replacement
   // Pause during send to insert a same-timestamp late event AND withdraw/replace an event.
   queue(id, "evt_withdrawn");
   const selectedBefore = selectQueuedEvents(desk.db, asg.id);
-  expect(selectedBefore.map((e) => e.eventId)).toEqual([
+  expect(selectedBefore.map((e) => e.eventId)).toStrictEqual([
     "evt_1",
     "evt_withdrawn",
   ]);
@@ -404,7 +412,7 @@ it("exact event selection & settlement: late same-instant events and replacement
     [asg.id]
   );
   const revalidated = revalidateSelectedEvents(desk.db, selectedBefore);
-  expect(revalidated.map((e) => e.eventId)).toEqual(["evt_1"]);
+  expect(revalidated.map((e) => e.eventId)).toStrictEqual(["evt_1"]);
 
   // Advance so evt_1 wakes, and inject a late event with the EXACT same timestamp (`received_at <= started_at`) during send.
   advance(10 * MIN);
@@ -471,7 +479,7 @@ it("a settled event keeps its state on its own row: the turn-input ledger forget
     desk.db
       .query("select count(*) as n from turn_input where source = 'event'")
       .get()
-  ).toEqual({ n: 0 });
+  ).toStrictEqual({ n: 0 });
   expect(isEventHandedToTurn(desk.db, "evt_settled")).toBe(true);
 });
 
@@ -691,4 +699,93 @@ it("SessionLive reminder park preserves handedEvents in-process so Run 2 still c
       )
       .get(turn)?.tokens_out
   ).toBe(8);
+});
+
+const usage = {
+  monthlyUsd: 100,
+  beforeUsd: 1,
+  recoveredUsd: 10,
+  totalUsd: 11,
+  tokens: 50,
+};
+const recoveredCost = (
+  db: ReturnType<typeof setup>["desk"]["db"],
+  id: number
+): number | undefined =>
+  db
+    .query<{ cost: number }, [number]>(
+      "select cost_usd as cost from turn where id = ?"
+    )
+    .get(id)?.cost;
+const recovering = () => {
+  const made = setup();
+  const { desk, seed } = made;
+  const row = withTurn(desk);
+  const id = row.open();
+  const reminded = clock().toISOString();
+  const reads: string[] = [];
+  setSettings({ budget: { monthlyUsd: usage.monthlyUsd } });
+  seed.run(
+    "update turn set session = 'ses_test', begun_at = started_at, reminded_at = ?, tokens_in = 0, cost_usd = ? where id = ?",
+    [reminded, usage.beforeUsd, id]
+  );
+  return {
+    desk: {
+      ...desk,
+      runtimes: {
+        fake: {
+          ...made.fake.runtime,
+          state: (): Promise<"gone"> => Promise.resolve("gone"),
+          readSpentSince: (_session: string, since: string) => {
+            reads.push(since);
+            return {
+              ...usageOf(usage.tokens),
+              billedUsd: usage.recoveredUsd,
+            };
+          },
+        },
+      },
+    },
+    row,
+    id,
+    reminded,
+    reads,
+  };
+};
+describe("recovered spending", () => {
+  it.each(["fenced", "lost"])(
+    "recover-agent-turns-counts-spend: %s counts once and stops the next wake",
+    async (path) => {
+      const { desk, row, id, reminded, reads } = recovering();
+      if (path === "fenced") {
+        await stopAndSettleOpenTurn(desk, row.agent, { ok: false });
+      } else {
+        await endLostTurns(desk);
+      }
+      const assignment = assignmentOf(desk.db, row.s);
+      if (!assignment) {
+        throw new Error("Test: missing assignment");
+      }
+      expect({
+        cost: recoveredCost(desk.db, id),
+        gate: spendingGateOf(desk.db, assignment, {
+          cause: "deadline",
+          isHisAnswer: false,
+        }),
+      }).toMatchObject({
+        cost: usage.totalUsd,
+        gate: { line: expect.stringContaining("past its spending stop") },
+      });
+      await stopAndSettleOpenTurn(
+        desk,
+        row.agent,
+        { ok: false },
+        turnOf(desk.db, id)
+      );
+      expect({ reads, cost: recoveredCost(desk.db, id) }).toStrictEqual({
+        reads: [reminded],
+        cost: usage.totalUsd,
+      });
+    }
+  );
 });

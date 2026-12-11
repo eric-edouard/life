@@ -37,6 +37,19 @@ import { CUT_ALWAYS_CAUSES, turnRuleOf } from "./turn-modes";
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
 // fencing (`fenceOpenTurn`, `cancelOpenTurn`). Every durable transition goes through `settle-agent-turn.ts`.
 
+/** Recovery has no Run.end usage: read the same session interval the restart cut accounts for. */
+const settleRecoveredTurn = (desk: Desk, id: number, end: RunEnd) => {
+  const turn = turnOf(desk.db, id);
+  const agent = turn && !turn.ended_at && agentOf(desk.db, turn.agent_id);
+  const read = agent && runtimeFor(desk, agent.runtime)?.readSpentSince;
+  const usage =
+    end.usage ??
+    (turn?.session && read
+      ? read(turn.session, turn.reminded_at ?? turn.started_at)
+      : undefined);
+  return settleAgentTurn(desk, id, { ...end, usage });
+};
+
 /** Runs `f` on each active agent's open desk turn, with its runtime, all at once. */
 const eachOpenTurn = (
   desk: Desk,
@@ -81,7 +94,7 @@ export async function stopAndSettleOpenTurn(
     return;
   }
   await activeTurnOf(desk.db, turn.id)?.cancel?.();
-  await settleAgentTurn(desk, turn.id, end);
+  await settleRecoveredTurn(desk, turn.id, end);
   await stopOpenRun(desk, agentId, turn);
 }
 
@@ -162,7 +175,7 @@ async function settleLostTurn(
     }
     await activeTurnOf(desk.db, t.id)?.cancel?.();
   }
-  await settleAgentTurn(desk, t.id, {
+  await settleRecoveredTurn(desk, t.id, {
     ok:
       turnRuleOf(t.cause).endsAs === undefined && typeof t.outcome === "string",
     ...(watched && !t.outcome
@@ -215,7 +228,7 @@ export async function endLostTurns(desk: Desk) {
       .all()
       .filter(({ id }) => !isWatchedTurn(desk.db, id))
       .map(({ cause, id }) =>
-        settleAgentTurn(desk, id, { ok: !turnRuleOf(cause).endsAs })
+        settleRecoveredTurn(desk, id, { ok: !turnRuleOf(cause).endsAs })
       )
   );
   await eachOpenTurn(desk, (a, t, runtime) =>
@@ -307,10 +320,10 @@ export async function stopWithdrawn(desk: Desk, at = clock()) {
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(desk.db, id);
       const t = s && openTurn(desk.db, s.agent_id);
-      if (t && t.assignment_id === id && !t.begun_at) {
-        // biome-ignore lint/performance/noAwaitInLoops: one stop at a time, few cards
-        await cancelOpenTurn(desk, s.agent_id, t);
-      }
+      // biome-ignore lint/performance/noAwaitInLoops: one stop at a time, few cards
+      await (t && t.assignment_id === id && !t.begun_at
+        ? cancelOpenTurn(desk, t.agent_id, t)
+        : undefined);
     }
     if (rows.length > 0) {
       reached.push(d.id);

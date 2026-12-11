@@ -15,13 +15,17 @@ import { readCardActRows } from "./decision-store";
  * are skipped and the page refilled, so a page is never short while older acts remain. `more`: older acts remain.
  */
 export function readCardActs(
-  q: { before?: string; limit: number },
+  q: { after?: CardActRow; before?: string; limit: number },
   deleted: Deletions,
   now = clock()
-): { acts: (CardAct & { card: AgentQuestion })[]; more: boolean } {
+): {
+  acts: (CardAct & { card: AgentQuestion })[];
+  more: boolean;
+  next?: CardActRow;
+} {
   const kept: CardActRow[] = [];
-  let after: CardActRow | undefined;
-  for (;;) {
+  let { after } = q;
+  while (true) {
     const rows = readCardActRows(
       { after, before: q.before, limit: q.limit * 2 + 1 },
       CARD_FOLD
@@ -45,5 +49,6 @@ export function readCardActs(
       return card ? [{ act: r.act, at: r.at, card }] : [];
     }),
     more: kept.length > q.limit,
+    next: page.at(-1),
   };
 }

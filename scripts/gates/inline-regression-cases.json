@@ -1,6 +1,7 @@
 {
   "active": [
     "action-log-answered-reads-on",
+    "action-log-card-acts-tied-instant-no-loss",
     "action-log-tie-across-pages",
     "addons-cold-cursor-zero-calls",
     "addons-off-again-core-unchanged",
@@ -298,6 +299,7 @@
     "quiet-stepless-auto-close",
     "reads-cannot-write",
     "recorded-days-keeps-closed-months",
+    "recover-agent-turns-counts-spend",
     "refusal-of-words-closed",
     "refusal-prefix-parse-refused",
     "refusal-words-byte-identical",
@@ -386,6 +388,7 @@
     "undo-then-retick-ends-step",
     "unplaced-chat-shows-network-picture",
     "versioned-read-if-not",
+    "voice-queue-and-backup-bounded",
     "voice-quiet-fifo-ordering",
     "voice-run-takes-launchd-stamps",
     "voice-truth-resync-not-consumed-by-index",

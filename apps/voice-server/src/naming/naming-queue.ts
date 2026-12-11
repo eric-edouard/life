@@ -301,7 +301,7 @@ function readSplitCards(
         likely: [],
         words,
       };
-      return clips.length
+      return clips.length > 0
         ? [
             {
               card: { ...card, scope: "turns" as const },
@@ -408,8 +408,6 @@ function suggest(
 }
 
 // Every live conversation, including historical voices still waiting for a name.
-export const conversationsOf = (db: Db) =>
-  liveNamingConversations(db).map((c) => c.id);
 
 // Only eligible, returned cards get clips. Playable cards first, then those with samples (names
 // to offer, a profile to teach), then the most words a name unlocks: the first card is useful.
@@ -497,23 +495,19 @@ export function namingQueue(db: Db) {
       }
       const last = kept?.ownerId === owner.id ? kept : null;
       const touched = touchedSince(db, last?.seen ?? null);
-      const ids = conversationsOf(db);
       const before = last?.voices ?? new Map<string, Voice[]>();
-      if (
-        last &&
-        touched.through === last.seen &&
-        ids.length === before.size &&
-        ids.every((id) => before.has(id))
-      ) {
+      if (last && touched.through === last.seen) {
         return last.items;
       }
-      const again = new Set(touched.ids ?? ids);
-      const voices = new Map(
-        ids.map((id) => [
+      const again = touched.ids && new Set(touched.ids);
+      const voices = new Map<string, Voice[]>();
+      for (const { id } of liveNamingConversations(db)) {
+        voices.set(
           id,
-          (!again.has(id) && before.get(id)) || voicesIn(db, id, owner.id),
-        ])
-      );
+          (again && !again.has(id) && before.get(id)) ||
+            voicesIn(db, id, owner.id)
+        );
+      }
       const evidenceSeen = latestSeqOf(db, [
         "assignment",
         "job",

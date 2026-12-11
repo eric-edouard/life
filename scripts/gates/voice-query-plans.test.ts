@@ -5,7 +5,6 @@ import {
   queryProblemsOf,
 } from "@life/server/src/test-data/query-plan-fixture";
 import { excerptSampler } from "../../apps/voice-server/src/naming/excerpts";
-import { conversationsOf } from "../../apps/voice-server/src/naming/naming-queue";
 import { searchFor } from "../../apps/voice-server/src/search/search";
 import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";
 import { memoryAudioStore } from "../../apps/voice-server/src/store/audio-store";
@@ -18,6 +17,7 @@ import {
   readPendingJobExcerpts,
   submittedJobs,
 } from "../../apps/voice-server/src/store/jobs";
+import { liveNamingConversations } from "../../apps/voice-server/src/store/naming-rows";
 import { meaningCandidates } from "../../apps/voice-server/src/store/passages";
 import {
   dueConversations,
@@ -89,7 +89,10 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
       ...explainedOf(() => {
         holdingConversations(db, "job");
       }, "holdingConversations"),
-      ...(await explainedOf(() => worker.work(), "jobWorker.claim")),
+      ...(await explainedOf(
+        (): Promise<unknown> => worker.work(),
+        "jobWorker.claim"
+      )),
       ...(await explainedOf(
         () =>
           excerptSampler(
@@ -111,9 +114,10 @@ test("architecture-query-plan-ratchet: voice search, queued jobs and conversatio
           .run();
         dueConversations(db, ["00000000-0000-4000-8000-000000000001"]);
       }, "runs.dueConversations"),
-      ...explainedOf(() => {
-        conversationsOf(db);
-      }, "namingQueue.conversations"),
+      ...explainedOf(
+        () => [...liveNamingConversations(db)],
+        "namingQueue.conversations"
+      ),
       ...explainedOf(() => {
         recordedOn(db, "fixture.step", "2026-12-01");
       }, "recordedOn"),

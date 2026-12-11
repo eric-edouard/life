@@ -492,3 +492,6 @@ both are read on every request. There is no built-in server: a phone without a p
 builds, launch with `VOICE_DEVICE_TOKEN` and `VOICE_SERVER_URL` in the environment to pair with that server.
 The links an app must accept or refuse are `fixtures/wire/pairing-links.json`, which Kit's `PairingTests` read; the
 Android app tests the same file.
+
+Naming reads live conversations in indexed cursor batches; cross-conversation voice groups still keep all their evidence.
+The cutter streams open fragments in capture order and carries the unfinished block across read batches.

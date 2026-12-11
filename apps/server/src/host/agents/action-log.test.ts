@@ -18,7 +18,11 @@ import { setSettings } from "../../core/settings";
 import { SCHEMA } from "../../desk-reads/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
+import {
+  DECISIONS,
+  DECISIONS_VERSION,
+  Ran,
+} from "../../memory/decisions/agent-question-lines";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -420,7 +424,7 @@ describe("action reader contracts", () => {
         cards: readers.cards.mock.calls.map(([q]) => q),
         checks: readers.checks.mock.calls.map(([q]) => q),
       }).toStrictEqual({
-        cards: [{ ...query, limit: PAGE_SIZE + 1 }],
+        cards: [{ ...query, after: undefined, limit: PAGE_SIZE + 1 }],
         checks: [
           { ...query, limit: PAGE_SIZE + 1, keep: expect.any(Function) },
         ],
@@ -459,5 +463,52 @@ describe("action reader contracts", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("card-act pagination", () => {
+  const counts = { cards: 9, limit: 2 };
+  const tied = "2026-12-01T00:13:00.000Z";
+  const actedCard = async (i: number): Promise<string> => {
+    const card = await requestDecision("planner", {
+      context: "Test scraper is ready.",
+      deadline: new Date(clock().getTime() + DAY).toISOString(),
+      onSilence: "wait",
+      options: [
+        { id: "yes", label: "Run it" },
+        { id: "wait", label: "Wait" },
+      ],
+      question: "Run scraper?",
+      title: "Scraper",
+    });
+    await answerAgentQuestion(card.id, ["yes"]);
+    appendJsonl(DECISIONS, Ran, [
+      {
+        at: tied,
+        id: card.id,
+        kind: "ran",
+        runId: `run_${i}`,
+        schemaVersion: DECISIONS_VERSION,
+      },
+    ]);
+    return card.id;
+  };
+  it("action-log-card-acts-tied-instant-no-loss: a page finishes all card acts at its last instant", async () => {
+    const ids = await Promise.all(
+      Array.from({ length: counts.cards }, (_, i) => actedCard(i))
+    );
+    const older = "2026-12-01T00:12:00.000Z";
+    appendJsonl(LEDGER, LedgerEntry, [action({ at: older })]);
+    const page = readActionLog({ limit: counts.limit });
+    expect(
+      page.acts.map((a) => a.ref).sort((a, b) => a.localeCompare(b))
+    ).toStrictEqual(ids.sort((a, b) => a.localeCompare(b)));
+    expect({
+      more: page.more,
+      next: readActionLog({
+        limit: counts.limit,
+        before: page.acts.at(-1)?.at,
+      }).acts.map((a) => a.at),
+    }).toStrictEqual({ more: true, next: [older] });
   });
 });

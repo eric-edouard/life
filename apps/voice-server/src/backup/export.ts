@@ -8,6 +8,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  opendir,
   readdir,
   readFile,
   rename,
@@ -15,7 +16,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
@@ -47,18 +48,21 @@ const missing = (error: unknown) =>
 
 // Every file under `dir` (none when it doesn't exist), as paths relative to it with `/`, as audio keys and the
 // manifest write them on every OS.
-async function filesUnder(dir: string) {
-  const paths = await readdir(dir, { recursive: true }).catch((error) =>
-    missing(error) ? [] : Promise.reject(error)
+async function* filesUnder(dir: string, prefix = ""): AsyncGenerator<string> {
+  const entries = await opendir(dir).catch((error) =>
+    missing(error) ? undefined : Promise.reject(error)
   );
-  const files: string[] = [];
-  for (const path of paths) {
-    // biome-ignore lint/performance/noAwaitInLoops: one stat at a time
-    if (!path.endsWith(".part") && (await lstat(join(dir, path))).isFile()) {
-      files.push(path.split(sep).join("/"));
+  if (!entries) {
+    return;
+  }
+  for await (const entry of entries) {
+    const path = prefix + entry.name;
+    if (entry.isDirectory()) {
+      yield* filesUnder(join(dir, entry.name), `${path}/`);
+    } else if (entry.isFile() && !path.endsWith(".part")) {
+      yield path;
     }
   }
-  return files;
 }
 
 // A clone where the disk can (APFS), its mtime kept, so restic reads again only what changed.
@@ -121,12 +125,10 @@ export async function exportArchive(
       await copyArchive(db, part, archiveWorkerUrl);
       await rename(part, archive);
     }
-    const keys = audioDir ? await filesUnder(audioDir) : [];
-    for (const key of keys) {
-      if (key.endsWith(".part") || key.startsWith("archive/")) {
+    for await (const key of audioDir ? filesUnder(audioDir) : []) {
+      if (key.startsWith("archive/")) {
         continue;
       }
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time
       await copyKept(
         join(audioDir as string, key),
         join(folder, AUDIO, key)
@@ -134,8 +136,7 @@ export async function exportArchive(
     }
     const hashes = await exportHashes(hashCachePath);
     const files: Manifest["files"] = {};
-    for (const path of await filesUnder(folder)) {
-      // biome-ignore lint/performance/noAwaitInLoops: stream only changed files
+    for await (const path of filesUnder(folder)) {
       files[path] = await hashes.hash(
         join(folder, path),
         path,
@@ -195,20 +196,19 @@ const matches = async (file: string, want: { sha256: string; size: number }) =>
 // Whether AUDIO_DIR holds the export's audio already: none (false), or exactly it (true: a
 // re-run after an import that crashed between its two renames). Anything else is refused.
 async function audioThere(audioDir: string, m: Manifest) {
-  const there = await filesUnder(audioDir);
+  let there = 0;
   const wanted = Object.keys(m.files).filter((p) => p.startsWith(AUDIO));
-  for (const key of there) {
+  for await (const key of filesUnder(audioDir)) {
+    there += 1;
     const want = m.files[AUDIO + key];
-    if (
-      there.length !== wanted.length ||
-      !want ||
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
-      !(await matches(join(audioDir, key), want))
-    ) {
+    if (!(want && (await matches(join(audioDir, key), want)))) {
       throw new Error(`${audioDir} holds audio already`);
     }
   }
-  return there.length > 0;
+  if (there > 0 && there !== wanted.length) {
+    throw new Error(`${audioDir} holds audio already`);
+  }
+  return there > 0;
 }
 
 // Puts an export back into a new install, all or nothing, with the server stopped (its lock is
@@ -250,7 +250,7 @@ export async function importArchive(
       }))
       .filter((f) => !(kept && f.path.startsWith(AUDIO)));
     for (const f of files) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
+      // biome-ignore lint/performance/noAwaitInLoops: verify each file
       if (!(await matches(f.from, f.want))) {
         throw new Error(`${f.path} is not as exported`);
       }
@@ -258,7 +258,7 @@ export async function importArchive(
     await clean();
     await mkdir(side.audio, { recursive: true });
     for (const f of files) {
-      // biome-ignore lint/performance/noAwaitInLoops: one file at a time
+      // biome-ignore lint/performance/noAwaitInLoops: copy each file
       await copyKept(f.from, f.to);
     }
     settleArchive(side.db, m);
