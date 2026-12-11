@@ -452,22 +452,38 @@
         {
           "id": "shared-exist",
           "grade": "C",
-          "ask": "Does a shared helper exist for each of hashing, clock and day arithmetic, JSON-lines reading, paths and locks?"
+          "ask": "Does a shared helper exist for each of hashing, clock and day arithmetic, JSON-lines reading, paths and locks?",
+          "measured": {
+            "command": "bun run check:dupes",
+            "slow": true
+          }
         },
         {
           "id": "no-copies",
           "grade": "B",
-          "ask": "Is every layer free of a private re-implementation of a job a core helper already does?"
+          "ask": "Is every layer free of a private re-implementation of a job a core helper already does?",
+          "measured": {
+            "command": "bun run check:dupes",
+            "slow": true
+          }
         },
         {
           "id": "wire-dupes",
           "grade": "B",
-          "ask": "Is every duplicate across a process boundary backed by a written wire contract?"
+          "ask": "Is every duplicate across a process boundary backed by a written wire contract?",
+          "measured": {
+            "command": "bun run check:dupes",
+            "slow": true
+          }
         },
         {
           "id": "listed",
           "grade": "A",
-          "ask": "Is every foundation helper listed in the helpers doc with its job?"
+          "ask": "Is every foundation helper listed in the helpers doc with its job?",
+          "measured": {
+            "command": "bun run check:dupes",
+            "slow": true
+          }
         }
       ]
     },
@@ -782,7 +798,10 @@
         {
           "id": "no-inline",
           "grade": "B",
-          "ask": "Is server code free of prompt instructions built inline (beyond filling placeholders)?"
+          "ask": "Is server code free of prompt instructions built inline (beyond filling placeholders)?",
+          "probe": {
+            "command": "grep -rnE 'const (SYSTEM|PROMPT)[A-Z_]* = `' apps --include=*.ts --exclude=*.test.ts || true"
+          }
         },
         {
           "id": "new-version",
@@ -812,22 +831,38 @@
         {
           "id": "main",
           "grade": "C",
-          "ask": "Do the providers run with tools disabled?"
+          "ask": "Do the providers run with tools disabled?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "one-place",
           "grade": "B",
-          "ask": "Is the no-tools, empty-working-folder setup built in one place for every provider?"
+          "ask": "Is the no-tools, empty-working-folder setup built in one place for every provider?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "placeholder",
           "grade": "B",
-          "ask": "Does every prompt name the owner only by placeholder?"
+          "ask": "Does every prompt name the owner only by placeholder?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "tested",
           "grade": "A",
-          "ask": "Does a test assert, for every provider, an empty tool set and no instruction files?"
+          "ask": "Does a test assert, for every provider, an empty tool set and no instruction files?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -882,22 +917,34 @@
         {
           "id": "tiers",
           "grade": "C",
-          "ask": "Does every model call name one of the declared tiers?"
+          "ask": "Does every model call name one of the declared tiers?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 57"
+          }
         },
         {
           "id": "spend",
           "grade": "B",
-          "ask": "Is spend recorded for every call?"
+          "ask": "Is spend recorded for every call?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 57"
+          }
         },
         {
           "id": "reserve",
           "grade": "B",
-          "ask": "Does every heavy run (night, backfill) check the owner's quota reserve before starting?"
+          "ask": "Does every heavy run (night, backfill) check the owner's quota reserve before starting?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 57"
+          }
         },
         {
           "id": "backfill",
           "grade": "A",
-          "ask": "Is a backfill bounded by the amount the owner set, checked in code?"
+          "ask": "Is a backfill bounded by the amount the owner set, checked in code?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 57"
+          }
         }
       ]
     },
@@ -1077,7 +1124,10 @@
         {
           "id": "one-edit",
           "grade": "A",
-          "ask": "Does adding a source change only its own files and one registration line?"
+          "ask": "Does adding a source change only its own files and one registration line?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 31"
+          }
         }
       ]
     },
@@ -1230,17 +1280,29 @@
         {
           "id": "one-each",
           "grade": "B",
-          "ask": "Does each of contacts, mail addresses, messages and calls have exactly one parser or normaliser?"
+          "ask": "Does each of contacts, mail addresses, messages and calls have exactly one parser or normaliser?",
+          "measured": {
+            "command": "bun run check:dupes",
+            "slow": true
+          }
         },
         {
           "id": "archive-tx",
           "grade": "B",
-          "ask": "Do adapters use one shared transaction helper for archive writes?"
+          "ask": "Do adapters use one shared transaction helper for archive writes?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "no-branch",
           "grade": "A",
-          "ask": "Are the shared parsers free of branches on which adapter called them?"
+          "ask": "Are the shared parsers free of branches on which adapter called them?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -1300,7 +1362,10 @@
         {
           "id": "watermark-all",
           "grade": "B",
-          "ask": "Does every routine copy resume from a source watermark?"
+          "ask": "Does every routine copy resume from a source watermark?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 32"
+          }
         },
         {
           "id": "recovery",
@@ -1480,7 +1545,10 @@
         {
           "id": "all-validate",
           "grade": "B",
-          "ask": "Does every reader of an outside store check its shape when it opens it?"
+          "ask": "Does every reader of an outside store check its shape when it opens it?",
+          "probe": {
+            "command": "grep -rnE \"JSON\\.parse\\(.*\\) as [A-Z{]\" apps/server/src/sources --include=*.ts --exclude=*.test.ts || true"
+          }
         },
         {
           "id": "isolated",
@@ -1830,22 +1898,34 @@
         {
           "id": "async",
           "grade": "D",
-          "ask": "Does the backup run without blocking the server's event loop?"
+          "ask": "Does the backup run without blocking the server's event loop?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 59"
+          }
         },
         {
           "id": "streamed",
           "grade": "C",
-          "ask": "Does the backup stream bytes rather than hold the whole store in memory?"
+          "ask": "Does the backup stream bytes rather than hold the whole store in memory?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 59"
+          }
         },
         {
           "id": "ingest",
           "grade": "B",
-          "ask": "Does ingest continue during snapshot and upload?"
+          "ask": "Does ingest continue during snapshot and upload?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 59"
+          }
         },
         {
           "id": "resumable",
           "grade": "A",
-          "ask": "Does a failed backup resume from the failed chunk rather than restart?"
+          "ask": "Does a failed backup resume from the failed chunk rather than restart?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 59"
+          }
         }
       ]
     },
@@ -2055,22 +2135,34 @@
         {
           "id": "main",
           "grade": "C",
-          "ask": "Do the main paths acknowledge only durable pages and send each page once?"
+          "ask": "Do the main paths acknowledge only durable pages and send each page once?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 58"
+          }
         },
         {
           "id": "authority",
           "grade": "B",
-          "ask": "Does each rule (acknowledge only durable, one job per page, never resend a possibly billed send) have one function every path goes through?"
+          "ask": "Does each rule (acknowledge only durable, one job per page, never resend a possibly billed send) have one function every path goes through?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 58"
+          }
         },
         {
           "id": "recovery",
           "grade": "B",
-          "ask": "Does crash recovery never repeat a send that may have been billed?"
+          "ask": "Does crash recovery never repeat a send that may have been billed?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 58"
+          }
         },
         {
           "id": "crash-tests",
           "grade": "A",
-          "ask": "Do tests inject a crash at each step of the paid path?"
+          "ask": "Do tests inject a crash at each step of the paid path?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 58"
+          }
         }
       ]
     },
@@ -2200,22 +2292,38 @@
         {
           "id": "no-hub-bag",
           "grade": "C",
-          "ask": "Is memory free of a grab-bag file imported by more than half of its folders?"
+          "ask": "Is memory free of a grab-bag file imported by more than half of its folders?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "one-job",
           "grade": "B",
-          "ask": "Do all exports of each memory file serve the single job its name states?"
+          "ask": "Do all exports of each memory file serve the single job its name states?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "no-mix",
           "grade": "B",
-          "ask": "Is every file free of mixing paths, reads and status in one module?"
+          "ask": "Is every file free of mixing paths, reads and status in one module?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "families",
           "grade": "A",
-          "ask": "Is every file free of exporting two unrelated families of functions?"
+          "ask": "Is every file free of exporting two unrelated families of functions?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         }
       ]
     },
@@ -2235,22 +2343,38 @@
         {
           "id": "prefixes",
           "grade": "C",
-          "ask": "Do the read, parse and Of prefixes mean what the naming rules say in the sampled stage folders?"
+          "ask": "Do the read, parse and Of prefixes mean what the naming rules say in the sampled stage folders?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "read-io",
           "grade": "B",
-          "ask": "Is every function that touches disk or network named read or write (never an Of or parse name)?"
+          "ask": "Is every function that touches disk or network named read or write (never an Of or parse name)?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "glossary",
           "grade": "B",
-          "ask": "Does every memory concept use its glossary word in file and symbol names?"
+          "ask": "Does every memory concept use its glossary word in file and symbol names?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "one-meaning",
           "grade": "A",
-          "ask": "Does each helper name carry one meaning across memory?"
+          "ask": "Does each helper name carry one meaning across memory?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -2345,22 +2469,38 @@
         {
           "id": "readers",
           "grade": "C",
-          "ask": "Is disk access in reader modules rather than in domain utilities?"
+          "ask": "Is disk access in reader modules rather than in domain utilities?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "pure",
           "grade": "B",
-          "ask": "Are time, identity and projection rules free of disk and network calls?"
+          "ask": "Are time, identity and projection rules free of disk and network calls?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "explicit",
           "grade": "B",
-          "ask": "Do those rules take the records and the clock as arguments?"
+          "ask": "Do those rules take the records and the clock as arguments?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "no-ambient",
           "grade": "A",
-          "ask": "Are those rules free of ambient state (module-level caches, environment reads)?"
+          "ask": "Are those rules free of ambient state (module-level caches, environment reads)?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         }
       ]
     },
@@ -2513,22 +2653,34 @@
         {
           "id": "debounced",
           "grade": "D",
-          "ask": "Are search index rebuilds coalesced rather than run per write?"
+          "ask": "Are search index rebuilds coalesced rather than run per write?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 56"
+          }
         },
         {
           "id": "incremental-any",
           "grade": "C",
-          "ask": "Does at least one writer update only its affected search entries?"
+          "ask": "Does at least one writer update only its affected search entries?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 56"
+          }
         },
         {
           "id": "all-writes",
           "grade": "B",
-          "ask": "Does every ordinary memory write update only the affected search entries?"
+          "ask": "Does every ordinary memory write update only the affected search entries?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 56"
+          }
         },
         {
           "id": "flat",
           "grade": "A",
-          "ask": "Is the work of an ordinary write independent of history length?"
+          "ask": "Is the work of an ordinary write independent of history length?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 56"
+          }
         }
       ]
     },
@@ -2828,17 +2980,29 @@
         {
           "id": "answered",
           "grade": "B",
-          "ask": "Does the entry require an answered card (not free text)?"
+          "ask": "Does the entry require an answered card (not free text)?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "import-pinned",
           "grade": "A",
-          "ask": "Is each source's send function importable only by the entry, by a check?"
+          "ask": "Is each source's send function importable only by the entry, by a check?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "shown-draft",
           "grade": "A",
-          "ask": "Does the entry take the card's shown draft as the text to send?"
+          "ask": "Does the entry take the card's shown draft as the text to send?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -2858,7 +3022,11 @@
         {
           "id": "fold",
           "grade": "D",
-          "ask": "Does one fold define card state (asked, delivered, answered, sent, withdrawn)?"
+          "ask": "Does one fold define card state (asked, delivered, answered, sent, withdrawn)?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "writers",
@@ -2868,12 +3036,19 @@
         {
           "id": "readers",
           "grade": "B",
-          "ask": "Does every reader (phone, connector, desk, gate) take state from it?"
+          "ask": "Does every reader (phone, connector, desk, gate) take state from it?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 1"
+          }
         },
         {
           "id": "one-change",
           "grade": "A",
-          "ask": "Would a new state be added in exactly one place?"
+          "ask": "Would a new state be added in exactly one place?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -2893,7 +3068,11 @@
         {
           "id": "cached",
           "grade": "D",
-          "ask": "Are decision reads cached between polls?"
+          "ask": "Are decision reads cached between polls?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "persisted",
@@ -2903,7 +3082,10 @@
         {
           "id": "scoped",
           "grade": "B",
-          "ask": "Do polls read projections scoped to the requested day or card?"
+          "ask": "Do polls read projections scoped to the requested day or card?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 2"
+          }
         },
         {
           "id": "lock-free",
@@ -2913,7 +3095,10 @@
         {
           "id": "affected",
           "grade": "A",
-          "ask": "Does a mutation update only the projections it affects?"
+          "ask": "Does a mutation update only the projections it affects?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 3"
+          }
         }
       ]
     },
@@ -2938,12 +3123,18 @@
         {
           "id": "main",
           "grade": "C",
-          "ask": "Does the main path record the send and check the text against the shown draft?"
+          "ask": "Does the main path record the send and check the text against the shown draft?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 5"
+          }
         },
         {
           "id": "started",
           "grade": "B",
-          "ask": "Is a started line written before the send and an outcome line after?"
+          "ask": "Is a started line written before the send and an outcome line after?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 6"
+          }
         },
         {
           "id": "no-retry",
@@ -2988,7 +3179,10 @@
         {
           "id": "stale",
           "grade": "B",
-          "ask": "Is an answer refused on every path when the card moved since it was shown?"
+          "ask": "Is an answer refused on every path when the card moved since it was shown?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 4"
+          }
         },
         {
           "id": "revision",
@@ -3063,12 +3257,18 @@
         {
           "id": "producer",
           "grade": "B",
-          "ask": "Does every card option and state have a live producer?"
+          "ask": "Does every card option and state have a live producer?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 7"
+          }
         },
         {
           "id": "consumer",
           "grade": "B",
-          "ask": "Does every card option and state have a live consumer?"
+          "ask": "Does every card option and state have a live consumer?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 8"
+          }
         },
         {
           "id": "none-retired",
@@ -3273,22 +3473,34 @@
         {
           "id": "helper",
           "grade": "D",
-          "ask": "Is there one helper deriving a matter's subject and live effects?"
+          "ask": "Is there one helper deriving a matter's subject and live effects?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 53"
+          }
         },
         {
           "id": "shared",
           "grade": "C",
-          "ask": "Do two or more consumers use it?"
+          "ask": "Do two or more consumers use it?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 53"
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Do the desk, the connector and the phone reads all derive subjects and effects from it?"
+          "ask": "Do the desk, the connector and the phone reads all derive subjects and effects from it?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 53"
+          }
         },
         {
           "id": "no-conversion",
           "grade": "A",
-          "ask": "Are consumers free of conversion-specific policy on top of it?"
+          "ask": "Are consumers free of conversion-specific policy on top of it?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 53"
+          }
         }
       ]
     },
@@ -3533,27 +3745,42 @@
         {
           "id": "most",
           "grade": "C",
-          "ask": "Does re-running the arrival pass over the same input append nothing?"
+          "ask": "Does re-running the arrival pass over the same input append nothing?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 52"
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Does re-running each of the arrival pass, the observer and the sweep over the same input append nothing?"
+          "ask": "Does re-running each of the arrival pass, the observer and the sweep over the same input append nothing?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 52"
+          }
         },
         {
           "id": "stale",
           "grade": "B",
-          "ask": "Is a write on a stale revision dropped?"
+          "ask": "Is a write on a stale revision dropped?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 52"
+          }
         },
         {
           "id": "crash",
           "grade": "A",
-          "ask": "Does a crash mid-pass resume with no duplicate event?"
+          "ask": "Does a crash mid-pass resume with no duplicate event?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 52"
+          }
         },
         {
           "id": "tested",
           "grade": "A",
-          "ask": "Does each pass have a test for its re-run?"
+          "ask": "Does each pass have a test for its re-run?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 52"
+          }
         }
       ]
     },
@@ -3648,22 +3875,34 @@
         {
           "id": "cached",
           "grade": "D",
-          "ask": "Are add-on outputs cached per period?"
+          "ask": "Are add-on outputs cached per period?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 40"
+          }
         },
         {
           "id": "deltas",
           "grade": "C",
-          "ask": "Does at least one add-on recompute only changed periods?"
+          "ask": "Does at least one add-on recompute only changed periods?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 40"
+          }
         },
         {
           "id": "cursors",
           "grade": "B",
-          "ask": "Do all add-ons select affected people and periods through durable cursors?"
+          "ask": "Do all add-ons select affected people and periods through durable cursors?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 40"
+          }
         },
         {
           "id": "constant",
           "grade": "A",
-          "ask": "Does a run with no change read no period data?"
+          "ask": "Does a run with no change read no period data?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 40"
+          }
         }
       ]
     },
@@ -3718,27 +3957,42 @@
         {
           "id": "hides",
           "grade": "D",
-          "ask": "Does the switch hide the add-on's output?"
+          "ask": "Does the switch hide the add-on's output?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 39"
+          }
         },
         {
           "id": "night",
           "grade": "C",
-          "ask": "Does the night skip an add-on that is off?"
+          "ask": "Does the night skip an add-on that is off?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 39"
+          }
         },
         {
           "id": "all-entries",
           "grade": "B",
-          "ask": "Does every entry point (night, command line, reads) skip an add-on that is off?"
+          "ask": "Does every entry point (night, command line, reads) skip an add-on that is off?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 39"
+          }
         },
         {
           "id": "resume",
           "grade": "B",
-          "ask": "Does turning an add-on on catch up from its stored cursor?"
+          "ask": "Does turning an add-on on catch up from its stored cursor?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 39"
+          }
         },
         {
           "id": "tested",
           "grade": "A",
-          "ask": "Are off, on-again and off-again each tested?"
+          "ask": "Are off, on-again and off-again each tested?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 39"
+          }
         }
       ]
     },
@@ -3883,7 +4137,10 @@
         {
           "id": "no-flags",
           "grade": "A",
-          "ask": "Is the shared lifecycle free of branches on which mode is running?"
+          "ask": "Is the shared lifecycle free of branches on which mode is running?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 62"
+          }
         }
       ]
     },
@@ -4071,22 +4328,34 @@
         {
           "id": "reuse",
           "grade": "D",
-          "ask": "Are card results reused within a tick?"
+          "ask": "Are card results reused within a tick?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 46"
+          }
         },
         {
           "id": "snapshot",
           "grade": "C",
-          "ask": "Does a tick share one card snapshot across phases?"
+          "ask": "Does a tick share one card snapshot across phases?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 46"
+          }
         },
         {
           "id": "batched",
           "grade": "B",
-          "ask": "Is every phase free of a query per card?"
+          "ask": "Is every phase free of a query per card?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 46"
+          }
         },
         {
           "id": "unchanged",
           "grade": "A",
-          "ask": "Does an unchanged card cost no rebuild across ticks?"
+          "ask": "Does an unchanged card cost no rebuild across ticks?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 46"
+          }
         }
       ]
     },
@@ -4216,27 +4485,47 @@
         {
           "id": "marked",
           "grade": "D",
-          "ask": "Is recorded content marked as quoted data in agent turns?"
+          "ask": "Is recorded content marked as quoted data in agent turns?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "main",
           "grade": "C",
-          "ask": "Does the main packet path mark all content it carries?"
+          "ask": "Does the main packet path mark all content it carries?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "one-path",
           "grade": "B",
-          "ask": "Does all recorded content (files, tool results, carried lines) enter turns through the one packet builder?"
+          "ask": "Does all recorded content (files, tool results, carried lines) enter turns through the one packet builder?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "closed",
           "grade": "B",
-          "ask": "Are wake kinds a closed list in code?"
+          "ask": "Are wake kinds a closed list in code?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "adversarial",
           "grade": "A",
-          "ask": "Do tests feed instruction-shaped content and assert that nothing acts on it?"
+          "ask": "Do tests feed instruction-shaped content and assert that nothing acts on it?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -4341,27 +4630,42 @@
         {
           "id": "steps",
           "grade": "D",
-          "ask": "Do store steps exist?"
+          "ask": "Do store steps exist?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 47"
+          }
         },
         {
           "id": "ordered",
           "grade": "C",
-          "ask": "Are shape changes made by ordered, numbered steps?"
+          "ask": "Are shape changes made by ordered, numbered steps?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 47"
+          }
         },
         {
           "id": "only",
           "grade": "B",
-          "ask": "Is the code free of table, column or index changes outside a step?"
+          "ask": "Is the code free of table, column or index changes outside a step?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 47"
+          }
         },
         {
           "id": "repeat",
           "grade": "B",
-          "ask": "Is every step safe to run twice?"
+          "ask": "Is every step safe to run twice?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 47"
+          }
         },
         {
           "id": "tested",
           "grade": "A",
-          "ask": "Are steps tested from every prior version, including a restore from an older copy?"
+          "ask": "Are steps tested from every prior version, including a restore from an older copy?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 47"
+          }
         }
       ]
     },
@@ -4589,22 +4893,38 @@
         {
           "id": "registrar",
           "grade": "D",
-          "ask": "Is there a registrar for tools?"
+          "ask": "Is there a registrar for tools?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "kinds",
           "grade": "C",
-          "ask": "Does each extension kind (tool, hook, skill) have a registrar?"
+          "ask": "Does each extension kind (tool, hook, skill) have a registrar?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Is every extension registered through its kind's one registrar on every surface?"
+          "ask": "Is every extension registered through its kind's one registrar on every surface?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "one-edit",
           "grade": "A",
-          "ask": "Does adding an extension change only its definition and one registration?"
+          "ask": "Does adding an extension change only its definition and one registration?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -4659,27 +4979,42 @@
         {
           "id": "reused",
           "grade": "D",
-          "ask": "Are per-request MCP server instances (intentional per owner ruling) closed/disposed on request end with no lingering listeners?"
+          "ask": "Are per-request MCP server instances (intentional per owner ruling) closed/disposed on request end with no lingering listeners?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 43"
+          }
         },
         {
           "id": "keyed",
           "grade": "C",
-          "ask": "Is subscriber/session state keyed by a bounded set (paired clients)?"
+          "ask": "Is subscriber/session state keyed by a bounded set (paired clients)?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 43"
+          }
         },
         {
           "id": "lifetimes",
           "grade": "B",
-          "ask": "Does every request server and event subscriber have an explicit end of life?"
+          "ask": "Does every request server and event subscriber have an explicit end of life?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 43"
+          }
         },
         {
           "id": "queues",
           "grade": "B",
-          "ask": "Is every event queue bounded?"
+          "ask": "Is every event queue bounded?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 43"
+          }
         },
         {
           "id": "idle",
           "grade": "A",
-          "ask": "Are idle subscribers retired by a timer or limit?"
+          "ask": "Are idle subscribers retired by a timer or limit?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 43"
+          }
         }
       ]
     },
@@ -4699,22 +5034,34 @@
         {
           "id": "truncate",
           "grade": "D",
-          "ask": "Do collection tools cap their output size?"
+          "ask": "Do collection tools cap their output size?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 42"
+          }
         },
         {
           "id": "paged-any",
           "grade": "C",
-          "ask": "Does at least one collection tool page before processing?"
+          "ask": "Does at least one collection tool page before processing?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 42"
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Does every collection tool bound processing (not only output) through pages or windows?"
+          "ask": "Does every collection tool bound processing (not only output) through pages or windows?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 42"
+          }
         },
         {
           "id": "declared",
           "grade": "A",
-          "ask": "Does every tool declare its budget in its definition?"
+          "ask": "Does every tool declare its budget in its definition?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 42"
+          }
         }
       ]
     },
@@ -4904,27 +5251,47 @@
         {
           "id": "schemas",
           "grade": "D",
-          "ask": "Do tools declare input schemas?"
+          "ask": "Do tools declare input schemas?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "validated",
           "grade": "C",
-          "ask": "Do the tools parse input by schema before work?"
+          "ask": "Do the tools parse input by schema before work?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Does every tool parse its input by its declared schema before any work?"
+          "ask": "Does every tool parse its input by its declared schema before any work?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "typed",
           "grade": "B",
-          "ask": "Are validation failures returned as typed refusals?"
+          "ask": "Are validation failures returned as typed refusals?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "strict",
           "grade": "A",
-          "ask": "Are unknown fields refused?"
+          "ask": "Are unknown fields refused?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -5084,7 +5451,10 @@
         {
           "id": "phases",
           "grade": "D",
-          "ask": "Are host jobs composed of named phases?"
+          "ask": "Are host jobs composed of named phases?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 11"
+          }
         },
         {
           "id": "most",
@@ -5104,7 +5474,10 @@
         {
           "id": "replace",
           "grade": "A",
-          "ask": "Could a phase be replaced without editing argument parsing or scheduling?"
+          "ask": "Could a phase be replaced without editing argument parsing or scheduling?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 10"
+          }
         }
       ]
     },
@@ -5124,22 +5497,38 @@
         {
           "id": "calls",
           "grade": "D",
-          "ask": "Do domain calls exist apart from command handlers?"
+          "ask": "Do domain calls exist apart from command handlers?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "separate",
           "grade": "C",
-          "ask": "Are parsing, I/O and rendering in separate functions?"
+          "ask": "Are parsing, I/O and rendering in separate functions?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "pure",
           "grade": "B",
-          "ask": "Are deciding rules free of I/O and formatting?"
+          "ask": "Are deciding rules free of I/O and formatting?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "no-flags",
           "grade": "A",
-          "ask": "Are domain operations free of command-line flags and presentation state in their parameters?"
+          "ask": "Are domain operations free of command-line flags and presentation state in their parameters?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -5164,7 +5553,11 @@
         {
           "id": "confined",
           "grade": "C",
-          "ask": "Is platform-specific code in those modules?"
+          "ask": "Is platform-specific code in those modules?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "interface",
@@ -5174,7 +5567,11 @@
         {
           "id": "no-branch",
           "grade": "A",
-          "ask": "Is code outside the platform modules free of branches on the platform?"
+          "ask": "Is code outside the platform modules free of branches on the platform?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -5199,7 +5596,11 @@
         {
           "id": "shared",
           "grade": "C",
-          "ask": "Do the night and the command line share it?"
+          "ask": "Do the night and the command line share it?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "all",
@@ -5209,7 +5610,10 @@
         {
           "id": "derived",
           "grade": "A",
-          "ask": "Are step order and outcome bookkeeping derived from that list?"
+          "ask": "Are step order and outcome bookkeeping derived from that list?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 13 && bun scripts/gates/ts-probes.ts 14"
+          }
         }
       ]
     },
@@ -5239,12 +5643,19 @@
         {
           "id": "only",
           "grade": "B",
-          "ask": "Does every one-time step and migration use the one mechanism?"
+          "ask": "Does every one-time step and migration use the one mechanism?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "lock-marker",
           "grade": "A",
-          "ask": "Does it run every step under the lock with a durable marker?"
+          "ask": "Does it run every step under the lock with a durable marker?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 15 && bun scripts/gates/ts-probes.ts 16"
+          }
         },
         {
           "id": "dated",
@@ -5304,22 +5715,34 @@
         {
           "id": "markers-any",
           "grade": "D",
-          "ask": "Does at least one release step use a completion marker?"
+          "ask": "Does at least one release step use a completion marker?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 17"
+          }
         },
         {
           "id": "markers",
           "grade": "C",
-          "ask": "Do release steps skip by durable marker?"
+          "ask": "Do release steps skip by durable marker?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 18"
+          }
         },
         {
           "id": "no-reads",
           "grade": "B",
-          "ask": "Do finished steps cost no historical reads at startup?"
+          "ask": "Do finished steps cost no historical reads at startup?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 20"
+          }
         },
         {
           "id": "resume",
           "grade": "A",
-          "ask": "Does an interrupted step resume its unfinished work in bounded batches?"
+          "ask": "Does an interrupted step resume its unfinished work in bounded batches?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 19"
+          }
         }
       ]
     },
@@ -5349,7 +5772,10 @@
         {
           "id": "lock",
           "grade": "B",
-          "ask": "Do tests prove release steps run under the lock and record completion?"
+          "ask": "Do tests prove release steps run under the lock and record completion?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 9"
+          }
         },
         {
           "id": "rejects",
@@ -5379,12 +5805,20 @@
         {
           "id": "edges-any",
           "grade": "D",
-          "ask": "Does the check enforce at least one host import edge?"
+          "ask": "Does the check enforce at least one host import edge?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "edges",
           "grade": "C",
-          "ask": "Does the check enforce host's zones and cycles?"
+          "ask": "Does the check enforce host's zones and cycles?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "budgets",
@@ -5414,7 +5848,11 @@
         {
           "id": "status",
           "grade": "D",
-          "ask": "Do jobs report to status?"
+          "ask": "Do jobs report to status?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "most",
@@ -5429,7 +5867,11 @@
         {
           "id": "recover",
           "grade": "B",
-          "ask": "Does every job restart after a crash without overlapping itself?"
+          "ask": "Does every job restart after a crash without overlapping itself?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "timeout",
@@ -5484,7 +5926,10 @@
         {
           "id": "status",
           "grade": "A",
-          "ask": "Does status show the last verified backup?"
+          "ask": "Does status show the last verified backup?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 22"
+          }
         }
       ]
     },
@@ -5574,22 +6019,38 @@
         {
           "id": "agree",
           "grade": "C",
-          "ask": "Do Kit's wire types use the server's names for the same records?"
+          "ask": "Do Kit's wire types use the server's names for the same records?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "glossary",
           "grade": "B",
-          "ask": "Does every Kit wire and state type use its glossary word?"
+          "ask": "Does every Kit wire and state type use its glossary word?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "listed",
           "grade": "B",
-          "ask": "Is every retired name still in Kit on a rename list?"
+          "ask": "Is every retired name still in Kit on a rename list?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "same",
           "grade": "A",
-          "ask": "Does each word mean the same on the phone, the Mac and the server?"
+          "ask": "Does each word mean the same on the phone, the Mac and the server?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -5609,22 +6070,34 @@
         {
           "id": "separate",
           "grade": "D",
-          "ask": "Are wire, transport, state and navigation in separate modules?"
+          "ask": "Are wire, transport, state and navigation in separate modules?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts kit-data && bun scripts/gates/ts-probes.ts 49"
+          }
         },
         {
           "id": "order",
           "grade": "C",
-          "ask": "Do they import one way (wire, then transport, then state)?"
+          "ask": "Do they import one way (wire, then transport, then state)?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts kit-data && bun scripts/gates/ts-probes.ts 49"
+          }
         },
         {
           "id": "stores",
           "grade": "B",
-          "ask": "Are stores free of transport decoding details?"
+          "ask": "Are stores free of transport decoding details?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts kit-data && bun scripts/gates/ts-probes.ts 49"
+          }
         },
         {
           "id": "no-catch-all",
           "grade": "A",
-          "ask": "Is Kit free of a catch-all connector type that every feature depends on?"
+          "ask": "Is Kit free of a catch-all connector type that every feature depends on?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts kit-data && bun scripts/gates/ts-probes.ts 49"
+          }
         }
       ]
     },
@@ -5644,27 +6117,47 @@
         {
           "id": "context",
           "grade": "D",
-          "ask": "Does a paired context type exist?"
+          "ask": "Does a paired context type exist?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "used",
           "grade": "C",
-          "ask": "Do operations take it as a parameter?"
+          "ask": "Do operations take it as a parameter?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "non-optional",
           "grade": "B",
-          "ask": "Does every client operation take a non-optional paired context?"
+          "ask": "Does every client operation take a non-optional paired context?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "delivery",
           "grade": "B",
-          "ask": "Does every operation name its delivery mode explicitly?"
+          "ask": "Does every operation name its delivery mode explicitly?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "typed",
           "grade": "A",
-          "ask": "Do types prevent one pairing's transport or queue from serving another pairing?"
+          "ask": "Do types prevent one pairing's transport or queue from serving another pairing?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -5844,27 +6337,47 @@
         {
           "id": "stores",
           "grade": "D",
-          "ask": "Do stores own fetching for the main data?"
+          "ask": "Do stores own fetching for the main data?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "most",
           "grade": "C",
-          "ask": "Are views free of direct network calls?"
+          "ask": "Are views free of direct network calls?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "one-store",
           "grade": "B",
-          "ask": "Does each kind of data have exactly one store?"
+          "ask": "Does each kind of data have exactly one store?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "invalidate",
           "grade": "B",
-          "ask": "Does each store own its cache invalidation?"
+          "ask": "Does each store own its cache invalidation?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "in-flight",
           "grade": "A",
-          "ask": "Do stores join in-flight reads and cancel superseded ones?"
+          "ask": "Do stores join in-flight reads and cancel superseded ones?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -5884,27 +6397,47 @@
         {
           "id": "model",
           "grade": "D",
-          "ask": "Does Kit have a navigation model?"
+          "ask": "Does Kit have a navigation model?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "most",
           "grade": "C",
-          "ask": "Do routes go through it?"
+          "ask": "Do routes go through it?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Do all routes go through it, with one path per tab?"
+          "ask": "Do all routes go through it, with one path per tab?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "values",
           "grade": "A",
-          "ask": "Is every destination a value in the model?"
+          "ask": "Is every destination a value in the model?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "door",
           "grade": "A",
-          "ask": "Do deep links and notifications enter through the same door as taps?"
+          "ask": "Do deep links and notifications enter through the same door as taps?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -5964,27 +6497,47 @@
         {
           "id": "on-any",
           "grade": "D",
-          "ask": "Is strict concurrency on for at least one target?"
+          "ask": "Is strict concurrency on for at least one target?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "on-all",
           "grade": "C",
-          "ask": "Is strict concurrency on for every target?"
+          "ask": "Is strict concurrency on for every target?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "reasons",
           "grade": "B",
-          "ask": "Does every unchecked annotation carry a written reason?"
+          "ask": "Does every unchecked annotation carry a written reason?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "actors",
           "grade": "B",
-          "ask": "Do Bluetooth and audio callbacks hop to their owning actor before touching state?"
+          "ask": "Do Bluetooth and audio callbacks hop to their owning actor before touching state?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "list",
           "grade": "A",
-          "ask": "Are unchecked annotations on one written list?"
+          "ask": "Are unchecked annotations on one written list?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -6094,22 +6647,38 @@
         {
           "id": "live",
           "grade": "C",
-          "ask": "Is every Kit queue and cache used by a live screen or device?"
+          "ask": "Is every Kit queue and cache used by a live screen or device?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "protocols",
           "grade": "B",
-          "ask": "Does every protocol have two or more conformers or a test seam with a reason?"
+          "ask": "Does every protocol have two or more conformers or a test seam with a reason?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "retired",
           "grade": "B",
-          "ask": "Is Kit free of paths for a retired build?"
+          "ask": "Is Kit free of paths for a retired build?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "measured",
           "grade": "A",
-          "ask": "Does every cache have a recorded measurement?"
+          "ask": "Does every cache have a recorded measurement?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         }
       ]
     },
@@ -6232,22 +6801,38 @@
         {
           "id": "tokens",
           "grade": "D",
-          "ask": "Do design tokens exist?"
+          "ask": "Do design tokens exist?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "screens",
           "grade": "C",
-          "ask": "Do screens take colour, spacing and type from tokens?"
+          "ask": "Do screens take colour, spacing and type from tokens?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Do screens and primitives take all styling from the token scales?"
+          "ask": "Do screens and primitives take all styling from the token scales?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "no-parallel",
           "grade": "A",
-          "ask": "Is the app free of a second numeric scale beside the tokens?"
+          "ask": "Is the app free of a second numeric scale beside the tokens?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -6267,7 +6852,11 @@
         {
           "id": "outside",
           "grade": "D",
-          "ask": "Does state live outside views for the main screens?"
+          "ask": "Does state live outside views for the main screens?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "most",
@@ -6277,7 +6866,11 @@
         {
           "id": "intents",
           "grade": "B",
-          "ask": "Do views only render state and emit intents?"
+          "ask": "Do views only render state and emit intents?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "owner",
@@ -6362,7 +6955,11 @@
         {
           "id": "bodies",
           "grade": "B",
-          "ask": "Are view bodies free of I/O and heavy computation?"
+          "ask": "Are view bodies free of I/O and heavy computation?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "images",
@@ -6397,12 +6994,20 @@
         {
           "id": "screens",
           "grade": "C",
-          "ask": "Does the check cover every screen?"
+          "ask": "Does the check cover every screen?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "primitives",
           "grade": "B",
-          "ask": "Does it cover the design-system folder?"
+          "ask": "Does it cover the design-system folder?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "accessories",
@@ -6417,7 +7022,11 @@
         {
           "id": "rejects",
           "grade": "A",
-          "ask": "Does it have rejecting fixtures for raw styles and wrong imports?"
+          "ask": "Does it have rejecting fixtures for raw styles and wrong imports?",
+          "measured": {
+            "command": "bun run check:sg && sg test",
+            "slow": true
+          }
         }
       ]
     },
@@ -6482,22 +7091,38 @@
         {
           "id": "live",
           "grade": "C",
-          "ask": "Is every screen reachable from the live app?"
+          "ask": "Is every screen reachable from the live app?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "wrappers",
           "grade": "B",
-          "ask": "Does every wrapper and modifier have two or more uses or a reason?"
+          "ask": "Does every wrapper and modifier have two or more uses or a reason?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "routes",
           "grade": "B",
-          "ask": "Is the app free of routes for a retired design?"
+          "ask": "Is the app free of routes for a retired design?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         },
         {
           "id": "holders",
           "grade": "A",
-          "ask": "Does every state holder have a live screen reading it?"
+          "ask": "Does every state holder have a live screen reading it?",
+          "measured": {
+            "command": "bun run check:periphery",
+            "slow": true
+          }
         }
       ]
     },
@@ -6527,12 +7152,20 @@
         {
           "id": "files",
           "grade": "B",
-          "ask": "Does every file hold one view or one helper?"
+          "ask": "Does every file hold one view or one helper?",
+          "measured": {
+            "command": "bun run check:swiftlint",
+            "slow": true
+          }
         },
         {
           "id": "no-bag",
           "grade": "A",
-          "ask": "Is the Mac code free of parts files that collect unrelated pieces?"
+          "ask": "Is the Mac code free of parts files that collect unrelated pieces?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         }
       ]
     },
@@ -6572,7 +7205,11 @@
         {
           "id": "one-decode",
           "grade": "A",
-          "ask": "Is every answer decoded in one wire target?"
+          "ask": "Is every answer decoded in one wire target?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "no-code",
@@ -6647,7 +7284,11 @@
         {
           "id": "no-logic",
           "grade": "B",
-          "ask": "Are setup views free of step logic?"
+          "ask": "Are setup views free of step logic?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "replay",
@@ -6692,7 +7333,10 @@
         {
           "id": "tested",
           "grade": "A",
-          "ask": "Does each of crash, sleep, update and failure have a test?"
+          "ask": "Does each of crash, sleep, update and failure have a test?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts supervision-tests && bun scripts/gates/ts-probes.ts 38"
+          }
         }
       ]
     },
@@ -6762,12 +7406,19 @@
         {
           "id": "all",
           "grade": "B",
-          "ask": "Does every helper failure (start, crash loop, decode, unreachable server) reach the menu bar or status with its reason?"
+          "ask": "Does every helper failure (start, crash loop, decode, unreachable server) reach the menu bar or status with its reason?",
+          "probe": {
+            "command": "bun scripts/gates/swift-probes.ts catches && bun scripts/gates/ts-probes.ts 36"
+          }
         },
         {
           "id": "try",
           "grade": "B",
-          "ask": "Does every discarded error carry a written reason?"
+          "ask": "Does every discarded error carry a written reason?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "tested",
@@ -7427,27 +8078,47 @@
         {
           "id": "helpers",
           "grade": "D",
-          "ask": "Do shared helpers exist for running steps?"
+          "ask": "Do shared helpers exist for running steps?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "used",
           "grade": "C",
-          "ask": "Do the gate scripts use them?"
+          "ask": "Do the gate scripts use them?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "args",
           "grade": "B",
-          "ask": "Do all scripts parse arguments with the shared helper?"
+          "ask": "Do all scripts parse arguments with the shared helper?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "spawn",
           "grade": "B",
-          "ask": "Do all scripts spawn processes through the shared run-step helper?"
+          "ask": "Do all scripts spawn processes through the shared run-step helper?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         },
         {
           "id": "none",
           "grade": "A",
-          "ask": "Is the tooling free of re-implemented helper logic?"
+          "ask": "Is the tooling free of re-implemented helper logic?",
+          "measured": {
+            "command": "bun run check:biome",
+            "slow": true
+          }
         }
       ]
     },
@@ -7557,7 +8228,10 @@
         {
           "id": "at-use",
           "grade": "B",
-          "ask": "Is every secret read at use rather than exported into a long-lived environment?"
+          "ask": "Is every secret read at use rather than exported into a long-lived environment?",
+          "probe": {
+            "command": "grep -rn \"source ~/.zshrc\" scripts tools || true"
+          }
         },
         {
           "id": "commit",
@@ -7727,7 +8401,11 @@
         {
           "id": "paths",
           "grade": "B",
-          "ask": "Does every path the instructions name exist?"
+          "ask": "Does every path the instructions name exist?",
+          "measured": {
+            "command": "bun run check:gates",
+            "slow": true
+          }
         },
         {
           "id": "invariants",
@@ -7737,12 +8415,20 @@
         {
           "id": "generated",
           "grade": "A",
-          "ask": "Are generated docs checked for staleness?"
+          "ask": "Are generated docs checked for staleness?",
+          "measured": {
+            "command": "bun run check:gates",
+            "slow": true
+          }
         },
         {
           "id": "same-pr",
           "grade": "A",
-          "ask": "Does a rule require instruction updates in the PR that falsifies a line?"
+          "ask": "Does a rule require instruction updates in the PR that falsifies a line?",
+          "measured": {
+            "command": "bun run check:gates",
+            "slow": true
+          }
         }
       ]
     },
@@ -7812,7 +8498,11 @@
         {
           "id": "holds",
           "grade": "C",
-          "ask": "Does the order hold outside an allowlist?"
+          "ask": "Does the order hold outside an allowlist?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "counted",
@@ -7822,12 +8512,20 @@
         {
           "id": "contracts",
           "grade": "B",
-          "ask": "Do apps share only declared contracts?"
+          "ask": "Do apps share only declared contracts?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         },
         {
           "id": "none",
           "grade": "A",
-          "ask": "Is the allowlist of wrong-way edges empty?"
+          "ask": "Is the allowlist of wrong-way edges empty?",
+          "measured": {
+            "command": "bun run check:fallow",
+            "slow": true
+          }
         }
       ]
     },
@@ -7857,7 +8555,11 @@
         {
           "id": "apps",
           "grade": "B",
-          "ask": "Does it run lint, types and tests for every app (TypeScript, Swift, the relays)?"
+          "ask": "Does it run lint, types and tests for every app (TypeScript, Swift, the relays)?",
+          "measured": {
+            "command": "bun run check:sg",
+            "slow": true
+          }
         },
         {
           "id": "excluded",
@@ -7987,7 +8689,11 @@
         {
           "id": "all-shrink",
           "grade": "B",
-          "ask": "Does every inventory and cap fail the check when it grows?"
+          "ask": "Does every inventory and cap fail the check when it grows?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg && bun run check:periphery && bun run check:gates",
+            "slow": true
+          }
         },
         {
           "id": "entries",
@@ -7997,12 +8703,20 @@
         {
           "id": "exact",
           "grade": "A",
-          "ask": "Does every inventory also fail when it is larger than reality?"
+          "ask": "Does every inventory also fail when it is larger than reality?",
+          "measured": {
+            "command": "bun run check:swiftlint && bun run check:sg && bun run check:periphery && bun run check:gates",
+            "slow": true
+          }
         },
         {
           "id": "dated",
           "grade": "A",
-          "ask": "Does a retirement entry past its date fail the check?"
+          "ask": "Does a retirement entry past its date fail the check?",
+          "measured": {
+            "command": "bun run check:gates",
+            "slow": true
+          }
         }
       ]
     },
@@ -8037,7 +8751,10 @@
         {
           "id": "release",
           "grade": "B",
-          "ask": "Are they run before a release?"
+          "ask": "Are they run before a release?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 27"
+          }
         },
         {
           "id": "automatic",
@@ -8072,7 +8789,11 @@
         {
           "id": "hosts",
           "grade": "B",
-          "ask": "Does a test fail on an outbound host the security doc does not name?"
+          "ask": "Does a test fail on an outbound host the security doc does not name?",
+          "measured": {
+            "command": "bun run check:gates",
+            "slow": true
+          }
         },
         {
           "id": "all-text",
@@ -8142,7 +8863,10 @@
         {
           "id": "conditions",
           "grade": "C",
-          "ask": "Does each entry have a removal condition?"
+          "ask": "Does each entry have a removal condition?",
+          "probe": {
+            "command": "bun scripts/gates/ts-probes.ts 29"
+          }
         },
         {
           "id": "complete",
@@ -8236,5 +8960,6 @@
     "scripts/gates/imports.test.ts",
     "scripts/gates/retiring.json",
     "biome.json"
-  ]
+  ],
+  "setup": "bun install --frozen-lockfile --ignore-scripts"
 }
