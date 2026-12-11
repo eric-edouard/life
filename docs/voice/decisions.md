@@ -177,7 +177,7 @@ reverse it, change its entry here in the same commit.
   Superseded 30 Nov 2026: Life.app runs voice (docs/plans/2026-11-28-one-mac-app.md).
 - **The Mac helper is a sensor and a runner (October 22).** It reports raw facts (the processes with the microphone on,
   sleep) and runs the CLI it is told to, reporting the raw output; which apps count as dictation, the padding and
-  limits, and what a CLI's output means, are the server's (`mac-dictation.ts`, `mac-llm.ts`). So a helper for
+  limits, and what a CLI's output means, are the server's (`quiet-dictation.ts`, `mac-llm.ts`). So a helper for
   another platform is a thin port, and one rule has one copy. What must stay on the machine stays: the empty folder
   and no-tools flags (the server could otherwise run tools on the Mac), the outbox until acked, and the subscription
   readings, filtered to percentages before they leave.
