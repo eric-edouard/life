@@ -38,6 +38,7 @@ test("network-reach-capability-refresh: shared takes refresh without a chat chan
       decisionsStamp: () => decisions,
       deletions: () => NO_DELETIONS,
       fileTexts: () => new Map(),
+      handlePictures: () => ({}),
       now: () => new Date("2026-12-10T12:01:00Z"),
       people: () => Promise.resolve(fakePeople({}, {})),
       peopleStamp: () => "same",

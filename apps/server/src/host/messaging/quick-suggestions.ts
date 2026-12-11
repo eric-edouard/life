@@ -2,7 +2,8 @@ import { basename, join } from "node:path";
 import { z } from "zod";
 import { wholeWordOf } from "../../core/clip-words";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
-import { readJson, writeJson } from "../../core/files";
+import { keptReader } from "../../core/file-read-cache";
+import { filesIn, readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
@@ -443,28 +444,40 @@ export const readSuggestionPushes = (path = SUGGESTION_PUSHES) =>
     .parse(readJson(path) ?? {});
 
 /**
- * The chats with a suggestion made on arrival or after a block (`SUGGESTION_PUSHES`), each its first suggestion's
- * words and the message it answers: what the chat list shows as a chat's draft when no card holds one.
+ * The chats with a stored suggestion (made on arrival, after a block or on open), each its newest one's first
+ * suggestion's words and the message it answers: what the chat list shows as a chat's draft when no card holds one.
+ * Kept until the folder moves: a file is written once, whole, and the sweep keeps the folder to `SUGGESTION_DAYS`.
  */
-export function readSuggestedChats(
-  pushes = SUGGESTION_PUSHES,
-  dir = QUICK_SUGGESTIONS
-) {
-  return new Map(
-    Object.values(readSuggestionPushes(pushes)).flatMap((p) => {
-      const s = StoredSuggestions.safeParse(readJson(join(dir, p.file)));
+export const readSuggestedChats = keptReader(
+  async (
+    dir: string
+  ): Promise<
+    Map<string, { at: number; forMessage: string; preview: string }>
+  > => {
+    const newest = new Map<
+      string,
+      { at: number; forMessage: string; preview: string }
+    >();
+    const files = await filesIn(dir, ".json");
+    for (const f of files) {
+      const s = StoredSuggestions.safeParse(readJson(join(dir, f)));
       const [first] = s.success ? s.data.suggestions : [];
-      return first
-        ? [
-            [
-              p.chat,
-              { forMessage: p.forMessage, preview: first.bubbles.join(" ") },
-            ] as const,
-          ]
-        : [];
-    })
-  );
-}
+      const at = s.success ? Date.parse(s.data.at) : 0;
+      if (
+        s.success &&
+        first !== undefined &&
+        at >= (newest.get(s.data.chat)?.at ?? 0)
+      ) {
+        newest.set(s.data.chat, {
+          at,
+          forMessage: s.data.forMessage,
+          preview: first.bubbles.join(" "),
+        });
+      }
+    }
+    return newest;
+  }
+);
 
 /** A suggestion push's id: one-way from its chat and the newest message it answers. */
 export const suggestionPushIdOf = (chat: string, forMessage: string) =>

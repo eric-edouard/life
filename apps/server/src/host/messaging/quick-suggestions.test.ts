@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, it, test } from "bun:test";
 import {
   existsSync,
   mkdtempSync,
@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Push } from "@life/push-relay/push";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
+import { writeJson } from "../../core/files";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
 import {
   communicationStylePath,
@@ -27,9 +28,14 @@ import type { AgentQuestion } from "../../memory/decisions/agent-question-lines"
 import { chatKeyOf } from "../../memory/decisions/draft-contest";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
-import type { SuggestionChat, SuggestionDeps } from "./quick-suggestions";
+import type {
+  StoredSuggestions,
+  SuggestionChat,
+  SuggestionDeps,
+} from "./quick-suggestions";
 import {
   readChatStyleWaited,
+  readSuggestedChats,
   readSuggestionChat,
   readSuggestionPushes,
   suggestionDepsNow,
@@ -527,6 +533,82 @@ test("suggestions-only-when-needed: the sweep of a folder not made yet (a fresh 
   );
   await sweepSuggestions(NOW, join(dir, "not-made-yet"), pushes);
   expect(readSuggestionPushes(pushes)).toEqual({});
+});
+
+/** A stored chat state's suggestions as `storedOf` writes them, one suggestion per list of bubbles. */
+const storedSuggestions = (
+  ofChat: string,
+  madeAt: string,
+  forMessage: string,
+  bubbleLists: string[][]
+): StoredSuggestions => ({
+  at: madeAt,
+  chat: ofChat,
+  forMessage,
+  styleDigest: "s",
+  suggestions: bubbleLists.map((bubbles, i) => ({
+    bubbles,
+    id: `sug_${forMessage}_${i}`,
+    translations: null,
+  })),
+});
+
+const OTHER_REF = "chat:whatsapp|other";
+
+// Demo, 11 Dec 2026: a suggestion made on open never showed as its chat's draft in the list; only a pushed one did.
+describe("the chats with a stored suggestion", (): void => {
+  it("chat-row-draft-shows-stored-suggestion: each stored suggestion is its chat's draft, the newest per chat by instant, read again only when the folder moves", async (): Promise<void> => {
+    const folder = join(dir, "stored");
+    const none = await readSuggestedChats(folder);
+    // The later instant reads as the earlier string (instants compare as numbers); a file that is no stored
+    // suggestion and a state that needs no reply are no draft.
+    const files = Object.entries({
+      "ben-new": storedSuggestions(REF, "2026-12-09T07:00:00.000Z", "msg:b", [
+        ["See you", "at 8"],
+        ["Second"],
+      ]),
+      "ben-old": storedSuggestions(
+        REF,
+        "2026-12-09T13:00:00.000+07:00",
+        "msg:a",
+        [["Old"]]
+      ),
+      junk: {},
+      "other-none": storedSuggestions(
+        OTHER_REF,
+        "2026-12-09T08:00:00.000Z",
+        "c",
+        []
+      ),
+    });
+    for (const [name, stored] of files) {
+      writeJson(join(folder, `${name}.json`), stored);
+    }
+    const first = await readSuggestedChats(folder);
+    expect([none.size, [...first]]).toStrictEqual([
+      0,
+      [
+        [
+          REF,
+          {
+            at: Date.parse("2026-12-09T07:00:00.000Z"),
+            forMessage: "msg:b",
+            preview: "See you at 8",
+          },
+        ],
+      ],
+    ]);
+    expect(await readSuggestedChats(folder)).toBe(first);
+    writeJson(
+      join(folder, "other-made.json"),
+      storedSuggestions(OTHER_REF, "2026-12-09T09:00:00.000Z", "d", [
+        ["On my way"],
+      ])
+    );
+    expect((await readSuggestedChats(folder)).get(OTHER_REF)?.preview).toBe(
+      "On my way"
+    );
+  });
 });
 
 // Regression case chat-read-applies-deletions (suggestions): a deleted message or cut words never reach his provider.

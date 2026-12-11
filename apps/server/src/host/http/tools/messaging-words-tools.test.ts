@@ -188,6 +188,10 @@ test("read_voice_note_words resolves an iMessage voice note's chat from its guid
 test("read_quick_suggestions answers a chat's suggestions, or its notification's by pushId with the last three messages; gone once the chat moved on", async () => {
   const ready = await toolAnswerOf("read_quick_suggestions", { chat: REF });
   expect(ready.state).toBe("ready");
+  // chat-row-draft-shows-stored-suggestion: made on open, with no push, it is already the chat's draft in the list.
+  expect((await toolAnswerOf("read_chat_list", {})).chats[0].draft?.by).toBe(
+    "suggestion"
+  );
   const made = await suggestionsFor(REF, model().suggestions);
   if (made.state !== "ready" || !made.file) {
     throw new Error("not made");

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -40,6 +48,7 @@ let state: {
   cards: ReturnType<ChatReadDeps["cards"]>;
   decisions: string;
   deletions: Deletions;
+  handlePictures: Record<string, Record<string, string>>;
   people: ChatPeople;
   peopleStamp: string;
   peopleReads: number;
@@ -64,6 +73,7 @@ const deps: ChatReadDeps = {
   decisionsStamp: () => state.decisions,
   deletions: () => state.deletions,
   fileTexts: () => new Map(),
+  handlePictures: () => state.handlePictures,
   now: () => new Date(NOW),
   people: () => {
     state.peopleReads += 1;
@@ -105,6 +115,7 @@ beforeEach(() => {
     cards: [],
     decisions: "d0",
     deletions: NO_DELETIONS,
+    handlePictures: {},
     people: fakePeople(
       {
         "+33600000001": "person:ben",
@@ -355,6 +366,24 @@ test("pictures: a group's own, else its members' stacked (at most 3, those with 
   }
   expect(pictureOf(second, chatRefOf("whatsapp", GROUP))).toEqual({
     id: "p_group",
+  });
+});
+
+// Demo, 11 Dec 2026: a 1:1 chat with someone Life places nowhere showed no picture, though its network shows one.
+describe("handle pictures", (): void => {
+  it("unplaced-chat-shows-network-picture: a 1:1 whose member no one places shows that handle's picture, on a row already read too; a person's picture still wins", async (): Promise<void> => {
+    const { list } = reader();
+    const pictureOf = async (chat: string): Promise<unknown> => {
+      const a = await list({});
+      const ref = chatRefOf("whatsapp", chat);
+      return "chats" in a ? a.chats.find((c) => c.ref === ref)?.picture : a;
+    };
+    expect(await pictureOf(CAI)).toBeNull();
+    state.handlePictures = {
+      whatsapp: { "+33600000001": "p_handle_ben", "+33600000003": "p_cai" },
+    };
+    expect(await pictureOf(CAI)).toStrictEqual({ id: "p_cai" });
+    expect(await pictureOf(BEN)).toStrictEqual({ id: "p_ben" });
   });
 });
 

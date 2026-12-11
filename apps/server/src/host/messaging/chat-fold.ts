@@ -12,8 +12,11 @@ import {
 } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { openCardsByChat } from "../../memory/decisions/draft-contest";
-import type { Party } from "../../memory/identity/party";
-import { readChatPictureIndex } from "../../memory/identity/party";
+import type { HandlePictureIndex, Party } from "../../memory/identity/party";
+import {
+  readChatPictureIndex,
+  readHandlePictureIndex,
+} from "../../memory/identity/party";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -123,6 +126,7 @@ export interface ChatReadDeps {
   deletions: () => Deletions;
   /** What Life read off each file (`readFiles`): a voice note's transcript. */
   fileTexts: () => ReadonlyMap<string, { durationMs?: number; text?: string }>;
+  handlePictures: () => HandlePictureIndex;
   now: () => Date;
   people: () => Promise<ChatPeople>;
   peopleStamp: () => string;
@@ -136,6 +140,7 @@ export const chatReadDepsNow: ChatReadDeps = {
   decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
   deletions: () => deletionsNow(),
   fileTexts: readFiles,
+  handlePictures: readHandlePictureIndex,
   now: clock,
   people: readPeople,
   peopleStamp: () => readPeopleStamp(),
@@ -567,6 +572,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
     const peopleStamp = deps.peopleStamp();
     const decisionsStamp = deps.decisionsStamp();
     const pictures = deps.chatPictures();
+    const handlePictures = deps.handlePictures();
     if (fold) {
       const isTurned = fold.sources !== names;
       if (isTurned) {
@@ -619,6 +625,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       deletions: d,
       entries: fold.entries,
       fileTexts: deps.fileTexts,
+      handlePictures,
       marks,
       messagingOf,
       /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */
@@ -642,6 +649,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         [...sync.reach],
         contentStampOf(d),
         contentStampOf(pictures),
+        contentStampOf(handlePictures),
       ]),
     };
   };
