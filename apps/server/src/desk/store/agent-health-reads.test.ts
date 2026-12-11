@@ -10,8 +10,8 @@ import {
 import { CONTINUED_ON_MAC, lastTurns } from "../../desk-reads/desk-read";
 import { tokensSince } from "../../desk-reads/desk-turn-reads";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
+import { openDesk } from "../store/desk-writes";
 import { seeding } from "../test-support/test-desk";
-import { openDesk } from "./desk-writes";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.

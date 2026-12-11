@@ -1,5 +1,19 @@
+import { z } from "zod";
 import { gogCall } from "../../core/gog";
+import { parseJsonWith } from "../../core/json";
 import { exec, execOk } from "../../core/proc";
+
+const calendarEventSchema = z.looseObject({
+  id: z.string(),
+  status: z.string().optional(),
+});
+const calendarEventsPageSchema = z.object({
+  events: z.array(calendarEventSchema).optional(),
+  nextPageToken: z.string().optional(),
+});
+const calendarEventResponseSchema = z.object({
+  event: calendarEventSchema.optional(),
+});
 
 /** One event of a Google calendar as gog lists it: what Life reads of it. */
 export interface CalendarEvent {
@@ -33,7 +47,7 @@ export async function readCalendarEvents(
   const events: CalendarEvent[] = [];
   let page = "";
   do {
-    const r = JSON.parse(
+    const r = parseJsonWith(
       // biome-ignore lint/performance/noAwaitInLoops: pages follow one another
       await execOk(
         ...gogCall("calendar", account, [
@@ -45,9 +59,15 @@ export async function readCalendarEvents(
           ...(filter ? [`--private-prop-filter=${filter}`] : []),
           ...(page ? [`--page=${page}`] : []),
         ])
-      )
-    ) as { events?: CalendarEvent[]; nextPageToken?: string };
-    events.push(...(r.events ?? []).filter((e) => e.status !== "cancelled"));
+      ),
+      calendarEventsPageSchema,
+      "gog calendar events"
+    );
+    events.push(
+      ...((r.events ?? []).filter(
+        (e) => e.status !== "cancelled"
+      ) as CalendarEvent[])
+    );
     page = r.nextPageToken ?? "";
   } while (page);
   return events;
@@ -71,8 +91,12 @@ export async function readCalendarEvent(
     }
     throw new Error(`gog calendar event: ${r.stderr.trim().slice(-400)}`);
   }
-  const { event } = JSON.parse(r.stdout) as {
-    event?: CalendarEvent;
-  };
-  return event?.status === "cancelled" ? null : event;
+  const { event } = parseJsonWith(
+    r.stdout,
+    calendarEventResponseSchema,
+    "gog calendar event"
+  );
+  return event?.status === "cancelled"
+    ? null
+    : (event as CalendarEvent | undefined);
 }

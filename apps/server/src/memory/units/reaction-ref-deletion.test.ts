@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { clock, DAY } from "../../core/clock";
 import { releasePath, takeOwned } from "../../core/lock";
 import { readSettings, setSettings } from "../../core/settings";
@@ -6,7 +6,7 @@ import {
   bridgedReactionDeletionFixture,
   whatsappReactionDeletionFixture,
 } from "../../test-data/reaction-deletion-fixture";
-import { deleteFromMemory } from "../delete-from-memory";
+import { deleteFromMemory } from "../corrections/delete-from-memory";
 import { openById } from "../reads/open-by-id";
 import { LOCK } from "../store/memory-lock";
 import { findMessage } from "./message-by-id";
@@ -16,7 +16,7 @@ for (const [name, fixtureOf] of [
   ["whatsapp", whatsappReactionDeletionFixture],
   ["line", bridgedReactionDeletionFixture],
 ] as const) {
-  test(`reaction-ref-delete-${name}: a reaction resolves through its source and can be deleted alone`, async () => {
+  it(`reaction-ref-delete-${name}: a reaction resolves through its source and can be deleted alone`, async () => {
     const now = clock().getTime() - 60_000;
     const fixture = fixtureOf(
       new Date(now - 2 * DAY).toISOString(),

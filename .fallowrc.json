@@ -145,10 +145,10 @@
       {
         "name": "memory-entry",
         "patterns": [
-          "apps/server/src/memory/delete-from-memory.ts",
-          "apps/server/src/memory/deletion-targets.ts",
-          "apps/server/src/memory/derived-stores.ts",
-          "apps/server/src/memory/historical-collection.ts"
+          "apps/server/src/memory/historical-collection.ts",
+          "apps/server/src/memory/corrections/delete-from-memory.ts",
+          "apps/server/src/memory/corrections/deletion-targets.ts",
+          "apps/server/src/memory/store/derived-stores.ts"
         ]
       },
       {
@@ -1681,6 +1681,7 @@
           "desk-store-writes",
           "wake-rule",
           "desk-runtimes",
+          "desk-assignments",
           "wire",
           "host-settings",
           "host-design",

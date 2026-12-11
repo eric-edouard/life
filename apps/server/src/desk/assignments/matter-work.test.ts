@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -27,9 +27,9 @@ import {
   recordSession,
   unparkAgentMatterWork,
 } from "../store/desk-writes";
-import { codingFolderOf } from "../t3/coding-worktree";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { openAssignment, register } from "./assignment-writes";
+import { codingFolderOf } from "./coding-worktree";
 
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
@@ -47,7 +47,7 @@ afterEach(() => {
 
 // Regression (c1-matter-work-lease, #2443): live turn/stop/move/close operations keep matter_work accurate without
 // step-anchor indirection.
-test("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and close keep matter_work in sync", () => {
+it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and close keep matter_work in sync", () => {
   setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
   const dir = tempDir("life-mw-live-");
   const db = openDesk(join(dir, "desk.sqlite"));
@@ -136,7 +136,7 @@ test("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and
   db.close();
 });
 
-test("codingFolderOf creates a per-matter git worktree for a coding step when repoPath is supplied", () => {
+it("codingFolderOf creates a per-matter git worktree for a coding step when repoPath is supplied", () => {
   const dir = tempDir("life-mw-wt-");
   const repo = join(dir, "repo");
   const root = join(dir, "worktrees");

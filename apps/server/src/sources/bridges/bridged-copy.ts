@@ -27,6 +27,7 @@ import {
   addChatRowOf,
   bridgedHandleOf,
   COPIED_TYPES,
+  matrixEventJsonOf,
   noChatRows,
   storedSenderOf,
   versionDetailsOf,
@@ -112,7 +113,7 @@ function roomNamer(
         .filter((m) => m.user !== bot && !mine.has(m.user) && m.name);
       names.set(
         room,
-        (named && (JSON.parse(named.json).content as Content).name) ||
+        (named && (matrixEventJsonOf(named.json).content as Content).name) ||
           members.map((m) => m.name).join(", ") ||
           null
       );
@@ -321,18 +322,13 @@ export function versionOf(
   e: MatrixEvent,
   find: (id: string) => MatrixEvent | null
 ) {
-  const content =
-    (JSON.parse(e.json) as { content?: Content; redacts?: string }).content ??
-    {};
+  const content = (matrixEventJsonOf(e.json).content ?? {}) as Content;
   if (e.type === "m.room.redaction") {
     const target = find(
-      (JSON.parse(e.json) as { redacts?: string }).redacts ??
-        content.redacts ??
-        ""
+      matrixEventJsonOf(e.json).redacts ?? content.redacts ?? ""
     );
     const was =
-      target &&
-      ((JSON.parse(target.json) as { content?: Content }).content ?? {});
+      target && ((matrixEventJsonOf(target.json).content ?? {}) as Content);
     return target?.type === "m.room.message" &&
       was &&
       was["m.relates_to"]?.rel_type !== "m.replace"

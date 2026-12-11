@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +17,9 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
+// biome-ignore lint/performance/noNamespaceImport: test spies on matterCodingRepoOf
+import * as codingWorktree from "../assignments/coding-worktree";
+import { codingFolderOf } from "../assignments/coding-worktree";
 import { continueOnMac } from "../moves/continue-on-mac";
 import type { Agent } from "../runtimes/contract";
 import {
@@ -29,9 +32,6 @@ import {
 } from "../test-support/test-desk";
 import { pollHandBacks } from "../wakes/hand-back";
 import { wakeDue } from "../wakes/wake-due";
-// biome-ignore lint/performance/noNamespaceImport: test spies on matterCodingRepoOf
-import * as codingWorktree from "./coding-worktree";
-import { codingFolderOf } from "./coding-worktree";
 
 // A matter's coding step (plan step 6, #2065): an agent on any runtime works in its own worktree of his repo, never his checkout;
 // he takes the matter, edits there, hands it back, and the agent wakes at once in the same worktree, on his state.
@@ -71,7 +71,7 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("an agent on one of his repos works in its own worktree on any runtime, made once, never his checkout; any other stays in its folder", () => {
+it("an agent on one of his repos works in its own worktree on any runtime, made once, never his checkout; any other stays in its folder", () => {
   const repo = madeUpRepo();
   const root = mkdtempSync(join(tmpdir(), "life-worktrees-"));
   const a = { folder: repo, id: "agt_c1", role: null };
@@ -116,7 +116,7 @@ test("an agent on one of his repos works in its own worktree on any runtime, mad
   );
 });
 
-test("take, edit in the worktree, hand back: the coding agent wakes at once in the same worktree, on his state", async () => {
+it("take, edit in the worktree, hand back: the coding agent wakes at once in the same worktree, on his state", async () => {
   const { desk, end, fake } = setup();
   // The made-up runtime stands as pi, telling where each session runs.
   const folders: string[] = [];
@@ -176,7 +176,7 @@ test("take, edit in the worktree, hand back: the coding agent wakes at once in t
   expect(existsSync(join(repo, "fix.ts"))).toBe(false);
 });
 
-test("a session its own file places in another folder (his checkout, before the worktree) is never resumed: the wake starts fresh in the worktree", async () => {
+it("a session its own file places in another folder (his checkout, before the worktree) is never resumed: the wake starts fresh in the worktree", async () => {
   const { desk, end, fake } = setup();
   const repo = madeUpRepo();
   const starts: string[] = [];
@@ -217,7 +217,7 @@ test("a session its own file places in another folder (his checkout, before the 
   expect(starts).toEqual([tree, tree]);
 });
 
-test("case desk-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
+it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
   const { desk, end, fake } = setup();
   const repo = madeUpRepo();
   const agentDir = mkdtempSync(join(tmpdir(), "life-agent-home-"));

@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,8 +6,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";
+import { copyMatchOf } from "../corrections/delete-from-memory";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { copyMatchOf } from "../delete-from-memory";
 import type { OwnerInstruction } from "../ledger/instructions";
 import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { LEDGER } from "../store/memory-paths";
@@ -125,7 +125,7 @@ function openDeposit(log: string) {
   write({ action: "take", at: at(13), by: "owner", kind: "control" });
 }
 
-test("matter-readers-on-log: readUnmergedMatters serves the whole matter from the log, with no legacy store", () => {
+it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the log, with no legacy store", () => {
   const { file, log } = store();
   openDeposit(log);
   const [m] = readUnmergedMatters(NO_DELETIONS, log);
@@ -158,7 +158,7 @@ test("matter-readers-on-log: readUnmergedMatters serves the whole matter from th
   expect(m?.sources).toEqual([ASKED, LATER]);
 });
 
-test("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
+it("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
   const { log } = store();
   openDeposit(log);
   const records: MatterRecords = {
@@ -187,7 +187,7 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
   ]);
 });
 
-test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a deletion, as quieting its echo", () => {
+it("matter-readers-on-log: the gate reads a matter he closed, taken whole by a deletion, as quieting its echo", () => {
   const { log } = store();
   const closedId = "matter_00000000e2b2";
   const raised: RawRef = {
@@ -258,7 +258,7 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
   ]);
 });
 
-test("matter-readers-on-log: a standing rule reads the open matters from the log", async () => {
+it("matter-readers-on-log: a standing rule reads the open matters from the log", async () => {
   const { log } = store();
   openDeposit(log);
   const seen: string[] = [];
@@ -283,7 +283,7 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
 });
 
 // Regression case: no-pin-writer (#2905): no live writer emits `kind: "pin"`; feedback and rejected closures go as `control`.
-test("no-pin-writer: recordMatterControl emits control events for feedback and reopen, never kind: pin", () => {
+it("no-pin-writer: recordMatterControl emits control events for feedback and reopen, never kind: pin", () => {
   const { log } = store();
   openDeposit(log);
   appendMatterEvent(
@@ -359,7 +359,7 @@ const logStep = (at: string, ref: string, text = "Pay Ana") => ({
   text,
 });
 
-test("matter-log-append-read: one line per event, re-read only when the file grew", () => {
+it("matter-log-append-read: one line per event, re-read only when the file grew", () => {
   const { opts } = openedLog();
   const first = readMatterLog(opts.file);
   expect(readMatterLog(opts.file)).toBe(first);
@@ -371,7 +371,7 @@ test("matter-log-append-read: one line per event, re-read only when the file gre
   expect(readMatterLog(opts.file)).toHaveLength(2);
 });
 
-test("matter-log-model-write-rests-on-its-run: no evidence, Life's reading alone, or a made-up number is refused", () => {
+it("matter-log-model-write-rests-on-its-run: no evidence, Life's reading alone, or a made-up number is refused", () => {
   const { opts } = openedLog();
   const at = "2026-12-01T10:00:00Z";
   expect(
@@ -388,7 +388,7 @@ test("matter-log-model-write-rests-on-its-run: no evidence, Life's reading alone
   ).toEqual({ refused: "number_not_in_source" });
 });
 
-test("matter-log-close-on-a-line-of-its-day: Life closes on another line of the raising instant, never on the raising line alone", () => {
+it("matter-log-close-on-a-line-of-its-day: Life closes on another line of the raising instant, never on the raising line alone", () => {
   const { opts } = openedLog();
   const close = (ref: string) => ({
     at: "2026-12-01T11:00:00Z",
@@ -404,7 +404,7 @@ test("matter-log-close-on-a-line-of-its-day: Life closes on another line of the 
   expect(appendMatterEvent(close(PAID), opts).isWritten).toBe(true);
 });
 
-test("matter-log-owner-beats-model: his snooze holds against Life's; after his reopen Life closes only on a newer record", () => {
+it("matter-log-owner-beats-model: his snooze holds against Life's; after his reopen Life closes only on a newer record", () => {
   const { opts } = openedLog();
   expect(
     appendMatterEvent(
@@ -481,7 +481,7 @@ test("matter-log-owner-beats-model: his snooze holds against Life's; after his r
   ).toBe(true);
 });
 
-test("matter-log-deletion-drops-one-event: a deleted record takes only the events citing it; the raising line takes the matter", () => {
+it("matter-log-deletion-drops-one-event: a deleted record takes only the events citing it; the raising line takes the matter", () => {
   const { opts } = openedLog();
   appendMatterEvent(
     logStep("2026-12-01T10:00:00Z", PAID, "Pay Ana back"),
@@ -496,10 +496,10 @@ test("matter-log-deletion-drops-one-event: a deleted record takes only the event
   ).toEqual([]);
 });
 
-test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an ending before his Undo stays refused", () => {
+it("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an ending before his Undo stays refused", () => {
   const { dir, opts } = openedLog();
   const index = join(dir, "matter-index.sqlite");
-  const ITEM = "entry_000000000c01";
+  const Item = "entry_000000000c01";
   const tick = (at: string, completed: boolean) =>
     appendJsonl(LEDGER, LedgerEntry, [
       action({
@@ -513,11 +513,11 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
   rmSync(LEDGER, { force: true });
   mkdirSync(dirname(LEDGER), { recursive: true });
   appendJsonl(LEDGER, LedgerEntry, [
-    action({ at: "2026-12-02T09:00:00Z", id: ITEM, target: "reminder:c01" }),
+    action({ at: "2026-12-02T09:00:00Z", id: Item, target: "reminder:c01" }),
   ]);
   const added = "2026-12-02T09:00:00Z";
   appendMatterEvent(
-    { ...logStep(added, ITEM), by: "code", refs: [{ at: added, ref: ITEM }] },
+    { ...logStep(added, Item), by: "code", refs: [{ at: added, ref: Item }] },
     opts
   );
   const stepOf = () =>
@@ -552,7 +552,7 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
     opts
   );
   const ended = (closedAt: string) =>
-    endStepsOnRecords([{ at: closedAt, dropped: false, ref: ITEM }], {
+    endStepsOnRecords([{ at: closedAt, dropped: false, ref: Item }], {
       by: "code",
       file: opts.file,
       index,
@@ -566,10 +566,10 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
   expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
 });
 
-test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first tap's Undo is spent and a later tap's Undo works", () => {
+it("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first tap's Undo is spent and a later tap's Undo works", () => {
   const { dir, opts } = openedLog();
   const index = join(dir, "matter-index.sqlite");
-  const ITEM = "entry_000000000d01";
+  const Item = "entry_000000000d01";
   const tick = (at: string, completed: boolean) =>
     appendJsonl(LEDGER, LedgerEntry, [
       action({
@@ -583,7 +583,7 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first
   rmSync(LEDGER, { force: true });
   mkdirSync(dirname(LEDGER), { recursive: true });
   appendJsonl(LEDGER, LedgerEntry, [
-    action({ at: "2026-12-02T09:00:00Z", id: ITEM, target: "reminder:d01" }),
+    action({ at: "2026-12-02T09:00:00Z", id: Item, target: "reminder:d01" }),
     action({
       at: "2026-12-02T09:00:00Z",
       id: "entry_000000000d02",
@@ -591,7 +591,7 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first
     }),
   ]);
   const added = "2026-12-02T09:00:00Z";
-  for (const ref of [ITEM, "entry_000000000d02"]) {
+  for (const ref of [Item, "entry_000000000d02"]) {
     appendMatterEvent(
       { ...logStep(added, ref, ref), by: "code", refs: [{ at: added, ref }] },
       opts
@@ -599,12 +599,12 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first
   }
   const file = { file: opts.file };
   const tap = (at: string) =>
-    endMatterSteps(ID, [ITEM], false, { ...file, now: new Date(at) })
+    endMatterSteps(ID, [Item], false, { ...file, now: new Date(at) })
       ?.eventId ?? "";
   const first = tap("2026-12-02T10:00:00Z");
   tick("2026-12-02T10:00:00Z", true);
   expect(
-    restoreMatter(ID, first, [ITEM], {
+    restoreMatter(ID, first, [Item], {
       ...file,
       now: new Date("2026-12-02T11:00:00Z"),
     })
@@ -613,7 +613,7 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first
   tick("2026-12-02T12:00:00Z", true);
   expect(
     endStepsOnRecords(
-      [{ at: "2026-12-02T12:00:00Z", dropped: false, ref: ITEM }],
+      [{ at: "2026-12-02T12:00:00Z", dropped: false, ref: Item }],
       {
         by: "code",
         file: opts.file,
@@ -621,16 +621,16 @@ test("undo-revision-counts-retick: after Mark as done, Undo and a re-tick, first
       }
     )
   ).toEqual([ID]);
-  expect(restoreMatter(ID, first, [ITEM], file)).toBeUndefined();
+  expect(restoreMatter(ID, first, [Item], file)).toBeUndefined();
   const later = tap("2026-12-02T13:00:00Z");
-  expect(restoreMatter(ID, later, [ITEM], file)).toBeDefined();
+  expect(restoreMatter(ID, later, [Item], file)).toBeDefined();
   expect(
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
       ?.ending
   ).toBeUndefined();
 });
 
-test("matter-log-senders (#2532): each message a written event cites takes its sender once", () => {
+it("matter-log-senders (#2532): each message a written event cites takes its sender once", () => {
   const senders = spyOn(messageById, "messageSenderOf").mockImplementation(
     (ref) => (ref.startsWith("msg:") ? "unknown:Ana" : undefined)
   );
@@ -645,7 +645,7 @@ test("matter-log-senders (#2532): each message a written event cites takes its s
   }
 });
 
-test("matter-writer-number-check-ignores-quotes: quoted numbers stay out of written-word validation but deletion still matches the quote", () => {
+it("matter-writer-number-check-ignores-quotes: quoted numbers stay out of written-word validation but deletion still matches the quote", () => {
   const { opts } = openedLog();
   const draft = {
     ...logStep("2026-12-01T10:00:00Z", PAID),

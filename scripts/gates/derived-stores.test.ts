@@ -1,12 +1,12 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { rebuildDerived } from "@life/server/src/host/commands/rebuild-derived";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
-import { DERIVED_STORES } from "@life/server/src/memory/derived-stores";
 import { reindex } from "@life/server/src/memory/search/index-writer";
+import { DERIVED_STORES } from "@life/server/src/memory/store/derived-stores";
 import { CORRECTIONS, INDEX } from "@life/server/src/memory/store/memory-paths";
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 import {
@@ -39,7 +39,7 @@ const LISTED = new Set(
   DERIVED_STORES.flatMap((s) => s.paths.map((p) => basename(p)))
 );
 
-test("derived-stores-listed: every path under memory's state folder is a listed store or state, and derived.md names each", () => {
+it("derived-stores-listed: every path under memory's state folder is a listed store or state, and derived.md names each", () => {
   const unlisted = readGateCode(["apps/server/src"]).flatMap(
     ({ file, source }) => unlistedOf(source, LISTED).map((n) => `${file}: ${n}`)
   );
@@ -109,7 +109,7 @@ function rowsOf(path: string) {
   }
 }
 
-test("derived-rebuild-compares-equal: the index rebuilt from memory alone equals the one built night by night", async () => {
+it("derived-rebuild-compares-equal: the index rebuilt from memory alone equals the one built night by night", async () => {
   // Three made-up nights: history, a new unit, a correction.
   appendHistory(12);
   await reindex();

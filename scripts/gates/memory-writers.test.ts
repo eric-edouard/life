@@ -50,7 +50,7 @@ const NOT_APPENDS: Record<string, string> = {
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
 
-const DELETION_DOOR = "memory/delete-from-memory.ts";
+const DELETION_DOOR = "memory/corrections/delete-from-memory.ts";
 const MEMORY_DOC = ".claude/rules/memory.md";
 const DOC_START =
   "<!-- WRITERS: generated from scripts/gates/memory-writers.test.ts; edit the table there -->";
@@ -684,7 +684,7 @@ const NIGHT = fixture(
 );
 const DOOR = fixture(
   "host/acts/deletion-door.ts",
-  'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const door = () => deleteFromMemory();'
+  'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const door = () => deleteFromMemory();'
 );
 const GOOD = [
   PATHS,
@@ -744,7 +744,7 @@ test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite
   expect(
     g1(
       "host/acts/forget.ts",
-      'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
+      'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
     )
   ).toEqual([
     "host/acts/forget.ts:2 builds a deleted correction outside the deletion door",

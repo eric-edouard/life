@@ -2,8 +2,12 @@ import { daysBefore } from "../core/clock";
 import { readPeople } from "./people/read-people";
 import { reindex } from "./search/index-writer";
 import { dayNow, localDate, wall } from "./time/zone-store";
-import type { Window } from "./time/zone-time";
-import { isDay, monthsOf, unitDays } from "./time/zone-time";
+import {
+  contiguousDayWindows,
+  isDay,
+  monthsOf,
+  unitDays,
+} from "./time/zone-time";
 import { DAYS, gather } from "./units/gather";
 import {
   prepareHistoricalZones,
@@ -89,15 +93,9 @@ export async function collectHistorical(
       }
       // A deferred day (a quarter-hour photo, a travel day) gets no units; it is never replaced by a guess.
       const deferred = new Set(zones.deferred);
-      const ranges: Window[] = [];
-      for (const day of unitDays(month).filter((d) => !deferred.has(d))) {
-        const last = ranges.at(-1);
-        if (last && daysBefore(day, 1) === last.to) {
-          last.to = day;
-        } else {
-          ranges.push({ from: day, to: day });
-        }
-      }
+      const ranges = contiguousDayWindows(
+        unitDays(month).filter((d) => !deferred.has(d))
+      );
       const publications = ranges.map((range) => {
         const collected = {
           ...evidence,

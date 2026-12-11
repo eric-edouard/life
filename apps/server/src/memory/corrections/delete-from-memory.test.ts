@@ -1,41 +1,28 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { writeJson } from "../core/files";
-import { appendJsonl } from "../core/jsonl";
-import { releasePath, takeOwned } from "../core/lock";
-import { setSettings, settings } from "../core/settings";
-import { matterIdOf } from "../records/matter-event";
-import { Observation } from "../records/observation";
-import type { SourceEvent } from "../records/source";
-import { Unit } from "../records/unit";
-import { buildIndex } from "../test-data/build-index";
-import { deletionsNow, readCorrections } from "./corrections/corrections";
-import {
-  cutOf,
-  deletionDigestOf,
-  dependentsOf,
-  shownKeyOf,
-} from "./corrections/deletions";
-import { DECISIONS } from "./decisions/agent-question-lines";
-import { agentQuestionsNow } from "./decisions/agent-questions";
-import { requestDecision } from "./decisions/decision-ask";
-import {
-  cutInLine,
-  DeletionRequest,
-  deleteFromMemory,
-  deletionProblemOf,
-} from "./delete-from-memory";
-import { projectMatterLog } from "./matters/matter-events";
-import { MATTER_INDEX } from "./matters/matter-index";
-import { readMatterById, readOpenMatters } from "./matters/matter-index-reads";
-import { appendMatterEvent } from "./matters/matter-writer";
+import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
+import { releasePath, takeOwned } from "../../core/lock";
+import { setSettings, settings } from "../../core/settings";
+import { matterIdOf } from "../../records/matter-event";
+import { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
+import { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
+import { DECISIONS } from "../decisions/agent-question-lines";
+import { agentQuestionsNow } from "../decisions/agent-questions";
+import { requestDecision } from "../decisions/decision-ask";
+import { projectMatterLog } from "../matters/matter-events";
+import { MATTER_INDEX } from "../matters/matter-index";
+import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
+import { appendMatterEvent } from "../matters/matter-writer";
 import {
   matterSituationPath,
   readShownSituations,
-} from "./pages/situation-parts";
-import { search } from "./search/search";
-import { LOCK } from "./store/memory-lock";
+} from "../pages/situation-parts";
+import { search } from "../search/search";
+import { LOCK } from "../store/memory-lock";
 import {
   CORRECTIONS,
   INDEX,
@@ -43,10 +30,18 @@ import {
   OBSERVATIONS,
   PASSAGES,
   UNITS,
-} from "./store/memory-paths";
-import { writePassages } from "./units/passages";
-import { SOURCES } from "./units/sources";
-import { dayUnitId } from "./units/unit-ids";
+} from "../store/memory-paths";
+import { writePassages } from "../units/passages";
+import { SOURCES } from "../units/sources";
+import { dayUnitId } from "../units/unit-ids";
+import { deletionsNow, readCorrections } from "./corrections";
+import {
+  cutInLine,
+  DeletionRequest,
+  deleteFromMemory,
+  deletionProblemOf,
+} from "./delete-from-memory";
+import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 
@@ -55,7 +50,7 @@ const DIGEST = /^[0-9a-f]{16}$/;
 // A deletion's door (docs/glossary.md, "deletion"): the words it cuts, the digest a second call must repeat, and the one
 // refusal it gives for an empty ask. Made-up lines throughout.
 
-test("a quote is cut where it sits: its places and the digest of what was there, never the words", () => {
+it("a quote is cut where it sits: its places and the digest of what was there, never the words", () => {
   const text = "Meet me at the pier, room 4B.";
   const cut = cutInLine(text, "the pier", "msg:whatsapp|m1");
   expect(cut).toEqual(cutOf("msg:whatsapp|m1", text, 11, 19));
@@ -67,7 +62,7 @@ test("a quote is cut where it sits: its places and the digest of what was there,
   expect(cutInLine(text, "THE PIER", "m1")?.from).toBe(11);
 });
 
-test("the digest of a set holds what the second call must repeat: its refs, its cuts and withSources, in any order", () => {
+it("the digest of a set holds what the second call must repeat: its refs, its cuts and withSources, in any order", () => {
   const cut = cutOf("m1", "the pier", 0, 3);
   const plan = (
     over: Partial<Parameters<typeof deletionDigestOf>[0]> = {}
@@ -98,7 +93,7 @@ test("the digest of a set holds what the second call must repeat: its refs, its 
   );
 });
 
-test("a deletion asks for refs, cuts or about; asking for nothing is refused before anything is read", () => {
+it("a deletion asks for refs, cuts or about; asking for nothing is refused before anything is read", () => {
   const said = { said: "that goes" };
   expect(deletionProblemOf(DeletionRequest.parse(said))).toBe(
     "a deletion names refs, cuts or about"
@@ -111,7 +106,7 @@ test("a deletion asks for refs, cuts or about; asking for nothing is refused bef
   ).toBeNull();
 });
 
-test("`said` is his words and is required; `withSources` and `cuts` are left out by default", () => {
+it("`said` is his words and is required; `withSources` and `cuts` are left out by default", () => {
   expect(DeletionRequest.safeParse({ refs: ["unit_x"] }).success).toBe(false);
   expect(
     DeletionRequest.safeParse({ refs: ["unit_x"], said: "that goes" }).data
@@ -127,7 +122,7 @@ test("`said` is his words and is required; `withSources` and `cuts` are left out
   ).toBe(false);
 });
 
-test("a matter's situation is hidden by a deleted fact its call was shown, even one no part cites", async () => {
+it("a matter's situation is hidden by a deleted fact its call was shown, even one no part cites", async () => {
   const id = "matter_dddddddddddd";
   const path = matterSituationPath(id);
   writeJson(path, {
@@ -165,7 +160,7 @@ test("a matter's situation is hidden by a deleted fact its call was shown, even 
   }
 });
 
-test("deleting a middle chat message resolves its unit/facts/cards without colliding across sources (#1829), works under .nightly.lock, and reports reindex failure truthfully", async () => {
+it("deleting a middle chat message resolves its unit/facts/cards without colliding across sources (#1829), works under .nightly.lock, and reports reindex failure truthfully", async () => {
   const day = "2026-10-14";
   const waEvents: SourceEvent[] = [
     {
@@ -308,7 +303,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
   setSettings({ sources: ["whatsapp", "imessage"] });
 
   const embed = spyOn(
-    await import("./search/vectors"),
+    await import("../search/vectors"),
     "embedQuery"
   ).mockResolvedValue({});
   try {
@@ -425,7 +420,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
 
     // When reindex() fails during a delete, the deletion stands and `reindexed: false` + `rebuildError` are returned.
     const boom = spyOn(
-      await import("./search/index-writer"),
+      await import("../search/index-writer"),
       "reindex"
     ).mockRejectedValue(new Error("disk full"));
     try {
@@ -468,7 +463,7 @@ test("deleting a middle chat message resolves its unit/facts/cards without colli
   }
 });
 
-test("deleteFromMemory resolves matter-only matters by id and previews/hides them via cited source refs", async () => {
+it("deleteFromMemory resolves matter-only matters by id and previews/hides them via cited source refs", async () => {
   const waSource = SOURCES.find((s) => s.name === "whatsapp");
   if (!(waSource && "read" in waSource)) {
     throw new Error("whatsapp source missing");
@@ -547,7 +542,7 @@ test("deleteFromMemory resolves matter-only matters by id and previews/hides the
   }
 });
 
-test("matter-index-delete-log-only: a matter only the log holds is named by its goal, deleted by id, and leaves the index", async () => {
+it("matter-index-delete-log-only: a matter only the log holds is named by its goal, deleted by id, and leaves the index", async () => {
   const id = "matter_00000000000e";
   appendMatterEvent({
     at: "2026-12-02T10:00:00.000Z",
@@ -578,7 +573,7 @@ test("matter-index-delete-log-only: a matter only the log holds is named by its 
   }
 });
 
-test("delete-about-through-worker: `about` previews what the search worker finds, and a confirmed deletion leaves its next search", async () => {
+it("delete-about-through-worker: `about` previews what the search worker finds, and a confirmed deletion leaves its next search", async () => {
   const day = "2031-04-05";
   const fact: Observation = {
     area: "home",
@@ -644,7 +639,7 @@ test("delete-about-through-worker: `about` previews what the search worker finds
   }
 });
 
-test("deletion-preview-reads-matter-log: poisoned versions are ignored, event ids bind confirmation and old fields are never written", async () => {
+it("deletion-preview-reads-matter-log: poisoned versions are ignored, event ids bind confirmation and old fields are never written", async () => {
   const id = "matter_00000000ab4b";
   const versions = join(dirname(MATTER_LOG), "matter-versions.jsonl");
   const at = "2026-12-02T10:00:00.000Z";

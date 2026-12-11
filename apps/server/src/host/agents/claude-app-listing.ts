@@ -7,9 +7,9 @@ import {
   readSync,
 } from "node:fs";
 import { join } from "node:path";
-import { AGENTS_SECTION } from "../../../../claude-plugin/door-wire";
 import { APP_DATA } from "../../core/platform";
 import { deskClaudeHome } from "../../core/settings";
+import { AGENTS_SECTION } from "../../wire/agents-section";
 
 // Which Claude Code sessions his Claude app lists, and which sit in its "Life Agents" group: read from the app's own
 // files, read-only, for the agents' health (`agentHealthOf`). The app's files are its own, undocumented format: a file

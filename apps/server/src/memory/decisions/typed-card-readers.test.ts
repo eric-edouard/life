@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -30,11 +30,13 @@ const KEEPERS: Record<string, string> = {
   "memory/decisions/decision-ask.ts":
     "the contest, the Send withdrawal, a deletion's withdrawals",
   "memory/decisions/hand-edit.ts": "his hand edit of a card",
-  "memory/delete-from-memory.ts": "a deleted message reaches every card",
-  "memory/deletion-targets.ts": "his deletion names any card by its id",
+  "memory/corrections/delete-from-memory.ts":
+    "a deleted message reaches every card",
+  "memory/corrections/deletion-targets.ts":
+    "his deletion names any card by its id",
 };
 
-test("typed-card-readers: exactly the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {
+it("typed-card-readers: exactly the keepers read his typed cards (`withTyped: true`); every other reader leaves them out", () => {
   const callers = [...new Bun.Glob("**/*.ts").scanSync(SRC)]
     .filter(
       (f) =>

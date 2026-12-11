@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 
 // A refusal is a `Refused` (`core/refused.ts`) carrying its kind: no code reads a prefix back from words but
@@ -74,8 +74,8 @@ const HAND_THROW_BASELINE: Record<string, number> = {
   "apps/server/src/host/settings/settings-gate.ts": 17,
   "apps/server/src/host/setup/mac-steps.ts": 3,
   "apps/server/src/memory/asks/draft.ts": 5,
-  "apps/server/src/memory/delete-from-memory.ts": 4,
-  "apps/server/src/memory/deletion-targets.ts": 18,
+  "apps/server/src/memory/corrections/delete-from-memory.ts": 4,
+  "apps/server/src/memory/corrections/deletion-targets.ts": 18,
   "apps/server/src/wire/settings/setting-definitions.ts": 3,
 };
 
@@ -122,11 +122,11 @@ const breachesOf = (files: Source[]) => {
 
 const CLEAN = { handThrows: {}, prefixParses: {}, swept: {}, sweptRewraps: {} };
 
-test("refusal-carriers: no prefix read or hand-thrown refusal grows back", () => {
+it("refusal-carriers: no prefix read or hand-thrown refusal grows back", () => {
   expect(breachesOf(readGateCode(["apps/server/src"]))).toEqual(CLEAN);
 });
 
-test("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap and a count above baseline", () => {
+it("refusal-prefix-parse-refused: rejects a prefix read, a hand throw, a rewrap and a count above baseline", () => {
   const swept = "apps/server/src/sources/matrix/matrix-send.ts";
   const other = "apps/server/src/host/messaging/chat-marks.ts";
   expect(

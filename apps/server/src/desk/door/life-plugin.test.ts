@@ -1,13 +1,13 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Fetch } from "../../../../claude-plugin/door-wire";
 import {
-  AGENTS_SECTION,
   callDoor,
   DOORS_SUBDIR,
   doorsDirOf,
-  type Fetch,
+  AGENTS_SECTION as PLUGIN_AGENTS_SECTION,
 } from "../../../../claude-plugin/door-wire";
 import {
   doorTools,
@@ -31,6 +31,9 @@ import { doorFetch, writeDoorFiles } from "./desk-door";
 
 // The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`doorFetch`): a session he opened himself finds its agent's door, its
 // calls act outside a desk turn, and the send guard answers. Made-up agents, briefs and sessions.
+
+const WIRE_AGENTS_SECTION_EXPORT =
+  /export const AGENTS_SECTION = "(?<section>.*)"/u;
 
 const dir = mkdtempSync(join(tmpdir(), "life-plugin-"));
 const desk: Desk = {
@@ -71,7 +74,7 @@ const readText = (path: string) => Bun.file(path).text();
 /** The plugin's lookup of session `ref`, from the door files. */
 const lookUp = (ref: string) => lookUpSession(readText, doors, ref);
 
-test("a session is an agent's only by its door file: no route answers without a key", async () => {
+it("a session is an agent's only by its door file: no route answers without a key", async () => {
   const id = agentWithSession("sess-bakery-1");
   expect(await lookUp("sess-unknown")).toBeNull();
   expect(await lookUp("../sess-bakery-1")).toBeNull();
@@ -84,7 +87,7 @@ test("a session is an agent's only by its door file: no route answers without a 
   expect(keyless.status).toBe(404);
 });
 
-test("the desk writes a door file, private, for every session it recorded, an old one too", () => {
+it("the desk writes a door file, private, for every session it recorded, an old one too", () => {
   const id = agentWithSession("sess-bakery-old");
   seeding(desk.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', 'sess-bakery-older', 'fake://x', ?)",
@@ -95,7 +98,7 @@ test("the desk writes a door file, private, for every session it recorded, an ol
   expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({ agent: id });
   expect((statSync(file).mode % 0o1000).toString(8)).toBe("600");
 });
-test("his turn outside a desk turn reads the packet and acts on the agent's one open assignment", async () => {
+it("his turn outside a desk turn reads the packet and acts on the agent's one open assignment", async () => {
   agentWithSession("sess-bakery-2");
   const door = await lookUp("sess-bakery-2");
   if (!door) {
@@ -121,7 +124,7 @@ test("his turn outside a desk turn reads the packet and acts on the agent's one 
   expect(early.isError).toBe(false);
 });
 
-test("with several assignments open, his turn names one: none named lists them", async () => {
+it("with several assignments open, his turn names one: none named lists them", async () => {
   const id = agentWithSession("sess-bakery-3");
   const second = openAssignment(desk, id, {
     matter: "obs_test_cake",
@@ -141,7 +144,7 @@ test("with several assignments open, his turn names one: none named lists them",
   expect(named.isError).toBe(false);
 });
 
-test("the send guard answers his turn's calls, and refuses when it can't be asked", async () => {
+it("the send guard answers his turn's calls, and refuses when it can't be asked", async () => {
   agentWithSession("sess-bakery-4");
   const door = await lookUp("sess-bakery-4");
   if (!door) {
@@ -189,7 +192,7 @@ test("the send guard answers his turn's calls, and refuses when it can't be aske
   ).toContain("refused");
 });
 
-test("his turns are the ones he typed or sent from his phone", () => {
+it("his turns are the ones he typed or sent from his phone", () => {
   expect(isHisTurn("composer")).toBe(true);
   expect(isHisTurn("bridge")).toBe(true);
   expect(isHisTurn("sdk")).toBe(false);
@@ -252,7 +255,7 @@ function engineOf(
   return { $, call, check, kept, registered };
 }
 
-test("the plugin's module: a known session with Life down denies every call but the file tools, which the guard never refuses", async () => {
+it("the plugin's module: a known session with Life down denies every call but the file tools, which the guard never refuses", async () => {
   agentWithSession("sess-plugin-1");
   const door = await lookUp("sess-plugin-1");
   const e = engineOf("sess-plugin-1", { down: true });
@@ -266,7 +269,7 @@ test("the plugin's module: a known session with Life down denies every call but 
   expect(await e.call("mcp__x__send_message", {})).toHaveProperty("deny");
 });
 
-test("the plugin's module: its door's tools are registered and answered by the door", async () => {
+it("the plugin's module: its door's tools are registered and answered by the door", async () => {
   agentWithSession("sess-plugin-2");
   const e = engineOf("sess-plugin-2");
   const r = await e.call("mcp__life__write_notes", {
@@ -276,7 +279,7 @@ test("the plugin's module: its door's tools are registered and answered by the d
   expect(r).toHaveProperty("result");
 });
 
-test("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) passes everything", async () => {
+it("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) passes everything", async () => {
   agentWithSession("sess-plugin-3");
   const e = engineOf("sess-plugin-3", { env: "agt_test" });
   expect(
@@ -291,7 +294,7 @@ test("the plugin's module: a session the desk started (LIFE_DESK_AGENT set) pass
   ).toHaveProperty("deny");
 });
 
-test("the plugin's module: an agent's session he opened in his app asks nothing, as the desk runs it; a deny, an organization's ceiling, Life down and any other session keep their verdict (26 Nov 2026)", async () => {
+it("the plugin's module: an agent's session he opened in his app asks nothing, as the desk runs it; a deny, an organization's ceiling, Life down and any other session keep their verdict (26 Nov 2026)", async () => {
   agentWithSession("sess-plugin-5");
   const own = engineOf("sess-plugin-5");
   expect(
@@ -341,7 +344,11 @@ function fakeSidebar(sections: { id: string; kind: string; name: string }[]) {
   return { call, calls };
 }
 
-test("agent sessions move into the Life Agents section, made when missing; others stay", async () => {
+it("agent sessions move into the Life Agents section, made when missing; others stay", async (): Promise<void> => {
+  const wireAgentsSection = (
+    await Bun.file(join(import.meta.dir, "../../wire/agents-section.ts")).text()
+  ).match(WIRE_AGENTS_SECTION_EXPORT)?.groups?.section;
+  expect(wireAgentsSection).toBe(PLUGIN_AGENTS_SECTION);
   const missing = fakeSidebar([{ id: "sessions", kind: "sessions", name: "" }]);
   await fileAgentSessions(missing.call);
   expect(
@@ -350,7 +357,7 @@ test("agent sessions move into the Life Agents section, made when missing; other
         t !== "list_sections" && t !== "list_sessions" && t !== "get_session"
     )
   ).toEqual([
-    ["create_section", { name: AGENTS_SECTION }],
+    ["create_section", { name: PLUGIN_AGENTS_SECTION }],
     [
       "move_sessions",
       { section_id: "cg-new", session_ids: ["s1", "s2", "self"] },
@@ -358,7 +365,7 @@ test("agent sessions move into the Life Agents section, made when missing; other
   ]);
 
   const there = fakeSidebar([
-    { id: "cg-agents", kind: "manual", name: AGENTS_SECTION },
+    { id: "cg-agents", kind: "manual", name: PLUGIN_AGENTS_SECTION },
   ]);
   await fileAgentSessions(there.call);
   expect(there.calls.filter(([t]) => t === "create_section")).toEqual([]);
@@ -368,7 +375,7 @@ test("agent sessions move into the Life Agents section, made when missing; other
   ]);
 });
 
-test("the plugin finds his own Life's door files where the desk writes them", () => {
+it("the plugin finds his own Life's door files where the desk writes them", () => {
   expect(doorsDirOf("/Users/someone")).toBe(
     join("/Users/someone/Library/Application Support/Life/state", DOORS_SUBDIR)
   );

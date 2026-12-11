@@ -1,23 +1,46 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock, daysBefore } from "../core/clock";
-import { filesIn } from "../core/files";
-import { digest } from "../core/hash";
-import { oneAtATimeAcross } from "../core/lock";
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
-import { LIFE_STATE_DIR } from "../core/paths";
-import type { Correction, Cut } from "../records/correction";
-import { sourcesOfMatter } from "../records/matter-event";
-import type { Unit } from "../records/unit";
-import { backendPrefix } from "../todo-list/backend";
-import { openTodoItemsOf } from "../todo-list/todo-items-from-ledger";
-import { readCorrections } from "./corrections/corrections";
-import type {
-  DeletionLayers,
-  Dependents,
-  HoldsDeleted,
-} from "./corrections/deletions";
+import { clock } from "../../core/clock";
+import { filesIn } from "../../core/files";
+import { digest } from "../../core/hash";
+import { oneAtATimeAcross } from "../../core/lock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import type { Correction, Cut } from "../../records/correction";
+import { sourcesOfMatter } from "../../records/matter-event";
+import type { Unit } from "../../records/unit";
+import { backendPrefix } from "../../todo-list/backend";
+import { openTodoItemsOf } from "../../todo-list/todo-items-from-ledger";
+import { readAgentQuestionsForRefs } from "../decisions/agent-questions";
+import { withdrawDeletedDecisions } from "../decisions/decision-ask";
+import { readObservationsForRefs } from "../index/memory-reads";
+import { readUnitQuoteDaysIndexed } from "../index/memory-store";
+import { instructionsHolding } from "../ledger/instructions";
+import { readLedgerForTodoPrefix } from "../ledger/ledger-store";
+import { matterEventsReachedOf } from "../matters/matter-events";
+import { readUnmergedMatters } from "../matters/matter-index-reads";
+import { readShownSituations } from "../pages/situation-parts";
+import { readPeople } from "../people/read-people";
+import { lifeRefsOf, parseRef } from "../refs/refs";
+import { reindex } from "../search/index-writer";
+import { search } from "../search/search";
+import { locked } from "../store/memory-lock";
+import { SITUATIONS } from "../store/memory-paths";
+import { contiguousDayWindows } from "../time/zone-time";
+import { gather } from "../units/gather";
+import { locate } from "../units/quote-check";
+import { readUnitDays } from "../units/read-units";
+import { publishUnits } from "../units/unit-writer";
+import { isFrozen } from "../units/units";
+import { readCorrections } from "./corrections";
+import type { DeletionNamed } from "./deletion-targets";
+import {
+  extraUnitRefsOf,
+  readLineText,
+  readResolvedTarget,
+} from "./deletion-targets";
+import type { DeletionLayers, Dependents, HoldsDeleted } from "./deletions";
 import {
   cutOf,
   deletionDigestOf,
@@ -27,35 +50,9 @@ import {
   refKeyOf,
   shownKeyOf,
   sourceRefOf,
-} from "./corrections/deletions";
-import { recordCorrection } from "./corrections/record-corrections";
-import { hiddenFor } from "./corrections/visibility";
-import { readAgentQuestionsForRefs } from "./decisions/agent-questions";
-import { withdrawDeletedDecisions } from "./decisions/decision-ask";
-import type { DeletionNamed } from "./deletion-targets";
-import {
-  extraUnitRefsOf,
-  readLineText,
-  readResolvedTarget,
-} from "./deletion-targets";
-import { readObservationsForRefs } from "./index/memory-reads";
-import { readUnitQuoteDaysIndexed } from "./index/memory-store";
-import { instructionsHolding } from "./ledger/instructions";
-import { readLedgerForTodoPrefix } from "./ledger/ledger-store";
-import { matterEventsReachedOf } from "./matters/matter-events";
-import { readUnmergedMatters } from "./matters/matter-index-reads";
-import { readShownSituations } from "./pages/situation-parts";
-import { readPeople } from "./people/read-people";
-import { lifeRefsOf, parseRef } from "./refs/refs";
-import { reindex } from "./search/index-writer";
-import { search } from "./search/search";
-import { locked } from "./store/memory-lock";
-import { SITUATIONS } from "./store/memory-paths";
-import { gather } from "./units/gather";
-import { locate } from "./units/quote-check";
-import { readUnitDays } from "./units/read-units";
-import { publishUnits } from "./units/unit-writer";
-import { isFrozen } from "./units/units";
+} from "./deletions";
+import { recordCorrection } from "./record-corrections";
+import { hiddenFor } from "./visibility";
 
 // A deletion's door (docs/glossary.md, "deletion"): what he would lose, as a preview he reads first, then the one write
 // of it, which also reads the days it touched again. Nothing of the words goes in the record: a cut keeps its places and
@@ -530,15 +527,7 @@ async function readDaysAgain(
     const published: string[] = [];
     let publishError: string | undefined;
     try {
-      const runs: { from: string; to: string }[] = [];
-      for (const day of [...new Set(days)].sort()) {
-        const last = runs.at(-1);
-        if (last && daysBefore(day, 1) === last.to) {
-          last.to = day;
-        } else {
-          runs.push({ from: day, to: day });
-        }
-      }
+      const runs = contiguousDayWindows(days);
       if (runs.length > 0) {
         const people = await readPeople();
         await runs.reduce(async (previous, run) => {

@@ -159,12 +159,7 @@ export const MEMORY_FOLDERS = [
   "decisions",
   "reads",
 ];
-const MEMORY_ROOT = [
-  "delete-from-memory.ts",
-  "deletion-targets.ts",
-  "derived-stores.ts",
-  "historical-collection.ts",
-];
+const MEMORY_ROOT = ["historical-collection.ts"];
 
 const misplacedOf = (
   files: string[],

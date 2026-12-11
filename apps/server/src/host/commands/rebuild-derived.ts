@@ -1,6 +1,6 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
-import type { DerivedStore } from "../../memory/derived-stores";
-import { DERIVED_STORES } from "../../memory/derived-stores";
+import type { DerivedStore } from "../../memory/store/derived-stores";
+import { DERIVED_STORES } from "../../memory/store/derived-stores";
 import { locked } from "../../memory/store/memory-lock";
 import type { ProcessingStepName } from "../night/processing-steps";
 import { processingStepOf, stepContext } from "../night/processing-steps";

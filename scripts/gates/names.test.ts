@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SourceName } from "../../apps/server/src/core/source-name";
@@ -69,7 +69,7 @@ const CAPS: Record<string, Record<string, number>> = {
     "async:runnableAgentOf": 1,
     "async:startBlockOf": 1,
   },
-  "apps/server/src/desk/t3/coding-worktree.ts": {
+  "apps/server/src/desk/assignments/coding-worktree.ts": {
     "async:matterCodingRepoOf": 1,
   },
   "apps/server/src/desk/t3/t3-thread.ts": {
@@ -384,7 +384,7 @@ function namesOf(file: string, text: string) {
   return found;
 }
 
-test("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comments", () => {
+it("gates-ii-ratchets: name scanner sees aliases and async exports, ignores comments", () => {
   const found = namesOf(
     `${ROOT}host/example.ts`,
     `
@@ -427,7 +427,7 @@ test("gates-ii-ratchets: name scanner sees aliases and async exports, ignores co
   ).toEqual({ "swift:AskRow": 1 });
 });
 
-test("names and source vocabulary stay at their exact shrinking caps", () => {
+it("names and source vocabulary stay at their exact shrinking caps", () => {
   const files = repoFiles(
     LIFE_CODE_DIR,
     ["apps"],
@@ -441,7 +441,7 @@ test("names and source vocabulary stay at their exact shrinking caps", () => {
   expect(withoutReaderSites(found)).toEqual(CAPS);
 });
 
-test("names: a ledger reader's second `rowsOf` call, or a reader site gone, fails", () => {
+it("names: a ledger reader's second `rowsOf` call, or a reader site gone, fails", () => {
   const reader = "apps/server/src/memory/time/zone-store.ts";
   expect(withoutReaderSites({ [reader]: { "rowsOf:ZONES": 2 } })).toMatchObject(
     {

@@ -1,8 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { z } from "zod";
 import { MIN } from "../../core/clock";
 import { gogCall } from "../../core/gog";
+import { parseJsonWith } from "../../core/json";
 import { exec } from "../../core/proc";
 import { mayHaveGone, notSent } from "../../core/refused";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
@@ -49,6 +51,14 @@ const sendMs = (d: Outgoing) => (d.files ? 3 * MIN : 45_000);
 const AUTH =
   /auth|token|scope|credential|insufficient|invalid_grant|keyring|permission/i;
 
+const gogSendAnswerSchema = z.object({
+  id: z.string().optional(),
+  messageId: z.string().optional(),
+});
+const gogMessageSearchSchema = z.object({
+  messages: z.array(z.object({ id: z.string() })).optional(),
+});
+
 /** A comma-separated list of addresses, or the one it isn't. */
 const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
 const isAddresses = (list: string) =>
@@ -74,7 +84,7 @@ function answerOf(r: Run, from: string) {
   // It went (exit 0): an answer that isn't JSON, or holds no id, still counts as sent.
   let out: { id?: string; messageId?: string } = {};
   try {
-    out = JSON.parse(r.stdout);
+    out = gogSendAnswerSchema.parse(JSON.parse(r.stdout || "{}"));
   } catch {
     // no id came back
   }
@@ -123,8 +133,11 @@ export function gmailSend({
     }
     let id: string | undefined;
     try {
-      id = (JSON.parse(r.stdout || "{}") as { messages?: { id: string }[] })
-        .messages?.[0]?.id;
+      id = parseJsonWith(
+        r.stdout || "{}",
+        gogMessageSearchSchema,
+        "gog gmail search"
+      ).messages?.[0]?.id;
     } catch {
       return { problem: `gog's answer for ${from}'s Gmail wasn't JSON` };
     }

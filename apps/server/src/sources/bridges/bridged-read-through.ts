@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { z } from "zod";
+import { parseJsonWith } from "../../core/json";
 import type { StoreShape } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
 import type { NetworkMarks, ReadThrough } from "../../wire/chat-message";
@@ -13,8 +15,19 @@ import { bridgedHandleOf } from "./bridged-details";
 // in it, where he and they read up to, his unread count (`unread_count`, which still counts once his real-app mute
 // becomes a push rule; never `notif_count`), and the network's marks (his tags, marked unread, a muting push rule).
 
-const parse = <T>(json: string | null | undefined, fallback: T): T =>
-  json ? (JSON.parse(json) as T) : fallback;
+const roomTagContentSchema = z.looseObject({
+  order: z.union([z.number(), z.string()]).optional(),
+  unread: z.boolean().optional(),
+});
+
+const parseRoomJson = <T extends z.ZodType>(
+  json: string | null | undefined,
+  schema: T,
+  fallback: z.infer<T>
+): z.infer<T> =>
+  json
+    ? parseJsonWith(json, schema, "bridged read-through room json")
+    : fallback;
 
 /** What a read-through needs of the homeserver; the room's tags, account data, push rules and receipts are probed (`has`). */
 export const SYNAPSE_ROOM_MEMBERS_SHAPE: StoreShape = {
@@ -101,11 +114,13 @@ function networkMarksOf(
   return {
     archived: tags.some((t) => t.tag === "m.lowpriority") ? true : null,
     markedUnread: unread
-      ? Boolean(parse<{ unread?: boolean }>(unread.content, {}).unread)
+      ? Boolean(parseRoomJson(unread.content, roomTagContentSchema, {}).unread)
       : null,
     mutedUntil: isMuted ? "always" : null,
     pinned: favourite
-      ? Number(parse<{ order?: number }>(favourite.content, {}).order ?? 0)
+      ? Number(
+          parseRoomJson(favourite.content, roomTagContentSchema, {}).order ?? 0
+        )
       : null,
   };
 }

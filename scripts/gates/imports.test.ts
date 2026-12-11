@@ -78,12 +78,9 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/claude.ts",
   "apps/server/src/models/providers/codex.ts",
 ];
-// Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines).
+// Files over Biome's 800 lines (off for them in biome.json), each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
-
-// Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const TOTAL_LINE_CAPS: Record<string, number> = {};
-
 // Files with lines over 600 characters (8 Dec 2026 audit), each at its exact count, lowered as it shrinks; at 0 it leaves.
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/agents/change-registered-agent.ts": 1,
@@ -293,8 +290,8 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
+    "apps/server/src/memory/corrections/delete-from-memory.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
-    "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/commands/memory-command.ts",
@@ -546,9 +543,7 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
   );
   expect(long).toEqual(LONG_LINES);
 });
-
-// The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the
-// same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
+// The desk is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const DESK = "desk";
 const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
   [...files]

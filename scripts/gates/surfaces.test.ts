@@ -57,6 +57,11 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
     reason:
       "The desk records agent exchanges; scripts/replay-log reads them back, and scripts may not import the desk.",
   },
+  "apps/server/src/core/json": {
+    layer: "sources",
+    reason:
+      "External JSON from bridges, mail and calendar is validated at the source adapter boundary; core holds the shared Zod parse helper only.",
+  },
 };
 
 const layerOf = (file: string) => {

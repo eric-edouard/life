@@ -1,5 +1,6 @@
-import { MATTER_INDEX } from "./matters/matter-index";
-import { CHAT_SEARCH } from "./search/chat-search-index";
+import { MATTER_INDEX } from "../matters/matter-index";
+import { CHAT_SEARCH } from "../search/chat-search-index";
+import { forgetPeriodConsumer, PERIOD_CURSORS } from "../units/changed-periods";
 import {
   EXCHANGE_COUNTS,
   INDEX,
@@ -7,8 +8,7 @@ import {
   PASSAGES,
   RECORDED_DAYS,
   VECTORS,
-} from "./store/memory-paths";
-import { forgetPeriodConsumer, PERIOD_CURSORS } from "./units/changed-periods";
+} from "./memory-paths";
 
 // Every store memory derives, the one list (`.claude/rules/derived.md` names each): what the backup keeps out
 // (`host/backups/export.ts`) and what `bun life memory rebuild-derived` builds again.

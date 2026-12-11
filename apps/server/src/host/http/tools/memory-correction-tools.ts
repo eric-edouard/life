@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { notDone } from "../../../core/refused";
-import { DeletionRequest } from "../../../memory/delete-from-memory";
+import { DeletionRequest } from "../../../memory/corrections/delete-from-memory";
 import {
   Fix,
   FORWARD_KINDS,
@@ -12,7 +12,7 @@ import { notHis } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
 
 // His corrections to his memory, on his word (`correct_memory`), and his deletions from it (`delete_from_memory`,
-// `memory/delete-from-memory.ts`, a preview first).
+// `memory/corrections/delete-from-memory.ts`, a preview first).
 
 /** His words of this ask, verbatim, as the door takes them. */
 const SAID_AT_DOOR = z.string().min(1).max(8000);
