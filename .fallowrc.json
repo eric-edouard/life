@@ -62,7 +62,7 @@
         ]
       },
       {
-        "name": "core",
+        "name": "core-pure",
         "patterns": ["apps/server/src/core/**"]
       },
       {
@@ -496,15 +496,15 @@
     "rules": [
       {
         "from": "core-io",
-        "allow": ["core"]
+        "allow": ["core-pure"]
       },
       {
-        "from": "core",
+        "from": "core-pure",
         "allow": ["core-io"]
       },
       {
         "from": "wire",
-        "allow": ["core", "core-io"]
+        "allow": ["core-pure", "core-io"]
       },
       {
         "from": "push-relay",
@@ -512,36 +512,36 @@
       },
       {
         "from": "records",
-        "allow": ["core", "core-io", "wire"]
+        "allow": ["core-pure", "core-io", "wire"]
       },
       {
         "from": "models",
-        "allow": ["core", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-io", "records", "wire"]
       },
       {
         "from": "sources",
-        "allow": ["core", "core-io", "records", "wire", "push-relay"]
+        "allow": ["core-pure", "core-io", "records", "wire", "push-relay"]
       },
       {
         "from": "todo-list",
-        "allow": ["core", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-io", "records", "wire"]
       },
       {
         "from": "payments",
-        "allow": ["core", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-io", "records", "wire"]
       },
       {
         "from": "web-search",
-        "allow": ["core", "core-io"]
+        "allow": ["core-pure", "core-io"]
       },
       {
         "from": "apify",
-        "allow": ["core", "core-io"]
+        "allow": ["core-pure", "core-io"]
       },
       {
         "from": "memory-tests",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -580,7 +580,7 @@
       {
         "from": "memory-allow-ledger",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -617,7 +617,7 @@
       {
         "from": "memory-allow-matters",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -655,7 +655,7 @@
       {
         "from": "memory-allow-decisions",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -693,7 +693,7 @@
       {
         "from": "memory-entry",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -731,7 +731,7 @@
       {
         "from": "memory-store",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -745,7 +745,7 @@
       {
         "from": "memory-corrections",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -760,7 +760,7 @@
       {
         "from": "memory-time",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -776,7 +776,7 @@
       {
         "from": "memory-identity",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -793,7 +793,7 @@
       {
         "from": "memory-asks",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -811,7 +811,7 @@
       {
         "from": "memory-refs",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -830,7 +830,7 @@
       {
         "from": "memory-runs",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -850,7 +850,7 @@
       {
         "from": "memory-units",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -871,7 +871,7 @@
       {
         "from": "memory-index",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -893,7 +893,7 @@
       {
         "from": "memory-people",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -916,7 +916,7 @@
       {
         "from": "memory-episodes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -940,7 +940,7 @@
       {
         "from": "memory-observations",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -965,7 +965,7 @@
       {
         "from": "memory-ledger",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -992,7 +992,7 @@
       {
         "from": "memory-pages",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1020,7 +1020,7 @@
       {
         "from": "memory-intake",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1049,7 +1049,7 @@
       {
         "from": "memory-communication-styles",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1079,7 +1079,7 @@
       {
         "from": "memory-appointments",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1110,7 +1110,7 @@
       {
         "from": "memory-search",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1142,7 +1142,7 @@
       {
         "from": "memory-matters",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1176,7 +1176,7 @@
       {
         "from": "memory-decisions",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1212,7 +1212,7 @@
       {
         "from": "memory-reads",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1249,7 +1249,7 @@
       {
         "from": "personal",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1288,7 +1288,7 @@
       {
         "from": "events",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1325,7 +1325,7 @@
       {
         "from": "desk-reads",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1366,7 +1366,7 @@
       {
         "from": "host-entry",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1430,12 +1430,12 @@
       },
       {
         "from": "runtime-contract",
-        "allow": ["core", "core-io"]
+        "allow": ["core-pure", "core-io"]
       },
       {
         "from": "desk-store-writes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "records",
           "memory-store",
@@ -1472,7 +1472,7 @@
       {
         "from": "wake-rule",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "records",
           "memory-store",
@@ -1509,7 +1509,7 @@
       {
         "from": "desk-runtimes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1577,7 +1577,7 @@
       {
         "from": "desk-t3",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1645,7 +1645,7 @@
       {
         "from": "desk-decisions",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1714,7 +1714,7 @@
       {
         "from": "desk-assignments",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1784,7 +1784,7 @@
       {
         "from": "desk-agent-turns",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1855,7 +1855,7 @@
       {
         "from": "desk-moves",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -1927,7 +1927,7 @@
       {
         "from": "desk-wakes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2000,7 +2000,7 @@
       {
         "from": "desk-caretaker",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2074,7 +2074,7 @@
       {
         "from": "desk-main-session",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2149,7 +2149,7 @@
       {
         "from": "desk-door",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2226,7 +2226,7 @@
       {
         "from": "desk",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2305,7 +2305,7 @@
       {
         "from": "desk-tests",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2386,7 +2386,7 @@
       {
         "from": "host-tests",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2452,7 +2452,7 @@
       {
         "from": "host-http",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2517,7 +2517,7 @@
       {
         "from": "voice-tests",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "push-relay",
           "sources",
@@ -2543,15 +2543,15 @@
       },
       {
         "from": "voice-db",
-        "allow": ["core", "core-io"]
+        "allow": ["core-pure", "core-io"]
       },
       {
         "from": "voice-shared",
-        "allow": ["core", "core-io", "voice-db"]
+        "allow": ["core-pure", "core-io", "voice-db"]
       },
       {
         "from": "voice-store",
-        "allow": ["core", "core-io", "voice-db", "voice-shared"]
+        "allow": ["core-pure", "core-io", "voice-db", "voice-shared"]
       },
       {
         "from": "voice-workers",
@@ -2580,7 +2580,7 @@
       {
         "from": "voice-entry",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-backup",
           "voice-cut",
@@ -2597,7 +2597,7 @@
       },
       {
         "from": "voice-phone",
-        "allow": ["core", "core-io", "voice-db", "voice-store"]
+        "allow": ["core-pure", "core-io", "voice-db", "voice-store"]
       },
       {
         "from": "voice-push",
@@ -2605,16 +2605,28 @@
       },
       {
         "from": "voice-mac",
-        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
+        "allow": [
+          "core-pure",
+          "core-io",
+          "voice-db",
+          "voice-shared",
+          "voice-store"
+        ]
       },
       {
         "from": "voice-cut",
-        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
+        "allow": [
+          "core-pure",
+          "core-io",
+          "voice-db",
+          "voice-shared",
+          "voice-store"
+        ]
       },
       {
         "from": "voice-thin-phone",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-cut",
           "voice-db",
@@ -2624,12 +2636,18 @@
       },
       {
         "from": "voice-speakers",
-        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
+        "allow": [
+          "core-pure",
+          "core-io",
+          "voice-db",
+          "voice-shared",
+          "voice-store"
+        ]
       },
       {
         "from": "voice-transcribe",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-cut",
           "voice-db",
@@ -2642,7 +2660,7 @@
       {
         "from": "voice-intelligence",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-db",
           "voice-mac",
@@ -2656,7 +2674,7 @@
       {
         "from": "voice-naming",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-db",
           "voice-intelligence",
@@ -2670,7 +2688,7 @@
       {
         "from": "voice-search",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-db",
           "voice-shared",
@@ -2681,7 +2699,7 @@
       {
         "from": "voice-backup",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-db",
           "voice-push",
@@ -2692,7 +2710,7 @@
       {
         "from": "voice-reads",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "voice-backup",
           "voice-db",
@@ -2710,7 +2728,7 @@
       {
         "from": "voice-routes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "push-relay",
           "voice-backup",
@@ -2738,7 +2756,7 @@
       {
         "from": "host-settings",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2802,7 +2820,7 @@
       {
         "from": "host-design",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2866,7 +2884,7 @@
       {
         "from": "host-watcher",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2930,7 +2948,7 @@
       {
         "from": "host-processes",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -2994,7 +3012,7 @@
       {
         "from": "host-cards",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3058,7 +3076,7 @@
       {
         "from": "host-platform",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3123,7 +3141,7 @@
       {
         "from": "host-setup",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3187,7 +3205,7 @@
       {
         "from": "host-agents",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3251,7 +3269,7 @@
       {
         "from": "host-status",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3315,7 +3333,7 @@
       {
         "from": "host-release-steps",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3379,7 +3397,7 @@
       {
         "from": "host-acts",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3443,7 +3461,7 @@
       {
         "from": "host-search",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3507,7 +3525,7 @@
       {
         "from": "host-integrations",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3571,7 +3589,7 @@
       {
         "from": "host-connector",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3635,7 +3653,7 @@
       {
         "from": "host-commands",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3700,7 +3718,7 @@
       {
         "from": "host-windows",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3765,7 +3783,7 @@
       {
         "from": "host-night",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3829,7 +3847,7 @@
       {
         "from": "host-messaging",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3893,7 +3911,7 @@
       {
         "from": "host-outputs",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -3957,7 +3975,7 @@
       {
         "from": "host-backups",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",
@@ -4021,7 +4039,7 @@
       {
         "from": "host-matters",
         "allow": [
-          "core",
+          "core-pure",
           "core-io",
           "models",
           "sources",

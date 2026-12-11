@@ -133,7 +133,7 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         entry: [`${source}**/*.ts`],
         rulePacks: ["policy.json"],
         boundaries: {
-          zones: ["core", "records", "wire", "memory-time"].map(
+          zones: ["core-pure", "records", "wire", "memory-time"].map(
             (name: string): { name: string; patterns: string[] } => ({
               name,
               patterns: [`${source}${name}/**`],
