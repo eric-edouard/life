@@ -1,11 +1,12 @@
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import { newestIn, writeJson } from "../../core/files";
 import { SourceName } from "../../core/source-name";
 import { Unit } from "../../records/unit";
 import type { Store } from "../../sources/voice-server/voice-store";
-import { loadTruth } from "../identity/read-truth";
-import { UNITS } from "../store/memory-paths";
+import { loadTruth, TRUTH } from "../identity/read-truth";
+import { UNITS, VOICE_TRUTH_STAMP } from "../store/memory-paths";
 import { unitDays } from "../time/zone-time";
 import type { Evidence } from "./gather";
 import { voiceUnits } from "./gather";
@@ -96,6 +97,7 @@ export async function writeUnits(
  * night's); compare ids against the index's observations if that day matters.
  */
 export async function syncVoiceUnits(store: Store, since: Date) {
+  const truthStamp = String(newestIn(TRUTH));
   const { built, chapters, have } = await voiceUnits(
     store,
     since,
@@ -113,6 +115,9 @@ export async function syncVoiceUnits(store: Store, since: Date) {
     want,
     (u) => kindOf(u.source) !== "voice" || !read.has(u.id)
   );
+  if (since.getTime() === 0) {
+    writeJson(VOICE_TRUTH_STAMP, truthStamp);
+  }
   return diff;
 }
 

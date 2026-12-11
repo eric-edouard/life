@@ -35,8 +35,7 @@ import type { FreshRead } from "./matter-support";
 import type { MatterEventDraft } from "./matter-writer";
 import { projectMatterDrafts } from "./matter-writer";
 
-// Stage 2 Bounded Read-Request Matter Observer (v12):
-// Zero native tools, hard cap 3 rounds / 12 reads, emits `MatterEventDraft` directly onto `MatterNow`.
+// The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
 export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v12";
 export const MAX_OBSERVER_ROUNDS = 3;
@@ -44,12 +43,10 @@ export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
 const WHITESPACE = /\s+/;
 
-const ObserverTurn = z
-  .object({
-    actions: z.array(z.unknown()).optional(),
-    need: z.array(ReadRequest).optional(),
-  })
-  .strict();
+const ObserverTurn = z.strictObject({
+  actions: z.array(z.unknown()).optional(),
+  need: z.array(ReadRequest).optional(),
+});
 
 export type ObserverAsk = (input: unknown, round: number) => Promise<unknown>;
 
@@ -288,10 +285,7 @@ async function runObserverRounds(params: {
   return { finalTurn, parseFailed, reads, rounds };
 }
 
-/**
- * Runs the Stage 2 Bounded Read-Request Observer over `items` and `matters` (`MatterNow`),
- * emitting `MatterEventDraft[]` directly with full evidence, carrier, and reopen validation.
- */
+/** Observes bounded evidence, validating each matter draft before it is projected. */
 export async function observeMatter(
   input: {
     items: readonly MatterBatchItem[];

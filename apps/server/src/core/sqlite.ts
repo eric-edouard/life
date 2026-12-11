@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BoundedCache } from "./cached";
@@ -192,6 +193,7 @@ const keptOpen = new BoundedCache<string, KeptStore>(KEPT_OPEN_MAX, (k) => {
   }
 });
 let opens = 0;
+const PROCESS_STAMP = randomUUID();
 
 const schemaVersionOf = (db: Database) =>
   db.query<{ schema_version: number }, []>("pragma schema_version").get()
@@ -238,14 +240,14 @@ export const readOnlyKept = (path: string) => keptStoreOf(path)?.db;
 
 /**
  * What a kept store holds now, as a stamp: it moves when any other connection commits to it (`data_version`) or the
- * file is opened again; "" when it is gone. The one stamp of a value read from SQLite stores (`keptOver`).
+ * file is opened again; "" when it is gone. A fresh process never matches a persisted stamp from an old connection.
  */
 export function readStoreStamp(path: string) {
   const kept = keptStoreOf(path);
   const version = kept?.db
     .query<{ data_version: number }, []>("pragma data_version")
     .get()?.data_version;
-  return kept ? `${kept.seq}:${version}` : "";
+  return kept ? `${PROCESS_STAMP}:${kept.seq}:${version}` : "";
 }
 
 /**

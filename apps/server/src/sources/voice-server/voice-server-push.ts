@@ -38,25 +38,24 @@ function recordPhonePush(answer: { reason?: string; sent?: boolean }) {
  * the voice server takes a push it can't send too (no phone token, Apple's refusal), and says so (5-8 Dec 2026).
  */
 export async function notifyPhone(push: Push) {
-  if (voiceServerMissing()) {
+  if (voiceServerMissing() !== undefined) {
     return false;
   }
   return await writeVoiceServer({
     body: push,
     method: "POST",
     path: "/notifications",
-  }).then(
-    (answer) => {
+  })
+    .then((answer) => {
       const a = (answer ?? {}) as { reason?: string; sent?: boolean };
       recordPhonePush(a);
       if (a.sent === false) {
         log("voice.write", { phase: "not-sent", reason: a.reason ?? null });
       }
       return a.sent !== false;
-    },
-    (e) => {
+    })
+    .catch((e) => {
       log("voice.write", { ...errorOf(e), phase: "failed" });
       return false;
-    }
-  );
+    });
 }

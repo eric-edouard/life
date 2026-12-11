@@ -24,33 +24,27 @@ import { isQuoteFound, isQuoteIn } from "./matter-support";
 // any record it cites, as it is now, his deletions applied.
 
 const isoDay = z.iso.date();
+const windowFields = { from: isoDay.optional(), to: isoDay.optional() };
 
 export const ReadRequest = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("unit"), unitId: z.string().min(1) }).strict(),
+  z.strictObject({ kind: z.literal("unit"), unitId: z.string().min(1) }),
+  z.strictObject({
+    ...windowFields,
+    kind: z.literal("search"),
+    query: z.string().trim().min(1).max(200),
+  }),
+  z.strictObject({
+    ...windowFields,
+    kind: z.literal("payments"),
+    query: z.string().trim().min(1).max(200).optional(),
+  }),
+  z.strictObject({ kind: z.literal("appointments") }),
   z
-    .object({
-      from: isoDay.optional(),
-      kind: z.literal("search"),
-      query: z.string().trim().min(1).max(200),
-      to: isoDay.optional(),
-    })
-    .strict(),
-  z
-    .object({
-      from: isoDay.optional(),
-      kind: z.literal("payments"),
-      query: z.string().trim().min(1).max(200).optional(),
-      to: isoDay.optional(),
-    })
-    .strict(),
-  z.object({ kind: z.literal("appointments") }).strict(),
-  z
-    .object({
+    .strictObject({
       kind: z.literal("matter"),
       person: z.string().trim().min(1).max(200).optional(),
       query: z.string().trim().min(1).max(200).optional(),
     })
-    .strict()
     .refine((r) => r.query !== undefined || r.person !== undefined),
 ]);
 export type ReadRequest = z.infer<typeof ReadRequest>;
@@ -151,7 +145,7 @@ export const readSourceAgain = (
 async function readObservationNow(id: string): Promise<FreshRead | undefined> {
   const corrections = readCorrections();
   const o = findIndexedObservation(id);
-  if (!o || hiding(corrections, o.id).some((c) => !c.page)) {
+  if (o === undefined || hiding(corrections, o.id).some((c) => !c.page)) {
     return;
   }
   const lines = o.unit ? await unitLinesNow(o.unit) : undefined;

@@ -14,6 +14,7 @@ export const DECISIONS = join(MEMORY, "decisions.jsonl");
 
 /** Runs and the search index: generated, rebuildable, not in git. */
 export const OUT = join(LIFE_STATE_DIR, "memory");
+export const VOICE_TRUTH_STAMP = join(LIFE_STATE_DIR, "voice-truth-stamp.json");
 
 export const PAGES = join(MEMORY, "pages");
 

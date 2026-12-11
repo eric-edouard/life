@@ -51,7 +51,7 @@ test("incremental reindex returns false when unchanged and ignores non-indexed l
   const path = join(await mkdtemp(join(tmpdir(), "life-stale-")), "i.sqlite");
   expect(await reindex(path)).toBe(true);
   expect(await reindex(path)).toBe(false);
-  expect(hasTruthChanged(path)).toBe(false);
+  expect(hasTruthChanged()).toBe(true);
   const touch = (file: string) => {
     const at = new Date(Date.now() + DAY + MIN);
     mkdirSync(dirname(file), { recursive: true });
@@ -74,9 +74,10 @@ test("incremental reindex returns false when unchanged and ignores non-indexed l
     }
     // Truth change flips hasTruthChanged and triggers reindex.
     touch(edit);
-    expect(hasTruthChanged(path)).toBe(true);
+    expect(hasTruthChanged()).toBe(true);
     expect(await reindex(path)).toBe(true);
-    expect(hasTruthChanged(path)).toBe(false);
+    // Search never acknowledges the full voice-unit resync owed to truth edits.
+    expect(hasTruthChanged()).toBe(true);
   } finally {
     rmSync(DECISIONS, { force: true });
     rmSync(PUBLICATIONS, { force: true });

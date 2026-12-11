@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { notifyPhone, readPhonePushFailing } from "./voice-server-push";
 
 // 5-8 Dec 2026: the voice server took every card's push and sent none (no phone token); Life logged each as accepted.
-test("a push the voice server took but couldn't send is no push: kept as failing from its first, cleared by one sent", async () => {
+test("phone-push-state-write-never-throws: a push the voice server took but couldn't send is no push: kept as failing from its first, cleared by one sent", async () => {
   const call = await import("./voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
@@ -25,6 +25,16 @@ test("a push the voice server took but couldn't send is no push: kept as failing
     write.mockResolvedValue({ sent: true, stored: true });
     expect(await notifyPhone(push)).toBe(true);
     expect(readPhonePushFailing()).toBeUndefined();
+    const secret = await import("../../core/secret");
+    const persist = spyOn(secret, "writePrivate").mockImplementation(() => {
+      throw new Error("synthetic state write failure");
+    });
+    try {
+      write.mockResolvedValue({ sent: false });
+      expect(await notifyPhone(push)).toBe(false);
+    } finally {
+      persist.mockRestore();
+    }
   } finally {
     missing.mockRestore();
     write.mockRestore();
