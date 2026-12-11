@@ -142,7 +142,8 @@ export const nonProductionStepsOf = (
         (f) =>
           f === ".fallowrc.json" ||
           f.startsWith("rules/fallow/") ||
-          f.includes("fallow-baseline")
+          f.includes("fallow-baseline") ||
+          f.includes("fallow-policy-baseline")
       ) && steps.fallow,
     dupes:
       files.some(

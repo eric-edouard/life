@@ -727,7 +727,12 @@ async function runNightProcessing(
   return results;
 }
 
-export type { ProcessingStep, ProcessingStepName, ProcessingStepResults };
+export type {
+  NightOutcome,
+  ProcessingStep,
+  ProcessingStepName,
+  ProcessingStepResults,
+};
 
 export {
   isAppointmentsNightOn,

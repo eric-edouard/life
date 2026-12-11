@@ -89,6 +89,7 @@ export const JSON_TABLES = [
   "scripts/gates/biome-baseline.json",
   "scripts/gates/fallow-baseline.json",
   "scripts/gates/fallow-dupes-baseline.json",
+  "scripts/gates/fallow-policy-baseline.json",
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
   "scripts/gates/periphery-baseline.json",

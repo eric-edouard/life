@@ -72,6 +72,35 @@ const xmlAttributeOf = (
   return value === undefined ? undefined : decodeXml(value);
 };
 
+/** One failed testcase, or null when Bun names no real test (a crash, an interrupt). */
+const failedTestOf = (
+  testcase: string | undefined,
+  failure: string | undefined
+): FailedTest | undefined => {
+  const file = xmlAttributeOf(testcase, "file");
+  const test = xmlAttributeOf(testcase, "name");
+  const isUnnamed =
+    file === undefined ||
+    file.length === 0 ||
+    test === undefined ||
+    test.length === 0 ||
+    [
+      "(worker crashed)",
+      "(aborted)",
+      "(interrupted)",
+      "(unhandled error)",
+    ].includes(test);
+  return isUnnamed
+    ? undefined
+    : {
+        assertion: xmlAttributeOf(failure, "message") ?? "",
+        file: file.startsWith("/")
+          ? relative(process.cwd(), file)
+          : file.replace(RELATIVE_PREFIX, ""),
+        test,
+      };
+};
+
 /** Bun's own per-test file identity; console totals also cover errors its XML omits. */
 export const reportedFailuresOf = (
   output: string,
@@ -94,29 +123,11 @@ export const reportedFailuresOf = (
       if (!failure) {
         continue;
       }
-      const file = xmlAttributeOf(match[1], "file");
-      const test = xmlAttributeOf(match[1], "name");
-      if (
-        file === undefined ||
-        file.length === 0 ||
-        test === undefined ||
-        test.length === 0 ||
-        [
-          "(worker crashed)",
-          "(aborted)",
-          "(interrupted)",
-          "(unhandled error)",
-        ].includes(test)
-      ) {
+      const row = failedTestOf(match[1], failure[1]);
+      if (row === undefined) {
         return null;
       }
-      failed.push({
-        assertion: xmlAttributeOf(failure[1], "message") ?? "",
-        file: file.startsWith("/")
-          ? relative(process.cwd(), file)
-          : file.replace(RELATIVE_PREFIX, ""),
-        test,
-      });
+      failed.push(row);
     }
   } catch {
     return null;

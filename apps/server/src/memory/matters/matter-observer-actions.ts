@@ -381,11 +381,13 @@ const nextLookOf = (
   existing: MatterNow | undefined,
   now: number
 ): { nextLook?: string | null } | { rejection: ObserveRejection } => {
+  const { deadline, id, nextLook, snoozedUntil }: Partial<MatterNow> =
+    existing ?? {};
   const deadlineMs = Date.parse(
-    (a.deadline === undefined ? existing?.deadline : a.deadline) ?? ""
+    (a.deadline === undefined ? deadline : a.deadline) ?? ""
   );
   if (typeof a.deadline === "string" && deadlineMs <= now) {
-    return reject("deadline_passed", existing?.id);
+    return reject("deadline_passed", id);
   }
   const requested =
     typeof a.nextLook === "string" ? Date.parse(a.nextLook) : undefined;
@@ -393,13 +395,10 @@ const nextLookOf = (
     requested !== undefined &&
     (requested <= now || requested > now + MAX_LOOK_MS)
   ) {
-    return reject("next_check_out_of_range", existing?.id);
+    return reject("next_check_out_of_range", id);
   }
-  if (
-    typeof existing?.snoozedUntil === "string" &&
-    Date.parse(existing.snoozedUntil) > now
-  ) {
-    return { nextLook: existing.snoozedUntil };
+  if (typeof snoozedUntil === "string" && Date.parse(snoozedUntil) > now) {
+    return { nextLook: snoozedUntil };
   }
   return {
     nextLook:
@@ -407,7 +406,7 @@ const nextLookOf = (
       (deadlineMs - DAY > now + MINIMUM_LOOK_MS &&
         (a.deadline !== undefined ||
           a.nextLook !== undefined ||
-          typeof existing?.nextLook !== "string"))
+          typeof nextLook !== "string"))
         ? iso(
             Math.min(
               deadlineMs > now ? deadlineMs : Number.POSITIVE_INFINITY,
