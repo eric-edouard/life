@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import type { PushRequest, PushResponse } from "./apns-request";
 import { apnsPusher, PUSH_TOKEN } from "./apns-request";
 import { Push } from "./push";
-import { hourlyCounter, pushRelayOf } from "./relay";
+import { callerKeyOf, hourlyCounter, pushRelayOf } from "./relay";
 
 const APP_TOPIC = "com.example.app";
 
@@ -234,6 +234,21 @@ test("push-relay-hourly-limits: a phone is held to 300 pushes an hour, and a cal
     (await fromIp({ push: once, token: tokenOf(4001) }, { ip: "198.51.100.9" }))
       .status
   ).toBe(200);
+});
+
+describe("push-relay-ipv6-per-64", () => {
+  it("addresses rotated within one /64 share a caller's count; another /64 or IPv4 does not", () => {
+    const same = [
+      "2001:db8:0:1::1",
+      "2001:DB8:0:1:ffff:ffff:ffff:ffff",
+      "2001:0db8:0000:0001:a:b:c:d",
+    ].map(callerKeyOf);
+    expect(new Set(same)).toStrictEqual(new Set(["2001:db8:0:1::/64"]));
+    expect(callerKeyOf("2001:db8:0:2::1")).toBe("2001:db8:0:2::/64");
+    expect(callerKeyOf("::1")).toBe("0:0:0:0::/64");
+    expect(callerKeyOf("198.51.100.9")).toBe("198.51.100.9");
+    expect(callerKeyOf("::ffff:198.51.100.9")).toBe("198.51.100.9");
+  });
 });
 
 // push-relay-token-flood-keeps-ip-limit (10 Dec 2026): the counters were one map; made-up tokens past its size could

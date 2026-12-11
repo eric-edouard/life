@@ -16,6 +16,9 @@ const TOKEN_PARTS = 4;
 const MAC_SHOWN = 12;
 const FORBIDDEN = 403;
 const DNS_FAILED = 502;
+// The kill path is public: its form (a token and a button) is read up to this, never buffered whole.
+const MAX_FORM_BYTES = 4096;
+const TOO_LARGE = 413;
 
 /** Behind Fly's TLS on 8443 (`fly.toml`), so 80 and 443 stay raw and nothing here meets a name or an ACME path. */
 const ADMIN_PORT = 8080;
@@ -238,20 +241,35 @@ const actOf = async (
       );
 };
 
+/** A POST's form, read up to MAX_FORM_BYTES; undefined past it, the rest never read. */
+const formOf = async (req: Request): Promise<URLSearchParams | undefined> => {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const body = req.body ?? [];
+  for await (const chunk of body) {
+    size += chunk.length;
+    if (size > MAX_FORM_BYTES) {
+      return undefined;
+    }
+    chunks.push(chunk);
+  }
+  return new URLSearchParams(Buffer.concat(chunks).toString());
+};
+
 /** A POST: the token and the button pressed, from its form. */
 const pressOf = async (
   deps: AdminDeps,
   req: Request,
   now: Date
 ): Promise<Response> => {
-  const form = await req.formData().catch((): FormData => new FormData());
+  const form = await formOf(req);
+  if (!form) {
+    return new Response("too large", { status: TOO_LARGE });
+  }
   const token = form.get("token");
   const action = form.get("action");
-  const claim =
-    typeof token === "string" ? claimOf(deps.secret, token, now) : undefined;
-  return claim &&
-    typeof action === "string" &&
-    ACTIONS[claim.kind].includes(action)
+  const claim = token === null ? undefined : claimOf(deps.secret, token, now);
+  return claim && action !== null && ACTIONS[claim.kind].includes(action)
     ? await actOf(deps, claim, action, now)
     : forbidden();
 };

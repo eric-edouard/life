@@ -1,4 +1,4 @@
-import { expect, test as it, test } from "bun:test";
+import { describe, expect, test as it, test } from "bun:test";
 import { once } from "node:events";
 import type { AddressInfo, Socket } from "node:net";
 import { connect as tcp } from "node:net";
@@ -299,6 +299,12 @@ test("relay-tls-total-evicts-idlest: at the total, the connection idle longest i
   server.close();
 });
 
+/** Iroh's address types as the dialer uses them: a Mac's id is its own address. */
+const irohStub = {
+  EndpointAddr: class {} as never,
+  EndpointId: { fromString: (id: string) => id } as never,
+};
+
 test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any connection is made", async () => {
   let connects = 0;
   const dialer = macDialer(
@@ -308,10 +314,7 @@ test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any c
         return never();
       },
     } as never,
-    {
-      EndpointAddr: class {} as never,
-      EndpointId: { fromString: (id: string) => id } as never,
-    },
+    irohStub,
     1
   );
   dialer.stream(mac, WEB_ALPN).catch(() => undefined);
@@ -319,6 +322,40 @@ test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any c
     "too many Macs dialed"
   );
   expect(connects).toBe(1);
+});
+
+describe("relay-dialer-retry-tracked", () => {
+  it("a retried dial stays counted and closable after the failed one settles", async () => {
+    const closes: string[] = [];
+    let connects = 0;
+    const dialer = macDialer(
+      {
+        connect: () => {
+          connects += 1;
+          const n = connects;
+          return Promise.resolve({
+            close: () => {
+              closes.push(`c${n}`);
+            },
+            // The failed connection settles only after the retry replaced it.
+            closed: () => (n === 1 ? Bun.sleep(5) : never()),
+            openBi: () =>
+              n === 1 ? Promise.reject(new Error("gone")) : Promise.resolve({}),
+          });
+        },
+      } as never,
+      irohStub,
+      1
+    );
+    await dialer.stream(mac, WEB_ALPN);
+    await Bun.sleep(10);
+    await expect(dialer.stream(other, WEB_ALPN)).rejects.toThrow(
+      "too many Macs dialed"
+    );
+    dialer.close(mac);
+    await Bun.sleep(0);
+    expect(closes).toStrictEqual(["c2"]);
+  });
 });
 
 const token = "abcdefghijklmnop_-1234";

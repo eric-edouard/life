@@ -88,10 +88,12 @@ export function macDialer(
         alpn
       );
       open.set(key, connection);
-      connection
+      const dialed = connection;
+      // A retry may have replaced this entry; only forget it if it is still ours.
+      dialed
         .then((c) => c.closed())
         .catch(() => undefined)
-        .finally(() => open.delete(key));
+        .finally(() => open.get(key) === dialed && open.delete(key));
     }
     return connection;
   };

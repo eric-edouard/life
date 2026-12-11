@@ -24,6 +24,7 @@ interface KillSwitch {
   closed: string[];
   done: () => Promise<void>;
   get: (token: string) => Promise<Response>;
+  handle: (req: Request) => Promise<Response>;
   path: string;
   post: (token: string, action: string) => Promise<Response>;
   store: Store;
@@ -59,6 +60,7 @@ const killSwitch = async (): Promise<KillSwitch> => {
       handle(
         new Request(`${ORIGIN}/_admin/kill?token=${encodeURIComponent(token)}`)
       ),
+    handle,
     path,
     post: (token: string, action: string): Promise<Response> =>
       handle(
@@ -106,6 +108,21 @@ describe("the kill switch", (): void => {
     await post(killToken, "revoke");
     expect(store.byName("sam-notes")?.retired_at).not.toBeNull();
     expect(store.isSignupsPaused()).toBe(false);
+    await done();
+  });
+
+  it("relay-kill-form-4kb: a POST body past 4 KB is 413, read no further, and changes nothing", async (): Promise<void> => {
+    const { done, handle, store } = await killSwitch();
+    const body = new URLSearchParams({
+      action: "revoke-pause",
+      pad: "x".repeat(4096),
+      token: killToken,
+    });
+    const res = await handle(
+      new Request(`${ORIGIN}/_admin/kill`, { body, method: "POST" })
+    );
+    expect(res.status).toBe(413);
+    expect(store.byName("sam-notes")?.retired_at).toBeNull();
     await done();
   });
 });
