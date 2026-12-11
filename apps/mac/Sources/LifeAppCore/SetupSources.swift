@@ -35,8 +35,11 @@ extension Setup {
 
     /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
     public func enableWhatsAppReader() async {
-        // A refusal shows as `saveWhy` on the messaging step.
-        guard (try? await addSources(["whatsapp"])) == true else { return }
+        do {
+            guard try await addSources(["whatsapp"]) else { return }
+        } catch {
+            return  // Its words are `saveWhy`, which the messaging step shows.
+        }
         await supervisor.restart()
         await refresh()
     }
