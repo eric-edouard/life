@@ -199,7 +199,7 @@ export function mergeFailedPictureSources(
 
 /**
  * Finds every person's pictures and keeps them: each new one made a `PICTURE_PX` JPEG (`toJpeg`; one it can't make is
- * left out of the index), the index (`{ built, people }`) replaced whole, then the files no one shows any more removed.
+ * left out of the index), the index (`{ built, chats, handles, people }`) replaced whole, then the files no one shows any more removed.
  * A card is placed as Life places it (`readPeople`'s folds: an ambiguous card stays its own). One failing reader logs
  * its error and carries over its previous index entries instead of aborting or wiping other sources.
  */
