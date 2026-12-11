@@ -4,15 +4,15 @@ import ImageIO
 import LifeWire
 import Observation
 
-/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches.
-/// In memory at most `shownCapacity`; on disk at most `diskFileCapacity` files and `diskByteCapacity` bytes, oldest first.
-/// With no `directory`, pictures are held in memory only: a group chat's own picture never reaches the phone's disk (S1).
+/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, bounded
+/// in memory and on disk; with no `directory`, pictures are held in memory only (S1).
 @MainActor @Observable
 public final class PictureCache {
     public private(set) var shown: [String: Data] = [:]
     public private(set) var images: [String: CGImage] = [:]
 
     @ObservationIgnored private let directory: URL?
+    @ObservationIgnored private let files: FileManager
     @ObservationIgnored private let api: (any LifeAPI)?
     @ObservationIgnored private let capacity: Int
     @ObservationIgnored private var wantedAt: [String: Int] = [:]
@@ -34,10 +34,11 @@ public final class PictureCache {
 
     public init(
         directory: URL?, api: (any LifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity,
-        diskMaxFiles: Int = PictureCache.diskFileCapacity, diskMaxBytes: Int = PictureCache.diskByteCapacity
+        diskMaxFiles: Int = PictureCache.diskFileCapacity, diskMaxBytes: Int = PictureCache.diskByteCapacity,
+        files: FileManager = .default
     ) {
-        (self.directory, self.api, self.capacity, self.diskMaxFiles, self.diskMaxBytes) =
-            (directory, api, capacity, diskMaxFiles, diskMaxBytes)
+        (self.directory, self.files, self.api, self.capacity, self.diskMaxFiles, self.diskMaxBytes) =
+            (directory, files, api, capacity, diskMaxFiles, diskMaxBytes)
     }
 
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
@@ -65,7 +66,7 @@ public final class PictureCache {
                 continue
             }
             if let directory {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try? files.createDirectory(at: directory, withIntermediateDirectories: true)
             }
             for picture in read.pictures where ids.contains(picture.id) {
                 if let file = file(picture.id) {
@@ -146,7 +147,7 @@ public final class PictureCache {
         while diskOrder.count > diskMaxFiles || diskBytes > diskMaxBytes, let oldest = diskOrder.first {
             diskOrder.removeFirst()
             if let bytes = diskSizes.removeValue(forKey: oldest) { diskBytes -= bytes }
-            if let path = file(oldest) { try? FileManager.default.removeItem(at: path) }
+            if let path = file(oldest) { do { try files.removeItem(at: path) } catch { } }
         }
     }
 

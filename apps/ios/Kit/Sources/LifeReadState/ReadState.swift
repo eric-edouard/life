@@ -173,7 +173,6 @@ public final class ReadFlights {
     }
 }
 
-/// The wait before retry number `attempt` (from 0) of a first read: 1, 2, 4, 8, 16 seconds, then every 30.
 public func firstReadRetryDelay(attempt: Int) -> Duration {
     .seconds(attempt < 5 ? 1 << attempt : 30)
 }
