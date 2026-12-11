@@ -4,7 +4,7 @@
 // device token). Each binary's dSYM is found by UUID in the store (scripts/release/dsyms.ts). Frames with a dSYM go through `atos`; the rest (system libraries) stay
 // binary+offset. Crashes, hangs and exceptions carry MetricKit stacks, app errors the stack where
 // they were caught, server errors their own symbolic stack. Ids come from diagnostics:recent.
-import { parseArgs } from "node:util";
+
 import { execOk } from "@life/server/src/core/proc";
 import {
   appBinaryUUIDs,
@@ -13,11 +13,12 @@ import {
   problemLines,
 } from "../../apps/voice-server/src/store/diagnostics";
 import { findDwarfs } from "../release/dsyms";
+import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";
 
 const {
   positionals: [id],
-} = parseArgs({ allowPositionals: true });
+} = parseScriptArgs({ allowPositionals: true });
 if (!id) {
   throw new Error("usage: bun run symbolicate <diagnostic id>");
 }

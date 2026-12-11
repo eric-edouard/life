@@ -46,7 +46,8 @@ async function runBuildAndSwap(
     "git",
     'if [ "$1" = "log" ]; then echo "abc1234 stub commit"; fi; exit 0'
   );
-  stub(bin, "bun", bunStub);
+  stub(bin, "bun", `case "$*" in *--mask*) cat ;; *) ${bunStub} ;; esac`);
+  stub(bin, "codesign", "exit 0");
   stub(bin, "sqlite3", "echo 0");
   stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
   stub(bin, "pgrep", "exit 1");

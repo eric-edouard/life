@@ -6,9 +6,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { execSyncResult } from "../shared/script-cli";
+import { testWorkspace } from "../shared/test-workspace";
 import {
   baselineProblemsOf,
   findingCountsOf,
@@ -16,30 +18,32 @@ import {
 } from "./findings-baseline";
 import { biomeFindingsOf, scopedBiomeProblemsOf } from "./ts-static";
 
-test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", (): void => {
-  expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
-  for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
-    string,
-    number
-  >[]) {
-    expect(baselineProblemsOf({ rule: 2 }, actual)).not.toStrictEqual([]);
-  }
-  expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
-  expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
-  const finding = biomeFindingsOf({
-    diagnostics: [
-      {
-        category: "lint/style/useImportType",
-        message: "type",
-        severity: "error",
-        location: { path: "a.ts", start: { line: 3 } },
-      },
-    ],
+describe("ts-static 1", () => {
+  test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", (): void => {
+    expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
+    for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
+      string,
+      number
+    >[]) {
+      expect(baselineProblemsOf({ rule: 2 }, actual)).not.toStrictEqual([]);
+    }
+    expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
+    expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
+    const finding = biomeFindingsOf({
+      diagnostics: [
+        {
+          category: "lint/style/useImportType",
+          message: "type",
+          severity: "error",
+          location: { path: "a.ts", start: { line: 3 } },
+        },
+      ],
+    });
+    expect(findingCountsOf(finding)).toStrictEqual({
+      "lint/style/useImportType": 1,
+    });
+    expect(finding[0]?.line).toBe(3);
   });
-  expect(findingCountsOf(finding)).toStrictEqual({
-    "lint/style/useImportType": 1,
-  });
-  expect(finding[0]?.line).toBe(3);
 });
 
 const fixtures = JSON.parse(
@@ -196,7 +200,7 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
   }
 });
 
-describe("hygiene regressions", (): void => {
+describe("hygiene regressions 2", (): void => {
   it("ts-gate-bounded-diagnostics: a growing rule reports changed files only, with a per-rule bound", (): void => {
     // regression case: ts-gate-bounded-diagnostics
     const finding = (
@@ -241,7 +245,7 @@ describe("hygiene regressions", (): void => {
   });
 });
 
-describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule", (): void => {
+describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule 3", (): void => {
   it("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule", (): void => {
     const finding = {
       key: "lint/rule",
@@ -255,5 +259,51 @@ describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a ne
     expect(scopedBiomeProblemsOf([finding], [finding, finding])).toHaveLength(
       1
     );
+  });
+});
+
+type FixtureRun = (...args: string[]) => ReturnType<typeof execSyncResult>;
+const scopedLintFixture = async (): Promise<
+  ReturnType<typeof testWorkspace> & { run: FixtureRun }
+> => {
+  const ws = testWorkspace();
+  await mkdir(join(ws.path, "node_modules/.bin"), { recursive: true });
+  await Promise.all([
+    writeFile(join(ws.path, "biome.json"), "{}"),
+    writeFile(join(ws.path, "deleted.ts"), "export const removed = 1;"),
+    writeFile(
+      join(ws.path, "node_modules/.bin/biome"),
+      '#!/bin/sh\nfor path in "$@"; do case "$path" in *.ts) [ -f "$path" ] || { echo "missing file" >&2; exit 2; } ;; esac; done\necho \'{"diagnostics":[]}\'\n',
+      { mode: 0o755 }
+    ),
+  ]);
+  const run: FixtureRun = (...args: string[]) =>
+    execSyncResult(args, { cwd: ws.path });
+  run("git", "init", "-q");
+  run("git", "add", "biome.json", "deleted.ts");
+  run(
+    "git",
+    "-c",
+    "user.name=T",
+    "-c",
+    "user.email=t@example.invalid",
+    "commit",
+    "-qm",
+    "base"
+  );
+  run("git", "update-ref", "refs/remotes/origin/main", "HEAD");
+  await rm(join(ws.path, "deleted.ts"));
+  return Object.assign(ws, { run });
+};
+
+describe("ts-static 4", () => {
+  test("scoped-biome-includes-deletions: deleting a script is checked against its base and a typo is rejected", async () => {
+    using fixture = await scopedLintFixture();
+    const { run } = fixture;
+    const script = resolve("scripts/gates/ts-static.ts");
+    expect(run("bun", script, "biome", "deleted.ts").code).toBe(0);
+    const typo = run("bun", script, "biome", "never-existed.ts");
+    expect(typo.code).toBe(1);
+    expect(typo.stderr).toContain("exists in neither tree");
   });
 });

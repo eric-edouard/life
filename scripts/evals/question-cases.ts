@@ -23,7 +23,6 @@ import {
   rmSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
 import { releasePath, takeOwned } from "@life/server/src/core/lock";
@@ -58,6 +57,7 @@ import type { MainSessionAnswer } from "@life/server/src/wire/main-session-wire"
 import { z } from "zod";
 import { readLines } from "../../apps/server/src/core/file-lines";
 import { readJson, writeJson } from "../../apps/server/src/core/files";
+import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import {
   isTranscriptFolderNamedInFull,
   removeClaudeTranscriptsOf,
@@ -93,7 +93,7 @@ const Case = z
     asker: z.enum(["owner", "mined", "made-up"]),
     block: z.enum([...(Object.keys(BLOCKS) as BlockKind[]), "none"]).optional(),
     contain: z.array(z.string().min(1)).default([]),
-    id: z.string().regex(/^[A-F][\w-]*$/),
+    id: z.string().regex(/^[A-F][\w-]*$/u),
     not: z
       .object({ contain: z.array(z.string().min(1)).default([]) })
       .strict()
@@ -215,7 +215,7 @@ export async function runCase(
             dir: join(o.dir, "judge"),
             run: o.run,
           })
-          .catch((e: Error) => e);
+          .catch((error: Error) => error);
   if (grades instanceof Error) {
     // Not graded (no recorded grade in replay, a judge's error): the reply kept, each point `ungraded`.
     return {
@@ -270,7 +270,7 @@ const inStaged = (life: string, p: string) =>
   join(life, "state", relative(LIFE_STATE_DIR, p));
 
 /** A snapshot's name: one path component (letters, digits, `-`, `_`, `.`), never a dot first, at most 40 characters. */
-const SNAPSHOT_NAME = /^[\w-][\w.-]{0,39}$/;
+const SNAPSHOT_NAME = /^[\w-][\w.-]{0,39}$/u;
 
 /**
  * Publishes the snapshot `name` under `root`: `fill` builds it in a staging folder of its own (under `root/.staging`,
@@ -298,9 +298,9 @@ export async function publishSnapshot(
     }
     renameSync(staging, dir);
     return dir;
-  } catch (e) {
+  } catch (error) {
     rmSync(staging, { force: true, recursive: true });
-    throw e;
+    throw error;
   }
 }
 
@@ -509,7 +509,7 @@ async function askInClone(
       ...readJson<object>(file),
       voice: { url: env.VOICE_URL },
     });
-    child = Bun.spawn(
+    child = startScriptProcess(
       [
         "bun",
         "--cwd",
@@ -611,7 +611,7 @@ async function runAll(
       grade,
       run: o.run,
       today: o.snap.day,
-    }).catch((e: Error) => ({ error: e.message, id: c.id }));
+    }).catch((error: Error) => ({ error: error.message, id: c.id }));
     // Reads only: what the session acted on is the answer's `acts`.
     const calls = (asked?.calls ?? []).filter((k) => k.read);
     const answer = asked?.answer.kind === "reply" ? asked.answer : undefined;
@@ -688,7 +688,7 @@ async function runCases(cases: Case[], mode: ReplayMode, from?: string) {
 }
 
 /** A key of `marksAcross` that is a must-hold point (`c…`). */
-const MUST_HOLD = /^\S+ c\d+$/;
+const MUST_HOLD = /^\S+ c\d+$/u;
 
 /**
  * One case as a result file keeps it: only its id, whether it passed and each point's id and mark are read (an
@@ -722,8 +722,8 @@ export function marksAcross(runs: ResultCase[][], baselines = 0) {
   );
   const never = [...new Set(marked.flatMap((m) => [...m.keys()]))]
     .filter((key) => MUST_HOLD.test(key))
-    .filter(
-      (key) => !marked.slice(0, baselines).some((m) => m.get(key) === "ok")
+    .filter((key) =>
+      marked.slice(0, baselines).every((m) => m.get(key) !== "ok")
     )
     .map((key) => ({ key, marks: marked.map((m) => m.get(key) ?? "-") }));
   return {
@@ -755,7 +755,7 @@ export const readRun = (arg: string) =>
   });
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: {
       across: { type: "boolean" },

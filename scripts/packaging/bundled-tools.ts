@@ -11,7 +11,7 @@ import {
 } from "@life/server/src/core/pinned";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
-import { parseArgsOrThrow } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 
 // The programs Life runs that a new Mac does not have, built or fetched at a pinned version for Life.app (scripts/packaging/app.ts):
 // git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
@@ -258,7 +258,7 @@ export const bundledNotice = () =>
 if (import.meta.main) {
   const {
     positionals: [dest],
-  } = parseArgsOrThrow({ allowPositionals: true });
+  } = parseScriptArgs({ allowPositionals: true });
   if (!dest) {
     throw new Error(
       "usage: bun scripts/packaging/bundled-tools.ts <folder for the bridges>"

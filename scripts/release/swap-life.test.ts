@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -23,9 +23,11 @@ afterEach(() => {
 function swap({
   helpersUp,
   appCrash,
+  wrongVersion = false,
 }: {
   appCrash: boolean;
   helpersUp: boolean;
+  wrongVersion?: boolean;
 }) {
   const root = mkdtempSync(join(tmpdir(), "swap-life-"));
   dirs.push(root);
@@ -41,7 +43,9 @@ function swap({
   writeFileSync(join(String(apps), "Life.app/version"), "previous");
   writeFileSync(join(String(fresh), "version"), "new");
   const calls = join(root, "calls");
+  const functions: string[] = [];
   const stub = (name: string, body: string) => {
+    functions.push(`${name}() { ${body.replaceAll("exit ", "return ")}\n}`);
     writeFileSync(
       join(String(stubs), name),
       `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
@@ -51,7 +55,15 @@ function swap({
   for (const name of ["osascript", "pkill", "open", "sleep"]) {
     stub(name, "exit 0");
   }
-  stub("pgrep", `exit ${helpersUp ? 0 : 1}`);
+  stub(
+    "plutil",
+    `case "$*" in *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
+  );
+  stub("ditto", 'cp -R "$1" "$2"');
+  stub(
+    "pgrep",
+    `test "$(cat '${apps}/Life.app/version')" = previous || exit ${helpersUp ? 0 : 1}`
+  );
   if (appCrash) {
     const day = new Date().toISOString().slice(0, 10);
     writeFileSync(
@@ -76,7 +88,14 @@ function swap({
   }
   expect(env.PATH).toBe(`${stubs}:/usr/bin:/bin`);
   const run = Bun.spawnSync(
-    ["/bin/zsh", join(LIFE_CODE_DIR, "tools/swap-life.sh"), String(fresh)],
+    [
+      "/bin/zsh",
+      "-c",
+      `${functions.join("\n")}\nsource "$1" "$2"`,
+      "swap-test",
+      join(LIFE_CODE_DIR, "tools/swap-life.sh"),
+      String(fresh),
+    ],
     { env }
   );
   return {
@@ -86,7 +105,7 @@ function swap({
   };
 }
 
-test("swap-life-rolls-back: an app crashing at start rolls back to the previous app and exits 1", () => {
+it("swap-life-rolls-back: an app crashing at start rolls back to the previous app and exits 1", () => {
   // regression case: swap-life-rolls-back
   const result = swap({ appCrash: true, helpersUp: false });
   expect(result.out).toContain("APP START CRASHED: rolling back");
@@ -94,9 +113,16 @@ test("swap-life-rolls-back: an app crashing at start rolls back to the previous 
   expect(result.version).toBe("previous");
 });
 
-test("swap-life: healthy helpers keep the new app and exit 0", () => {
+it("swap-life: healthy helpers keep the new app and exit 0", () => {
   const result = swap({ appCrash: false, helpersUp: true });
   expect(result.out).toContain("SWAP_OK");
   expect(result.code).toBe(0);
   expect(result.version).toBe("new");
+});
+
+it("swap-life-rolls-back: a mismatched bundle version restores the previous app", () => {
+  const result = swap({ appCrash: false, helpersUp: true, wrongVersion: true });
+  expect(result.code).toBe(1);
+  expect(result.version).toBe("previous");
+  expect(result.out).toContain("BUNDLE VERSION MISMATCH");
 });

@@ -2,12 +2,12 @@
 // exchanges both read (spec 15: per code, 0.5 or more with another family on at least 30 cases). Reads the trial
 // files kept by `memory-pilot.ts`; prints counts, never a word.
 
-import { parseArgs } from "node:util";
 import { readWithPeople } from "@life/server/src/memory/people/closeness";
 import { READS } from "@life/server/src/memory/people/read-replies";
 import { promptText } from "@life/server/src/models/prompt-parts";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { eventKey } from "@life/server/src/records/source";
+import { parseScriptArgs } from "../shared/script-cli";
 import { readKept, readSet } from "./memory-pilot";
 
 /** One exchange as an engine read it: the marks it holds, each `<code>|<side>`. */
@@ -79,7 +79,7 @@ function rowOf(
 }
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: { set: { type: "string" } },
   });

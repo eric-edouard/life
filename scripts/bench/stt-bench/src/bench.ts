@@ -10,8 +10,8 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import type { Word } from "@voice/db/schema";
+import { parseScriptArgs } from "../../../shared/script-cli";
 import { context, fit } from "./context";
 import { jobRows, storedWords } from "./export";
 import type { Group, Job, Pick } from "./sample";
@@ -325,7 +325,7 @@ async function score() {
 
 const {
   positionals: [command, ...params],
-} = parseArgs({ allowPositionals: true });
+} = parseScriptArgs({ allowPositionals: true });
 const commands: Record<string, () => Promise<void>> = {
   clips,
   context: () => (params[0] === "fit" ? fit(DIR) : context(DIR)),

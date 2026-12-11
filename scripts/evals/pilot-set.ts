@@ -5,7 +5,6 @@
 // A set's batch is small (exchanges in a row up to `PER_CALL` messages), so a call takes a minute, not ten. They are saved
 // whole in his data, so every later try reads the file, never his sources. Prints counts, never a word or a name.
 
-import { parseArgs } from "node:util";
 import { writeJson } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
 import { packed } from "@life/server/src/core/lists";
@@ -29,6 +28,7 @@ import {
 import { isPromptVersion } from "@life/server/src/models/prompt-parts";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { chatGroups, eventKey } from "@life/server/src/records/source";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { TestSet } from "./memory-pilot";
 import { setFile } from "./memory-pilot";
 
@@ -69,7 +69,7 @@ const idOf = (exchange: SourceEvent[]) =>
   exchange[0] ? eventKey(exchange[0]) : "";
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: {
       codes: { type: "string" },

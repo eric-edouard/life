@@ -11,13 +11,13 @@ import {
 } from "node:fs";
 import { basename, dirname } from "node:path";
 import process from "node:process";
-import { maskCredentials } from "./scrub-check";
+import { credentialLines } from "./scrub-check";
 
 /** The exit code of a step killed at its limit (coreutils' `timeout`). */
 export const TIMED_OUT = 124;
 // pid, parent, group, CPU share, cumulative CPU time and executable, as ps prints them.
-const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/;
-const PID_FILE = /^\d+$/;
+const PROCESS = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+([\d:.-]+)\s+(.*)/u;
+const PID_FILE = /^\d+$/u;
 
 /**
  * Every process, by executable name only: an argument can hold his data (scrub's pattern of names), and the report is
@@ -198,12 +198,12 @@ export function startStep(
   workerStall?: { maxMs: number; pollMs?: number },
   logPath?: string
 ) {
-  if (logPath) {
+  if (logPath !== undefined) {
     mkdirSync(dirname(logPath), { recursive: true });
     writeFileSync(logPath, "");
   }
   const append = (text: string) => {
-    if (logPath) {
+    if (logPath !== undefined) {
       appendFileSync(logPath, text);
     }
   };
@@ -218,12 +218,15 @@ export function startStep(
     const part = { text: "" };
     const decoder = new TextDecoder();
     const drained = (async () => {
-      for await (const chunk of stream) {
-        // ponytail: masked per chunk, so a key split across two chunks slips; a line buffer if that ever shows.
-        const text = maskCredentials(decoder.decode(chunk, { stream: true }));
+      const lines = credentialLines((text) => {
         part.text += text;
         append(text);
+      });
+      for await (const chunk of stream) {
+        lines.write(decoder.decode(chunk, { stream: true }));
       }
+      lines.write(decoder.decode());
+      lines.end();
     })();
     return { drained, part };
   });

@@ -1,100 +1,177 @@
 // The instructions agents read name only what exists: every repo path and `bun run <script>` in the AGENTS.md files,
 // the rule files, builders.md, operations.md and SECURITY.md resolves (codebase-health, 10 Dec: twelve stale lines).
 // And every top-level entry of the repo is named in architecture.md's folder table, so nothing sits there unexplained.
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 
-const WHITESPACE = /\s+/;
+const WHITESPACE = /\s+/u;
 const ROOTED =
-  /^(?:apps|scripts|tools|docs|prompts|assets|\.claude|\.githooks|licenses|patches)\//;
+  /^(?:apps|scripts|tools|docs|prompts|assets|\.claude|\.githooks|licenses|patches)\//u;
 // Paths in his data repo, not this one; placeholders (`<path>`, `*`, `vN`).
-const NOT_HERE = /^docs\/evals\/|[<>*{}…$]|\.\.\.|\bvN\b/;
+const NOT_HERE =
+  /^docs\/(?:evals|memory-rework|reviews)\/|[<>*{}…$]|\.\.\.|\bvN\b/u;
 // Android is parked (owner, 10 Dec): its AGENTS.md is left as it stands.
 const PARKED = "apps/android/";
-const TRAILING = /[),.:;]+$/;
-const LINE_REF = /:\d+(?:-\d+)?$/;
-const CODE = /`([^`\n]+)`/g;
-const BUN_RUN = /^bun run ([\w:][\w:-]*)/;
+const TRAILING = /[),.:;]+$/u;
+const LINE_REF = /:\d+(?:-\d+)?$/u;
+const CODE = /`([^`\n]+)`/gu;
+const CODE_FILE = /^(?:\.\.?\/)?[\w./-]+\.(?:tsx?|jsx?|swift|sh)$/u;
+const MARKDOWN_LINK = /\[[^\]]*\]\((?<target>[^)#\s]+)(?:#[^)]*)?\)/gu;
+const EXTERNAL_LINK = /^[a-z]+:|^#/iu;
+const BUN_RUN = /^bun run ([\w:][\w:-]*)/u;
 
-const scriptsOf = (file: string) =>
-  (JSON.parse(readFileSync(file, "utf8")) as { scripts?: object }).scripts ??
-  {};
+const scriptsOf = (file: string): Record<string, string> => {
+  const parsed: { scripts?: Record<string, string> } = JSON.parse(
+    readFileSync(file, "utf8")
+  );
+  return parsed.scripts ?? {};
+};
+
+const ancestorScriptsOf = (directory: string): Record<string, string> => {
+  const file = join(directory, "package.json");
+  return {
+    ...(directory === "." ? {} : ancestorScriptsOf(dirname(directory))),
+    ...(existsSync(file) ? scriptsOf(file) : {}),
+  };
+};
 
 /** The repo paths and `bun run` scripts named in `text` (from `file`) that don't exist. */
-export function missingOf(file: string, text: string, exists = existsSync) {
-  const own = join(dirname(file), "package.json");
-  const scripts = {
-    ...scriptsOf("package.json"),
-    ...(exists(own) ? scriptsOf(own) : {}),
-  };
-  const missing: string[] = [];
-  for (const [, code = ""] of text.matchAll(CODE)) {
-    for (const word of code.trim().split(WHITESPACE)) {
-      const path = word.replace(TRAILING, "").replace(LINE_REF, "");
-      if (!ROOTED.test(path) || NOT_HERE.test(path)) {
-        continue;
-      }
-      // A nested AGENTS.md may name paths from its own folder or voice's.
-      if (
-        ![path, join(dirname(file), path), join("docs/voice", path)].some((p) =>
-          exists(p)
-        )
-      ) {
-        missing.push(path);
-      }
+export const missingOf = (
+  file: string,
+  text: string,
+  exists = existsSync
+): string[] => {
+  const scripts = ancestorScriptsOf(dirname(file));
+  const codeMissing = [...text.matchAll(CODE)].flatMap(
+    ([, code = ""]): string[] => {
+      const paths = code
+        .trim()
+        .split(WHITESPACE)
+        .map((word) => word.replace(TRAILING, "").replace(LINE_REF, ""));
+      const missing = paths.filter(
+        (path) =>
+          (ROOTED.test(path) || CODE_FILE.test(path)) &&
+          !NOT_HERE.test(path) &&
+          [path, join(dirname(file), path), join("docs/voice", path)].every(
+            (p) => !exists(p)
+          ) &&
+          allTracked.every((p) => !p.endsWith(`/${path}`))
+      );
+      const script = code.trim().match(BUN_RUN)?.[1];
+      return script !== undefined && !(script in scripts)
+        ? missing.concat(`bun run ${script}`)
+        : missing;
     }
-    const script = code.trim().match(BUN_RUN)?.[1];
-    if (script && !(script in scripts)) {
-      missing.push(`bun run ${script}`);
+  );
+  const links = [...text.matchAll(MARKDOWN_LINK)].flatMap(
+    ([, target = ""]): string[] => {
+      const path = join(dirname(file), target);
+      return EXTERNAL_LINK.test(target) || NOT_HERE.test(path) || exists(path)
+        ? []
+        : [`link: ${target}`];
     }
-  }
-  return missing;
-}
+  );
+  return codeMissing.concat(links);
+};
 
-const tracked = (...patterns: string[]) =>
+const tracked = (...patterns: string[]): string[] =>
   gitOut(".", ["ls-files", ...patterns])
     .split("\n")
     .filter(Boolean);
 
-test("every path and script the instructions name exists", () => {
-  const files = tracked(
-    "AGENTS.md",
-    "**/AGENTS.md",
-    ".claude/rules/*.md",
-    "docs/builders.md",
-    "docs/operations.md",
-    "SECURITY.md"
-  ).filter((f) => !f.startsWith(PARKED));
-  expect(files.length).toBeGreaterThan(5);
-  const missing = files.flatMap((f) =>
-    missingOf(f, readFileSync(f, "utf8")).map((m) => `${f}: ${m}`)
-  );
-  expect(missing).toEqual([]);
-});
+const allTracked = tracked();
 
-test("a made-up path or script is caught; data-repo paths and placeholders are not", () => {
-  expect(
-    missingOf(
+describe("instructions-paths 1", () => {
+  it("documented-commands-exist: every path and script the instructions name exists", () => {
+    const files = tracked(
       "AGENTS.md",
-      "Run `bun run no-such-script`, read `scripts/no-such-file.ts:12` and `docs/evals/cases/x.json`, `prompts/a.vN.md`, `apps/<app>/x`."
-    )
-  ).toEqual(["bun run no-such-script", "scripts/no-such-file.ts"]);
+      "**/AGENTS.md",
+      ".claude/rules/*.md",
+      "docs/*.md",
+      "SECURITY.md"
+    ).filter(
+      (f) =>
+        !f.startsWith(PARKED) &&
+        (!f.startsWith("docs/") ||
+          f.split("/").length === 2 ||
+          f.startsWith("docs/use/") ||
+          (f.startsWith("docs/voice/") &&
+            !f.startsWith("docs/voice/research/") &&
+            f !== "docs/voice/decisions.md"))
+    );
+    expect(files.length).toBeGreaterThan(5);
+    const missing = files.flatMap((f) =>
+      missingOf(f, readFileSync(f, "utf8")).map((m) => `${f}: ${m}`)
+    );
+    expect(missing).toStrictEqual([]);
+  });
 });
 
-const topLevelOf = (paths: string[]) => [
+describe("instructions-paths 2", () => {
+  it("a made-up path or script is caught; data-repo paths and placeholders are not", () => {
+    expect(
+      missingOf(
+        "AGENTS.md",
+        "Run `bun run no-such-script`, read `scripts/no-such-file.ts:12` and `docs/evals/cases/x.json`, `prompts/a.vN.md`, `apps/<app>/x`."
+      )
+    ).toStrictEqual(["bun run no-such-script", "scripts/no-such-file.ts"]);
+  });
+});
+
+const topLevelOf = (paths: string[]): string[] => [
   ...new Set(paths.map((p) => p.split("/")[0] ?? p)),
 ];
 
 /** The top-level entries the architecture's folder table never names. */
-export const unnamedOf = (entries: string[], doc: string) =>
+export const unnamedOf = (entries: string[], doc: string): string[] =>
   entries.filter((e) => !doc.includes(`\`${e}`));
 
-test("every top-level entry is named in architecture.md's folder table", () => {
-  const doc = readFileSync("docs/architecture.md", "utf8");
-  expect(unnamedOf(topLevelOf(tracked()), doc)).toEqual([]);
-  expect(unnamedOf(["stray.png", "apps"], "| `apps/server` |")).toEqual([
-    "stray.png",
-  ]);
+describe("instructions-paths 3", () => {
+  it("every top-level entry is named in architecture.md's folder table", () => {
+    const doc = readFileSync("docs/architecture.md", "utf8");
+    expect(unnamedOf(topLevelOf(tracked()), doc)).toStrictEqual([]);
+    expect(unnamedOf(["stray.png", "apps"], "| `apps/server` |")).toStrictEqual(
+      ["stray.png"]
+    );
+  });
+});
+
+describe("instructions-paths 4", () => {
+  it("nested relative paths and bare code filenames resolve; fabricated ones fail", () => {
+    expect(
+      missingOf("apps/design/src/guide.md", "Run `bun run dev`.")
+    ).toStrictEqual([]);
+    expect(
+      missingOf(
+        "apps/ios/AGENTS.md",
+        "Read `../../package.json`, `clock.ts`, `invented-module.ts`. "
+      )
+    ).toStrictEqual(["invented-module.ts"]);
+    expect(
+      missingOf(
+        "docs/helpers.md",
+        "Read [missing](missing-guide.md) and [web](https://example.invalid/a.md)."
+      )
+    ).toStrictEqual(["link: missing-guide.md"]);
+  });
+});
+
+describe("instructions-paths 5", () => {
+  it("every app has a stated purpose and design declares a dependency zone", () => {
+    const apps = [
+      ...new Set(
+        tracked("apps/**").map((p) => p.split("/").slice(0, 2).join("/"))
+      ),
+    ];
+    const doc = readFileSync("docs/architecture.md", "utf8");
+    expect(apps.filter((app) => !doc.includes(`\`${app}\``))).toStrictEqual([]);
+    const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8"));
+    expect(boundaries.zones).toContainEqual({
+      name: "design",
+      patterns: ["apps/design/**"],
+    });
+    expect(boundaries.rules).toContainEqual({ from: "design", allow: [] });
+  });
 });

@@ -9,7 +9,6 @@
 import { cpSync } from "node:fs";
 import { cp, mkdir, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { parseArgs } from "node:util";
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import type { LogEvent } from "@life/server/src/core/log";
@@ -38,7 +37,7 @@ import { add, NONE } from "@life/server/src/models/model-call";
 import { newestTurn } from "@life/server/src/sources/voice-server/voice-store";
 import type { timelineScore } from "../evals/timeline";
 import { TruthSet } from "../evals/timeline";
-import { withScratchDir } from "../shared/script-cli";
+import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
 const EVALS = join(OWNER_DATA_DIR, "docs/evals");
 /** The truth set: each file one or more days, with their facts and timeline. */
@@ -67,7 +66,7 @@ const SEED = [
   "memory/people-inferred.jsonl",
   "memory/repos-inferred.jsonl",
 ];
-const ERROR_LINE = /^error: .*$/m;
+const ERROR_LINE = /^error: .*$/mu;
 
 /** What eval.ts --json prints: the counts and the judge that gave them. */
 type Counts = ReturnType<typeof tally>["counts"] & { judge?: string };
@@ -335,8 +334,8 @@ async function bench(models: string[], runs: number, judge?: string) {
               stated,
               timeline: summed(timeline),
             };
-          } catch (e) {
-            return { ...p, error: (e as Error).message };
+          } catch (error) {
+            return { ...p, error: (error as Error).message };
           }
         })
       );
@@ -404,9 +403,8 @@ export function factTable(
 }
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    args: process.argv.slice(2),
     options: {
       judge: { type: "string" },
       // One model per value: an allmodels host list has commas of its own (`model@refuseless,hopper`).

@@ -1,4 +1,4 @@
-// Nightly full regression and E2E sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`):
+// Nightly full regression and E2E sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]`):
 // Runs `bun run check --full`, `bun run e2e:phone`, and (when phone, desk, or host code changed since the last green
 // demo) `bun run e2e:demo`, both its scenarios, in a clean temporary worktree of `origin/main`. Logs each run to
 // `derived/check/nightly-qa.jsonl` and delivers a failure report through Life's `sendReport` only on failure.
@@ -16,7 +16,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
-import { exec } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 import { sendReport } from "@life/server/src/host/outputs/report";
 import {
   launchdDomain,
@@ -58,23 +58,31 @@ export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
   if (!existsSync(file)) {
     return [];
   }
-  const records: NightlyRecord[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) {
-      continue;
-    }
-    try {
-      records.push(JSON.parse(line) as NightlyRecord);
-    } catch {
-      // Ignore partial lines.
-    }
-  }
-  return records;
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .flatMap((line) => {
+      try {
+        const value = JSON.parse(line) as NightlyRecord | null;
+        return value &&
+          typeof value.sha === "string" &&
+          typeof value.ok === "boolean"
+          ? [value]
+          : [];
+      } catch {
+        return [];
+      }
+    });
 }
 
 /** The most recent SHA where `e2e:demo` passed, or null. */
 export const lastPassedDemoSha = (records: NightlyRecord[]) =>
   records.findLast((r) => r.demoSha)?.demoSha ?? null;
+
+/** A failed nightly veto applies only to the exact release SHA; absence never delays a release. */
+export const hasNightlyFailedAt = (
+  records: NightlyRecord[],
+  sha: string
+): boolean => records.findLast((record) => record.sha === sha)?.ok === false;
 
 async function runCmd(cmd: string[], cwd: string) {
   const started = performance.now();
@@ -163,9 +171,9 @@ async function runNightly(repo: string) {
         demoSha = sha;
       }
     }
-  } catch (e) {
+  } catch (error) {
     failedStep = "setup";
-    failureTail = e instanceof Error ? e.message : String(e);
+    failureTail = error instanceof Error ? error.message : String(error);
   } finally {
     if (wt) {
       git(repo, ["worktree", "remove", "--force", wt]);
@@ -200,12 +208,23 @@ async function runNightly(repo: string) {
 if (import.meta.main) {
   const repo = process.cwd();
   const {
-    positionals: [cmd = "run"],
+    positionals: [cmd = "run", sha = ""],
   } = parseScriptArgs({
     allowPositionals: true,
-    usage: "usage: bun scripts/e2e/nightly-qa.ts [run|status|install]",
+    usage:
+      "usage: bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]",
   });
-  if (cmd === "status") {
+  if (cmd === "release-check") {
+    if (!sha || gitOut(repo, ["rev-parse", "HEAD"]) !== sha) {
+      throw new Error("release checkout does not match the candidate SHA");
+    }
+    if (hasNightlyFailedAt(readNightlyLog(join(repo, LOG_FILE)), sha)) {
+      throw new Error("nightly QA failed on the release SHA");
+    }
+    await execOk(["bun", "test", "scripts/e2e/e2e-key-flows.test.ts"], {
+      cwd: repo,
+    });
+  } else if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
       console.log(JSON.stringify(r));
     }
@@ -214,7 +233,9 @@ if (import.meta.main) {
   } else if (cmd === "run") {
     await runNightly(repo);
   } else {
-    console.error("usage: bun scripts/e2e/nightly-qa.ts [run|status|install]");
+    console.error(
+      "usage: bun scripts/e2e/nightly-qa.ts [run|status|install|release-check <sha>]"
+    );
     process.exit(1);
   }
 }

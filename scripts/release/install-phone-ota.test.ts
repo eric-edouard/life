@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,12 +11,13 @@ import {
   parseChanges,
   parseCliArgs,
   parseTailscaleHost,
+  publishOtaFeed,
 } from "./install-phone-ota";
 import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, otaLandingHtml, statusOf } from "./ota-server";
 import { normalizeHexSerial } from "./ota-signing";
 
-test("otaTargetsOf defines the full Life app targets", () => {
+it("otaTargetsOf defines the full Life app targets", () => {
   expect(otaTargetsOf("com.example.life").map((t) => t.bundleId)).toEqual([
     "com.example.life",
     "com.example.life.widgets",
@@ -27,7 +28,7 @@ test("otaTargetsOf defines the full Life app targets", () => {
   ]);
 });
 
-test("otaTargetsOf covers every transitive target dependency of Life in project.yml", () => {
+it("otaTargetsOf covers every transitive target dependency of Life in project.yml", () => {
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
   const targets = project.targets as Record<
     string,
@@ -59,7 +60,7 @@ test("otaTargetsOf covers every transitive target dependency of Life in project.
   expect(actual.toSorted()).toEqual([...expected].toSorted());
 });
 
-test("parseCliArgs defaults to Release and accepts debug, port and notes overrides", () => {
+it("parseCliArgs defaults to Release and accepts debug, port and notes overrides", () => {
   const prod = parseCliArgs([]);
   expect(prod.configuration).toBe("Release");
   expect(prod.port).toBe(8445);
@@ -76,7 +77,7 @@ test("parseCliArgs defaults to Release and accepts debug, port and notes overrid
   expect(prodDebug.notes).toBe("test");
 });
 
-test("exportOptionsPlist targets manual release-testing with sorted multi-profile mapping", () => {
+it("exportOptionsPlist targets manual release-testing with sorted multi-profile mapping", () => {
   const xml = exportOptionsPlist({
     profiles: Object.fromEntries([
       ["com.example.life.widgets", "Life Widgets AdHoc"],
@@ -97,7 +98,7 @@ test("exportOptionsPlist targets manual release-testing with sorted multi-profil
   expect(xml).toContain("<string>TEAM123456</string>");
 });
 
-test("otaManifestPlist escapes XML and includes bundle id, version, and ipa url", () => {
+it("otaManifestPlist escapes XML and includes bundle id, version, and ipa url", () => {
   const xml = otaManifestPlist({
     bundleId: "com.example.life",
     ipaUrl: "https://mac.example.test:8445/Life-1.ipa?a=1&b=2",
@@ -111,7 +112,7 @@ test("otaManifestPlist escapes XML and includes bundle id, version, and ipa url"
   );
 });
 
-test("otaInstallLink encodes the manifest URL inside itms-services", () => {
+it("otaInstallLink encodes the manifest URL inside itms-services", () => {
   expect(
     otaInstallLink("https://mac.example.test:8445/manifest.plist?v=123")
   ).toBe(
@@ -119,7 +120,7 @@ test("otaInstallLink encodes the manifest URL inside itms-services", () => {
   );
 });
 
-test("otaLandingHtml reads status.json on every show and writes only text", () => {
+it("otaLandingHtml reads status.json on every show and writes only text", () => {
   const html = otaLandingHtml({ hint: "Tailscale <only>", title: "Life" });
   expect(html).toContain("Install Life");
   expect(html).toContain("Tailscale &#60;only&#62;");
@@ -128,7 +129,7 @@ test("otaLandingHtml reads status.json on every show and writes only text", () =
   expect(html).not.toContain("innerHTML");
 });
 
-test("parseChanges keeps tabs inside a subject", () => {
+it("parseChanges keeps tabs inside a subject", () => {
   expect(
     parseChanges("abc1234\t2026-12-06T10:00:00+07:00\tFix\tthe pad\n\n")
   ).toEqual([
@@ -140,7 +141,7 @@ test("parseChanges keeps tabs inside a subject", () => {
   ]);
 });
 
-test("statusOf: installed is the last whole download; an install under way shows until done or stale", () => {
+it("statusOf: installed is the last whole download; an install under way shows until done or stale", () => {
   const latest = { build: "2" } as OtaBuild;
   const now = Date.parse("2026-12-06T10:00:00Z");
   const at = (min: number) => new Date(now - min * 60_000).toISOString();
@@ -170,7 +171,7 @@ test("statusOf: installed is the last whole download; an install under way shows
   });
 });
 
-test("parseTailscaleHost strips trailing dot and rejects stopped or missing host", () => {
+it("parseTailscaleHost strips trailing dot and rejects stopped or missing host", () => {
   expect(
     parseTailscaleHost(
       JSON.stringify({
@@ -192,12 +193,12 @@ test("parseTailscaleHost strips trailing dot and rejects stopped or missing host
   ).toThrow("MagicDNS");
 });
 
-test("normalizeHexSerial strips leading zeroes and punctuation", () => {
+it("normalizeHexSerial strips leading zeroes and punctuation", () => {
   expect(normalizeHexSerial("00:08:ec:f3")).toBe("8ECF3");
   expect(normalizeHexSerial("08ECF3")).toBe("8ECF3");
 });
 
-test("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD unlogged", async () => {
+it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD unlogged", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ota-"));
   writeFileSync(join(dir, "manifest.plist"), "<plist/>");
   writeFileSync(join(dir, "Life-1.2.ipa"), "x".repeat(1000));
@@ -231,4 +232,111 @@ test("otaHandlerOf serves only its routes, logs a whole download, and leaves HEA
   const status = await (await get("/status.json")).json();
   expect(status.installed.build).toBe("1.2");
   expect(status.progress).toBeNull();
+});
+
+describe("install-phone-ota 13", () => {
+  it("phone-ota-restores-previous-feed: a failed verify restores metadata and the previous IPA", async () => {
+    const { withScratchDir } = await import("../shared/script-cli");
+    await withScratchDir("ota-publish-", async (dir) => {
+      const publicDir = join(dir, "public");
+      const write = async (folder: string, version: string) => {
+        await Bun.write(join(folder, "build.json"), version);
+        await Bun.write(join(folder, `${version}.ipa`), version);
+      };
+      await publishOtaFeed(
+        publicDir,
+        (stage) => write(stage, "old"),
+        async () => undefined
+      );
+      await expect(
+        publishOtaFeed(
+          publicDir,
+          (stage) => write(stage, "new"),
+          (isRestored) =>
+            isRestored
+              ? Promise.resolve()
+              : Promise.reject(new Error("verify failed"))
+        )
+      ).rejects.toThrow("OTA_ROLLBACK_OK");
+      expect(await Bun.file(join(publicDir, "build.json")).text()).toBe("old");
+      expect(await Bun.file(join(publicDir, "old.ipa")).text()).toBe("old");
+      await publishOtaFeed(
+        publicDir,
+        (stage) => write(stage, "good"),
+        async () => undefined
+      );
+      expect(
+        await Bun.file(join(`${publicDir}.previous`, "old.ipa")).text()
+      ).toBe("old");
+      const { rm } = await import("node:fs/promises");
+      await expect(
+        publishOtaFeed(
+          publicDir,
+          (stage) => write(stage, "failed"),
+          async () => {
+            await rm(`${publicDir}.previous`, { recursive: true, force: true });
+            throw new Error("lost recovery copy");
+          }
+        )
+      ).rejects.toThrow("OTA_RECOVERY_FAILED");
+    });
+  });
+});
+
+describe("install-phone-ota 14", () => {
+  it("phone-release-one-way: one delivery entry preserves USB defaults and forwards build arguments", async () => {
+    const { phoneDeliveryOf } = await import("./install-phone");
+    expect(phoneDeliveryOf(["abc123", "--no-watch"])).toStrictEqual([
+      "./install-phone-usb.ts",
+      "abc123",
+      "--no-watch",
+    ]);
+    expect(phoneDeliveryOf(["--delivery=ota", "--notes", "new"])).toStrictEqual(
+      ["./install-phone-ota.ts", "--notes", "new"]
+    );
+    expect(phoneDeliveryOf(["--delivery", "testflight"])).toStrictEqual([
+      "./testflight.ts",
+    ]);
+    expect(() => phoneDeliveryOf(["--delivery", "wrong"])).toThrow(
+      "delivery must"
+    );
+  });
+});
+
+describe("phone delivery output", () => {
+  const adapterFailureCode = 7;
+  it("phone-release-forwards-output: install result, diagnostic and exit status reach the caller", async () => {
+    const { testWorkspace } = await import("../shared/test-workspace");
+    using ws = testWorkspace();
+    await Bun.write(
+      join(ws.path, "bun"),
+      "#!/bin/sh\nprintf 'Install page: https://phone.example.invalid/\\n'\nprintf 'test diagnostic\\n' >&2\nexit 7\n"
+    );
+    const { chmod } = await import("node:fs/promises");
+    await chmod(join(ws.path, "bun"), 0o755);
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        join(import.meta.dir, "install-phone.ts"),
+        "--delivery",
+        "ota",
+      ],
+      {
+        env: Object.fromEntries([
+          ["HOME", ws.path],
+          ["PATH", `${ws.path}:/usr/bin:/bin`],
+        ]),
+        stdout: "pipe",
+        stderr: "pipe",
+      }
+    );
+    const [out, error, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    expect(out).toContain("Install page: https://phone.example.invalid/");
+    expect(error).toContain("test diagnostic");
+    expect(code).toBe(adapterFailureCode);
+  });
 });

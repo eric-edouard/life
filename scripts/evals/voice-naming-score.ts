@@ -6,7 +6,6 @@
 
 import { mkdirSync, realpathSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
@@ -49,6 +48,7 @@ import {
   withStore,
 } from "@life/server/src/sources/voice-server/voice-store";
 import { parseTurnRef } from "@life/server/src/sources/voice-server/voice-turns";
+import { parseScriptArgs } from "../shared/script-cli";
 
 /** One guess on one voice, with what is known of the voice now. `answer`: his person ref, `not_relevant`, `unknown` ("A stranger"), or null when he did not answer the whole voice. */
 export interface Guessed {
@@ -280,7 +280,7 @@ export function reportOf(s: ReturnType<typeof scoreOf>) {
 
 const inside = (path: string, dir: string) => pathInside(dir, path) !== null;
 
-const SEGMENTS = /[\\/]/;
+const SEGMENTS = /[\\/]/u;
 
 /**
  * The trial folder, made and checked: never inside his data (it holds replies, and nothing of his is written but by Life).
@@ -313,7 +313,7 @@ export function prepareTrial(folder: string, data = OWNER_DATA_DIR) {
 export const LIMITS =
   "limits: answers in other conversations still feed who could be there; an answer's date is not known, so 'answered since' means 'answered now'";
 
-const WORD = /\S+/g;
+const WORD = /\S+/gu;
 
 /**
  * Each stored guess of `lines` with what the voice server says of its voice now (`GET /speakers/voices` over the line's span, one
@@ -431,7 +431,7 @@ async function gather(lines: ReadReply[]) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({
+  const { values } = parseScriptArgs({
     options: {
       from: { type: "string" },
       hidden: { type: "boolean" },

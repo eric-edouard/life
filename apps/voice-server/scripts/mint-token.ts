@@ -8,8 +8,8 @@
 //   bun run mint-token corrections  a reader's token, CORRECTIONS_TOKEN_HASH: reads and corrections
 //                                   (docs/voice-source.md)
 import { randomBytes } from "node:crypto";
-import { parseArgs } from "node:util";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 
 const KINDS = {
   corrections: ["the reader's settings", "CORRECTIONS_TOKEN_HASH"],
@@ -32,7 +32,7 @@ export function mintToken(kind: string) {
 if (import.meta.main) {
   const {
     positionals: [kind = "device"],
-  } = parseArgs({ allowPositionals: true });
+  } = parseScriptArgs({ allowPositionals: true });
   const { hash, token, variable, where } = mintToken(kind);
   console.log(`token (put it in ${where}, store it nowhere else): ${token}`);
   console.log(`${variable}=${hash}`);

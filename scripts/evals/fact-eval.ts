@@ -35,7 +35,7 @@ import { EvalScore } from "@life/server/src/records/eval-score";
 import { z } from "zod";
 import { readJson, writeJson } from "../../apps/server/src/core/files";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
-import { parseArgsOrThrow } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 
 const Facts = z.object({
   facts: z.array(
@@ -221,7 +221,7 @@ async function factsRun(factsPath: string, memoryLinesPath?: string) {
   };
 }
 
-const parsed = parseArgsOrThrow({
+const parsed = parseScriptArgs({
   allowPositionals: true,
   options: {
     "fact-check-answers": { type: "boolean" },

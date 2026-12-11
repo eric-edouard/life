@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec, execOk } from "@life/server/src/core/proc";
 import { inHeavyLane } from "../gates/heavy-lane";
+import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs } from "../shared/script-cli";
 import { DERIVED, RESULT } from "./e2e-dirs";
 import {
@@ -171,7 +172,10 @@ try {
     ],
     { cwd: IOS, timeout: 30 * 60_000 }
   );
-  await Bun.write(join(DERIVED, "last.log"), testRes.stdout + testRes.stderr);
+  await Bun.write(
+    join(DERIVED, "last.log"),
+    maskCredentials(testRes.stdout + testRes.stderr)
+  );
 } finally {
   recording?.kill("SIGINT");
   await shutdownClones();
@@ -185,7 +189,9 @@ const summaryRes = await exec([
   "--path",
   RESULT,
 ]);
-const summary = JSON.parse(summaryRes.stdout || "{}") as {
+const summary = JSON.parse(
+  summaryRes.stdout.length > 0 ? summaryRes.stdout : "{}"
+) as {
   passedTests?: number;
   totalTestCount?: number;
   testFailures?: { testName: string; failureText: string }[];

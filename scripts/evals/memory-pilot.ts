@@ -5,7 +5,6 @@
 // `--run` it only counts what it would ask. Prints counts, never a word or a name.
 
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { spendGuard } from "@life/server/src/host/outputs/spending";
@@ -28,6 +27,7 @@ import { MENTIONS_READ } from "@life/server/src/records/read-reply";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { eventKey } from "@life/server/src/records/source";
 import { CHARS_PER_TOKEN, Engine } from "../../apps/server/src/core/engine";
+import { parseScriptArgs } from "../shared/script-cli";
 
 /** Where the pilot keeps its files: his data, outside `memory/`, so no lock and no nightly step reads it. */
 export const KEPT = join(OWNER_DATA_DIR, "docs", "memory-rework", "pilot");
@@ -60,7 +60,7 @@ export const readKept = (
 ) => checkedOf(readReplies(trialDir(label, wording)).flat(), events);
 
 if (import.meta.main) {
-  const { values } = parseArgs({
+  const { values } = parseScriptArgs({
     options: {
       effort: { type: "string" },
       engine: { type: "string" },
@@ -90,8 +90,8 @@ if (import.meta.main) {
   const wording = promptText(read.prompt);
   const trial = trialDir(values.label ?? llm.engine, wording);
   const index = readReplyIndex(trial);
-  const toAsk = readSet(values.set).filter(
-    (s) => !s.batch.every((x) => replyOf(x.map(eventKey), name, index))
+  const toAsk = readSet(values.set).filter((s) =>
+    s.batch.some((x) => !replyOf(x.map(eventKey), name, index))
   );
   const asked: Asked[] = toAsk.map((s) => ({
     at: "",

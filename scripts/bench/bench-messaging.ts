@@ -8,7 +8,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { parseArgs } from "node:util";
 import { clock, DAY, MIN } from "@life/server/src/core/clock";
 import { LIFE_STATE_DIR, real } from "@life/server/src/core/paths";
 import {
@@ -27,8 +26,9 @@ import { enabledSources } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { DB } from "@life/server/src/sources/imessage/imessage";
 import { WHATSAPP } from "@life/server/src/sources/whatsapp/whatsapp-lids";
+import { parseScriptArgs } from "../shared/script-cli";
 
-const { values } = parseArgs({
+const { values } = parseScriptArgs({
   options: {
     q: { default: "ok", type: "string" },
     runs: { default: "20", type: "string" },
@@ -124,7 +124,7 @@ function tripleStore(file: string, run: (db: Database) => void) {
 const maxOf = (db: Database, sql: string) =>
   db.query<{ n: number | null }, []>(sql).get()?.n ?? 0;
 
-const WHITESPACE = /\s/;
+const WHITESPACE = /\s/u;
 // The account's real home from the directory service by uid (Bun's `userInfo` follows HOME and USER), compared by
 // realpath: a trailing slash, `//` or a symlink in HOME can't slip his own Messages or WhatsApp store past the guard.
 const ownHome = async () => {

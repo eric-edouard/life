@@ -3,7 +3,6 @@
 // person, in an order that never changes. Each turn stands as a message (its words as the voice server transcribed them), each
 // thirty turns in a row as one exchange (four a call at most), saved whole in his data like `pilot-set.ts`. Prints counts, never a word or a name.
 
-import { parseArgs } from "node:util";
 import { writeJson } from "@life/server/src/core/files";
 import { digest } from "@life/server/src/core/hash";
 import { OWNER } from "@life/server/src/memory/identity/read-truth";
@@ -17,6 +16,7 @@ import { voiceNames } from "@life/server/src/memory/units/voice-units";
 import type { SourceEvent } from "@life/server/src/records/source";
 import { withStore } from "@life/server/src/sources/voice-server/voice-store";
 import { turnsBetween } from "@life/server/src/sources/voice-server/voice-turns";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { TestSet } from "./memory-pilot";
 import { setFile } from "./memory-pilot";
 
@@ -25,7 +25,7 @@ const [LEAST, MOST, PER_PERSON] = [20, 480, 8];
 const [PIECE, PIECES] = [30, 4];
 
 if (import.meta.main) {
-  const { positionals, values } = parseArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: { calls: { type: "string" } },
   });

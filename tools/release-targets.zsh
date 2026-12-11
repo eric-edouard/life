@@ -1,3 +1,12 @@
+typeset -a RELEASE_TARGETS=(mac phone relay web)
+typeset -A RELEASE_CREDENTIALS=(
+  check ""
+  mac "LIFE_SIGN_IDENTITY OP_SERVICE_ACCOUNT_TOKEN"
+  phone "OP_SERVICE_ACCOUNT_TOKEN"
+  relay "FLY_API_TOKEN FLY_ACCESS_TOKEN"
+  web "FLY_API_TOKEN FLY_ACCESS_TOKEN"
+)
+
 # release-main.sh's pure parts, sourced by it and tested by scripts/release/release-targets.test.ts: which targets a diff
 # touches, and the PRs its merges name. Both read stdin, so the caller pipes git's output in.
 

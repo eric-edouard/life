@@ -1,7 +1,7 @@
 // Ad hoc OTA page over the tailnet when the phone is away.
 
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, rename, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
@@ -13,7 +13,7 @@ import {
 } from "@life/server/src/host/platform/launchd-mac";
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
-import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
+import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import { archive as archiveDsyms } from "./dsyms";
 import type { OtaBuild } from "./ota-server";
 import type { OtaTargetSpec } from "./ota-signing";
@@ -23,13 +23,14 @@ import {
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
 
-//   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
+//   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 // Builds the full Life app (Bluetooth, Watch, Widgets, notification extensions) in Release by default.
 // Signs with ota-signing.ts and serves the page, manifest.plist and .ipa from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");
 const IOS = join(ROOT, "apps/ios");
 
+const FEED_TIMEOUT_MS = 10_000;
 const TRAILING_DOT = /\.$/u;
 
 const APP = {
@@ -73,6 +74,54 @@ export function otaTargetsOf(baseBundleId: string): OtaTargetSpec[] {
     },
   ];
 }
+
+const restoreOtaFeed = async (
+  publicDir: string,
+  previous: string,
+  hasPrevious: boolean,
+  recovery: { verify: (isRestored: boolean) => Promise<void>; error: unknown }
+): Promise<never> => {
+  try {
+    await rm(publicDir, { force: true, recursive: true });
+    if (!hasPrevious) {
+      throw new Error("no previous download");
+    }
+    await rename(previous, publicDir);
+    await recovery.verify(true);
+  } catch (error) {
+    throw new Error(
+      "OTA_RECOVERY_FAILED: previous download could not be restored and verified",
+      { cause: error }
+    );
+  }
+  throw new Error("OTA_ROLLBACK_OK: previous download restored and verified", {
+    cause: recovery.error,
+  });
+};
+
+/** A failed verification restores the complete last feed, including its IPA. */
+const publishOtaFeed = async (
+  publicDir: string,
+  write: (staged: string) => Promise<void>,
+  verify: (isRestored: boolean) => Promise<void>
+): Promise<void> => {
+  const staged = `${publicDir}.staged`;
+  const previous = `${publicDir}.previous`;
+  await rm(staged, { force: true, recursive: true });
+  await mkdir(staged, { recursive: true });
+  await write(staged);
+  await rm(previous, { force: true, recursive: true });
+  const hasPrevious = existsSync(publicDir);
+  if (hasPrevious) {
+    await rename(publicDir, previous);
+  }
+  try {
+    await rename(staged, publicDir);
+    await verify(false);
+  } catch (error) {
+    await restoreOtaFeed(publicDir, previous, hasPrevious, { verify, error });
+  }
+};
 
 const escapeXml = (value: string) =>
   value
@@ -276,7 +325,7 @@ async function ensureLocalOtaServer(opts: {
 }
 
 export function parseCliArgs(argv: string[]) {
-  const { values } = parseArgsOrThrow(
+  const { values } = parseScriptArgs(
     {
       options: {
         debug: { type: "boolean" },
@@ -416,73 +465,116 @@ async function main() {
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
 
-  await mkdir(publicDir, { recursive: true });
-  const otaIpa = join(publicDir, ipaName);
-  await cp(exportedIpa, otaIpa);
-  const ipaBytes = (await stat(otaIpa)).size;
+  let ipaBytes = 0;
+  await publishOtaFeed(
+    publicDir,
+    async (staged) => {
+      const otaIpa = join(staged, ipaName);
+      await cp(exportedIpa, otaIpa);
+      ipaBytes = (await stat(otaIpa)).size;
 
-  await Bun.write(
-    join(publicDir, "manifest.plist"),
-    otaManifestPlist({
-      bundleId: baseBundleId,
-      ipaUrl,
-      title: APP.title,
-      version: `${marketingVersion}.${build}`,
-    })
+      await Bun.write(
+        join(staged, "manifest.plist"),
+        otaManifestPlist({
+          bundleId: baseBundleId,
+          ipaUrl,
+          title: APP.title,
+          version: `${marketingVersion}.${build}`,
+        })
+      );
+      const latest: OtaBuild = {
+        build,
+        builtAt: clock().toISOString(),
+        bytes: ipaBytes,
+        changes: parseChanges(
+          gitOut(ROOT, [
+            "log",
+            "--first-parent",
+            "--format=%h%x09%cI%x09%s",
+            "-n",
+            "40",
+            "HEAD",
+          ])
+        ),
+        commit,
+        installUrl,
+        notes: opts.notes,
+      };
+      await Bun.write(join(staged, "build.json"), JSON.stringify(latest));
+    },
+    async (isRestored) => {
+      if (opts.serve) {
+        await timedStep("ota server", () =>
+          ensureLocalOtaServer({
+            hint: APP.hint,
+            ipaPrefix: APP.ipaPrefix,
+            launchLabel: `${baseBundleId}.ota`,
+            localPort: APP.localPort,
+            otaDir,
+            publicDir,
+            title: APP.title,
+          })
+        );
+        await timedStep("tailscale serve", () =>
+          execOk([
+            "tailscale",
+            "serve",
+            "--bg",
+            `--https=${opts.port}`,
+            `http://127.0.0.1:${APP.localPort}`,
+          ])
+        );
+        const expected: OtaBuild = await Bun.file(
+          join(publicDir, "build.json")
+        ).json();
+        if (
+          !isRestored &&
+          (expected.build !== build || expected.commit !== commit)
+        ) {
+          throw new Error("download verification failed: wrong local build");
+        }
+        const expectedIpa = `${baseUrl}/${APP.ipaPrefix}-${expected.build}.ipa`;
+        const response = await fetch(`${baseUrl}/build.json`, {
+          signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+          cache: "no-store",
+        });
+        const served: OtaBuild = await response.json();
+        if (
+          !response.ok ||
+          served.build !== expected.build ||
+          served.commit !== expected.commit
+        ) {
+          throw new Error("download verification failed: wrong build");
+        }
+        const [manifest, ipa] = await Promise.all([
+          fetch(`${baseUrl}/manifest.plist?v=${expected.build}`, {
+            signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+          }),
+          fetch(expectedIpa, {
+            method: "HEAD",
+            signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+          }),
+        ]);
+        if (
+          !(
+            manifest.ok &&
+            (await manifest.text()).includes(
+              expectedIpa.replaceAll("&", "&amp;")
+            ) &&
+            ipa.ok
+          ) ||
+          Number(ipa.headers.get("content-length")) !== expected.bytes
+        ) {
+          throw new Error("download verification failed: incomplete feed");
+        }
+        if (isRestored) {
+          console.log(
+            `OTA_PREVIOUS_BUILD ${expected.build} (${expected.commit})`
+          );
+        }
+      }
+    }
   );
-  const latest: OtaBuild = {
-    build,
-    builtAt: clock().toISOString(),
-    bytes: ipaBytes,
-    changes: parseChanges(
-      gitOut(ROOT, [
-        "log",
-        "--first-parent",
-        "--format=%h%x09%cI%x09%s",
-        "-n",
-        "40",
-        "HEAD",
-      ])
-    ),
-    commit,
-    installUrl,
-    notes: opts.notes,
-  };
-  await Bun.write(join(publicDir, "build.json"), JSON.stringify(latest));
-
-  const oldIpas = (await readdir(publicDir)).filter(
-    (name) =>
-      name !== ipaName &&
-      name.startsWith(`${APP.ipaPrefix}-`) &&
-      name.endsWith(".ipa")
-  );
-  await Promise.all(
-    oldIpas.map((name) => rm(join(publicDir, name), { force: true }))
-  );
-
-  if (opts.serve) {
-    await timedStep("ota server", () =>
-      ensureLocalOtaServer({
-        hint: APP.hint,
-        ipaPrefix: APP.ipaPrefix,
-        launchLabel: `${baseBundleId}.ota`,
-        localPort: APP.localPort,
-        otaDir,
-        publicDir,
-        title: APP.title,
-      })
-    );
-    await timedStep("tailscale serve", () =>
-      execOk([
-        "tailscale",
-        "serve",
-        "--bg",
-        `--https=${opts.port}`,
-        `http://127.0.0.1:${APP.localPort}`,
-      ])
-    );
-  }
-
   console.log(
     `\n${APP.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
   );
@@ -493,3 +585,5 @@ async function main() {
 if (import.meta.main) {
   await main();
 }
+
+export { publishOtaFeed };

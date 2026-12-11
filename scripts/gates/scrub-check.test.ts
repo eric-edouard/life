@@ -1,34 +1,32 @@
-import { afterAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test as it } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { maskCredentials, readCredentialFiles } from "./scrub-check";
+import { testWorkspace } from "../shared/test-workspace";
+import {
+  credentialLines,
+  maskCredentials,
+  readCredentialFiles,
+} from "./scrub-check";
 
 // Built at run time, so this file never holds a credential-shaped string itself.
 const KEY = `sk-ant-${"x".repeat(24)}`;
-const dir = mkdtempSync(join(tmpdir(), "scrub-"));
-afterAll(() => rmSync(dir, { force: true, recursive: true }));
 
-test("a committed credential is found by path, and masked in logs", () => {
+it("a committed credential is found by path, and masked in logs", () => {
+  using ws = testWorkspace();
+  const dir = ws.path;
   const git = (...args: string[]) =>
     Bun.spawnSync(["git", ...args], { cwd: dir });
   git("init", "-q");
   writeFileSync(join(dir, "leak.ts"), `const key = "${KEY}";\n`);
   writeFileSync(join(dir, "clean.ts"), "const key = process.env.KEY;\n");
   git("add", ".");
-  const cwd = process.cwd();
-  process.chdir(dir);
-  try {
-    expect(readCredentialFiles(["."])).toEqual(["leak.ts"]);
-  } finally {
-    process.chdir(cwd);
-  }
+  expect(readCredentialFiles(["."], dir)).toStrictEqual(["leak.ts"]);
   expect(maskCredentials(`failed: ${KEY} rejected`)).toBe(
     "failed: [credential] rejected"
   );
 });
 
-test("Resend, Fly, Stripe, Slack, Google and npm key shapes are masked; a near miss is not", () => {
+it("Resend, Fly, Stripe, Slack, Google and npm key shapes are masked; a near miss is not", () => {
   // regression case: scrub-new-credential-shapes
   // Made-up shapes, built by concatenation so no file holds one.
   const x = (n: number) => "a1B2".repeat(n).slice(0, n);
@@ -52,4 +50,30 @@ test("Resend, Fly, Stripe, Slack, Google and npm key shapes are masked; a near m
   ]) {
     expect(maskCredentials(nearMiss)).toBe(nearMiss);
   }
+});
+
+it("script-credentials-split-chunks-masked: every split and unterminated tail is masked before output", () => {
+  const key = `hf_${"a".repeat(34)}`;
+  for (let split = 1; split < key.length; split += 1) {
+    let output = "";
+    const lines = credentialLines((text) => {
+      output += text;
+    });
+    lines.write(`é ${key.slice(0, split)}`);
+    expect(output).toBe("");
+    lines.write(`${key.slice(split)}\r\nlast ${key}`);
+    lines.end();
+    expect(output).toBe("é [credential]\r\nlast [credential]");
+  }
+  let output = "";
+  const lines = credentialLines((text) => {
+    output += text;
+  });
+  const begin = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  const end = ["-----END", "PRIVATE KEY-----"].join(" ");
+  lines.write(`${begin}\nsecret-body\n${end}\nsafe\n`);
+  lines.end();
+  expect(maskCredentials(`${begin}\nsecret-body\n${end}`)).toBe("[credential]");
+  expect(output).not.toContain("secret-body");
+  expect(output).toEndWith("safe\n");
 });

@@ -9,7 +9,7 @@ import { homedir, loadavg } from "node:os";
 import { relative } from "node:path";
 import process from "node:process";
 import { iso, MIN, realTime } from "@life/server/src/core/clock";
-import { parseArgsOrThrow } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { startStep } from "./run-step";
 import { maskCredentials } from "./scrub-check";
@@ -287,7 +287,7 @@ export const repeatsOf = (
   argv: string[],
   sourceOf?: (file: string) => string
 ): { file: string; runs: number }[] => {
-  const { tokens } = parseArgsOrThrow(
+  const { tokens } = parseScriptArgs(
     {
       allowPositionals: true,
       options: {

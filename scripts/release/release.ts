@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
-import { parseArgsOrThrow, withScratchDir } from "../shared/script-cli";
+import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
 // A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
@@ -38,7 +38,7 @@ const ROOT = join(import.meta.dir, "../..");
 const out = join(ROOT, "dist");
 const {
   positionals: [step],
-} = parseArgsOrThrow({ allowPositionals: true });
+} = parseScriptArgs({ allowPositionals: true });
 if (step && step !== "build" && step !== "publish") {
   throw new Error(`unknown step ${step}: build, publish or none`);
 }
@@ -85,7 +85,7 @@ const identity =
       ...["security", "find-identity", "-v", "-p", "codesigning"],
       SIGNING_KEYCHAIN,
     ])
-  ).match(/"(Developer ID Application: [^"]+)"/)?.[1] ??
+  ).match(/"(Developer ID Application: [^"]+)"/u)?.[1] ??
   "";
 if (!identity.startsWith("Developer ID Application")) {
   throw new Error("a release needs a Developer ID Application identity");
