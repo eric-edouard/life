@@ -139,6 +139,15 @@ export const CANDIDATES = 200;
  */
 const MIN_SIMILARITY = 0.25;
 
+/** Two vectors' dot product (a missing entry counts 0): the cosine when both are unit vectors, as embeddings are. */
+export const dotOf = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
+  let dot = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    dot += (a[i] ?? 0) * (b[i] ?? 0);
+  }
+  return dot;
+};
+
 /** How close two texts are in meaning: the cosine of their vectors, from -1 to 1. */
 export function similarityOf(a: ArrayLike<number>, b: ArrayLike<number>) {
   let dot = 0;

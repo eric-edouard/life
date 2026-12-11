@@ -88,10 +88,12 @@ export function macDialer(
         alpn
       );
       open.set(key, connection);
-      connection
+      const dialed = connection;
+      // A retry may have replaced this entry; only forget it if it is still ours.
+      dialed
         .then((c) => c.closed())
         .catch(() => undefined)
-        .finally(() => open.delete(key));
+        .finally(() => open.get(key) === dialed && open.delete(key));
     }
     return connection;
   };
@@ -112,10 +114,15 @@ export function macDialer(
     },
     /** A new stream to the Mac on `alpn`, over its open connection or a fresh one if that one failed. */
     async stream(macId: string, alpn: number[]) {
+      const first = connectionTo(macId, alpn);
       try {
-        return await (await connectionTo(macId, alpn)).openBi();
+        return await (await first).openBi();
       } catch {
-        open.delete(`${macId} ${Buffer.from(alpn)}`);
+        // Another visitor may have retried already: forget only the connection that failed here.
+        const key = `${macId} ${Buffer.from(alpn)}`;
+        if (open.get(key) === first) {
+          open.delete(key);
+        }
         return await (await connectionTo(macId, alpn)).openBi();
       }
     },

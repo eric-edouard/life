@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
@@ -169,7 +170,7 @@ test("a file of the 6 Nov shape reads as none; one of this shape is read and sho
         schemaVersion: 1,
       })
     );
-    expect(readStyleOf(ref)).toBeNull();
+    expect(readStyleOf(ref)).toBeUndefined();
     await Bun.write(
       path,
       JSON.stringify({
@@ -195,6 +196,19 @@ test("a file of the 6 Nov shape reads as none; one of this shape is read and sho
   } finally {
     rmSync(path, { force: true });
   }
+});
+
+describe("addons-stored-shape-unknown", () => {
+  it("a style of a newer or unknown shape throws, never reads as none", async () => {
+    const ref = "person:style-unknown";
+    const path = communicationStylePath(ref);
+    try {
+      await Bun.write(path, JSON.stringify({ page: ref, schemaVersion: 3 }));
+      expect(() => readStyleOf(ref)).toThrow("an unknown stored shape");
+    } finally {
+      await rm(path, { force: true });
+    }
+  });
 });
 
 test("a person who lost their page keeps their file: a night never removes one", async () => {
@@ -314,7 +328,7 @@ test("styles-due-same-with-cursor: each night's samples and due set through the 
         sent
       ).map((t) => [t.ref, t.sample])
     );
-    const styleOf = (ref: string) => built.get(ref) ?? null;
+    const styleOf = (ref: string) => built.get(ref);
     const a = dueStylesOf(cursor.samples, (r) => r, styleOf, now);
     const b = dueStylesOf(raw, (r) => r, styleOf, now);
     const refs = (l: { ref: string }[]) => l.map((t) => t.ref).sort();

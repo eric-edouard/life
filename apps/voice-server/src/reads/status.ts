@@ -4,7 +4,7 @@
 // host's poll (`GET /status/live`). Spending stays on the phone's route.
 
 import { z } from "@hono/zod-openapi";
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { macWatch } from "@voice/db/schema";
 import type { Restic } from "../backup/index";
@@ -28,8 +28,6 @@ import {
 import type { JobWorker } from "../transcribe/index";
 import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";
-
-const DAY_MS = 24 * 3600 * 1000;
 
 interface Parts {
   excerpts: ExcerptSampler;
@@ -65,7 +63,7 @@ export function liveStatus(
 // the chain's steps and the problems reported.
 export function status(db: Db, parts: Parts) {
   const live = liveStatus(db, parts);
-  const day = new Date(clock().getTime() - DAY_MS);
+  const day = new Date(clock().getTime() - DAY);
   const problems = diagnosticsSince(db, day);
   return {
     ...live,
@@ -155,7 +153,7 @@ const pipeline = (db: Db, mac: MacSocket, rolling: Rolling) => ({
 });
 
 function transcriptionNow(db: Db): z.infer<typeof Pipeline>["transcription"] {
-  const t = jobPipeline(db, clock().getTime() - DAY_MS);
+  const t = jobPipeline(db, clock().getTime() - DAY);
   return {
     atProvider: { jobs: t.submitted, oldestSentAt: iso(t.oldestSent) },
     failedLast24h: t.failed,

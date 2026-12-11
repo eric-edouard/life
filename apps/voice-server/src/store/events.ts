@@ -5,7 +5,7 @@
 // only: never tokens, transcript text, audio or photos. Read them with `bun run events` (repo root).
 
 import { z } from "@hono/zod-openapi";
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import { logWriter } from "@life/server/src/core/log-line";
 import type { Db } from "@voice/db";
 import { eventSources, events } from "@voice/db/schema";
@@ -41,7 +41,7 @@ export function record(
     const now = clock().getTime();
     if (now - prunedAt > PRUNE_EVERY_MS) {
       prunedAt = now;
-      const cutoff = new Date(now - RETENTION_DAYS * 24 * 3600 * 1000);
+      const cutoff = new Date(now - RETENTION_DAYS * DAY);
       db.delete(events).where(lt(events.at, cutoff)).run();
     }
   } catch (error) {

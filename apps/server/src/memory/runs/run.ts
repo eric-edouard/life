@@ -221,7 +221,7 @@ export function readsOf(
 
 /** Whether a rebuilt-whole file is due: none yet, or `after` ms old with new inputs behind it (a rate cap beside the rule). */
 export const isDue = (
-  last: { built: string; inputs: string } | null,
+  last: { built: string; inputs: string } | null | undefined,
   inputs: string,
   now: Date,
   after: number

@@ -278,6 +278,35 @@ export const readChatSenders = (db: Database) =>
       .map((r) => [`${r.source}|${r.chat}`, JSON.parse(r.senders) as string[]])
   );
 
+/**
+ * Each person's chats a persona reads, by ref: their 1:1 chats (`readChatPersons`), and every other chat they wrote in
+ * (its senders as its whole history names them), from the store alone.
+ */
+export function personChatsOf(
+  persons: Map<string, string>,
+  senders: Map<string, string[]>,
+  resolve: Resolve
+) {
+  const out = new Map<string, Set<string>>();
+  const add = (ref: string, chat: string) =>
+    out.set(ref, (out.get(ref) ?? new Set()).add(chat));
+  for (const [chat, list] of senders) {
+    const one = persons.get(chat);
+    if (one) {
+      add(one, chat);
+      continue;
+    }
+    const source = chat.split("|")[0] as SourceEvent["source"];
+    for (const s of list) {
+      const ref = resolve(s, source);
+      if (ref) {
+        add(ref, chat);
+      }
+    }
+  }
+  return out;
+}
+
 const readCursor = <T>(db: Database, consumer: string, source: string) => {
   const row = db
     .query<{ cursor_json: string }, [string, string]>(

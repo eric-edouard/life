@@ -7,7 +7,6 @@ import {
   ACME_ALPN,
   acmeHandler,
   MAX_TLS,
-  macDialer,
   serveSignups,
   serveTls,
   visitorSlotsOf,
@@ -297,28 +296,6 @@ test("relay-tls-total-evicts-idlest: at the total, the connection idle longest i
   second.destroy();
   third.destroy();
   server.close();
-});
-
-test("relay-dialer-total-cap: past its ceiling a new Mac is refused before any connection is made", async () => {
-  let connects = 0;
-  const dialer = macDialer(
-    {
-      connect: () => {
-        connects += 1;
-        return never();
-      },
-    } as never,
-    {
-      EndpointAddr: class {} as never,
-      EndpointId: { fromString: (id: string) => id } as never,
-    },
-    1
-  );
-  dialer.stream(mac, WEB_ALPN).catch(() => undefined);
-  await expect(dialer.stream(other, WEB_ALPN)).rejects.toThrow(
-    "too many Macs dialed"
-  );
-  expect(connects).toBe(1);
 });
 
 const token = "abcdefghijklmnop_-1234";

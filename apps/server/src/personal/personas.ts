@@ -32,6 +32,7 @@ import { localDate, time } from "../memory/time/zone-store";
 import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
+  personChatsOf,
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
@@ -54,6 +55,7 @@ import { clip, isFrozen, speakerOf, textOf } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { readOwnerName } from "../models/prompt-parts";
 import type { FoundQuote } from "../records/fields";
+import { storedRecordOf } from "../records/fields";
 import { GIST_MAX, Persona, PersonaLine } from "../records/persona";
 import type { SourceEvent } from "../records/source";
 import { chatGroups } from "../records/source";
@@ -89,13 +91,14 @@ const OLD_AFTER_DAYS = 365;
 
 /**
  * Someone's persona; none when there is none, when it was written in an older shape (then it is due), or when it was shown
- * words he deleted (hidden until it is redone: absent, it is due now, past its rebuild's rate cap).
+ * words he deleted (hidden until it is redone: absent, it is due now, past its rebuild's rate cap). An unknown shape
+ * throws (`storedRecordOf`).
  */
 export const readPersona = (ref: string) => {
-  const p = Persona.safeParse(readJson(personaPath(ref)));
-  return p.success &&
-    !isHiddenUntilRedone(personaShownKeyOf(ref), p.data.built, deletionsNow())
-    ? p.data
+  const p = storedRecordOf(Persona, readJson(personaPath(ref)));
+  return p &&
+    !isHiddenUntilRedone(personaShownKeyOf(ref), p.built, deletionsNow())
+    ? p
     : null;
 };
 
@@ -495,36 +498,29 @@ const readPage = async (ref: string) =>
 const isTimeEligible = (last: Persona | null, now: Date) =>
   !last || now.getTime() - Date.parse(last.built) >= REBUILD_AFTER;
 
+/**
+ * What personas keep with the changed-periods cursor: the prompt and people stamp it read with, and when his own was
+ * last read whole (`ownerReadAt`): his own writing has no cursor, so an unchanged one is read again only a week later.
+ * The string stamp it replaced reads as stale: one full read.
+ */
+const PersonaCursor = z.object({
+  ownerReadAt: z.string().optional(),
+  stamp: z.string(),
+});
+
 async function readOwnWriting(now: Date, unread: string[]) {
+  const floor = new Date(
+    `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
+  );
   const floorByName = new Map<string, Date>(
     readySources()
       .filter((s) => s.kind === "own_writing")
-      .map((s) => {
-        const earliest = earliestOf(s);
-        return [
-          s.name,
-          earliest
-            ? new Date(earliest)
-            : new Date(
-                `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
-              ),
-        ] as const;
-      })
+      .map((s) => [s.name, new Date(earliestOf(s) ?? floor)] as const)
   );
   return (
     await Promise.all(
       Object.entries(tables().OWN_WRITING).map(([name, read]) =>
-        safely(
-          name,
-          () =>
-            read(
-              floorByName.get(name) ??
-                new Date(
-                  `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
-                )
-            ),
-          unread
-        )
+        safely(name, () => read(floorByName.get(name) ?? floor), unread)
       )
     )
   ).flat();
@@ -550,23 +546,36 @@ export async function personas(
   const people = await readPeople();
   const paged = await pagedNow(people);
   const existing = new Map([...paged].map((ref) => [ref, readPersona(ref)]));
-  const eligible = [...paged].filter((ref) =>
+  const timeEligible = [...paged].filter((ref) =>
     isTimeEligible(existing.get(ref) ?? null, step.now)
   );
   const writer = derivedRecordWriter();
   // When every paged person's persona is within `REBUILD_AFTER` (not due), no source, cursor, `OWN_WRITING` or
-  // voice-unit read; still prune unpaged files.
-  if (eligible.length === 0) {
-    const counts = await writer.prune(
-      PERSONAS,
-      new Set([...paged].map(personaPath))
-    );
-    return step.end({ ...counts, personas: paged.size });
+  // voice-unit read; still prune unpaged files. Nothing is committed, so every change waits for its person.
+  const pruneOnly = async () =>
+    step.end({
+      ...(await writer.prune(PERSONAS, new Set([...paged].map(personaPath)))),
+      personas: paged.size,
+    });
+  if (timeEligible.length === 0) {
+    return await pruneOnly();
   }
   const periods = readChangedPeriods("personas", {}, deps);
   const unread = [...periods.failed];
   if (unread.length > 0) {
     return step.end({ unread, written: 0 });
+  }
+  const was = PersonaCursor.safeParse(periods.state).data;
+  let ownerReadAt: string | undefined = was?.ownerReadAt;
+  // addons-persona-owner-weekly: his unchanged persona stays old; read whole within the week, he is not read again.
+  // An absent or hidden persona of his is rebuilt now, whenever he was last read.
+  const isOwnerRead =
+    Boolean(existing.get(OWNER)) &&
+    ownerReadAt !== undefined &&
+    step.now.getTime() - Date.parse(ownerReadAt) < REBUILD_AFTER;
+  const eligible = timeEligible.filter((ref) => ref !== OWNER || !isOwnerRead);
+  if (eligible.length === 0) {
+    return await pruneOnly();
   }
   // Read his own writing only when `OWNER` is time-eligible for a rebuild (never on every night).
   const own = eligible.includes(OWNER)
@@ -588,7 +597,7 @@ export async function personas(
       .join(",");
   const { db } = periods;
   const stamp = JSON.stringify([PERSONA_PROMPT, readPeopleStamp()]);
-  const isFresh = !periods.cold && periods.state === stamp;
+  const isFresh = !periods.cold && was?.stamp === stamp;
   const persons = readChatPersons(db, people.resolve);
   const chatsOf = personChatsOf(persons, readChatSenders(db), people.resolve);
   const stored = new Map(
@@ -622,6 +631,14 @@ export async function personas(
     }
     return !isStill;
   });
+  const forget = db.query("delete from persona_inputs where ref = ?");
+  // addons-persona-moved-while-waiting: the commit below moves the cursor past everyone's changes, so a person not
+  // read now whose chats moved (or any, on a stale stamp) loses their stored inputs and is read whole once eligible.
+  for (const ref of paged) {
+    if (!redo.includes(ref) && (!isFresh || isMoved(ref))) {
+      forget.run(ref);
+    }
+  }
   const chatMonths = readChatMonths(db);
   const read = readPeriodEvents(
     new Set(
@@ -653,7 +670,6 @@ export async function personas(
       whoOf,
       (e) => `${e.chatName ?? e.chat} (group)`
     );
-  const forget = db.query("delete from persona_inputs where ref = ?");
   const targets = redo.flatMap((ref) => {
     // His own reads him with everyone who has a page, each day named by whom it is with.
     const refs = refsOf(ref);
@@ -701,6 +717,9 @@ export async function personas(
         if (
           !isDue(existing.get(t.ref) ?? null, inputs, step.now, REBUILD_AFTER)
         ) {
+          if (t.ref === OWNER) {
+            ownerReadAt = step.now.toISOString();
+          }
           return;
         }
         const spoken = await readSpoken(
@@ -758,35 +777,6 @@ export async function personas(
   );
   // A persona whose person lost their page, or with whom nothing was written or said, goes.
   const counts = await writer.prune(PERSONAS, keepPaths);
-  periods.commit(stamp);
+  periods.commit({ ownerReadAt, stamp });
   return step.end({ ...counts, personas: keepPaths.size });
-}
-
-/**
- * Each person's chats a persona reads, by ref: their 1:1 chats (`readChatPersons`), and every other chat they wrote in
- * (its senders as its whole history names them), from the store alone.
- */
-function personChatsOf(
-  persons: Map<string, string>,
-  senders: Map<string, string[]>,
-  resolve: People["resolve"]
-) {
-  const out = new Map<string, Set<string>>();
-  const add = (ref: string, chat: string) =>
-    out.set(ref, (out.get(ref) ?? new Set()).add(chat));
-  for (const [chat, list] of senders) {
-    const one = persons.get(chat);
-    if (one) {
-      add(one, chat);
-      continue;
-    }
-    const source = chat.split("|")[0] as SourceEvent["source"];
-    for (const s of list) {
-      const ref = resolve(s, source);
-      if (ref) {
-        add(ref, chat);
-      }
-    }
-  }
-  return out;
 }

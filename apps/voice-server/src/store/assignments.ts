@@ -1,4 +1,4 @@
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { Candidates } from "@voice/db/schema";
 import {
@@ -272,7 +272,7 @@ export function voicedIn(db: Db, jobIds: string[], personIds: string[]) {
 // Other samples and recognized labels stay; audio and transcripts are never removed.
 export function expireVoiceSamples(db: Db) {
   return db.transaction((tx) => {
-    const days = (n: number) => clock().getTime() - n * 86_400_000;
+    const days = (n: number) => clock().getTime() - n * DAY;
     const removed = tx.all<{ id: string; jobId: string }>(sql`
     delete from ${voiceSamples} as s
     where not exists (select 1 from ${voiceProfiles} p where p.sample_id = s.id)

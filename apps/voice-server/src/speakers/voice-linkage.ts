@@ -1,5 +1,5 @@
+import { dotOf } from "@life/server/src/core/embedder";
 import type { Vector } from "../shared/index";
-import { cosine } from "../shared/index";
 
 interface Best {
   b: number;
@@ -12,7 +12,7 @@ function* linkage(vectors: Vector[], threshold: number) {
   const groups: (number[] | null)[] = vectors.map((_, i) => [i]);
   const sums = vectors.map((v) => [...v]);
   const average = (a: number, b: number) =>
-    cosine(sums[a] ?? [], sums[b] ?? []) /
+    dotOf(sums[a] ?? [], sums[b] ?? []) /
     ((groups[a]?.length ?? 1) * (groups[b]?.length ?? 1));
   function* bestOf(a: number): Generator<void, Best> {
     let best: Best = { b: -1, score: Number.NEGATIVE_INFINITY };

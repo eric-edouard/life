@@ -4,6 +4,7 @@ import { readJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import type { CommunicationStyleLine } from "../../records/communication-style";
 import { CommunicationStyle } from "../../records/communication-style";
+import { storedRecordOf } from "../../records/fields";
 import { COMMUNICATION_STYLES } from "../store/memory-paths";
 import { REBUILD_AFTER } from "./style-samples";
 import type { StyleRef } from "./style-targets";
@@ -18,11 +19,9 @@ export const communicationStylePath = (ref: StyleRef) =>
         `${ref.startsWith("chat:") ? "chat" : "mail"}-${digest("sha256", ref, 8)}.json`
       );
 
-/** A stored style, or null when there is none (or it is in the 6 Nov shape). */
-export const readStyleOf = (ref: StyleRef) => {
-  const p = CommunicationStyle.safeParse(readJson(communicationStylePath(ref)));
-  return p.success ? p.data : null;
-};
+/** A stored style, or undefined when there is none (or it is in the 6 Nov shape); an unknown shape throws. */
+export const readStyleOf = (ref: StyleRef) =>
+  storedRecordOf(CommunicationStyle, readJson(communicationStylePath(ref)));
 
 /** A style's digest: what an agent's draft names (`styleDigest`), changed whenever its lines change. */
 export const styleDigestOf = (lines: readonly CommunicationStyleLine[]) =>

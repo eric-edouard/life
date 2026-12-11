@@ -23,6 +23,30 @@ const HOUR_MS = 60 * 60 * 1000;
 
 type Env = Record<string, string | undefined>;
 
+const IPV6_GROUPS = 8;
+const HEX = 16;
+
+/**
+ * A caller as its hourly limit counts it: an IPv6 address by its /64, which one subscriber holds and can rotate within;
+ * an IPv4 one (mapped ones included) as is. The web relay keys its sources the same way (`sni.ts`); a relay deploys
+ * alone, so each keeps its own copy.
+ */
+export const callerKeyOf = (ip: string): string => {
+  if (!ip.includes(":") || ip.includes(".")) {
+    return ip.slice(ip.lastIndexOf(":") + 1);
+  }
+  const [head = "", tail = ""] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const zeros = Array.from(
+    { length: IPV6_GROUPS - left.length - right.length },
+    () => "0"
+  );
+  const prefix = [...left, ...zeros, ...right]
+    .slice(0, IPV6_GROUPS / 2)
+    .map((group) => Number.parseInt(group, HEX).toString(HEX));
+  return `${prefix.join(":")}::/64`;
+};
 const responseOf = (
   body: object,
   status: number,
@@ -153,7 +177,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
       return badRequest();
     }
     const tooMany = responseOf({ reason: "TooManyRequests" }, 429);
-    if (callers.isOver(caller, PER_IP, now)) {
+    if (callers.isOver(callerKeyOf(caller), PER_IP, now)) {
       return tooMany;
     }
     const taken = await pushIn(request);
