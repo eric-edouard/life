@@ -344,7 +344,18 @@
     "matter-next-look-bounds",
     "matter-next-look-deadline-clamp",
     "phone-push-state-write-never-throws",
-    "voice-truth-resync-not-consumed-by-index"
+    "voice-truth-resync-not-consumed-by-index",
+    "script-credentials-split-chunks-masked",
+    "scoped-biome-includes-deletions",
+    "e2e-capture-memory-page",
+    "e2e-ask-card-answer-send",
+    "phone-release-forwards-output",
+    "workflow-scripts-run",
+    "release-rollback-on-failed-probe",
+    "release-exact-sha-e2e-required",
+    "phone-ota-restores-previous-feed",
+    "release-repeated-rollback-alert-once",
+    "script-process-lifecycle"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

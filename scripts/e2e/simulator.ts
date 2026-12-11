@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { sha256Hasher } from "@life/server/src/core/hash";
 import { exec, execOk } from "@life/server/src/core/proc";
 import project from "../../apps/ios/project.yml";
+import { startScriptProcess } from "../shared/script-cli";
 
 // The one iOS simulator helper for scripts (`e2e-demo.ts`, `e2e-phone.ts`): build the Debug app, find/create/clone a
 // simulator, boot, grant privacy, set appearance, install, launch, open URLs, photograph or record, shut down.
@@ -207,7 +208,7 @@ export async function cleanTestingClones(cloneName: string) {
     "devices",
     "-j",
   ]);
-  const parsed = JSON.parse(stdout || "{}") as {
+  const parsed = JSON.parse(stdout.length > 0 ? stdout : "{}") as {
     devices?: Record<string, { name: string; udid: string }[]>;
   };
   for (const d of Object.values(parsed.devices ?? {}).flat()) {
@@ -221,7 +222,10 @@ export async function cleanTestingClones(cloneName: string) {
 
 /** Starts recording video from `udid` to `outPath`; caller kills the returned handle with SIGINT. */
 export const recordVideo = (udid: string, outPath: string) =>
-  Bun.spawn(["xcrun", "simctl", "io", udid, "recordVideo", "--force", outPath]);
+  startScriptProcess(
+    ["xcrun", "simctl", "io", udid, "recordVideo", "--force", outPath],
+    {}
+  );
 
 /**
  * A screenshot of one display, named by simctl (`primary`; the iPhone Duo closed shows on it): agent-device's screenshot

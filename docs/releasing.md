@@ -7,6 +7,17 @@ the Mac app, sends a phone build over the air and deploys the push relay and the
 10 minutes after the last merge, and mails him a failure or a new phone build. `tools/release-main.sh status` shows the
 last release.
 
+The targets and their child credential names are declared in `tools/release-targets.zsh`. Every automatic release uses
+one clean, fast-forwarded commit. It runs the two made-up-data headless flows first; the latest completed nightly
+failure on that exact SHA vetoes it, while missing nightly results never delay a release.
+
+The Mac swap verifies the installed bundle version, archive/watch/desk helpers and the first 90 seconds of crashes;
+a failure restores and checks the previous app. Each relay captures its running image and that image commit’s
+`fly.toml` before deployment, restores both on a deploy or health failure, then probes recovery. The phone feed
+stages its IPA, manifest and build metadata together, keeps the prior set, and restores and verifies that download on
+failure. This never downgrades the app already installed on a phone. Two consecutive verified rollbacks produce one
+alert in that cycle; a healthy release resets the streak. Logs and failure messages pass through credential masking.
+
 A relay deploys from its own folder, its image labelled with its commit:
 `fly deploy apps/push-relay -a life-push --remote-only --image-label $(git rev-parse HEAD)` (web relay:
 `fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`), and
@@ -27,7 +38,7 @@ GitHub release (`scripts/release/release.ts`).
 - An **App Store Connect API key** in 1Password's Agents vault as "App Store Connect API
   key": field `credential` is the `.p8`, plus its key id and issuer id. `scripts/release/release.ts` notarizes with it, writing
   the `.p8` to a temporary file for the length of the run.
-- Sparkle's key pair: `apps/mac/Frameworks/bin/generate_keys` (after one `bun scripts/packaging/app.ts`). Both halves live in
+- Sparkle's key pair: the generated `generate_keys` binary under apps/mac/Frameworks/bin (after one `bun scripts/packaging/app.ts`). Both halves live in
   1Password's Agents vault as "Life Sparkle EdDSA key" (password: the private half, a base64 seed; public key).
   `scripts/release/release.ts` reads the private half with `op`; the public half is a constant in that script.
 - The GitHub repository the releases go to: `LIFE_RELEASES_REPO` (`owner/name`). The app's update feed is its latest
@@ -70,12 +81,12 @@ voice server only through that contract, and an older installed server refuses t
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
-- `bun run install:phone:ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
-- `bun run install:phone:testflight` (`scripts/release/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.
+- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
+- `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data
 
-Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (`host/migrate.ts`) are removed; each PR logs its stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids merge conflicts) for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
+Under the 10 Dec 2026 rebuild ruling, live-data startup migrations (the retired startup migration module) are removed; each PR logs its stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids merge conflicts) for one final migration at the end of the rebuild. Outside a rebuild, any release step runs once from Life.app at its next start before the live checkout is pulled, guarded against checkouts running it on his data.
 
 ## A release that changes the connector's values or keys
 

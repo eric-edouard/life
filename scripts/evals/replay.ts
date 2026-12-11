@@ -25,7 +25,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { parseArgs } from "node:util";
 import { clock, daysBefore } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
@@ -55,7 +54,12 @@ import { rowsOf } from "../../apps/server/src/core/jsonl";
 import { REPLAY_INTENTS } from "../../apps/server/src/core/replay";
 import { Intent } from "../../apps/server/src/core/replay-intent";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
-import { withScratchDir } from "../shared/script-cli";
+import {
+  firstScriptLine,
+  parseScriptArgs,
+  startScriptProcess,
+  withScratchDir,
+} from "../shared/script-cli";
 import { alone, writeMeasuredSettings } from "./question-cases";
 import {
   decisionLogOf,
@@ -399,7 +403,7 @@ interface ReplayAgent {
  * tokens: its URL once it listens, and its process to stop. Restarted on each morning's swap, so no read is stale.
  */
 async function startConnector(dir: string, tokens: Record<string, string>) {
-  const child = Bun.spawn(
+  const child = startScriptProcess(
     ["bun", join(import.meta.dir, "replay-connector.ts")],
     {
       env: {
@@ -411,8 +415,7 @@ async function startConnector(dir: string, tokens: Record<string, string>) {
       stdout: "pipe",
     }
   );
-  const { value } = await child.stdout.getReader().read();
-  const port = Number(new TextDecoder().decode(value).trim());
+  const port = Number(await firstScriptLine(child));
   if (!port) {
     child.kill();
     throw new Error(
@@ -490,7 +493,7 @@ async function runReplay(
       writeFileSync(join(dir, "clock"), e.at);
       for (const a of agents) {
         const log = openSync(join(dir, `${a.name}.log`), "a");
-        const child = Bun.spawn(["sh", "-c", a.command], {
+        const child = startScriptProcess(["sh", "-c", a.command], {
           env: {
             ...process.env,
             ...envOf(dir),
@@ -667,7 +670,7 @@ async function runRules(c: ReplayCases, keep: boolean) {
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({
+  const { values } = parseScriptArgs({
     options: {
       agent: { multiple: true, type: "string" },
       baseline: { type: "boolean" },

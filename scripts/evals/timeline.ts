@@ -18,7 +18,7 @@ import { LocalTime } from "@life/server/src/records/episode";
 import type { Stay } from "@life/server/src/sources/voice-server/voice-server-places";
 import { visits } from "@life/server/src/sources/voice-server/voice-server-places";
 import { z } from "zod";
-import { parseArgsOrThrow } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 
 export const TruthSet = z.object({
   from: z.iso.date(),
@@ -39,7 +39,7 @@ type TruthSet = z.infer<typeof TruthSet>;
 
 const NEAR_MIN = 15;
 const NEAR_M = 150;
-const UNIT = /unit_[0-9a-f]{12}/g;
+const UNIT = /unit_[0-9a-f]{12}/gu;
 
 /** A span's edges in ms. */
 function timed(m: Pick<Episode, "day" | "end" | "start">) {
@@ -202,7 +202,7 @@ if (import.meta.main) {
   const {
     positionals: [file],
     values,
-  } = parseArgsOrThrow({
+  } = parseScriptArgs({
     allowPositionals: true,
     options: {
       json: { type: "boolean" },

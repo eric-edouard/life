@@ -15,7 +15,7 @@ import { endedTurnsCount } from "@life/server/src/desk-store/desk-turn-reads";
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";
-import { parseScriptArgs } from "../shared/script-cli";
+import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import {
   APP_ID,
   boot,
@@ -221,7 +221,7 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
   for (const service of ["gateway", "watch", "desk"]) {
     const log = openSync(join(root, `${service}.log`), "w");
     services.push(
-      Bun.spawn(
+      startScriptProcess(
         ["bun", join(REPO, "apps/server/src/desk/life-entry.ts"), service],
         { env, stderr: log, stdout: log }
       )
@@ -381,16 +381,16 @@ try {
     // biome-ignore lint/performance/noAwaitInLoops: the steps run in order
     const stepError = await run(step).then(
       () => null,
-      (e: Error) => e.message
+      (error_: Error) => error_.message
     );
     // A screenshot that fails is this step's failure, never the set-up's.
     const shotError = await screenshot(
       sim,
       "primary",
-      join(shots, `${n}-${step.name.replace(/\W+/g, "-")}.png`)
+      join(shots, `${n}-${step.name.replace(/\W+/gu, "-")}.png`)
     ).then(
       () => null,
-      (e: Error) => `no screenshot: ${e.message}`
+      (error_: Error) => `no screenshot: ${error_.message}`
     );
     // Both, when both failed: neither hides the other.
     const error = [stepError, shotError].filter(Boolean).join("; ") || null;
@@ -402,9 +402,9 @@ try {
       break;
     }
   }
-} catch (e) {
+} catch (error) {
   failed = true;
-  say(`FAIL set up: ${(e as Error).message}`);
+  say(`FAIL set up: ${(error as Error).message}`);
   // What the phone showed when it stopped, when there is a phone.
   if (sim) {
     await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(

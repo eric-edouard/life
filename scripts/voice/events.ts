@@ -6,15 +6,15 @@
 // as "mac".
 
 import { homedir } from "node:os";
-import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
+import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";
 
 const UNITS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 } as const;
 const SPAN = /^(\d+)([smhd])$/;
 const MAC_LINE = /^(\d{4}-\d\d-\d\dT\S+Z) (.*)$/;
 
-const { positionals: prefixes, values } = parseArgs({
+const { positionals: prefixes, values } = parseScriptArgs({
   allowPositionals: true,
   options: {
     since: { default: "10m", type: "string" },

@@ -1,3 +1,4 @@
+import { startScriptProcess } from "../shared/script-cli";
 // `bun scripts/evals/replay-life.ts`: Life's own agents on his matters replay (docs/operations.md, "The replay"), the command
 // `scripts/evals/replay.ts --run --agent life=…` runs per event. It runs Life's desk in the copy on the event
 // (`desk/replay-desk.ts`: the watcher's today, then the desk's ticks as production runs them), on its pi route with the
@@ -20,7 +21,7 @@ import { KEY_ITEM, spentOf } from "./replay-outside";
 /** The copy's own ports (its door at +2): never his Life's, nor a question case's. */
 const REPLAY_PORT = "46720";
 /** A pi session file's name: `<time>_<ref>.jsonl`. */
-const SESSION_FILE = /_(.+)\.jsonl$/;
+const SESSION_FILE = /_(.+)\.jsonl$/u;
 
 /** The desk's turns after turn `after`: each with its session ref, once it has one. */
 const turnsAfter = (after: number) => {
@@ -68,7 +69,7 @@ if (import.meta.main) {
   const before = await spentOf(key);
   const lastTurn = turnsAfter(0).at(-1)?.id ?? 0;
   const linesBefore = sessionsNow();
-  const child = Bun.spawn(
+  const child = startScriptProcess(
     ["bun", join(LIFE_CODE_DIR, "apps/server/src/desk/replay-desk.ts")],
     {
       env: { ...env, LIFE_PORT: REPLAY_PORT, OPENROUTER_API_KEY: key },

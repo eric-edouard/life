@@ -5,8 +5,8 @@
 //   bun run --cwd apps/server build:server [out]
 import { copyFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { execOk } from "@life/server/src/core/proc";
+import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 
 const root = resolve(import.meta.dir, "..");
 
@@ -45,7 +45,7 @@ export async function buildServer(out: string, target?: string) {
 if (import.meta.main) {
   const {
     positionals: [targetOut],
-  } = parseArgs({ allowPositionals: true });
+  } = parseScriptArgs({ allowPositionals: true });
   const out = resolve(targetOut ?? join(root, "../../.build/host"));
   console.log(`built ${await buildServer(out)}`);
 }

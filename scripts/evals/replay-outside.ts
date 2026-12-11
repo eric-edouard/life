@@ -17,12 +17,12 @@ import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { readJson, writeJson } from "../../apps/server/src/core/files";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
-import { parseArgsOrThrow } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { ReplayEvent } from "./replay";
 import { latestHermesSession } from "./replay-log";
 
 /** The pass-through's model prefix, dropped before OpenRouter's path. */
-const V1 = /^\/v1(?=\/|$)/;
+const V1 = /^\/v1(?=\/|$)/u;
 /** The pass-through's fixed loopback port: Rakazo's `.env` names it (`RAKAZO_LOCAL_MODELS_URL`, its MCP's endpoint). */
 const PASS_PORT = 8791;
 /** Rakazo's web address on this Mac, and its bot for the replay (docs/operations.md, "The replay"). */
@@ -112,7 +112,7 @@ export function onLifeRoute(
 }
 
 /** Rakazo's line telling its model the real present (`formatCurrentTimeInstruction`), with or without his zone. */
-const REAL_NOW = /Current date and time[^"\\]*?\(UTC\)\./g;
+const REAL_NOW = /Current date and time[^"\\]*?\(UTC\)\./gu;
 
 /** A model request's text with the runtime's real present replaced by the wake's replay instant. Pure. */
 export function atReplayInstant(body: string, at: string) {
@@ -310,7 +310,7 @@ async function runRakazo(
   const timer = setTimeout(() => {
     stop = onRakazoChat(key, "stop").then(
       () => undefined,
-      (e: unknown) => e
+      (error: unknown) => error
     );
   }, budget);
   const { code: exitCode } = await task.finally(() => clearTimeout(timer));
@@ -343,7 +343,7 @@ const AGENTS: Record<
 if (import.meta.main) {
   const {
     positionals: [name = ""],
-  } = parseArgsOrThrow({ allowPositionals: true });
+  } = parseScriptArgs({ allowPositionals: true });
   const run = AGENTS[name];
   if (!run) {
     throw new Error(

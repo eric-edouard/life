@@ -4,9 +4,10 @@
 // The argument is days (default 14). `--json` prints one group per signature instead: ids (newest
 // first), kinds, count, builds, the app binary UUIDs (the dSYMs to symbolicate with) and first and
 // last seen. Symbolicate one with `bun run symbolicate <id>` from the repo root.
-import { parseArgs } from "node:util";
+
 import { clock } from "@life/server/src/core/clock";
 import { connect } from "@voice/db";
+import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 import {
   appBinaryUUIDs,
   attributedStack,
@@ -20,7 +21,7 @@ const url = process.env.DATABASE_PATH;
 if (!url) {
   throw new Error("DATABASE_PATH is not set");
 }
-const { positionals, values } = parseArgs({
+const { positionals, values } = parseScriptArgs({
   allowPositionals: true,
   options: {
     json: { type: "boolean" },

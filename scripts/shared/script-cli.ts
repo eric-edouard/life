@@ -7,28 +7,16 @@ import { parseArgs } from "node:util";
 // Shared script primitives: `parseScriptArgs` over `node:util` `parseArgs`, `timedStep`, `withScratchDir`, and
 // `execSyncResult` for synchronous script helpers that cannot await `execOk`.
 
-export type ScriptArgsConfig = Omit<ParseArgsConfig, "args">;
-
-/** Parses `argv` with `node:util` `parseArgs` (`strict: true` by default); throws on unknown options or bad types. */
-export function parseArgsOrThrow<T extends ScriptArgsConfig>(
-  config: T,
-  argv: readonly string[] = process.argv.slice(2)
-) {
-  return parseArgs({
-    strict: true,
-    ...config,
-    args: [...argv],
-  } as T & { args: string[] });
-}
+type ScriptArgsConfig = Omit<ParseArgsConfig, "args">;
 
 /**
  * Parses CLI flags for a script using `node:util` `parseArgs`. Prints `usage` to stdout and exits 0 on `--help`/`-h`
  * (when `help` is declared or defaulted), and prints the error + `usage` to stderr and exits 2 on invalid arguments.
  */
-export function parseScriptArgs<T extends ScriptArgsConfig>(
+const parseScriptArgs = <T extends ScriptArgsConfig>(
   config: T & { usage?: string },
   argv: readonly string[] = process.argv.slice(2)
-) {
+) => {
   const { usage, ...rest } = config;
   const options = {
     help: { short: "h", type: "boolean" as const },
@@ -41,56 +29,62 @@ export function parseScriptArgs<T extends ScriptArgsConfig>(
       args: [...argv],
       options,
     } as T & { args: string[]; options: typeof options });
-    if ((parsed.values as { help?: boolean }).help) {
-      if (usage) {
+    if ((parsed.values as { help?: boolean }).help === true) {
+      if (usage !== undefined) {
         console.log(usage);
       }
       process.exit(0);
     }
     return parsed;
-  } catch (e) {
-    console.error((e as Error).message);
-    if (usage) {
+  } catch (error) {
+    if (usage === undefined) {
+      throw error;
+    }
+    console.error(error instanceof Error ? error.message : String(error));
+    if (usage !== undefined) {
       console.error(usage);
     }
     process.exit(2);
   }
-}
+};
 
 /** Runs `run` and prints how many seconds `name` took. */
-export async function timedStep<T>(name: string, run: () => Promise<T>) {
+const timedStep = async <T>(
+  name: string,
+  run: () => Promise<T>
+): Promise<T> => {
   const t0 = performance.now();
   const out = await run();
   const secs = ((performance.now() - t0) / 1000).toFixed(1);
   console.log(`[${secs}s] ${name}`);
   return out;
-}
+};
 
 /** Runs `fn` with a fresh temp directory under `os.tmpdir()` and removes it on exit. */
-export async function withScratchDir<T>(
+const withScratchDir = async <T>(
   prefix: string,
   fn: (dir: string) => Promise<T> | T
-): Promise<T> {
+): Promise<T> => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
     return await fn(dir);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
-}
+};
 
 /**
  * Synchronous one-shot subprocess helper for script functions that must stay synchronous (git commands should use
  * `git`/`gitOut` from `@life/server/src/core/proc`, and async scripts should use `exec`/`execOk`).
  */
-export function execSyncResult(
+const execSyncResult = (
   cmd: string[],
   o: {
     cwd?: string;
     env?: Record<string, string | undefined>;
     stdin?: string;
   } = {}
-) {
+): { code: number; stderr: string; stdout: string } => {
   const proc = Bun.spawnSync(cmd, {
     cwd: o.cwd,
     env: o.env,
@@ -104,4 +98,76 @@ export function execSyncResult(
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),
   };
-}
+};
+
+// Children started by development drivers cannot outlive their driver.
+const children = new Set<{ kill: () => void }>();
+process.once("exit", () => {
+  for (const child of children) {
+    child.kill();
+  }
+});
+const startScriptProcess = <
+  const In extends Bun.SpawnOptions.Writable = "ignore",
+  const Out extends Bun.SpawnOptions.Readable = "pipe",
+  const Err extends Bun.SpawnOptions.Readable = "inherit",
+>(
+  command: string[],
+  options: Bun.SpawnOptions.SpawnOptions<In, Out, Err>
+): Bun.Subprocess<In, Out, Err> => {
+  const child = Bun.spawn(command, { windowsHide: true, ...options });
+  children.add(child);
+  child.exited.finally(() => children.delete(child));
+  return child;
+};
+
+/** Readiness is one line on stdout, bounded even when the child never prints or exits. */
+const firstScriptLine = async (
+  child: Bun.Subprocess<"ignore", "pipe", Bun.SpawnOptions.Readable>,
+  timeout = 30_000
+): Promise<string> => {
+  const reader = child.stdout.getReader();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      (() => {
+        const decoder = new TextDecoder();
+        const read = async (line: string): Promise<string> => {
+          const { value, done } = await reader.read();
+          const text = line + decoder.decode(value, { stream: !done });
+          if (text.includes("\n")) {
+            return text.split("\n")[0] ?? "";
+          }
+          if (done) {
+            throw new Error("child exited before readiness");
+          }
+          return read(text);
+        };
+        return read("");
+      })(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("child readiness timed out")),
+          timeout
+        );
+      }),
+    ]);
+  } catch (error) {
+    child.kill();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    await reader.cancel();
+    reader.releaseLock();
+  }
+};
+
+export type { ScriptArgsConfig };
+export {
+  execSyncResult,
+  firstScriptLine,
+  parseScriptArgs,
+  startScriptProcess,
+  timedStep,
+  withScratchDir,
+};

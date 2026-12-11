@@ -51,7 +51,7 @@ const reportOf = (command: string[], cwd?: string) => {
   }
   return report;
 };
-export const biomeFindingsOf = (report: {
+const biomeFindingsOf = (report: {
   diagnostics: Diagnostic[];
 }): GateFinding[] =>
   report.diagnostics
@@ -71,10 +71,7 @@ export const biomeFindingsOf = (report: {
         };
       }
     );
-export const readBiomeFindings = (
-  paths: string[] = [],
-  cwd?: string
-): GateFinding[] =>
+const readBiomeFindings = (paths: string[] = [], cwd?: string): GateFinding[] =>
   biomeFindingsOf(
     reportOf(
       [
@@ -88,7 +85,7 @@ export const readBiomeFindings = (
     )
   );
 /** A scoped lint cannot spend a whole-repo allowance: each rule stays at or below its base-file count. */
-export const scopedBiomeProblemsOf = (
+const scopedBiomeProblemsOf = (
   before: GateFinding[],
   after: GateFinding[]
 ): string[] => {
@@ -206,7 +203,8 @@ const reportScopedBiome = (problems: string[], count: number): void => {
 };
 
 const checkScopedBiome = async (paths: string[]): Promise<void> => {
-  const findings = readBiomeFindings(paths);
+  const current = await presentPathsOf(paths, process.cwd());
+  const findings = current.length > 0 ? readBiomeFindings(current) : [];
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   if (!base) {
     throw new Error(
@@ -215,12 +213,16 @@ const checkScopedBiome = async (paths: string[]): Promise<void> => {
   }
   const snapshot = await readBiomeBaseSnapshot(base);
   const previous = await presentPathsOf(paths, snapshot);
+  const known = new Set(current.concat(previous));
+  if (paths.some((path) => !known.has(path))) {
+    throw new Error("Scoped Biome path exists in neither tree");
+  }
   const before =
     previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
   reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
 };
 
-export const readFallowFindings = (): GateFinding[] => {
+const readFallowFindings = (): GateFinding[] => {
   const report = reportOf([
     "node_modules/.bin/fallow",
     "dead-code",
@@ -277,7 +279,7 @@ export const readFallowFindings = (): GateFinding[] => {
   }
   return findings;
 };
-export const readDupeFindings = (): GateFinding[] => {
+const readDupeFindings = (): GateFinding[] => {
   const report = reportOf([
     "node_modules/.bin/fallow",
     "dupes",
@@ -306,7 +308,7 @@ export const readDupeFindings = (): GateFinding[] => {
       )
   );
 };
-export const TS_BASELINES = {
+const TS_BASELINES = {
   biome: "scripts/gates/biome-baseline.json",
   fallow: "scripts/gates/fallow-baseline.json",
   dupes: "scripts/gates/fallow-dupes-baseline.json",
@@ -339,3 +341,12 @@ if (import.meta.main) {
     });
   }
 }
+
+export {
+  biomeFindingsOf,
+  readBiomeFindings,
+  readDupeFindings,
+  readFallowFindings,
+  scopedBiomeProblemsOf,
+  TS_BASELINES,
+};

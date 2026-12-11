@@ -22,7 +22,7 @@ Everything over the thread (pushed Asks/Matters/Profiles, Settings and a setting
 
 Sending in `AskField` while an Ask, Matter or Profile is open goes through `LifeThread.tell` (that matter's worker when
 it has one, else Ask Life with the item), then `door.closeOverlays()`. A draft's Edit and "Change something…" chips use the same field, the app's
-one text input (`ThreadCards.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`DesignSystem/AskComposer.swift`); which
+one text input (`ThreadCards.draftEdit`: `answer_decision` `edit`, or `revise` under "What do you want to change?"). Its words and keys are `AskComposer` (`Life/Field/AskComposer.swift`); which
 key shows and when the words take their own row are Kit's (`Composer`). Each attachment uploads to Life's `POST /files`
 the moment he picks it (`AskAttachment`: photos as JPEG 0.8, long edge at most 3072 px); the phone's copy
 (`LifeStore.keptFile`) goes once no entry of `read_thread` shows it.
@@ -63,7 +63,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Install on the phone** with `bun run install:phone -- --no-watch`; include the Watch only when the Watch app
   changed. If the Watch install fails with "Connection invalid", the owner restarts the Watch on its charger and you
   retry once.
-- **Remote OTA install** with `bun run install:phone:ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
+- **Remote OTA install** with `bun run install:phone --delivery ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
   Bluetooth, served over private tailnet HTTPS on `:8445`). It archives the current working tree, exports an Ad Hoc
   `.ipa`, and serves it via `tailscale serve` so the phone installs away from the Mac.
 - **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in

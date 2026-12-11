@@ -2,10 +2,10 @@
 // replayed copy of his Life (docs/operations.md, "The replay"), the rows named by his cases' keys. Spends observer calls.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { clock } from "@life/server/src/core/clock";
 import { readJson } from "@life/server/src/core/files";
 import { z } from "zod";
+import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { alone } from "./question-cases";
 import type { ReplayCases } from "./replay";
 import {
@@ -44,7 +44,7 @@ export async function runChecks(
   try {
     makeCopy(dir, c.to);
     await unpackAt(dir, await nightlyAt(c.to));
-    const child = Bun.spawn(
+    const child = startScriptProcess(
       [
         "bun",
         "life",
@@ -112,7 +112,7 @@ export async function runChecks(
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({
+  const { values } = parseScriptArgs({
     options: {
       defer: { type: "string" },
       keep: { type: "boolean" },

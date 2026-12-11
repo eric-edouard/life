@@ -14,6 +14,11 @@ const PRODUCTION_ROOT_FILE =
 const FULL_SUITE =
   /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/u;
 
+const KEY_FLOW_PROOFS = [
+  "./scripts/e2e/e2e-key-flows.test.ts",
+  "./scripts/gates/instructions-paths.test.ts",
+];
+
 /** The phone, the Mac helper and Life.app's Swift sources. */
 export const SWIFT_DIR = /^apps\/(?:mac|ios|voice-quiet)\//u;
 
@@ -119,7 +124,7 @@ export const nonProductionStepsOf = (
   const present = files.filter(isPresent);
   const scrubbed = present.filter((f) => !isVendoredSkill(f));
   const gate = files.filter((f) => GATE_CODE.test(f));
-  const lintable = present.filter((f) => GATE_CODE.test(f) && LINTABLE.test(f));
+  const lintable = files.filter((f) => GATE_CODE.test(f) && LINTABLE.test(f));
   const edges = [...new Set(files.flatMap((f) => NON_IMPORT_EDGES[f] ?? []))];
   const { biome = [], scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
@@ -277,12 +282,6 @@ export const CONNECTOR_STATIC_TESTS = [
   "./scripts/gates/tool-files.test.ts",
   "./scripts/gates/write-list-doc.test.ts",
   "./scripts/gates/plugin-boundary.test.ts",
-];
-
-/** Every static gate a production change runs. */
-export const PRODUCTION_STATIC_TESTS = [
-  ...STATIC_TESTS,
-  ...CONNECTOR_STATIC_TESTS,
 ];
 
 export interface TestScope {
@@ -457,3 +456,11 @@ export const testRootsOf = async (
 };
 
 STATIC_TESTS.push("./scripts/gates/swift-enums.test.ts");
+
+STATIC_TESTS.push(...KEY_FLOW_PROOFS);
+
+/** Every static gate a production change runs. */
+export const PRODUCTION_STATIC_TESTS = [
+  ...STATIC_TESTS,
+  ...CONNECTOR_STATIC_TESTS,
+];
