@@ -8,7 +8,7 @@ import { SCHEMA } from "./desk-schema";
 // `isBefore` probes here place an unstamped store (version 0) among the steps.
 
 /** The store's version: how many store steps made it (`desk/store/store-step.ts`'s `STORE_STEPS`). */
-export const STORE_VERSION = 3;
+export const STORE_VERSION = 4;
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
 export const storeVersionOf = (db: Database): number =>

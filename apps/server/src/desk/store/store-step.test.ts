@@ -21,6 +21,7 @@ import {
   deskAnchorsStep,
   runStoreSteps,
   STORE_STEPS,
+  schemaCompleteStep,
   storeIndexesStep,
   UNMAPPED_OUTCOME,
 } from "./store-step";
@@ -388,6 +389,18 @@ const V0_CHANGES = [
   "alter table assignment add column plan_done integer",
   "alter table assignment add column plan_total integer",
   "alter table assignment add column plan_now text",
+  // #2981's indexes and #2757's table, absent from a store last opened before them (parity audit M1).
+  ...[
+    "event_pending",
+    "event_by_event_id",
+    "event_by_name_received",
+    "session_by_ref",
+    "session_by_agent",
+    "turn_by_session",
+    "thread_entry_by_deleted",
+    "thread_entry_reacted",
+  ].map((index: string): string => `drop index if exists ${index}`),
+  "drop table if exists role_runtime_seen",
   `insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_v', 'b', 'fake', '/', 'active', 'personal', '${AT}')`,
   `insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_v', 'agt_v', '${AT}', 'owner', '', '${AT}')`,
   `insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_v', 'ask_v', 'ask.spoken', '{}', '${AT}')`,
@@ -412,6 +425,7 @@ const stepsIn = (dir: string): StoreStep[] => [
   deskAnchorsStep(join(dir, "no-matters.jsonl")),
   askToldStep,
   storeIndexesStep,
+  schemaCompleteStep,
 ];
 
 const stamp = (path: string, version: number): void => {
@@ -561,7 +575,7 @@ const restoredFrom = async (
 };
 
 describe("desk store versions", () => {
-  it("case desk-store-steps-from-every-version: a store at any version 0..3, stamped or not, steps to the fresh shape, its rows mapped once", async () => {
+  it("case desk-store-steps-from-every-version: a store at any version 0..4 (v0 without #2981's indexes or role_runtime_seen), stamped or not, steps to the fresh shape, its rows mapped once", async () => {
     expect(STORE_STEPS.map((s: StoreStep): string => s.id)).toStrictEqual(
       stepsIn("").map((s: StoreStep): string => s.id)
     );

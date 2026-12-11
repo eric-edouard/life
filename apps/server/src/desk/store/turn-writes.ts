@@ -140,7 +140,7 @@ export const endSpendOnlyTurn = (
     "update turn set ended_at = ? where id = ? and ended_at is null",
     [at, turnId]
   );
-  if (changes > 0 && usage) {
+  if (usage) {
     recordTurnUsage(db, turnId, null, {
       ...usage,
       contextFirst: null,

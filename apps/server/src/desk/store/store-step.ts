@@ -7,6 +7,7 @@ import { DESK_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
 import { eventRefOf } from "../../desk-store/desk-read";
+import { SCHEMA } from "../../desk-store/desk-schema";
 import {
   isBeforeAskTold,
   isBeforeDeskAnchors,
@@ -214,11 +215,34 @@ export const storeIndexesStep: StoreStep = {
     ),
 };
 
+/** Every table and index `SCHEMA` names. */
+const SCHEMA_NAMES = [
+  ...SCHEMA.matchAll(/create (?:unique )?(?:table|index) if not exists (\w+)/gu),
+].map((m) => m[1] ?? "");
+
+/**
+ * The schema-complete step (parity audit M1, 11 Dec 2026): #2981's indexes and any table of `SCHEMA` (`role_runtime_seen`)
+ * a store last opened before them lacks, made from `SCHEMA` itself (every statement `if not exists`). No row changes.
+ */
+export const schemaCompleteStep: StoreStep = {
+  change: (db: Database): void => {
+    db.run(SCHEMA);
+  },
+  id: "2026-12-11-schema-complete",
+  isBefore: (db: Database): boolean =>
+    SCHEMA_NAMES.some(
+      (name: string): boolean =>
+        db.query("select 1 from sqlite_master where name = ?").get(name) ===
+        null
+    ),
+};
+
 /** Every store step, in order: step n is the n-th. Append only, never delete; its length is `STORE_VERSION`. */
 export const STORE_STEPS: readonly StoreStep[] = [
   deskAnchorsStep(),
   askToldStep,
   storeIndexesStep,
+  schemaCompleteStep,
 ];
 
 /**
