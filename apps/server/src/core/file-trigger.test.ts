@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import {
   afterEach,
   expect,
+  jest,
   mock,
   setDefaultTimeout,
   spyOn,
@@ -18,7 +19,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { scriptedWatch } from "../test-data/file-trigger-test-watch";
+import { scriptedWatch as makeScriptedWatch } from "../test-data/file-trigger-test-watch";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as clock from "./clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -27,29 +28,52 @@ import { fileAt, foldersOf, onFileChange } from "./file-trigger";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as logs from "./log";
 
-// Regression case: trigger-reliability. A full check loads the Mac (load 90+): timers fire late and FSEvents can hold an
-// event back for many seconds. So the trigger's logic is tested on a watch the test speaks for (`scriptedWatch`), a
-// run's cause is its `byFallback`, never how soon it came, and every wait is a bound on the slow side only. The real
-// watch keeps its own tests of delivery alone (a burst, a rename, a new file, a deletion), on their own long bound.
+// Regression case: trigger-reliability. Scripted events and fake timers test the trigger's state machine; independent
+// real-watch cases run concurrently, each on its own folder, so delayed FSEvents waits overlap.
 
 // A wait's bound (`until`) fits inside a test's, run alone or in the full check.
 setDefaultTimeout(30_000);
 
+const TICK_MS = 10;
+const REAL_WATCH_CASES = 4;
+let isRealWatch = false;
+let realTestsLeft = REAL_WATCH_CASES;
 const stops: (() => void)[] = [];
-// A test that fails midway still stops its triggers and restores its spies: a live one would log into the next test.
 afterEach(() => {
+  // Concurrent real-watch cases keep their shared spy and triggers until the last delivery completes.
+  if (isRealWatch) {
+    realTestsLeft -= 1;
+  }
+  if (isRealWatch && realTestsLeft > 0) {
+    return;
+  }
   for (const stop of stops.splice(0)) {
     stop();
   }
+  isRealWatch = false;
+  jest.useRealTimers();
   mock.restore();
 });
 
+const useScriptedTimers = (): void => {
+  isRealWatch = false;
+  jest.useFakeTimers();
+};
+const scriptedWatch = (): ReturnType<typeof makeScriptedWatch> => {
+  useScriptedTimers();
+  return makeScriptedWatch();
+};
+const freshFile = (): string => {
+  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
+  writeFileSync(path, "");
+  return path;
+};
 /** Waits for what a timer or a watch brings; the bound is only how long a failure takes to show. */
 const until = async (done: () => boolean, ms = 10_000) => {
   const end = Date.now() + ms;
   while (!done() && Date.now() < end) {
     // biome-ignore lint/performance/noAwaitInLoops: waiting on a timer or a watch
-    await Bun.sleep(10);
+    await wait(TICK_MS);
   }
   return done();
 };
@@ -62,15 +86,26 @@ const drained = async () => {
   }
 };
 
+/** Scripted watches move the same timer boundaries without waiting on the Mac. */
+const wait = async (ms: number): Promise<void> => {
+  if (isRealWatch) {
+    await Bun.sleep(ms);
+    return;
+  }
+  for (let elapsed = 0; elapsed < ms; elapsed += TICK_MS) {
+    jest.advanceTimersByTime(Math.min(TICK_MS, ms - elapsed));
+    // biome-ignore lint/performance/noAwaitInLoops: let each timer's async run finish before the next tick
+    await drained();
+  }
+};
+
 /** The real watch's tests: FSEvents on a Mac loaded by a full check can hold an event back for many seconds. */
 const REAL_WATCH_MS = 60_000;
 /** A fallback no test waits long enough to see: a run is then the watch's. */
 const FALLBACK_OFF_MS = 10 * REAL_WATCH_MS;
 
-/** Counts the fallbacks: each reads the clock once (and its judge, on a change unheard); nothing else in the trigger does. */
 const fallbacksCounted = () => spyOn(clock, "realTime");
 
-/** Waits for the next fallback. */
 const fallbackCame = async (fallbacks: { mock: { calls: unknown[] } }) => {
   const seen = fallbacks.mock.calls.length;
   expect(await until(() => fallbacks.mock.calls.length > seen)).toBe(true);
@@ -81,8 +116,7 @@ async function started(
   fallbackMs = FALLBACK_OFF_MS,
   ran: () => { againInMs?: number } | undefined = () => undefined
 ) {
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   const runs: boolean[] = [];
   stops.push(
     onFileChange({
@@ -99,7 +133,7 @@ async function started(
   );
   expect(await until(() => runs.length > 0)).toBe(true);
   // A real watch's event for the file's own creation, late, counts before the test's first step.
-  await Bun.sleep(150);
+  await wait(150);
   return { path, runs };
 }
 
@@ -107,35 +141,60 @@ async function started(
 const watchRanAfter = (runs: boolean[], from: number) =>
   runs.slice(from).includes(false);
 
-/** The real watches a trigger arms, kept to read their events (spied before the trigger starts). */
-const realWatches = () => spyOn(fs, "watch");
+const realWatches = (): ReturnType<typeof spyOn<typeof fs, "watch">> => {
+  if (!isRealWatch) {
+    realTestsLeft = REAL_WATCH_CASES;
+  }
+  isRealWatch = true;
+  return spyOn(fs, "watch");
+};
 
-/**
- * Until the trigger's real watch reports a write to `probe.txt` (again each second): FSEvents drops what a stream not
- * yet live missed. A file the trigger never runs for, so no probe event can stand in for the event a test checks.
- */
+/** Each phase hears its own unrelated probe: a late event from an earlier phase cannot satisfy this barrier. */
 async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
-  const watcher = watches.mock.results.at(-1)?.value as fs.FSWatcher;
+  const index = watches.mock.calls.findIndex(
+    (call: readonly unknown[]) => call[0] === dir
+  );
+  const watcher = watches.mock.results[index]?.value as fs.FSWatcher;
+  const probe = `probe-${crypto.randomUUID()}.txt`;
   let heard = false;
   const onChange = (_: string, file: unknown) => {
-    heard ||= String(file) === "probe.txt";
+    heard ||= String(file) === probe;
   };
   watcher.on("change", onChange);
   const end = Date.now() + REAL_WATCH_MS;
   while (!heard && Date.now() < end) {
-    writeFileSync(join(dir, "probe.txt"), String(Date.now()));
+    writeFileSync(join(dir, probe), String(Date.now()));
     // biome-ignore lint/performance/noAwaitInLoops: one write at a time, until one is heard
-    await until(() => heard, 1000);
+    await until(() => heard, 100);
   }
   watcher.off("change", onChange);
   expect(heard).toBe(true);
 }
 
-/** A real watch's test: its live wait, each delivery's, and room for a loaded Mac's setup. */
 const realWatchTimeout = (deliveries: number) =>
   (deliveries + 2) * REAL_WATCH_MS;
 
-test(
+/** A trigger on a fresh folder's `*.jsonl` files, each run's `byFallback` kept, once the run at start went through. */
+async function startedOnFolder() {
+  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
+  const runs: boolean[] = [];
+  stops.push(
+    onFileChange({
+      debounceMs: 100,
+      dir,
+      fallbackMs: FALLBACK_OFF_MS,
+      job: "test.folder",
+      named: (n) => n.endsWith(".jsonl"),
+      run: (byFallback) => {
+        runs.push(byFallback);
+      },
+    })
+  );
+  expect(await until(() => runs.length > 0)).toBe(true);
+  return { dir, runs };
+}
+
+test.concurrent(
   "a burst of appends reaches the job through a real watch",
   async () => {
     const watches = realWatches();
@@ -152,21 +211,7 @@ test(
   realWatchTimeout(1)
 );
 
-test("a burst of 20 events runs the job once, by its watch, never per event", async () => {
-  const watch = scriptedWatch();
-  const { path, runs } = await started();
-  const before = runs.length;
-  for (let i = 0; i < 20; i += 1) {
-    appendFileSync(path, `{"n":${i}}\n`);
-    watch.hear();
-  }
-  expect(await until(() => runs.length > before)).toBe(true);
-  // Nothing else can run it: no watch of its own, the fallback ten minutes off.
-  await Bun.sleep(300);
-  expect(runs.slice(before)).toEqual([false]);
-});
-
-test(
+test.concurrent(
   "a file replaced by an atomic rename still triggers, then and after",
   async () => {
     const watches = realWatches();
@@ -178,7 +223,8 @@ test(
     expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
       true
     );
-    await Bun.sleep(100);
+    // A new delivered batch separates the rename from the following append.
+    await watchLive(watches, dirname(path));
     const ran = runs.length;
     appendFileSync(path, "{}\n");
     expect(await until(() => watchRanAfter(runs, ran), REAL_WATCH_MS)).toBe(
@@ -187,6 +233,56 @@ test(
   },
   realWatchTimeout(2)
 );
+
+test.concurrent(
+  "a new matching file in the folder reaches the job through a real watch",
+  async () => {
+    const watches = realWatches();
+    const { dir, runs } = await startedOnFolder();
+    await watchLive(watches, dir);
+    const before = runs.length;
+    writeFileSync(join(dir, "more.jsonl"), "{}\n");
+    expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
+      true
+    );
+  },
+  realWatchTimeout(1)
+);
+
+test.concurrent(
+  "a file deleted and made again still triggers",
+  async () => {
+    const watches = realWatches();
+    const { path, runs } = await started();
+    await watchLive(watches, dirname(path));
+    const before = runs.length;
+    unlinkSync(path);
+    expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
+      true
+    );
+    // A new delivered batch separates deletion from recreation, which FSEvents may otherwise coalesce.
+    await watchLive(watches, dirname(path));
+    const between = runs.length;
+    writeFileSync(path, "{}\n");
+    expect(await until(() => watchRanAfter(runs, between), REAL_WATCH_MS)).toBe(
+      true
+    );
+  },
+  realWatchTimeout(2)
+);
+test("a burst of 20 events runs the job once, by its watch, never per event", async () => {
+  const watch = scriptedWatch();
+  const { path, runs } = await started();
+  const before = runs.length;
+  for (let i = 0; i < 20; i += 1) {
+    appendFileSync(path, `{"n":${i}}\n`);
+    watch.hear();
+  }
+  expect(await until(() => runs.length > before)).toBe(true);
+  // Only scripted events can run it before the disabled fallback.
+  await wait(300);
+  expect(runs.slice(before)).toEqual([false]);
+});
 
 const missesIn = (log: { mock: { calls: unknown[][] } }) =>
   log.mock.calls.filter(([kind]) => kind === "trigger.missed");
@@ -231,8 +327,8 @@ test("a watch that errors is armed again by the fallback", async () => {
 });
 
 test("a fallback during a run is kept: it runs once that run ends, still the fallback's", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  useScriptedTimers();
+  const path = freshFile();
   let runs = 0;
   const byFallbacks: boolean[] = [];
   let release: () => void = () => undefined;
@@ -269,8 +365,7 @@ test("a fallback during a run is kept: it runs once that run ends, still the fal
 test("a change a deaf watch missed during a long run is still counted missed once the run ends", async () => {
   const log = spyOn(logs, "log");
   scriptedWatch();
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   let runs = 0;
   let release: () => void = () => undefined;
   stops.push(
@@ -293,14 +388,14 @@ test("a change a deaf watch missed during a long run is still counted missed onc
   // During the run at start: a change nothing hears, then fallbacks a grace apart (they wait for the run).
   appendFileSync(path, "{}\n");
   await fallbackCame(fallbacks);
-  await Bun.sleep(1000);
+  await wait(1000);
   await fallbackCame(fallbacks);
   expect(runs).toBe(1);
   release();
   expect(await until(() => runs >= 2)).toBe(true);
   // Counted by a fallback past its 1 s grace: waited for, not sampled.
   expect(await until(() => missesIn(log).length > 0)).toBe(true);
-  await Bun.sleep(300);
+  await wait(300);
   expect(missesIn(log)).toHaveLength(1);
 });
 
@@ -308,8 +403,7 @@ test("a change a live watch heard during a long run is no miss, though fallbacks
   const log = spyOn(logs, "log");
   const watch = scriptedWatch();
   const fallbacks = fallbacksCounted();
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   let runs = 0;
   let release: () => void = () => undefined;
   const stop = onFileChange({
@@ -331,7 +425,7 @@ test("a change a live watch heard during a long run is no miss, though fallbacks
   watch.hear();
   // Two fallbacks a grace apart (a miss's first sight, then its count) find nothing unheard.
   await fallbackCame(fallbacks);
-  await Bun.sleep(1000);
+  await wait(1000);
   await fallbackCame(fallbacks);
   release();
   expect(await until(() => runs >= 2)).toBe(true);
@@ -352,8 +446,7 @@ test("a change a live watch heard during a long run is no miss, though fallbacks
 test("a change heard during a run, then one a watch gone deaf missed, is counted missed once", async () => {
   const log = spyOn(logs, "log");
   const watch = scriptedWatch();
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   let release: () => void = () => undefined;
   stops.push(
     onFileChange({
@@ -378,8 +471,7 @@ test("a change heard during a run, then one a watch gone deaf missed, is counted
 test("a change found by a fallback is never counted missed after its stop", async () => {
   const log = spyOn(logs, "log");
   scriptedWatch();
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   let runs = 0;
   let stop: () => void = () => undefined;
   stop = onFileChange({
@@ -398,15 +490,14 @@ test("a change found by a fallback is never counted missed after its stop", asyn
   stops.push(() => stop());
   appendFileSync(path, "{}\n");
   expect(await until(() => runs >= 2)).toBe(true);
-  await Bun.sleep(1500);
+  await wait(1500);
   expect(runs).toBe(2);
   expect(missesIn(log)).toHaveLength(0);
 });
 
 test("runs never overlap, a change during one runs it once more, and none runs after its stop", async () => {
   const watch = scriptedWatch();
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  const path = freshFile();
   let busy = 0;
   let most = 0;
   let runs = 0;
@@ -431,7 +522,7 @@ test("runs never overlap, a change during one runs it once more, and none runs a
   const changed = async () => {
     appendFileSync(path, "{}\n");
     watch.hear();
-    await Bun.sleep(40);
+    await wait(40);
   };
   // The run at start holds; two changes meanwhile, each heard and its debounce over.
   await changed();
@@ -454,8 +545,7 @@ test("runs never overlap, a change during one runs it once more, and none runs a
   expect(most).toBe(1);
 });
 
-// Its settle passed while the run held (500 ms), or was still waiting when the run ended (150 ms); a loaded Mac may
-// turn the second into the first, both bound the same way.
+// Its settle passed while the run held (500 ms), or was still waiting when the run ended (150 ms).
 test.each([500, 150])(
   "a change heard during a run runs it once more only `debounceMs` after that run ends: never back to back (run held %p ms after it)",
   async (heldMs) => {
@@ -472,18 +562,18 @@ test.each([500, 150])(
         job: "test.job",
         ...fileAt(path),
         run: async () => {
-          starts.push(performance.now());
+          starts.push(Date.now());
           await new Promise<void>((done) => {
             release = done;
           });
-          ends.push(performance.now());
+          ends.push(Date.now());
         },
       })
     );
     // The run at start holds; a change heard meanwhile.
     appendFileSync(path, "{}\n");
     watch.hear();
-    await Bun.sleep(heldMs);
+    await wait(heldMs);
     expect(starts).toHaveLength(1);
     release();
     expect(await until(() => starts.length === 2)).toBe(true);
@@ -492,79 +582,23 @@ test.each([500, 150])(
   }
 );
 
-/** A trigger on a fresh folder's `*.jsonl` files, each run's `byFallback` kept, once the run at start went through. */
-async function startedOnFolder() {
-  const dir = mkdtempSync(join(tmpdir(), "trigger-"));
-  const runs: boolean[] = [];
-  stops.push(
-    onFileChange({
-      debounceMs: 100,
-      dir,
-      fallbackMs: FALLBACK_OFF_MS,
-      job: "test.folder",
-      named: (n) => n.endsWith(".jsonl"),
-      run: (byFallback) => {
-        runs.push(byFallback);
-      },
-    })
-  );
-  expect(await until(() => runs.length > 0)).toBe(true);
-  return { dir, runs };
-}
-
-test(
-  "a new matching file in the folder reaches the job through a real watch",
-  async () => {
-    const watches = realWatches();
-    const { dir, runs } = await startedOnFolder();
-    await watchLive(watches, dir);
-    const before = runs.length;
-    writeFileSync(join(dir, "more.jsonl"), "{}\n");
-    expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
-      true
-    );
-  },
-  realWatchTimeout(1)
-);
-
 test("a file not named never runs the job; a new one named does", async () => {
   const watch = scriptedWatch();
   const { dir, runs } = await startedOnFolder();
   const before = runs.length;
   writeFileSync(join(dir, "other.txt"), "x");
   watch.hear("other.txt");
-  // Nothing else can run it: no watch of its own, the fallback ten minutes off.
-  await Bun.sleep(300);
+  // Only scripted events can run it before the disabled fallback.
+  await wait(300);
   expect(runs).toHaveLength(before);
   writeFileSync(join(dir, "more.jsonl"), "{}\n");
   watch.hear("more.jsonl");
   expect(await until(() => runs.length > before)).toBe(true);
 });
 
-test(
-  "a file deleted and made again still triggers",
-  async () => {
-    const watches = realWatches();
-    const { path, runs } = await started();
-    await watchLive(watches, dirname(path));
-    const before = runs.length;
-    unlinkSync(path);
-    expect(await until(() => watchRanAfter(runs, before), REAL_WATCH_MS)).toBe(
-      true
-    );
-    await Bun.sleep(200);
-    const between = runs.length;
-    writeFileSync(path, "{}\n");
-    expect(await until(() => watchRanAfter(runs, between), REAL_WATCH_MS)).toBe(
-      true
-    );
-  },
-  realWatchTimeout(2)
-);
-
 test("a run that leaves work for later runs once more after the time it asks, and no more", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  useScriptedTimers();
+  const path = freshFile();
   const runs: number[] = [];
   stops.push(
     onFileChange({
@@ -582,7 +616,7 @@ test("a run that leaves work for later runs once more after the time it asks, an
   );
   expect(await until(() => runs.length >= 2)).toBe(true);
   expect((runs[1] ?? 0) - (runs[0] ?? 0)).toBeGreaterThanOrEqual(290);
-  await Bun.sleep(500);
+  await wait(500);
   expect(runs).toHaveLength(2);
 });
 
@@ -609,12 +643,13 @@ test("a run asked for later that a change runs first is not run twice", async ()
   watch.hear();
   // The run that asks, then the change's, which covers the one asked for: nothing runs at the 600 ms mark.
   expect(await until(() => runs.length >= before + 2)).toBe(true);
-  await Bun.sleep(900);
+  await wait(900);
   expect(runs.slice(before)).toEqual([false, false]);
 });
 
 // Regression case: todo-pull-on-store-change. Reminders' store is SQLite a long-lived process writes: no watch hears it.
 test("a store a writer holds open (SQLite's WAL), read by stat: each write runs the job, the fallback says it ran it, and nothing is missed", async () => {
+  useScriptedTimers();
   const log = spyOn(logs, "log");
   const dir = mkdtempSync(join(tmpdir(), "trigger-"));
   const db = new Database(join(dir, "Data-1.sqlite"));
@@ -647,6 +682,7 @@ test("a store a writer holds open (SQLite's WAL), read by stat: each write runs 
 });
 
 test("a store read by stat, changed just before a fallback that comes first: heard, never the fallback's find", async () => {
+  useScriptedTimers();
   const log = spyOn(logs, "log");
   const dir = mkdtempSync(join(tmpdir(), "trigger-"));
   writeFileSync(join(dir, "Data-1.sqlite"), "");
@@ -670,16 +706,16 @@ test("a store read by stat, changed just before a fallback that comes first: hea
   const at = Date.now();
   appendFileSync(join(dir, "Data-1.sqlite"), "x");
   // The first run after the change is the heard one, at the end of its full settle.
-  const after = () => runs.slice(from);
-  expect(await until(() => after().length > 0)).toBe(true);
-  expect(after()[0]?.[1]).toBe(false);
-  expect((after()[0]?.[0] ?? 0) - at).toBeGreaterThanOrEqual(1900);
+  const afterChange = () => runs.slice(from);
+  expect(await until(() => afterChange().length > 0)).toBe(true);
+  expect(afterChange()[0]?.[1]).toBe(false);
+  expect((afterChange()[0]?.[0] ?? 0) - at).toBeGreaterThanOrEqual(1900);
   expect(missesIn(log)).toEqual([]);
 });
 
 test("a fallback before a run asked for later leaves it its wait: the later run comes on time, not the fallback's", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "trigger-")), "lines.jsonl");
-  writeFileSync(path, "");
+  useScriptedTimers();
+  const path = freshFile();
   const runs: [number, boolean][] = [];
   const at = Date.now();
   stops.push(
@@ -703,6 +739,7 @@ test("a fallback before a run asked for later leaves it its wait: the later run 
 });
 
 test("a heard change settles its full wait: a run asked for later, or a fallback queued behind a run, never reads it early", async () => {
+  useScriptedTimers();
   const dir = mkdtempSync(join(tmpdir(), "trigger-"));
   const file = join(dir, "Data-1.sqlite");
   writeFileSync(file, "");

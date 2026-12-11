@@ -17,7 +17,7 @@ const HOW_TO =
 // Each older test file's exact count of real-time calls (9 Dec 2026), lowered as it shrinks; at 0 it leaves. A new file has 0.
 const CAPS: Record<string, number> = {
   "apps/server/src/core/embedder.test.ts": 1,
-  "apps/server/src/core/file-trigger.test.ts": 28,
+  "apps/server/src/core/file-trigger.test.ts": 15,
   "apps/server/src/core/lock.test.ts": 1,
   "apps/server/src/core/pinned.test.ts": 2,
   "apps/server/src/core/proc.test.ts": 4,
