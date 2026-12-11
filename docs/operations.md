@@ -282,7 +282,7 @@ across the complete passage run, including neighboring days outside the requeste
 day waits whole. Boundary source reads are shared once per source and interval. Vectors are pruned only when every
 enabled source is available and the passages' collected windows are complete.
 
-Every derived store is listed once (`DERIVED_STORES`, `memory/derived-stores.ts`; `.claude/rules/derived.md`). To build
+Every derived store is listed once (`DERIVED_STORES`, `memory/store/derived-stores.ts`; `.claude/rules/derived.md`). To build
 them again, under memory's lock (each moved aside, built again by its step or left for its next read, the old copy
 deleted on success and put back on a failure):
 
