@@ -1,4 +1,5 @@
 import type { SQLQueryBindings } from "bun:sqlite";
+import { DAY } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
@@ -17,14 +18,18 @@ const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
   (a.openedAt ?? "").localeCompare(b.openedAt ?? "") ||
   a.id.localeCompare(b.id);
 
-const readMattersWhere = (
+const IN_REACH: string =
+  "status in ('open', 'closing') or (status = 'closed' and changed_at >= ?)";
+
+/** The index's matters matching `where`, by position; null when the log is unavailable or the index holds none. */
+const queryMatters = (
   where: string,
   d: Deletions,
   file: string,
-  index: string,
-  busyMs: number,
-  ...args: SQLQueryBindings[]
-): MatterNow[] =>
+  args: SQLQueryBindings[] = [],
+  index: string = indexFileOf(file),
+  busyMs: number = DEFAULT_BUSY_MS
+): MatterNow[] | null =>
   syncAndRead(
     d,
     file,
@@ -36,7 +41,14 @@ const readMattersWhere = (
         ...args
       ),
     busyMs
-  ) ?? [];
+  );
+
+const readMattersWhere = (
+  ...query: Parameters<typeof queryMatters>
+): MatterNow[] => queryMatters(...query) ?? [];
+
+/** How long a closed matter stays in reach: an arrival may reopen it, the sweep still reads it. */
+export const REOPEN_WINDOW_MS = 30 * DAY;
 
 /** The log's open and closing matters, through the matter index. Without a log, none. */
 export const readOpenMatters = (
@@ -45,48 +57,34 @@ export const readOpenMatters = (
   index = indexFileOf(file),
   busyMs = DEFAULT_BUSY_MS
 ): MatterNow[] =>
-  readMattersWhere("status in ('open', 'closing')", d, file, index, busyMs);
+  readMattersWhere("status in ('open', 'closing')", d, file, [], index, busyMs);
 
 /** The log's non-merged matters (open, closing, and closed), ordered by position, through the matter index. Without a log, none. */
 export const readUnmergedMatters = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG,
-  index = indexFileOf(file),
-  busyMs = DEFAULT_BUSY_MS
-): MatterNow[] =>
-  readMattersWhere("status != 'merged'", d, file, index, busyMs);
+  index = indexFileOf(file)
+): MatterNow[] => readMattersWhere("status != 'merged'", d, file, [], index);
 
-/** The sweep's matters: open and closing, and those closed since `closedSince` (ms), whose last event is that recent. */
+/** The sweep's matters: open and closing, and those whose last event is within the reopen window of `now`. */
 export const readSweepMatters = (
-  closedSince: number,
+  now: Date,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterNow[] =>
-  readMattersWhere(
-    "status in ('open', 'closing') or (status = 'closed' and changed_at >= ?)",
-    d,
-    file,
-    indexFileOf(file),
-    DEFAULT_BUSY_MS,
-    closedSince
-  );
+  readMattersWhere(IN_REACH, d, file, [now.getTime() - REOPEN_WINDOW_MS]);
 
-/**
- * What an arrival can touch (`relevantMattersOf`'s shown matters): open and closing, those whose last event is since
- * `since` (ms), and those he marked; never the closed history (case matters-arrival-bounded-reads).
- */
+/** What an arrival can touch (`relevantMattersOf`'s): the sweep's and those he marked, never the closed history. */
 export const readArrivalMatters = (
-  since: number,
+  now: Date,
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterNow[] =>
   readMattersWhere(
-    "status in ('open', 'closing') or (status = 'closed' and (changed_at >= ? or json_extract(matter_json, '$.feedback') is not null))",
+    `${IN_REACH} or (status = 'closed' and json_extract(matter_json, '$.feedback') is not null)`,
     d,
     file,
-    indexFileOf(file),
-    DEFAULT_BUSY_MS,
-    since
+    [now.getTime() - REOPEN_WINDOW_MS]
   );
 
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
@@ -97,7 +95,7 @@ export const readMattersSince = (
   index = indexFileOf(file),
   busyMs = DEFAULT_BUSY_MS
 ): MatterNow[] =>
-  readMattersWhere("latest_ref_at >= ?", d, file, index, busyMs, from);
+  readMattersWhere("latest_ref_at >= ?", d, file, [from], index, busyMs);
 
 /** Matter `id` by primary key: undefined when absent; null when the log is unavailable or the index has no matters. */
 export function readMatterById(
@@ -106,17 +104,8 @@ export function readMatterById(
   file = MATTER_LOG,
   index = indexFileOf(file)
 ): MatterNow | null | undefined {
-  return syncAndRead(
-    d,
-    file,
-    index,
-    (db) =>
-      rawRowsOf<MatterNow>(
-        db,
-        "select matter_json as raw_json from matters where id = ?",
-        id
-      )[0]
-  );
+  const rows = queryMatters("id = ?", d, file, [id], index);
+  return rows ? rows[0] : rows;
 }
 
 /** Earliest open/closing matter with primary `key`: undefined if none; null for an unavailable log or an index with no matters. */
@@ -126,17 +115,9 @@ export function readMatterByKey(
   file = MATTER_LOG,
   index = indexFileOf(file)
 ): MatterNow | null | undefined {
-  return syncAndRead(
-    d,
-    file,
-    index,
-    (db) =>
-      rawRowsOf<MatterNow>(
-        db,
-        "select matter_json as raw_json from matters where primary_ref = ? and status in ('open', 'closing')",
-        key
-      ).sort(byOpenedThenId)[0]
-  );
+  const where = "primary_ref = ? and status in ('open', 'closing')";
+  const rows = queryMatters(where, d, file, [key], index);
+  return rows ? rows.sort(byOpenedThenId)[0] : rows;
 }
 
 /** Indexed merge resolver: follow chains with a cycle guard, otherwise return the id unchanged. */

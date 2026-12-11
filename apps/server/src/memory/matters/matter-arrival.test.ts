@@ -13,7 +13,6 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { MatterBatchItem } from "./matter-candidates";
-import { REOPEN_WINDOW_MS } from "./matter-filter";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as matterReads from "./matter-index-reads";
 import { readOpenMatters } from "./matter-index-reads";
@@ -478,8 +477,6 @@ const stubReaders: ObserverReaders = {
   source: () => Promise.resolve(undefined),
   unit: unavailableNow,
 };
-/** The oldest last event an arrival still reads a closed matter by. */
-const ARRIVAL_SINCE: number = NOW.getTime() - REOPEN_WINDOW_MS;
 const OLD_AT = "2026-06-01T10:00:00.000Z";
 /** Open, closed lately, closed long ago, and closed long ago but marked by him. */
 const ARRIVAL_SEEDS: MatterSeed[] = [
@@ -519,15 +516,9 @@ describe("matters-arrival-bounded-reads", () => {
           now: NOW,
         }
       );
-      expect(bounded).toHaveBeenCalledWith(
-        ARRIVAL_SINCE,
-        expect.anything(),
-        file
-      );
+      expect(bounded).toHaveBeenCalledWith(NOW, expect.anything(), file);
       expect(
-        matterReads
-          .readArrivalMatters(ARRIVAL_SINCE, NO_DELETIONS, file)
-          .map((m) => m.id)
+        matterReads.readArrivalMatters(NOW, NO_DELETIONS, file).map((m) => m.id)
       ).toStrictEqual([
         "matter_00000000000a",
         "matter_00000000000b",

@@ -23,11 +23,7 @@ import {
   isClosingMatter,
   isOpenMatter,
 } from "./matter-events";
-import {
-  isPolicyStale,
-  matterSubjectOf,
-  REOPEN_WINDOW_MS,
-} from "./matter-filter";
+import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
   readMatterById,
   readSweepMatters,
@@ -284,11 +280,7 @@ export async function sweepMatters(
     readGateMatters(d, refOf, file).map((g) => [g.id, g])
   );
   // Open and closing matters, and those closed within the reopen window: never the whole history.
-  const rawMatters = readSweepMatters(
-    now.getTime() - REOPEN_WINDOW_MS,
-    d,
-    file
-  ).map((m) => {
+  const rawMatters = readSweepMatters(now, d, file).map((m) => {
     const resolved = resolveMatterPeople(m, refOf);
     return {
       ...resolved,

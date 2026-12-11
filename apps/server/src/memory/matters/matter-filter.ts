@@ -21,6 +21,7 @@ import {
   touchOf,
 } from "./matter-candidates";
 import { isActiveMatter, isOpenMatter } from "./matter-events";
+import { REOPEN_WINDOW_MS } from "./matter-index-reads";
 
 // Stage 1 matter filter and subject/chat helpers directly over `MatterNow`.
 
@@ -29,7 +30,6 @@ export const MATTER_FILTER_PROMPT = "memory-matter-filter.v1";
 export const POLICY_LOOKBACK_DAYS = 14;
 /** Matters one call sees at most: the safety net, not the rule (owner's choice of 3 Dec 2026). */
 export const MAX_MATTERS_PER_CALL = 60;
-const REOPEN_WINDOW_MS = 30 * DAY;
 const WORD = /[\p{L}\p{N}]{4,}/gu;
 const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
 const MARKED_WORDS = 2;
@@ -291,4 +291,3 @@ export async function filterMatterBatch(
 }
 
 /** How long a closed matter may still be reopened by new evidence: the arrival filter's window, and the sweep's. */
-export { REOPEN_WINDOW_MS };
