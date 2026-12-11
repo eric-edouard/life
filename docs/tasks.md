@@ -25,7 +25,7 @@ to his agents through the desk, which starts and wakes them.
 ## Asks
 
 - An ask is the owner's words handed over, never acted on by Life's own code. A spoken one comes from a "hey Life" turn
-  (`apps/server/src/host/watcher/hear.ts`: the two words, no model call), and the desk hands it to one agent ("Marks", below).
+  (`apps/server/src/host/watcher/hear-wake-words.ts`: the two words, no model call), and the desk hands it to one agent ("Marks", below).
   - The owner's turn is `confidence: "high"`. An unattributed turn is `"low"`, and so is the owner's own "hey live"
     (the voice server's mishearing). A turn the voice server gives to someone else is dropped before the ledger.
   - The ask and the turns after it, until another speaker or a 15 s pause, are one ask.
@@ -76,7 +76,7 @@ to his agents through the desk, which starts and wakes them.
   and none of the rest; its lists are never shared. Restore is an optional method: a backend without it cannot
   restore.
 - Only `todo-list/` touches either backend (`docs/architecture.md`, "The code"); `changeTodoItem` (`host/acts/change-todo-item.ts`) decides and
-  `inbound` (`host/watcher/inbound.ts`) reads the owner's changes back.
+  `inbound` (`host/watcher/todo-list-changes.ts`) reads the owner's changes back.
 - **The to-do list output** is on only with the `todoList` setting, which names the backend: `{"backend": "reminders"}` or
   `{"backend": "google", "account": "<his Google account>"}` (`isOn("todoList")`). Off: `backend()`, the one gate, refuses every
   call, the minute pass skips it, the connector offers no `change_todo_item` or `read_open_todo_items` tool, `changeTodoItem` refuses, and the
@@ -92,7 +92,7 @@ to his agents through the desk, which starts and wakes them.
 
 ### Reading the backend back
 
-The owner's changes in the backend (tick, untick, edit, priority, urgent, add, delete) come back through `inbound.ts`
+The owner's changes in the backend (tick, untick, edit, priority, urgent, add, delete) come back through `todo-list-changes.ts`
 each minute as state only: one `via: "todo_list"` line each, with no `instruction` (they are not the owner's quoted words).
 
 - They may close, reopen, reschedule, re-rank, rename, drop or add an item, and nothing else (no ask, send, approval
@@ -241,7 +241,7 @@ the estimate is the actor's event prices times what the agent expects. The night
 
 A mark is his words to Life, to keep: the unit is always read, every fact extracted, each at its own importance (at least
 `KEEP_AT`). Three ways in, none of which acts or sends. "hey Life" in a recording is Life's own wake word
-(`LIFE_WAKE`, `host/watcher/hear.ts`): the hearing records the span (`spansIn`, `writeMarks`, refs only) and an ask of the desk,
+(`LIFE_WAKE`, `host/watcher/hear-wake-words.ts`): the hearing records the span (`spansIn`, `writeMarks`, refs only) and an ask of the desk,
 which asks it of the main session (`desk/main-session/spoken-and-told-ask-intake.ts`: his words in his thread, one push "Life
 heard you", then its answer or a line saying why not; the main session hands work on with `tell_agent`); agents
 A message to himself (mail he sent only to his own addresses; every
@@ -315,7 +315,7 @@ permission. Each tool's description says what it is for, within 600 characters (
 - **Logging:** a refused token (not a missing one, never its body), the SDK's own rejections (`onerror`) and invalid
   arguments (`tool()` validates them itself) are logged as `mcp.call` with `error`. Nothing reads a response back.
 - **Origin:** this Mac's loopback (`http://127.0.0.1:46200`) unless a tunnel set one, worked out at read and never
-  written (`connector`, `host/http/http.ts`); the iPhone app reaches it from anywhere through the Mac link. A tunnel's: the Mac's tailnet name (`bun life connect`; `--public` through Tailscale Funnel for ChatGPT and
+  written (`connector`, `host/connector/connector-http.ts`); the iPhone app reaches it from anywhere through the Mac link. A tunnel's: the Mac's tailnet name (`bun life connect`; `--public` through Tailscale Funnel for ChatGPT and
   Claude.ai, `apps/server/src/host/http/tailscale.ts`), or the web address (`host/http/web-address.ts`). Docs write it as
   `<your connector origin>`.
 

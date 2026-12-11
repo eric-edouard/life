@@ -140,7 +140,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 - Host one-time work uses `host/release-steps/release-steps.ts`: installed-helper authority, the memory lock, durable completion/cursor and a bounded slice budget; never a second host runner.
 
-- Under the 10 Dec 2026 rebuild ruling, live-data release steps (`host/migrate.ts`) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
+- Under the 10 Dec 2026 rebuild ruling, live-data release steps (the retired startup migration module) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
 - It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code
@@ -216,7 +216,7 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   fold's `readMergedInto`) is applied after it, never inside.
 - Readers (a connector call, the status snapshot, the watcher's tick, the desk's poll, the withdrawal step) read an
   index, a cursor or a window, never a whole `memory/` folder or every recorded turn.
-- A reader never assumes an append log's file order is its `at` order unless every writer stamps at the append (`hear.ts`
+- A reader never assumes an append log's file order is its `at` order unless every writer stamps at the append (`hear-wake-words.ts`
   and `todo-list-read.ts` stamp before awaits, and other processes append concurrently): buffer a slack window or fold.
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,

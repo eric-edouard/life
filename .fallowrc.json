@@ -460,7 +460,8 @@
       {
         "name": "voice-voices",
         "patterns": ["apps/voice-server/src/voices/**"]
-      }
+      },
+      { "name": "design", "patterns": ["apps/design/**"] }
     ],
     "rules": [
       {
@@ -3969,7 +3970,8 @@
           "host-entry",
           "host-http"
         ]
-      }
+      },
+      { "from": "design", "allow": [] }
     ]
   },
   "ignoreBinaries": ["pdfunite", "xcodegen"],

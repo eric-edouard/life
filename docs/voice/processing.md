@@ -70,7 +70,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
 What never reaches ElevenLabs:
 
 - **Dictation to the Mac.** The Mac's quiet ranges, read from the feed's rows in the cache, are cut out of fragments.
-  Which apps count is the server's list (`quiet-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
+  Which apps count is the server's list (`apps/voice-server/src/mac/quiet-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
   images (`*.exe`, any case) from their own table. When unsure whether an app is voice input, it is on the list:
   matching too much only holds audio back, matching too little sends dictation to be processed.
   The phone doesn't wait for the Mac, so a dictation it hasn't reported yet can be in a fragment. The server joins no
@@ -254,7 +254,7 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s, no overlap with another speaker and no word stretched over 3 s (the provider sometimes
-stretches a word over speech it didn't transcribe): `uncleanTurn` in `speakers/samples.ts` is the one rule. Clean turns are cut
+stretches a word over speech it didn't transcribe): `uncleanTurn` in `apps/voice-server/src/speakers/sample-quality.ts` is the one rule. Clean turns are cut
 from the job's own Ogg Opus, longest first up to 200 per job, each to its first 30 s. The audio and the turns' ranges
 go to `apps/voice-identity` once (`POST /embed-ranges`), which returns one embedding per range; they are stored as voice
 samples of source `server`, and the server recognizes. Identity gets the whole Ogg, so a block whose map touches a
@@ -297,7 +297,7 @@ frozen copy of them, and the gate fails when a change moves its committed counts
 - An answer (the phone's, "Who's this?", or a reader's correction) writes the owner's row and moves its
   evidence, nothing more; a minute later the sweep matches every transcript again, that one included.
 - Who a turn is: its own row (the owner's correction of it, or a turn moved to him), else its speaker's. One rule
-  (`speakers/assignments.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
+  (`apps/voice-server/src/store/assignments.ts` `speakerOf`) for the feed, summaries, readers and new evidence, and a turn named on its own is never a
   sample of its speaker's voice (`ofItsSpeaker`).
 - A voice that matches no profile can take a person named in the same conversation, across jobs or within its own
   job. When it cleared 0.6 but was too close to a runner-up, it takes its nearest person if that person was named

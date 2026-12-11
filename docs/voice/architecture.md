@@ -116,7 +116,7 @@ the expanded notification (type, motion, glyphs, Life's words, a card's blocks a
 grouping into conversations, speakers and people, chapters and summaries, places, search by meaning, and the REST
 surface for readers (`docs/voice/voice-source.md`). `apps/voice-identity` turns voice excerpts into embeddings and keeps no audio. The Mac helper is a
 sensor and a runner: it reports which processes have the microphone on and when the Mac sleeps, which the server turns
-into quiet ranges (`quiet-dictation.ts`), and runs the model calls the server sends on the selected ChatGPT or Claude
+into quiet ranges (`apps/voice-server/src/mac/quiet-dictation.ts`), and runs the model calls the server sends on the selected ChatGPT or Claude
 subscription, reporting their raw output (`mac-llm.ts` reads it). For a thin phone (the Android app), the server also does
 the phone's part: `apps/voice-server/src/thin-phone/` holds Kit's capture rules, ported on purpose, and turns raw pages into
 the same speech fragments (its `README.md`).
@@ -152,10 +152,7 @@ the code its Mac shows, through Life's own sign-in, and calls the connector like
 are written by Life's server tests (`fixtures/wire/life/`). His actions (answer, agents, his edits of a matter) are
 `ActionState`s in `LifeStore.runs` (`ActionRuns`), their calls made by `LifeActions`; a push opens its card by `pushId` and carries no words or
 count, so the app writes the notification's text from the connector and sets the badge from its own inbox read.
-Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (a `PartyBook`: the newest read of each wins,
-and a read begun before a new pairing changes nothing), whose pictures `PictureCache` fetches in batches; every screen draws a person or an organization with `DesignSystem/PartyPieces.swift` (`PartyDisc` and the
-row, pick and chip built on it), never initials of its own; a draft's chat strip names its senders and marks its
-network the chat's way (`LifeUI/DraftBlock.swift`). Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
+Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (`PartyBook` in `apps/ios/Kit/Sources/LifeReadState/PartyBook.swift`): the newest read of each wins, and a read begun before a new pairing changes nothing. `PictureCache` batches their pictures, and the shared `Face` (`apps/ios/LifeUI/Face.swift`) draws them. Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
 
 **Databases.** `source.sqlite` is the audio itself and gates ACK: losing a row there loses recordings.
 `library.sqlite` is what the owner sees and edits. `timeline.sqlite` is the scanned timeline, and `upload.sqlite` how far uploads went: one cursor;

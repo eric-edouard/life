@@ -34,7 +34,7 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
   Claude sign-in; Codex's sign-in is in the helper's own Codex home beside it. `~/Library/Application Support/Life/voice/server.env` (mode 0600; Life refuses to start the server
   if others can read it) holds keys voice doesn't manage, such as Resend and, on the developer's install alone, the app's
   APNs key, which then sends the pushes itself; any other install sends them through Life's push relay.
-  Life's helper is the file's one writer (`host/voice.ts`: it mints the tokens and keeps the ElevenLabs key and the
+  Life's helper is the file's one writer (`apps/server/src/host/processes/voice.ts`: it mints the tokens and keeps the ElevenLabs key and the
   Claude token Life.app's Settings give it on stdin) and reads it to start each process and to call the voice server with
   Life's own scoped `lifeToken`; Life.app's pairing QR carries the phone's device token beside Life's pairing code (the owner's yes of 28 Nov
   2026).
@@ -49,7 +49,7 @@ the server compares its hash.
 - The **device token** (the phone's) opens every route: reading the whole archive, editing it, and changing the
   processing switches. Whoever holds it is the owner, as far as the server knows. Mint a new one
   (`bun run --cwd apps/voice-server mint-token`) and re-pair the phone to rotate it.
-- The **Life token** (`LIFE_TOKEN_HASH`, minted into `secrets.json` by `host/voice.ts` or `bun run --cwd apps/voice-server mint-token life`) opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups.
+- The **Life token** (`LIFE_TOKEN_HASH`, minted into `secrets.json` by `apps/server/src/host/processes/voice.ts` or `bun run --cwd apps/voice-server mint-token life`) opens only the reads and explicit writes Life calls (`LIFE` in `app.ts`), never phone uploads, heartbeats, dictation or backups.
 - A **reader token** opens only the reads the voice-source contract lists, and a `corrections` token also the
   owner's explicit corrections (titles, speakers, people). Both see every transcript and the location history. Life
   mints no reader token: the voice server still honours a `corrections` token hash if one is set by hand

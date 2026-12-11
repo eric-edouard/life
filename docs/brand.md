@@ -11,7 +11,7 @@ that can't read CSS variables copy its values, and `scripts/gates/brand.test.ts`
 
 | Surface | How it takes the tokens |
 | --- | --- |
-| The pairing page | `TOKENS` (`apps/server/src/host/http/http.ts`) inlined in its styles (`oauth.ts`) |
+| The pairing page | `TOKENS` (`apps/server/src/host/connector/connector-http.ts`) inlined in its styles (`oauth.ts`) |
 | What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
 | Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/units/email.ts`, copied (mail takes no variables), light only |
 | The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
@@ -62,7 +62,7 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   handed on work.
 - **Parked (30 Oct 2026).** The Mac app's UI is the exception to the type, shape and wording rules of this page until
   it is unparked: it keeps its old layout, fonts, capital labels and strokes (`Brand.swift`), with the colours above.
-  Android keeps the old look (`Brand.kt`, the voice layer's `docs/design.md`).
+  Android keeps the old look (`Brand.kt`, the voice layer's `docs/design/sources-of-truth.md`).
 - **Not yet in code (19 Nov 2026).** Three surfaces predate the rules of 19 Nov, and each follows with its next
   change: the phone's capital labels; the pairing page's outlined button and thin title (`oauth.ts`); and the text of
   the asks the server writes, which predates the wording below.

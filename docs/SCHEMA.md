@@ -20,7 +20,7 @@ cross a boundary and are never stored live in `apps/server/src/wire/`):
 | `records/communication-style.ts`, `records/publication.ts`, `records/read-reply.ts` | communication styles, publications, stored read replies |
 | `records/appointment.ts`, `records/ledger-entry.ts`, `records/owner-change.ts` | appointments, the actions ledger, the owner changes |
 | `records/fact-check.ts`, `records/eval-score.ts` | fact checks and his answers, the eval's scores |
-| `records/matter.ts`, `records/matter-event.ts`, `records/matter-version.ts` | matters (the matters rebuild owns them) |
+| `records/matter.ts`, `records/matter-event.ts` | matters (the matters rebuild owns them) |
 | `records/registered-agent.ts`, `records/chat-mark.ts`, `records/source.ts`, `records/people-file.ts`, `records/organizations.ts`, `records/chats.ts`, `records/areas.ts`, `records/project.ts`, `records/owner-text.ts` | the desk's agents, chat marks, source events, truth/ |
 | `records/extracted.ts`, `records/unresolved.ts`, `records/supersession.ts` | extraction runs, unresolved mentions and superseding observations (`memory/`) |
 | `records/correction.ts`, `records/inferred-person.ts`, `records/contact-person.ts`, `records/imported.ts`, `records/closeness-line.ts` | correction, inferred-person, Contacts, assistant-import and closeness append histories (`memory/`) |
@@ -387,34 +387,22 @@ Retired in Phase 5 (replaced by `matter-versions.jsonl` `closingRefs` and `rejec
 
 ## matter-log.jsonl (#2443)
 
-Matters' one live store since #2443 (the startup migrations are gone). One `MatterEvent` per line (`records/matter-event.ts`),
-append-only, single-line synchronous appends by `appendMatterEvent`, and by the carry (`appendCarriedEvents`,
-`memory/matters/matter-carry.ts`) of each version the legacy writers still append: `id` (`mev_` and 12 hex), `matterId`, `at`,
-`by` (`owner` | `model` | `code`), `said` (his words verbatim, on his events only) and its `kind`'s fields: `opened`
-(`goal`, `primary` raw ref, `origin` `ask` | `agent` | `inferred`, `projects`, `people`, and Life's reading: `title`,
-`evidence`, `impact`, `delivery`, `deadline`), `revised` (Life's newer reading: any of `title`, `evidence`, `impact`,
-`delivery`, `deadline`, `areas`, `nextStep`, `unknowns`, `materialChange`, `matterKey`, `policyHash`, `nextLook` (the
-sweep's private recheck, never a reason to tell him), each replacing the one before, and `refs`, its 1–6 sources),
-`step` (`text`, `owes` `owner` | `life`, `refs`, `due`, `stepKind`: a `MatterStepKind`, read as `to_do` when absent), `step_ended` (`step`, its `step` event's id; `ending`), `step_reopened` (`step`; his reopen reopens every ended step), `notified` (code's mark that he was shown it: `deadline`, `versions`), `watch` (`watch`, or `null` once the matter has none: `expects`,
-`who`, `triggers` (1–5 `EventFilter`s, messages and payments only), `until`, `ends`: only ending triggers, a payment's amount within `above` and `below` or a person's or chat's `text_matches`; any other match wakes a reread), `closing`
-(`refs`), `closed` (`ending` `done` | `dropped`, `refs`, `why` `junked` when code closed it because its mail moved to junk or trash; its proof is its `by`; `legacy` on a migrated close whose prover is unknown), `reopened` (`refs`), `control`
-(`action` `take` | `hand_back` | `snooze` (`until`; one at or before its own `at` lifts the snooze and any defer) | `defer` | `dismissed` (his No on a new-matter card) | `reject_close` (`rejectedRefs`: closing refs rejected for good on reopen) | `feedback` (`feedback`: `useful` | `not_useful` | `null`)), `pin` (legacy parse-only, no live writer: `goal` ignored at fold and reached by deletions; `feedback` and `rejectedClosures` still folded for older lines), `merged_into` (`into`), `split` (`into`), `legacy` (`file`, `rev`:
-the `matter-versions.jsonl` version it came from). A raw ref is `{ref, at, by?, channel?, quote?}`: a source ref, its
-instant, a message's sender (`by`: his ref, else `unknown:<sender>`, read from the message when written by
-`withSendersOf`, never a model's; backfilled by `migrateMessageSenders`), its channel and someone's own words from it; Life's `step`, `step_ended`, `closing`, `closed`, `reopened` and
-`revised` cite at least one. Matters' one live store (#2443, E2b-2): every writer (`appendMatterEvent`; `appendMatter`
-and `appendMatters` for the observer, the sweep and an offer mark; his controls) and every reader (`readMattersNow`,
-`memory/matters/matter-store.ts`) use it alone; the legacy startup migrations are gone. Read by `projectMatterLog`
-(`memory/matters/matter-events.ts`; folded by `projectMatterEvents`), which the writer checks against too: his event
-on a field beats Life's later ones on it until his next; Life never closes on the raising line alone; after his
-`reopened`, a close of Life's needs a raw ref newer than it. A deletion takes one event (one citing what goes, or
-named by id in the deletion's refs), never its matter, unless that event is its opening.
+Matters' one live store. One `MatterEvent` per line (`records/matter-event.ts`), append-only through
+`appendMatterEvents` or `appendMatterEvent` (`memory/matters/matter-writer.ts`). A draft batch is validated against
+fresh evidence and expected revisions while holding the touched index rows' lock; a busy index refuses the write.
+Each event has `id`, `matterId`, `at`, `by` (`owner`, `model` or `code`), and its kind's fields. His events carry his
+verbatim `said`. Openings, revisions, steps and watches build the matter; closures, reopens, controls, merges and
+splits change it through the same fold (`memory/matters/matter-events.ts`). The live schema accepts narrow events directly, without a snapshot carry. Delivery marks are derived in
+`matter-deliveries.json`, never new notified events.
+`matter-index-reads.ts` serves indexed `MatterNow` records; there is no snapshot carry or version writer.
+His event on a field beats Life's later events until he hands it back. Life's close needs fresh raw evidence;
+after his reopen it needs evidence newer than that reopen. Deletion previews name individual log event ids.
 
 ## matter-versions.jsonl
 
 Retired history since #2443 (E2b-2): never read, written, rewritten or created by `init`. The startup repair and
 version-based deletion preview are gone. What follows documents the stored historical shape.
-Unified matters (`records/matter-version.ts`, `memory/matters/matter-state.ts`, `memory/matters/matter-store.ts`), one
+The retired snapshot format stored one
 `Matter` version per line, append-only outside `memory-lock.ts`: `id` (`matter_` and 12 hex, preserved across
 migration), `rev`, `matterKey`, `title`, `goal`, `nextStep`, `people` (folded dynamically via `people.refOf` at read
 time), `projects`, `areas`, `steps` (`obs_…`, to-do ledger keys, or canonical source refs), `impact`
@@ -680,7 +668,7 @@ confirmed. A refusal holds in every calendar. No appointment citing every fact o
 ## ledger.jsonl
 
 What Life did outside itself on the owner's clear request (appended by `changeTodoItem`, `apps/server/src/host/acts/change-todo-item.ts`), what the owner changed in
-Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/inbound.ts`), and the owner's asks of his agents (`apps/server/src/host/cards/asks.ts`):
+Reminders by hand (read back by the watcher, `apps/server/src/host/watcher/todo-list-changes.ts`), and the owner's asks of his agents (`apps/server/src/host/cards/asks.ts`):
 `{schemaVersion: 1, id, at, kind, instruction?: {ref, quote, at}, why, target, before?, after, result, error?, via, timing?}`.
 
 - `id`: `entry_` + 12 hex of SHA-1 over `ref | kind | normalized title` (an ask: its `after.title`, which is none now; a split hashed its
@@ -736,7 +724,7 @@ a matter's, answered by `recordMatterControl` or `reopenMatter`). Its lines, as 
 
 The owner's answers to the fact checks (a `FactCheckAnswer`), append-only, read only (written by `recordFactCheckAnswer` until 4 Dec 2026: his answer to an ending check through `answer_decision`; `correct_memory` `fact_check` until 18 Nov 2026, his decisions-page tap before 8 Nov 2026, his fact-check loop before 30 Oct, and the check page before 29 Oct): `{schemaVersion: 1, ref, answer,
 at, note?}`, `answer` `true`, `false`, `partly` (from 29 Oct), `outdated` (true when Life recorded it, not anymore),
-`skip` or null (the owner took their last answer back); `note` his why, in his words. Only an ending check open now can be answered (from 18 Nov 2026; before, any line here too). What each answer means is one table (`ANSWERS`, `memory-files.ts`). The latest line for an observation is the owner's answer. A `false` hides the observation as a `wrong` correction would
+`skip` or null (the owner took their last answer back); `note` his why, in his words. Only an ending check open now can be answered (from 18 Nov 2026; before, any line here too). What each answer means is one table (`ANSWERS`, `memory/corrections/corrections.ts`). The latest line for an observation is the owner's answer. A `false` hides the observation as a `wrong` correction would
 (`readCorrections` adds it, note `rated false` and his why), so an undo or a later `true` lifts it; a `partly` does the
 same (note `rated partly: <his why>`) and the eval leaves it out, like a `skip`; a `true` confirms it, but never
 lifts a `wrong` the owner said in conversation (`corrections.jsonl`). An `outdated` reads as an `outdated` correction
@@ -766,7 +754,7 @@ retirement stands only while `by` is current: a replacement re-read away retires
 
 Where the owner was, as an IANA time zone, append-only: `{schemaVersion: 1, from, tz, source?}`, the zone from `from` on,
 read in `from` order (the earliest also covers everything before it). Every local day and time in memory/ comes from it (`zoneAt`,
-`apps/server/src/memory/zones.ts`), so a unit's day, and the id of a chat-day or mail thread-day, stays the same when the day is
+`apps/server/src/memory/time/zone-store.ts`), so a unit's day, and the id of a chat-day or mail thread-day, stays the same when the day is
 read again from another country. The nightly tick (every 30 minutes) appends a line when where he is (`readZoneHere`:
 the phone's zone from its newest heartbeat, whatever its age; the Mac's own zone, never a `TZ` variable, only when no
 phone ever named one; nothing when the voice server is set up but can't be read) differs from the latest one, taking effect at once, or at the next midnight
@@ -788,7 +776,7 @@ new units only, every stored id kept (conversation-days beside the stored chapte
 ## migrations.jsonl
 
 The renames of stored names Life has written into this data, one line each, append-only: `{schemaVersion: 1, name,
-at}`. `stored-names-2026-10-22` (`apps/server/src/host/migrate.ts`, since removed: see git history): the names of docs/glossary.md, written once by
+at}`. `stored-names-2026-10-22` (the retired startup migration module, see git history): the names of docs/glossary.md, written once by
 the app at its next start (.claude/rules/memory.md, "A rename or a new field backfills"); before it, the ledger was `actions.jsonl`, ids were `u_`,
 `act_` and `inf-`, the types `todo`, `waiting` and `person`, `importance` was `salience`, a ledger entry's `via` was
 `madeBy`, a statement's and a rating's `ref` was `claim`, a task update's `taken` was `claim`, `waiting-owner` was
@@ -814,7 +802,7 @@ pull request: `statements.jsonl`, `ratings.jsonl` and `told.jsonl` became `fact-
 `after.link` `after.deepLinkId`; a page's History `Earlier` and `bond` `between_us`; five prompts' names in each `madeBy`;
 the settings' keys and the log's `run.phase` as `run.entered`. "Memory: before the names' rename" and
 "Memory: stored names renamed (names-2026-11)" hold both sides.
-`voice-source-2026-12` (`apps/server/src/host/migrate.ts`, since removed: see git history): the voice source's name `lifelog` became `voice` in the
+`voice-source-2026-12` (the retired startup migration module, see git history): the voice source's name `lifelog` became `voice` in the
 typed fields that hold a source (a unit's `source`, an observation's `source.channel`, a fact check's `source`, a
 publication's `sources`) and as the `<source>|` prefix of the message keys (read replies' and appointment events'
 `messages`, a correction's `inConversation`), plus the settings' `sources` and the past days' logged `reads`; never in

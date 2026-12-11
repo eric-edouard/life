@@ -25,18 +25,10 @@
     "!scripts/packaging/app.ts",
     "!scripts/packaging/bundled-tools.ts",
     "!scripts/packaging/helper.ts",
-    "!scripts/packaging/windows.ts"
+    "!scripts/packaging/windows.ts",
+    "!scripts/bench/stt-bench/**"
   ],
   "production": [
-    "apps/server/**",
-    "apps/mac/**",
-    "apps/ios/**",
-    "apps/voice-server/**",
-    "apps/voice-identity/**",
-    "apps/voice-quiet/**",
-    "apps/android/**",
-    "apps/web-relay/**",
-    "apps/claude-plugin/**",
     "prompts/**",
     "packages/**",
     "patches/**",
@@ -52,6 +44,8 @@
     "scripts/packaging/helper.ts",
     "scripts/packaging/windows.ts",
     "fixtures/**",
-    "scripts/bench/stt-bench/**"
+    "scripts/bench/stt-bench/**",
+    "apps/**",
+    "!apps/design/**"
   ]
 }

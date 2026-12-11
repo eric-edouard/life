@@ -213,7 +213,7 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - **Eval fixtures:** `bun scripts/evals/matter-eval.ts --validate` and `bun scripts/evals/icon-cases.ts --check` validate fabricated inputs without provider reads. Matter eval `--check` retains its live precision/recall gate; live modes check `spendGuard` before work.
 - **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth and zones. It renders production instructions, checks the chosen provider’s reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks.
 - **Quota:** over 75% of the selected Claude or Codex subscription quota (`reserved`) imports and
-  `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `eval.ts --json`, skips the check). The
+  `scripts/evals/fact-eval.ts` and the bench refuse to start (the bench's own grading, `scripts/evals/fact-eval.ts --json`, skips the check). The
   night always runs. The quota is read from `codex app-server` or Claude Code’s `/usage` local command (zero model turns) at the start and end of
   each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. Model-calling memory commands check `spendGuard` before preparing work; assistant imports check it before every batch. The guard includes today’s live billed spend without changing the public closed-day budget projection. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
@@ -297,7 +297,7 @@ bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|m
   retires or drops it. Extraction reads today's conversations once the voice server has settled them (`closed`). Only
   the watcher calls `poll`: a page folded in anywhere else would never be heard. Its `marks` table (his spans'
   spans, refs only) is the one thing there not rebuilt from the feed.
-- It hears a conversation once its speech is complete (`speechIn`, `hear.ts`), by the voice server's own signals (its
+- It hears a conversation once its speech is complete (`speechIn`, `hear-wake-words.ts`), by the voice server's own signals (its
   voice-source contract): a recording nobody spoke after for 30 s (`endedOnSilence`), or a conversation the voice server settled
   (`closed`); never a timing rule of Life's. Only an ask whose wake has no speaker yet waits longer (`NAMING_MS`,
   40 s) for the voice server to name the owner; a `low` ask stays low. A turn with no speaker yet that holds the misheard wake
@@ -446,7 +446,7 @@ first.
   missed, extra, duplicates, and start, end and place against the voice server's stays.
 - **Attention eval:** `bun scripts/evals/matter-eval.ts` runs the made-up fixtures (`scripts/evals/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
-  exits non-zero under `MATTER_EVAL_BAR` (`memory/matters/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
+  exits non-zero under `MATTER_EVAL_BAR` (`scripts/evals/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
   touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
   can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
   scored, or that it scored nothing. Each case reports progress as it settles. New cases stop only after a confirmed
@@ -566,7 +566,7 @@ first.
   `SANDBOX_PROVIDER=none`, `RAKAZO_LOCAL_MODELS`/`PI_DEFAULT_MODEL` the pi route's model,
   `RAKAZO_LOCAL_MODELS_URL=http://host.docker.internal:8791/v1`, `PI_DEFAULT_PROVIDER=local`,
   `PI_DEFAULT_CREDENTIALS=host`, `MCP_ALLOW_PRIVATE_ENDPOINT=true`, `PI_SESSION_RECORDING=true`,
-  `RAKAZO_LIVE_MODEL_CATALOG=off`; an owner account (`bootstrap-owner.js`) and API key (1Password `Rakazo replay`),
+  `RAKAZO_LIVE_MODEL_CATALOG=off`; an owner account (the external service’s owner-bootstrap script) and API key (1Password `Rakazo replay`),
   one bot `life` with the MCP `http://host.docker.internal:8791/mcp` only, every built-in tool off, approvals off
   (`/rpc/autoReview/set` `never`), and `bun add -g @rakazo/cli`. A run's first wake empties the bot's one chat; each wake
   is one `rakazo task create life … --wait`, its newest pi session copied into the copy. The pass-through swaps
@@ -683,3 +683,7 @@ Everything is in the CLI (`bun life memory …`), and the connector's tools are 
 
 Read a source directly only if the CLI is unavailable: `MACHINE_DIR/archive/` (`whatsapp.sqlite`, `line.sqlite`, `instagram.sqlite`, `messenger.sqlite`,
 `linkedin.sqlite`, `telegram.sqlite`, `github.sqlite`, `notes.sqlite`, each with a `deleted` view, and `screen.sqlite`, Screen Time's records) and `~/Library/Messages/chat.db`, read-only.
+
+### Development assets
+
+`bun scripts/gen/tray-icons.ts` regenerates the Mac tray icons. `bun scripts/evals/icon-cases.ts --check` validates made-up icon cases without a model call. The former voices command is retired; voice naming is part of the nightly pipeline above.

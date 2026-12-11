@@ -157,12 +157,12 @@ is the same, on demand, plus the scans of the last day (the archive's invariants
 ## Spending
 
 The phone reads no route of it since PR 595; Life's model spending reads `GET /spending` (`docs/voice/voice-source.md`). The ledgers stay: `transcription_jobs.billable_seconds`
-(keyterms at their extra price; `maybe_billed` jobs count) and the token cost on each intelligence run, at the prices in
-`apps/voice-server/src/config.ts`.
+(keyterms at their extra price; `maybe_billed` jobs count) and the token cost on each intelligence run, using the dated price table in
+`apps/server/src/core/prices.ts` (Scribe pricing is applied in `apps/voice-server/src/transcribe/scribe-pricing.ts`).
 
 ## Running the server
 
-The server runs on the owner's Mac, inside Life.app (`apps/voice-server/src/host/processes/voice.ts` runs it as a launchd job): one
+The server runs on the owner's Mac, inside Life.app (`apps/server/src/host/processes/voice.ts` runs it as a launchd job): one
 binary, the SQLite file and the audio folder under `~/Library/Application Support/Life/voice`, listening on 127.0.0.1
 only. Phones
 reach it through Life's origin over the Mac link (iroh, by the Mac's key in the pairing link), or wherever Life's
@@ -171,12 +171,12 @@ connector is served (`bun life connect` puts it on the owner's tailnet, `--publi
 - `bun run --cwd apps/voice-server build:server [out]` writes `voice-server`, one file with its migrations inside; it needs
   no Bun or checkout, and migrates its file at boot. `bun scripts/packaging/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
-- Variables are `Env` in `apps/voice-server/src/config.ts`; `apps/voice-server/.env.example` lists them. Life.app's voice sets the
+- Variables are `Env` in `apps/voice-server/src/services.ts`; `apps/voice-server/.env.example` lists them. Life.app's voice sets the
   archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend,
   the webhook) goes in `server.env` beside the archive, mode 0600.
 - Mint the device token with `bun run --cwd apps/voice-server mint-token`; with `PUBLIC_BASE_URL` set it also prints the
   phone's pairing link. Life.app mints its own tokens and shows the link as a QR code.
-- For development, `bun run --cwd apps/voice-server dev` runs it from a checkout with `apps/voice-server/.env`.
+- For development, `bun run --cwd apps/voice-server dev` runs it from a checkout with a gitignored local .env file loaded by Bun.
 
 ### The ElevenLabs webhook
 
