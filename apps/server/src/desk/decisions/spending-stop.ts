@@ -1,3 +1,4 @@
+import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
@@ -7,6 +8,7 @@ import {
   assignmentOf,
   COMPACTION,
   HIS_ASK_CAUSES,
+  MAX_ACTIVE,
   openTurn,
   SPENDING_STOP,
 } from "../../desk-reads/desk-read";
@@ -78,6 +80,35 @@ export function recordSpendingStopDecision(
   });
 }
 
+interface CachedAssignmentSpend {
+  stamp: string;
+  through: number;
+  totals: ReturnType<typeof assignmentSpendOf>;
+}
+// One aggregate per active assignment, owned by its desk connection; historical turn rows are never cached.
+const spentAssignments = new WeakMap<
+  Desk["db"],
+  BoundedCache<string, CachedAssignmentSpend>
+>();
+const readAssignmentSpend = (
+  db: Desk["db"],
+  id: string,
+  o: { stamp: string; through?: number }
+): ReturnType<typeof assignmentSpendOf> => {
+  const cache =
+    spentAssignments.get(db) ??
+    new BoundedCache<string, CachedAssignmentSpend>(MAX_ACTIVE);
+  spentAssignments.set(db, cache);
+  const through = o.through ?? -1;
+  const previous = cache.get(id);
+  if (previous?.stamp === o.stamp && previous.through === through) {
+    return previous.totals;
+  }
+  const totals = assignmentSpendOf(db, id, through);
+  cache.set(id, { stamp: o.stamp, through, totals });
+  return totals;
+};
+
 /**
  * What assignment `id` cost across its turns (billed, else its models' list price), whether it currently awaits his answer on a visible
  * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
@@ -85,9 +116,12 @@ export function recordSpendingStopDecision(
  * after `since` (0 with none; a new budget instruction starts afresh).
  */
 function spentOf(db: Desk["db"], id: string, since = "") {
-  const { bound } = spendStampOf(db, id);
+  const { bound, stamp } = spendStampOf(db, id);
   if (bound.length === 0) {
-    return { isWaitingApproval: false, ...assignmentSpendOf(db, id) };
+    return {
+      isWaitingApproval: false,
+      ...readAssignmentSpend(db, id, { stamp }),
+    };
   }
   const now = clock();
   const byId = new Map(
@@ -123,7 +157,10 @@ function spentOf(db: Desk["db"], id: string, since = "") {
       approvedTurn = Math.max(approvedTurn, row.turnId);
     }
   }
-  return { isWaitingApproval, ...assignmentSpendOf(db, id, approvedTurn) };
+  return {
+    isWaitingApproval,
+    ...readAssignmentSpend(db, id, { stamp, through: approvedTurn }),
+  };
 }
 
 /**

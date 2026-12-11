@@ -127,8 +127,6 @@
   "apps/server/src/sources/whatsapp/whatsapp-copy.ts:dup:c781452c": 1,
   "apps/server/src/sources/whatsapp/whatsapp-pictures.ts:dup:067d028d": 1,
   "apps/server/src/sources/whatsapp/whatsapp-pictures.ts:dup:13eee095": 1,
-  "apps/server/src/test-data/connector/connector-tool-signatures.ts:dup:c67ad59d": 1,
-  "apps/server/src/test-data/connector/connector-tool-signatures.ts:dup:f03046b6": 1,
   "apps/server/src/test-data/test-matters.ts:dup:b5733da7": 1,
   "apps/server/src/todo-list/contract.ts:dup:3335ebb9": 1,
   "apps/server/src/todo-list/contract.ts:dup:674e8248": 1,
@@ -179,8 +177,6 @@
   "scripts/gates/check-scope.ts:dup:289787a6": 1,
   "scripts/gates/check-scope.ts:dup:724ef957": 1,
   "scripts/gates/check-scope.ts:dup:8a9fccf9": 1,
-  "scripts/gates/check-scope.ts:dup:c67ad59d": 1,
-  "scripts/gates/check-scope.ts:dup:f03046b6": 1,
   "scripts/gen/prompts-doc.ts:dup:8034fe56": 1,
   "scripts/gen/shown-kinds.ts:dup:c9a78740": 1
 }

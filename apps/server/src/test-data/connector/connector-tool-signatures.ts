@@ -1,55 +1,54 @@
 import "../only-in-tests";
 /** Every connector tool as `name(its arguments, sorted)`, sorted: what `tools/list` offers his token (`mcp.test.ts`). */
-export const CONNECTOR_TOOL_SIGNATURES = [
-  "act_in_chat(act,chat,confirmed,key,message,typing)",
-  "answer_decision(cardVersion,edit,name,note,options,person,rate,ref,revise,undo,until)",
-  "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
-  "change_appointment(action,appointment)",
-  "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-  "change_design(change,said)",
-  "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
-  "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
-  "change_setting(changes,confirmed,said)",
-  "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
-  "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
-  "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
-  "fetch(at,fromTurn,id,limit,until)",
-  "open_mac_step(said,step)",
-  "read_action_log(before,limit)",
-  "read_appointments(appointment,pushId)",
-  "read_area_page(name)",
-  "read_chat_list(archived,before,ifNot,limit,merged,sources)",
-  "read_chat_page(after,around,before,chat,limit,person,watch)",
-  "read_chats(before,chat,from,to,who)",
-  "read_day(date)",
-  "read_design_catalog(ifNot)",
-  "read_inbox(after,ifNot,limit,pushId)",
-  "read_instructions(cursor,history,ifNot,limit,query)",
-  "read_integrations()",
-  "read_life_status()",
-  "read_matter(id)",
-  "read_matters(area,before,ifNot,noProject,person,project,state)",
-  "read_memory_changes(about,cursor,limit,run,since,types)",
-  "read_message_versions(message)",
-  "read_new_events(arguments,cursor,event,limit)",
-  "read_observation(id)",
-  "read_open_todo_items(cursor,limit,list)",
-  "read_people_and_organizations(before,cursor,ifNot,limit,name,query)",
-  "read_person_pictures(ids)",
-  "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
-  "read_processing_runs(cursor,limit,steps)",
-  "read_quick_suggestions(chat,pushId)",
-  "read_registered_agents(ifNot)",
-  "read_resource_samples()",
-  "read_settings(ifNot,key,section)",
-  "read_spending(month)",
-  "read_thread(before,ifNot)",
-  "read_voice_note_words(message)",
-  "record_instruction(effect,replaces,said,scope,text,until,via)",
-  "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)",
-  "revoke_paired_app(client,confirmed,said)",
-  "search(from,query,to)",
-  "search_chat_messages(before,chat,limit,q,sources)",
-  "tell_life(asked,said)",
-  "translate_text(chat,into,text)",
-];
+export const CONNECTOR_TOOL_SIGNATURES =
+  `act_in_chat(act,chat,confirmed,key,message,typing)
+answer_decision(cardVersion,edit,name,note,options,person,rate,ref,revise,undo,until)
+ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)
+change_appointment(action,appointment)
+change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)
+change_design(change,said)
+change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)
+change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)
+change_setting(changes,confirmed,said)
+change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)
+correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)
+delete_from_memory(about,confirm,cuts,refs,said,withSources)
+fetch(at,fromTurn,id,limit,until)
+open_mac_step(said,step)
+read_action_log(before,limit)
+read_appointments(appointment,pushId)
+read_area_page(name)
+read_chat_list(archived,before,ifNot,limit,merged,sources)
+read_chat_page(after,around,before,chat,limit,person,watch)
+read_chats(before,chat,from,to,who)
+read_day(date)
+read_design_catalog(ifNot)
+read_inbox(after,ifNot,limit,pushId)
+read_instructions(cursor,history,ifNot,limit,query)
+read_integrations()
+read_life_status()
+read_matter(id)
+read_matters(area,before,ifNot,noProject,person,project,state)
+read_memory_changes(about,cursor,limit,run,since,types)
+read_message_versions(message)
+read_new_events(arguments,cursor,event,limit)
+read_observation(id)
+read_open_todo_items(cursor,limit,list)
+read_people_and_organizations(before,cursor,ifNot,limit,name,query)
+read_person_pictures(ids)
+read_places_visited(at,from,latitude,longitude,place,radiusM,to)
+read_processing_runs(cursor,limit,steps)
+read_quick_suggestions(chat,pushId)
+read_registered_agents(ifNot)
+read_resource_samples()
+read_settings(ifNot,key,section)
+read_spending(month)
+read_thread(afterId,before,beforeId,ifNot)
+read_voice_note_words(message)
+record_instruction(effect,replaces,said,scope,text,until,via)
+request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)
+revoke_paired_app(client,confirmed,said)
+search(from,query,to)
+search_chat_messages(before,chat,limit,q,sources)
+tell_life(asked,said)
+translate_text(chat,into,text)`.split("\n");
