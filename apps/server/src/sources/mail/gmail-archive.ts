@@ -19,7 +19,7 @@ import {
   openArchiveReadOnly,
   readArchived,
 } from "../archive/archived";
-import type { SentMail } from "../shared/contract";
+import type { Newest, SentMail } from "../shared/contract";
 import { isSentToAny } from "../shared/contract";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
@@ -274,5 +274,5 @@ export function readGmailSentTo(
 }
 
 /** Its newest message, for its card. */
-export const newestGmail = () =>
-  newestArchived("gmail", "select at from messages order by at desc limit 1");
+export const newestGmail = (dir = ARCHIVE): Newest =>
+  newestArchived("gmail", "select max(at) as at from messages", dir);

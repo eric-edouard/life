@@ -164,11 +164,38 @@ export function readScreen(
 // ponytail: two iOS devices in use at once (an iPhone and an iPad) show as one; a setting naming retired devices then.
 export function newestScreen(dir = ARCHIVE, biome = BIOME): Newest {
   const peers = readPeers(biome);
-  const newest = newestArchived(
-    "screen",
-    "select max(at) as at, device as label from events group by device order by at desc",
-    dir
-  );
+  // The archive's unique key starts with (device, stream, at): one max seek per
+  // known device and stream, instead of grouping all archived events.
+  const db = openArchiveReadOnly("screen", dir);
+  const newest = ((): Newest => {
+    try {
+      const latest = newestArchived(
+        "screen",
+        "select max(at) as at from events",
+        dir
+      );
+      const byStream = db.query<{ at: string | null }, [string, Stream]>(
+        "select max(at) as at from events where device = ? and stream = ?"
+      );
+      const parts = peers
+        .flatMap((peer) => {
+          const at = [
+            byStream.get(peer.id, "app")?.at,
+            byStream.get(peer.id, "web")?.at,
+          ]
+            .filter((value): value is string => Boolean(value))
+            .sort((a, b) => a.localeCompare(b))
+            .at(-1);
+          return at ? [{ at, label: peer.id }] : [];
+        })
+        .sort(
+          (a, b) => b.at.localeCompare(a.at) || a.label.localeCompare(b.label)
+        );
+      return { at: latest.at, parts };
+    } finally {
+      db.close();
+    }
+  })();
   const platformOf = (id: string) => peers.find((p) => p.id === id)?.platform;
   const current = (newest.parts ?? []).filter(
     (p, i, all) =>

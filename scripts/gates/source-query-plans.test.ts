@@ -1,7 +1,7 @@
 // Every registered source's reads, explained on disposable stores opened by the production openers (the archive's) or
 // holding the app's own schema rows (Messages, Mail, Photos): no SCAN of a big table outside BASELINE, which only shrinks.
 import { Database } from "bun:sqlite";
-import { expect, onTestFinished, spyOn, test } from "bun:test";
+import { describe, expect, test as it, onTestFinished, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -22,6 +22,7 @@ import {
   archiveDb,
   archivedMessageId,
   incomingArchived,
+  readArchivedHolding,
   readArchivedMessageAt,
 } from "@life/server/src/sources/archive/archived";
 import { bridgedMessaging } from "@life/server/src/sources/bridges/bridged-chats";
@@ -82,6 +83,9 @@ import {
   PHOTOS_STORE_SCHEMA,
 } from "@life/server/src/test-data/store-fixtures";
 
+import { testWorkspace } from "../shared/test-workspace";
+import { METADATA_BASELINE, metadataRuns } from "./source-metadata-query-plans";
+
 const SINCE = new Date("2026-12-01T00:00:00Z");
 const BEFORE = new Date("2026-12-02T00:00:00Z");
 type Code = (...args: never[]) => unknown;
@@ -133,17 +137,7 @@ const READ_PATHS: Record<
   store: "no: the copier's app store, its reads in the copier tests",
   zoneSamples: "plan",
 };
-/** `plan` members still without a disposable-store run (their readers take no store path yet). Only shrinks. */
-const UNPLANNED: (keyof typeof READ_PATHS)[] = [
-  "handleAliases",
-  "holding",
-  "newest",
-  "ownAccounts",
-  "photos",
-  "pictures",
-  "shownNameOf",
-  "zoneSamples",
-];
+const UNPLANNED: (keyof typeof READ_PATHS)[] = [];
 const METHODS = (Object.keys(READ_PATHS) as (keyof typeof READ_PATHS)[])
   .filter((k) => READ_PATHS[k] === "plan" && !UNPLANNED.includes(k))
   .toSorted();
@@ -255,7 +249,7 @@ const BASELINE: Record<string, Record<string, number>> = {
 };
 
 // Parameterized readers only. Calling SOURCES' closures would open the owner's stores.
-test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposable-store plan fixture", () => {
+it("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposable-store plan fixture", async () => {
   const root = mkdtempSync(join(tmpdir(), "source-query-plans-"));
   onTestFinished(() => rmSync(root, { force: true, recursive: true }));
   const hs = lineHomeserver();
@@ -470,10 +464,31 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     const expected = SOURCES.filter((s) => !NON_SQLITE.includes(s.name))
       .flatMap((s) =>
         METHODS.filter(
-          (method) => typeof Reflect.get(s, method) === "function"
+          (method) =>
+            typeof Reflect.get(s, method) === "function" ||
+            (method === "photos" && s.photos !== undefined)
         ).map((method) => `${s.name}.${method}`)
       )
       .toSorted();
+    Object.assign(
+      runs,
+      await metadataRuns({
+        root,
+        archive,
+        mailRoot,
+        photosRoot,
+        since: SINCE,
+        before: BEFORE,
+      })
+    );
+    for (const source of SOURCES) {
+      const table = source.store?.copies;
+      if (table) {
+        runs[`${source.name}.holding`] = (): void => {
+          readArchivedHolding(source.name, table, archive);
+        };
+      }
+    }
     expect(Object.keys(runs).toSorted()).toEqual(expected);
     // Messaging's reads run in the tests below: iMessage's, WhatsApp's, and every bridged network's through LINE's.
     expect(
@@ -495,7 +510,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
         flagIndexScans: true,
       });
     }
-    expect(problems).toEqual(BASELINE);
+    expect(problems).toStrictEqual({ ...BASELINE, ...METADATA_BASELINE });
   } finally {
     noAddresses.mockRestore();
   }
@@ -568,7 +583,7 @@ function expectIndexed(
   ).toEqual(MESSAGING_BASELINE[name]);
 }
 
-test("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
+it("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
   const hs = lineHomeserver();
   onTestFinished(() => {
     hs.hs.close();
@@ -615,7 +630,7 @@ test("bridged reads: the list, a page each way, a message's versions, read throu
   });
 });
 
-test("WhatsApp reads: the list, a page each way, versions, changed and a message's instant seek by index", () => {
+it("WhatsApp reads: the list, a page each way, versions, changed and a message's instant seek by index", () => {
   const dir = mkdtempSync(join(tmpdir(), "plans-wa-"));
   const archive = join(dir, "archive");
   const whatsapp = join(dir, "app");
@@ -661,7 +676,7 @@ test("WhatsApp reads: the list, a page each way, versions, changed and a message
   });
 });
 
-test("capture-windowed-query-plans: iMessage messaging reads explain all queries under flagIndexScans", () => {
+it("capture-windowed-query-plans: iMessage messaging reads explain all queries under flagIndexScans", () => {
   const dir = mkdtempSync(join(tmpdir(), "plans-im-"));
   const path = join(dir, "chat.db");
   const db = new Database(path);
@@ -709,7 +724,7 @@ test("capture-windowed-query-plans: iMessage messaging reads explain all queries
   });
 });
 
-test("capture-archive-at-index-gate: an archive missing its (at) index is caught scanning messages", () => {
+it("capture-archive-at-index-gate: an archive missing its (at) index is caught scanning messages", () => {
   const archive = mkdtempSync(join(tmpdir(), "plans-no-at-"));
   onTestFinished(() => rmSync(archive, { force: true, recursive: true }));
   openWhatsapp(archive).close();
@@ -730,9 +745,28 @@ test("capture-archive-at-index-gate: an archive missing its (at) index is caught
   ).toContain("whatsapp.read: SCAN messages");
 });
 
-test("capture-read-paths-typed: a Descriptor member left out of READ_PATHS does not compile", () => {
+it("capture-read-paths-typed: a Descriptor member left out of READ_PATHS does not compile", () => {
   const { read: _read, ...withoutRead } = READ_PATHS;
   // @ts-expect-error `read` is a Descriptor member, so READ_PATHS must classify it
   const unclassified: typeof READ_PATHS = withoutRead;
   expect(unclassified).not.toHaveProperty("read");
+});
+
+describe("phone end query", () => {
+  it("capture-phone-end-window: a recovery query must seek within a bounded time range", () => {
+    using ws = testWorkspace();
+    const root = ws.path;
+    openPhone(root).close();
+    const plans = explainedOf(() => {
+      readEndedPhoneCalls(SINCE, BEFORE, root, new Map());
+    });
+    expect(
+      plans.some((q) =>
+        q.plan.some(
+          (line) =>
+            line.includes("calls_by_at") && line.includes("at>? AND at<?")
+        )
+      )
+    ).toBe(true);
+  });
 });

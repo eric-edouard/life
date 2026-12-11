@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,7 +58,7 @@ function phoneFixture() {
   return { add, copy, db, dir, edit, source, versions };
 }
 
-test("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing", () => {
+it("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -82,7 +82,7 @@ test("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, o
   ]);
 });
 
-test("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged store is never opened again", () => {
+it("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged store is never opened again", () => {
   const phone = phoneFixture();
   phone.add(1);
   expect(phone.copy()).toBe(1);
@@ -102,7 +102,7 @@ test("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged 
   }
 });
 
-test("capture-phone-late-synced-and-old-edit-archived: a call synced late with an old date lands; an edit to an old call lands within one lap", () => {
+it("capture-phone-late-synced-and-old-edit-archived: a call synced late with an old date lands; an edit to an old call lands within one lap", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(2 * SLICE)) {
     phone.add(pk);
@@ -118,7 +118,7 @@ test("capture-phone-late-synced-and-old-edit-archived: a call synced late with a
   expect(phone.versions().at(-1)).toEqual([`call-${2 * SLICE}`, 99]);
 });
 
-test("capture-open-lap-continues-without-stamp-change: an unchanged stamp never hides an open lap", () => {
+it("capture-open-lap-continues-without-stamp-change: an unchanged stamp never hides an open lap", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -136,7 +136,7 @@ test("capture-open-lap-continues-without-stamp-change: an unchanged stamp never 
   expect(JSON.parse(readFileSync(checkpoint, "utf8")).lap).toBeUndefined();
 });
 
-test("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with an old edit time, and a deletion with no edit, are archived", () => {
+it("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with an old edit time, and a deletion with no edit, are archived", () => {
   const notes = notesFixture();
   const copy = () => copyNotes(notes.source, notes.dir, notes.now, SLICE);
   notes.save(1, noteData("first"));
@@ -149,7 +149,7 @@ test("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with
   expect(copy()).toBe(1);
 });
 
-test("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice lap lands in the very next pass", () => {
+it("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice lap lands in the very next pass", () => {
   const { add, dir, now, source } = whatsappFixture();
   const bridges = join(source, "no-bridges");
   const copy = (ms: number) =>
@@ -176,7 +176,7 @@ test("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice
   ).toBeDefined();
 });
 
-test("two copiers sharing one archive both move in one round, one with a backlog", () => {
+it("two copiers sharing one archive both move in one round, one with a backlog", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -201,7 +201,7 @@ function abortInserts(path: string, table: string) {
   };
 }
 
-test("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice", () => {
+it("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(2 * SLICE)) {
     phone.add(pk);
@@ -233,4 +233,41 @@ test("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-sl
   expect(() => copy(1)).toThrow("crash");
   liftWhatsapp();
   expect([copy(2), copy(3), copy(4)]).toEqual([SLICE, 0, 0]);
+});
+
+const malformedPhoneFixture = (): ReturnType<typeof phoneFixture> => {
+  const phone = phoneFixture();
+  const pks = pksTo(2 * SLICE);
+  for (const pk of pks) {
+    phone.add(pk);
+  }
+  phone.db.run(
+    "update ZCALLRECORD set ZUNIQUE_ID = '' where Z_PK = 1; update ZCALLRECORD set ZUNIQUE_ID = null where Z_PK = 2; update ZCALLRECORD set ZDURATION = -1 where Z_PK = 3"
+  );
+  return phone;
+};
+
+describe("malformed phone rows", () => {
+  it("capture-phone-malformed-rows-advance: invalid ids and durations never poison either slice", () => {
+    const phone = malformedPhoneFixture();
+    const last = 2 * SLICE;
+    const editedDuration = 22;
+    expect([phone.copy(), phone.copy(), phone.copy()]).toStrictEqual([
+      1,
+      SLICE,
+      0,
+    ]);
+    expect(phone.versions().map(([id]) => id)).toStrictEqual(
+      pksTo(last)
+        .slice(SLICE - 1)
+        .map((pk) => `call-${pk}`)
+    );
+    phone.edit(last, editedDuration);
+    expect([phone.copy(), phone.copy(), phone.copy()]).toStrictEqual([0, 1, 0]);
+    expect(phone.versions().at(-1)).toStrictEqual([
+      `call-${last}`,
+      editedDuration,
+    ]);
+    phone.db.close();
+  });
 });

@@ -2,7 +2,7 @@ import { HOUR } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { Row } from "../archive/archived";
 import { ARCHIVE, newestArchived, readArchived } from "../archive/archived";
-import type { Descriptor } from "../shared/contract";
+import type { Descriptor, Newest } from "../shared/contract";
 import { sourceFile } from "../shared/normalize";
 import type { NoteFile } from "./notes-copy";
 import { copyNotes } from "./notes-copy";
@@ -107,8 +107,8 @@ export function readAppleNotes(
 }
 
 /** The newest note version the archive kept (the status snapshot). */
-export const newestNote = () =>
-  newestArchived("notes", "select at from versions order by at desc limit 1");
+export const newestNote = (dir = ARCHIVE): Newest =>
+  newestArchived("notes", "select max(at) as at from versions", dir);
 
 export const notesSource: Descriptor = {
   integration: {

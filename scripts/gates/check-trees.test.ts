@@ -256,3 +256,15 @@ describe("preflight-reuse-needs-identical-clean-tree: dirty and changed trees re
     );
   });
 });
+
+describe("check artifact retention", () => {
+  it("check-retains-step-timings: check cleanup preserves its timing history", async () => {
+    const check = await Bun.file("scripts/gates/check.ts").text();
+    const cleanup = check.slice(
+      check.indexOf("Only the current failures stay"),
+      check.indexOf("Wall-clock limits")
+    );
+    expect(cleanup).toContain('"timings.jsonl"');
+    expect(cleanup).toContain(".includes(entry)");
+  });
+});

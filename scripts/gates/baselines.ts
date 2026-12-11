@@ -37,6 +37,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/query-plans.test.ts": ["SCAN_OK"],
   "scripts/gates/voice-query-plans.test.ts": ["BASELINE"],
   "scripts/gates/real-time-in-tests.test.ts": ["CAPS"],
+  "scripts/gates/source-metadata-query-plans.ts": ["METADATA_BASELINE"],
   "scripts/gates/source-query-plans.test.ts": [
     "BASELINE",
     "MESSAGING_BASELINE",

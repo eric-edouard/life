@@ -8,7 +8,7 @@ import {
   readArchived,
   readArchivedMessageAt,
 } from "../archive/archived";
-import type { Descriptor } from "../shared/contract";
+import type { Descriptor, Newest } from "../shared/contract";
 
 // The GitHub source, as stored: the issues and issue comments Life copied into `archive/github.sqlite` (one chat per
 // issue, `owner/name#12`, each version kept, like a bridge's), read from there and never asked of GitHub again (his word
@@ -38,8 +38,8 @@ export function readGithub(
 }
 
 /** Its newest message, for its card. */
-export const newestGithub = () =>
-  newestArchived("github", "select at from messages order by at desc limit 1");
+export const newestGithub = (dir = ARCHIVE): Newest =>
+  newestArchived("github", "select max(at) as at from messages", dir);
 
 export const githubSource: Descriptor = {
   // Every issue is a thread of many: never a 1:1 chat.

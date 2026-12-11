@@ -395,7 +395,6 @@ test("now is read only through clock()", () => {
 
 // The matter log's folds read the records' own instants from one source, `recordInstantsNow`: a writer folding with
 // other instants than its readers writes lines every read refuses (`instantOf` is for tests alone).
-// Each fold's instants argument, by position; `appendMatterEvent` takes them as `opts.instantOf`, for tests alone.
 const INSTANTS_AT: Record<string, number> = {
   foldMatterEvents: 2,
   projectMatterEvents: 1,
@@ -432,21 +431,25 @@ const argsAt = (text: string, from: number) => {
   }
   return args.map((a) => a.trim());
 };
-test("every fold of the matter log in production reads its instants from recordInstantsNow", () => {
+const matterInstantOverridesOf = (text: string): string[] =>
+  [...text.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
+    const args = argsAt(text, m.index + m[0].length);
+    const at = INSTANTS_AT[m[1] as string];
+    const isOther =
+      at === undefined
+        ? args.some((a) => INSTANT_OF.test(a))
+        : !RECORD_INSTANTS.has(args[at] ?? "");
+    return isOther ? [`${m[0]}${args.join(", ")})`] : [];
+  });
+test("matter-fold-instant-gate: every fold in production reads its instants from recordInstantsNow", () => {
   const overrides = [...texts()].flatMap(([f, t]) =>
-    [...t.matchAll(MATTER_FOLD_CALL)].flatMap((m) => {
-      const args = argsAt(t, m.index + m[0].length);
-      const at = INSTANTS_AT[m[1] as string];
-      const isOther =
-        at === undefined
-          ? args.some((a) => INSTANT_OF.test(a))
-          : !RECORD_INSTANTS.has(args[at] ?? "");
-      return isOther ? [`${f}: ${m[0]}${args.join(", ")})`] : [];
-    })
+    matterInstantOverridesOf(t).map((m) => `${f}: ${m}`)
   );
-  expect(overrides).toEqual([]);
+  expect(overrides).toStrictEqual([]);
+  expect(
+    matterInstantOverridesOf("projectMatterLog(log,x); projectMatterLog(log)")
+  ).toStrictEqual(["projectMatterLog(log, x)"]);
 });
-
 // A calendar day is `localDate`, `dayNow` or `daysBefore`; a tripwire (`iso(…).slice` slips by).
 test("no calendar day is cut from a UTC instant", () => {
   expect(
@@ -603,13 +606,13 @@ describe("the desk's runtime choice", () => {
 // Claude Code runs a copy of the plugin (`~/.claude/plugins/cache/life/life/<version>/`), so it imports nothing outside its
 // folder but Claude Code's own types; the server reads only its wire contract, door-wire.ts (its tests drive the hooks too).
 test("the Claude plugin is self-contained, and the server imports only its door wire", () => {
-  const PLUGIN = "apps/claude-plugin";
-  const outside = repoFiles(LIFE_CODE_DIR, [PLUGIN], [".ts"]).flatMap((f) =>
+  const Plugin = "apps/claude-plugin";
+  const outside = repoFiles(LIFE_CODE_DIR, [Plugin], [".ts"]).flatMap((f) =>
     [...readFileSync(join(LIFE_CODE_DIR, f), "utf8").matchAll(SPEC)]
       .map(([, spec = ""]) =>
         spec.startsWith(".") ? join(dirname(f), spec) : spec
       )
-      .filter((to) => to !== "claude-code" && !to.startsWith(`${PLUGIN}/`))
+      .filter((to) => to !== "claude-code" && !to.startsWith(`${Plugin}/`))
       .map((to) => `${f} → ${to}`)
   );
   expect(outside).toEqual([]);
@@ -617,8 +620,8 @@ test("the Claude plugin is self-contained, and the server imports only its door 
     .flatMap(([f, text]) =>
       [...text.matchAll(FROM)].map(([, spec = ""]) => join(dirname(f), spec))
     )
-    .filter((to) => to.startsWith(`${PLUGIN}/`));
-  expect(new Set(intoPlugin)).toEqual(new Set([`${PLUGIN}/door-wire`]));
+    .filter((to) => to.startsWith(`${Plugin}/`));
+  expect(new Set(intoPlugin)).toEqual(new Set([`${Plugin}/door-wire`]));
 });
 
 // Test code never sits in a production folder (8 Dec 2026 architecture audit, theme 7): fixtures, fakes and harnesses
