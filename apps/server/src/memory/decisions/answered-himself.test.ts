@@ -1,4 +1,13 @@
-import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
@@ -12,7 +21,10 @@ import { DECISIONS } from "./agent-question-lines";
 import { settledBetween } from "./agent-question-state";
 import { agentQuestionsNow } from "./agent-questions";
 import { answerAgentQuestion } from "./answer-agent-question";
-import { withdrawDraftsAnsweredInChat } from "./answered-himself";
+import {
+  takeMattersHeAnswered,
+  withdrawDraftsAnsweredInChat,
+} from "./answered-himself";
 import { requestDecision } from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
@@ -369,4 +381,30 @@ test("his mail answers a chat draft never: a chat card's withdrawal is its chat'
   expect(withdrawDraftsAnsweredInChat(later(6 * MIN), () => [], mail)).toEqual(
     []
   );
+});
+
+describe("his-send-busy-matter-index", () => {
+  it("a busy matter index never stops his answer's take: logged, not thrown", async () => {
+    const matterId = "matter_00000000b701";
+    seedMatterEvents([
+      {
+        at: NOW.toISOString(),
+        goal: "The gate is painted",
+        id: matterId,
+        matterKey: matterId,
+        primary: { at: NOW.toISOString(), ref: "msg:gmail|b701" },
+        title: "Gate",
+      },
+    ]);
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    try {
+      expect(() => takeMattersHeAnswered([matterId], NOW)).not.toThrow();
+    } finally {
+      lock.mockRestore();
+    }
+    expect(readMatterById(matterId)?.heldSince).toBeUndefined();
+  });
 });

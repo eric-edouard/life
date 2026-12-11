@@ -1,4 +1,6 @@
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { Refused } from "../../core/refused";
 import type { StoredDraft } from "../asks/draft";
 import { OWNER } from "../identity/read-truth";
 import { recordMatterControl } from "../matters/matter-controls";
@@ -124,10 +126,18 @@ export function withdrawDraftsAnsweredInChat(
 export function takeMattersHeAnswered(
   matters: readonly (string | undefined)[],
   now: Date
-) {
+): void {
   for (const m of new Set(matters)) {
-    if (m) {
-      recordMatterControl(m, { kind: "take" }, { now });
+    try {
+      if (m) {
+        recordMatterControl(m, { kind: "take" }, { now });
+      }
+    } catch (error) {
+      // A busy matter index never stops his send or withdrawal: logged, like code's step endings.
+      if (!(error instanceof Refused)) {
+        throw error;
+      }
+      log("matter.stale_write", { matter: m, why: error.message });
     }
   }
 }
