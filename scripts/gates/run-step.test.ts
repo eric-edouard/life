@@ -3,7 +3,7 @@ import { expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import process from "node:process";
 import { untilAnswers } from "@life/server/src/core/proc";
 import { testWorkspace } from "../shared/test-workspace";
@@ -30,14 +30,14 @@ const untilGone = (pid: number) =>
     50
   );
 
-// Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
+// Fire the watchdog only after fixture readiness, output draining and child exec when required; a broken fixture has a deadline.
 const LIMIT = 8000;
 const SHORT_LIMIT_MS = 50;
 async function runToLimit(
   cmd: string[],
   dir: string,
   limitMs = LIMIT,
-  outputReady = ""
+  readyWhen: { output?: string; process?: string } = {}
 ) {
   let ready: ReturnType<typeof setInterval> | undefined;
   try {
@@ -59,7 +59,21 @@ async function runToLimit(
         ready = setInterval(() => {
           if (
             existsSync(join(dir, "ready")) &&
-            readFileSync(join(dir, "step.log"), "utf8").includes(outputReady)
+            readFileSync(join(dir, "step.log"), "utf8").includes(
+              readyWhen.output ?? ""
+            ) &&
+            (readyWhen.process === undefined ||
+              basename(
+                Bun.spawnSync([
+                  "ps",
+                  "-p",
+                  readFileSync(join(dir, "ready"), "utf8").trim(),
+                  "-o",
+                  "comm=",
+                ])
+                  .stdout.toString()
+                  .trim()
+              ) === readyWhen.process)
           ) {
             trigger();
           }
@@ -69,7 +83,7 @@ async function runToLimit(
       undefined,
       join(dir, "step.log")
     ).result;
-    expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("stuck:");
+    expect(await Bun.file(join(dir, "step.log")).text()).toContain("stuck:");
     return result;
   } finally {
     clearInterval(ready);
@@ -131,13 +145,13 @@ test("a process a step leaves behind, holding its output open, is killed at the 
     [
       "sh",
       "-c",
-      'sleep 60 & echo left; : > "$1"',
+      'sleep 60 & echo left; echo $! > "$1"',
       "sh",
       join(dir.path, "ready"),
     ],
     dir.path,
     LIMIT,
-    "left"
+    { output: "left", process: "sleep" }
   );
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("left");
@@ -264,7 +278,7 @@ test("check-streams-step-output-before-exit", async () => {
       log
     );
     await logged.promise;
-    expect(readFileSync(log, "utf8")).toBe("live output\n");
+    expect(await Bun.file(log).text()).toBe("live output\n");
     // Exit is still pending when its output is already visible.
     exited.resolve(0);
     expect((await result).code).toBe(0);

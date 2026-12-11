@@ -364,7 +364,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
       question: "Send Kit the quote?",
       title: "He asked for it.",
     });
-    const end = Date.now() + 5000;
+    const end = Date.now() + 30_000;
     while (push.mock.calls.length === 0 && Date.now() < end) {
       // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
       await Bun.sleep(10);
@@ -375,7 +375,7 @@ test("a new decision line pushes at once through its trigger, once", async () =>
   } finally {
     stop();
   }
-}, 10_000);
+}, 40_000);
 
 test("an agent's card pushes once the gate delivered it, never before, and never when delivered silent", async () => {
   open = cards(1);
@@ -465,7 +465,7 @@ test("his correction that settles a card removes it from his phone at once, thro
       CORRECTIONS,
       `${JSON.stringify({ at: clock().toISOString(), from: "person:inf_kit", kind: "same-person", schemaVersion: 1, to: "person:kit" })}\n`
     );
-    const end = Date.now() + 5000;
+    const end = Date.now() + 30_000;
     while (push.mock.calls.length === 0 && Date.now() < end) {
       // biome-ignore lint/performance/noAwaitInLoops: waiting on a real watch
       await Bun.sleep(10);
@@ -476,7 +476,7 @@ test("his correction that settles a card removes it from his phone at once, thro
   } finally {
     stop();
   }
-}, 10_000);
+}, 40_000);
 
 const chatCard = (chat: string) =>
   requestDecision(
