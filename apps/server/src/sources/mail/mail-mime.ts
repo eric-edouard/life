@@ -216,14 +216,25 @@ export function ownWordsOf(text: string) {
     .trim();
 }
 
-function wordsOf(message: Part) {
-  const text = textOf(message)?.text ?? "";
+/** HTML document or layout markup in a raw mail body (as `gog gmail get` stores HTML-only mail). */
+const HTML_MAIL = /<(?:!doctype\s+html|html|head|style|body|table|div)\b/iu;
+
+/**
+ * A mail's own readable words: strips HTML when present, collapses extra spaces and blank lines, and drops quoted
+ * reply history (`ownWordsOf`). Shared by Apple Mail (`wordsOf`) and Gmail (`readGmail`).
+ */
+export const mailWordsOf = (text: string): string => {
+  const plain = HTML_MAIL.test(text) ? htmlTextOf(text) : text;
   return ownWordsOf(
-    text
-      .replace(/[ \t ]+/g, " ")
-      .replace(/\s*\n\s*/g, "\n")
+    plain
+      .replace(/[ \t\u00a0]+/gu, " ")
+      .replace(/\s*\n\s*/gu, "\n")
       .trim()
   );
+};
+
+function wordsOf(message: Part) {
+  return mailWordsOf(textOf(message)?.text ?? "");
 }
 
 /** The RFC 822 message inside an .emlx file: a byte-length line, the message, then a plist. */
