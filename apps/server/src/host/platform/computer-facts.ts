@@ -2,7 +2,7 @@ import { SECOND } from "../../core/clock";
 
 const GB = 1e9;
 
-const APPLE = /^Apple /u;
+const APPLE = /^Apple /;
 
 export const LOCAL_LANGUAGES = [
   "English",

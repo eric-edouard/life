@@ -145,6 +145,7 @@ interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
   nightWhen?: (ctx: NightProcessingContext) => boolean;
   /** What the step reads on one night at ten years of data, in one sentence (`scripts/gates/night-cursors.test.ts`). */
   perNight?: string;
+  prepare?: (ctx: NightProcessingContext) => Promise<void>;
   run: (
     ctx: NightProcessingContext,
     opts?: ProcessingStepOptions
@@ -236,10 +237,10 @@ const summaryWorkIn = async (
 
 /** Prepares exchange counts, mentions, each step add-on's own work (`prepare`) and the exchange reads once per night. */
 async function prepareYearWork(ctx: NightProcessingContext, from: string) {
-  for (const step of ADD_ON_STEPS) {
-    if ("prepare" in step) {
+  for (const step of PROCESSING_STEPS) {
+    if (step.prepare) {
       // biome-ignore lint/performance/noAwaitInLoops: the add-ons prepare in night order
-      await step.prepare(ctx, addOnDepsOf(ctx));
+      await step.prepare(ctx);
     }
   }
   ctx.exchangeReadWork = await exchangeReadWorkIn(ctx, from).catch(
@@ -263,6 +264,12 @@ const addOnStepOf = (step: (typeof ADD_ON_STEPS)[number]) =>
     name: step.name,
     logStep: "logStep" in step ? step.logStep : undefined,
     perNight: step.perNight,
+    ...("prepare" in step
+      ? {
+          prepare: (ctx: NightProcessingContext) =>
+            step.prepare(ctx, addOnDepsOf(ctx)),
+        }
+      : {}),
     run: (ctx: NightProcessingContext, opts: ProcessingStepOptions = {}) =>
       step.run(ctx, opts, addOnDepsOf(ctx)),
   }) as ProcessingStep;

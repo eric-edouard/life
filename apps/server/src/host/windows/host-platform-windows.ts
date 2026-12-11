@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SETUP_PAGE_FILE } from "../../core/platform";
+import { notDone } from "../../core/refused";
 import type { HostPlatform } from "../platform/host-platform-contract";
 import { MAC_JOBS } from "../platform/launchd-mac";
 import { windowsCloudFolders } from "./backup-windows";
@@ -38,7 +39,7 @@ export const WINDOWS_HOST: HostPlatform = {
   localVoiceLaunch: () => undefined,
   openSetup: async (step) => {
     if (!existsSync(SETUP_PAGE_FILE)) {
-      throw new Error("Not done: Life's setup page is not running here.");
+      throw notDone("Life's setup page is not running here.");
     }
     const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
     await openInBrowser(setupPageUrlOf(page, step.page));

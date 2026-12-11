@@ -15,7 +15,7 @@ interface Proc {
   rssKb: number;
 }
 
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/u;
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
 /** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line. */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
@@ -58,7 +58,7 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
 ];
 /** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
 const BRIDGE_COMMAND = "./bridge -c config.yaml";
-const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/u;
+const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/;
 const BRIDGES = new Set<string>(
   NETWORKS.map(
     (
@@ -73,7 +73,7 @@ const BRIDGES = new Set<string>(
   )
 );
 /** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
-const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/u;
+const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
 type Envs = ReadonlyMap<number, string>;
@@ -165,14 +165,14 @@ export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
   );
 }
 
-const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/u;
-const FREE = /free percentage:\s*(\d+)%/u;
-const SWAP_USED = /used = ([\d.]+)M/u;
+const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
+const FREE = /free percentage:\s*(\d+)%/;
+const SWAP_USED = /used = ([\d.]+)M/;
 const SPACES = /\s+/u;
-const BATTERY = /(\d+)%/u;
-const ON_AC = /AC Power/u;
+const BATTERY = /(\d+)%/;
+const ON_AC = /AC Power/;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
-const THERMAL_WARNING = /warning level[^\n]*?(\d+)/iu;
+const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
 
 /** Free disk in GB from `df -k /`'s output, or null when it failed. */
 export const diskFreeGbOf = (df: string | null) => {
@@ -208,7 +208,7 @@ export function systemOf(o: {
   };
 }
 
-const ENV_LINE = /^\s*(\d+)\s+(.*)$/u;
+const ENV_LINE = /^\s*(\d+)\s+(.*)$/;
 /** `ps -Eww -o pid=,command=`'s lines for `pids`: each one's command line then its environment, by pid. */
 export const parseEnvs = (out: string): Envs =>
   new Map(

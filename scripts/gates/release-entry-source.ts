@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { CodeNode } from "@life/server/src/test-data/architecture-gate";
 import {
   calledOf,
@@ -278,10 +278,7 @@ const recordMutation = (
       ...(x.type === "TemplateElement" ? [x.value] : []),
     ]),
   ];
-  const hash = createHash("sha256")
-    .update(JSON.stringify(normalized))
-    .digest("hex")
-    .slice(0, 16);
+  const hash = sha256Hex(JSON.stringify(normalized)).slice(0, 16);
   const key = `${qualified}|${binding?.file ?? object}:${name}|${hash}`;
   walk.calls[key] = (walk.calls[key] ?? 0) + 1;
 };

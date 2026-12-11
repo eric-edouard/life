@@ -16,7 +16,7 @@ import { ask } from "../cards/asks";
 // one agent (`desk/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
 const SPACES = /\s+/u;
-const NON_WORD = /\W+/gu;
+const NON_WORD = /\W+/g;
 /** One wake word as the voice server may write it: its words, with any spaces or punctuation between them. */
 const phrase = (w: string) =>
   w.trim().split(SPACES).map(RegExp.escape).join(String.raw`\W+`);

@@ -47,11 +47,9 @@ const personasStep = {
     "Nothing while no paged person is a week past their persona; else the stored inputs (`persona_inputs`) of the eligible whose chats, recordings and people did not move, and every month of the chats of the rest (him: of everyone paged, once a week).",
   run: (_ctx: AddOnStepContext, opts: AddOnStepOptions = {}) =>
     personas({ refuseWhenOff: opts.refuseWhenOff }),
-  spendsOnCli: true,
 } as const;
 
 const historiesStep = {
-  cliOptions: ["--from <month>", "--force"],
   logStep: "memory.history",
   name: "histories",
   perNight:
@@ -92,7 +90,6 @@ const historiesStep = {
     }
     return histories(pending);
   },
-  spendsOnCli: true,
 } as const;
 
 /** The step add-ons' steps, in night order: the night and the CLI run these, never a second registration. */

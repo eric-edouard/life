@@ -14,7 +14,7 @@ import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix
 
 export const hasChrome = () => Boolean(CHROME && existsSync(CHROME));
 
-const LEADING_DOT = /^\./u;
+const LEADING_DOT = /^\./;
 const SIGN_IN_WAIT_MS = 10 * 60_000;
 
 type Field = NonNullable<CookieStep["fields"]>[number];

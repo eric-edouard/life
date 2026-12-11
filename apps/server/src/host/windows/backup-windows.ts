@@ -1,4 +1,4 @@
-const TRAILING_SEP = /[\\/]+$/u;
+const TRAILING_SEP = /[\\/]+$/;
 
 const DRIVE_LETTERS = [..."DEFGHIJKLMNOPQRSTUVWXYZ"];
 

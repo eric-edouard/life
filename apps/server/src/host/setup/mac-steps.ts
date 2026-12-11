@@ -186,7 +186,7 @@ export async function openMacStep(
   const step = steps.find((s): boolean => s.id === id);
   if (!step) {
     throw new Error(
-      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s): string => s.id).join(", ")}.`
+      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`
     );
   }
   const access = step.permission ? await readAccess() : undefined;

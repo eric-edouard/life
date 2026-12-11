@@ -49,7 +49,7 @@ ${schedule}
   };
 };
 
-const JOB_STATE = /^\s*state = (\S+)/mu;
+const JOB_STATE = /^\s*state = (\S+)/m;
 /** Job `job`'s state as launchd prints it (`running`, `waiting`…); none when it isn't loaded. */
 export const readJobState = async (job: string) => {
   // No launchd on Windows: its host keeps its own children, so there is no job state to report.

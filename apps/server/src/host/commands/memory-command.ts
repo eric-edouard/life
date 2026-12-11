@@ -23,7 +23,6 @@ import { runs } from "../../memory/runs/run-log";
 import { locked } from "../../memory/store/memory-lock";
 import { isDay } from "../../memory/time/zone-time";
 import { DAYS } from "../../memory/units/gather";
-import { ADD_ON_STEPS } from "../../personal/personal-add-ons";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { openDecisionOf, openDecisionsNow } from "../cards/inbox";
 import { recordHisCorrection } from "../matters/correct-matter";
@@ -105,7 +104,8 @@ const RANGE_OPTS = ["--from <day>", "--to <day>"];
 const PROCESSING_COMMANDS: Partial<
   Record<ProcessingStep["name"], ProcessingCommand>
 > = {
-  ...Object.fromEntries(ADD_ON_STEPS.map((s) => [s.name, s])),
+  histories: { cliOptions: ["--from <month>", "--force"], spendsOnCli: true },
+  personas: { spendsOnCli: true },
   appointments: { spendsOnCli: true },
   closeness: { spendsOnCli: true },
   "communication-styles": { spendsOnCli: true },
