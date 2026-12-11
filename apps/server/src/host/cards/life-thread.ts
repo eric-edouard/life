@@ -131,17 +131,15 @@ function entriesOf(
     from,
     to,
     now,
-    afterId,
     beforeId,
   }: {
     from: string;
     to: string;
     now: Date;
-    afterId?: number;
     beforeId?: number;
   }
 ) {
-  const rows = threadEntriesAskedIn(db, from, to, { afterId, beforeId });
+  const rows = threadEntriesAskedIn(db, from, to, { beforeId });
   const isOlder = hasThreadEntryBefore(db, from);
   return {
     entries: rows.map((e) => ({
@@ -315,12 +313,7 @@ const closedWhyOf = (d: AgentQuestion) => {
  * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readThread(
-  o: {
-    afterId?: number;
-    beforeId?: number;
-    before?: string;
-    ifNot?: string;
-  } = {}
+  o: { beforeId?: number; before?: string; ifNot?: string } = {}
 ) {
   const now = clock();
   const to = o.before ?? now.toISOString();
@@ -332,7 +325,6 @@ export async function readThread(
         from,
         to,
         now,
-        afterId: o.afterId,
         beforeId: o.beforeId,
       }),
     {

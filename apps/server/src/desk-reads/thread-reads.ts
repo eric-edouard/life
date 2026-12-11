@@ -25,29 +25,22 @@ export interface ThreadEntryRow {
 /** A thread page's maximum rows; callers continue explicitly by entry id. */
 export const THREAD_PAGE = 200;
 
-/** Entries in [`from`, `to`), not deleted, oldest first within the newest bounded page; cursors continue in either direction. */
+/** Entries in [`from`, `to`), not deleted, oldest first within the newest bounded page; `beforeId` continues backward. */
 export const threadEntriesAskedIn = (
   db: Database,
   from: string,
   to: string,
   {
-    afterId = 0,
     beforeId = Number.MAX_SAFE_INTEGER,
     limit = THREAD_PAGE,
-  }: { afterId?: number; beforeId?: number; limit?: number } = {}
+  }: { beforeId?: number; limit?: number } = {}
 ) => {
   const rows = db
-    .query<ThreadEntryRow, [string, string, number, number, number]>(
-      `select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id > ? and id < ? order by id ${afterId > 0 ? "asc" : "desc"} limit ?`
+    .query<ThreadEntryRow, [string, string, number, number]>(
+      "select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id < ? order by id desc limit ?"
     )
-    .all(
-      from,
-      to,
-      afterId,
-      beforeId,
-      Math.max(1, Math.min(THREAD_PAGE, limit))
-    );
-  return afterId > 0 ? rows : rows.reverse();
+    .all(from, to, beforeId, Math.max(1, Math.min(THREAD_PAGE, limit)));
+  return rows.reverse();
 };
 
 /** Whether any entry was asked before `at`. */

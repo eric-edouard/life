@@ -329,41 +329,52 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
   };
 };
 
-/** A definition's strict input and the schema clients see: fixed by the definition, so made once per process. */
-interface CompiledTool {
-  input: z.ZodObject;
-  schema: StandardSchemaWithJSON;
-}
-const COMPILED = new WeakMap<z.ZodObject, Map<string, CompiledTool>>();
+/** JSON schema metadata cached by the original input and its transport fields. */
+const COMPILED = new WeakMap<
+  z.ZodObject,
+  Map<string, StandardSchemaWithJSON>
+>();
 
 /**
- * Definition `def` compiled: every input strict, here alone (an argument no tool reads is refused, never silently
- * dropped), with its paging and `ifNot` fields. Made on its input's first server and reused by every later one, each
- * request's included (a door's definition is made per request, its input is not); its description is not compiled (a
- * lazy page reads live settings per request).
+ * Definition `def` compiled: one transport shape declares the JSON schema and strips transport fields before the
+ * original typed input validates once. Unknown arguments are refused here alone. JSON metadata is cached across
+ * per-request servers; each server keeps its typed parser without erasing its input type.
  */
-export const compiledToolOf = ({
+export const compiledToolOf = <S extends z.ZodObject>({
   input,
   paged,
   versioned,
-}: Pick<
-  ToolDefinition<z.ZodObject>,
-  "input" | "paged" | "versioned"
->): CompiledTool => {
-  const byFields = COMPILED.get(input) ?? new Map<string, CompiledTool>();
+}: Pick<ToolDefinition<S>, "input" | "paged" | "versioned">) => {
+  const transportShape = {
+    ...(paged === undefined ? {} : PAGE.shape),
+    ...(versioned === true ? { ifNot: IfNot } : {}),
+  };
+  const byFields =
+    COMPILED.get(input) ?? new Map<string, StandardSchemaWithJSON>();
   COMPILED.set(input, byFields);
   const key = `${paged ?? ""} ${versioned ?? ""}`;
-  const known = byFields.get(key);
-  if (known) {
-    return known;
-  }
-  const strict = input
-    .extend(paged === undefined ? {} : PAGE.shape)
-    .extend(versioned === true ? { ifNot: IfNot } : {})
-    .strict();
-  const compiled = { input: strict, schema: standardSchemaOf(strict) };
-  byFields.set(key, compiled);
-  return compiled;
+  const schema =
+    byFields.get(key) ??
+    standardSchemaOf(input.extend(transportShape).strict());
+  byFields.set(key, schema);
+  const transport = new Set(Object.keys(transportShape));
+  const ownInput = z.preprocess((value, ctx) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    const own = Object.fromEntries(
+      Object.entries(value).filter(([name]) => !transport.has(name))
+    );
+    if (Object.keys(own).some((name) => !Object.hasOwn(input.shape, name))) {
+      ctx.issues.push({
+        code: "custom",
+        input: value,
+        message: "Unknown argument",
+      });
+    }
+    return own;
+  }, input);
+  return { parse: ownInput.safeParse, schema };
 };
 
 /**
@@ -449,30 +460,9 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
-  const { schema } = compiledToolOf(def);
-  // Transport fields are validated separately; the original schema validates its own arguments exactly once.
-  const transport = new Set([
-    ...(def.paged === undefined ? [] : ["cursor", "limit"]),
-    ...(def.versioned ? ["ifNot"] : []),
-  ]);
-  const inputSchema = z.preprocess((value, ctx) => {
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      return value;
-    }
-    const own = Object.fromEntries(
-      Object.entries(value).filter(([key]) => !transport.has(key))
-    );
-    if (Object.keys(own).some((key) => !Object.hasOwn(def.input.shape, key))) {
-      ctx.issues.push({
-        code: "custom",
-        input: value,
-        message: "Unknown argument",
-      });
-    }
-    return own;
-  }, def.input);
+  const { parse, schema } = compiledToolOf(def);
   const parsedOf = (args: unknown, isReplayed: boolean) => {
-    const parsed = inputSchema.safeParse(
+    const parsed = parse(
       isReplayed && annotations.readOnlyHint
         ? boundedByClockOf(args, clock(), dayNow())
         : args

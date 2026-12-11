@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { explainedOf } from "../../test-data/query-plan-fixture";
 import { openBridged } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
 import { readBridged } from "../bridges/bridged-reads";
@@ -298,7 +299,7 @@ describe("capture-bounded-ingest", () => {
       select 'chat', id, 'export:' || id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'words', 0, 'other', 'm.text', 0 from ids`,
       [INSTAGRAM_HELD_PAGE + 1]
     );
-    const rows = readHeld(archive);
+    const rows = readHeld(archive, { chat: "chat" });
     try {
       expect(rows.next().value?.text).toBe("words");
       db.run(
@@ -310,5 +311,49 @@ describe("capture-bounded-ingest", () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe("capture-bounded-ingest import matching", () => {
+  it("scans global instants once and searches candidate chats through their chat/time index", () => {
+    const { archive, bridges } = dirs();
+    const db = openBridged("instagram", archive);
+    db.run(
+      `with recursive ids(id) as (select 1 union all select id + 1 from ids where id < ?)
+      insert into messages (chat, id, eventId, at, seenAt, text, fromMe, sender, type, deleted)
+      select 'unrelated', id, 'export:' || id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'unrelated', 0, 'other', 'm.text', 0 from ids`,
+      [INSTAGRAM_HELD_PAGE * 2 + 1]
+    );
+    db.close();
+    const source = exportOf(
+      Object.fromEntries([
+        [
+          "ana_10001",
+          { other: "Ana", messages: [said("Ana", T, { content: "hello" })] },
+        ],
+        [
+          "ben_10002",
+          {
+            other: "Ben",
+            messages: [said("Ben", T + 1, { content: "hello" })],
+          },
+        ],
+      ])
+    );
+    const queries = explainedOf(() => {
+      expect(
+        copyInstagramExport(source, { archive, bridges, dry: true }).added
+      ).toBe(2);
+    });
+    expect(
+      queries
+        .filter((q) => q.sql.includes("where m.rowid >"))
+        .reduce((n, q) => n + (q.runs ?? 0), 0)
+    ).toBe(Math.ceil((INSTAGRAM_HELD_PAGE * 2 + 1) / INSTAGRAM_HELD_PAGE) + 1);
+    expect(
+      queries
+        .flatMap((q) => q.plan)
+        .some((step) => step.includes("messages_by_chat_at"))
+    ).toBe(true);
   });
 });

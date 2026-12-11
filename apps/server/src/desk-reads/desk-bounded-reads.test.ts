@@ -56,7 +56,7 @@ describe("desk-spend-thread-reads-bounded", () => {
       db.close();
     }
   });
-  it("caps the default thread page and continues by either cursor while keeping deletion preview complete", () => {
+  it("caps the default thread page and continues backward while keeping deletion preview complete", () => {
     const db = dbOf();
     try {
       db.run(
@@ -69,7 +69,7 @@ describe("desk-spend-thread-reads-bounded", () => {
       );
       expect(
         threadEntriesAskedIn(db, "2026-12-01", "2026-12-02", {
-          afterId: THREAD_PAGE,
+          beforeId: THREAD_PAGE + SMALL_PAGE + 1,
           limit: SMALL_PAGE,
         }).map((e) => e.id)
       ).toStrictEqual([
