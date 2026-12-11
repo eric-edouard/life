@@ -2,9 +2,8 @@ import LifeWire
 import Foundation
 import Observation
 
-/// Everyone the reads name, by ref, as the newest read gives them, and their pictures (`pictures`). A pairing with
-/// another Life starts it over (`startOver`), and a read begun under the last pairing changes nothing: a read takes the
-/// generation when it starts (`generation.current`) and hands it back to `remember`.
+/// Everyone the reads name, by ref, and their pictures (`pictures`). Pairing starts it over (`startOver`); reads from an
+/// earlier pairing change nothing when they return to `remember`.
 @MainActor @Observable
 public final class PartyBook {
     public private(set) var byRef: [String: Party] = [:]
@@ -19,8 +18,8 @@ public final class PartyBook {
         (self.pictures, self.generation, self.maxEntries) = (pictures, generation, maxEntries)
     }
 
-    /// Keeps each party a read answered `at` names, unless a newer read already gave them, and has their pictures on
-    /// hand while `pairing` holds. A read of another pairing is dropped.
+    /// Keeps each party a read at `at` names unless a newer read already gave them, and has their pictures on hand
+    /// while `pairing` holds. A read of another pairing is dropped.
     @discardableResult
     public func remember(_ named: [Party], at: Date, pairing: Int) -> Task<Void, Never>? {
         guard pairing == generation.current else { return nil }
@@ -30,8 +29,8 @@ public final class PartyBook {
             if byRef[party.ref] != party {
                 if byRef[party.ref] == nil { insertionOrder.append(party.ref) }
                 byRef[party.ref] = party
-                while byRef.count > maxEntries, !insertionOrder.isEmpty {
-                    let evict = insertionOrder.removeFirst()
+                while byRef.count > maxEntries, let evict = insertionOrder.first {
+                    insertionOrder.removeFirst()
                     (byRef[evict], readAt[evict]) = (nil, nil)
                 }
             }
