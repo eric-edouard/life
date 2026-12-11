@@ -32,6 +32,7 @@ import { localDate, time } from "../memory/time/zone-store";
 import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
+  personChatsOf,
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
@@ -508,35 +509,18 @@ const PersonaCursor = z.object({
 });
 
 async function readOwnWriting(now: Date, unread: string[]) {
+  const floor = new Date(
+    `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
+  );
   const floorByName = new Map<string, Date>(
     readySources()
       .filter((s) => s.kind === "own_writing")
-      .map((s) => {
-        const earliest = earliestOf(s);
-        return [
-          s.name,
-          earliest
-            ? new Date(earliest)
-            : new Date(
-                `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
-              ),
-        ] as const;
-      })
+      .map((s) => [s.name, new Date(earliestOf(s) ?? floor)] as const)
   );
   return (
     await Promise.all(
       Object.entries(tables().OWN_WRITING).map(([name, read]) =>
-        safely(
-          name,
-          () =>
-            read(
-              floorByName.get(name) ??
-                new Date(
-                  `${daysBefore(localDate(now.toISOString()), YEARS * 366)}T00:00:00.000Z`
-                )
-            ),
-          unread
-        )
+        safely(name, () => read(floorByName.get(name) ?? floor), unread)
       )
     )
   ).flat();
@@ -793,33 +777,4 @@ export async function personas(
   const counts = await writer.prune(PERSONAS, keepPaths);
   periods.commit({ ownerReadAt, stamp });
   return step.end({ ...counts, personas: keepPaths.size });
-}
-
-/**
- * Each person's chats a persona reads, by ref: their 1:1 chats (`readChatPersons`), and every other chat they wrote in
- * (its senders as its whole history names them), from the store alone.
- */
-function personChatsOf(
-  persons: Map<string, string>,
-  senders: Map<string, string[]>,
-  resolve: People["resolve"]
-) {
-  const out = new Map<string, Set<string>>();
-  const add = (ref: string, chat: string) =>
-    out.set(ref, (out.get(ref) ?? new Set()).add(chat));
-  for (const [chat, list] of senders) {
-    const one = persons.get(chat);
-    if (one) {
-      add(one, chat);
-      continue;
-    }
-    const source = chat.split("|")[0] as SourceEvent["source"];
-    for (const s of list) {
-      const ref = resolve(s, source);
-      if (ref) {
-        add(ref, chat);
-      }
-    }
-  }
-  return out;
 }
