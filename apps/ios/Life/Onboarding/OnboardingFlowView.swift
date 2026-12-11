@@ -50,9 +50,9 @@ struct OnboardingFlowView: View {
     @State private var detailsOpen: Set<PhoneAccess> = []
 
     /// Pairing stage state.
-    @State private var inlineScanError: String?
-    @State private var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
-    @State private var pairButtonState: ActionPillState = .idle
+    @State var inlineScanError: String?
+    @State var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
+    @State var pairButtonState: ActionPillState = .idle
     var pairCardVisible: Bool { flow.isPairVisible }
 
     private var includesPair: Bool {
@@ -335,7 +335,7 @@ struct OnboardingFlowView: View {
             if isNoPendantSelected {
                 // Always a way out, even with Bluetooth refused or a scan under way.
                 ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
-            } else if needsSettings, state == .idle {
+            } else if needsSettings && state == .idle {
                 ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openAppSettings)
             } else {
                 ActionPill(
