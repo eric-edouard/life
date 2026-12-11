@@ -1,7 +1,15 @@
 import { describe, expect, test as it } from "bun:test";
-import { MIN, SECOND } from "../../core/clock";
+import { join } from "node:path";
+import { HOUR, MIN, SECOND } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import type { JobStatus } from "./job-status";
-import { JOB_FAILURE_LOOP, jobStateOf, supervisedJob } from "./job-status";
+import {
+  JOB_FAILURE_LOOP,
+  jobStateOf,
+  readJobStatuses,
+  supervisedJob,
+} from "./job-status";
 import { WATCH_JOBS } from "./watch-jobs";
 
 describe("job overlap", (): void => {
@@ -151,6 +159,28 @@ describe("job failure history", (): void => {
 });
 
 describe("stuck jobs", (): void => {
+  it("host-model-job-timeouts: a style refresh 30 seconds into model work is running, not stuck", (): void => {
+    const style = WATCH_JOBS.find((job) => job.name === "watch.style-refresh");
+    if (style === undefined) {
+      throw new Error("style refresh is declared");
+    }
+    writeJson(join(LIFE_STATE_DIR, "jobs", `${style.name}.json`), {
+      every: style.every,
+      name: style.name,
+      pid: process.pid,
+      startedAt: "2026-12-10T10:00:00Z",
+      timeout: style.every,
+    });
+    expect(
+      readJobStatuses(Date.parse("2026-12-10T10:00:30Z")).find(
+        (job) => job.name === style.name
+      )?.state
+    ).toBe("running");
+    expect(style.timeout).toBe(HOUR / 2);
+    expect(
+      WATCH_JOBS.find((job) => job.name === "watch.describe")?.timeout
+    ).toBe(HOUR / 2);
+  });
   it("host-job-failure-and-stuck-status: a pending promise becomes stuck within its interval without another writer", (): void => {
     const status: JobStatus = {
       every: MIN,

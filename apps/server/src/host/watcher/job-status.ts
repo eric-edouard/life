@@ -21,6 +21,8 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
   nightly: NIGHT_MAX_HOURS * HOUR,
   "voice.start": 2 * HOUR,
   "watch.poll": POLL_GRACE_MINUTES * MIN,
+  "watch.style-refresh": HOUR / 2,
+  "watch.describe": HOUR / 2,
   "chat-sync.sync": 2 * MIN,
   ...Object.fromEntries(
     [
@@ -41,10 +43,8 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
       "watch.process-logs",
       "watch.resources",
       "watch.embed",
-      "watch.describe",
       "watch.pictures",
       "watch.draft-files",
-      "watch.style-refresh",
       "chat-sync.index",
       "chat-sync.changed",
       "chat-sync.typing",
