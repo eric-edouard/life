@@ -118,12 +118,17 @@ test("a step that ends in time gives its exit code and output", async () => {
 });
 
 test("a process a step leaves behind, holding its output open, is killed at the limit", async () => {
-  const { result } = startStep(
-    ["sh", "-c", "sleep 60 & echo left"],
-    SHORT_LIMIT_MS,
-    tmpdir()
+  using dir = testWorkspace();
+  const { code, output } = await runToLimit(
+    [
+      "sh",
+      "-c",
+      'sleep 60 & echo left; : > "$1"',
+      "sh",
+      join(dir.path, "ready"),
+    ],
+    dir.path
   );
-  const { code, output } = await result;
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("left");
   expect(output).toContain(": sleep");
