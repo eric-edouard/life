@@ -263,6 +263,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
+    "after": ["10"],
+    "before": ["40"],
+    "key": "const:NEW_PER_WEEK",
+    "ruling": "owner ruling on #3019 (relayed by the orchestrator, 11 Dec 2026): \"10 per week cap\", with a loud mail on each new name and a one-click kill switch, in place of a per-device limit."
+  },
+  {
     "after": null,
     "before": ["\"/^not deleted: /\"", "\"/^not deleted:/\""],
     "key": "const:NOT_DELETED",
