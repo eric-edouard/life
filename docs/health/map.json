@@ -48,9 +48,7 @@
   "areas": [
     {
       "key": "foundations",
-      "kinds": [
-        "library"
-      ],
+      "kinds": ["library"],
       "grows": true,
       "scope": [
         "apps/server/src/core/**",
@@ -61,22 +59,13 @@
     },
     {
       "key": "models",
-      "kinds": [
-        "agent"
-      ],
-      "scope": [
-        "apps/server/src/models/**",
-        "prompts/**"
-      ],
-      "owns": [
-        "the model output cache"
-      ]
+      "kinds": ["agent"],
+      "scope": ["apps/server/src/models/**", "prompts/**"],
+      "owns": ["the model output cache"]
     },
     {
       "key": "capture",
-      "kinds": [
-        "pipeline"
-      ],
+      "kinds": ["pipeline"],
       "grows": true,
       "scope": [
         "apps/server/src/sources/archive/**",
@@ -103,16 +92,11 @@
         "apps/server/src/web-search/**",
         "apps/server/src/sources/formats/**"
       ],
-      "owns": [
-        "the archive (deleted messages and old note versions)"
-      ]
+      "owns": ["the archive (deleted messages and old note versions)"]
     },
     {
       "key": "voice",
-      "kinds": [
-        "server",
-        "pipeline"
-      ],
+      "kinds": ["server", "pipeline"],
       "grows": true,
       "scope": [
         "apps/voice-server/**",
@@ -128,9 +112,7 @@
     },
     {
       "key": "memory",
-      "kinds": [
-        "pipeline"
-      ],
+      "kinds": ["pipeline"],
       "grows": true,
       "scope": [
         "apps/server/src/memory/*.ts",
@@ -175,51 +157,28 @@
     },
     {
       "key": "decisions",
-      "kinds": [
-        "server"
-      ],
+      "kinds": ["server"],
       "grows": true,
-      "scope": [
-        "apps/server/src/memory/decisions/**"
-      ],
-      "owns": [
-        "decisions.jsonl"
-      ]
+      "scope": ["apps/server/src/memory/decisions/**"],
+      "owns": ["decisions.jsonl"]
     },
     {
       "key": "matters",
-      "kinds": [
-        "pipeline"
-      ],
+      "kinds": ["pipeline"],
       "grows": true,
-      "scope": [
-        "apps/server/src/memory/matters/**"
-      ],
-      "owns": [
-        "matter-log.jsonl",
-        "the matter index (matter-index.sqlite)"
-      ]
+      "scope": ["apps/server/src/memory/matters/**"],
+      "owns": ["matter-log.jsonl", "the matter index (matter-index.sqlite)"]
     },
     {
       "key": "addons",
-      "kinds": [
-        "pipeline"
-      ],
+      "kinds": ["pipeline"],
       "grows": true,
-      "scope": [
-        "apps/server/src/personal/**"
-      ],
-      "owns": [
-        "personas/",
-        "histories/"
-      ]
+      "scope": ["apps/server/src/personal/**"],
+      "owns": ["personas/", "histories/"]
     },
     {
       "key": "desk",
-      "kinds": [
-        "agent",
-        "server"
-      ],
+      "kinds": ["agent", "server"],
       "grows": true,
       "scope": [
         "apps/server/src/desk/*.ts",
@@ -247,10 +206,7 @@
     },
     {
       "key": "connector",
-      "kinds": [
-        "server",
-        "agent"
-      ],
+      "kinds": ["server", "agent"],
       "grows": true,
       "scope": [
         "apps/server/src/host/http/**",
@@ -264,9 +220,7 @@
     },
     {
       "key": "host",
-      "kinds": [
-        "server"
-      ],
+      "kinds": ["server"],
       "grows": true,
       "scope": [
         "apps/server/src/host/*.ts",
@@ -302,25 +256,14 @@
     },
     {
       "key": "kit",
-      "kinds": [
-        "frontend",
-        "native"
-      ],
+      "kinds": ["frontend", "native"],
       "grows": true,
-      "scope": [
-        "apps/ios/Kit/**",
-        "apps/ios/LifeWire/**"
-      ],
-      "owns": [
-        "the phone's read cache",
-        "the phone's capture and upload queue"
-      ]
+      "scope": ["apps/ios/Kit/**", "apps/ios/LifeWire/**"],
+      "owns": ["the phone's read cache", "the phone's capture and upload queue"]
     },
     {
       "key": "phone",
-      "kinds": [
-        "frontend"
-      ],
+      "kinds": ["frontend"],
       "scope": [
         "apps/ios/Life/**",
         "apps/ios/LifeUI/**",
@@ -336,44 +279,23 @@
     },
     {
       "key": "mac",
-      "kinds": [
-        "frontend",
-        "native"
-      ],
-      "scope": [
-        "apps/mac/**",
-        "apps/voice-quiet/**"
-      ]
+      "kinds": ["frontend", "native"],
+      "scope": ["apps/mac/**", "apps/voice-quiet/**"]
     },
     {
       "key": "android",
-      "kinds": [
-        "native"
-      ],
-      "scope": [
-        "apps/android/**"
-      ]
+      "kinds": ["native"],
+      "scope": ["apps/android/**"]
     },
     {
       "key": "relay",
-      "kinds": [
-        "server",
-        "infra"
-      ],
-      "scope": [
-        "apps/web-relay/**",
-        "apps/push-relay/**"
-      ],
-      "owns": [
-        "the relay's name registry"
-      ]
+      "kinds": ["server", "infra"],
+      "scope": ["apps/web-relay/**", "apps/push-relay/**"],
+      "owns": ["the relay's name registry"]
     },
     {
       "key": "tooling",
-      "kinds": [
-        "scripts",
-        "infra"
-      ],
+      "kinds": ["scripts", "infra"],
       "scope": [
         "scripts/**",
         "tools/**",
