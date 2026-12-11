@@ -118,10 +118,8 @@ export async function bundleLlama(
   const libraries = [...new Bun.Glob("*.dylib").scanSync(dest)].filter(
     (f) => !lstatSync(join(dest, f)).isSymbolicLink()
   );
-  for (const file of [...libraries, "llama-server"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: signing order matters
-    await sign(join(dest, file));
-  }
+  await Promise.all(libraries.map((file) => sign(join(dest, file))));
+  await sign(join(dest, "llama-server"));
 }
 
 /** A download that gives no bytes for this long is cut and tried again from where it stopped. */

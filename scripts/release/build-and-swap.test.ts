@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 
@@ -11,12 +12,21 @@ function stub(binDir: string, name: string, body: string) {
   chmodSync(path, 0o755);
 }
 
-function runBuildAndSwap(swapScript: string) {
+async function runBuildAndSwap(
+  swapScript: string,
+  { bunStub = "exit 0" }: { bunStub?: string } = {}
+): Promise<{
+  exitCode: number;
+  sleeps: string[];
+  stderr: string;
+  stdout: string;
+}> {
   using ws = testWorkspace();
   const home = join(ws.path, "home");
   const state = join(ws.path, "tools-state");
   const tools = join(ws.path, "tools");
   const bin = join(ws.path, "bin");
+  const sleeps = join(ws.path, "sleeps.log");
   mkdirSync(join(home, "Work", "life"), { recursive: true });
   mkdirSync(tools, { recursive: true });
   mkdirSync(bin, { recursive: true });
@@ -36,10 +46,9 @@ function runBuildAndSwap(swapScript: string) {
     "git",
     'if [ "$1" = "log" ]; then echo "abc1234 stub commit"; fi; exit 0'
   );
-  stub(bin, "bun", "exit 0");
-  stub(bin, "codesign", "exit 0");
+  stub(bin, "bun", bunStub);
   stub(bin, "sqlite3", "echo 0");
-  stub(bin, "sleep", "exit 0");
+  stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
   stub(bin, "pgrep", "exit 1");
 
   const proc = Bun.spawnSync(["/bin/zsh", join(tools, "build-and-swap.sh")], {
@@ -52,27 +61,47 @@ function runBuildAndSwap(swapScript: string) {
     stderr: "pipe",
     stdout: "pipe",
   });
+  const sleepText = (await Bun.file(sleeps).exists())
+    ? await readFile(sleeps, "utf8")
+    : "";
   return {
     exitCode: proc.exitCode,
+    sleeps: sleepText.trim().split("\n").filter(Boolean),
     stderr: proc.stderr.toString(),
     stdout: proc.stdout.toString(),
   };
 }
 
-test("build-and-swap exits non-zero when swap-life.sh rolls back even if git log succeeds", () => {
-  const result = runBuildAndSwap(
-    '#!/bin/zsh\necho "HELPERS DID NOT START: rolling back"\nexit 1\n'
-  );
-  expect(result.exitCode).toBe(1);
-  expect(result.stdout).toContain("rolling back");
-  expect(result.stdout).toContain("abc1234 stub commit");
-});
+describe("build-and-swap", () => {
+  it("exits non-zero when swap-life.sh rolls back even if git log succeeds", async () => {
+    const result = await runBuildAndSwap(
+      '#!/bin/zsh\necho "HELPERS DID NOT START: rolling back"\nexit 1\n'
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toContain("rolling back");
+    expect(result.stdout).toContain("abc1234 stub commit");
+    expect(result.sleeps).toContain("20");
+  });
 
-test("build-and-swap exits zero when swap-life.sh succeeds with SWAP_OK", () => {
-  const result = runBuildAndSwap(
-    '#!/bin/zsh\necho "SWAP_OK after 5s, no crash loop in 90 s"\nexit 0\n'
-  );
-  expect(result.exitCode).toBe(0);
-  expect(result.stdout).toContain("SWAP_OK");
-  expect(result.stdout).toContain("abc1234 stub commit");
+  it("exits zero when swap-life.sh succeeds with SWAP_OK and skips the post-swap sleep", async () => {
+    const result = await runBuildAndSwap(
+      '#!/bin/zsh\necho "SWAP_OK after 5s, no crash loop in 90 s"\nexit 0\n'
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("SWAP_OK");
+    expect(result.stdout).toContain("abc1234 stub commit");
+    expect(result.sleeps).not.toContain("20");
+  });
+
+  it("exits non-zero with BUILD_BAD when app.ts fails", async () => {
+    const result = await runBuildAndSwap(
+      '#!/bin/zsh\necho "SWAP_OK"\nexit 0\n',
+      {
+        bunStub:
+          'if [ "$1" = "scripts/packaging/app.ts" ]; then exit 1; fi; exit 0',
+      }
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toContain("BUILD_BAD");
+  });
 });

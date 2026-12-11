@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -74,6 +74,34 @@ export async function buildResources(resources: string, codex = CODEX) {
   return resources;
 }
 
+const SRC = join(ROOT, "apps", "server", "src");
+
+/**
+ * Compiles the helper binary into `binaryOut` and builds its runtime `resourcesOut` in parallel.
+ * Both `scripts/packaging/app.ts` and the standalone CLI call this.
+ */
+export const buildHelper = async (
+  binaryOut: string,
+  resourcesOut: string
+): Promise<void> => {
+  await mkdir(dirname(binaryOut), { recursive: true });
+  await Promise.all([
+    execOk(
+      [
+        "bun",
+        "build",
+        ...COMPILE_FLAGS,
+        join(SRC, "desk", "life-entry.ts"),
+        join(SRC, "host", "search", "search-worker.ts"),
+        "--outfile",
+        binaryOut,
+      ],
+      { timeout: 300_000 }
+    ),
+    buildResources(resourcesOut),
+  ]);
+};
+
 if (import.meta.main) {
   const {
     positionals: [out = join(ROOT, "dist", "helper")],
@@ -83,18 +111,6 @@ if (import.meta.main) {
   });
   const resources = join(out, "resources");
   await rm(out, { force: true, recursive: true });
-  await execOk(
-    [
-      "bun",
-      "build",
-      ...COMPILE_FLAGS,
-      join(ROOT, "apps", "server", "src", "desk", "life-entry.ts"),
-      join(ROOT, "apps", "server", "src", "host", "search", "search-worker.ts"),
-      "--outfile",
-      join(out, "life"),
-    ],
-    { timeout: 300_000 }
-  );
-  await buildResources(resources);
+  await buildHelper(join(out, "life"), resources);
   console.log(`helper: ${join(out, "life")}, resources: ${resources}`);
 }
