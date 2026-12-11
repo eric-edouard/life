@@ -418,8 +418,10 @@ export const scopedSteps = (
 
 const CHECK_INFRASTRUCTURE_TEST =
   /(?:^|\/)scripts\/gates\/(?:door-hardening|heavy-lane)[^/]*\.test\.ts$/u;
-const CHECK_INFRASTRUCTURE_INPUT = /^(?:scripts|tools)\//u;
-const DESIGN_INPUT = /^(?:apps\/design|scripts|tools)\//u;
+const CHECK_INFRASTRUCTURE_INPUT =
+  /^(?:scripts\/doors\/|scripts\/gates\/(?:door-hardening|heavy-lane|check\.ts|check-scope\.ts)|tools\/(?:merge-pr|close-epic|heavy)\.sh)/u;
+const DESIGN_INPUT =
+  /^(?:apps\/design\/|scripts\/gates\/(?:check\.ts|check-scope\.ts|design-system))/u;
 
 /** Input-scoped development suites; --full retains every test root. */
 export const isCheckInfrastructureTest = (file: string): boolean =>

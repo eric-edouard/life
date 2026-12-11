@@ -515,7 +515,9 @@ describe("production-test-roots: door, lane and design tests follow their inputs
     expect(await testRootsOf(roots, ["scripts/gates/check.ts"])).toStrictEqual(
       roots
     );
-    expect(await testRootsOf(roots, ["tools/heavy.sh"])).toStrictEqual(roots);
+    expect(await testRootsOf(roots, ["tools/heavy.sh"])).toContain(
+      "./scripts/"
+    );
     expect(await testRootsOf(roots, ["docs/design/a.md"])).toContain(
       "./apps/design/"
     );
@@ -523,6 +525,21 @@ describe("production-test-roots: door, lane and design tests follow their inputs
       "./apps/design/"
     );
     expect(await testRootsOf(roots, null)).toStrictEqual(roots);
+  });
+
+  it("gate baseline JSON edits do not pull door-hardening or design suites", async (): Promise<void> => {
+    const roots = ["./scripts/", "./apps/design/", "./apps/server/src/"];
+    const baselineOnly = await testRootsOf(roots, [
+      "apps/server/src/desk/a.ts",
+      "scripts/gates/biome-baseline.json",
+      "scripts/gates/retiring.json",
+    ]);
+    expect(baselineOnly).not.toContain("./apps/design/");
+    expect(
+      baselineOnly.some((f: string): boolean =>
+        DOOR_HARDENING_HEAVY_PATTERN.test(f)
+      )
+    ).toBe(false);
   });
 });
 

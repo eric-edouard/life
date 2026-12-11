@@ -155,15 +155,13 @@ const GH_LIMIT_MS = 20_000;
  */
 const passesAlone = async (
   file: string,
-  onStart: (kill: () => unknown) => void = (): undefined => undefined,
-  runs = 1
+  onStart: (kill: () => unknown) => void = (): undefined => undefined
 ): Promise<boolean> => {
   const { kill, result } = startStep(
     [
       "bun",
       "test",
       "--isolate",
-      `--rerun-each=${runs}`,
       "--timeout",
       file.startsWith("apps/voice-server/") ? "60000" : "30000",
       `./${file}`,
@@ -333,26 +331,30 @@ export const isPureSyncTest = (source: string): boolean =>
     (match: RegExpExecArray): boolean => match[1] === "bun:test"
   );
 
-/** One process per file, with fresh globals on every --rerun-each iteration; workers take the next file immediately. */
+/**
+ * Each repeat runs in its own process so stateful tests get a fresh data copy (`--rerun-each` in one process keeps
+ * files a test wrote across passes); workers take the next run immediately.
+ */
 const repeatTests = async (
   repeats: { file: string; runs: number }[]
 ): Promise<string[]> => {
-  const passed = await mapPool(
-    repeats,
-    AT_ONCE,
-    async ({ file, runs }: { file: string; runs: number }): Promise<boolean> =>
-      passesAlone(file, undefined, runs)
+  const jobs = repeats.flatMap(({ file, runs }): string[] =>
+    Array.from({ length: runs }, (): string => file)
   );
-  return repeats.flatMap(
-    (
-      { file, runs }: { file: string; runs: number },
-      index: number
-    ): string[] =>
-      passed[index] === true
-        ? []
-        : [
-            `${file}: failed during ${runs} repeats: flaky (inject a clock or a trigger)`,
-          ]
+  const passed = await mapPool(
+    jobs,
+    AT_ONCE,
+    (file: string): Promise<boolean> => passesAlone(file)
+  );
+  return repeats.flatMap(({ file, runs }): string[] =>
+    jobs.some(
+      (job: string, index: number): boolean =>
+        job === file && passed[index] !== true
+    )
+      ? [
+          `${file}: failed during ${runs} repeats: flaky (inject a clock or a trigger)`,
+        ]
+      : []
   );
 };
 
