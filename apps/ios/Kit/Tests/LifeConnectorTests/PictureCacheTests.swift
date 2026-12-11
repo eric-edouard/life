@@ -68,18 +68,18 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     let life = FakeLife()
     let directory = folder()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let (a, b) = (String(format: "%032x", 1), String(format: "%032x", 2))
-    for id in [a, b] { try Data([1]).write(to: directory.appending(path: id + ".jpg")) }
+    let (one, two) = (String(format: "%032x", 1), String(format: "%032x", 2))
+    for id in [one, two] { try Data([1]).write(to: directory.appending(path: id + ".jpg")) }
     let cache = PictureCache(directory: directory, api: life, capacity: 2)
     await cache.want([kept])
-    await cache.want([a])
+    await cache.want([one])
     await cache.want([kept])
-    await cache.want([b])
-    #expect(Set(cache.shown.keys) == [kept, b])
+    await cache.want([two])
+    #expect(Set(cache.shown.keys) == [kept, two])
 
     // Let go, then wanted again: read from disk; with its file gone too, asked of Life again.
-    await cache.want([a])
-    #expect(Set(cache.shown.keys) == [a, b])
+    await cache.want([one])
+    #expect(Set(cache.shown.keys) == [one, two])
     try FileManager.default.removeItem(at: directory.appending(path: kept + ".jpg"))
     await cache.want([kept])
     #expect(Set(cache.shown.keys) == [a, kept])

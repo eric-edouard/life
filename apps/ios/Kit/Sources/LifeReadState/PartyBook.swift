@@ -2,12 +2,15 @@ import LifeWire
 import Foundation
 import Observation
 
-/// Everyone the reads name, by ref, and their pictures (`pictures`). Pairing starts it over (`startOver`).
+/// Everyone the reads name, by ref, as the newest read gives them, and their pictures (`pictures`). A pairing with
+/// another Life starts it over (`startOver`), and a read begun under the last pairing changes nothing: a read takes the
+/// generation when it starts (`generation.current`) and hands it back to `remember`.
 @MainActor @Observable
 public final class PartyBook {
     public private(set) var byRef: [String: Party] = [:]
     public let pictures: PictureCache
     @ObservationIgnored public let generation: PairingGeneration
+    /// When each party's newest read was answered: an older read never replaces it.
     @ObservationIgnored private var readAt: [String: Date] = [:]
     @ObservationIgnored private let maxEntries: Int
     @ObservationIgnored private var insertionOrder: [String] = []
@@ -16,7 +19,8 @@ public final class PartyBook {
         (self.pictures, self.generation, self.maxEntries) = (pictures, generation, maxEntries)
     }
 
-    /// Keeps each party a read at `at` names unless a newer read already gave them; pictures while `pairing` holds.
+    /// Keeps each party a read answered `at` names, unless a newer read already gave them, and has their pictures on
+    /// hand while `pairing` holds. A read of another pairing is dropped.
     @discardableResult
     public func remember(_ named: [Party], at: Date, pairing: Int) -> Task<Void, Never>? {
         guard pairing == generation.current else { return nil }
@@ -38,7 +42,6 @@ public final class PartyBook {
         return Task { await pictures.want(ids) { generation.current == pairing } }
     }
 
-    /// Another Life is paired: the generation moves on, and no party of the last one stays.
     public func startOver() {
         generation.next()
         (byRef, readAt, insertionOrder) = ([:], [:], [])

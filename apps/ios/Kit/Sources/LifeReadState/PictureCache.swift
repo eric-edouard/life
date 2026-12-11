@@ -7,9 +7,7 @@ import Observation
 /// Pictures from `read_person_pictures` on disk when `directory` is set; disk and in-memory caches are capped.
 @MainActor @Observable
 public final class PictureCache {
-    /// The pictures on hand, by id.
     public private(set) var shown: [String: Data] = [:]
-    /// Each picture on hand decoded, off the main actor, by id.
     public private(set) var images: [String: CGImage] = [:]
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let files: FileManager
@@ -38,7 +36,6 @@ public final class PictureCache {
         )
     }
 
-    /// Puts the pictures `ids` name on hand: from disk, else from Life, in batches. Stops asking once `isCurrent` is false.
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var missing: [String] = []
         for id in Set(ids) where Self.isPictureID(id) {
