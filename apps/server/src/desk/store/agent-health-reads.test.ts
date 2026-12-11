@@ -2,16 +2,16 @@ import { expect, test as it } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { recordSpendTurn } from "../desk/agent-turns/settle-agent-turn";
-import { openDesk } from "../desk/store/desk-writes";
-import { seeding } from "../desk/test-support/test-desk";
 import {
   failedInARowOf,
   latestTurnOfAgent,
   waitingSinceOf,
-} from "./agent-reads";
-import { CONTINUED_ON_MAC, lastTurns } from "./desk-read";
-import { tokensSince } from "./desk-turn-reads";
+} from "../../desk-reads/agent-reads";
+import { CONTINUED_ON_MAC, lastTurns } from "../../desk-reads/desk-read";
+import { tokensSince } from "../../desk-reads/desk-turn-reads";
+import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
+import { openDesk } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
 
 // What the agents' health reads from the desk's store, on made-up rows: the oldest event no turn was handed (handed,
 // consumed, dropped and closed assignments' left out), and the failed turns in a row, stopping at the first that was not.

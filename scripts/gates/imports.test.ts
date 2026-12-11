@@ -551,9 +551,6 @@ const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
         !f.startsWith("apps/server/src/desk/") &&
-        !(
-          f.startsWith("apps/server/src/desk-reads/") && f.endsWith(".test.ts")
-        ) &&
         DESK_IMPORT.test(text)
     )
     .map(([f]) => f);

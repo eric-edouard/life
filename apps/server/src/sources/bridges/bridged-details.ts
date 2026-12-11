@@ -209,10 +209,10 @@ export function versionDetailsOf(
   };
 }
 
-const matrixEventJsonSchema = z.object({
+export const matrixEventJsonSchema = z.object({
   content: z.record(z.string(), z.unknown()).optional(),
   redacts: z.string().optional(),
 });
 
-const matrixEventJsonOf = (json: string) =>
+export const matrixEventJsonOf = (json: string) =>
   parseJsonWith(json, matrixEventJsonSchema, "matrix event json");

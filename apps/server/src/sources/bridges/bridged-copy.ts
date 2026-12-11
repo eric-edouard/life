@@ -1,7 +1,5 @@
 import { existsSync } from "node:fs";
-import { z } from "zod";
 import { clock } from "../../core/clock";
-import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
@@ -29,6 +27,7 @@ import {
   addChatRowOf,
   bridgedHandleOf,
   COPIED_TYPES,
+  matrixEventJsonOf,
   noChatRows,
   storedSenderOf,
   versionDetailsOf,
@@ -39,16 +38,6 @@ import {
 const EVENTS = `select e.stream_ordering as stream, e.event_id as id, e.room_id as room, e.type, e.sender,
     e.origin_server_ts as ts, j.json
   from events e join event_json j on j.event_id = e.event_id`;
-
-const matrixEventJsonSchema = z.object({
-  content: z.record(z.string(), z.unknown()).optional(),
-  redacts: z.string().optional(),
-});
-
-const matrixEventJsonOf = (
-  json: string
-): z.infer<typeof matrixEventJsonSchema> =>
-  parseJsonWith(json, matrixEventJsonSchema, "matrix event json");
 
 interface Content {
   body?: string;

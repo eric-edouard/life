@@ -1418,13 +1418,7 @@
           "personal",
           "records",
           "events",
-          "wire",
-          "desk-assignments",
-          "desk-agent-turns",
-          "desk-store-writes",
-          "desk-tests",
-          "desk",
-          "host-agents"
+          "wire"
         ]
       },
       {

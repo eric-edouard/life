@@ -2,12 +2,16 @@
 // Usage: bun scripts/gates/shrink-baselines.ts [biome|fallow|dupes|sg|swiftlint ...]
 
 import { gitOut } from "@life/server/src/core/git";
+import { parseScriptArgs } from "../shared/script-cli";
 import { isSwiftFile } from "./check-scope";
 
 const DEFAULT_TS: readonly string[] = ["biome", "fallow", "dupes"];
 const SWIFT_GATES: readonly string[] = ["sg", "swiftlint"];
 
-const requested: string[] = process.argv.slice(2);
+const { positionals: requested } = parseScriptArgs({
+  allowPositionals: true,
+  usage: "Usage: bun scripts/gates/shrink-baselines.ts [gate ...]",
+});
 const base: string = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
 const changed: string[] = gitOut(".", ["diff", "--name-only", base])
   .split("\n")
