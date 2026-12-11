@@ -84,11 +84,7 @@ function answerOf(r: Run, from: string) {
   // It went (exit 0): an answer that isn't JSON, or holds no id, still counts as sent.
   let out: { id?: string; messageId?: string } = {};
   try {
-    out = parseJsonWith(
-      r.stdout || "{}",
-      gogSendAnswerSchema,
-      "gog gmail send"
-    );
+    out = gogSendAnswerSchema.parse(JSON.parse(r.stdout || "{}"));
   } catch {
     // no id came back
   }

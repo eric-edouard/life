@@ -1,7 +1,7 @@
 // One home per module (codebase-health, 10 Dec): memory's stage folders and their fallow zones, host's job folders,
 // records/ for stored schemas only (each named in docs/SCHEMA.md with its store), wire/ for what crosses a boundary
 // unstored. core/'s single-layer gate is in surfaces.test.ts; wire/'s and records/' import rules are fallow zones.
-import { expect, test as it } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -26,7 +26,7 @@ const listed = (...paths: string[]): string[] =>
 const filesWithText = (paths: string[]): [string, string][] =>
   listed(...paths).map((f) => [f, readFileSync(f, "utf8")]);
 
-it("every records/ file is named in docs/SCHEMA.md", (): void => {
+test("every records/ file is named in docs/SCHEMA.md", (): void => {
   const schema = readFileSync("docs/SCHEMA.md", "utf8");
   const unnamed = (files: string[], doc: string) =>
     files.filter((f) => !doc.includes(`\`records/${basename(f)}\``));
@@ -100,7 +100,7 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   return [...used].sort();
 };
 
-it("voice runtime and dev scripts each use only their declared shared core closure", (): void => {
+test("voice runtime and dev scripts each use only their declared shared core closure", (): void => {
   const files = new Map(
     filesWithText([
       "apps",
@@ -172,7 +172,7 @@ const misplacedOf = (
     return rest.length > 0 ? !folders.includes(first) : !root.includes(first);
   });
 
-it("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", (): void => {
+test("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", (): void => {
   const misplaced = (files: string[]) =>
     misplacedOf(files, MEMORY, MEMORY_FOLDERS, MEMORY_ROOT);
   expect(misplaced(listed(MEMORY))).toStrictEqual([]);
@@ -180,7 +180,7 @@ it("memory/: every file sits in a stage folder; the root holds only the cross-st
   expect(misplaced([...made, `${MEMORY}units/units.ts`])).toStrictEqual(made);
 });
 
-it("docs/architecture.md's memory/ row names every stage folder, in zone order", (): void => {
+test("docs/architecture.md's memory/ row names every stage folder, in zone order", (): void => {
   const namedInOrder = (line: string, folders: string[]) =>
     folders
       .map((f) => line.indexOf(`\`${f}/\``))
@@ -276,7 +276,7 @@ export function memoryZoneProblemsOf(
   return problems;
 }
 
-it("memory/'s fallow zones run one way, stage by stage; each wrong-way allowance is a dated exemption row", (): void => {
+test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowance is a dated exemption row", (): void => {
   const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8")) as {
     boundaries: FallowBoundaries;
   };
@@ -351,7 +351,7 @@ export const exportCountOf = (text: string) =>
 // list of paths, pinned below). Only ever lowered.
 const MAX_EXPORTS = 38;
 const MEMORY_PATHS = `${MEMORY}store/memory-paths.ts`;
-it("memory/: no stage file exports more than MAX_EXPORTS names, and none is a barrel", (): void => {
+test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a barrel", (): void => {
   const files = listed(MEMORY).filter(
     (f) => f !== MEMORY_PATHS && !CARD_FOLDERS.test(f)
   );
@@ -385,7 +385,7 @@ export const notPathsOf = (text: string) => [
     .filter((name) => !(CONSTANT.test(name) || name.endsWith("Path"))),
 ];
 
-it("memory/store/memory-paths.ts holds paths only: constants and xPath functions, no read or write", (): void => {
+test("memory/store/memory-paths.ts holds paths only: constants and xPath functions, no read or write", (): void => {
   expect(notPathsOf(readFileSync(MEMORY_PATHS, "utf8"))).toStrictEqual([]);
   expect(
     notPathsOf(
@@ -459,7 +459,7 @@ export const unstoredOf = (files: string[], schema: string) => {
     );
 };
 
-it("records/ holds stored records only: each file has its store and a stored row in docs/SCHEMA.md", (): void => {
+test("records/ holds stored records only: each file has its store and a stored row in docs/SCHEMA.md", (): void => {
   const files = listed(`${SERVER}records`);
   expect(
     unstoredOf(files, readFileSync("docs/SCHEMA.md", "utf8"))
@@ -505,7 +505,7 @@ export function wireStoredOf(file: string, text: string) {
     .map((schema) => `${file}: ${schema}`);
 }
 
-it("a stored line is never read or written with a wire/ schema", (): void => {
+test("a stored line is never read or written with a wire/ schema", (): void => {
   expect(
     filesWithText([SERVER]).flatMap(([f, text]) => wireStoredOf(f, text))
   ).toStrictEqual([]);
@@ -543,7 +543,7 @@ const HOST_FOLDERS = [
   "windows",
 ];
 
-it("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", (): void => {
+test("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", (): void => {
   const misplaced = (files: string[]) =>
     misplacedOf(files, HOST, HOST_FOLDERS, ["cli.ts", "gateway.ts"]);
   expect(misplaced(listed(HOST))).toStrictEqual([]);
@@ -590,7 +590,7 @@ export function impurityOf(file: string, text: string) {
   return [...imports, ...defaults];
 }
 
-it("memory/'s pure modules take their context from their callers", (): void => {
+test("memory/'s pure modules take their context from their callers", (): void => {
   expect(
     PURE_MODULES.flatMap((f) =>
       impurityOf(`${MEMORY}${f}`, readFileSync(`${MEMORY}${f}`, "utf8"))

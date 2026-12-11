@@ -1,7 +1,7 @@
 // G1 + G2 (`memory.gating.append-deletion`, `memory.modularity.read-write-sends`, `record-ownership`): each memory/ file
 // is written only by its named writers (`memory-writers.json`), under the lock or by single synchronous appends; a
 // `deleted` correction only by the deletion door; memory.md's writer table is generated here. G2: see readWriteProblemsOf.
-import { expect, test as it } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 import type { SyntaxNode } from "./gate-source.test";
@@ -270,11 +270,10 @@ function memoryPathsOf({ mods, resolve }: Code) {
       (x) => !x.map.has(x.key)
     )) {
       const stored = storedOf(paths, resolve, mod, expr);
-      if (stored === undefined) {
-        continue;
+      if (stored !== undefined) {
+        map.set(key, stored);
+        changed = true;
       }
-      map.set(key, stored);
-      changed = true;
     }
   }
   return (mod: Module, n: SyntaxNode | undefined) =>
@@ -618,7 +617,7 @@ const problemsOf = (sources: Source[]) => {
   ];
 };
 
-it("every memory write comes from its named writer, under the lock or as single appends; deleted corrections only from the door", () => {
+test("every memory write comes from its named writer, under the lock or as single appends; deleted corrections only from the door", () => {
   const c = productionCode();
   expect(memoryWritesOf(c).length).toBeGreaterThan(40);
   expect(writerProblemsOf(c, WRITERS)).toEqual([]);
@@ -635,11 +634,11 @@ it("every memory write comes from its named writer, under the lock or as single 
   ).toEqual([]);
 });
 
-it("a memory/ or personal/ module that exports a writer exports no read, and a read module imports no writer", () => {
+test("a memory/ or personal/ module that exports a writer exports no read, and a read module imports no writer", () => {
   expect(readWriteProblemsOf(productionCode())).toEqual([]);
 });
 
-it(".claude/rules/memory.md's writer table is WRITERS", () => {
+test(".claude/rules/memory.md's writer table is WRITERS", () => {
   const doc = readFileSync(MEMORY_DOC, "utf8");
   const start = doc.indexOf(DOC_START);
   const end = doc.indexOf(DOC_END);
@@ -703,7 +702,7 @@ const g1 = (file?: string, text = "") =>
 const IN =
   'import { CORRECTIONS, FILES, MEMORY } from "../store/memory-paths";\n';
 
-it("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite of a single-line file, a deleted correction outside the door and a stale doc", () => {
+test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite of a single-line file, a deleted correction outside the door and a stale doc", () => {
   expect(g1()).toEqual([]);
   // A direct append to corrections.jsonl from a page step (the old `pages.ts` bypass).
   expect(
@@ -755,7 +754,7 @@ it("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite o
   expect(writersDocOf(WRITERS)).not.toBe(writersDocOf(WRITERS.slice(1)));
 });
 
-it("G2 rejects a module exporting a read and a writer, a read module importing a writer, and a read that leaves a want beside a pure read", () => {
+test("G2 rejects a module exporting a read and a writer, a read module importing a writer, and a read that leaves a want beside a pure read", () => {
   const g2 = (...more: Source[]) =>
     readWriteProblemsOf(codeOf([...GOOD, ...more]));
   expect(g2()).toEqual([]);

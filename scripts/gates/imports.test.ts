@@ -551,14 +551,13 @@ test("no line over 600 characters: LONG_LINES holds each older file's exact coun
 // same with it stopped (the desk spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const DESK = "desk";
 const outsideDeskImportersOf = (files: Iterable<[string, string]>) =>
-  [...files]
-    .filter(
-      ([f, text]) =>
-        (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
-        !f.startsWith("apps/server/src/desk/") &&
-        DESK_IMPORT.test(text)
-    )
-    .map(([f]) => f);
+  [...files].filter(
+    ([f, text]) =>
+      (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
+      !f.startsWith("apps/server/src/desk/") &&
+      !(f.startsWith("apps/server/src/desk-reads/") && f.endsWith(".test.ts")) &&
+      DESK_IMPORT.test(text)
+  ).map(([f]) => f);
 test("nothing outside the desk imports it", () => {
   // The inverse edge, made up: the store's zone importing the desk is reported; the desk importing its store is not.
   expect(

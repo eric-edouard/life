@@ -9,8 +9,8 @@ export const parseJsonWith = <T>(
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
-  } catch {
-    throw new Error(`${label}: not JSON`);
+  } catch (error) {
+    throw new Error(`${label}: not JSON`, { cause: error });
   }
   const result = schema.safeParse(parsed);
   if (!result.success) {

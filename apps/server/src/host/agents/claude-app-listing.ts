@@ -59,11 +59,10 @@ function readListed() {
         const path = join(SESSIONS, scope, inner, name);
         // Only an id found is kept: a file read while the app writes it is read again next time.
         const cli = cliIdOf.get(path) ?? cliIdIn(path);
-        if (!cli) {
-          continue;
+        if (cli) {
+          cliIdOf.set(path, cli);
+          byCli.set(cli, name.slice(0, -".json".length));
         }
-        cliIdOf.set(path, cli);
-        byCli.set(cli, name.slice(0, -".json".length));
       }
     }
   }

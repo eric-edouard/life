@@ -3,6 +3,18 @@ import { gogCall } from "../../core/gog";
 import { parseJsonWith } from "../../core/json";
 import { exec, execOk } from "../../core/proc";
 
+const calendarEventSchema = z.looseObject({
+  id: z.string(),
+  status: z.string().optional(),
+});
+const calendarEventsPageSchema = z.object({
+  events: z.array(calendarEventSchema).optional(),
+  nextPageToken: z.string().optional(),
+});
+const calendarEventResponseSchema = z.object({
+  event: calendarEventSchema.optional(),
+});
+
 /** One event of a Google calendar as gog lists it: what Life reads of it. */
 export interface CalendarEvent {
   attendees?: {
@@ -19,18 +31,6 @@ export interface CalendarEvent {
   status?: string;
   summary?: string;
 }
-
-const calendarEventSchema = z.looseObject({
-  id: z.string(),
-  status: z.string().optional(),
-});
-const calendarEventsPageSchema = z.object({
-  events: z.array(calendarEventSchema).optional(),
-  nextPageToken: z.string().optional(),
-});
-const calendarEventResponseSchema = z.object({
-  event: calendarEventSchema.optional(),
-});
 
 /**
  * The one listing of a Google calendar (`calendar`, through `gog` as `account`): its events from `from` to `to` (RFC3339),

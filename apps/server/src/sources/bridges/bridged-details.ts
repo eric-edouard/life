@@ -3,15 +3,6 @@ import { parseJsonWith } from "../../core/json";
 import type { BridgedChatRows, MessageDetail } from "../archive/archive-store";
 import { OWNER } from "../matrix/matrix-homeserver";
 
-const matrixEventJsonSchema = z.object({
-  content: z.record(z.string(), z.unknown()).optional(),
-  redacts: z.string().optional(),
-});
-
-/** One homeserver event's stored JSON, validated before read. */
-export const matrixEventJsonOf = (json: string) =>
-  parseJsonWith(json, matrixEventJsonSchema, "matrix event json");
-
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
 // message: never a `messages` row, so nothing of it reaches units) and message details. The live copier writes them in
 // its own transaction (`copyBridged`); a one-time backfill fills them for the events it copied before they existed.
@@ -217,3 +208,11 @@ export function versionDetailsOf(
     thumbnail,
   };
 }
+
+const matrixEventJsonSchema = z.object({
+  content: z.record(z.string(), z.unknown()).optional(),
+  redacts: z.string().optional(),
+});
+
+const matrixEventJsonOf = (json: string) =>
+  parseJsonWith(json, matrixEventJsonSchema, "matrix event json");

@@ -248,11 +248,10 @@ function stageNotes(dir: string) {
   for (const s of existsSync(desk)
     ? notesOutsideOf(desk, LIFE_STATE_DIR)
     : []) {
-    if (!existsSync(s.notes_path)) {
-      continue;
+    if (existsSync(s.notes_path)) {
+      mkdirSync(join(dir, "notes"), { recursive: true });
+      cpSync(s.notes_path, join(dir, "notes", `${s.id}.md`));
     }
-    mkdirSync(join(dir, "notes"), { recursive: true });
-    cpSync(s.notes_path, join(dir, "notes", `${s.id}.md`));
   }
 }
 

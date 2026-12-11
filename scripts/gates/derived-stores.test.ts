@@ -5,8 +5,8 @@ import { basename, join } from "node:path";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { rebuildDerived } from "@life/server/src/host/commands/rebuild-derived";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
-import { DERIVED_STORES } from "@life/server/src/memory/derived-stores";
 import { reindex } from "@life/server/src/memory/search/index-writer";
+import { DERIVED_STORES } from "@life/server/src/memory/store/derived-stores";
 import { CORRECTIONS, INDEX } from "@life/server/src/memory/store/memory-paths";
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 import {
