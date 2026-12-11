@@ -1,13 +1,26 @@
 import { Command } from "commander";
-import { changeImessageAutomation } from "../../core/imessage-automation";
+import {
+  automationBuildNow,
+  changeImessageAutomation,
+  readImessageAutomation,
+} from "../../core/imessage-automation";
 import {
   automationCheckAnswerOf,
-  printImessageAutomationState,
+  automationReadOf,
+  readAccessNow,
   startMessagesAutomationCheck,
 } from "../setup/mac-access";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
-/** Builds `bun life imessage-automation` (`[status]|check|off`). Zero options on `imessage-automation` itself. */
+
+async function printImessageAutomationState(): Promise<number> {
+  const { statuses } = await readAccessNow();
+  const proven = readImessageAutomation();
+  const build = proven.provenFor === "" ? "" : automationBuildNow();
+  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
+  return 0;
+}
+
 export function buildImessageAutomationCommand(slot: ExitSlot): Command {
   const cmd = new Command("imessage-automation");
   addSub(cmd, "status", slot, () => printImessageAutomationState(), {

@@ -1,5 +1,6 @@
 import { Command } from "commander";
 import { clock } from "../../core/clock";
+import { hold } from "../../core/lock";
 import { SourceName } from "../../core/source-name";
 import { healBridges } from "../messaging/bridges";
 import {
@@ -12,7 +13,7 @@ import { recordPortalJoinProof } from "../messaging/portal-joins";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 
-async function recordAndHeal(c: PortalJoinChange) {
+async function recordAndHeal(c: PortalJoinChange): Promise<number> {
   console.log(JSON.stringify(recordPortalJoinProof(c)));
   await healBridges();
   return 0;
@@ -26,6 +27,7 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
     "run",
     slot,
     async () => {
+      await hold("chat-sync");
       startChatSync();
       return await new Promise<number>(() => undefined);
     },

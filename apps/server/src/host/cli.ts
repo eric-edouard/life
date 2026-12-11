@@ -3,29 +3,23 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
-import { daysBefore } from "../core/clock";
 import { ROLE_ASKERS } from "../core/life-names";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
-import { WINDOWS } from "../core/platform";
 import { loadSignInKeys, writeSecret } from "../core/secret";
 import { settings } from "../core/settings";
 import { OWNER_WRITES } from "../core/write-allowlists";
 import { PollParams } from "../events/events";
-import { collectHistorical } from "../memory/historical-collection";
 import { integrity, loadTruth } from "../memory/identity/read-truth";
 import {
   dryImportFolder,
   exportSourceOf,
-  importFolder,
   isMemoryImport,
   keepExport,
   NOT_AN_EXPORT,
 } from "../memory/intake/imports";
-import { reindex } from "../memory/search/index-writer";
-import { dayNow, dayRange } from "../memory/time/zone-store";
-import { DAYS } from "../memory/units/gather";
+import { dayRange } from "../memory/time/zone-store";
 import { entryLine } from "../records/ledger-entry";
 import { checks } from "../todo-list/backend";
 import type { SettingChange } from "../wire/settings/setting-definitions";
@@ -34,29 +28,25 @@ import {
   DirectoryEntryChange,
 } from "./acts/change-directory-entry";
 import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
-import {
-  backup,
-  cloudFoldersOf,
-  isBackupReady,
-  startBackup,
-} from "./backups/backup";
 import { stage } from "./backups/export";
+import { importData } from "./backups/import-data";
 import { restore } from "./backups/restore";
 import { timings } from "./cards/asks";
 import { buildArchiveCommand } from "./commands/archive-command";
+import { buildBackupCommand } from "./commands/backup-command";
 import { buildBridgeCommand } from "./commands/bridge-command";
 import { buildChatMarksCommand } from "./commands/chat-marks-command";
 import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
 import {
   addSub,
-  applyExitOverride,
   refusingCommand,
   runCommander,
   setExit,
 } from "./commands/cli-output";
 import { buildComputerCommand } from "./commands/computer-command";
 import { buildDesignCommand } from "./commands/design-command";
+import { runGatewayCommand } from "./commands/gateway-command";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
@@ -67,21 +57,26 @@ import { buildInstructionsCommand } from "./commands/instructions-command";
 import { buildMemoryCommand, runLockedStep } from "./commands/memory-command";
 import { buildSettingsCommand } from "./commands/settings-command";
 import { buildSignInCommand } from "./commands/sign-in-command";
-import { buildVoiceCommand } from "./commands/voice-command";
+import { buildVoiceCommand, voiceCommand } from "./commands/voice-command";
+import { buildWatchCommand } from "./commands/watch-command";
 import { buildWebAddressCommand } from "./commands/web-address-command";
 import {
   connectorOrigin,
   phonePairProblemOf,
 } from "./connector/connector-http";
 import { waitForEvents } from "./connector/event-poll";
-import { gateway } from "./gateway";
 import { macLinkAddress } from "./http/mac-link";
 import { pair } from "./http/oauth";
 import { connect } from "./http/tailscale";
 import { askDesk } from "./http/tools/agent-tools";
 import { duration } from "./outputs/report";
-import { spendGuard } from "./outputs/spending";
-import { pairLinkOf, pairTokenOf } from "./processes/voice";
+import { hostPlatform } from "./platform/host-platform";
+import {
+  pairLinkOf,
+  pairTokenOf,
+  prepareVoiceSecrets,
+} from "./processes/voice";
+import { runReleaseSteps } from "./release-steps/release-steps";
 import { changeSetting } from "./settings/settings-gate";
 import {
   applyGoogleConnectDefaults,
@@ -98,7 +93,6 @@ import {
 import { setupLanguages } from "./setup/setup-languages";
 import { appAnswer } from "./status/app-answer";
 import { lifeStatus } from "./status/life";
-import { watch, watcherStatus } from "./watcher/watch";
 import { superviseCommand } from "./windows/supervise";
 
 class OwnerWriteRefusedError extends Error {
@@ -108,25 +102,30 @@ class OwnerWriteRefusedError extends Error {
 }
 
 /** `change-todo-item` needs the to-do list: off, it says so and does nothing. */
-const isTodoListOff = () => {
+const isTodoListOff = (): boolean => {
   const why = off("todoList");
-  if (why) {
+  if (typeof why === "string" && why.length > 0) {
     console.error(why);
   }
   return Boolean(why);
 };
 
 /** Whether `bun life <command> <verb>` writes as him (`OWNER_WRITES`). Pure. */
-export const isOwnerWriteOf = (command: string, verb?: string) => {
+export const isOwnerWriteOf = (command: string, verb?: string): boolean => {
   const writes = OWNER_WRITES[command];
-  return writes === true || Boolean(verb && writes?.includes(verb));
+  return (
+    writes === true ||
+    Boolean(
+      typeof verb === "string" && verb.length > 0 && writes?.includes(verb)
+    )
+  );
 };
 
 /**
  * Pre-parse owner-write check over raw user args: checks the first two non-dash tokens so desk agents are refused
  * before argument parsing or validation (even with `--` or flags before the command/verb). Pure.
  */
-export function isPreParseOwnerWrite(args: readonly string[]) {
+export function isPreParseOwnerWrite(args: readonly string[]): boolean {
   const [command, verb] = args.filter((a) => !a.startsWith("-"));
   return Boolean(command && isOwnerWriteOf(command, verb));
 }
@@ -135,29 +134,7 @@ export function isPreParseOwnerWrite(args: readonly string[]) {
 const changeBySetup = (changes: SettingChange[], allowedBy: string) =>
   changeSetting(changes, allowedBy, "setup", { by: "tap" });
 
-const collect = (value: string, prev: string[]) => [...prev, value];
-
-function buildBackupCommand(slot: ExitSlot): Command {
-  const cmd = new Command("backup");
-  addSub(cmd, "run", slot, () => backup(), {
-    cmd: { hidden: true, isDefault: true },
-  });
-  addSub(cmd, "start <folder>", slot, (folder: string) =>
-    refusingCommand(() => {
-      console.log(startBackup(folder));
-      return 0;
-    })
-  );
-  addSub(cmd, "folders", slot, () => {
-    console.log(JSON.stringify(cloudFoldersOf()));
-    return 0;
-  });
-  addSub(cmd, "check", slot, async () => {
-    console.log(JSON.stringify({ ready: await isBackupReady() }));
-    return 0;
-  });
-  return cmd;
-}
+const collect = (value: string, prev: string[]): string[] => [...prev, value];
 
 function buildEventsCommand(slot: ExitSlot): Command {
   const cmd = new Command("events");
@@ -206,13 +183,17 @@ function buildPairCommand(slot: ExitSlot): Command {
     "code [agent]",
     slot,
     async (agent: string | undefined, opts: { link?: boolean }) => {
-      if (agent && ROLE_ASKERS.includes(agent)) {
+      if (
+        typeof agent === "string" &&
+        agent.length > 0 &&
+        ROLE_ASKERS.includes(agent)
+      ) {
         console.error(
           `bun life pair [--link] [<agent>]: ${ROLE_ASKERS.join(", ")} are roles, not agents`
         );
         return 2;
       }
-      if (agent && opts.link) {
+      if (typeof agent === "string" && agent.length > 0 && opts.link) {
         console.error(
           `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
         );
@@ -223,12 +204,12 @@ function buildPairCommand(slot: ExitSlot): Command {
         return 0;
       }
       const origin = connectorOrigin();
-      const mac = WINDOWS ? undefined : await macLinkAddress();
+      const mac = await hostPlatform.pairAddress(macLinkAddress);
       const problem = phonePairProblemOf(origin, {
         hasMacLink: mac !== undefined,
-        windows: WINDOWS,
+        windows: hostPlatform.windows,
       });
-      if (problem) {
+      if (typeof problem === "string" && problem.length > 0) {
         console.error(problem);
         return 2;
       }
@@ -327,7 +308,11 @@ export function buildProgram(
         return 2;
       }
       const answer = await askDesk(
-        { words, ...(opts.matter && { matter: opts.matter }) },
+        {
+          words,
+          ...(typeof opts.matter === "string" &&
+            opts.matter.length > 0 && { matter: opts.matter }),
+        },
         (line) => console.log(JSON.stringify(line))
       );
       console.log(JSON.stringify(answer));
@@ -458,7 +443,7 @@ export function buildProgram(
     return 0;
   });
 
-  addSub(program, "gateway", slot, () => gateway());
+  addSub(program, "gateway", slot, runGatewayCommand);
 
   addSub(program, "gog-keyring", slot, () => {
     const password = process.env.GOG_KEYRING_PASSWORD?.trim();
@@ -485,7 +470,7 @@ export function buildProgram(
         }
         const r = await restore(dir);
         console.log(
-          `Life: ${r.files} files imported, checked and counted.${r.kept ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
+          `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
         );
         return 0;
       }
@@ -506,25 +491,7 @@ export function buildProgram(
       if (!isMemoryImport(source)) {
         return (await keepExport(dir, source)).isRefused ? 2 : 0;
       }
-      return runLockedStep(async () => {
-        const result = await importFolder(dir, source, spendGuard);
-        if (
-          result.failed > 0 ||
-          ("unjudged" in result && result.unjudged > 0)
-        ) {
-          return result;
-        }
-        const cutoff = daysBefore(dayNow(), DAYS);
-        if (result.units?.from && daysBefore(result.units.from, 1) <= cutoff) {
-          const collection = await collectHistorical({
-            from: daysBefore(result.units.from, 1),
-            to: [daysBefore(result.units.to ?? cutoff, -1), cutoff].sort()[0],
-          });
-          return { ...result, collection, failed: collection.failed };
-        }
-        await reindex();
-        return result;
-      });
+      return runLockedStep(() => importData(dir, source));
     },
     { options: ["--dry"] }
   );
@@ -547,7 +514,7 @@ export function buildProgram(
           phone: string[];
         }) => {
           const choice = ENGINE_CHOICES.find((c) => c === v.engine);
-          if (!(v.name && choice)) {
+          if (!(typeof v.name === "string" && v.name.length > 0 && choice)) {
             console.error(
               `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--email a]… [--phone +33…]…`
             );
@@ -556,7 +523,7 @@ export function buildProgram(
           const before = settings();
           const phones = v.phone.map((raw) => {
             const normalized = normalizePhone(raw);
-            if (!normalized) {
+            if (!(typeof normalized === "string" && normalized.length > 0)) {
               throw new Error(
                 `invalid phone "${raw}": use international format, like +33612345678`
               );
@@ -575,7 +542,7 @@ export function buildProgram(
     );
 
   addSub(program, "setup-languages [json]", slot, (raw = "") =>
-    refusingCommand(() => setupLanguages(raw))
+    refusingCommand(() => setupLanguages(raw, () => voiceCommand(["start"])))
   );
 
   addSub(program, "status", slot, async () => {
@@ -588,7 +555,15 @@ export function buildProgram(
     }
   });
 
-  addSub(program, "supervise", slot, () => superviseCommand());
+  addSub(program, "supervise", slot, async () => {
+    const result = await hostPlatform.supervise(superviseCommand);
+    if (result === 2) {
+      console.error(
+        "supervise is the Windows supervisor's: Life.app is the Mac's"
+      );
+    }
+    return result;
+  });
 
   addSub(program, "validate", slot, async () => {
     const issues = integrity(await loadTruth());
@@ -601,13 +576,9 @@ export function buildProgram(
     return issues.length === 0 ? 0 : 1;
   });
 
-  const watchCmd = program.command("watch");
-  addSub(watchCmd, "run", slot, () => watch(), {
-    cmd: { hidden: true, isDefault: true },
-  });
-  addSub(watchCmd, "status", slot, () => watcherStatus());
+  program.addCommand(buildWatchCommand(slot));
 
-  return applyExitOverride(program);
+  return program;
 }
 
 /**
@@ -642,14 +613,16 @@ export async function runCli(
  * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `desk/life-entry.ts`, the one
  * entry: host never imports the desk).
  */
-export async function main(extra: readonly ExtraCommandBuilder[] = []) {
+export async function main(
+  extra: readonly ExtraCommandBuilder[] = []
+): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   const rawArgs = process.argv.slice(2);
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
-  const userArgs = rawArgs.length === 0 && WINDOWS ? ["supervise"] : rawArgs;
+  const userArgs = hostPlatform.defaultArgs(rawArgs);
 
-  const crashed = (e: unknown) => {
+  const crashed = (e: unknown): never => {
     if (e instanceof OwnerWriteRefusedError) {
       console.error(e.message);
       process.exit(2);
@@ -665,10 +638,11 @@ export async function main(extra: readonly ExtraCommandBuilder[] = []) {
     });
     process.exit(1);
   };
-  process.on("uncaughtException", crashed);
-  process.on("unhandledRejection", crashed);
+  process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
 
   try {
+    await runReleaseSteps("cutover");
+    prepareVoiceSecrets();
     process.exit(await runCli(userArgs, extra));
   } catch (e) {
     crashed(e);

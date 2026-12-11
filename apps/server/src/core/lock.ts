@@ -186,7 +186,14 @@ export function releasePath(path: string, owner?: string): boolean {
   return true;
 }
 
-type Service = "archive" | "gateway" | "watch" | "desk";
+export const SERVICES = [
+  "archive",
+  "gateway",
+  "watch",
+  "desk",
+  "chat-sync",
+] as const;
+type Service = (typeof SERVICES)[number];
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
  * watchers, two desks). */
 const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);

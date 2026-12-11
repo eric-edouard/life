@@ -167,7 +167,7 @@ test("desk-one-wake-per-message: a model's watch deadline on a leased matter wak
   ]);
 });
 
-test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread channels include its leased matter's watch", async () => {
+test("desk-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
   const t = setup();
   const matter = "matter_00000000e768";
   openMatter(matter, [], [{ channels: ["test-off"] }, { chat: "chat-e768" }]);
@@ -180,10 +180,7 @@ test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread cha
   const read = agentsNow(t.desk.db, clock().getTime(), true).find(
     (a) => a.id === id
   );
-  expect(read?.filters).toEqual([
-    { channels: ["test-off"], from_me: false },
-    { chat: "chat-e768", from_me: false },
-  ]);
+  expect(read?.filters).toEqual([]);
 
   const off: EventChannel = {
     about: "A made-up channel that is off",
@@ -198,7 +195,7 @@ test("desk-agents-now-hears-matter-watch: what wakes an agent and its unread cha
     read: () => Promise.resolve([]),
   };
   t.desk.channels = [off];
-  // Channel waits belong on the assignment's own wait; `agentsNow` still shows the leased matter's watch filters.
+  // The view hides leased triggers; actual channel waits on the assignment still produce unread lines.
   seeding(t.desk.db).run("update assignment set wait_events = ? where id = ?", [
     JSON.stringify([{ channels: ["test-off"] }]),
     onMatter,

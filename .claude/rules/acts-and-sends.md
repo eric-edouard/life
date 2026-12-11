@@ -80,7 +80,7 @@ Models return JSON that zod validates; every quote is checked against its source
 - His account's joins to bridged rooms take two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`):
   a card's send joins its one room, and `chat-sync` (`host/messaging/chat-sync.ts`) joins his other invited portals only while
   `portal-joins.json` says the one-room join proof passed (`passedAt`, no `failedWhy`; `host/messaging/portal-joins.ts`). Its one
-  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof|double-puppet`); no file, or a
+  writer, `recordPortalJoinProof`, runs only by hand (`bun life chat-sync join-proof` or `bun life chat-sync double-puppet`); no file, or a
   failure, means no join by `chat-sync`, ever. `scripts/gates/imports.test.ts` pins both callers.
 - Double puppeting is a join too, per network (`bridgeConfigOf`, `host/messaging/bridges.ts`): a bridge's config carries the
   one double-puppet registration's token (`SECRETS.doublePuppet`) only while that gate is open **and** lists the network
@@ -117,7 +117,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life answer-decision`
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-decision`
   refuses a chat Send and any typed card.
 - An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.

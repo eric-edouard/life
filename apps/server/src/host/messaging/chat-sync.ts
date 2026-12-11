@@ -29,6 +29,7 @@ import {
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ReadThrough } from "../../wire/chat-message";
 import { readNetworkIntegrationReads } from "../integrations/integrations";
+import { supervisedJob } from "../watcher/job-status";
 import type { ChatChangedFact } from "./chat-changes";
 import { CHANGES_FILE_ID, CHAT_CHANGES_SCHEMA } from "./chat-changes";
 import { drainChanged } from "./chat-fold";
@@ -111,7 +112,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
   imessageTyping: (chat) =>
     typingSource()?.messaging?.readTyping?.(chat) ?? Promise.resolve(false),
   index: () => indexChatsOnce(messagingSources(), deletionsNow()),
-  invited: () => readInvitedRooms(OWNER),
+  invited: (): string[] => readInvitedRooms(OWNER),
   join: (room) => {
     const at = account();
     return at
@@ -120,7 +121,7 @@ export const chatSyncDepsNow = (): ChatSyncDeps => ({
   },
   leases: readChatLeases,
   namesOf: (room, users) => memberNamesOf(room, users),
-  now: () => clock().getTime(),
+  now: (): number => clock().getTime(),
   owner: OWNER,
   path: CHAT_CHANGES,
   portalJoins: PORTAL_JOINS,
@@ -155,7 +156,7 @@ export function openChatChanges(path: string) {
   return db;
 }
 
-const cursorOf = (db: Database, key: string) =>
+const cursorOf = (db: Database, key: string): string | undefined =>
   db
     .query<{ cursor: string }, [string]>(
       "select cursor from cursors where source = ?"
@@ -172,13 +173,13 @@ export function recordChatChanges(
   db: Database,
   deps: Pick<ChatSyncDeps, "now" | "stamp">,
   facts: Omit<ChatChangedFact, "at">[],
-  alsoWrite: () => void = () => undefined
-) {
+  alsoWrite: () => void = (): undefined => undefined
+): void {
   const at = new Date(deps.now()).toISOString();
   const add = db.prepare(
     "insert into changes (at, chat, source, changes, typing, newest, readThrough) values (?, ?, ?, ?, ?, ?, ?)"
   );
-  db.transaction(() => {
+  db.transaction((): void => {
     alsoWrite();
     for (const f of facts) {
       add.run(
@@ -201,7 +202,7 @@ export function recordChatChanges(
 }
 
 /** Asks the archive to copy `source`'s store now (a copy ask): its stamp rewritten, content-free. */
-function askCopy(dir: string, source: string) {
+function askCopy(dir: string, source: string): void {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${source}.stamp`), "");
 }
@@ -216,7 +217,7 @@ export async function freshenChannel(
   sources: readonly Descriptor[] = enabledSources(),
   dir = COPY_NOW_DIR,
   arrived = MESSAGES_ARRIVED
-) {
+): Promise<void> {
   if (!sources.find((s) => s.name === channel)?.store) {
     return;
   }
@@ -242,6 +243,8 @@ export function chatOfRoom(
       return { chat, source: s };
     }
   }
+
+  return undefined;
 }
 
 /** A chat's read points as `chat.changed` carries them: message refs, as `read_chat_page` gives them. */
@@ -277,6 +280,8 @@ function ephemeralFactOf(
       source,
     };
   }
+
+  return undefined;
 }
 
 /**
@@ -287,7 +292,7 @@ export function applySyncAnswer(
   db: Database,
   deps: ChatSyncDeps,
   answer: SyncAnswer
-) {
+): void {
   const sources = deps.sources();
   const asks = new Set<string>();
   const facts = Object.entries(answer.rooms?.join ?? {}).flatMap(
@@ -304,7 +309,7 @@ export function applySyncAnswer(
       );
     }
   );
-  recordChatChanges(db, deps, facts, () => {
+  recordChatChanges(db, deps, facts, (): void => {
     writeTypingRows(db, deps, facts);
     setCursor(db, MATRIX_SYNC, answer.next_batch);
   });
@@ -318,7 +323,7 @@ function writeTypingRows(
   db: Database,
   deps: Pick<ChatSyncDeps, "now">,
   facts: readonly Omit<ChatChangedFact, "at">[]
-) {
+): void {
   const until = new Date(deps.now() + TYPING_MS).toISOString();
   for (const { chat, typing } of facts) {
     if (typing?.length) {
@@ -349,7 +354,7 @@ export async function imessageTypingPass(
   db: Database,
   deps: Pick<ChatSyncDeps, "imessageTyping" | "leases" | "now" | "stamp">,
   last: Map<string, boolean>
-) {
+): Promise<void> {
   if (!TYPING_SOURCE_NAME) {
     return;
   }
@@ -365,11 +370,12 @@ export async function imessageTypingPass(
     typing: isTyping ? [chatOf(ref).chat] : [],
   });
   for (const [ref, was] of last) {
-    if (!open.includes(ref)) {
-      last.delete(ref);
-      if (was) {
-        facts.push(fact(ref, false));
-      }
+    if (open.includes(ref)) {
+      continue;
+    }
+    last.delete(ref);
+    if (was) {
+      facts.push(fact(ref, false));
     }
   }
   // Typing still on renews its row (`expireTyping` would drop it after `TYPING_MS`) with no fact: nothing moved.
@@ -389,13 +395,13 @@ export async function imessageTypingPass(
     }
     last.set(ref, is);
   }
-  recordChatChanges(db, deps, facts, () =>
+  recordChatChanges(db, deps, facts, (): void =>
     writeTypingRows(db, deps, [...facts, ...still])
   );
 }
 
 /** Typing no one renewed within `TYPING_MS`: its row dropped, and one `typing: []` fact per chat. */
-export function expireTyping(db: Database, deps: ChatSyncDeps) {
+export function expireTyping(db: Database, deps: ChatSyncDeps): void {
   const now = new Date(deps.now()).toISOString();
   const gone = db
     .query<{ chat: string }, [string]>(
@@ -414,7 +420,7 @@ export function expireTyping(db: Database, deps: ChatSyncDeps) {
       source: chatOf(g.chat).source,
       typing: [],
     })),
-    () => {
+    (): void => {
       for (const g of gone) {
         db.query("delete from typing where chat = ?").run(g.chat);
       }
@@ -424,21 +430,33 @@ export function expireTyping(db: Database, deps: ChatSyncDeps) {
 
 /**
  * Joins his invited portals (an invite some source's `chatOfRoom` claims; a bot's DM, a space or any other invite is
- * never joined) once the portal joins gate is open, each once per process (`joined`); none, ever, while it is closed. The
+ * never joined) once the portal joins gate is open, once while still invited (`joined`); none, ever, while it is closed. The
  * invites are read at the homeserver, so those from before the gate opened are joined too, and a failed join, still an
  * invite, is tried again after the next `/sync`.
  */
+const pruneJoinedInvites = (
+  joined: Set<string>,
+  invited: Set<string>
+): void => {
+  const expired = joined.difference(invited);
+  for (const room of expired) {
+    joined.delete(room);
+  }
+};
+
 export function joinInvitedPortals(
   deps: Pick<ChatSyncDeps, "invited" | "join" | "portalJoins" | "sources">,
   joined: Set<string>
-) {
+): void {
   if (!isPortalJoinGateOpen(readPortalJoins(deps.portalJoins))) {
     return;
   }
   const sources = deps.sources();
-  const portals = deps
-    .invited()
-    .filter((r) => !joined.has(r) && chatOfRoom(sources, r));
+  const invited = new Set(deps.invited());
+  pruneJoinedInvites(joined, invited);
+  const portals = [...invited].filter(
+    (r) => !joined.has(r) && chatOfRoom(sources, r)
+  );
   for (const room of portals) {
     joined.add(room);
     deps.join(room).catch((e) => {
@@ -456,7 +474,7 @@ export function changedPass(
   db: Database,
   deps: ChatSyncDeps,
   sources: readonly IndexedSource[]
-) {
+): string[] {
   const moved: string[] = [];
   for (const s of sources) {
     const stored = cursorOf(db, s.name);
@@ -496,7 +514,7 @@ export function inPlacePass(
   db: Database,
   deps: ChatSyncDeps,
   s: IndexedSource
-) {
+): string[] {
   const arrived = changedPass(db, deps, [s]);
   const prints = s.messaging.inPlace?.() ?? new Map<string, string>();
   const stored = new Map(
@@ -531,7 +549,7 @@ export function inPlacePass(
     }
     return { chat, value: JSON.stringify({ print, through }) };
   });
-  recordChatChanges(db, deps, facts, () => {
+  recordChatChanges(db, deps, facts, (): void => {
     for (const r of rows) {
       db.query("insert or replace into in_place values (?, ?, ?)").run(
         s.name,
@@ -544,7 +562,10 @@ export function inPlacePass(
 }
 
 /** Each messaging source's network reach now; a source whose reach moved gets one `networkReach` fact. */
-export async function reachPass(db: Database, deps: ChatSyncDeps) {
+export async function reachPass(
+  db: Database,
+  deps: ChatSyncDeps
+): Promise<void> {
   const moved = recordNetworkReaches(db, await deps.reaches());
   recordChatChanges(
     db,
@@ -564,7 +585,7 @@ const SYNC_RETRY_MS = 30_000;
 const IN_PLACE_STAT_MS = 500;
 const IN_PLACE_FALLBACK_MS = 5000;
 
-const sleep = (ms: number) =>
+const sleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -574,31 +595,25 @@ const sleep = (ms: number) =>
 export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const db = openChatChanges(deps.path);
   let isStopped = false;
-  const failed = (step: string) => (e: unknown) =>
-    log("run.error", { ...errorOf(e), step });
-
   // The search index: sliced, yielding between slices so a `/sync` answer is never held behind a build.
   let isIndexing = false;
   let isIndexAgain = false;
-  const indexSoon = () => {
+  const indexSoon = (): void => {
     if (isIndexing) {
       isIndexAgain = true;
       return;
     }
     isIndexing = true;
     isIndexAgain = false;
-    const slice = () => {
+    const slice = async (): Promise<void> => {
       if (isStopped) {
         isIndexing = false;
         return;
       }
-      try {
-        if (!deps.index().isDone) {
-          setTimeout(slice, 0);
-          return;
-        }
-      } catch (e) {
-        failed("chat-sync.index")(e);
+      const result = await indexJob.run();
+      if (result?.ok && !result.value.isDone) {
+        setTimeout(slice, 0);
+        return;
       }
       isIndexing = false;
       if (isIndexAgain) {
@@ -607,40 +622,47 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
     };
     setTimeout(slice, 0);
   };
+  const indexJob = supervisedJob({
+    every: MIN,
+    name: "chat-sync.index",
+    persistRuns: false,
+    run: () => deps.index(),
+  });
 
-  // The `/sync` loop.
+  // The service lock owns this producer; each long poll publishes its own outcome.
   const joined = new Set<string>();
-  (async () => {
-    let isFailing = false;
-    while (!isStopped) {
-      try {
-        // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, each resuming from the last
-        const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
-        if (isStopped) {
-          return;
-        }
-        if (!answer) {
-          await sleep(SYNC_RETRY_MS);
-          continue;
-        }
+  const syncJob = supervisedJob({
+    every: SYNC_RETRY_MS,
+    name: "chat-sync.sync",
+    run: async (): Promise<boolean> => {
+      const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));
+      if (!isStopped && answer) {
         applySyncAnswer(db, deps, answer);
         joinInvitedPortals(deps, joined);
-        isFailing = false;
-      } catch (e) {
-        if (!isFailing) {
-          failed("chat-sync.sync")(e);
-        }
-        isFailing = true;
+      }
+      return Boolean(answer);
+    },
+  });
+  (async (): Promise<void> => {
+    while (!isStopped) {
+      // biome-ignore lint/performance/noAwaitInLoops: one long poll at a time, resuming its committed cursor
+      const result = await syncJob.run();
+      if (!(isStopped || (result?.ok && result.value))) {
         await sleep(SYNC_RETRY_MS);
       }
     }
   })();
 
   const suggestions = deps.suggestions();
-  const changed = () => {
-    suggestions.arrived(changedPass(db, deps, deps.sources()));
-    indexSoon();
-  };
+  const changed = supervisedJob({
+    every: MIN,
+    name: "chat-sync.changed",
+    persistRuns: false,
+    run: (): void => {
+      suggestions.arrived(changedPass(db, deps, deps.sources()));
+      indexSoon();
+    },
+  }).run;
   const stops = [
     ...foldersOf([MESSAGES_ARRIVED, CHATS_CHANGED]).map((f) =>
       onFileChange({
@@ -648,64 +670,61 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
         fallbackMs: MIN,
         job: "chat-sync.changed",
         ...f,
-        run: changed,
+        run: async (): Promise<void> => {
+          await changed();
+        },
       })
     ),
     // ponytail: the in-place stores are those on at start; a source turned on later is read at the next restart.
     ...deps.sources().flatMap((s) =>
       s.messaging.inPlace
-        ? foldersOf(s.messaging.inPlaceFiles ?? []).map((f) =>
-            onFileChange({
-              debounceMs: 50,
-              fallbackMs: IN_PLACE_FALLBACK_MS,
-              job: "chat-sync.in-place",
-              ...f,
-              run: () => {
+        ? (() => {
+            const pass = supervisedJob({
+              every: IN_PLACE_FALLBACK_MS,
+              name: `chat-sync.in-place.${s.name}`,
+              run: (): void => {
                 suggestions.arrived(inPlacePass(db, deps, s));
                 indexSoon();
               },
-              statEveryMs: IN_PLACE_STAT_MS,
-            })
-          )
+            });
+            return foldersOf(s.messaging.inPlaceFiles ?? []).map((f) =>
+              onFileChange({
+                debounceMs: 50,
+                fallbackMs: IN_PLACE_FALLBACK_MS,
+                job: "chat-sync.in-place",
+                ...f,
+                run: async (): Promise<void> => {
+                  await pass.run();
+                },
+                statEveryMs: IN_PLACE_STAT_MS,
+              })
+            );
+          })()
         : []
     ),
   ];
-  const typing = setInterval(() => {
-    try {
-      expireTyping(db, deps);
-    } catch (e) {
-      failed("chat-sync.typing")(e);
-    }
-  }, TYPING_EVERY_MS);
+  const typingJob = supervisedJob({
+    every: TYPING_EVERY_MS,
+    name: "chat-sync.typing",
+    run: (): void => expireTyping(db, deps),
+  });
+  const typing = setInterval(typingJob.run, TYPING_EVERY_MS);
   const imessageTyping = new Map<string, boolean>();
-  let isReadingTyping = false;
-  const readTyping = setInterval(() => {
-    if (isReadingTyping) {
-      return;
-    }
-    isReadingTyping = true;
-    imessageTypingPass(db, deps, imessageTyping)
-      .catch(failed("chat-sync.imessage-typing"))
-      .finally(() => {
-        isReadingTyping = false;
-      });
-  }, IMESSAGE_TYPING_EVERY_MS);
-  let isReaching = false;
-  const reach = () => {
-    if (isReaching) {
-      return;
-    }
-    isReaching = true;
-    reachPass(db, deps)
-      .catch(failed("chat-sync.reach"))
-      .finally(() => {
-        isReaching = false;
-      });
-  };
+  const readTypingJob = supervisedJob({
+    every: IMESSAGE_TYPING_EVERY_MS,
+    name: "chat-sync.imessage-typing",
+    run: (): Promise<void> => imessageTypingPass(db, deps, imessageTyping),
+  });
+  const readTyping = setInterval(readTypingJob.run, IMESSAGE_TYPING_EVERY_MS);
+  const reach = supervisedJob({
+    every: REACH_EVERY_MS,
+    name: "chat-sync.reach",
+    run: (): Promise<void> => reachPass(db, deps),
+  }).run;
   const reaches = setInterval(reach, REACH_EVERY_MS);
   reach();
   indexSoon();
-  return () => {
+  return (): void => {
     isStopped = true;
     suggestions.stop();
     clearInterval(typing);

@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { SECOND } from "../../core/clock";
 import { settings } from "../../core/settings";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
-import { startVoice as startVoiceJobs } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
 import { setupLanguageCodesOf } from "./computer";
@@ -24,7 +24,7 @@ export function parseSetupLanguages(text: string): string[] {
 /** Setup's language answer uses the directory's one writer; Other selects the existing cloud transcription pin. */
 export async function setupLanguages(
   text: string,
-  startVoice: () => Promise<number> = () => startVoiceJobs()
+  startVoice: () => Promise<number>
 ) {
   const names = parseSetupLanguages(text);
   const said = `Setup languages: ${names.join(", ")}`;
@@ -33,7 +33,7 @@ export async function setupLanguages(
       setupLanguageCodesOf(names).filter((code) => code !== undefined)
     ),
   ];
-  if (languages.length) {
+  if (languages.length > 0) {
     await changeDirectoryEntry({
       action: "edit",
       id: ME,
@@ -49,7 +49,7 @@ export async function setupLanguages(
   const hasOther = names.includes("Other");
   if (hasOther || settings().voice?.transcriber === "scribe") {
     if (
-      !(await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: 1000 }))
+      !(await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: SECOND }))
     ) {
       throw new Error("The voice server is not answering.");
     }

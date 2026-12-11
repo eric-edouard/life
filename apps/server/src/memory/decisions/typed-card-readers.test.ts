@@ -11,7 +11,6 @@ const SRC = join(import.meta.dir, "../..");
 
 /** The keepers, each with what it reads typed cards for. */
 const KEEPERS: Record<string, string> = {
-  "host/agents/action-log.ts": "the action log keeps every card",
   "host/cards/answer-result.ts":
     "his answer's proof, and an open typed card's check",
   "host/cards/answer-undo.ts": "his Undo of a sent typed card",

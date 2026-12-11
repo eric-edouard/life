@@ -21,7 +21,7 @@ import { sendReport } from "@life/server/src/host/outputs/report";
 import {
   launchdDomain,
   plistOf,
-} from "@life/server/src/host/processes/launchd";
+} from "@life/server/src/host/platform/launchd-mac";
 import { isPhoneFile } from "../gates/check-scope";
 import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs } from "../shared/script-cli";

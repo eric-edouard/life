@@ -1,19 +1,40 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
+import { clock, DAY } from "../../core/clock";
 import { hold } from "../../core/lock";
 import { ARCHIVED } from "../../memory/units/sources";
-import { printDeleted, runArchive } from "../processes/archive";
+import { ARCHIVE } from "../../sources/archive/archived";
+import { deletedIn, runArchive } from "../processes/archive";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
-/** Builds `bun life archive` (`[--once] | deleted [days] | whatsapp <folder>`). Zero options on `archive` itself. */
+
+function printDeleted(days: number): void {
+  const since = new Date(clock().getTime() - days * DAY).toISOString();
+  const rows = ARCHIVED.flatMap(({ name, store }) =>
+    store.deleted ? deletedIn(name, since, store.deleted.media) : []
+  ).sort((a, b) => a.at.localeCompare(b.at));
+  for (const r of rows) {
+    const media = r.media ? ` [${join(ARCHIVE, "media", r.media)}]` : "";
+    console.log(
+      `${r.at}  ${r.chatName ?? "?"}${r.senderName ? ` · ${r.senderName}` : ""}: ${r.text.replaceAll("\n", " ")}${media}`
+    );
+  }
+}
+
 export function buildArchiveCommand(slot: ExitSlot): Command {
   const cmd = new Command("archive");
   addSub(
     cmd,
     "run",
     slot,
-    (opts: { once?: boolean }) => runArchive(Boolean(opts.once)),
+    async (opts: { once?: boolean }) => {
+      const result = await runArchive(Boolean(opts.once));
+      if (result.state === "restarting") {
+        console.log(`${clock().toISOString()} new code or sources: restarting`);
+      }
+      return 0;
+    },
     { cmd: { hidden: true, isDefault: true }, options: ["--once"] }
   );
   addSub(cmd, "deleted [days]", slot, (days = "7") => {

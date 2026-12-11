@@ -1,8 +1,8 @@
 import { log } from "../../core/log";
 import { TEST } from "../../core/paths";
-import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { NETWORKS } from "../../sources/shared/networks";
+import { hostPlatform } from "../platform/host-platform";
 
 // What loads the Mac, once a minute: one `resource.sample` line (the watcher's minute, his own Life only). Per group
 // of Life's processes, CPU % and RSS; the system's load, memory, swap, disk, battery and heat. Metadata only.
@@ -52,14 +52,26 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
     (m) => `voice.${m[1]}`,
   ],
   [new RegExp(`${AT}/Life\\.app/Contents/`), () => "life.app"],
-  [/^\S*bun \S*\/life-entry\.ts (\S+)/, commandOf],
+  [/^\S*bun \S*\/life-entry\.ts (\S+)/u, commandOf],
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
-  [/^\.venv\/bin\/python -m synapse\.app\.homeserver /, () => "homeserver"],
+  [/^\.venv\/bin\/python -m synapse\.app\.homeserver /u, () => "homeserver"],
 ];
 /** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
 const BRIDGE_COMMAND = "./bridge -c config.yaml";
 const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/;
-const BRIDGES = new Set<string>(NETWORKS.map((n) => n.name));
+const BRIDGES = new Set<string>(
+  NETWORKS.map(
+    (
+      n
+    ):
+      | "whatsapp"
+      | "telegram"
+      | "line"
+      | "instagram"
+      | "messenger"
+      | "linkedin" => n.name
+  )
+);
 /** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
 const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
 
@@ -156,7 +168,7 @@ export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
 const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
 const FREE = /free percentage:\s*(\d+)%/;
 const SWAP_USED = /used = ([\d.]+)M/;
-const SPACES = /\s+/;
+const SPACES = /\s+/u;
 const BATTERY = /(\d+)%/;
 const ON_AC = /AC Power/;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
@@ -227,7 +239,7 @@ const read = (cmd: string[]) =>
 let isSampling = false;
 /** One `resource.sample` line (a Mac's tools); a sample still running skips this one. A test run reads none. */
 export async function sampleResources() {
-  if (TEST || WINDOWS || isSampling) {
+  if (TEST || !hostPlatform.sampleResources || isSampling) {
     return;
   }
   isSampling = true;

@@ -11,7 +11,8 @@ import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { readLogins } from "../../sources/matrix/matrix-login";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { refuseBridgesOn } from "./bridges";
+import { hostPlatformFor } from "../platform/host-platform";
+import { refuseBridges } from "./bridges";
 import { HOLD, NetworkSignIn, signInToNetwork } from "./network-sign-in";
 
 // Local host messaging sign-in (`host/messaging/network-sign-in.ts`): auto-adds missing bridges, handles Telegram app_keys
@@ -172,7 +173,7 @@ afterAll(() => {
   Object.assign(HOLD, hold);
 });
 
-test("schema rejects path-traversal step ids before any bridge call", () => {
+test("schema rejects path-traversal step ids before any bridge call", (): void => {
   for (const loginId of ["..", ".", "a/b"]) {
     expect(
       NetworkSignIn.safeParse({
@@ -185,7 +186,7 @@ test("schema rejects path-traversal step ids before any bridge call", () => {
   }
 });
 
-test("a network whose login works is never signed in again: no account swapped", async () => {
+test("a network whose login works is never signed in again: no account swapped", async (): Promise<void> => {
   state = "CONNECTED";
   await expect(signInToNetwork({ network: "line" })).rejects.toThrow(
     "Not done: LINE doesn't need signing in now."
@@ -194,7 +195,7 @@ test("a network whose login works is never signed in again: no account swapped",
   expect(seen.some((s) => s.path.startsWith("login/"))).toBe(false);
 });
 
-test("unsupported flow override is refused; Telegram defaults to qr with phone fallback", async () => {
+test("unsupported flow override is refused; Telegram defaults to qr with phone fallback", async (): Promise<void> => {
   await expect(
     signInToNetwork({ flow: "phone", network: "line" })
   ).rejects.toThrow("Not done: LINE doesn't support that sign-in method.");
@@ -218,7 +219,7 @@ test("unsupported flow override is refused; Telegram defaults to qr with phone f
   expect(JSON.stringify(phoneStart)).not.toContain("fallbackFlow");
 });
 
-test("Telegram pending app_keys are returned before reading logins, then saved and login starts", async () => {
+test("Telegram pending app_keys are returned before reading logins, then saved and login starts", async (): Promise<void> => {
   const beforeWhoami = seen.filter((s) => s.path === "whoami").length;
   const saved: Record<string, string>[] = [];
   const step = await signInToNetwork({ network: "telegram" }, noop, {
@@ -230,7 +231,7 @@ test("Telegram pending app_keys are returned before reading logins, then saved a
   });
   // Must NOT call whoami before returning app_keys (exiting Telegram bridge would fail whoami).
   expect(seen.filter((s) => s.path === "whoami").length).toBe(beforeWhoami);
-  expect(step).toEqual({
+  expect(step).toStrictEqual({
     status: "step",
     step: {
       fallbackFlow: "phone",
@@ -269,14 +270,14 @@ test("Telegram pending app_keys are returned before reading logins, then saved a
       },
     }
   );
-  expect(saved).toEqual([
+  expect(saved).toStrictEqual([
     { "network.api_hash": "hash123", "network.api_id": "42" },
   ]);
   expect(seen.at(-1)?.path).toBe("login/start/phone");
   expect(next).toMatchObject({ status: "step" });
 });
 
-test("missing bridge is auto-added on start via ensureBridgeAdded", async () => {
+test("missing bridge is auto-added on start via ensureBridgeAdded", async (): Promise<void> => {
   const added: string[] = [];
   const res = await signInToNetwork({ network: "messenger" }, noop, {
     ensureBridgeAdded: (n) => {
@@ -284,11 +285,11 @@ test("missing bridge is auto-added on start via ensureBridgeAdded", async () => 
       return Promise.reject(new Error("Not done: no messenger binary"));
     },
   }).catch((e: Error) => e.message);
-  expect(added).toEqual(["messenger"]);
+  expect(added).toStrictEqual(["messenger"]);
   expect(res).toBe("Not done: no messenger binary");
 });
 
-test("a refused step says so in his words, never with what he typed", async () => {
+test("a refused step says so in his words, never with what he typed", async (): Promise<void> => {
   refuseStep = true;
   const err = await signInToNetwork({
     answers: { email: "mia@example.com", password: PASSWORD },
@@ -302,7 +303,7 @@ test("a refused step says so in his words, never with what he typed", async () =
   expect(err).not.toContain(PASSWORD);
 });
 
-test("signed out: loginFlow starts, display_and_wait holds across polls, then done turns source on", async () => {
+test("signed out: loginFlow starts, display_and_wait holds across polls, then done turns source on", async (): Promise<void> => {
   const first = await signInToNetwork({ network: "line" });
   expect(seen.at(-1)?.path).toBe(
     "login/start/dev.highest.matrix.line.email_login"
@@ -328,7 +329,7 @@ test("signed out: loginFlow starts, display_and_wait holds across polls, then do
     stepId: "s1",
     type: "user_input",
   });
-  expect(JSON.parse(seen.at(-1)?.body ?? "")).toEqual({
+  expect(JSON.parse(seen.at(-1)?.body ?? "")).toStrictEqual({
     email: "mia@example.com",
     password: PASSWORD,
   });
@@ -347,7 +348,7 @@ test("signed out: loginFlow starts, display_and_wait holds across polls, then do
     type: "display_and_wait" as const,
   };
   HOLD.ms = 0;
-  expect(await signInToNetwork(waitStep)).toEqual({
+  expect(await signInToNetwork(waitStep)).toStrictEqual({
     loginId: "L1",
     status: "waiting",
     stepId: "s2",
@@ -360,21 +361,21 @@ test("signed out: loginFlow starts, display_and_wait holds across polls, then do
   ).toBe(1);
 
   release();
-  expect(await signInToNetwork(waitStep)).toEqual({
+  expect(await signInToNetwork(waitStep)).toStrictEqual({
     network: "line",
     status: "done",
   });
   expect(readSettings().sources).toContain("line");
   // Back after wait dropped, linked meanwhile: done.
   state = "CONNECTED";
-  expect(await signInToNetwork(waitStep)).toEqual({
+  expect(await signInToNetwork(waitStep)).toStrictEqual({
     network: "line",
     status: "done",
   });
   state = "LOGGED_OUT";
 });
 
-test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => {
+test("QR refresh preserves fallbackFlow on display_and_wait steps", async (): Promise<void> => {
   const refreshed = await signInToNetwork(
     {
       loginId: "TG1",
@@ -385,7 +386,7 @@ test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => 
     noop,
     { pendingAppKeys: () => Promise.resolve([]) }
   );
-  expect(refreshed).toEqual({
+  expect(refreshed).toStrictEqual({
     status: "step",
     step: {
       display: { data: "tg://login?token=refreshed", type: "qr" },
@@ -400,7 +401,7 @@ test("QR refresh preserves fallbackFlow on display_and_wait steps", async () => 
   expectWire("network_sign_in_step_display", refreshed);
 });
 
-test("a cookies step reaches the Mac app with its page, fields and their sources", async () => {
+test("a cookies step reaches the Mac app with its page, fields and their sources", async (): Promise<void> => {
   startWithCookies = true;
   let step: Awaited<ReturnType<typeof signInToNetwork>>;
   try {
@@ -416,7 +417,7 @@ test("a cookies step reaches the Mac app with its page, fields and their sources
   expectWire("network_sign_in_step_cookies", step);
 });
 
-test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never "no logins" (a false never-linked ask)', async () => {
+test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never "no logins" (a false never-linked ask)', async (): Promise<void> => {
   unreadableWhoami = true;
   try {
     await expect(readLogins("line")).rejects.toThrow("200");
@@ -426,7 +427,7 @@ test('an unreadable whoami (a 200 that is not its JSON) is a failed read, never 
   expect(await readLogins("line")).toHaveLength(1);
 });
 
-test('a whoami JSON whose logins is not a list is a failed read, never "never linked"', async () => {
+test('a whoami JSON whose logins is not a list is a failed read, never "never linked"', async (): Promise<void> => {
   whoamiWithoutList = true;
   try {
     await expect(readLogins("line")).rejects.toThrow("no logins list");
@@ -435,9 +436,9 @@ test('a whoami JSON whose logins is not a list is a failed read, never "never li
   }
 });
 
-test("on Windows a sign-in is refused in one clear line, before any bridge is asked; on the Mac it goes on", () => {
-  expect(() => refuseBridgesOn(true)).toThrow(
+test("on Windows a sign-in is refused in one clear line, before any bridge is asked; on the Mac it goes on", (): void => {
+  expect(() => refuseBridges(hostPlatformFor(true))).toThrow(
     "Not done: messaging bridges don't run on Windows yet."
   );
-  expect(() => refuseBridgesOn(false)).not.toThrow();
+  expect(() => refuseBridges(hostPlatformFor(false))).not.toThrow();
 });

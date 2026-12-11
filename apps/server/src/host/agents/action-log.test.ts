@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AgentAct } from "../../core/agent-acts";
@@ -362,4 +362,55 @@ test("an act stamped before a later-appended line still sorts in at order and is
     true,
     true,
   ]);
+});
+
+const PAGE_SIZE = 50;
+
+const actionReaderSpies = async () => {
+  const [cards, checks] = await Promise.all([
+    import("../../memory/decisions/card-acts"),
+    import("../../memory/index/answered-checks"),
+  ]);
+  return {
+    cards: spyOn(cards, "readCardActs"),
+    checks: spyOn(checks, "readAnsweredCorrectionsPage"),
+    deleted: { ...deletionsOf([]), refs: new Set(["obs_00000000ab01"]) },
+  };
+};
+
+describe("action reader contracts", () => {
+  test("action-log-window: one owner-reader page per source includes an over-fetch row and filters hidden answers before the limit", async (): Promise<void> => {
+    const readers = await actionReaderSpies();
+    const query = { before: "2026-12-01T00:15:00.000Z", limit: PAGE_SIZE };
+    try {
+      readActionLog(query, readers.deleted);
+      expect({
+        cards: readers.cards.mock.calls.map(([q]) => q),
+        checks: readers.checks.mock.calls.map(([q]) => q),
+      }).toStrictEqual({
+        cards: [{ ...query, limit: PAGE_SIZE + 1 }],
+        checks: [
+          { ...query, limit: PAGE_SIZE + 1, keep: expect.any(Function) },
+        ],
+      });
+      const keep = readers.checks.mock.calls[0]?.[0].keep;
+      expect([
+        keep?.({
+          at: query.before,
+          kind: "wrong",
+          observations: ["obs_00000000ab01"],
+          schemaVersion: 1,
+        }),
+        keep?.({
+          at: query.before,
+          kind: "wrong",
+          observations: ["obs_00000000ab02"],
+          schemaVersion: 1,
+        }),
+      ]).toStrictEqual([false, true]);
+    } finally {
+      readers.cards.mockRestore();
+      readers.checks.mockRestore();
+    }
+  });
 });

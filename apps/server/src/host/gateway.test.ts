@@ -9,7 +9,7 @@ import * as http from "./http/server";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "./processes/running-code";
 
-test("the gateway serves the phone's path in, says whether Life can act, and returns on new code", async () => {
+test("the gateway serves the phone's path in, says whether Life can act, and returns on new code", async (): Promise<void> => {
   const spies = [
     spyOn(runningCode, "readRunning").mockReturnValue("same"),
     spyOn(runningCode, "untilNewCode").mockResolvedValue(undefined),
@@ -19,7 +19,7 @@ test("the gateway serves the phone's path in, says whether Life can act, and ret
     spyOn(lock, "hold").mockResolvedValue(undefined),
   ];
   try {
-    expect(await gateway()).toBe(0);
+    expect(await gateway()).toStrictEqual({ state: "restarting" });
     expect(http.serve).toHaveBeenCalledTimes(1);
   } finally {
     for (const s of spies) {

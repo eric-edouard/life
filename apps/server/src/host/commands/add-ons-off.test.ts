@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { isSectionOn } from "../../core/add-ons";
@@ -35,7 +35,7 @@ import {
 } from "../../personal/personas";
 import { buildIndex } from "../../test-data/build-index";
 import { hostObserverReaders } from "../matters/observer-readers";
-import { runProcessingStep } from "../night/processing-steps";
+import { processingStepOf } from "../night/processing-steps";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 // Regression case: addons-off-means-off (CLI personas/histories ran and spent quota while off; situations surfaced story cites while histories was off).
-test("addons-off-means-off: disabled CLI and step producers neither read sources nor start a model, and reads hide persona and story output", async () => {
+it("addons-off-means-off: disabled CLI and step producers neither read sources nor start a model, and reads hide persona and story output", async (): Promise<void> => {
   setSettings({ personal: null });
   writeJson(personaPath(REF), {
     built: "2026-11-01T00:00:00.000Z",
@@ -164,7 +164,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
         today: "2026-11-10",
         work: [],
       })
-    ).toEqual({ failed: 0, months: 0, stories: 0 });
+    ).toStrictEqual({ failed: 0, months: 0, stories: 0 });
     expect(began).not.toHaveBeenCalled();
     expect(readTables).not.toHaveBeenCalled();
 
@@ -177,7 +177,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
     // Reads hide personas, story, person parts, and story-citing situation parts (keeping non-story situation parts).
     expect(readPersonaReadings(REF, "2026-11-10")).toBeUndefined();
     expect(readStoryText(REF)).toBeUndefined();
-    expect(personalParts()).toEqual({});
+    expect(personalParts()).toStrictEqual({});
     expect(
       readSituationNow(
         REF,
@@ -185,7 +185,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
         (r) => r,
         situationReadingsNow().extraLiveOf
       ).map((p) => p.markdown)
-    ).toEqual(["Caught up last week."]);
+    ).toStrictEqual(["Caught up last week."]);
 
     // Turning add-ons back ON surfaces stored data cleanly without anything having been deleted.
     setSettings({
@@ -200,7 +200,7 @@ test("addons-off-means-off: disabled CLI and step producers neither read sources
   }
 });
 
-test("hostObserverReaders search surfaces story-backed situation parts while histories is on and hides them when off", async () => {
+it("hostObserverReaders search surfaces story-backed situation parts while histories is on and hides them when off", async (): Promise<void> => {
   const ana = "person:test-ana";
   setSettings({ personal: { histories: { from: "2024-01" } } });
   mkdirSync(dirname(INDEX), { recursive: true });
@@ -275,7 +275,7 @@ test("hostObserverReaders search surfaces story-backed situation parts while his
 const NIGHT_DEPS = { people: readPeople };
 
 // Regression case: addons-off-every-entry-point (each add-on, off, through the CLI, its night step and the reads: no model, no source read, nothing shown).
-test("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, starts no model, reads no source and shows nothing", async () => {
+it("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, starts no model, reads no source and shows nothing", async (): Promise<void> => {
   setSettings({ personal: null });
   // The CLI waits on the spending guard first (`spendsOnCli`): no installed provider's quota is read.
   const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
@@ -284,7 +284,10 @@ test("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, start
   try {
     for (const [addOn, spec] of Object.entries(PERSONAL_ADD_ONS)) {
       if (spec.kind === "page") {
-        expect([addOn, spec.sections.filter(isSectionOn)]).toEqual([addOn, []]);
+        expect([addOn, spec.sections.filter(isSectionOn)]).toStrictEqual([
+          addOn,
+          [],
+        ]);
         continue;
       }
       // biome-ignore lint/performance/noAwaitInLoops: one add-on at a time, each against the same spies
@@ -296,12 +299,12 @@ test("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, start
       if (step && "prepare" in step) {
         await step.prepare(ctx, NIGHT_DEPS);
       }
-      expect(await runProcessingStep(spec.step, ctx)).toMatchObject({
+      expect(await processingStepOf(spec.step).run(ctx)).toMatchObject({
         failed: 0,
       });
     }
-    expect(addOnInputsNow().parts).toEqual([]);
-    expect(personalParts()).toEqual({});
+    expect(addOnInputsNow().parts).toStrictEqual([]);
+    expect(personalParts()).toStrictEqual({});
     expect(began).not.toHaveBeenCalled();
     expect(readTables).not.toHaveBeenCalled();
   } finally {
@@ -324,7 +327,7 @@ const coreReadsOf = (ref: string) => ({
 });
 
 // Regression case: addons-off-again-core-unchanged (an add-on's stored output, once it is off again, changes nothing the core shows).
-test("addons-off-again-core-unchanged: with every add-on off again, stored add-on output leaves the core's reads as a never-on twin's", () => {
+it("addons-off-again-core-unchanged: with every add-on off again, stored add-on output leaves the core's reads as a never-on twin's", (): void => {
   writeJson(situationPath(REF), {
     built: "2026-11-05T00:00:00.000Z",
     inputs: "0123456789abcdef",
@@ -369,8 +372,8 @@ test("addons-off-again-core-unchanged: with every add-on off again, stored add-o
       through: "2025",
     },
   });
-  expect(coreReadsOf(REF)).not.toEqual(neverOn);
+  expect(coreReadsOf(REF)).not.toStrictEqual(neverOn);
   // Off again: the stored output stays, and the core reads as if it never was.
   setSettings({ personal: null });
-  expect(coreReadsOf(REF)).toEqual(neverOn);
+  expect(coreReadsOf(REF)).toStrictEqual(neverOn);
 });

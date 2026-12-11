@@ -1,4 +1,4 @@
-import { afterAll, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterAll, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
@@ -37,7 +37,7 @@ const TODAY = "2025-01-01";
 /** Tokens one item of `noun` is estimated at, without a possible `undefined` (the table is indexed by a word). */
 const per = (noun: string) => TOKENS_PER_ITEM[noun] ?? 0;
 
-test("items in the range are counted by days from the later of the picked day and the source's first", () => {
+it("items in the range are counted by days from the later of the picked day and the source's first", (): void => {
   const sources: HoldingSource[] = [
     // 366 days of holding, from midday on 1 July: 184 of them are in the range.
     {
@@ -61,7 +61,7 @@ test("items in the range are counted by days from the later of the picked day an
   expect(estimate.hours).toBeCloseTo(estimate.tokens / TOKENS_PER_HOUR);
 });
 
-test("a picked day before a source's first item counts the whole of it", () => {
+it("a picked day before a source's first item counts the whole of it", (): void => {
   const sources: HoldingSource[] = [
     {
       holding: holding(100, "2024-01-01T00:00:00.000Z", "messages"),
@@ -73,7 +73,7 @@ test("a picked day before a source's first item counts the whole of it", () => {
   ).toBe(100 * per("messages"));
 });
 
-test("nothing in range: a picked day after today, a source with no first item, or a source missing", () => {
+it("nothing in range: a picked day after today, a source with no first item, or a source missing", (): void => {
   const sources: HoldingSource[] = [
     {
       holding: holding(100, "2024-01-01T00:00:00.000Z", "messages"),
@@ -82,7 +82,9 @@ test("nothing in range: a picked day after today, a source with no first item, o
     { holding: holding(5, null, "notes"), name: "notes" },
     { holding: null, name: "photos" },
   ];
-  expect(backfillEstimateOf(sources, "2026-01-01", "claude", TODAY)).toEqual({
+  expect(
+    backfillEstimateOf(sources, "2026-01-01", "claude", TODAY)
+  ).toStrictEqual({
     hours: 0,
     tokens: 0,
   });
@@ -93,10 +95,10 @@ test("nothing in range: a picked day after today, a source with no first item, o
       "claude",
       TODAY
     )
-  ).toEqual({ hours: 0, tokens: 0 });
+  ).toStrictEqual({ hours: 0, tokens: 0 });
 });
 
-test("a billed engine's credits are priced, a subscription has no dollars", () => {
+it("a billed engine's credits are priced, a subscription has no dollars", (): void => {
   const sources: HoldingSource[] = [
     {
       holding: holding(1000, "2024-01-01T00:00:00.000Z", "messages"),
@@ -116,7 +118,7 @@ test("a billed engine's credits are priced, a subscription has no dollars", () =
   }
 });
 
-test("a noun the table doesn't know is estimated as a message would be", () => {
+it("a noun the table doesn't know is estimated as a message would be", (): void => {
   const sources: HoldingSource[] = [
     {
       holding: holding(100, "2024-01-01T00:00:00.000Z", "widgets"),
@@ -190,26 +192,28 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
   return { heard, steps, summarized };
 }
 
-test("phase A reads the weeks newest month first, each recorded with its seconds; a resumed turn skips the weeks read", async () => {
+it("phase A reads the weeks newest month first, each recorded with its seconds; a resumed turn skips the weeks read", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const first = madeUp();
   await backfill(NOW, first.steps);
-  expect(first.heard).toEqual(NEWEST_FIRST);
-  expect(Object.keys(readBackfillState()?.weeks ?? {})).toEqual(NEWEST_FIRST);
+  expect(first.heard).toStrictEqual(NEWEST_FIRST);
+  expect(Object.keys(readBackfillState()?.weeks ?? {})).toStrictEqual(
+    NEWEST_FIRST
+  );
   // Three weeks already read: the turn takes the other two, in the same order.
   writeJson(STATE, done("2023-12-13", "2023-12-27", "2024-01-03"));
   const second = madeUp();
   await backfill(NOW, second.steps);
-  expect(second.heard).toEqual(["2023-12-06", "2023-12-20"]);
+  expect(second.heard).toStrictEqual(["2023-12-06", "2023-12-20"]);
 });
 
-test("a turn stops at the reserve or the month's amount, and once its twenty minutes are spent", async () => {
+it("a turn stops at the reserve or the month's amount, and once its twenty minutes are spent", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const poor = madeUp({ canStart: async () => false });
   await backfill(NOW, poor.steps);
-  expect(poor.heard).toEqual([]);
+  expect(poor.heard).toStrictEqual([]);
   // A week that takes 25 of the turn's 20 minutes: the next one waits for the tick.
   const slow = madeUp();
   const { hear } = slow.steps;
@@ -223,24 +227,24 @@ test("a turn stops at the reserve or the month's amount, and once its twenty min
   } finally {
     setSystemTime();
   }
-  expect(slow.heard).toEqual(["2024-01-03"]);
+  expect(slow.heard).toStrictEqual(["2024-01-03"]);
 });
 
-test("phase B writes the summaries once every week is read", async () => {
+it("phase B writes the summaries once every week is read", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   writeJson(STATE, done(...WEEKS));
   const phaseB = madeUp();
   await backfill(NOW, phaseB.steps);
-  expect(phaseB.heard).toEqual([]);
-  expect(phaseB.summarized).toEqual([FROM]);
+  expect(phaseB.heard).toStrictEqual([]);
+  expect(phaseB.summarized).toStrictEqual([FROM]);
   expect(readBackfillState()?.phaseB).toBe("done");
   // Read once: a later turn has nothing left.
   const again = madeUp();
   await backfill(NOW, again.steps);
-  expect([again.heard, again.summarized]).toEqual([[], []]);
+  expect([again.heard, again.summarized]).toStrictEqual([[], []]);
 });
 
-test("a failing week logs and stops the turn, and the next turn reads it again", async () => {
+it("a failing week logs and stops the turn, and the next turn reads it again", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const logs = await import("../../core/log");
@@ -254,17 +258,17 @@ test("a failing week logs and stops the turn, and the next turn reads it again",
   } finally {
     logged.mockRestore();
   }
-  expect(failing.heard).toEqual(["2024-01-03"]);
-  expect(readBackfillState()?.weeks).toEqual({});
+  expect(failing.heard).toStrictEqual(["2024-01-03"]);
+  expect(readBackfillState()?.weeks).toStrictEqual({});
 });
 
-test("progress: the mean of the weeks read, the year being read, and the hours left for phase A", () => {
+it("progress: the mean of the weeks read, the year being read, and the hours left for phase A", (): void => {
   // A mean of 15 minutes a week: 3 weeks of phase A still to read (0.75h -> 0.8h).
   const quarter = {
     from: FROM,
     weeks: { "2023-12-13": 900, "2024-01-03": 900 },
   };
-  expect(backfillProgressOf(quarter, FROM, DAY)).toEqual({
+  expect(backfillProgressOf(quarter, FROM, DAY)).toStrictEqual({
     doneWeeks: 2,
     hoursLeft: 0.8,
     reading: "2023",
@@ -279,14 +283,14 @@ test("progress: the mean of the weeks read, the year being read, and the hours l
   ).toBe(0.1);
 });
 
-test("the range ends before the night's seven days and starts at the picked day", () => {
+it("the range ends before the night's seven days and starts at the picked day", (): void => {
   const to = backfillEndOf(DAY);
   expect(backfillWeeks(FROM, to).at(-1)?.to).toBe("2024-01-03");
   expect(backfillWeeks(FROM, to)).toHaveLength(5);
-  expect(backfillWeeks("2024-01-04", to)).toEqual([]);
+  expect(backfillWeeks("2024-01-04", to)).toStrictEqual([]);
 });
 
-test("the zones are derived under the memory lock, and the range's end is fixed at the pick", async () => {
+it("the zones are derived under the memory lock, and the range's end is fixed at the pick", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   let wasLocked = false;
@@ -302,11 +306,11 @@ test("the zones are derived under the memory lock, and the range's end is fixed 
   // A month later, the range still ends where it did: the night has read the days since.
   const later = madeUp();
   await backfill(new Date("2024-02-10T05:00:00.000Z"), later.steps);
-  expect(later.heard).toEqual([]);
-  expect(later.summarized).toEqual([]);
+  expect(later.heard).toStrictEqual([]);
+  expect(later.summarized).toStrictEqual([]);
 });
 
-test("a deferred day's units are neither collected nor read by the episodes or the extract", async () => {
+it("a deferred day's units are neither collected nor read by the episodes or the extract", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const unit = (date: string) => ({ unit: { date } });
@@ -325,10 +329,10 @@ test("a deferred day's units are neither collected nor read by the episodes or t
       } as unknown as Evidence),
   });
   await backfill(NOW, run.steps);
-  expect(read[0]).toEqual(["2024-01-03"]);
+  expect(read[0]).toStrictEqual(["2024-01-03"]);
 });
 
-test("a new pick after phase B runs summaries again; summaries left over keep phase B open", async () => {
+it("a new pick after phase B runs summaries again; summaries left over keep phase B open", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   writeJson(STATE, {
     ...done(...WEEKS),
@@ -343,11 +347,11 @@ test("a new pick after phase B runs summaries again; summaries left over keep ph
     },
   });
   await backfill(NOW, repick.steps);
-  expect(repick.heard).toEqual([]);
+  expect(repick.heard).toStrictEqual([]);
   expect(calls).toBe(1);
   expect(readBackfillState()?.phaseB).toBeUndefined();
   const rest = madeUp();
   await backfill(NOW, rest.steps);
-  expect(rest.summarized).toEqual([FROM]);
+  expect(rest.summarized).toStrictEqual([FROM]);
   expect(readBackfillState()?.phaseB).toBe("done");
 });

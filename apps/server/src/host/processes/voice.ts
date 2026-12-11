@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -16,7 +16,6 @@ import {
   CODEX,
   isOwnLife,
   resticBinaryPath,
-  WINDOWS,
 } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -30,17 +29,11 @@ import {
 import { readBackupTarget } from "../backups/backup";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connector, connectorOrigin } from "../connector/connector-http";
-import { isCapableHere } from "../setup/computer";
-import {
-  isKeptAs,
-  isLoaded,
-  keepRunning,
-  logOf,
-  plistOf,
-  readJobState,
-  stopRunning,
-} from "./launchd";
-import { reconcileVoiceSwitches } from "./voice-switches";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { supervisedJob } from "../watcher/job-status";
+
+const { isLoaded, keepRunning, logOf, plistOf, readJobState, stopRunning } =
+  hostPlatform.launchd;
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
@@ -81,9 +74,7 @@ export function voicePathsHere(): VoicePaths {
   return {
     codex: join(LIFE_CODE_DIR, CODEX),
     helpers,
-    resources: WINDOWS
-      ? join(helpers, "resources")
-      : resolve(helpers, "..", "Resources"),
+    resources: hostPlatform.resources(helpers),
     serverEnv: join(support, "server.env"),
     support,
   };
@@ -154,7 +145,10 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
     RESTIC_BINARY: v.backup
-      ? resticBinaryPath(v.at.helpers, v.windows ? "win32" : "darwin")
+      ? resticBinaryPath(
+          v.at.helpers,
+          hostPlatformFor(v.windows).resticPlatform
+        )
       : undefined,
     RESTIC_PASSWORD: v.backup?.password,
     RESTIC_REPOSITORY: v.backup?.repository,
@@ -231,13 +225,11 @@ export const VOICE_LAUNCHES: Record<
   (v: VoiceInputs) => VoiceLaunch | string | undefined
 > = {
   embedder: ({ at, windows }) =>
-    windows
-      ? undefined
-      : {
-          args: embedderArgsOf(join(at.resources, "embedder", "model.gguf")),
-          binary: join(at.helpers, "llama", "llama-server"),
-          env: {},
-        },
+    hostPlatformFor(windows).localVoiceLaunch(() => ({
+      args: embedderArgsOf(join(at.resources, "embedder", "model.gguf")),
+      binary: join(at.helpers, "llama", "llama-server"),
+      env: {},
+    })),
   identity: ({ at, secrets, speakers }) =>
     speakers
       ? {
@@ -247,25 +239,23 @@ export const VOICE_LAUNCHES: Record<
         }
       : undefined,
   quiet: ({ at, secrets, windows }) =>
-    windows
-      ? undefined
-      : {
-          args: [],
-          binary: join(at.helpers, "voice-quiet"),
-          env: { VOICE_CODEX: at.codex, VOICE_URL },
-          readsAtStart: digest(
-            "sha256",
-            secretOf(secrets, "claudeToken") ?? "",
-            16
-          ),
-        },
+    hostPlatformFor(windows).localVoiceLaunch(() => ({
+      args: [],
+      binary: join(at.helpers, "voice-quiet"),
+      env: { VOICE_CODEX: at.codex, VOICE_URL },
+      readsAtStart: digest(
+        "sha256",
+        secretOf(secrets, "claudeToken") ?? "",
+        16
+      ),
+    })),
   server: (v) =>
     hasElevenLabsKeyOf(v.secrets) || v.speakers
       ? {
           args: [],
           binary: join(
             v.at.helpers,
-            v.windows ? "voice-server.exe" : "voice-server"
+            hostPlatformFor(v.windows).voiceExecutable
           ),
           env: serverEnvOf(v),
         }
@@ -298,8 +288,8 @@ export async function readVoiceInputs(
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,
     speakers:
-      !WINDOWS && isCapableHere() && settings().voice?.speakers !== false,
-    windows: WINDOWS,
+      hostPlatform.isCapableHere() && settings().voice?.speakers !== false,
+    windows: hostPlatform.windows,
   };
 }
 
@@ -322,6 +312,20 @@ export function mintVoiceSecrets() {
   };
   writeSecret("voiceSecrets", JSON.stringify(secrets));
   return secrets;
+}
+
+/** Installed helper entry: prepare before dispatch, while a mint failure leaves only voice unavailable. */
+export function prepareVoiceSecrets(
+  prepare = mintVoiceSecrets,
+  installed = IS_COMPILED_HELPER && isOwnLife()
+) {
+  if (installed) {
+    try {
+      prepare();
+    } catch (e) {
+      return (e as Error).message;
+    }
+  }
 }
 
 /** The keys the owner gives voice: ElevenLabs' (transcription, in Life.app's setup) and the Claude token (summaries). */
@@ -419,7 +423,7 @@ export const jobArgsOf = (
  * not wanted or can't run. Returns what each is: `running`, `restarted`, `off` or why it can't run. On Windows nothing
  * is written or removed: the host keeps `voice run server` and a child that can run is `running`.
  */
-export async function voiceStart(
+async function prepareVoiceStart(
   at = voicePathsHere(),
   o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
@@ -440,25 +444,17 @@ export async function startVoiceChildren(
   for (const child of VOICE_CHILDREN) {
     const launch = VOICE_LAUNCHES[child](inputs);
     if (typeof launch !== "object") {
-      if (!inputs.windows) {
-        // biome-ignore lint/performance/noAwaitInLoops: one job at a time
-        await o.stop(jobOf(child));
-      }
+      // biome-ignore lint/performance/noAwaitInLoops: stop jobs in declared order before starting replacements
+      await hostPlatformFor(inputs.windows).stopVoice(jobOf(child), o.stop);
       states[child] = launch ?? "off";
       continue;
     }
-    // No launchd here: the host keeps the server itself, so a launch that can run is running.
-    if (inputs.windows) {
-      states[child] = "running";
-      continue;
-    }
-    const args = jobArgsOf(child, launch, inputs.build);
-    if (await isKeptAs(jobOf(child), inputs.at.support, args, o.loaded)) {
-      states[child] = "running";
-      continue;
-    }
-    await o.keep(jobOf(child), inputs.at.support, args);
-    states[child] = "restarted";
+    states[child] = await hostPlatformFor(inputs.windows).startVoice(
+      jobOf(child),
+      inputs.at.support,
+      jobArgsOf(child, launch, inputs.build),
+      o
+    );
   }
   return states;
 }
@@ -476,7 +472,7 @@ export async function voiceStop(stop = stopRunning) {
 }
 
 /** What a child is given of this process's environment (`PASSED`), with `own` over it. */
-const passedWith = (own: Record<string, string>) => ({
+export const passedWith = (own: Record<string, string>) => ({
   ...Object.fromEntries(
     PASSED.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))
   ),
@@ -492,8 +488,7 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
   const inputs = await readVoiceInputs(at);
   const launch = VOICE_LAUNCHES[child](inputs);
   if (typeof launch !== "object") {
-    console.error(`voice ${child}: ${launch ?? "off"}`);
-    return 1;
+    return { reason: launch ?? "off", state: "refused" as const };
   }
   const env = passedWith(launch.env);
   if (child === "identity") {
@@ -507,28 +502,14 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
       timeout: 3_600_000,
     });
   }
-  if (WINDOWS) {
-    // Windows has no execve: the child runs in this process's place for as long as it lives, its output going where
-    // the host's log goes, so the host stops both with one kill.
-    const running = Bun.spawn([launch.binary, ...launch.args], {
-      env,
-      stderr: "inherit",
-      stdout: "inherit",
-      windowsHide: true,
-    });
-    return await running.exited;
-  }
-  // Typed optional by Node's types; Bun has it (voice.test.ts checks): a missing one throws, a run.error.
-  (process.execve as NonNullable<typeof process.execve>)(
-    launch.binary,
-    [launch.binary, ...launch.args],
-    env
-  );
-  return 1;
+  return {
+    code: await hostPlatform.runChild(launch.binary, launch.args, env),
+    state: "exited" as const,
+  };
 }
 
 /** The Mac helper's own ChatGPT login (`codex login`), apart from the owner's everyday Codex. */
-const CODEX_HOME = join(dirname(SECRETS.voiceSecrets), "codex");
+export const CODEX_HOME = join(dirname(SECRETS.voiceSecrets), "codex");
 
 /** Each child's launchd state (none when not loaded) and why it isn't meant to run (none when it is). */
 export interface VoiceChildStatus {
@@ -555,7 +536,9 @@ export function voiceLineOf(
   if (!answering) {
     return "Not answering";
   }
-  return down.length ? `Running; not running: ${down.join(", ")}` : "Running";
+  return down.length > 0
+    ? `Running; not running: ${down.join(", ")}`
+    : "Running";
 }
 
 const HEALTH_ATTEMPTS = 2;
@@ -635,7 +618,6 @@ export async function voiceStatus(at = voicePathsHere()) {
     elevenLabsKey: hasElevenLabsKeyOf(inputs.secrets),
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
-    recorded: existsSync(recordingsEnvOf(at.support).DATABASE_PATH),
     speakers: inputs.speakers,
   };
 }
@@ -679,41 +661,13 @@ export function recordingsLineOf(verb: string, code: number, stdout: string) {
     : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
-/** `voice start`; `--refresh` (Life.app's launch): only jobs already written, then reconciles voice's switches. */
-export async function startVoice(refresh = false) {
-  if (!requireCompiledHelper()) {
-    return 2;
-  }
-  if (refresh && !hasVoiceJobs()) {
-    console.log("voice: no jobs to refresh");
-    return 0;
-  }
-  const states = await voiceStart();
-  if (states.server === "running" || states.server === "restarted") {
-    await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: 1000 });
-  }
-  console.log(JSON.stringify(states, null, 2));
-  return 0;
+const voiceStartJob = supervisedJob({
+  every: 60_000,
+  name: "voice.start",
+  run: prepareVoiceStart,
+});
+export async function voiceStart(
+  ...args: Parameters<typeof prepareVoiceStart>
+) {
+  return (await voiceStartJob.perform(...args)) ?? {};
 }
-
-export const requireCompiledHelper = () => {
-  if (IS_COMPILED_HELPER) {
-    return true;
-  }
-  console.error(
-    "voice runs from Life.app's helper only: its programs are in the app"
-  );
-  return false;
-};
-
-/** Replaces this compiled helper with voice's own Codex login process. */
-export const signInVoiceChatgpt = (): 1 => {
-  const { codex } = voicePathsHere();
-  mkdirSync(CODEX_HOME, { mode: 0o700, recursive: true });
-  (process.execve as NonNullable<typeof process.execve>)(
-    codex,
-    [codex, "login"],
-    passedWith({ CODEX_HOME })
-  );
-  return 1;
-};

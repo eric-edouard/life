@@ -18,6 +18,7 @@ import { prepareHistoricalZones } from "../../memory/units/historical-zones";
 import { providerOf } from "../../models/llm";
 import type { Holding } from "../../sources/shared/contract";
 import { spendGuard } from "../outputs/spending";
+import { supervisedJob } from "../watcher/job-status";
 import { processingStepOf, stepContext } from "./processing-steps";
 
 // The backfill's estimate: what reading his history from a day would cost, before he picks that day (the setup's
@@ -217,7 +218,7 @@ function newestMonthFirst(weeks: Window[]) {
     months.set(month, [...(months.get(month) ?? []), week]);
   }
   return [...months.keys()]
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .reverse()
     .flatMap((month) => months.get(month) ?? []);
 }
@@ -341,7 +342,7 @@ async function backfillLater(
  * reserve is reached or the month's amount is passed; each week holds the memory lock for itself. A failing week is
  * logged and stops the turn: the next one retries it.
  */
-export async function backfill(now: Date, steps: BackfillSteps = STEPS) {
+async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   const from = settings().backfillFrom;
   if (!from) {
     return;
@@ -384,3 +385,9 @@ export async function backfill(now: Date, steps: BackfillSteps = STEPS) {
     writeJson(STATE, state);
   }
 }
+
+export const backfill = supervisedJob({
+  every: 30 * MIN,
+  name: "backfill",
+  run: runBackfill,
+}).perform;

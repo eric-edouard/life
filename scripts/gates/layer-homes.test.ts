@@ -18,22 +18,22 @@ import {
 
 const SERVER = "apps/server/src/";
 const NOT_PRODUCTION =
-  /\.test\.tsx?$|\/test-support\/|\/test-data\/|\/fixtures\//;
+  /\.test\.tsx?$|\/test-support\/|\/test-data\/|\/fixtures\//u;
 
-const listed = (...paths: string[]) =>
+const listed = (...paths: string[]): string[] =>
   repoFiles(".", paths, [".ts", ".tsx"]).filter((f) => !NOT_PRODUCTION.test(f));
 
 const filesWithText = (paths: string[]): [string, string][] =>
   listed(...paths).map((f) => [f, readFileSync(f, "utf8")]);
 
-test("every records/ file is named in docs/SCHEMA.md", () => {
+test("every records/ file is named in docs/SCHEMA.md", (): void => {
   const schema = readFileSync("docs/SCHEMA.md", "utf8");
   const unnamed = (files: string[], doc: string) =>
     files.filter((f) => !doc.includes(`\`records/${basename(f)}\``));
-  expect(unnamed(listed(`${SERVER}records`), schema)).toEqual([]);
-  expect(unnamed(["apps/server/src/records/made-up.ts"], schema)).toEqual([
-    "apps/server/src/records/made-up.ts",
-  ]);
+  expect(unnamed(listed(`${SERVER}records`), schema)).toStrictEqual([]);
+  expect(unnamed(["apps/server/src/records/made-up.ts"], schema)).toStrictEqual(
+    ["apps/server/src/records/made-up.ts"]
+  );
 });
 
 // Runtime and development imports have separate inventories; scripts never expand voice's shipped core surface.
@@ -100,7 +100,7 @@ const voiceSharedOf = (files: Map<string, string>, dev: boolean) => {
   return [...used].sort();
 };
 
-test("voice runtime and dev scripts each use only their declared shared core closure", () => {
+test("voice runtime and dev scripts each use only their declared shared core closure", (): void => {
   const files = new Map(
     filesWithText([
       "apps",
@@ -109,10 +109,10 @@ test("voice runtime and dev scripts each use only their declared shared core clo
       "scripts/bench/stt-bench",
     ])
   );
-  expect(voiceSharedOf(files, false)).toEqual(
+  expect(voiceSharedOf(files, false)).toStrictEqual(
     CORE_USED_BY_VOICE.map((f) => `${SHARED}${f}.ts`)
   );
-  expect(voiceSharedOf(files, true)).toEqual(
+  expect(voiceSharedOf(files, true)).toStrictEqual(
     CORE_USED_BY_VOICE_SCRIPTS.map((f) => `${SHARED}${f}.ts`)
   );
   const made = new Map([
@@ -126,11 +126,11 @@ test("voice runtime and dev scripts each use only their declared shared core clo
     ],
     ["scripts/voice/made-up.ts", 'import "@life/server/src/core/platform"'],
   ]);
-  expect(voiceSharedOf(made, false)).toEqual([
+  expect(voiceSharedOf(made, false)).toStrictEqual([
     `${SHARED}made-up.ts`,
     "apps/server/src/models/made-up.ts",
   ]);
-  expect(voiceSharedOf(made, true)).toEqual([`${SHARED}platform.ts`]);
+  expect(voiceSharedOf(made, true)).toStrictEqual([`${SHARED}platform.ts`]);
 });
 
 // memory/'s stage folders, in their fallow zones' one-way order: each imports only the folders above it
@@ -177,15 +177,15 @@ const misplacedOf = (
     return rest.length > 0 ? !folders.includes(first) : !root.includes(first);
   });
 
-test("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", () => {
+test("memory/: every file sits in a stage folder; the root holds only the cross-stage entry points", (): void => {
   const misplaced = (files: string[]) =>
     misplacedOf(files, MEMORY, MEMORY_FOLDERS, MEMORY_ROOT);
-  expect(misplaced(listed(MEMORY))).toEqual([]);
+  expect(misplaced(listed(MEMORY))).toStrictEqual([]);
   const made = [`${MEMORY}made-up.ts`, `${MEMORY}odd/made-up.ts`];
-  expect(misplaced([...made, `${MEMORY}units/units.ts`])).toEqual(made);
+  expect(misplaced([...made, `${MEMORY}units/units.ts`])).toStrictEqual(made);
 });
 
-test("docs/architecture.md's memory/ row names every stage folder, in zone order", () => {
+test("docs/architecture.md's memory/ row names every stage folder, in zone order", (): void => {
   const namedInOrder = (line: string, folders: string[]) =>
     folders
       .map((f) => line.indexOf(`\`${f}/\``))
@@ -203,10 +203,10 @@ interface FallowBoundaries {
   zones: { name: string; patterns: string[] }[];
 }
 const ZONES = "fallow-memory-zones";
-const ZONE_PREFIX = /^memory-(?:allow-)?/;
-const CARD_FOLDERS = /\/(?:decisions|matters)\//;
-const CONSTANT = /^[A-Z][A-Z_]*$/;
-const EXPORTED = /^export (?:const|function|async function) (\w+)/gm;
+const ZONE_PREFIX = /^memory-(?:allow-)?/u;
+const CARD_FOLDERS = /\/(?:decisions|matters)\//u;
+const CONSTANT = /^[A-Z][A-Z_]*$/u;
+const EXPORTED = /^export (?:const|function|async function) (\w+)/gmu;
 const folderOfZone = (zone: string) => zone.replace(ZONE_PREFIX, "");
 /** The folders whose `memory-allow-*` zone B-MEMORY retired (#3005): one coming back is a wrong-way import again. */
 const RETIRED_ALLOWANCES = [
@@ -281,19 +281,19 @@ export function memoryZoneProblemsOf(
   return problems;
 }
 
-test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowance is a dated exemption row", () => {
+test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowance is a dated exemption row", (): void => {
   const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8")) as {
     boundaries: FallowBoundaries;
   };
   const rows = readExemptions();
-  expect(memoryZoneProblemsOf(boundaries, rows)).toEqual([]);
+  expect(memoryZoneProblemsOf(boundaries, rows)).toStrictEqual([]);
   const zone = (
     name: string,
     patterns = [`${MEMORY}${folderOfZone(name)}/**`]
   ) => ({ name, patterns });
   const folders = MEMORY_FOLDERS.map((f) => zone(`memory-${f}`));
   const ok = { rules: [], zones: folders };
-  expect(memoryZoneProblemsOf(ok, [])).toEqual([]);
+  expect(memoryZoneProblemsOf(ok, [])).toStrictEqual([]);
   const swapped = [folders[1], folders[0], ...folders.slice(2)].filter(
     (z) => z !== undefined
   );
@@ -304,7 +304,7 @@ test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowan
     rules: [{ allow: ["memory-reads"], from: "memory-store" }],
     zones: folders,
   };
-  expect(memoryZoneProblemsOf(below, [])).toEqual([
+  expect(memoryZoneProblemsOf(below, [])).toStrictEqual([
     "memory-store allows memory-reads, not above it",
   ]);
   const ledger = `${MEMORY}ledger/instructions.ts`;
@@ -319,11 +319,11 @@ test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowan
     rules: [],
     zones: [zone("memory-allow-ledger", [ledger]), ...folders],
   };
-  expect(memoryZoneProblemsOf(withZone, [row])).toEqual([]);
-  expect(memoryZoneProblemsOf(withZone, [])).toEqual([
+  expect(memoryZoneProblemsOf(withZone, [row])).toStrictEqual([]);
+  expect(memoryZoneProblemsOf(withZone, [])).toStrictEqual([
     "memory-allow-ledger is not its fallow-memory-zones rows",
   ]);
-  expect(memoryZoneProblemsOf(ok, [row])).toEqual([
+  expect(memoryZoneProblemsOf(ok, [row])).toStrictEqual([
     `${ledger} has no memory-allow zone`,
   ]);
   const refs = `${MEMORY}refs/refs.ts`;
@@ -331,9 +331,9 @@ test("memory/'s fallow zones run one way, stage by stage; each wrong-way allowan
     rules: [],
     zones: [zone("memory-allow-refs", [refs]), ...folders],
   };
-  expect(memoryZoneProblemsOf(retired, [{ ...row, path: refs }])).toEqual([
-    "memory-allow-refs is retired",
-  ]);
+  expect(memoryZoneProblemsOf(retired, [{ ...row, path: refs }])).toStrictEqual(
+    ["memory-allow-refs is retired"]
+  );
 });
 
 /** A module's exported names: declarations, each `export { … }` specifier, a default. Pure. */
@@ -356,14 +356,14 @@ export const exportCountOf = (text: string) =>
 // list of paths, pinned below). Only ever lowered.
 const MAX_EXPORTS = 38;
 const MEMORY_PATHS = `${MEMORY}store/memory-paths.ts`;
-test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a barrel", () => {
+test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a barrel", (): void => {
   const files = listed(MEMORY).filter(
     (f) => f !== MEMORY_PATHS && !CARD_FOLDERS.test(f)
   );
   const over = files.filter(
     (f) => exportCountOf(readFileSync(f, "utf8")) > MAX_EXPORTS
   );
-  expect(over).toEqual([]);
+  expect(over).toStrictEqual([]);
   const many = Array.from(
     { length: MAX_EXPORTS + 1 },
     (_, i) => `export const a${i} = ${i};`
@@ -374,10 +374,12 @@ test("memory/: no stage file exports more than MAX_EXPORTS names, and none is a 
   );
   const barrels = (texts: [string, string][]) =>
     texts.filter(([, text]) => text.includes("noBarrelFile")).map(([f]) => f);
-  expect(barrels(files.map((f) => [f, readFileSync(f, "utf8")]))).toEqual([]);
+  expect(barrels(files.map((f) => [f, readFileSync(f, "utf8")]))).toStrictEqual(
+    []
+  );
   expect(
     barrels([["m.ts", "// biome-ignore lint/performance/noBarrelFile: x"]])
-  ).toEqual(["m.ts"]);
+  ).toStrictEqual(["m.ts"]);
 });
 
 /** What in a paths file is not a path: an export neither an upper-case constant nor an `xPath` function, or a disk read. Pure. */
@@ -388,13 +390,13 @@ export const notPathsOf = (text: string) => [
     .filter((name) => !(CONSTANT.test(name) || name.endsWith("Path"))),
 ];
 
-test("memory/store/memory-paths.ts holds paths only: constants and xPath functions, no read or write", () => {
-  expect(notPathsOf(readFileSync(MEMORY_PATHS, "utf8"))).toEqual([]);
+test("memory/store/memory-paths.ts holds paths only: constants and xPath functions, no read or write", (): void => {
+  expect(notPathsOf(readFileSync(MEMORY_PATHS, "utf8"))).toStrictEqual([]);
   expect(
     notPathsOf(
       'import { readFileSync } from "node:fs";\nexport const readUnits = () => 1;\nexport const A_PATH = 1;'
     )
-  ).toEqual(["node:fs", "readUnits"]);
+  ).toStrictEqual(["node:fs", "readUnits"]);
 });
 
 // records/ holds stored records only: each file and the store its records are written to (docs/SCHEMA.md names it).
@@ -462,10 +464,12 @@ export const unstoredOf = (files: string[], schema: string) => {
     );
 };
 
-test("records/ holds stored records only: each file has its store and a stored row in docs/SCHEMA.md", () => {
+test("records/ holds stored records only: each file has its store and a stored row in docs/SCHEMA.md", (): void => {
   const files = listed(`${SERVER}records`);
-  expect(unstoredOf(files, readFileSync("docs/SCHEMA.md", "utf8"))).toEqual([]);
-  expect(Object.keys(STORED_IN).toSorted()).toEqual(
+  expect(
+    unstoredOf(files, readFileSync("docs/SCHEMA.md", "utf8"))
+  ).toStrictEqual([]);
+  expect(Object.keys(STORED_IN).toSorted()).toStrictEqual(
     files.map((f) => basename(f)).toSorted()
   );
   expect(
@@ -473,10 +477,10 @@ test("records/ holds stored records only: each file has its store and a stored r
       ["records/made-up.ts", "records/unit.ts"],
       "| `records/unit.ts` | units |"
     )
-  ).toEqual(["made-up.ts"]);
+  ).toStrictEqual(["made-up.ts"]);
   expect(
     unstoredOf(["records/unit.ts"], "| `records/unit.ts` | never stored |")
-  ).toEqual(["unit.ts"]);
+  ).toStrictEqual(["unit.ts"]);
 });
 
 const STORED_LINE_CALLS = new Set(["appendJsonl", "readAppended", "rowsOf"]);
@@ -506,13 +510,13 @@ export function wireStoredOf(file: string, text: string) {
     .map((schema) => `${file}: ${schema}`);
 }
 
-test("a stored line is never read or written with a wire/ schema", () => {
+test("a stored line is never read or written with a wire/ schema", (): void => {
   expect(
     filesWithText([SERVER]).flatMap(([f, text]) => wireStoredOf(f, text))
-  ).toEqual([]);
+  ).toStrictEqual([]);
   const fixture =
-    'import { ChatMessage } from "../wire/chat-message";\nrowsOf(P, ChatMessage);';
-  expect(wireStoredOf(`${SERVER}memory/x.ts`, fixture)).toEqual([
+    'import { ChatMessage } from "../../apps/server/src/wire/chat-message";\nrowsOf(P, ChatMessage);';
+  expect(wireStoredOf(`${SERVER}memory/x.ts`, fixture)).toStrictEqual([
     `${SERVER}memory/x.ts: ChatMessage`,
   ]);
 });
@@ -533,7 +537,9 @@ const HOST_FOLDERS = [
   "messaging",
   "night",
   "outputs",
+  "platform",
   "processes",
+  "release-steps",
   "search",
   "settings",
   "setup",
@@ -542,17 +548,19 @@ const HOST_FOLDERS = [
   "windows",
 ];
 
-test("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", () => {
+test("host/: every file sits in a job folder; the root holds only cli.ts and gateway.ts", (): void => {
   const misplaced = (files: string[]) =>
     misplacedOf(files, HOST, HOST_FOLDERS, ["cli.ts", "gateway.ts"]);
-  expect(misplaced(listed(HOST))).toEqual([]);
+  expect(misplaced(listed(HOST))).toStrictEqual([]);
   const made = [`${HOST}made-up.ts`, `${HOST}odd/made-up.ts`];
-  expect(misplaced([...made, `${HOST}cli.ts`])).toEqual(made);
+  expect(misplaced([...made, `${HOST}cli.ts`])).toStrictEqual(made);
   const row =
     readFileSync("docs/architecture.md", "utf8")
       .split("\n")
       .find((line) => line.startsWith("| `host/` |")) ?? "";
-  expect(HOST_FOLDERS.filter((f) => !row.includes(`\`${f}/\``))).toEqual([]);
+  expect(HOST_FOLDERS.filter((f) => !row.includes(`\`${f}/\``))).toStrictEqual(
+    []
+  );
 });
 
 // G12 (memory.modularity.pure-domain): rules compose independently of storage. A pure module takes every context it
@@ -567,7 +575,7 @@ const PURE_MODULES = [
   "units/unit-now.ts",
 ];
 const IMPURE_IMPORT =
-  /^(?:node:fs|bun:sqlite)$|\/core\/(?:settings|files)$|\/memory\/time\/zone-store$|\/memory\/store\/(?!memory-paths$|page-cursor$)/;
+  /^(?:node:fs|bun:sqlite)$|\/core\/(?:settings|files)$|\/memory\/time\/zone-store$|\/memory\/store\/(?!memory-paths$|page-cursor$)/u;
 
 /** What makes `file` impure: each value import that reads storage, and each default parameter that calls. Pure. */
 export function impurityOf(file: string, text: string) {
@@ -587,23 +595,23 @@ export function impurityOf(file: string, text: string) {
   return [...imports, ...defaults];
 }
 
-test("memory/'s pure modules take their context from their callers", () => {
+test("memory/'s pure modules take their context from their callers", (): void => {
   expect(
     PURE_MODULES.flatMap((f) =>
       impurityOf(`${MEMORY}${f}`, readFileSync(`${MEMORY}${f}`, "utf8"))
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
   const at = `${MEMORY}time/zone-time.ts`;
-  expect(impurityOf(at, 'import { zoneAt } from "./zone-store";')).toEqual([
-    `${at} imports ./zone-store`,
-  ]);
+  expect(
+    impurityOf(at, 'import { zoneAt } from "./zone-store";')
+  ).toStrictEqual([`${at} imports ./zone-store`]);
   expect(
     impurityOf(at, "export const wall = (iso: string, tz = zoneAt(iso)) => tz;")
-  ).toEqual([`${at}: default tz calls`]);
+  ).toStrictEqual([`${at}: default tz calls`]);
   expect(
     impurityOf(
       at,
-      'import type { ZoneLine } from "./zone-store";\nconst f = (n = 1) => n;'
+      'import type { ZoneLine } from "../../apps/server/src/memory/time/zone-store";\nconst f = (n = 1) => n;'
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });

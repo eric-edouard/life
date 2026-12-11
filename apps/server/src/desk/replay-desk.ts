@@ -7,7 +7,7 @@
 
 import { isReplayedCopy, MIN } from "../core/clock";
 import { hostObserverReaders } from "../host/matters/observer-readers";
-import { publishToday } from "../host/watcher/watch";
+import { publishToday } from "../host/watcher/watch-index";
 import { runMatterArrival } from "../memory/matters/matter-arrival";
 import { openDeskHelper } from "./desk-helper";
 import { tick } from "./desk-tick";
@@ -26,7 +26,7 @@ await runMatterArrival(today.evidence, today.people, {
   readers: hostObserverReaders(),
 });
 const d = await openDeskHelper();
-const isTurnOpen = () =>
+const isTurnOpen = (): boolean =>
   d.db.query("select 1 from turn where ended_at is null limit 1").get() !==
   null;
 const until = performance.now() + SETTLE_WITHIN;

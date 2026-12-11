@@ -4,11 +4,10 @@ import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { unreadable } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
+import type { readImessageAutomation } from "../../core/imessage-automation";
 import {
-  automationBuildNow,
   isAutomationStaleOf,
   provenActsOf,
-  readImessageAutomation,
 } from "../../core/imessage-automation";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -60,7 +59,7 @@ const HelperStatuses = z
   })
   .strict();
 
-const helper = () => {
+const helper = (): string => {
   const path = permissionsHelperPath();
   if (!path) {
     throw new Error("no permissions helper: Life.app is not running Life");
@@ -161,14 +160,6 @@ export async function checkMessagesAutomation(): ReturnType<CheckMessagesAutomat
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
   return { at, kind: "messages-check" };
-}
-
-export async function printImessageAutomationState() {
-  const { statuses } = await readAccessNow();
-  const proven = readImessageAutomation();
-  const build = proven.provenFor === "" ? "" : automationBuildNow();
-  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
-  return 0;
 }
 
 /** `imessage-automation`'s answer with no verb (Life.app's `AutomationCheck.Read`): the permissions, the acts proven on

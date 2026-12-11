@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { SECOND } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -15,10 +16,10 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import type { Turn } from "./hear";
-import { hear, spansIn, speechIn, wakes } from "./hear";
+import type { Turn } from "./hear-wake-words";
+import { hear, spansIn, speechIn, wakes } from "./hear-wake-words";
 
-test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', () => {
+test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
   for (const said of [
     "Hey Life, remind me",
     "Uh, hey, Life.",
@@ -40,7 +41,7 @@ test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idi
 });
 
 const AT = Date.parse("2026-10-19T10:00:00.000Z");
-const iso = (s: number) => new Date(AT + s * 1000).toISOString();
+const iso = (s: number) => new Date(AT + s * SECOND).toISOString();
 /** A turn spoken at `s` s, lasting `long` s, brought by the feed 60 s after it started. */
 const turn = (s: number, who: Turn["who"], text: string, long = 0): Turn => ({
   at: iso(s),
@@ -51,7 +52,7 @@ const turn = (s: number, who: Turn["who"], text: string, long = 0): Turn => ({
   who,
 });
 
-test("a turn is his, someone else's when lifelog named anyone (by id or name), else nobody's", () => {
+test("a turn is his, someone else's when lifelog named anyone (by id or name), else nobody's", (): void => {
   const t = { at: "", end: null, jobId: "j", seen: null, turnIndex: 0 };
   expect(whose({ ...t, name: "Me", owner: true, personId: "p0" })).toBe("me");
   expect(whose({ ...t, name: "Ana", owner: false, personId: null })).toBe(
@@ -65,7 +66,7 @@ test("a turn is his, someone else's when lifelog named anyone (by id or name), e
   );
 });
 
-test("his wake is high confidence, an unattributed one low, someone else's is no ask", () => {
+test("his wake is high confidence, an unattributed one low, someone else's is no ask", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "hey Life, call the bank"),
@@ -74,7 +75,7 @@ test("his wake is high confidence, an unattributed one low, someone else's is no
     ],
     ""
   );
-  expect(asks.map((a) => [a.quote, a.confidence])).toEqual([
+  expect(asks.map((a) => [a.quote, a.confidence])).toStrictEqual([
     ["hey Life, call the bank", "high"],
     ["hey Life, water the plant", "low"],
   ]);
@@ -86,7 +87,7 @@ test("his wake is high confidence, an unattributed one low, someone else's is no
 });
 
 // audit-4-hej-agent: the voice server wrote his "hey Life" as "Hej Life" (no speaker) and "Hey, live": no ask was made.
-test("“Hej Life” from an unattributed voice is a low ask, from a named other none; “hey, live” is his low ask only", () => {
+test("“Hej Life” from an unattributed voice is a low ask, from a named other none; “hey, live” is his low ask only", (): void => {
   const asks = spansIn(
     [
       turn(0, "unknown", "Hej Life test."),
@@ -97,14 +98,14 @@ test("“Hej Life” from an unattributed voice is a low ask, from a named other
     ],
     ""
   );
-  expect(asks.map((a) => [a.quote, a.confidence])).toEqual([
+  expect(asks.map((a) => [a.quote, a.confidence])).toStrictEqual([
     ["Hej Life test.", "low"],
     ["Hé Life, rappelle-moi", "high"],
     ["Hey, live remind me to call", "low"],
   ]);
 });
 
-test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live", () => {
+test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "Hey Live, add milk to the list"),
@@ -119,7 +120,7 @@ test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, ne
     ],
     ""
   );
-  expect(asks.map((a) => [a.turns, a.confidence])).toEqual([
+  expect(asks.map((a) => [a.turns, a.confidence])).toStrictEqual([
     [[0], "low"],
     [[5], "high"],
     [[6], "low"],
@@ -128,7 +129,7 @@ test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, ne
   ]);
 });
 
-test("an ask runs over his following turns until another speaker, a 15 s pause or a new wake", () => {
+test("an ask runs over his following turns until another speaker, a 15 s pause or a new wake", (): void => {
   const turns = [
     turn(0, "other", "what should we do?"),
     turn(5, "me", "Hey, Life."),
@@ -142,7 +143,7 @@ test("an ask runs over his following turns until another speaker, a 15 s pause o
     turn(130, "me", "hey Life, one more"),
     turn(135, "unknown", "an unattributed turn ends his ask"),
   ];
-  expect(spansIn(turns, "").map((a) => [a.turns, a.quote])).toEqual([
+  expect(spansIn(turns, "").map((a) => [a.turns, a.quote])).toStrictEqual([
     [[1, 2, 3], "Hey, Life. find a flight to Oslo for Friday"],
     [[6, 7], "hey life, remind me to call mum"],
     [[9], "hey Life, one more"],
@@ -150,10 +151,10 @@ test("an ask runs over his following turns until another speaker, a 15 s pause o
   // Only wakes at or after the hearing's start: earlier ones were heard before.
   expect(
     spansIn(turns, "2026-10-19T10:01:40.000Z").map((a) => a.turns[0])
-  ).toEqual([6, 9]);
+  ).toStrictEqual([6, 9]);
 });
 
-test("the pause is measured from a turn's end; the ask keeps when its last turn ended and when all of it arrived", () => {
+test("the pause is measured from a turn's end; the ask keeps when its last turn ended and when all of it arrived", (): void => {
   const [ask] = spansIn(
     [
       turn(0, "me", "hey Life, plan the week:", 30),
@@ -162,11 +163,11 @@ test("the pause is measured from a turn's end; the ask keeps when its last turn 
     ],
     ""
   );
-  expect(ask?.turns).toEqual([0, 1]);
-  expect(ask?.timing).toEqual({ arrived: iso(100), ended: iso(43) });
+  expect(ask?.turns).toStrictEqual([0, 1]);
+  expect(ask?.timing).toStrictEqual({ arrived: iso(100), ended: iso(43) });
 });
 
-test("speech is complete once its last turn is someone else's, ends a recording nobody spoke after, or lifelog settled the conversation", () => {
+test("speech is complete once its last turn is someone else's, ends a recording nobody spoke after, or lifelog settled the conversation", (): void => {
   const store = voiceStore();
   const at = "2026-10-19T10:00:00.000Z";
   const state = (
@@ -201,7 +202,7 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   expect(state(true, [his, nobody])).toBe("complete");
 });
 
-test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds back only itself (his misheard one waits for nothing)", async () => {
+test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds back only itself (his misheard one waits for nothing)", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [
@@ -226,11 +227,11 @@ test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:09Z"))).heard
     ).toBe(false);
-    expect(quotes()).toEqual(["hey Live, call the bank"]);
+    expect(quotes()).toStrictEqual(["hey Live, call the bank"]);
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:11Z"))).heard
     ).toBe(true);
-    expect(quotes()).toEqual([
+    expect(quotes()).toStrictEqual([
       "hey Live, call the bank",
       "hey Life, water the plant",
     ]);
@@ -240,7 +241,7 @@ test("a wake with no speaker waits up to 40 s for lifelog to name him, and holds
   }
 });
 
-test("his misheard wake with no speaker yet waits for lifelog to name him", async () => {
+test("his misheard wake with no speaker yet waits for lifelog to name him", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [{ speakerId: null, text: "hey Live, buy milk" }],
@@ -258,7 +259,7 @@ test("his misheard wake with no speaker yet waits for lifelog to name him", asyn
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:00:50Z"))).heard
     ).toBe(false);
-    expect(quotes()).toEqual([]);
+    expect(quotes()).toStrictEqual([]);
     apply(
       store,
       pageFixture({ turns: [fed(0, at, "p-me", "Me", "c1", true)] }),
@@ -267,14 +268,14 @@ test("his misheard wake with no speaker yet waits for lifelog to name him", asyn
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:01:00Z"))).heard
     ).toBe(true);
-    expect(quotes()).toEqual(["hey Live, buy milk"]);
+    expect(quotes()).toStrictEqual(["hey Live, buy milk"]);
   } finally {
     server.close();
     rmSync(LEDGER, { force: true });
   }
 });
 
-test("a failed word fetch throws, so the watcher hears it again: never read as silence", async () => {
+test("a failed word fetch throws, so the watcher hears it again: never read as silence", async (): Promise<void> => {
   const server = voiceServer({});
   const store = voiceStore();
   apply(
@@ -287,7 +288,7 @@ test("a failed word fetch throws, so the watcher hears it again: never read as s
   server.close();
 });
 
-test("his ask heard in a conversation is also marked, its whole span; heard again from later, the earlier mark stays", async () => {
+test("his ask heard in a conversation is also marked, its whole span; heard again from later, the earlier mark stays", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [
@@ -316,7 +317,7 @@ test("his ask heard in a conversation is also marked, its whole span; heard agai
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:05:00Z"))).marked
     ).toBe(true);
-    expect(marked()).toEqual([
+    expect(marked()).toStrictEqual([
       "job-1:0@2026-10-19T10:00:00.000Z",
       "job-1:1@2026-10-19T10:00:05.000Z",
     ]);
@@ -328,7 +329,7 @@ test("his ask heard in a conversation is also marked, its whole span; heard agai
     );
     expect(marked()).toHaveLength(2);
     // The same span is his one ask.
-    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
       "hey Life, the stones are for Nina and the vote is Sunday",
     ]);
   } finally {
@@ -337,7 +338,7 @@ test("his ask heard in a conversation is also marked, its whole span; heard agai
   }
 });
 
-test('"hey Life" heard is one ask of the desk, from the conversation it was said in', async () => {
+test('"hey Life" heard is one ask of the desk, from the conversation it was said in', async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [{ speakerId: null, text: "hey Life, book the test dentist" }],
@@ -356,7 +357,7 @@ test('"hey Life" heard is one ask of the desk, from the conversation it was said
     await hear(store, "c1", "", Date.parse("2026-10-19T10:05:00Z"));
     expect(
       readTasks().map((t) => [t.ask.after.agent, t.ask.after.conversation])
-    ).toEqual([[DESK_AGENT, "c1"]]);
+    ).toStrictEqual([[DESK_AGENT, "c1"]]);
   } finally {
     server.close();
     rmSync(LEDGER, { force: true });

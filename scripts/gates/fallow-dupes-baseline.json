@@ -16,8 +16,6 @@
   "apps/server/src/events/events.ts:dup:a5be21c1": 1,
   "apps/server/src/host/agents/registered-agents.ts:dup:9908ac86": 1,
   "apps/server/src/host/cards/answer-result.ts:dup:f40c1446": 1,
-  "apps/server/src/host/cli.ts:dup:00e707d8": 1,
-  "apps/server/src/host/commands/imessage-automation-command.ts:dup:00e707d8": 1,
   "apps/server/src/host/http/tools/agent-tools.ts:dup:482a8e5b": 1,
   "apps/server/src/host/http/tools/life-status-tools.ts:dup:ac5f2230": 1,
   "apps/server/src/host/http/tools/matter-tools.ts:dup:7b235fe8": 1,

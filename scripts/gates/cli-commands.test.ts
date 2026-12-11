@@ -5,7 +5,8 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { OWNER_WRITES } from "@life/server/src/core/write-allowlists";
 import { buildProgram } from "@life/server/src/host/cli";
-import { Command, CommanderError } from "commander";
+import { runCommander } from "@life/server/src/host/commands/cli-output";
+import { Command } from "commander";
 
 const PARSE_ARGS = /\bparseArgs\b/;
 const PROCESS_ARGV = /\bprocess\.argv\b/g;
@@ -111,13 +112,13 @@ test("cli-commander-tree-invariants: parent commands declare zero options and OW
   ).toBe(true);
 });
 
-test("cli-exit-override: subcommands throw CommanderError instead of exiting the process", async () => {
+test("cli-exit-override: the production runner converts subcommand usage errors instead of exiting the process", async () => {
   const program = buildProgram();
   const silence = () => undefined;
   program.configureOutput({ writeErr: silence, writeOut: silence });
   await expect(
-    program.parseAsync(["settings", "get", "--bogus"], { from: "user" })
-  ).rejects.toBeInstanceOf(CommanderError);
+    runCommander((): Command => program, ["settings", "get", "--bogus"])
+  ).resolves.toBe(2);
 });
 
 test("cli-no-hand-parsed-argv-in-host: host/ and desk-helper.ts never hand-parse process.argv or parseArgs", () => {

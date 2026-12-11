@@ -380,11 +380,18 @@ Privacy & Security → Automation). macOS asks at the first send; a refusal read
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.
 
+Named background jobs use `host/watcher/job-status.ts`: one in-flight run per job, with its cadence and status timeout.
+Each writes one machine record under `LIFE_STATE_DIR/jobs`, retaining last success and failure independently.
+Status derives a stuck warning from the pending start and timeout, even offline; it never releases a live lock.
+A dead pending pid is a failure, not healthy. A missing record is unknown. The service locks and app's existing
+restart schedule still own process recovery.
+
 ## Backups and exports
 
 `apps/server/src/host/backups/backup.ts` snapshots with restic once a day (3 tries) when the `backup` setting is set; without it the report
-says the backup is off. On Sundays it also forgets (keeping 14 daily, 8 weekly and 24 monthly snapshots), prunes and
-checks 5% of the data. By hand: `bun life backup`. `bun life backup folders` lists the cloud folders on the
+says the backup is off. Every complete backup checks 5% of the repository before recording `verifiedAt` and
+`verifiedSnapshot`; a failed check preserves the previous verified snapshot. On Sundays it also forgets (keeping
+14 daily, 8 weekly and 24 monthly snapshots) and prunes. By hand: `bun life backup`. `bun life backup folders` lists the cloud folders on the
 Mac for setup to offer (iCloud Drive, Google Drive, OneDrive, the first preselected); `backup start <folder>` (setup's
 Backups step) points `backup` at the one picked and mints its password (`SECRETS.backupKey`), showing the key once
 (the voice server's own snapshot uses it too). Without it there is no backup.

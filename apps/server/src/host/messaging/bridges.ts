@@ -6,72 +6,63 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   statSync,
 } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
+import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { bundledBridge, WINDOWS } from "../../core/platform";
+import { bundledBridge } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { forgetSignIn } from "../../memory/decisions/fix-decisions";
 import { dayNow } from "../../memory/time/zone-store";
-import type {
-  MatrixCookieStep as CookieStep,
-  MatrixLoginStep as LoginStep,
-} from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
+import { hostPlatform } from "../platform/host-platform";
 
 const {
   BRIDGES,
-  cookieValues,
-  forgetForm,
   hasStates,
   HOMESERVER_URL,
   isBridgeAdded,
   OWNER,
-  pastedValues,
-  readBlock,
   readLogins,
   readOwnerAccount,
   readYaml,
-  rememberForm,
   SERVER,
-  startLogin,
-  submitLoginStep,
-  unlinkBridge,
 } = matrixService;
 
-import { keepRunning } from "../processes/launchd";
+const { keepRunning } = hostPlatform.launchd;
+
 import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
-import { hasChrome, signInWithChrome } from "./sign-in-browser";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/messaging/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
 // bridge run in one job the Mac keeps running (`host/processes/launchd.ts`, `RUN_BRIDGES`), outside Life.app: the homeserver holds
 // deleted messages until the archive copies them, so it keeps running when Life is closed.
 
-const inBridgeTurn = oneAtATimeAcross(join(LIFE_STATE_DIR, "bridges.lock"));
+export const inBridgeTurn = oneAtATimeAcross(
+  join(LIFE_STATE_DIR, "bridges.lock")
+);
 
 const SYNAPSE_DIR = join(BRIDGES, "synapse");
 const VENV = join(SYNAPSE_DIR, ".venv", "bin");
 const PYTHON = join(VENV, "python");
-const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
+export const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 const PORT = Number(new URL(HOMESERVER_URL).port);
 
 // 0600, whole or not at all: a bridge's config carries the double-puppet token, the homeserver's its own secrets.
-const writeYaml = (path: string, value: unknown) =>
+const writeYaml = (path: string, value: unknown): void =>
   writePrivate(path, stringify(value, { indent: 2 }));
 
 /** The config with each key set (a dotted path), the rest kept. */
@@ -93,7 +84,7 @@ export function withKeys(config: unknown, values: Record<string, unknown>) {
   return out;
 }
 
-export const isAdded = (n: Network) => isBridgeAdded(n.name);
+export const isAdded = (n: Network): boolean => isBridgeAdded(n.name);
 
 /**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
@@ -140,7 +131,7 @@ export function bridgeConfigOf(
  * and the registration unlisted, otherwise. The registration (`SECRETS.doublePuppet`) is made once: no pushes (empty
  * `url`), his user alone, not exclusive, tokens random and never printed.
  */
-export function doublePuppetTokenOf(gate: PortalJoins) {
+export function doublePuppetTokenOf(gate: PortalJoins): string | null {
   const on = isPortalJoinGateOpen(gate) && gate.doublePuppet.length > 0;
   if (on && !existsSync(SECRETS.doublePuppet)) {
     writeYaml(SECRETS.doublePuppet, {
@@ -162,7 +153,7 @@ export function doublePuppetTokenOf(gate: PortalJoins) {
 }
 
 /** Writes a bridge's changed config: once a day, its last state kept first beside it (`config.yaml.<date>`, 0600). */
-export function writeBridgeConfig(path: string, config: unknown) {
+export function writeBridgeConfig(path: string, config: unknown): void {
   const dated = `${path}.${dayNow()}`;
   if (existsSync(path) && !existsSync(dated)) {
     copyFileSync(path, dated);
@@ -191,7 +182,7 @@ wait
 `;
 
 /** (Re)starts the one job, so it runs what is added now, and waits for the homeserver. */
-async function restartBridges() {
+export async function restartBridges(): Promise<void> {
   await keepRunning("bridges", BRIDGES, ["/bin/sh", "-c", RUN_BRIDGES]);
   await untilAnswers(
     () => fetch(`${HOMESERVER_URL}/_matrix/client/versions`).then(() => true),
@@ -223,8 +214,8 @@ export function syncBundledBridge(built: string, bin: string): boolean {
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
  */
-export async function healBridges() {
-  if (WINDOWS || !existsSync(HOMESERVER_YAML)) {
+export async function healBridges(): Promise<void> {
+  if (!(hostPlatform.bridges && existsSync(HOMESERVER_YAML))) {
     return;
   }
   await inBridgeTurn(async () => {
@@ -260,10 +251,10 @@ export async function healBridges() {
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
  */
-async function addHomeserver() {
+async function addHomeserver(): Promise<void> {
   mkdirSync(SYNAPSE_DIR, { recursive: true });
   if (!existsSync(PYTHON)) {
-    console.log("Setting up the homeserver (Synapse)…");
+    log("run.entered", { step: "bridge.homeserver" });
     await execOk(["uv", "venv", "-q", "-p", "3.12", ".venv"], {
       cwd: SYNAPSE_DIR,
       timeout: 300_000,
@@ -359,7 +350,7 @@ async function addHomeserver() {
 }
 
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
-function setRegistration(path: string, on: boolean) {
+export function setRegistration(path: string, on: boolean): void {
   const c = readYaml(HOMESERVER_YAML);
   const listed = (c.app_service_config_files ?? []) as string[];
   const files = listed.filter((f) => f !== path);
@@ -373,7 +364,11 @@ function setRegistration(path: string, on: boolean) {
 }
 
 /** Its config, the first time: this homeserver, SQLite, him as its admin, kept as `bridgeConfigOf` says. */
-async function writeConfig(n: Network, bin: string, dir: string) {
+async function writeConfig(
+  n: Network,
+  bin: string,
+  dir: string
+): Promise<void> {
   const config = configPath(n);
   await execOk([bin, "-c", config, "-e"], { cwd: dir });
   const c = readYaml(config) as Partial<
@@ -413,14 +408,10 @@ async function writeConfig(n: Network, bin: string, dir: string) {
   setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
-/** Why a messaging network can't be added on Windows, the CLI's line and the sign-in's alike. */
-export const NO_BRIDGES_ON_WINDOWS =
-  "messaging bridges don't run on Windows yet";
-
-/** Refuses a bridge's sign-in or setup on Windows, in his words: no bridge folder can exist there yet. */
-export function refuseBridgesOn(isWindows: boolean) {
-  if (isWindows) {
-    throw new Error(`Not done: ${NO_BRIDGES_ON_WINDOWS}.`);
+/** Refuses bridge work when this host cannot run it. */
+export function refuseBridges(platform = hostPlatform): void {
+  if (platform.bridgeProblem) {
+    throw new Error(platform.bridgeProblem.refusal);
   }
 }
 
@@ -431,7 +422,7 @@ export function refuseBridgesOn(isWindows: boolean) {
 export async function ensureBridgeAdded(n: Network): Promise<{
   needsKeys: boolean;
 }> {
-  refuseBridgesOn(WINDOWS);
+  refuseBridges();
   return await inBridgeTurn(async () => {
     const built = bundledBridge(n.name);
     if (!(built && existsSync(built))) {
@@ -497,7 +488,7 @@ export async function saveAppKeys(
   n: Network,
   answers: Record<string, string>
 ): Promise<void> {
-  refuseBridgesOn(WINDOWS);
+  refuseBridges();
   await inBridgeTurn(async () => {
     const pending = await pendingAppKeys(n);
     if (pending.length === 0) {
@@ -512,131 +503,10 @@ export async function saveAppKeys(
 }
 
 /**
- * Adds a network's bridge, or puts the app's build of it in place again when it is there (an update brings a newer one);
- * links it unless it is linked. The program is built into the app (`bundledBridge`): nothing is built on his computer.
- */
-export async function addBridge(n: Network) {
-  const { needsKeys: keys } = await ensureBridgeAdded(n);
-  if (!keys) {
-    console.log(`${n.label} bridge running.`);
-  }
-  if (!(keys || (await readBlock(n.name)))) {
-    console.log(`${n.label} is linked already.`);
-  } else if (process.stdin.isTTY) {
-    await linkBridge(n);
-  } else if (keys) {
-    console.log(
-      `${n.label} needs your own keys first: bun life bridge link ${n.name}`
-    );
-  } else {
-    console.log(`Link it in a terminal: bun life bridge link ${n.name}`);
-  }
-}
-
-/** Draws a QR code in the terminal (the homeserver's venv has `qrcode`). */
-const drawQr = (data: string) =>
-  Bun.spawnSync(
-    [
-      PYTHON,
-      "-I",
-      "-c",
-      "import qrcode,sys;q=qrcode.QRCode(border=1);q.add_data(sys.argv[1]);q.print_ascii(invert=True)",
-      data,
-    ],
-    { stdout: "inherit", windowsHide: true }
-  );
-
-const echo = (on: boolean) =>
-  Bun.spawnSync(["stty", on ? "echo" : "-echo"], {
-    stdin: "inherit",
-    windowsHide: true,
-  });
-
-/** Asks him in the terminal; hidden for a password or a cookie, its echo always given back (Ctrl-C included). */
-function ask(name: string, hidden: boolean) {
-  if (!hidden) {
-    // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
-    return prompt(`${name}:`) ?? "";
-  }
-  const restore = () => echo(true);
-  // Ctrl-C still ends the CLI, its echo given back first.
-  const abort = () => {
-    restore();
-    process.exit(130);
-  };
-  process.once("SIGINT", abort);
-  echo(false);
-  try {
-    // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
-    return prompt(`${name}:`) ?? "";
-  } finally {
-    restore();
-    process.off("SIGINT", abort);
-    console.log("");
-  }
-}
-
-function show(step: LoginStep) {
-  if (step.instructions) {
-    console.log(step.instructions);
-  }
-  const shown = step.display_and_wait;
-  if (shown?.type === "qr" && shown.data) {
-    drawQr(shown.data);
-  } else if (shown?.data) {
-    console.log(shown.data);
-  }
-}
-
-/**
- * A cookie step's values: a Chrome window he signs in to (`signInWithChrome`), else one request he pastes ("Copy as
- * cURL" from the browser's developer tools).
- */
-async function signIn(step: CookieStep) {
-  if (hasChrome()) {
-    console.log(
-      `Sign in to ${step.url} in the Chrome window that opens; it closes by itself once you're in.`
-    );
-    return await signInWithChrome(step);
-  }
-  // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
-  // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
-  prompt(
-    `Signed in at ${step.url}: developer tools → Network, reload, right-click a request to it → Copy as cURL, then press Enter.`
-  );
-  return cookieValues(
-    step.fields ?? [],
-    pastedValues(await execOk(["pbpaste"]))
-  );
-}
-
-/**
- * What one step sends back, asked in the terminal: its fields (a password hidden); a cookie step's values all at once
- * (`signIn`), then one by one for a required one that didn't come. None for a step he only looks at.
- */
-async function answersOf(step: LoginStep) {
-  if (step.type !== "cookies") {
-    return Object.fromEntries(
-      (step.user_input?.fields ?? []).map((f) => [
-        f.id,
-        ask(f.name ?? f.id, f.type === "password"),
-      ])
-    );
-  }
-  const found = await signIn(step.cookies ?? {});
-  for (const f of (step.cookies?.fields ?? []).filter(
-    (x) => x.required && !found.has(x.id)
-  )) {
-    found.set(f.id, ask(f.id, true));
-  }
-  return Object.fromEntries(found);
-}
-
-/**
  * After he linked a network (here, or by the Mac app's local sign-in): the fix asks and integration bridge checks read
  * the bridges again, and its source is on. Whether it turned the source on: the archive starts again on the change (`readRunning`).
  */
-export function afterLinked(n: Network) {
+export function afterLinked(n: Network): boolean {
   forgetSignIn(n.name);
   forgetBridgeChecks();
   forgetCached("integration mac");
@@ -644,7 +514,7 @@ export function afterLinked(n: Network) {
 }
 
 /** The bridge setup's sources write, under the settings lock, with one owner-change line when it changes. */
-export function changeBridgeSource(n: Network, on: boolean) {
+export function changeBridgeSource(n: Network, on: boolean): boolean {
   if (n.readByItsApp) {
     return false;
   }
@@ -670,59 +540,4 @@ export function changeBridgeSource(n: Network, on: boolean) {
     });
   }
   return changed;
-}
-
-/** Links a network by its `loginFlow`, or the flow `flow` names; then `afterLinked`. */
-export async function linkBridge(n: Network, flow?: string) {
-  const pending = await pendingAppKeys(n);
-  if (pending.length > 0) {
-    console.log(
-      `${n.label} needs your own keys, from ${n.appKeys?.opens}. ${n.appKeys?.hint}`
-    );
-    const answers = Object.fromEntries(
-      pending.map(({ path }) => {
-        const key = path.split(".").pop() as string;
-        return [path, ask(key, n.appKeys?.secret.includes(path) ?? false)];
-      })
-    );
-    await saveAppKeys(n, answers);
-  }
-  const chosen = flow ?? n.loginFlow;
-  console.log(`Linking ${n.label} (${chosen})…`);
-  let step = await startLogin(n.name, chosen);
-  while (step.type !== "complete") {
-    show(step);
-    // biome-ignore lint/performance/noAwaitInLoops: each step follows the last
-    const answers = await answersOf(step);
-    const next = await submitLoginStep(n.name, step, answers);
-    rememberForm(n, step.step_id, answers, next);
-    step = next;
-  }
-  if (afterLinked(n)) {
-    console.log(`${n.label} is on: Life copies it from now on.`);
-  }
-  console.log(`${n.label} linked.`);
-}
-
-/**
- * Removes a network's bridge: logged out, unregistered, stopped, its folder gone, its source off. The archive stays, and the homeserver keeps its rooms; what the
- * archive hadn't copied yet is not copied.
- */
-export async function removeBridge(n: Network) {
-  await inBridgeTurn(async () => {
-    await unlinkBridge(n.name).catch((e: Error) =>
-      console.error(`logout: ${e.message}`)
-    );
-    rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
-    forgetForm(n.name);
-    if (existsSync(HOMESERVER_YAML)) {
-      setRegistration(join(BRIDGES, n.name, "registration.yaml"), false);
-      await restartBridges();
-    }
-    changeBridgeSource(n, false);
-    forgetSignIn(n.name);
-    forgetBridgeChecks();
-    forgetCached("integration mac");
-  });
-  console.log(`${n.label} removed; what Life archived of it stays.`);
 }

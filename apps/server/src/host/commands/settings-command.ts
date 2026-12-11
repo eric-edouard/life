@@ -5,6 +5,7 @@ import {
   readSettingsView,
   SettingsQuery,
 } from "../settings/settings-gate";
+import { SETUP_SETTINGS } from "../settings/setup-settings";
 import { openMacStep } from "../setup/mac-steps";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
@@ -14,28 +15,22 @@ import { addSub, printJson, refusingCommand } from "./cli-output";
 // shell). Setup (Life.app's window, Windows' page) runs `set` with `--setup`. No verb prints settings.json as it stands.
 
 /** The only settings written by Mac and Windows setup; no ordinary setting bypasses his words or confirmation. */
-export const SETUP_SETTINGS = new Set([
-  "backfillFrom",
-  "connector.origin",
-  "sources",
-]);
 
-const typedValueOf = (typed: string) => {
+const typedValueOf = (typed: string): unknown => {
   try {
-    return JSON.parse(typed) as unknown;
+    return JSON.parse(typed);
   } catch {
     return typed;
   }
 };
 
 function pairsOf(positionals: string[]) {
-  if (positionals.length === 0 || positionals.length % 2) {
-    return;
-  }
-  return Array.from({ length: positionals.length / 2 }, (_, i) => ({
-    key: positionals[i * 2] as string,
-    value: typedValueOf(positionals[i * 2 + 1] as string),
-  }));
+  return positionals.length === 0 || positionals.length % 2
+    ? undefined
+    : Array.from({ length: positionals.length / 2 }, (_, i) => ({
+        key: positionals[i * 2] as string,
+        value: typedValueOf(positionals[i * 2 + 1] as string),
+      }));
 }
 
 /** Builds `bun life settings` (zero options on `settings` itself). */

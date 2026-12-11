@@ -557,9 +557,3 @@ export async function lookForMatterWaits(
     }
   }
 }
-
-/** `lookForMatterWaits` with its failure logged, never thrown: the watcher's minute goes on. */
-export const lookForMatterWaitsLogged = () =>
-  lookForMatterWaits().catch((e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.matter-waits" })
-  );

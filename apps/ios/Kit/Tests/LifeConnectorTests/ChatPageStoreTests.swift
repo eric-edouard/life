@@ -41,6 +41,7 @@ private func pageText(
             return m
         }
         (page["earlier"], page["later"], page["isStart"]) = (earlier ?? NSNull(), later ?? NSNull(), earlier == nil)
+        page["resume"] = NSNull()
         var chat = try #require(page["chat"] as? [String: Any])
         chat["isGroup"] = isGroup
         chat["signals"] = ["readReceipts": receipts, "typing": false]

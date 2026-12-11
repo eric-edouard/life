@@ -20,16 +20,16 @@ import { chatLanguagesOf, chatPageReader } from "./chat-page";
 // Chat pages (host/messaging/chat-page.ts): made-up chats, calls and people.
 
 const NOW = Date.UTC(2026, 11, 9, 12);
-const at = (minutes: number) =>
+const at = (minutes: number): string =>
   new Date(NOW - DAY + minutes * MIN).toISOString();
 
 const IM = "+33600000000";
 const MAIL = "ben@example.com";
 const WA = "33600000001@s.whatsapp.net";
 const LINE = "!abc:life.local";
-const imId = (n: number) => `imessage:guid-${n}`;
-const waId = (n: number) => `whatsapp:${WA}/3EB0A${n}`;
-const lineId = (n: number) => `line:${LINE}/4821${n}`;
+const imId = (n: number): string => `imessage:guid-${n}`;
+const waId = (n: number): string => `whatsapp:${WA}/3EB0A${n}`;
+const lineId = (n: number): string => `line:${LINE}/4821${n}`;
 
 let im: ReturnType<typeof fakeMessaging>;
 let wa: ReturnType<typeof fakeMessaging>;
@@ -76,9 +76,9 @@ const sources = (): MessagingSource[] => [
   { label: "LINE", messaging: line.reads, name: "line" },
 ];
 const deps: ChatReadDeps = {
-  cards: () => [],
+  cards: (): never[] => [],
   chatPictures: () => ({}),
-  decisionsStamp: () => "d",
+  decisionsStamp: (): string => "d",
   deletions: () => deletions,
   fileTexts: () =>
     new Map([["f-voice", { durationMs: 12_345, text: "meet at Joe's bar" }]]),
@@ -94,7 +94,7 @@ const deps: ChatReadDeps = {
         { "person:ben": { name: "Ben", picture: "p_ben" } }
       )
     ),
-  peopleStamp: () => "s",
+  peopleStamp: (): string => "s",
   sources,
   sync: (_after, names) => ({
     moved: [],
@@ -105,7 +105,7 @@ const deps: ChatReadDeps = {
 const read = () => chatPageReader(chatFoldReader(deps), callSources);
 type Page = Awaited<ReturnType<ReturnType<typeof read>>>;
 
-beforeEach(() => {
+beforeEach((): void => {
   im = fakeMessaging([
     { chat: IM, members: [IM] },
     { chat: MAIL, members: [MAIL] },
@@ -115,7 +115,7 @@ beforeEach(() => {
   calls = [];
   deletions = NO_DELETIONS;
 });
-afterEach(() => {
+afterEach((): void => {
   for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {
     rmSync(f, { force: true });
   }
@@ -126,7 +126,7 @@ async function pagedIds(
   page: ReturnType<typeof read>,
   ask: { chat?: string; person?: string },
   limit: number
-) {
+): Promise<string[]> {
   const ids: string[] = [];
   let before: string | null = null;
   for (let i = 0; i < 20; i += 1) {
@@ -141,7 +141,7 @@ async function pagedIds(
   throw new Error("never ended");
 }
 
-test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name messages as read gives them", async () => {
+test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name messages as read gives them", async (): Promise<void> => {
   line.add(LINE, { at: at(1), id: lineId(0), sender: "@a", text: "photo" });
   line.add(LINE, {
     at: at(2),
@@ -160,22 +160,22 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
   im.add(IM, { at: at(5), id: imId(1), sender: IM });
   const page = read();
   const lineAnswer = await page({ chat: `chat:line|${LINE}` });
-  expect(lineAnswer.messages.map((m) => m.id)).toEqual([
+  expect(lineAnswer.messages.map((m) => m.id)).toStrictEqual([
     `msg:line|${lineId(1)}`,
     `msg:line|${lineId(0)}`,
   ]);
-  expect(lineAnswer.messages[0]?.replyTo).toEqual({
+  expect(lineAnswer.messages[0]?.replyTo).toStrictEqual({
     id: `msg:line|${lineId(0)}`,
     kind: "text",
     preview: "photo",
     senderName: null,
   });
   const waAnswer = await page({ chat: `chat:whatsapp|${WA}` });
-  expect(waAnswer.messages.map((m) => m.id)).toEqual([
+  expect(waAnswer.messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(2)}`,
     `msg:whatsapp|${waId(1)}`,
   ]);
-  expect(waAnswer.readThrough).toEqual({
+  expect(waAnswer.readThrough).toStrictEqual({
     delivered: `msg:whatsapp|${waId(2)}`,
     mine: `msg:whatsapp|${waId(1)}`,
     theirs: `msg:whatsapp|${waId(2)}`,
@@ -185,7 +185,9 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
     chat: `chat:whatsapp|${WA}`,
     limit: 1,
   });
-  expect(around.messages.map((m) => m.id)).toEqual([`msg:whatsapp|${waId(1)}`]);
+  expect(around.messages.map((m) => m.id)).toStrictEqual([
+    `msg:whatsapp|${waId(1)}`,
+  ]);
   await expect(
     page({ around: `msg:imessage|${imId(1)}`, chat: `chat:whatsapp|${WA}` })
   ).rejects.toThrow("is not a message of this chat");
@@ -197,12 +199,12 @@ test("chat-ids-are-read-refs: a page's ids, readThrough, replyTo and around name
     })
   ).rejects.toThrow("bad cursor");
   const imAnswer = await page({ chat: `chat:imessage|${IM}` });
-  expect(imAnswer.messages.map((m) => m.id)).toEqual([
+  expect(imAnswer.messages.map((m) => m.id)).toStrictEqual([
     `msg:imessage|${imId(1)}`,
   ]);
 });
 
-test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a reply to a gone one says so, a file goes alone, paging holds", async () => {
+test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a reply to a gone one says so, a file goes alone, paging holds", async (): Promise<void> => {
   for (const n of [1, 2, 3, 4, 5]) {
     wa.add(WA, {
       at: at(n),
@@ -240,14 +242,14 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
   };
   const page = read();
   const all = await page({ chat: `chat:whatsapp|${WA}` });
-  expect(all.messages.map((m) => m.id)).toEqual([
+  expect(all.messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(5)}`,
     `msg:whatsapp|${waId(4)}`,
     cut,
   ]);
   expect(all.messages[2]?.text).not.toContain("Joe");
-  expect(all.messages[1]?.replyTo).toEqual({ gone: true, id: gone });
-  expect(all.messages[0]?.files.map((f) => f.name)).toEqual(["b.jpg"]);
+  expect(all.messages[1]?.replyTo).toStrictEqual({ gone: true, id: gone });
+  expect(all.messages[0]?.files.map((f) => f.name)).toStrictEqual(["b.jpg"]);
   // A page whose rows are all deleted still gives a cursor that reaches the rows before.
   const first = await page({ chat: `chat:whatsapp|${WA}`, limit: 2 });
   const second = await page({
@@ -255,18 +257,18 @@ test("chat-read-applies-deletions (page): gone messages leave, cuts blank, a rep
     chat: `chat:whatsapp|${WA}`,
     limit: 2,
   });
-  expect(second.messages.map((m) => m.id)).toEqual([cut]);
+  expect(second.messages.map((m) => m.id)).toStrictEqual([cut]);
   expect(second.earlier).not.toBeNull();
   const third = await page({
     before: second.earlier,
     chat: `chat:whatsapp|${WA}`,
     limit: 2,
   });
-  expect(third.messages).toEqual([]);
+  expect(third.messages).toStrictEqual([]);
   expect(third.isStart).toBe(true);
 });
 
-test("voice-note-duration-before-play, chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async () => {
+test("voice-note-duration-before-play, chat-read-applies-deletions (voice): a voice note shows its transcript until he cuts its message, then none", async (): Promise<void> => {
   for (const n of [1, 2]) {
     wa.add(WA, {
       at: at(n),
@@ -291,14 +293,17 @@ test("voice-note-duration-before-play, chat-read-applies-deletions (voice): a vo
     cuts: new Map([[cut, [cutOf(cut, "meet at Joe's bar", 8, 17)]]]),
   };
   const { messages } = await read()({ chat: `chat:whatsapp|${WA}` });
-  expect(messages.map((m) => m.voice?.durationMs)).toEqual([12_345, null]);
-  expect(messages.map((m) => [m.id, m.voice?.transcript])).toEqual([
+  expect(messages.map((m) => m.voice?.durationMs)).toStrictEqual([
+    12_345,
+    null,
+  ]);
+  expect(messages.map((m) => [m.id, m.voice?.transcript])).toStrictEqual([
     [`msg:whatsapp|${waId(2)}`, "meet at Joe's bar"],
     [cut, null],
   ]);
 });
 
-test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time in the iMessage chat +33600000000; an email chat gets none", async () => {
+test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time in the iMessage chat +33600000000; an email chat gets none", async (): Promise<void> => {
   for (const n of [0, 2, 4]) {
     im.add(IM, { at: at(n * 10), id: imId(n), sender: IM });
   }
@@ -309,38 +314,55 @@ test("chat-page-call-line: a Phone call from +33 6 00 00 00 00 lands by its time
   ];
   const page = read();
   const answer = await page({ chat: `chat:imessage|${IM}` });
-  expect(answer.messages.map((m) => [m.id, m.kind])).toEqual([
+  expect(answer.messages.map((m) => [m.id, m.kind])).toStrictEqual([
     [`msg:imessage|${imId(4)}`, "text"],
     ["msg:phone|phone:06 00 00 00 00/call-0", "call"],
     [`msg:imessage|${imId(2)}`, "text"],
     ["msg:phone|phone:+33 6 00 00 00 00/call-1", "call"],
     [`msg:imessage|${imId(0)}`, "text"],
   ]);
-  expect(answer.messages[1]?.call).toEqual({
+  expect(answer.messages[1]?.call).toStrictEqual({
     missed: true,
     seconds: 0,
     video: false,
   });
   expect(answer.isStart).toBe(true);
   // Paged two at a time across both streams with one cursor: no gap, no duplicate.
-  expect(await pagedIds(page, { chat: `chat:imessage|${IM}` }, 2)).toEqual(
-    answer.messages.map((m) => m.id)
-  );
+  expect(
+    await pagedIds(page, { chat: `chat:imessage|${IM}` }, 2)
+  ).toStrictEqual(answer.messages.map((m) => m.id));
   // `after` reads forward from a cursor, across both streams.
   const second = await page({
     after: (await page({ chat: `chat:imessage|${IM}`, limit: 3 })).earlier,
     chat: `chat:imessage|${IM}`,
     limit: 3,
   });
-  expect(second.messages.map((m) => m.id)).toEqual(
+  expect(second.messages.map((m) => m.id)).toStrictEqual(
     answer.messages.slice(0, 2).map((m) => m.id)
   );
   expect(second.later).toBeNull();
+  expect(second.resume).not.toBeNull();
   const mail = await page({ chat: `chat:imessage|${MAIL}` });
-  expect(mail.messages.map((m) => m.kind)).toEqual(["text"]);
+  expect(
+    mail.messages.map(
+      (
+        m
+      ):
+        | "link"
+        | "file"
+        | "voice"
+        | "text"
+        | "system"
+        | "video"
+        | "photo"
+        | "call"
+        | "gif"
+        | "sticker" => m.kind
+    )
+  ).toStrictEqual(["text"]);
 });
 
-test("rows in one millisecond, a message and a call, page with no gap or duplicate", async () => {
+test("rows in one millisecond, a message and a call, page with no gap or duplicate", async (): Promise<void> => {
   for (const n of [1, 2, 3]) {
     im.add(IM, { at: at(5), id: imId(n), sender: IM });
   }
@@ -355,15 +377,15 @@ test("rows in one millisecond, a message and a call, page with no gap or duplica
       pagedIds(page, { chat: `chat:imessage|${IM}` }, limit)
     )
   );
-  expect(paged).toEqual([whole, whole, whole]);
+  expect(paged).toStrictEqual([whole, whole, whole]);
 });
 
-test("a bridged page with two rows in one millisecond pages with no gap or duplicate (stream compared as a number)", async () => {
+test("a bridged page with two rows in one millisecond pages with no gap or duplicate (stream compared as a number)", async (): Promise<void> => {
   line = fakeMessaging(
     [{ chat: LINE, isGroup: true, members: ["@a", "@b"] }],
     isBridgedIdAfter
   );
-  const id = (n: number) => `line:${LINE}/${n}`;
+  const id = (n: number): string => `line:${LINE}/${n}`;
   line.add(LINE, { at: at(1), id: id(8), sender: "@a" });
   line.add(LINE, { at: at(2), id: id(9), sender: "@a" });
   line.add(LINE, { at: at(2), id: id(10), sender: "@b" });
@@ -371,13 +393,13 @@ test("a bridged page with two rows in one millisecond pages with no gap or dupli
   const newest = [10, 9, 8].map((n) => `msg:line|${id(n)}`);
   expect(
     (await page({ chat: `chat:line|${LINE}` })).messages.map((m) => m.id)
-  ).toEqual(newest);
-  expect(await pagedIds(page, { chat: `chat:line|${LINE}` }, 2)).toEqual(
+  ).toStrictEqual(newest);
+  expect(await pagedIds(page, { chat: `chat:line|${LINE}` }, 2)).toStrictEqual(
     newest
   );
 });
 
-test("a merged page reads one person's chats newest first, its calls once, each member with its own unread, newest and read point", async () => {
+test("a merged page reads one person's chats newest first, its calls once, each member with its own unread, newest and read point", async (): Promise<void> => {
   im.add(IM, { at: at(1), id: imId(1), sender: IM });
   wa.add(WA, { at: at(2), id: waId(1), sender: "+33600000001" });
   im.add(IM, { at: at(3), id: imId(2), sender: IM });
@@ -387,7 +409,7 @@ test("a merged page reads one person's chats newest first, its calls once, each 
   im.through(IM, { unread: 2 });
   const page = read();
   const answer = await page({ person: "person:ben" });
-  expect(answer.messages.map((m) => m.id)).toEqual([
+  expect(answer.messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(2)}`,
     `msg:imessage|${imId(2)}`,
     `msg:phone|phone:${IM}/call-1`,
@@ -416,10 +438,10 @@ test("a merged page reads one person's chats newest first, its calls once, each 
   const paged = await Promise.all(
     [1, 2, 3].map((limit) => pagedIds(page, { person: "person:ben" }, limit))
   );
-  expect(paged).toEqual([ids, ids, ids]);
+  expect(paged).toStrictEqual([ids, ids, ids]);
 });
 
-test("person-languages-list: a chat's languages are a person's own list, or each member's first by count; none known, none", () => {
+test("person-languages-list: a chat's languages are a person's own list, or each member's first by count; none known, none", (): void => {
   const people = fakePeople(
     {},
     {
@@ -429,14 +451,14 @@ test("person-languages-list: a chat's languages are a person's own list, or each
       "person:dan": { name: "Dan" },
     }
   );
-  expect(chatLanguagesOf(people, ["person:ann"])).toEqual(["th", "en"]);
+  expect(chatLanguagesOf(people, ["person:ann"])).toStrictEqual(["th", "en"]);
   expect(
     chatLanguagesOf(people, ["person:ben", "person:ann", "person:cid", null])
-  ).toEqual(["th", "fr"]);
-  expect(chatLanguagesOf(people, ["person:dan"])).toEqual([]);
+  ).toStrictEqual(["th", "fr"]);
+  expect(chatLanguagesOf(people, ["person:dan"])).toStrictEqual([]);
 });
 
-test("page-deletion-after-fold: a deletion between pages hides its message on the same reader", async () => {
+test("page-deletion-after-fold: a deletion between pages hides its message on the same reader", async (): Promise<void> => {
   wa.add(WA, { at: at(1), id: waId(1), text: "first" });
   wa.add(WA, { at: at(2), id: waId(2), text: "second" });
   const page = read();
@@ -444,7 +466,7 @@ test("page-deletion-after-fold: a deletion between pages hides its message on th
   const removed = `msg:whatsapp|${waId(2)}`;
   expect((await page({ chat })).messages.map((m) => m.id)).toContain(removed);
   deletions = { ...NO_DELETIONS, refs: new Set([removed]) };
-  expect((await page({ chat })).messages.map((m) => m.id)).toEqual([
+  expect((await page({ chat })).messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(1)}`,
   ]);
 });

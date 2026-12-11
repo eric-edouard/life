@@ -21,7 +21,7 @@ const TEST_SUPPORT = [
 const KNOWN_TEST_ONLY_EXPORTS = new Set([
   "apps/design/src/catalog.ts:STANDS",
   "apps/server/src/core/lock.ts:take",
-  "apps/server/src/host/watcher/inbound.ts:todoLedgerOf",
+  "apps/server/src/host/watcher/todo-list-changes.ts:todoLedgerOf",
   "apps/server/src/host/agents/registered-agents.ts:agentLine",
   "apps/server/src/memory/units/passages.ts:writePassages",
 ]);
@@ -41,7 +41,7 @@ function unexpectedTestOnlyExportsOf(findings: readonly UnusedExport[]) {
     .toSorted();
 }
 
-test("no new production export is used only by tests", async () => {
+test("no new production export is used only by tests", async (): Promise<void> => {
   const { stdout, stderr } = await exec([
     "bun",
     "x",
@@ -56,10 +56,12 @@ test("no new production export is used only by tests", async () => {
   ]);
   const parsed = JSON.parse(stdout) as { unused_exports?: UnusedExport[] };
   expect(Array.isArray(parsed.unused_exports), stderr).toBe(true);
-  expect(unexpectedTestOnlyExportsOf(parsed.unused_exports ?? [])).toEqual([]);
+  expect(
+    unexpectedTestOnlyExportsOf(parsed.unused_exports ?? [])
+  ).toStrictEqual([]);
 });
 
-test("test-only-exports gate rejects a new test-only wrapper and ignores test-support modules", () => {
+test("test-only-exports gate rejects a new test-only wrapper and ignores test-support modules", (): void => {
   expect(
     unexpectedTestOnlyExportsOf([
       {
@@ -76,5 +78,5 @@ test("test-only-exports gate rejects a new test-only wrapper and ignores test-su
       },
       { export_name: "take", path: "apps/server/src/core/lock.ts" },
     ])
-  ).toEqual(["apps/server/src/host/processes/archive.ts:archiveCommand"]);
+  ).toStrictEqual(["apps/server/src/host/processes/archive.ts:archiveCommand"]);
 });

@@ -84,6 +84,7 @@
   "earlier": null,
   "isStart": true,
   "later": null,
+  "resume": "eyJjaGF0OnRlbGVncmFtfDQ0MDAwMDAwMDEiOnsiYXQiOiIyMDI2LTEyLTA5VDA5OjIwOjAwLjAwMFoiLCJpZCI6InRlbGVncmFtOjQ0MDAwMDAwMDEvNyJ9LCJjaGF0OndoYXRzYXBwfDMzNjAwMDAwMDAxQHMud2hhdHNhcHAubmV0Ijp7ImF0IjoiMjAyNi0xMi0wOVQwOToxMzowMC4wMDBaIiwiaWQiOiJ3aGF0c2FwcDozMzYwMDAwMDAwMUBzLndoYXRzYXBwLm5ldC8zIn19",
   "messages": [
     {
       "at": "2026-12-09T09:20:00.000Z",

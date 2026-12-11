@@ -1,0 +1,102 @@
+import { describe, expect, test as it, spyOn } from "bun:test";
+import { setSettings, settings } from "../../core/settings";
+import { PROCESSING_STEPS, runNightProcessing } from "./processing-steps";
+
+const runSpokenConversations = (now: Date) =>
+  runNightProcessing(
+    { at: "", step: (_name, work) => work() },
+    { now },
+    PROCESSING_STEPS.filter(
+      (step): boolean =>
+        step.name === "conversation-summaries" || step.name === "voice-naming"
+    )
+  );
+
+describe("night voice naming", (): void => {
+  it("nightly-voice-naming-without-lifelog, spoken-conversations-skip-when-not-listening: a voice naming that cannot read lifelog's voices is logged once under its step and the night goes on", async (): Promise<void> => {
+    const [summaries, naming, who, logs, sources] = await Promise.all([
+      import("../../memory/people/conversation-summaries"),
+      import("../../memory/people/voice-naming"),
+      import("../../memory/people/read-people"),
+      import("../../core/log"),
+      import("../../memory/units/sources"),
+    ]);
+    const listening = spyOn(sources, "listening").mockReturnValue(false);
+    const spies = [
+      listening,
+      spyOn(who, "readPeople").mockResolvedValue({} as never),
+      spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
+        counts: { conversations: 0, parts: 0 },
+        parts: [],
+      } as never),
+      spyOn(summaries, "conversationSummaries").mockResolvedValue(
+        undefined as never
+      ),
+      spyOn(naming, "readVoiceNamingWork").mockRejectedValue(
+        new Error("voice naming needs a newer voice server")
+      ),
+    ];
+    const logged = spyOn(logs, "log").mockImplementation(
+      ((): undefined => undefined) as never
+    );
+    const before = settings().voiceNaming;
+    setSettings({ voiceNaming: true });
+    try {
+      await runSpokenConversations(new Date());
+      expect(spies[1]).not.toHaveBeenCalled();
+      listening.mockReturnValue(true);
+      await runSpokenConversations(new Date());
+      expect(logged.mock.calls).toStrictEqual([
+        [
+          "run.error",
+          {
+            error: "voice naming needs a newer voice server",
+            errorType: "Error",
+            step: "memory.voice-naming",
+          },
+        ],
+      ]);
+    } finally {
+      setSettings({ voiceNaming: before });
+      logged.mockRestore();
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
+  });
+});
+
+describe("night phase inventory", (): void => {
+  it("host-phase-inventory: replacing a phase preserves order and a logged failure remains an outcome", async (): Promise<void> => {
+    const visited: string[] = [];
+    const rows = PROCESSING_STEPS.map((step) => ({
+      ...step,
+      nightWhen: undefined,
+      run: (): Promise<never> => {
+        visited.push(step.name);
+        if (step.name === "matter-situations") {
+          throw new Error("made-up failure");
+        }
+        return Promise.resolve({ failed: 0 } as never);
+      },
+    }));
+    const result = await runNightProcessing(
+      { at: "", step: (_name, work) => work() },
+      { now: new Date("2026-12-10T10:00:00Z") },
+      rows
+    );
+    expect(visited).toStrictEqual(
+      PROCESSING_STEPS.filter((s): boolean | undefined => s.inNight).map(
+        (s) => s.name
+      )
+    );
+    expect(result["matter-situations"]).toStrictEqual({
+      error: "made-up failure",
+      state: "failed",
+    });
+    expect(result.index?.state).toBe("ok");
+    expect(visited.indexOf("matters")).toBeGreaterThan(
+      visited.indexOf("extract")
+    );
+  });
+});

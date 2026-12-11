@@ -5,7 +5,7 @@ import { CommanderError } from "commander";
 
 /** Prints `value` as formatted JSON and returns exit code 0. */
 export const printJson = (value: unknown) => {
-  console.log(JSON.stringify(value, null, 2));
+  console.log(JSON.stringify(value, undefined, 2));
   return 0;
 };
 

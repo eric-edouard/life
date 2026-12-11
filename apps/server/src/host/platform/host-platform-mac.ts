@@ -1,0 +1,73 @@
+import { resolve } from "node:path";
+import { exec, execOk } from "../../core/proc";
+import { showAccessStepOnMac } from "../setup/mac-access";
+import { keepAppsOpen } from "./archive-mac";
+import { macCloudFolders } from "./backup-mac";
+import { isCapableHere, readComputerOnMac } from "./computer-mac";
+import type { HostPlatform } from "./host-platform-contract";
+import { MAC_JOBS } from "./launchd-mac";
+
+const SETUP_LINK = "life-setup";
+
+export const MAC_HOST: HostPlatform = {
+  bridges: true,
+  cloudFolders: macCloudFolders,
+  defaultArgs: (args) => args,
+  installClaudeArgs: [
+    "bash",
+    "-c",
+    "curl -fsSL https://claude.ai/install.sh | bash",
+  ],
+  isCapableHere,
+  keepAppsOpen,
+  launchd: MAC_JOBS,
+  localVoiceLaunch: (make) => make(),
+  openSetup: async (step, access) => {
+    if (step.permission) {
+      await showAccessStepOnMac(
+        step.permission,
+        access?.statuses[step.permission] ?? "missing"
+      );
+      return;
+    }
+    await execOk(["open", `${SETUP_LINK}://${step.page}`]);
+  },
+  pairAddress: (read) => read(),
+  readBackupPassword: async (command) => {
+    const result = await exec(["sh", "-c", command]);
+    return result.code === 0 ? result.stdout.trim() || undefined : undefined;
+  },
+  readComputer: readComputerOnMac,
+  resources: (helpers) => resolve(helpers, "..", "Resources"),
+  resticPlatform: "darwin",
+  runChild: (binary, args, env) => {
+    (process.execve as NonNullable<typeof process.execve>)(
+      binary,
+      [binary, ...args],
+      env
+    );
+    return Promise.resolve(1);
+  },
+  sampleResources: true,
+  sectionTitle: (_id, title) => title,
+  setupPage: () => true,
+  startVoice: async (job, dir, args, ops) => {
+    if (await MAC_JOBS.isKeptAs(job, dir, args, ops.loaded)) {
+      return "running";
+    }
+    await ops.keep(job, dir, args);
+    return "restarted";
+  },
+  stopVoice: (job, stop) => stop(job),
+  supervise: () => Promise.resolve(2),
+  supervised: (host) => [
+    ["archive"],
+    ["gateway"],
+    ["watch"],
+    ["chat-sync"],
+    ...(host.desk ? [["desk"]] : []),
+  ],
+  voiceExecutable: "voice-server",
+  windows: false,
+  words: (text) => text,
+};

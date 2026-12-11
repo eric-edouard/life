@@ -154,7 +154,8 @@ export const openingCalls = (
 
 /** Opens `step.url` for him to sign in; resolves to each field's value once the required ones are there. */
 export async function signInWithChrome(
-  step: CookieStep
+  step: CookieStep,
+  signal: AbortSignal
 ): Promise<Map<string, string>> {
   const profile = mkdtempSync(join(tmpdir(), "life-signin-"));
   const chrome = Bun.spawn(
@@ -181,12 +182,12 @@ export async function signInWithChrome(
     await chrome.exited;
     rmSync(profile, { force: true, recursive: true });
   };
-  const abort = () => cleanUp().finally(() => process.exit(130));
-  process.once("SIGINT", abort);
+  const abort = () => chrome.kill();
+  signal.addEventListener("abort", abort, { once: true });
   try {
     return await collect(step, profile, () => chrome.exitCode !== null);
   } finally {
-    process.off("SIGINT", abort);
+    signal.removeEventListener("abort", abort);
     await cleanUp();
   }
 }

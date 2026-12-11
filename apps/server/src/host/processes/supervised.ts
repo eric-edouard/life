@@ -1,3 +1,4 @@
+import { hostPlatformFor } from "../platform/host-platform";
 // The helper commands a host keeps running, and how often it restarts them and runs the nightly: the Mac app and the
 // Windows host both read them from `life app`, so each host keeps no list of its own.
 
@@ -15,11 +16,4 @@ export const supervisedOf = (host: {
   desk: boolean;
   hasVoiceKey: boolean;
   windows: boolean;
-}) => [
-  ["archive"],
-  ["gateway"],
-  ["watch"],
-  ...(host.windows ? [] : [["chat-sync"]]),
-  ...(host.desk ? [["desk"]] : []),
-  ...(host.windows && host.hasVoiceKey ? [["voice", "run", "server"]] : []),
-];
+}) => hostPlatformFor(host.windows).supervised(host);

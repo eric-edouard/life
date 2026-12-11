@@ -598,7 +598,7 @@
     "args": ["\\bwakeFiltersOf\\b", "apps/server/src", "scripts"],
     "due": "2026-12-31",
     "issue": 3005,
-    "max": 1,
+    "max": 0,
     "until": "B-HOST deletes leasedWatchesOf and its wakeFiltersOf comment in host/agents/agents-now.ts (finding 8)"
   },
   {
@@ -644,5 +644,12 @@
     "issue": 2881,
     "max": 0,
     "until": "matters' reads are named in domain words, never after the index"
+  },
+  {
+    "args": ["\\bleasedWatchesOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   }
 ]

@@ -1,12 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, HOUR } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { notifyArgs, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
-import { exec, execOk } from "../../core/proc";
+import { notifyArgs } from "../../core/platform";
+import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, settings } from "../../core/settings";
@@ -28,9 +27,9 @@ import { hasPairedPhone } from "../connector/oauth-store";
 import type { IntegrationState } from "../integrations/integration-health";
 import { isIntegrationWorking } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
+import { hostPlatform } from "../platform/host-platform";
 import { hasElevenLabsKeyOf } from "../processes/voice";
-import { openInBrowser, setupPageUrlOf } from "../windows/children";
-import { readAccessNow, showAccessStepOnMac } from "./mac-access";
+import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
@@ -38,7 +37,7 @@ import { readAccessNow, showAccessStepOnMac } from "./mac-access";
 // leaves the computer; a key or sign-in is then taken on it, never on the phone.
 
 /** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/packaging/app.ts`'s `CFBundleURLTypes`). */
-const SETUP_LINK = "life-setup";
+
 /** Steps opened on his Mac and their status then: `waiting` until it changes, for an hour at most. */
 const OPENED = join(LIFE_STATE_DIR, "mac-steps-opened.json");
 const WAIT_AT_MOST = HOUR;
@@ -46,20 +45,12 @@ const WAIT_AT_MOST = HOUR;
 type Opened = Record<string, { at: number; was: MacStepStatus }>;
 
 /** The pages Windows' setup page has (`setup-state.js`): no Mac permissions, messaging or public address there. */
-export const WINDOWS_PAGES = new Set([
-  "ai",
-  "langs",
-  "sources",
-  "backup",
-  "phone",
-]);
-
 /** Every Mac step on this computer, in the screen's order. */
 export const macStepsOf = (): MacStep[] =>
   [
     ...FIXED_MAC_STEPS,
     ...NETWORKS.map((n) => networkStepOf(n.name, n.label)),
-  ].filter((s) => !WINDOWS || WINDOWS_PAGES.has(s.page ?? ""));
+  ].filter((s): boolean => hostPlatform.setupPage(s.page ?? ""));
 
 /** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
 export const macStepStatusOf = (
@@ -71,7 +62,7 @@ export const macStepStatusOf = (
   return state === "broken" ? "broken" : "needed";
 };
 
-const hasVoiceKey = () => {
+const hasVoiceKey = (): boolean => {
   try {
     return hasElevenLabsKeyOf(readVoiceSecrets());
   } catch {
@@ -113,11 +104,15 @@ export async function readMacStepStatuses(
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
   const [integrations, access, backup] = await Promise.all([
-    needs((s) => ["ai", "google"].includes(s.id) || s.page === "messaging")
+    needs(
+      (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
+    )
       ? integrationsNow()
       : [],
-    needs((s) => s.permission !== undefined) ? readAccess() : undefined,
-    needs((s) => s.id === "backup")
+    needs((s): boolean => s.permission !== undefined)
+      ? readAccess()
+      : undefined,
+    needs((s): boolean => s.id === "backup")
       ? backupStatusOf(currentSettings)
       : ("needed" as const),
   ]);
@@ -174,22 +169,7 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
         })
     );
   }
-  if (step.permission) {
-    await showAccessStepOnMac(
-      step.permission,
-      access?.statuses[step.permission] ?? "missing"
-    );
-    return;
-  }
-  if (WINDOWS) {
-    if (!existsSync(SETUP_PAGE_FILE)) {
-      throw new Error("Not done: Life's setup page is not running here.");
-    }
-    const page = readFileSync(SETUP_PAGE_FILE, "utf8").trim();
-    await openInBrowser(setupPageUrlOf(page, step.page));
-    return;
-  }
-  await execOk(["open", `${SETUP_LINK}://${step.page}`]);
+  await hostPlatform.openSetup(step, access);
 }
 
 /**
@@ -203,7 +183,7 @@ export async function openMacStep(
   open = openPane
 ) {
   const steps = macStepsOf();
-  const step = steps.find((s) => s.id === id);
+  const step = steps.find((s): boolean => s.id === id);
   if (!step) {
     throw new Error(
       `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`

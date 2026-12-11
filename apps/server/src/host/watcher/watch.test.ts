@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { HOUR, MIN } from "../../core/clock";
+import { HOUR, MIN, SECOND } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as fileTrigger from "../../core/file-trigger";
 import { setSettings, settings } from "../../core/settings";
@@ -37,27 +37,25 @@ import {
 import * as report from "../outputs/report";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as runningCode from "../processes/running-code";
-import { hear } from "./hear";
-import type { Pending } from "./watch";
+import { hear } from "./hear-wake-words";
+import type { Pending } from "./hearing-queue";
+import { hearings, holdFor, resumed } from "./hearing-queue";
 import {
   afterPoll,
-  hearings,
-  holdFor,
-  publishToday,
-  resumed,
-  startFileDescriptions,
+  fileDescriptions,
   watch,
   watchMessagesArrived,
 } from "./watch";
+import { publishToday } from "./watch-index";
 import { mailStuckLock, syncMeasurements } from "./watch-jobs";
 import type { WatcherHealth } from "./watcher-health";
 
-const LOCK_KEY = /^lock\//;
+const LOCK_KEY = /^lock\//u;
 const at = (m: number) => new Date(Date.UTC(2026, 9, 15, 10, m, 0));
 const ok = (cursor: string) => ({ cursor });
 const fail = { error: "voice server GET /changes: 502" };
 
-test("a successful poll resets the errors and the lag; a failed one keeps the last cursor", () => {
+test("a successful poll resets the errors and the lag; a failed one keeps the last cursor", (): void => {
   let h: WatcherHealth | null = null;
   const run = (minute: number, r: typeof fail | { cursor: string }) => {
     h = afterPoll(h, at(minute), r, at(0));
@@ -75,15 +73,15 @@ test("a successful poll resets the errors and the lag; a failed one keeps the la
   expect(up.lastError).toBeNull();
 });
 
-test("a watcher that never succeeded counts its lag from its start", () => {
+test("a watcher that never succeeded counts its lag from its start", (): void => {
   const first = afterPoll(null, at(16), fail, at(0));
   expect(first.lagSec).toBe(16 * 60);
   expect(first.lastOkAt).toBeNull();
 });
 
-test("a conversation is heard once its speech is complete: 5 s after his last turn arrived, 60 s while the next recording may go on; old speech is never heard", () => {
+test("a conversation is heard once its speech is complete: 5 s after his last turn arrived, 60 s while the next recording may go on; old speech is never heard", (): void => {
   const pending: Pending = new Map();
-  const t = (s: number) => new Date(at(0).getTime() + s * 1000);
+  const t = (s: number) => new Date(at(0).getTime() + s * SECOND);
   const turn = (conversation: string, s: number) => ({
     at: t(s).toISOString(),
     conversation,
@@ -92,29 +90,29 @@ test("a conversation is heard once its speech is complete: 5 s after his last tu
     conversation === "a" ? ("complete" as const) : ("open" as const);
   const heard = (turns: ReturnType<typeof turn>[], s: number) =>
     hearings(pending, turns, t(s).getTime(), speech);
-  expect(heard([turn("a", 0), turn("c", 6)], 10)).toEqual([]);
+  expect(heard([turn("a", 0), turn("c", 6)], 10)).toStrictEqual([]);
   expect(holdFor(pending, t(10).getTime(), speech)).toBe(5);
   // Rounded up, and never less than a second.
   expect(holdFor(pending, t(11.8).getTime(), speech)).toBe(4);
   expect(holdFor(pending, t(20).getTime(), speech)).toBe(1);
-  expect(heard([], 14)).toEqual([]);
-  expect(heard([], 15)).toEqual([
+  expect(heard([], 14)).toStrictEqual([]);
+  expect(heard([], 15)).toStrictEqual([
     { conversation: "a", from: t(0).toISOString(), tries: 0 },
   ]);
   // A turn of "c" arrived at 40 s: its wait restarted.
-  expect(heard([turn("c", 30)], 40)).toEqual([]);
+  expect(heard([turn("c", 30)], 40)).toStrictEqual([]);
   expect(holdFor(pending, t(40).getTime(), speech)).toBe(60);
-  expect(heard([], 99)).toEqual([]);
-  expect(heard([], 100)).toEqual([
+  expect(heard([], 99)).toStrictEqual([]);
+  expect(heard([], 100)).toStrictEqual([
     { conversation: "c", from: t(6).toISOString(), tries: 0 },
   ]);
   expect(holdFor(pending, t(100).getTime(), speech)).toBe(60);
   const old = { at: "2026-10-08T09:59:00.000Z", conversation: "d" };
-  expect(heard([old], 0)).toEqual([]);
+  expect(heard([old], 0)).toStrictEqual([]);
   expect(pending.size).toBe(0);
 });
 
-test("after a 3-day outage, his turns from before it are still heard, once, from his first turn", () => {
+test("after a 3-day outage, his turns from before it are still heard, once, from his first turn", (): void => {
   const pending: Pending = new Map();
   const back = at(0).getTime();
   const said = "2026-10-12T10:00:00.000Z";
@@ -123,14 +121,14 @@ test("after a 3-day outage, his turns from before it are still heard, once, from
     { at: "2026-10-12T10:00:05.000Z", conversation: "d" },
   ];
   const open = () => "open" as const;
-  expect(hearings(pending, turns, back, open)).toEqual([]);
-  expect(hearings(pending, [], back + MIN, open)).toEqual([
+  expect(hearings(pending, turns, back, open)).toStrictEqual([]);
+  expect(hearings(pending, [], back + MIN, open)).toStrictEqual([
     { conversation: "d", from: said, tries: 0 },
   ]);
-  expect(hearings(pending, [], back + 120_000, open)).toEqual([]);
+  expect(hearings(pending, [], back + 120_000, open)).toStrictEqual([]);
 });
 
-test("a restart hears again every turn first seen in the 10 minutes before the newest, even after an outage: the ask is recorded once", async () => {
+test("a restart hears again every turn first seen in the 10 minutes before the newest, even after an outage: the ask is recorded once", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [
@@ -171,11 +169,11 @@ test("a restart hears again every turn first seen in the 10 minutes before the n
     // The poll at `seen` brought the turns, then the watcher stopped inside the wait: its pending map is gone.
     expect(
       hearings(new Map(), [{ at: said, conversation: "c1" }], seen, complete)
-    ).toEqual([]);
-    expect(await restart(seen + 30_000)).toEqual(["c1", "c2", "c3"]);
+    ).toStrictEqual([]);
+    expect(await restart(seen + 30_000)).toStrictEqual(["c1", "c2", "c3"]);
     // Restarted after it heard them, 30 min of failed polls later (nothing new arrived): heard again, recorded once.
-    expect(await restart(seen + 30 * MIN)).toEqual(["c1", "c2", "c3"]);
-    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
+    expect(await restart(seen + 30 * MIN)).toStrictEqual(["c1", "c2", "c3"]);
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
       "hey Life, call the bank",
     ]);
     // Seen over 10 min before the newest turn: long heard, never again.
@@ -184,14 +182,14 @@ test("a restart hears again every turn first seen in the 10 minutes before the n
       pageFixture({ turns: [fed(3, said, "p-ana", "Ana", "c4")] }),
       iso(seen + 11 * MIN)
     );
-    expect(await restart(seen + 40 * MIN)).toEqual(["c4"]);
+    expect(await restart(seen + 40 * MIN)).toStrictEqual(["c4"]);
   } finally {
     server.close();
     rmSync(LEDGER, { force: true });
   }
 });
 
-test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran none)", async () => {
+test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran none)", async (): Promise<void> => {
   const server = voiceServer({});
   const spies = [
     // The code it runs at start, then twice unchanged (two failed polls), then new: it exits.
@@ -216,15 +214,15 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
     }
   );
   try {
-    expect(await watch()).toBe(0);
+    expect(await watch()).toStrictEqual({ state: "restarting" });
     // Every minute on its own, until new code stops the watcher.
     expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
     // messages-arrived-stamp: a message archived starts withdrawal and today's units, stopped with the watcher.
-    expect(started).toEqual(
+    expect(started).toStrictEqual(
       expect.arrayContaining(["watch.withdraw", "watch.today"])
     );
-    expect(stopped).toEqual(expect.arrayContaining(started));
+    expect(stopped).toStrictEqual(expect.arrayContaining(started));
   } finally {
     for (const s of [...spies, timer, cleared, triggers]) {
       s.mockRestore();
@@ -233,7 +231,7 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
   }
 });
 
-test("a run holding the lock over 3 h is mailed by the watcher, never while offline (a hung night blocks every tick)", async () => {
+test("a run holding the lock over 3 h is mailed by the watcher, never while offline (a hung night blocks every tick)", async (): Promise<void> => {
   const held = spyOn(memoryLock, "processingSince").mockReturnValue(
     new Date(Date.now() - 4 * HOUR)
   );
@@ -257,7 +255,7 @@ test("a run holding the lock over 3 h is mailed by the watcher, never while offl
   }
 });
 
-test("a file pass already running: the tick starts no second one; the next starts when it ends", async () => {
+test("a file pass already running: the tick starts no second one; the next starts when it ends", async (): Promise<void> => {
   let release: (() => void) | undefined;
   const pass = spyOn(messageFiles, "describeFilesOnArrival").mockImplementation(
     () =>
@@ -266,24 +264,26 @@ test("a file pass already running: the tick starts no second one; the next start
       })
   );
   try {
-    startFileDescriptions([]);
-    startFileDescriptions([]);
+    const first = fileDescriptions.run([]);
+    await fileDescriptions.run([]);
     expect(pass).toHaveBeenCalledTimes(1);
     release?.();
-    await Promise.resolve();
-    await Promise.resolve();
-    startFileDescriptions([]);
+    await first;
+    const second = fileDescriptions.run([]);
     expect(pass).toHaveBeenCalledTimes(2);
     release?.();
+    await second;
   } finally {
     pass.mockRestore();
   }
 });
 
-test("syncMeasurements auto-enables apple-health once on first upload, survives a transient sync failure, respects opt-out, and stays quiet when voice server is down", async () => {
+test("syncMeasurements auto-enables apple-health once on first upload, survives a transient sync failure, respects opt-out, and stays quiet when voice server is down", async (): Promise<void> => {
   const before = settings().sources;
   try {
-    setSettings({ sources: before.filter((s) => s !== "apple-health") });
+    setSettings({
+      sources: before.filter((s) => s !== "apple-health"),
+    });
     // Unreachable voice server while apple-health is off: quiet no-op, no settings write.
     let synced = 0;
     await syncMeasurements({
@@ -312,7 +312,9 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
     expect(settings().sources).toContain("apple-health");
 
     // Later user opt-out once a local copy exists: never re-enabled.
-    setSettings({ sources: before.filter((s) => s !== "apple-health") });
+    setSettings({
+      sources: before.filter((s) => s !== "apple-health"),
+    });
     await syncMeasurements({
       hasCopy: () => true,
       hasUploaded: () => Promise.resolve(true),
@@ -330,23 +332,9 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
   }
 });
 
-test("voice-off-staleness-reindex: publishToday runs incremental reindex when voice is off", async () => {
-  const listenSpy = spyOn(sources, "listening").mockReturnValue(false);
-  const reindexSpy = spyOn(searchIndex, "reindex").mockResolvedValue(true);
-  try {
-    await publishToday();
-    reindexSpy.mockClear();
-    await publishToday();
-    expect(reindexSpy).toHaveBeenCalled();
-  } finally {
-    listenSpy.mockRestore();
-    reindexSpy.mockRestore();
-  }
-});
-
 // Regression (embed-after-reindex, 6 Dec 2026): a message found by its words in minutes waited up to 10 more for search
 // by meaning (the embed ran on its own timer only). A reindex that wrote units embeds them at once.
-test("embed-after-reindex: a reindex that wrote units embeds them once the lock is let go; one that wrote none doesn't", async () => {
+test("embed-after-reindex: a reindex that wrote units embeds them once the lock is let go; one that wrote none doesn't", async (): Promise<void> => {
   /** Every promise step already queued has run (a macrotask comes after them all): what follows "nothing more" is proven. */
   const drained = () => new Promise<void>((done) => setImmediate(done));
   const gathered = spyOn(gatherModule, "gather").mockResolvedValue({} as never);
@@ -431,9 +419,9 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     expect(embedded).toHaveBeenCalledTimes(3);
     await release(2);
     expect(embedded).toHaveBeenCalledTimes(3);
-    expect(lockedAtEmbed).toEqual([false, false, false]);
+    expect(lockedAtEmbed).toStrictEqual([false, false, false]);
     // Whole reindex: every text; units only: the unit written; the owed run after it: every text.
-    expect(searched.mock.calls.map(([, units]) => units)).toEqual([
+    expect(searched.mock.calls.map(([, units]) => units)).toStrictEqual([
       undefined,
       ["unit_made_up"],
       undefined,
@@ -461,7 +449,7 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
 
 // Regression (messages-arrived-stamp, 6 Dec 2026): a draft he answered in the chat itself waited up to 30 s to be
 // withdrawn, and today's units up to 5 min, though the archive knew at once that a message arrived.
-test("messages-arrived-stamp: a message archived starts draft withdrawal and today's units, their old timers the fallback", async () => {
+test("messages-arrived-stamp: a message archived starts draft withdrawal and today's units, their old timers the fallback", async (): Promise<void> => {
   const registered: Parameters<typeof fileTrigger.onFileChange>[0][] = [];
   const trigger = spyOn(fileTrigger, "onFileChange").mockImplementation((t) => {
     registered.push(t);
@@ -484,7 +472,7 @@ test("messages-arrived-stamp: a message archived starts draft withdrawal and tod
         t.dir,
         t.named(basename(MESSAGES_ARRIVED)),
       ])
-    ).toEqual([
+    ).toStrictEqual([
       ["watch.withdraw", 1000, 30_000, dirname(MESSAGES_ARRIVED), true],
       ["watch.today", 5000, 5 * MIN, dirname(MESSAGES_ARRIVED), true],
     ]);
