@@ -6,7 +6,6 @@ import { answerDecision } from "../../memory/decisions/answer-decision";
 import { AnswerDecisionInput } from "../../memory/decisions/card-version";
 import { TYPED_ANSWER_REFUSAL } from "../../memory/decisions/decision-request";
 import { decisionsText } from "../../memory/decisions/decisions-text";
-import { tiesNow } from "../../memory/identity/ties";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
 import { matterOpsOf } from "../../memory/matters/matter-catch";

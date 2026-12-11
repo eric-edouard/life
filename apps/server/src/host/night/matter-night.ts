@@ -6,7 +6,7 @@ import { closeJunkedMatters } from "../../memory/matters/close-junked-matters";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { sweepMatters } from "../../memory/matters/matter-sweep";
 import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
@@ -50,7 +50,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
   try {
     const junkMail = enabledSources().find((s) => s.junkMail)?.junkMail;
     if (junkMail) {
-      closeJunkedMatters(readOpenMattersIndexed(), junkMail.readSkipped, {
+      closeJunkedMatters(readOpenMatters(), junkMail.readSkipped, {
         at: now.toISOString(),
       });
     }
