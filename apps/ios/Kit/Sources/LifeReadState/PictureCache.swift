@@ -4,10 +4,12 @@ import ImageIO
 import LifeWire
 import Observation
 
-/// Pictures from `read_person_pictures` on disk when `directory` is set; disk and in-memory caches are capped.
+/// Pictures from `read_person_pictures`, on disk by id when `directory` is set. Only the app fetches (`api`); caches are capped.
 @MainActor @Observable
 public final class PictureCache {
+    /// The pictures on hand, by id. At most `capacity`: the least recently wanted goes first.
     public private(set) var shown: [String: Data] = [:]
+    /// Each picture on hand decoded, off the main actor, by id: what a disc draws.
     public private(set) var images: [String: CGImage] = [:]
     @ObservationIgnored private let directory: URL?
     @ObservationIgnored private let files: FileManager
@@ -18,6 +20,7 @@ public final class PictureCache {
     @ObservationIgnored private var asked: [String] = []
     @ObservationIgnored private var askedSet: Set<String> = []
 
+    /// At most this many ids per call.
     static let batch = 64
     public static let shownCapacity = 256
     static let askedCapacity = 4096
@@ -36,6 +39,7 @@ public final class PictureCache {
         )
     }
 
+    /// Puts named pictures on hand from disk or Life in batches while `isCurrent` holds.
     public func want(_ ids: some Sequence<String>, while isCurrent: () -> Bool = { true }) async {
         var missing: [String] = []
         for id in Set(ids) where Self.isPictureID(id) {
@@ -123,7 +127,7 @@ public final class PictureCache {
         (diskSizes[id], diskBytes, diskOrder) = (bytes, diskBytes + bytes, diskOrder + [id])
         while diskOrder.count > diskMaxFiles || diskBytes > diskMaxBytes, let oldest = diskOrder.first {
             diskOrder.removeFirst()
-            if let b = diskSizes.removeValue(forKey: oldest) { diskBytes -= b }
+            if let prior = diskSizes.removeValue(forKey: oldest) { diskBytes -= prior }
             if let path = file(oldest) { do { try files.removeItem(at: path) } catch {} }
         }
     }

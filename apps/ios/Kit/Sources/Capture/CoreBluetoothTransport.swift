@@ -18,6 +18,12 @@ public actor CoreBluetoothTransport: PendantTransport {
     /// Pending link and page events before `start()`'s drain reads them; oldest drop when full.
     public static let eventStreamBufferCapacity = 256
 
+    private static func needsBonding(_ error: any Error) -> Bool {
+        guard let error = error as? CBATTError else { return false }
+        return [.insufficientAuthentication, .insufficientEncryption, .insufficientEncryptionKeySize].contains(
+            error.code)
+    }
+
     private let serviceUUID = CBUUID(string: PendantGATT.service)
     private let controlUUID = CBUUID(string: PendantGATT.control)
     private let dataUUID = CBUUID(string: PendantGATT.data)
@@ -301,11 +307,6 @@ public actor CoreBluetoothTransport: PendantTransport {
         central.cancelPeripheralConnection(target)
     }
 
-    private static func needsBonding(_ error: any Error) -> Bool {
-        guard let error = error as? CBATTError else { return false }
-        return [.insufficientAuthentication, .insufficientEncryption, .insufficientEncryptionKeySize].contains(
-            error.code)
-    }
 }
 
 /// CoreBluetooth calls these on the transport's own queue, which is the actor's executor.
