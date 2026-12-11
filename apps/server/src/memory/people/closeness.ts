@@ -20,12 +20,14 @@ import { dayNow, localDate } from "../time/zone-store";
 import { isAnsweredCall } from "../units/call-line";
 import type { PeriodDeps } from "../units/changed-periods";
 import {
+  directChatsBy,
   monthOf,
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
   readPeriodEvents,
 } from "../units/changed-periods";
+import { prepareChangedPeriods } from "../units/period-writer";
 import { kindOf, listening, safely, tables } from "../units/sources";
 import { chatPerson, isLifeOutput } from "../units/units";
 import { readCloseness } from "./inferred-people";
@@ -87,20 +89,15 @@ export function directChats(
   events: SourceEvent[],
   resolve: (s: string) => string | null
 ) {
-  const byPerson = new Map<string, SourceEvent[]>();
+  const persons = new Map<string, string>();
   const one = events.filter((e) => !e.bulk);
-  for (const list of chatGroups(one).values()) {
+  for (const [key, list] of chatGroups(one)) {
     const who = chatPerson(list, resolve);
     if (who && who !== OWNER) {
-      const theirs = byPerson.get(who) ?? [];
-      byPerson.set(who, theirs);
-      // One by one: a spread of a chat of 100k messages would overflow the call's arguments.
-      for (const e of list) {
-        theirs.push(e);
-      }
+      persons.set(key, who);
     }
   }
-  return byPerson;
+  return directChatsBy(one, persons);
 }
 
 /**
@@ -478,7 +475,10 @@ export function readClosenessDays(
   today: string,
   deps?: PeriodDeps
 ) {
-  const periods = readChangedPeriods("closeness", {}, deps);
+  const periods = readChangedPeriods(
+    "closeness",
+    prepareChangedPeriods("closeness", {}, deps)
+  );
   const { db } = periods;
   const from = windowStartOf(today);
   const unread = [...periods.failed];

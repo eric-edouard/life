@@ -370,7 +370,7 @@ came (held audio, credits out, the phone offline), it is read once they are ther
 gone. With AI on, due conversations roll after each grouping, when the Mac wakes, and every 5 minutes while it is there,
 three at a time, newest first. A drain looks only at the conversations the change log touched since the last one and
 those left due, never at the whole archive. At most one roll per conversation runs; a request during a roll makes one
-more after it.
+more after it. Each due-conversation read accepts at most 50 candidates and returns at most 50 rows (or its smaller requested limit); the caller pages the remainder. Job claims seek the queued-job eligibility index in attempt/creation order, verified against the production query with `EXPLAIN QUERY PLAN`.
 
 - A roll reads the turns past what the previous run of this prompt version read (the turns they share, in order), at most
   about 24k characters (some 20 minutes of talk), and only words before a block still being transcribed. An **open**

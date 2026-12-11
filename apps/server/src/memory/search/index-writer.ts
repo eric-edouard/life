@@ -63,7 +63,7 @@ import {
 } from "../store/projection";
 import { localDate } from "../time/zone-store";
 import { daysOf } from "../time/zone-time";
-import { readPassageTexts } from "../units/passages";
+import { preparePassageTexts } from "../units/passage-writer";
 import { kindOf } from "../units/sources";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
@@ -288,7 +288,7 @@ export function readSearchedTexts(
       union all ${unitRows}
       union all select e.at, h.hash, e.text from search_index.searched_texts e join search_index.search_hashes h on h.id = e.id`
     : "select null as at, null as hash, null as text where 0";
-  const wholePassages = readPassageTexts(db);
+  const wholePassages = preparePassageTexts(db);
   db.run(
     `create temp view searched as ${indexed} union all select at, hash, text from passage_texts`
   );

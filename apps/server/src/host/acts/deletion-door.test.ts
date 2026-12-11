@@ -22,7 +22,6 @@ import {
 } from "../../memory/store/memory-paths";
 import { readIndex } from "../../memory/store/read-index";
 import { dayRange } from "../../memory/time/zone-store";
-import { writePassages } from "../../memory/units/passages";
 import { readUnitDays } from "../../memory/units/read-units";
 import { deletedReadOf, tablesOf } from "../../memory/units/sources";
 import { transcripts } from "../../memory/units/unit-words";
@@ -52,6 +51,7 @@ import {
   turnFixture,
   voiceServer,
 } from "../../test-data/store-fixtures";
+import { writePassages } from "../../test-data/write-passages";
 import { deleteFromMemoryAndTodoItems } from "./deletion-door";
 
 // A deletion end to end, on made-up data: a voice turn's words cut in a recorded conversation, previewed, refused on a

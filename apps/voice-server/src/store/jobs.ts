@@ -29,7 +29,6 @@ import {
   isNotNull,
   isNull,
   lt,
-  lte,
   min,
   ne,
   notInArray,
@@ -145,22 +144,6 @@ export function changeUnbilledSend(
   });
 }
 
-/** The bounded eligible claim, ordered by attempts before age. */
-export const claimDueJobs = (db: Db, at: Date, vouched: Date, room: number) =>
-  db
-    .select()
-    .from(jobs)
-    .where(
-      and(
-        sql`${jobs.state} = 'queued'`,
-        sql`${jobs.objectKey} is not null`,
-        or(isNull(jobs.captureEnd), lte(jobs.captureEnd, vouched)),
-        or(isNull(jobs.nextAttemptAt), lte(jobs.nextAttemptAt, at))
-      )
-    )
-    .orderBy(jobs.lastAttemptAt, jobs.createdAt, jobs.id)
-    .limit(room)
-    .all();
 export interface SubmittedPosition {
   id: string;
   requestSentAt: Date | null;

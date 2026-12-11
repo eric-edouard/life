@@ -61,6 +61,7 @@ import { readChatDirectory } from "../../memory/units/changed-periods";
 import type { Evidence } from "../../memory/units/gather";
 import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
 import { rebuildPassages } from "../../memory/units/passage-rebuild";
+import { refreshPeriodDirectory } from "../../memory/units/period-writer";
 import { writeRecordedDays } from "../../memory/units/recorded-days";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
@@ -172,7 +173,7 @@ const exchangeReadWorkIn = async (
     await readWithPeople(
       new Date(dayStart(from).getTime() - EXCHANGE_READ_SLACK)
     ),
-    readChatDirectory(people.resolve),
+    readChatDirectory(people.resolve, refreshPeriodDirectory()),
     people,
     ctx.now,
     from

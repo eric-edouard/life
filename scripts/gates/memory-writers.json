@@ -156,6 +156,29 @@
   },
   {
     "locked": "always",
+    "stored": "state:passages.sqlite",
+    "writers": [
+      "memory/units/passage-writer.ts:preparePassages",
+      "memory/units/passage-writer.ts:publishPassageRows",
+      "memory/units/passage-writer.ts:preparePassageTexts"
+    ]
+  },
+  {
+    "locked": "always",
+    "stored": "state:period-cursors.sqlite",
+    "writers": [
+      "memory/units/period-writer.ts:openPeriodCursors",
+      "memory/units/period-writer.ts:writeChats",
+      "memory/units/period-writer.ts:writeCursor",
+      "memory/units/period-writer.ts:refreshDirectory",
+      "memory/units/period-writer.ts:writeCells",
+      "memory/units/period-writer.ts:prepareChangedPeriods",
+      "memory/units/period-writer.ts:forgetPeriodConsumer",
+      "memory/units/period-writer.ts:dropDryCopy"
+    ]
+  },
+  {
+    "locked": "always",
     "stored": "supersessions.jsonl",
     "writers": ["memory/observations/record-reading.ts:recordReading"]
   },

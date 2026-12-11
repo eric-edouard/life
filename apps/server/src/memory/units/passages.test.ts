@@ -9,17 +9,12 @@ import { setSettings, settings } from "../../core/settings";
 import { Correction } from "../../records/correction";
 import type { SourceEvent } from "../../records/source";
 import { buildIndex } from "../../test-data/build-index";
+import { writePassages } from "../../test-data/write-passages";
 import { cutOf } from "../corrections/deletions";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
-import {
-  passagesOf,
-  preparePassages,
-  readPassageCandidates,
-  readPassages,
-  readPassageTexts,
-  writePassages,
-} from "./passages";
+import { preparePassages, preparePassageTexts } from "./passage-writer";
+import { passagesOf, readPassageCandidates, readPassages } from "./passages";
 import { dayUnitId } from "./unit-ids";
 
 const pathOf = () =>
@@ -267,7 +262,7 @@ test("embedding passage selection shares the enabled filter even when a source i
       setSettings({ sources: enabled ? ["line"] : [] });
       const db = new Database(":memory:");
       try {
-        readPassageTexts(db);
+        preparePassageTexts(db);
         const rows = db
           .query<{ text: string }, []>("select text from passage_texts")
           .all();
@@ -324,7 +319,7 @@ test("each photo is a passage of its own, found by its description", () => {
   }
 });
 
-const CALL_LINE = /^\(audio call, 1 min, timing unverified\)$/;
+const CALL_LINE = /^\(audio call, 1 min, timing unverified\)$/u;
 
 test("a phone call in a chat is searched by its line, in the passage of the messages around it", () => {
   const at = (min: number) =>

@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  test,
+} from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
 import {
   chapters,
@@ -426,4 +434,51 @@ test("voice-a-polish-backpressure: startup walks every bounded batch and yields 
   logChange(env.db, "conversation", added.id);
   await rolling.drain();
   expect(rolling.due()).toContain(added.id);
+});
+
+const CANDIDATE_LIMIT = 50;
+const INVALID_FRACTION = 1.5;
+const WAITING_COUNT = 4;
+const RESULT_LIMIT = 2;
+describe("bounded due conversations", (): void => {
+  it("voice-claim-uses-eligibility-index: due conversations enforce bounded fingerprint and result batches", (): void => {
+    const ids: string[] = Array.from(
+      { length: CANDIDATE_LIMIT + 1 },
+      (_, i): string => `bounded-${i}`
+    );
+    expect(() => dueConversations(env.db, ids)).toThrow(RangeError);
+    expect(() => dueConversations(env.db, [], INVALID_FRACTION)).toThrow(
+      RangeError
+    );
+    expect(() => dueConversations(env.db, [], -1)).toThrow(RangeError);
+    expect(() =>
+      dueConversations(env.db, [], Number.POSITIVE_INFINITY)
+    ).toThrow(RangeError);
+    for (let i = 0; i < WAITING_COUNT; i += 1) {
+      env.db
+        .insert(conversations)
+        .values({
+          id: `bounded-${i}`,
+          captureStartedAt: new Date(i),
+          captureEndedAt: new Date(i + 1),
+        })
+        .run();
+      env.db
+        .insert(intelligenceRuns)
+        .values({
+          conversationId: `bounded-${i}`,
+          state: "waiting",
+          promptVersion: 1,
+          model: "m",
+          provider: "claude-code",
+          turns: [],
+        })
+        .run();
+    }
+    expect(
+      dueConversations(env.db, ids.slice(0, WAITING_COUNT), RESULT_LIMIT).map(
+        (r) => r.id
+      )
+    ).toStrictEqual(["bounded-3", "bounded-2"]);
+  });
 });

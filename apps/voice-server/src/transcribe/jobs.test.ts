@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
@@ -17,7 +17,8 @@ import { MAC_PROTOCOL, macSocket, vouchedThrough } from "../mac/mac-socket";
 import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";
 import { memoryAudioStore } from "../store/audio-store";
-import { admit, bought, claimDueJobs, getJob } from "../store/jobs";
+import { claimDueJobs, claimDueJobsQuery } from "../store/job-claim";
+import { admit, bought, getJob } from "../store/jobs";
 import { setSwitches } from "../store/switches";
 import { blockKeyterms } from "../store/vocabulary";
 import { jobBench } from "../test-support/job-bench";
@@ -607,4 +608,45 @@ test("voice-claim-unattempted-first: retried work yields to fresh work without r
   } finally {
     fixture.drop();
   }
+});
+
+const CLAIM_SCAN = /SCAN transcription_jobs|USE TEMP B-TREE/u;
+const CLAIM_SORT = /USE TEMP B-TREE/u;
+const CLAIM_TIME = 100;
+const CLAIM_ROOM = 2;
+describe("claim query plan", (): void => {
+  it("voice-claim-uses-eligibility-index: production claim seeks queued jobs in claim order", (): void => {
+    const fixture = testDb();
+    const query = claimDueJobsQuery(
+      fixture.db,
+      new Date(CLAIM_TIME),
+      new Date(CLAIM_TIME),
+      CLAIM_ROOM
+    ).toSQL();
+    const readPlan = (): string => {
+      const statement = fixture.db.$client.prepare<
+        { detail: string },
+        number[]
+      >(`EXPLAIN QUERY PLAN ${query.sql}`);
+      try {
+        return statement
+          .all(...query.params.map(Number))
+          .map((r): string => r.detail)
+          .join("\n");
+      } finally {
+        statement.finalize();
+      }
+    };
+    try {
+      expect(readPlan()).toContain("USING INDEX transcription_jobs_claim_due");
+      expect(readPlan()).not.toMatch(CLAIM_SCAN);
+      fixture.db.$client.run("drop index transcription_jobs_claim_due");
+      expect(readPlan()).not.toContain(
+        "USING INDEX transcription_jobs_claim_due"
+      );
+      expect(readPlan()).toMatch(CLAIM_SORT);
+    } finally {
+      fixture.drop();
+    }
+  });
 });

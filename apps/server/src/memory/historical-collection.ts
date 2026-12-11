@@ -13,7 +13,7 @@ import {
   prepareHistoricalZones,
   readHistoricalZones,
 } from "./units/historical-zones";
-import { preparePassages } from "./units/passages";
+import { preparePassages } from "./units/passage-writer";
 import { earliestOf, readySources } from "./units/sources";
 import { publishUnits } from "./units/unit-writer";
 

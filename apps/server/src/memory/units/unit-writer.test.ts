@@ -55,7 +55,7 @@ test("today's sync writes its own sources' units, keeps lifelog's and a failed s
   const chat = unit("unit_00000000000b", "whatsapp");
   const mail = unit("unit_00000000000c", "mail");
   const prepared = spyOn(
-    await import("./passages"),
+    await import("./passage-writer"),
     "preparePassages"
   ).mockReturnValue((() => undefined) as never);
   const publish = (want: Unit[], failed: string[] = []) =>
@@ -127,7 +127,7 @@ test("today's tick after a file was described writes the unit once with it, then
     text: "￼",
   };
   const prepared = spyOn(
-    await import("./passages"),
+    await import("./passage-writer"),
     "preparePassages"
   ).mockReturnValue((() => undefined) as never);
   const tick = (files: Parameters<typeof showFiles>[1]) => {

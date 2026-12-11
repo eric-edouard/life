@@ -11,6 +11,8 @@ import type { SQL } from "drizzle-orm";
 import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { TURN_KEY } from "./change-log";
 
+const DUE_CONVERSATIONS_LIMIT = 50;
+
 export type Run = typeof runs.$inferSelect;
 
 export const latestRun = (db: Db, conversationId: string) =>
@@ -73,7 +75,20 @@ export const backingOff = (
   from intelligence_runs r where r.conversation_id = c.id
   order by r.created_at desc limit 1), 0)`;
 
-export function dueConversations(db: Db, candidates: string[]) {
+// Rolling supplies batches of 50; bound the fingerprint reads as well as the returned queue.
+export function dueConversations(
+  db: Db,
+  candidates: string[],
+  limit = DUE_CONVERSATIONS_LIMIT
+) {
+  if (candidates.length > DUE_CONVERSATIONS_LIMIT) {
+    throw new RangeError(
+      "dueConversations needs batches of at most 50 candidates"
+    );
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new RangeError("dueConversations limit must be a positive integer");
+  }
   if (candidates.length === 0) {
     return [];
   }
@@ -81,8 +96,10 @@ export function dueConversations(db: Db, candidates: string[]) {
     .all<{ id: string; at: number; later: number }>(sql`
       select c.id, c.capture_started_at as at, ${backingOff(clock().getTime())} as later from conversations c
       where ${runDue(db, candidates)} ${among(candidates)}
+      limit ${DUE_CONVERSATIONS_LIMIT}
       `)
-    .sort((a, b) => b.at - a.at)
+    .sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))
+    .slice(0, Math.min(limit, DUE_CONVERSATIONS_LIMIT))
     .map((r) => ({ id: r.id, later: Boolean(r.later) }));
 }
 

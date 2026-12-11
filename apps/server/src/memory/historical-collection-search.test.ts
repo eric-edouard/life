@@ -7,6 +7,7 @@ import { OWNER_DATA_DIR } from "../core/paths";
 import type { SourceEvent } from "../records/source";
 import { buildIndex } from "../test-data/build-index";
 import { unit as unitFixture } from "../test-data/record-fixtures";
+import { writePassages } from "../test-data/write-passages";
 import { readChatsTitled } from "./people/person-units";
 import { readPeople } from "./people/read-people";
 import { readChatsPage } from "./reads/words";
@@ -16,7 +17,6 @@ import { INDEX, UNITS, ZONES } from "./store/memory-paths";
 import { noteZones } from "./time/note-zones";
 import { localDate } from "./time/zone-store";
 import { messageUnits } from "./units/build-units";
-import { writePassages } from "./units/passages";
 import { lifeChat } from "./units/units";
 
 // Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour

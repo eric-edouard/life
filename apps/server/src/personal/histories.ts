@@ -34,13 +34,16 @@ import { localDate, time } from "../memory/time/zone-store";
 import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
-  dropDryCopy,
   monthOf,
   readChangedPeriods,
   readChatPersons,
   readPeriodEvents,
   readPersonMonthTokens,
 } from "../memory/units/changed-periods";
+import {
+  dropDryCopy,
+  prepareChangedPeriods,
+} from "../memory/units/period-writer";
 import { foundQuotes } from "../memory/units/quote-check";
 import { dayUnitId } from "../memory/units/unit-ids";
 import { clip } from "../memory/units/units";
@@ -314,8 +317,11 @@ export async function readHistoryWork(
   }
   const periods = readChangedPeriods(
     "histories",
-    { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
-    deps
+    prepareChangedPeriods(
+      "histories",
+      { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
+      deps
+    )
   );
   try {
     if (periods.failed.length > 0) {
