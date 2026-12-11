@@ -37,6 +37,15 @@ test("the budget's cut, measured once per item, is the one halving each whole se
   }
 });
 
+test("connector-string-answers-budgeted: a read in words past the budget keeps its head and says what was cut; within it, whole", () => {
+  const words = "a long range of payments ".repeat(2000);
+  const cut = withinBudgetOf(words, 1000);
+  expect(cut.startsWith(words.slice(0, 1000))).toBe(true);
+  expect(cut.length).toBeLessThan(1200);
+  expect(cut).toContain(`[cut: 1000 of ${words.length} characters kept`);
+  expect(withinBudgetOf("short", 1000)).toBe("short");
+});
+
 test("a paged read gives the page asked for with the next cursor, and stays whole when no page is asked", () => {
   const read = { sections: ["s"], todoItems: ["a", "b", "c", "d", "e"] };
   expect(answerPageOf(read, "todoItems")).toBe(read);

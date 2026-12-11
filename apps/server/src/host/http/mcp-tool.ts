@@ -111,10 +111,7 @@ async function answer(
     if (a === null) {
       return respond("Give more to look for.", true);
     }
-    return respond(
-      shown(typeof a === "object" ? withinBudgetOf(a, budget) : a),
-      false
-    );
+    return respond(shown(withinBudgetOf(a, budget)), false);
   } catch (e) {
     return respond((e as Error).message, true, refusalKindOf(e));
   }
@@ -159,9 +156,14 @@ const READ_BUDGET = 30_000;
 /**
  * Read `a` as JSON within `budget` characters: past it, the head of its longest list (a read lists in its own order,
  * the most pressing first) halved until it fits, and `cut` says what was left out. A read with no list stays whole:
- * its runtime's own cap holds it. Pure.
+ * its runtime's own cap holds it. A read in words keeps its head, a last line saying what was cut. Pure.
  */
-export function withinBudgetOf(a: object, budget: number) {
+export function withinBudgetOf(a: object | string, budget: number) {
+  if (typeof a === "string") {
+    return a.length <= budget
+      ? a
+      : `${a.slice(0, budget)}\n\n[cut: ${budget} of ${a.length} characters kept: narrow the read (a shorter range, a filter)]`;
+  }
   const whole = JSON.stringify(a);
   if (whole.length <= budget || Array.isArray(a)) {
     return whole;
