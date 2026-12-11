@@ -71,7 +71,7 @@ import {
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import {
   readMergedInto,
-  readOpenMattersIndexed,
+  readOpenMatters,
 } from "../../memory/matters/matter-index-reads";
 import type { EventFilter, WaitFilter } from "../../records/registered-agent";
 import type { ProjectedAgentStatus } from "../../wire/agent-status";
@@ -378,7 +378,7 @@ function leasedWatchesOf(db: Database): ReadonlyMap<string, EventFilter[]> {
   }
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
-  const byId = new Map(readOpenMattersIndexed(d).map((m) => [m.id, m]));
+  const byId = new Map(readOpenMatters(d).map((m) => [m.id, m]));
   const isDirect = readIsDirect(clock());
   return new Map(
     assignments.flatMap((s) => {

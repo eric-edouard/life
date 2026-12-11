@@ -176,9 +176,8 @@ export const openStepsOf = (
   );
 
 /** Whether a matter still waits on his word: open, or closing (a step only a link ended, or a direction reads it over). What a card can be on and his answer can close (`openStepsOf`). */
-export const isAwaitingHisWord = (
-  v: Pick<MatterReading, "lifecycle" | "status">
-) => isOpenMatter(v) || isClosingMatter(v) || v.status === "closing";
+export const isAwaitingHisWord = (v: Pick<MatterReading, "lifecycle">) =>
+  isOpenMatter(v) || isClosingMatter(v);
 
 /** The lookups over the records, built once for every matter. */
 function indexOf(rec: MatterRecords) {

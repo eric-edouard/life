@@ -21,7 +21,7 @@ import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
 import {
-  readMatterByIdIndexed,
+  readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import {
@@ -490,8 +490,7 @@ async function gateCard(
     isAppOpen: moment.appOpenSince !== undefined,
     isNotUseful:
       d.matter !== undefined &&
-      readMatterByIdIndexed(readMergedInto()(d.matter))?.feedback ===
-        "not_useful",
+      readMatterById(readMergedInto()(d.matter))?.feedback === "not_useful",
     now: clock(),
     ...(replyAt === undefined ? {} : { replyAt }),
     readings,

@@ -8,7 +8,7 @@ import type { AgentRow } from "../../desk-store/desk-read";
 import type { Truth } from "../../memory/identity/read-truth";
 import { loadTruth } from "../../memory/identity/read-truth";
 import {
-  readMatterByIdIndexed,
+  readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import type { Runtime } from "../runtimes/contract";
@@ -99,7 +99,7 @@ export async function matterCodingRepoOf(
   if (!matterId) {
     return;
   }
-  const m = readMatterByIdIndexed(readMergedInto()(matterId));
+  const m = readMatterById(readMergedInto()(matterId));
   if (!m || m.projects.length === 0) {
     return;
   }

@@ -1,17 +1,20 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import {
   gateMatterFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { readMatterByIdIndexed } from "./matter-index-reads";
+import { askLookOf } from "./matter-delivery";
+import { readMatterById } from "./matter-index-reads";
+import { waitingIdsOf } from "./matter-list";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 import {
-  askLookOf,
+  dueAtOf,
   dueMatters,
   MIN_SWEEP_MATTERS,
   quietSteplessClosuresOf,
@@ -19,6 +22,7 @@ import {
   sweepMatters,
   writeWaitChecks,
 } from "./matter-sweep";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 const tempLog = () => {
@@ -93,8 +97,8 @@ test("quiet-matter-backs-off & sweep-update-on-stored-raw: clean no-op advances 
   });
   expect(res.checked).toBe(2);
   expect(res.failed).toEqual(["matter_0000000000a2"]);
-  const a1 = readMatterByIdIndexed("matter_0000000000a1", NO_DELETIONS, file);
-  const a2 = readMatterByIdIndexed("matter_0000000000a2", NO_DELETIONS, file);
+  const a1 = readMatterById("matter_0000000000a1", NO_DELETIONS, file);
+  const a2 = readMatterById("matter_0000000000a2", NO_DELETIONS, file);
   // Clean no-op pushed nextLook past now; failed look pushed by 1 day retry.
   expect(Date.parse(a1?.nextLook ?? "")).toBeGreaterThan(now.getTime());
   expect(a2?.nextLook).toBe("2026-12-11T03:00:00.000Z");
@@ -139,6 +143,37 @@ test("sweep-cap-drains-queue & look-1-asked-before-looked: cap scales to drain w
     steps: [{ due: "2026-12-12", kind: "to_do", ref: "msg:whatsapp|due2" }],
   });
   expect(askLookOf(hidden)).toBeUndefined();
+});
+
+describe("owed asks", () => {
+  it("waiting-and-sweep-share-due-look: the waiting list and the sweep read one owed-ask instant for the same matter and prefs", () => {
+    const now = new Date("2026-12-10T03:00:00Z");
+    const watch = {
+      ends: false,
+      expects: "The reply",
+      since: "2026-12-01T10:00:00Z",
+      triggers: [{ person: "person:p-one" }],
+    };
+    const matters = ["2026-12-12", "2027-02-01"].map((due, i) =>
+      Object.assign(
+        gateMatterFixture({
+          at: "2026-12-01T10:00:00Z",
+          delivery: "offer",
+          evidence: "strong",
+          id: `matter_00000000c00${i}`,
+          impact: "high",
+          nextLook: "2026-12-30T09:00:00Z",
+          steps: [{ due, kind: "to_do", ref: `msg:whatsapp|due${i}` }],
+        }),
+        { watch }
+      )
+    );
+    const waiting = waitingIdsOf(matters, now);
+    expect(matters.map((m) => waiting.has(m.id))).toStrictEqual(
+      matters.map((m) => dueAtOf(m, PREFERENCE_DEFAULTS) > now.getTime())
+    );
+    expect(waiting.size).toBe(1);
+  });
 });
 
 // Regression case: quiet-stepless-auto-close (resolved §6 decision #2), matter-wait-checks-current-state, held-check-from-new-source
@@ -187,11 +222,7 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and w
     readers: stubReaders(),
     refOf: (r) => r,
   });
-  const closed = readMatterByIdIndexed(
-    "matter_00000000c001",
-    NO_DELETIONS,
-    file
-  );
+  const closed = readMatterById("matter_00000000c001", NO_DELETIONS, file);
   expect(closed?.lifecycle).toBe("closed");
   expect(closed?.closed?.why).toBe("quiet");
 
@@ -199,4 +230,99 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and w
   await expect(writeWaitChecks("/tmp/out.json", [quiet.id])).rejects.toThrow(
     "measured copy"
   );
+});
+
+const linesOf = async (file: string): Promise<string[]> =>
+  (await Bun.file(file).text()).split("\n").filter(Boolean);
+/** The log's last event, as written. */
+interface WrittenEvent {
+  by: string;
+  kind: string;
+  policyHash?: string;
+}
+const lastOf = async (file: string): Promise<WrittenEvent> => {
+  const last: WrittenEvent = JSON.parse((await linesOf(file)).at(-1) ?? "{}");
+  return last;
+};
+const seedOne = (file: string): void => {
+  seedMatterEvents(
+    [
+      {
+        at: "2026-12-01T10:00:00Z",
+        goal: "Wait for landlord deposit",
+        id: "matter_0000000000b1",
+        nextLook: "2026-12-09T09:00:00Z",
+        primary: {
+          at: "2026-12-01T09:00:00Z",
+          quote: "Return deposit",
+          ref: "msg:whatsapp|m1",
+        },
+        steps: [{ kind: "to_do", ref: "msg:whatsapp|m1" }],
+        title: "Landlord deposit",
+      },
+    ],
+    file
+  );
+};
+const NOW = new Date("2026-12-10T03:00:00Z");
+const POLICY_HASH_DIGITS = 16;
+
+describe("sweep passes", () => {
+  it("matter-sweep-rerun-appends-nothing & matter-sweep-crash-resumes & matter-sweep-failed-look-keeps-its-hash: a failed look backs off keeping its policy hash (never an empty one); the next run looks again once, a rerun appends nothing", async () => {
+    const file = tempLog();
+    seedOne(file);
+    const sweep = (
+      ask: () => Promise<unknown>
+    ): ReturnType<typeof sweepMatters> =>
+      sweepMatters({
+        ask,
+        file,
+        now: NOW,
+        readers: stubReaders(),
+        refOf: (r) => r,
+      });
+    await sweep(() => Promise.reject(new Error("model down")));
+    const failed = await lastOf(file);
+    expect(failed.kind).toBe("revised");
+    expect(failed.policyHash).toBe("0".repeat(POLICY_HASH_DIGITS));
+    const later = new Date("2026-12-11T04:00:00Z");
+    const again = (): ReturnType<typeof sweepMatters> =>
+      sweepMatters({
+        ask: () => Promise.resolve({ actions: [] }),
+        file,
+        now: later,
+        readers: stubReaders(),
+        refOf: (r) => r,
+      });
+    await again();
+    const afterLook = (await linesOf(file)).length;
+    await again();
+    expect(await linesOf(file)).toHaveLength(afterLook);
+  });
+
+  it("matter-sweep-stale-revision-dropped & observer-stale-revision-dropped: his write during a look drops the look's events", async () => {
+    const file = tempLog();
+    seedOne(file);
+    await sweepMatters({
+      ask: () => {
+        appendMatterEvent(
+          {
+            action: "take",
+            at: NOW.toISOString(),
+            by: "owner",
+            kind: "control",
+            matterId: "matter_0000000000b1",
+          },
+          { d: NO_DELETIONS, file }
+        );
+        return Promise.resolve({ actions: [] });
+      },
+      file,
+      now: NOW,
+      readers: stubReaders(),
+      refOf: (r) => r,
+    });
+    const last = await lastOf(file);
+    expect([last.by, last.kind]).toStrictEqual(["owner", "control"]);
+  });
 });

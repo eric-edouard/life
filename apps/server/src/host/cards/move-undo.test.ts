@@ -19,14 +19,14 @@ import {
   recordMatterControl,
 } from "../../memory/matters/matter-controls";
 import {
-  appendMatterEvent,
   projectMatterLog,
   readMatterLog,
 } from "../../memory/matters/matter-events";
 // biome-ignore lint/performance/noNamespaceImport: spies on the combined index query.
 import * as matterIndex from "../../memory/matters/matter-index-reads";
-import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { matterBookOf } from "../../memory/matters/matters";
 import { moveEndToUndoOf } from "../../memory/matters/move-ended";
 import {
@@ -151,7 +151,7 @@ test("undo-reopens-matter-log: his Undo of Mark as done opens the matter in the 
     lifecycle: "closed",
   });
   await undoAnswer(REF);
-  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
+  expect(readMatterById(M)).toMatchObject({ lifecycle: "open" });
   expect(logged()).toMatchObject({ lifecycle: "open" });
   expect(logged()?.closed).toBeUndefined();
 });
@@ -207,8 +207,8 @@ test("step-ending-written-same-minute: his tick ends the item's step in the log 
 test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter back as it was and lifts his outdated", async () => {
   ledger({ completed: true });
   await tap();
-  const tapped = readMatterByIdIndexed(M)?.revision;
-  expect(readMatterByIdIndexed(M)).toMatchObject({
+  const tapped = readMatterById(M)?.revision;
+  expect(readMatterById(M)).toMatchObject({
     closed: { ending: "done" },
     lifecycle: "closed",
   });
@@ -275,8 +275,8 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
     "undone"
   );
   // The version before his tap, written again: open, its steps with no ending.
-  expect(readMatterByIdIndexed(M)?.revision).toBeGreaterThan(tapped ?? 0);
-  const restored = readMatterByIdIndexed(M);
+  expect(readMatterById(M)?.revision).toBeGreaterThan(tapped ?? 0);
+  const restored = readMatterById(M);
   expect(restored?.lifecycle).toBe("open");
   expect(restored?.steps.map((s) => [s.refs[0]?.ref, s.ending])).toEqual([
     [ITEM, undefined],
@@ -304,7 +304,7 @@ test("undo-step-done: his Undo of Mark as done unticks its item, puts the matter
 // and read_matter, which then refused.
 test("undo-step-done: an item deleted from his list since, or a matter Life changed since, refuses his Undo with nothing written", async () => {
   await tap();
-  const tapped = readMatterByIdIndexed(M)?.revision;
+  const tapped = readMatterById(M)?.revision;
   ledger({ completed: true }, { deleted: true });
   const lines = readCorrections().length;
   // undo-item-changed-hidden: neither read offers the Undo that would refuse.
@@ -321,7 +321,7 @@ test("undo-step-done: an item deleted from his list since, or a matter Life chan
   // Only his tap's tick: the Undo changed nothing.
   expect(tick).toHaveBeenCalledTimes(1);
   expect(readCorrections()).toHaveLength(lines);
-  expect(readMatterByIdIndexed(M)?.revision).toBe(tapped);
+  expect(readMatterById(M)?.revision).toBe(tapped);
 
   // A version newer than his tap's: putting back the one before would undo it too.
   recordMatterControl(M, { feedback: "useful", kind: "feedback" });
@@ -338,7 +338,7 @@ test("undo-step-done: an item already back on his list is skipped, so an Undo th
   // Only his tap's tick: nothing left to change on his list, so the Undo asks for no item.
   expect(tick).toHaveBeenCalledTimes(2);
   expect(tick.mock.lastCall?.[0]).toEqual([]);
-  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
+  expect(readMatterById(M)).toMatchObject({ lifecycle: "open" });
 });
 
 // Regression undo-list-app-gone (#2698): his Undo of a tap that closed no to-do item threw once his list was off, after
@@ -358,7 +358,7 @@ test("undo-list-app-gone: no item needs no list app; items of a list app since t
   setSettings({ todoList: { backend: "reminders" } });
   ledger({ completed: true });
   await tap();
-  const tapped = readMatterByIdIndexed(M)?.revision;
+  const tapped = readMatterById(M)?.revision;
   const lines = readCorrections().length;
   for (const todoList of [
     null,
@@ -373,7 +373,7 @@ test("undo-list-app-gone: no item needs no list app; items of a list app since t
   }
   expect(tick).toHaveBeenCalledTimes(1);
   expect(readCorrections()).toHaveLength(lines);
-  expect(readMatterByIdIndexed(M)?.revision).toBe(tapped);
+  expect(readMatterById(M)?.revision).toBe(tapped);
 });
 
 test("undo-step-done: a later word of his on its steps blocks his Undo, and one that failed after the store finishes on retry", async () => {
@@ -382,10 +382,10 @@ test("undo-step-done: a later word of his on its steps blocks his Undo, and one 
   tick.mockRejectedValueOnce(new Error("list app down"));
   await expect(undoAnswer(REF)).rejects.toThrow("list app down");
   // The store went back first; the retry finds it back and finishes.
-  const back = readMatterByIdIndexed(M)?.revision;
-  expect(readMatterByIdIndexed(M)).toMatchObject({ lifecycle: "open" });
+  const back = readMatterById(M)?.revision;
+  expect(readMatterById(M)).toMatchObject({ lifecycle: "open" });
   await undoAnswer(REF);
-  expect(readMatterByIdIndexed(M)?.revision).toBe(back);
+  expect(readMatterById(M)?.revision).toBe(back);
   expect(readCorrections().at(-1)).toMatchObject({
     kind: "observations-restored",
   });
@@ -450,10 +450,10 @@ test("undo-step-done: a dropped item he put back and ticked himself refuses his 
       title: "Fix the gate",
     }
   );
-  const dropped = readMatterByIdIndexed(M)?.revision;
+  const dropped = readMatterById(M)?.revision;
   ledger({ deleted: true }, { completed: true, deleted: false });
   await expect(undoAnswer(REF)).rejects.toThrow("changed on your list since");
-  expect(readMatterByIdIndexed(M)?.revision).toBe(dropped);
+  expect(readMatterById(M)?.revision).toBe(dropped);
   expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set([ITEM]))
   ).toBeUndefined();
@@ -556,7 +556,7 @@ test("undo-completed-once: every completion condition is required, including the
       ...(kind === "reopened"
         ? { refs: [] }
         : {
-            step: readMatterByIdIndexed(M)?.steps.find((s) =>
+            step: readMatterById(M)?.steps.find((s) =>
               s.refs.some((r) => r.ref === step)
             )?.id,
           }),
@@ -680,7 +680,7 @@ test("undo-book-resolved-steps: closeWhole Done on synthesized unit refs can be 
     ref: REF,
     title: "Gate",
   });
-  expect(readMatterByIdIndexed(M)?.steps).toEqual([]);
+  expect(readMatterById(M)?.steps).toEqual([]);
   expect(await undoAnswer(REF)).toMatchObject({
     changed: { state: "open" },
     kind: "your move",
@@ -694,7 +694,7 @@ test("Undo eligibility and completion use one indexed matter-plus-events snapsho
   if (end?.kind !== "move-ended") {
     throw new Error("expected tap");
   }
-  const read = spyOn(matterIndex, "readMatterWithEventsIndexed");
+  const read = spyOn(matterIndex, "readMatterWithEvents");
   try {
     for (const check of [isStoreBack, isMoveEndBack]) {
       read.mockClear();
@@ -727,7 +727,7 @@ test("a closing matter with a cited step restoration is not already undone until
   if (end.kind !== "move-ended" || !anchor) {
     throw new Error("expected tap");
   }
-  const step = readMatterByIdIndexed(M)?.steps.find((s) =>
+  const step = readMatterById(M)?.steps.find((s) =>
     s.refs.some((r) => r.ref === ITEM)
   );
   if (!step) {
@@ -741,7 +741,7 @@ test("a closing matter with a cited step restoration is not already undone until
     step: step.id,
     undoes: anchor,
   });
-  expect(readMatterByIdIndexed(M)?.lifecycle).toBe("closing");
+  expect(readMatterById(M)?.lifecycle).toBe("closing");
   expect(isStoreBack(end)).toBe(true);
   expect(isStoreBack(end)).toBe(true);
 });
@@ -766,9 +766,7 @@ test("step-owner-ref-only: a sibling's evidence cannot authorize its restoration
       ],
     },
   ]);
-  const sibling = readMatterByIdIndexed(M)?.steps.find(
-    (s) => s.refs[0]?.ref === ITEM
-  );
+  const sibling = readMatterById(M)?.steps.find((s) => s.refs[0]?.ref === ITEM);
   if (!sibling) {
     throw new Error("expected carried step");
   }

@@ -102,7 +102,7 @@
   {
     "locked": "single-line",
     "stored": "matter-log.jsonl",
-    "writers": ["memory/matters/matter-events.ts:appendMatterEvents"]
+    "writers": ["memory/matters/matter-writer.ts:appendMatterEvents"]
   },
   {
     "locked": "always",

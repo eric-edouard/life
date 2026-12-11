@@ -207,7 +207,7 @@ export type MatterWatch = z.infer<typeof MatterWatch>;
  * A desk wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
  * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
  */
-export function watchOfWait(wait: {
+export function matterWatchOf(wait: {
   events: readonly WaitFilter[];
   reason: string;
 }) {

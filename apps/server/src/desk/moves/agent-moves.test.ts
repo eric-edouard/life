@@ -16,7 +16,7 @@ import {
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { recordDoneSeen } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter
-import * as readMatters from "../../memory/matters/matter-list";
+import * as matterList from "../../memory/matters/matter-list";
 import type { AgentChange } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import {
@@ -402,7 +402,7 @@ test("the old holder's cards on a matter moved away are refused, though its agen
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, desk, old } = await holding();
     const own = openAssignment(desk, old, { openedBy: "owner" });
-    const takes = spyOn(readMatters, "agentForMatterOf").mockReturnValue(
+    const takes = spyOn(matterList, "agentForMatterOf").mockReturnValue(
       () => old
     );
     try {

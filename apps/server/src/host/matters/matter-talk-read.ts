@@ -7,7 +7,7 @@ import { matterWorkOf } from "../../desk-store/move-read";
 import { toldOnMatterOf } from "../../desk-store/thread-reads";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
-import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import type { MatterMode, MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 
@@ -21,7 +21,7 @@ import { sourcesOfMatter } from "../../records/matter-event";
  * and open premises (`unknowns`) when present.
  */
 export function readMatterTalk(id: string) {
-  const now = readMatterByIdIndexed(id);
+  const now = readMatterById(id);
   const read = readDesk(
     (db) => toldOnMatterOf(db, id),
     [] as ReturnType<typeof toldOnMatterOf>

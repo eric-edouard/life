@@ -12,12 +12,14 @@ import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
 import { recordMatterDelivered } from "./matter-delivery";
-import { appendMatterEvent, isOpenMatter, stepOfRef } from "./matter-events";
+import { isOpenMatter, stepOfRef } from "./matter-events";
 import {
-  readMatterByIdIndexed,
-  readMatterWithEventsIndexed,
-  readOpenMattersIndexed,
+  readMatterById,
+  readMatterWithEvents,
+  readOpenMatters,
 } from "./matter-index-reads";
+import type { MatterEventDraft } from "./matter-writer";
+import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
 import { itemsToReopenOf } from "./move-ended";
 
@@ -30,7 +32,7 @@ interface MatterControlResult {
   now: MatterNow;
 }
 
-/** One event as `appendMatterEvent` takes it, his unless it names code (`by`), Life stamping when and which matter. */
+/** One event as `appendMatterEvents` takes it, his unless it names code (`by`), Life stamping when and which matter. */
 type Draft = Record<string, unknown>;
 
 /**
@@ -48,27 +50,24 @@ function appendHis(
 ) {
   const words = o.said?.trim();
   const said = words && words.length <= 2000 ? { said: words } : {};
-  let isWritten = false;
-  let matter: MatterNow | undefined;
-  let eventId: string | undefined;
-  for (const draft of drafts) {
-    const done = appendMatterEvent(
-      {
-        at: o.at,
-        by: "owner",
-        matterId,
-        ...(draft.by ? {} : said),
-        ...draft,
-      } as Parameters<typeof appendMatterEvent>[0],
-      { file: o.file }
-    );
-    if (done.event && "matter" in done) {
-      ({ matter } = done);
-      eventId = done.event.id;
-      isWritten ||= !draft.by;
-    }
-  }
-  return { eventId, isWritten, matter };
+  const { events, matters } = appendMatterEvents(
+    drafts.map(
+      (draft) =>
+        ({
+          at: o.at,
+          by: "owner",
+          matterId,
+          ...(draft.by ? {} : said),
+          ...draft,
+        }) as MatterEventDraft
+    ),
+    { file: o.file }
+  );
+  return {
+    eventId: events.at(-1)?.id,
+    isWritten: events.some((e) => e.by === "owner"),
+    matter: matters.get(matterId),
+  };
 }
 
 /** His control on `current` as his events: his reopen rejects its closure. */
@@ -155,7 +154,7 @@ export function recordMatterControl(
   } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
-  const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
+  const now = readMatterById(matterId, deletionsNow(), file);
   if (!now || now.mergedInto) {
     return undefined;
   }
@@ -189,17 +188,10 @@ export interface RecordEnded {
   ref: string;
 }
 
-/** Raw proof ref for a code-ended step: `proofRef` when raw, else `ref` when raw, else none. */
-export function proofRefOf(r: Pick<RecordEnded, "proofRef" | "ref">) {
-  if (r.proofRef && !isDerivedRefOf(r.proofRef)) {
-    return r.proofRef;
-  }
-  return isDerivedRefOf(r.ref) ? undefined : r.ref;
-}
-
 /**
- * `step_ended` drafts on `m`'s steps resting on `ended` (`stepOfRef`): code's only on a step not ended yet and citing
- * a raw proof record, his citing nothing (his word corrects an ending of Life's).
+ * `step_ended` drafts on `m`'s steps resting on `ended` (`stepOfRef`): code's only on a step not ended yet, citing its
+ * raw proof (`proofRef`) else its record, the fold alone judging whether that rests on raw evidence (case
+ * matter-step-ending-derived-proof-counts); his citing nothing (his word corrects an ending of Life's).
  */
 const stepEndingsOf = (
   m: MatterNow,
@@ -213,17 +205,15 @@ const stepEndingsOf = (
     if (!step || seen.has(step) || (by === "code" && isEnded)) {
       return [];
     }
-    const proof = by === "code" ? proofRefOf(r) : undefined;
-    if (by === "code" && !proof) {
-      return [];
-    }
     seen.add(step);
+    const proof =
+      r.proofRef && !isDerivedRefOf(r.proofRef) ? r.proofRef : r.ref;
     return [
       {
         ending: r.dropped ? "dropped" : "done",
         kind: "step_ended",
         step,
-        ...(by === "code" && proof
+        ...(by === "code"
           ? { by, refs: [{ at: r.at, ref: proof }] }
           : { refs: [] }),
       },
@@ -233,7 +223,7 @@ const stepEndingsOf = (
 
 /**
  * The minute records end (his to-do items ticked or removed, his `outdated`, or extraction supersessions), their steps
- * end in the log: `step_ended` on each open matter (`readOpenMattersIndexed`) holding one of them, by code or by his
+ * end in the log: `step_ended` on each open matter (`readOpenMatters`) holding one of them, by code or by his
  * word (`by`), case step-ending-written-same-minute. Fold-close in `matter-events.ts` closes the matter once its last
  * actionable step ends (respecting his reopen). The ids written.
  */
@@ -246,7 +236,7 @@ export function endStepsOnRecords(
   }
   const file = o.file ?? MATTER_LOG;
   const at = (o.now ?? clock()).toISOString();
-  return readOpenMattersIndexed(undefined, file, o.index).flatMap((m) => {
+  return readOpenMatters(undefined, file, o.index).flatMap((m) => {
     const drafts = stepEndingsOf(m, ended, o.by);
     return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
       ? [m.id]
@@ -266,7 +256,7 @@ export function endMatterSteps(
   opts: { file?: string; now?: Date } = {}
 ): MatterControlResult | undefined {
   const file = opts.file ?? MATTER_LOG;
-  const now = readMatterByIdIndexed(matterId, deletionsNow(), file);
+  const now = readMatterById(matterId, deletionsNow(), file);
   if (!now || now.mergedInto || stepRefs.length === 0) {
     return undefined;
   }
@@ -309,7 +299,7 @@ function logBackOf(
   if (!anchor) {
     return;
   }
-  const current = readMatterWithEventsIndexed(matter, deletionsNow(), file);
+  const current = readMatterWithEvents(matter, deletionsNow(), file);
   if (!current || current.now.mergedInto) {
     return;
   }

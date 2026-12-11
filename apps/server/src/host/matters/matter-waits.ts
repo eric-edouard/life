@@ -20,11 +20,9 @@ import {
   readIsDirect,
   watchTriggersOf,
 } from "../../memory/matters/matter-direct";
-import {
-  appendMatterEvent,
-  isOpenMatter,
-} from "../../memory/matters/matter-events";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { isOpenMatter } from "../../memory/matters/matter-events";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -139,7 +137,7 @@ export function openWatchesOf(
 
 /** The open matters whose watch would hear `x` now (`openWatchesOf`), held by him or not. */
 export function mattersWatchingOf(x: Matchable, people: People, now = clock()) {
-  const open = readOpenMattersIndexed(deletionsNow());
+  const open = readOpenMatters(deletionsNow());
   const hearing = new Set(
     openWatchesOf(open, people, readIsDirect(now))
       .filter((w) => w.isMatch(x))
@@ -487,7 +485,7 @@ export async function lookForMatterWaits(
     const logFile = opts.logFile ?? MATTER_LOG;
     const { indexFile } = opts;
     const d = deletionsNow();
-    const logMatters = readOpenMattersIndexed(d, logFile, indexFile);
+    const logMatters = readOpenMatters(d, logFile, indexFile);
     const people = opts.people ?? (await readPeople());
     const isDirect = readIsDirect(now);
     const waiting = openWatchesOf(logMatters, people, (id) => isDirect(id));
@@ -525,7 +523,7 @@ export async function lookForMatterWaits(
     ];
     // The watches as they stand once the events are read: his control meanwhile (a Dismiss, his take) wins.
     const current = openWatchesOf(
-      readOpenMattersIndexed(deletionsNow(), logFile, indexFile),
+      readOpenMatters(deletionsNow(), logFile, indexFile),
       people,
       (id) => isDirect(id)
     );

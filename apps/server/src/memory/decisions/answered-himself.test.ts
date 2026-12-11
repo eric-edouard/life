@@ -6,7 +6,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { cursorAt } from "../asks/draft";
-import { readMatterByIdIndexed } from "../matters/matter-index-reads";
+import { readMatterById } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../store/memory-paths";
 import { DECISIONS } from "./agent-question-lines";
 import { settledBetween } from "./agent-question-state";
@@ -320,7 +320,7 @@ test("his own mail to a mail draft's recipient after the ask withdraws the card,
   expect(agentQuestionsNow(later(6 * MIN))[0]?.withdrawn).toMatchObject({
     answeredInChatAt: later(5 * MIN).toISOString(),
   });
-  expect(readMatterByIdIndexed(matterId)?.heldSince).toBe(
+  expect(readMatterById(matterId)?.heldSince).toBe(
     later(6 * MIN).toISOString()
   );
 });

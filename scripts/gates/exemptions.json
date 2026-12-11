@@ -24,13 +24,6 @@
   },
   {
     "due": "2026-12-31",
-    "gate": "test-only-exports",
-    "issue": 2881,
-    "path": "apps/server/src/memory/matters/",
-    "reason": "#2881 owns the matters inventory until its close (B-MATTERS removes the skip)"
-  },
-  {
-    "due": "2026-12-31",
     "gate": "whole-reads",
     "issue": 2881,
     "path": "apps/server/src/memory/matters/",

@@ -2,11 +2,8 @@ import type { MatterNow, RawRef } from "../../records/matter-event";
 import type { Deletions } from "../corrections/deletions";
 import { isDerivedRefOf, parseRef } from "../refs/refs";
 import { sourceOf } from "../units/sources";
-import {
-  appendMatterEvent,
-  isClosingMatter,
-  isOpenMatter,
-} from "./matter-events";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+import { appendMatterEvents } from "./matter-writer";
 
 // Closes open/closing matters whose every raw record is a mail Mail.app since moved to junk or trash.
 
@@ -59,26 +56,24 @@ export function closeJunkedMatters(
     return [];
   }
   const skipped = readSkipped([...new Set(ids)]);
-  const written: string[] = [];
-  for (const { m, refs } of resting) {
-    if (!refs.every((r) => skipped.has(mailIdOfRef(r.ref) ?? ""))) {
-      continue;
+  const closing = resting.filter(({ refs }) =>
+    refs.every((r) => skipped.has(mailIdOfRef(r.ref) ?? ""))
+  );
+  const { events } = appendMatterEvents(
+    closing.map(({ m, refs }) => ({
+      at: opts.at,
+      by: "code" as const,
+      ending: "dropped" as const,
+      kind: "closed" as const,
+      matterId: m.id,
+      refs: refs.slice(-6),
+      why: "junked",
+    })),
+    {
+      d: opts.d,
+      expectedRevisions: new Map(closing.map(({ m }) => [m.id, m.revision])),
+      file: opts.file,
     }
-    const result = appendMatterEvent(
-      {
-        at: opts.at,
-        by: "code",
-        ending: "dropped",
-        kind: "closed",
-        matterId: m.id,
-        refs: refs.slice(-6),
-        why: "junked",
-      },
-      { d: opts.d, file: opts.file }
-    );
-    if ("isWritten" in result) {
-      written.push(m.id);
-    }
-  }
-  return written;
+  );
+  return events.map((e) => e.matterId);
 }

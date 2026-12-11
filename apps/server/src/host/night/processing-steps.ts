@@ -12,7 +12,7 @@ import { episodes, episodesStep } from "../../memory/episodes/episodes";
 import { collectHistorical } from "../../memory/historical-collection";
 import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { isOpenMatter } from "../../memory/matters/matter-events";
-import { readMattersSinceIndexed } from "../../memory/matters/matter-index-reads";
+import { readMattersSince } from "../../memory/matters/matter-index-reads";
 import { openAgentQuestions } from "../../memory/matters/matter-list";
 import { isRunning } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -356,7 +356,7 @@ export const PROCESSING_STEPS: readonly ProcessingStep[] = [
     run: async (ctx, opts = {}) =>
       extract(await evidenceIn(ctx, opts), {
         endStepsOnRecords,
-        mattersSince: (from) => readMattersSinceIndexed(from),
+        mattersSince: (from) => readMattersSince(from),
       }),
     spendsOnCli: true,
   }),

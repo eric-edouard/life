@@ -18,10 +18,10 @@ import {
   deliveriesFileOf,
   readMatterDeliveries,
 } from "../../memory/matters/matter-delivery";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { readMatterHolds } from "../../memory/matters/matter-list";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG, UNITS } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { Unit } from "../../records/unit";
@@ -55,7 +55,7 @@ const agentIdsOf = (d: Desk) =>
     .map((r) => r.id);
 
 // Unified `matter.woke` routing (#2443, C2): watch matches, `until` expiries, and observer news route facts-only wakes
-// to the worker holding the matter's `matter_work` lease, respecting `ownerHoldsSince` / `control === "owner"`.
+// to the worker holding the matter's `matter_work` lease, respecting `heldSince` / `control === "owner"`.
 
 const ARRIVAL_FILE = join(tmpdir(), `arrival-route-${process.pid}.jsonl`);
 
@@ -237,7 +237,7 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back
-test("one-watch-owner-hold-until-hand-back: ownerHoldsSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
+test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000b101";
@@ -365,7 +365,7 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeDefined();
   recordMatterControl(m.id, { kind: "dismiss" }, { file: ARRIVAL_FILE });
   await pollMatterWakes(s.desk, readPeopleOnce(), seeded);
-  expect(readOpenMattersIndexed(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
+  expect(readOpenMatters(NO_DELETIONS, ARRIVAL_FILE)).toEqual([]);
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
 

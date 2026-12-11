@@ -43,10 +43,7 @@ import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, withOverridesOf } from "./matter-delivery";
 import { isClosingMatter, isOpenMatter } from "./matter-events";
-import {
-  readUnmergedMattersIndexed,
-  resolveMatterPeople,
-} from "./matter-index-reads";
+import { readUnmergedMatters, resolveMatterPeople } from "./matter-index-reads";
 import type {
   FoundMatter,
   MatterReading,
@@ -62,7 +59,7 @@ import {
   statusOf,
 } from "./matter-steps";
 
-// The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMattersIndexed`) read through the records
+// The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMatters`) read through the records
 // as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread
 // views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
@@ -231,7 +228,7 @@ export const matterBookStampOf = (extra: readonly string[] = []) =>
 /** The live matter book: the indexed matter log projected with his instructions and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>
   matterBookOf(
-    readUnmergedMattersIndexed(deletionsNow()).map((m) =>
+    readUnmergedMatters(deletionsNow()).map((m) =>
       resolveMatterPeople(m, records.refOf)
     ),
     records,
@@ -337,14 +334,9 @@ function resolveSteps(
   }
   const sources = sourcesOfMatter(m);
   const sourceByRef = new Map(sources.map((s) => [s.ref, s]));
-  const hasResolved = (resolved?.steps.length ?? 0) > 0;
   for (const step of m.steps) {
     const ref = stepRefOf(step);
     if (byRef.has(ref)) {
-      continue;
-    }
-    // Migrated `unit_...` container anchors resolve to episodes/observations in `resolved`: never synthesize a fake step when resolved already holds them.
-    if (ref.startsWith("unit_") && hasResolved) {
       continue;
     }
     // A step with no record and no source of its own is not made up from another source's words and day: that read a

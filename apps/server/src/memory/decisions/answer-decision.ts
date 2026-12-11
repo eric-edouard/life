@@ -15,8 +15,8 @@ import { OWNER } from "../identity/read-truth";
 import { isHomeLaterOf } from "../intake/arrival-home";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
-import { appendMatterEvent } from "../matters/matter-events";
 import { matterOfSteps } from "../matters/matter-steps";
+import { appendMatterEvent } from "../matters/matter-writer";
 import { readMatterBook } from "../matters/matters";
 import {
   atOrganizationRefOf,

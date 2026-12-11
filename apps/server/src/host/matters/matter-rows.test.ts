@@ -2,7 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as styleRead from "../../memory/communication-styles/record-style-wants";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as readMatters from "../../memory/matters/matter-list";
+import * as matterList from "../../memory/matters/matter-list";
 import { nextStepNow } from "../../memory/matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as personParts from "../../personal/person-parts";
@@ -66,7 +66,7 @@ test("the desk's count: an open decision on a matter's step makes its next step 
 });
 
 test("a person's read and read_matters take their rows from one reader, read again only when the checks' key moves", async () => {
-  const open = spyOn(readMatters, "openMatters").mockResolvedValue({
+  const open = spyOn(matterList, "openMatters").mockResolvedValue({
     matters: [],
   } as never);
   const checks = spyOn(inbox, "openDecisionsAndKeyNow").mockResolvedValue({

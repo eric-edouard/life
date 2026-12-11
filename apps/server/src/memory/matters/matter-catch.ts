@@ -33,7 +33,7 @@ import { recordMatterControl } from "./matter-controls";
 import { isOpenMatter } from "./matter-events";
 import type { FilterAsk } from "./matter-filter";
 import { matterSubjectOf } from "./matter-filter";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import { readOpenMatters } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 
@@ -41,8 +41,8 @@ import type { ObserverReaders } from "./matter-observer-readers";
 // reusing `screenChunk` & `screenChunks` from `matter-arrival.ts` directly on `MatterNow`.
 
 export const CATCH_DAYS = 14;
-export const MAX_CATCH_CHUNKS = 20;
-const UNIT_BLIND = /^(?:all|area|project|matter):/;
+export const MAX_CATCH_CHUNKS = 25;
+const UNIT_BLIND = /^(project|matter):/;
 
 /** Screens units of `evidence` in the scope of `catch` rule `line`, newest first, up to `MAX_CATCH_CHUNKS`. */
 export async function catchUpOnRule(
@@ -98,7 +98,7 @@ export async function catchUpOnRule(
     (spoken.get(b.unit.id) ?? []).map((l) => chatItemOf(b, l, people, l.ref))
   );
   const chars = chunkCharsOfMatters(
-    readOpenMattersIndexed(deletionsNow(), file, opts.indexFile),
+    readOpenMatters(deletionsNow(), file, opts.indexFile),
     matterRulesNow(now)
   );
   const all = chunksOf(
@@ -143,8 +143,7 @@ export const matterOpsOf = (
 ): InstructionMatterOps => ({
   dismiss: (id, by) =>
     recordMatterControl(id, { by, kind: "dismiss" }, { file })?.now,
-  readOpen: () =>
-    readOpenMattersIndexed(deletionsNow(), file).filter(isOpenMatter),
+  readOpen: () => readOpenMatters(deletionsNow(), file).filter(isOpenMatter),
   startCatchUp: async (line) => {
     try {
       if (line.effect !== "catch" || !(await isOnline())) {

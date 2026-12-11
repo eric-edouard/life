@@ -21,11 +21,11 @@ import { matterWorkOf } from "../../desk-store/move-read";
 import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/cards/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import {
-  readMatterByIdIndexed,
+  readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
@@ -53,6 +53,9 @@ import {
   MATTER_MISSING_OUTCOME,
   matterEndOutcomeOf,
 } from "./matter-net";
+
+/** The by-id matter read these tests spy on. */
+const READ_BY_ID = "readMatterById";
 
 // `matter-net.ts` is retired as a waker (#2443, C2): no more embedding `matter.related` wakes.
 // Only `endAgentsOnOverMatters` remains to release worker leases once their matter closes or goes missing.
@@ -192,7 +195,7 @@ test("set_wait on a matter assignment writes the matter's watch event in matter-
   });
   expect("wait" in set && set.wait).toBeTruthy();
 
-  const afterWatch = readMatterByIdIndexed(matterId);
+  const afterWatch = readMatterById(matterId);
   expect(afterWatch?.watch).toEqual({
     ends: false,
     expects: "Waiting for shop delivery confirmation",
@@ -300,7 +303,7 @@ for (const unavailable of [
     const { agent, desk } = setup(missing);
     openLoggedMatter(MATTER_A);
     // Warm the index before losing access to the source of truth.
-    expect(readMatterByIdIndexed(MATTER_A)).toBeDefined();
+    expect(readMatterById(MATTER_A)).toBeDefined();
     if (unavailable === "absent") {
       rmSync(MATTER_LOG);
     } else if (unavailable === "unreadable") {
@@ -343,18 +346,16 @@ test("log-vanishes-mid-tick-closes-nothing: an unavailable read discards closure
     runtime: "fake",
   });
   const matterIndex = await import("../../memory/matters/matter-index-reads");
-  const read = matterIndex.readMatterByIdIndexed;
+  const read = matterIndex.readMatterById;
   let calls = 0;
   spies.push(
-    spyOn(matterIndex, "readMatterByIdIndexed").mockImplementation(
-      (...args) => {
-        calls += 1;
-        if (calls === 2) {
-          rmSync(MATTER_LOG);
-        }
-        return read(...args);
+    spyOn(matterIndex, READ_BY_ID).mockImplementation((...args) => {
+      calls += 1;
+      if (calls === 2) {
+        rmSync(MATTER_LOG);
       }
-    )
+      return read(...args);
+    })
   );
   await endAgentsOnOverMatters(desk);
   expect(calls).toBe(2);
@@ -581,7 +582,7 @@ test("merged-aliases-keep-one-assignment: two direct assignments are never dupli
     watch,
   });
   await endAgentsOnOverMatters(desk);
-  expect(readMatterByIdIndexed(MERGE_TARGET)?.watch).toMatchObject(watch);
+  expect(readMatterById(MERGE_TARGET)?.watch).toMatchObject(watch);
   for (const id of [first, second]) {
     expect(assignmentOf(desk.db, id)?.outcome).toBe(
       MATTER_MERGED_DUPLICATE_OUTCOME
@@ -623,7 +624,7 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
       MATTER_MERGED_DUPLICATE_OUTCOME
     );
   }
-  expect(readMatterByIdIndexed(MERGE_TARGET)?.watch).toMatchObject(watch);
+  expect(readMatterById(MERGE_TARGET)?.watch).toMatchObject(watch);
   expect(leasedAssignmentOf(desk.db, MATTER_A)).toBeDefined();
   expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
     first
@@ -708,15 +709,13 @@ test("merged-aliases-keep-one-assignment: null after a proposed duplicate discar
     runtime: "fake",
   });
   const matterIndex = await import("../../memory/matters/matter-index-reads");
-  const read = matterIndex.readMatterByIdIndexed;
+  const read = matterIndex.readMatterById;
   let calls = 0;
   spies.push(
-    spyOn(matterIndex, "readMatterByIdIndexed").mockImplementation(
-      (...args) => {
-        calls += 1;
-        return calls === 2 ? null : read(...args);
-      }
-    )
+    spyOn(matterIndex, READ_BY_ID).mockImplementation((...args) => {
+      calls += 1;
+      return calls === 2 ? null : read(...args);
+    })
   );
   await endAgentsOnOverMatters(desk);
   expect(calls).toBe(2);

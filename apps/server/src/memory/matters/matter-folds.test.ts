@@ -14,7 +14,6 @@ import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterConfirmedUnitIds } from "../units/matter-confirmed-units";
 import type { Built } from "../units/units";
 import {
-  appendMatterEvent,
   isClosingMatter,
   isOpenMatter,
   projectMatterEvents,
@@ -22,12 +21,13 @@ import {
 } from "./matter-events";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
-  readMatterByIdIndexed,
-  readMattersSinceIndexed,
+  readMatterById,
+  readMattersSince,
   readMergedInto,
-  readOpenMattersIndexed,
-  readUnmergedMattersIndexed,
+  readOpenMatters,
+  readUnmergedMatters,
 } from "./matter-index-reads";
+import { appendMatterEvent } from "./matter-writer";
 
 const dirs: string[] = [];
 const tempFile = () => {
@@ -96,7 +96,7 @@ function folded(file: string) {
 test("a merged matter reads as gone, and its id as the matter it went into", () => {
   const file = tempFile();
   const { a, b, c } = folded(file);
-  const live = readUnmergedMattersIndexed(NO_DELETIONS, file);
+  const live = readUnmergedMatters(NO_DELETIONS, file);
   expect(live.map((m) => m.id)).toEqual([a.id, c.id]);
   expect(readMergedInto(NO_DELETIONS, file)(b.id)).toBe(a.id);
   expect(readMergedInto(NO_DELETIONS, file)(c.id)).toBe(c.id);
@@ -105,7 +105,7 @@ test("a merged matter reads as gone, and its id as the matter it went into", () 
 test("deleting the survivor hides what went into it", () => {
   const file = tempFile();
   const { a, b } = folded(file);
-  const gone = readUnmergedMattersIndexed(deleted([a.id]), file);
+  const gone = readUnmergedMatters(deleted([a.id]), file);
   expect(gone.some((m) => m.id === a.id || m.id === b.id)).toBe(false);
 });
 
@@ -127,9 +127,9 @@ test("his Later on a matter merged since holds on the matter it went into, even 
 });
 
 test("his Later on a new matter check, from before its line named a matter, holds the matter it was folded into", () => {
-  const foldedInto = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
+  const mergedInto = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
   const matterNow = <T extends string | undefined>(id: T) =>
-    (foldedInto.get(id ?? "") ?? id) as T;
+    (mergedInto.get(id ?? "") ?? id) as T;
   expect(laterMatterOf("matter_aaaaaaaaaaaa", matterNow)).toBe(
     "matter_bbbbbbbbbbbb"
   );
@@ -189,7 +189,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
     { file }
   );
 
-  const byId = (id: string) => readMatterByIdIndexed(id, NO_DELETIONS, file);
+  const byId = (id: string) => readMatterById(id, NO_DELETIONS, file);
   const [openNow, closingNow, closedNow, mergedNow] = [
     byId(openM.id),
     byId(closingM.id),
@@ -205,7 +205,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
   expect(mergedNow && isOpenMatter(mergedNow)).toBe(false);
   expect(mergedNow && isClosingMatter(mergedNow)).toBe(false);
 
-  const indexed = readOpenMattersIndexed(NO_DELETIONS, file);
+  const indexed = readOpenMatters(NO_DELETIONS, file);
   expect(indexed.map((m) => m.id).toSorted()).toEqual(
     [openM.id, closingM.id].toSorted()
   );
@@ -221,7 +221,7 @@ test("one-open-rule-everywhere: open, closing, closed and merged matters agree a
   expect(isHolding(closedM.id)).toBe(false);
 });
 
-test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readMattersSinceIndexed; dropped and merged do not", () => {
+test("done-matter-still-confirms-units: open, closing, and closed-done matters confirm their units through readMattersSince; dropped and merged do not", () => {
   const file = tempFile();
   const index = `${file}.sqlite`;
   const M_OPEN = "matter_0000000000b1";
@@ -297,7 +297,7 @@ test("done-matter-still-confirms-units: open, closing, and closed-done matters c
     },
     { d: NO_DELETIONS, file }
   );
-  const unmerged = readMattersSinceIndexed(
+  const unmerged = readMattersSince(
     Date.parse(openAt),
     NO_DELETIONS,
     file,
@@ -444,7 +444,7 @@ test("matter-index-extract-window: closed voice and unit sources confirm the sam
       { d: NO_DELETIONS, file }
     );
   }
-  const bounded = readMattersSinceIndexed(
+  const bounded = readMattersSince(
     Date.parse(voice.unit.start),
     NO_DELETIONS,
     file

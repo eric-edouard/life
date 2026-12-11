@@ -43,7 +43,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 10,
+    "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {
@@ -127,7 +127,7 @@
     ],
     "due": "2026-12-31",
     "issue": 2881,
-    "max": 6,
+    "max": 0,
     "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   },
   {
@@ -135,6 +135,7 @@
       "\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(",
       "apps/server/src",
       ":!**/memory/matters/matter-index.ts",
+      ":!**/memory/matters/matter-writer.ts",
       ":!**/memory/matters/matter-events.ts",
       ":!**/desk/store/store-step.ts",
       ":!*.test.ts"
@@ -592,5 +593,29 @@
     "issue": 3005,
     "max": 2,
     "until": "B-MATTERS reads matters by id (C2, readEpisodesByIds) and deletes observationsNow, episodesWhere and their private whole readers"
+  },
+  {
+    "args": [
+      "\\bfunction askLookOf\\b|\\baskLookAtOf\\(",
+      "apps/server/src",
+      ":!apps/server/src/memory/matters/matter-attention.ts",
+      ":!apps/server/src/memory/matters/matter-delivery.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "one owed-ask rule (askLookOf in matter-delivery.ts) for the sweep and the waiting list"
+  },
+  {
+    "args": [
+      "\\bread(HiddenClosures|MatterById|MatterByKey|MatterWithEvents|MattersSince|OpenMatters|UnmergedMatters)Indexed\\b",
+      "apps",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "matters' reads are named in domain words, never after the index"
   }
 ]

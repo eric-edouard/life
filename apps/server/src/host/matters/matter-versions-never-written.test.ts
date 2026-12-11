@@ -7,9 +7,9 @@ import {
   deliveriesFileOf,
   recordInboxDelivered,
 } from "../../memory/matters/matter-delivery";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
-import { readOpenMattersIndexed } from "../../memory/matters/matter-index-reads";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { readMatterTalk } from "./matter-talk-read";
 import { openWatchesOf, recordWaitMatches } from "./matter-waits";
@@ -53,7 +53,7 @@ test("matter-versions-never-written: opening, delivery mark, wait, his controls 
     },
     { evidence: new Map([["msg:whatsapp|m1", { text: ask }]]) }
   );
-  const [opened] = readOpenMattersIndexed();
+  const [opened] = readOpenMatters();
   expect(opened?.title).toBe("Signed contract");
 
   // The inbox's delivery mark, a wait (`set_wait`'s event), its `until` passing, his take and his drop.
@@ -72,7 +72,7 @@ test("matter-versions-never-written: opening, delivery mark, wait, his controls 
   });
   const { wakes } = recordWaitMatches(
     new Map(),
-    openWatchesOf(readOpenMattersIndexed()),
+    openWatchesOf(readOpenMatters()),
     {},
     new Date("2026-12-02T12:30:00.000Z")
   );

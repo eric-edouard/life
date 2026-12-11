@@ -9,8 +9,8 @@ import { NO_DELETIONS } from "../corrections/deletions";
 import { matterOpsOf } from "../matters/matter-catch";
 import { reopenMatter } from "../matters/matter-controls";
 import {
-  readOpenMattersIndexed,
-  readUnmergedMattersIndexed,
+  readOpenMatters,
+  readUnmergedMatters,
 } from "../matters/matter-index-reads";
 import type { OwnerInstruction } from "./instructions";
 import { applyRuleToOpenMatters, oneCallOf } from "./rule-matches";
@@ -72,7 +72,7 @@ test.each(["suppress", "out"] as const)(
       [order1.id, order2.id].toSorted()
     );
     const after = new Map(
-      readUnmergedMattersIndexed(NO_DELETIONS, file).map((m) => [m.id, m])
+      readUnmergedMatters(NO_DELETIONS, file).map((m) => [m.id, m])
     );
     expect(after.get(order1.id)?.closed?.ending).toBe("dropped");
     expect(after.get(order1.id)?.closed?.refs.map((r) => r.ref)).toEqual([
@@ -128,9 +128,7 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
     { ...matterOpsOf(undefined, file), match: count }
   );
   expect(shown).toBe(0);
-  expect(readUnmergedMattersIndexed(NO_DELETIONS, file)[0]?.lifecycle).toBe(
-    "open"
-  );
+  expect(readUnmergedMatters(NO_DELETIONS, file)[0]?.lifecycle).toBe("open");
 });
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.
@@ -148,7 +146,7 @@ test("no size cap splits the open matters: a long store goes in one call, short,
     })),
     file
   );
-  const many = readOpenMattersIndexed(NO_DELETIONS, file);
+  const many = readOpenMatters(NO_DELETIONS, file);
   const full = JSON.stringify(oneCallOf(many, 1e9)).length;
   expect(oneCallOf(many, full - 1)).toHaveLength(60);
   expect(() => oneCallOf(many, 10)).toThrow();

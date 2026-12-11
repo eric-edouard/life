@@ -1,5 +1,6 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { INFERRED_PREFIX } from "../../records/inferred-person";
+import { gateMatterFixture } from "../../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as icons from "../ledger/icon-picks";
 import { projectOf } from "../pages/situation-parts";
@@ -17,6 +18,7 @@ import {
   oneMatter,
   openMatters,
   readMatterProjectIds,
+  waitingIdsOf,
 } from "./matter-list";
 
 /** A made-up party, named by its id. */
@@ -119,7 +121,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
   try {
     const all = (await openMatters({})).matters;
     // Ranked, not newest first: a promise owed comes before a wait, though the wait is older; a done one is not running.
-    expect(all.map((m) => m.id)).toEqual([
+    expect(all.map((m) => m.id)).toStrictEqual([
       "matter_aaaaaaaaaaaa",
       "matter_bbbbbbbbbbbb",
     ]);
@@ -145,15 +147,17 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       status: "moving",
     };
     // Empty fields are left out of the JSON a model reads.
-    expect(JSON.parse(JSON.stringify(all[0]))).toEqual({
+    expect(JSON.parse(JSON.stringify(all[0]))).toStrictEqual({
       control: "life",
       ...row,
     });
-    expect(all[1]?.people?.waitingOn).toEqual([party("person:shop")]);
+    expect(all[1]?.people?.waitingOn).toStrictEqual([party("person:shop")]);
     const page = await openMatters({ project: "Shop fit-out" });
-    expect(page.matters.map((m) => m.id)).toEqual(["matter_aaaaaaaaaaaa"]);
+    expect(page.matters.map((m) => m.id)).toStrictEqual([
+      "matter_aaaaaaaaaaaa",
+    ]);
     // Its page's head: the first of his goals naming it, in his words; underway, no parked count.
-    expect(JSON.parse(JSON.stringify(page.project))).toEqual({
+    expect(JSON.parse(JSON.stringify(page.project))).toStrictEqual({
       goal: "Open the shop by May.",
       id: "shop-fit-out",
       name: "Shop fit-out",
@@ -166,7 +170,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     );
     const one = await oneMatter(["matter_aaaaaaaaaaaa"]);
     // A step's company as a party, as the row's people.
-    expect(JSON.parse(JSON.stringify(one))).toEqual({
+    expect(JSON.parse(JSON.stringify(one))).toStrictEqual({
       ...row,
       agents: [],
       communicationStyles: [
@@ -177,14 +181,18 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       steps: [steps[0], { ...steps[1], with: party("person:partner") }],
     });
     // A step's id opens the matter holding it; anchors find it by the first that still names a step.
-    expect(await oneMatter(["obs_000000000005"])).toEqual(one);
-    expect(await oneMatter(["obs_gone", "obs_000000000005"])).toEqual(one);
+    expect(await oneMatter(["obs_000000000005"])).toStrictEqual(one);
+    expect(await oneMatter(["obs_gone", "obs_000000000005"])).toStrictEqual(
+      one
+    );
     expect(await oneMatter(["matter_zzzzzzzzzzzz"])).toBeUndefined();
     // The packet reads the matter's projects by id (the row names them).
-    expect(await readMatterProjectIds(["obs_000000000005"])).toEqual([
+    expect(await readMatterProjectIds(["obs_000000000005"])).toStrictEqual([
       "shop-fit-out",
     ]);
-    expect(await readMatterProjectIds(["matter_zzzzzzzzzzzz"])).toEqual([]);
+    expect(await readMatterProjectIds(["matter_zzzzzzzzzzzz"])).toStrictEqual(
+      []
+    );
     // Host's agents on it, given the matter's id.
     expect(
       (
@@ -193,7 +201,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
             id === "matter_aaaaaaaaaaaa" ? [{ id: "agt_000000000001" }] : [],
         })
       )?.agents
-    ).toEqual([{ id: "agt_000000000001" }]);
+    ).toStrictEqual([{ id: "agt_000000000001" }]);
     const [first] = (await openMatters({}, (id) => `agt_on_${id}`)).matters;
     expect(first?.agent).toBe(`agt_on_${first?.id}`);
     // His hold on each row, as `read_matter` gives it (long-poll-wait: his T3 trial reads holds from the list alone).
@@ -205,7 +213,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     );
     expect(
       (await openMatters({})).matters.map((m) => [m.control, m.heldSince])
-    ).toEqual([
+    ).toStrictEqual([
       ["owner", "2026-12-03T12:00:00Z"],
       ["life", undefined],
     ]);
@@ -232,9 +240,11 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       (await openMatters({ project: "shop-fit-out" })).matters.map(
         (m) => m.icon
       )
-    ).toEqual([giftIcon, { by: "life", key: "home" }]);
+    ).toStrictEqual([giftIcon, { by: "life", key: "home" }]);
     expect(picks).toHaveBeenCalledTimes(1);
-    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toEqual(giftIcon);
+    expect((await oneMatter(["matter_aaaaaaaaaaaa"]))?.icon).toStrictEqual(
+      giftIcon
+    );
     expect(picks).toHaveBeenCalledTimes(2);
     picks.mockRestore();
   } finally {
@@ -465,21 +475,21 @@ test("a matter he marked important comes first, with no open step too; its parke
   ] as never);
   try {
     const all = (await openMatters({})).matters;
-    expect(all.map((m) => m.id)).toEqual([
+    expect(all.map((m) => m.id)).toStrictEqual([
       "marked-quiet",
       "plain",
       "mixed",
       "marked-parked",
       "newest-parked",
     ]);
-    expect(all.map((m) => [m.important, m.project?.id])).toEqual([
+    expect(all.map((m) => [m.important, m.project?.id])).toStrictEqual([
       [true, undefined],
       [undefined, undefined],
       [undefined, "farm"],
       [true, "shop"],
       [undefined, "shop"],
     ]);
-    expect((await openMatters({ project: "shop" })).project).toEqual({
+    expect((await openMatters({ project: "shop" })).project).toStrictEqual({
       goal: undefined,
       id: "shop",
       name: "Shop",
@@ -504,10 +514,10 @@ test("a scope holds the matters of an area, of a project, or of an area in no pr
   const all = [home, homeShop, work, unknown];
   const of = (s: Parameters<typeof isInScope>[1]) =>
     all.filter(isInScope(truth, s));
-  expect(of({})).toEqual(all);
-  expect(of({ area: "home" })).toEqual([home, homeShop, unknown]);
-  expect(of({ project: "shop" })).toEqual([homeShop]);
-  expect(of({ area: "home", noProject: true })).toEqual([home, unknown]);
+  expect(of({})).toStrictEqual(all);
+  expect(of({ area: "home" })).toStrictEqual([home, homeShop, unknown]);
+  expect(of({ project: "shop" })).toStrictEqual([homeShop]);
+  expect(of({ area: "home", noProject: true })).toStrictEqual([home, unknown]);
 });
 
 test("a project is found by its id or its name, accents and case aside", () => {
@@ -521,4 +531,30 @@ test("a project is found by its id or its name, accents and case aside", () => {
     { id: "cafe", name: "Other" },
   ];
   expect(namedIdOf(two, "cafe")).toBe("cafe");
+});
+describe("waiting (finding 11d)", () => {
+  it("matter-waiting-excludes-closing: a step already ended (an unconfirmed ending included) gives no due: the matter waits as if the step had no date", () => {
+    const now = new Date("2026-12-03T10:00:00.000Z");
+    const seed = (step: { due?: string; ending?: "done" }) =>
+      gateMatterFixture({
+        at: "2026-12-03T09:00:00.000Z",
+        id: "matter_0000000000e1",
+        steps: [
+          { ref: "msg:whatsapp|w-due", ...step },
+          { ref: "msg:whatsapp|w-open", text: "Still open, no date" },
+        ],
+        watch: {
+          ends: false,
+          expects: "Their reply",
+          triggers: [{ person: "person:p-one" }],
+          until: "2026-12-20T00:00:00.000Z",
+        },
+      });
+    const ended = waitingIdsOf(
+      [seed({ due: "2026-12-01", ending: "done" })],
+      now
+    );
+    expect(ended).toStrictEqual(waitingIdsOf([seed({ ending: "done" })], now));
+    expect(ended.has("matter_0000000000e1")).toBe(true);
+  });
 });

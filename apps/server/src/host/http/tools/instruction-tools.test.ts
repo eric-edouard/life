@@ -11,7 +11,7 @@ import {
   instructionsNow,
 } from "../../../memory/ledger/instructions";
 import { matterOpsOf } from "../../../memory/matters/matter-catch";
-import { readUnmergedMattersIndexed } from "../../../memory/matters/matter-index-reads";
+import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
@@ -329,9 +329,8 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
     [rule.line.id],
   ]);
   expect(
-    readUnmergedMattersIndexed().find(
-      (m) => m.title === "Order tea from the supplier"
-    )?.closed?.ending
+    readUnmergedMatters().find((m) => m.title === "Order tea from the supplier")
+      ?.closed?.ending
   ).toBe("dropped");
 });
 

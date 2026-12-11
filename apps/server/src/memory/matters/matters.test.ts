@@ -13,10 +13,11 @@ import { readCorrections } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
-import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { projectMatterLog } from "./matter-events";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import { isRunning, matterEndOf } from "./matter-steps";
 import { threadPlanOf } from "./matter-thread";
+import { appendMatterEvent } from "./matter-writer";
 import { liveMatterBook, matterBookOf, matterGatesOf } from "./matters";
 
 const baseRecords = (): MatterRecords => ({

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { RawRef } from "../../records/matter-event";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { closeJunkedMatters } from "./close-junked-matters";
-import { appendMatterEvent, projectMatterLog } from "./matter-events";
+import { projectMatterLog } from "./matter-events";
+import { appendMatterEvent } from "./matter-writer";
 
 // junked-mail-closes-matter (#2531): a matter raised by a mail Mail later moved to junk closes by code, `why` junked; one
 // with a chat source too stays open; his reopen afterwards stays final. Made-up mail and people.

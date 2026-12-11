@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as deskRead from "../../desk-store/desk-read";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
@@ -15,7 +15,22 @@ afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
 });
 
-test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unknowns when stored, never the retired holder, wait, next look or hold", () => {
+/** Every key `readMatterTalk` answers, sorted. */
+const TALK_KEYS = [
+  "control",
+  "deadline",
+  "heldSince",
+  "history",
+  "lifecycle",
+  "mode",
+  "sources",
+  "told",
+  "unknowns",
+  "watch",
+  "work",
+];
+
+it("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unknowns when stored, never the retired holder, wait, next look or hold", () => {
   const id = "matter_00000000aa01";
   seedMatterEvents([
     {
@@ -44,18 +59,10 @@ test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unk
   ]);
 
   const talk = readMatterTalk(id);
-  // Retired from the wire (#2443, E2b-2): `control` and `watch` say it.
-  for (const key of [
-    "holder",
-    "move",
-    "moveBlocked",
-    "moveTo",
-    "nextLook",
-    "ownerHoldsSince",
-    "wait",
-  ]) {
-    expect(key in talk).toBe(false);
-  }
+  // Retired from the wire (#2443, E2b-2): `control` and `watch` say it; the read's exact keys.
+  expect(
+    Object.keys(talk).toSorted((x, y) => x.localeCompare(y))
+  ).toStrictEqual(TALK_KEYS);
   expect(talk).toMatchObject({
     control: "owner",
     heldSince: "2026-12-03T12:00:00Z",
@@ -75,7 +82,7 @@ test("matter-wire-retired-fields: readMatterTalk gives deadline, sources and unk
   ]);
 });
 
-test("readMatterTalk omits optional attention fields for unknown matters", () => {
+it("readMatterTalk omits optional attention fields for unknown matters", () => {
   const talk = readMatterTalk("matter_00000000ffff");
   expect(talk.lifecycle).toBeUndefined();
   expect(talk.sources).toBeUndefined();
@@ -111,7 +118,7 @@ const storedMatter = (id: string, over: Partial<MatterSeed> = {}) =>
     },
   ]);
 
-test("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work and history", () => {
+it("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work and history", () => {
   const id = "matter_00000000aa02";
   storedMatter(id);
   const talk = readMatterTalk(id);
@@ -141,7 +148,7 @@ test("matter-wire-v2: readMatterTalk gives lifecycle, control, mode, watch, work
   expect(talk.closed).toBeUndefined();
 });
 
-test("matter-wire-v2: a closed matter reads closed, with its ending and its proof", () => {
+it("matter-wire-v2: a closed matter reads closed, with its ending and its proof", () => {
   const id = "matter_00000000aa03";
   storedMatter(id, { heldSince: undefined, watch: undefined });
   recordMatterControl(
@@ -167,7 +174,7 @@ test("matter-wire-v2: a closed matter reads closed, with its ending and its proo
   });
 });
 
-test("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
+it("junked-mail-closes-matter: a close because its mail went to junk reads why, in its history too", () => {
   const id = "matter_00000000aa09";
   storedMatter(id, { heldSince: undefined, watch: undefined });
   appendMatterEvent({
@@ -187,7 +194,7 @@ test("junked-mail-closes-matter: a close because its mail went to junk reads why
   });
 });
 
-test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
+it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
   const id = "matter_00000000aa04";
   storedMatter(id);
   const desk = new Database(":memory:");
@@ -220,7 +227,7 @@ test("matter-wire-v2: a matter's work is its matter_work row: agent, lease and l
   }
 });
 
-test("matter-wire-v2: a matter the log holds reads from the log: its ask's goal, his take, its watch", () => {
+it("matter-wire-v2: a matter the log holds reads from the log: its ask's goal, his take, its watch", () => {
   const id = "matter_00000000aa05";
   const at = "2026-12-03T10:00:00Z";
   try {
@@ -280,7 +287,7 @@ test("matter-wire-v2: a matter the log holds reads from the log: its ask's goal,
 });
 
 // matter-readers-on-log (#2443, E2b-1): `read_matter`'s fields come from the log alone, no legacy store.
-test("readMatterTalk gives deadline, sources and unknowns from the matter log alone", () => {
+it("readMatterTalk gives deadline, sources and unknowns from the matter log alone", () => {
   const id = "matter_00000000aa06";
   const source = {
     at: "2026-12-03T09:30:00Z",

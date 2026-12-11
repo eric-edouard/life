@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "./matter-candidates";
 import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";
@@ -115,16 +113,16 @@ test("observer-writes-events, observer-null-waits-on, observer-steps-owed-only, 
       readers: stubReaders(),
     }
   );
-  expect(res.rejected).toEqual([]);
+  expect(res.rejected).toStrictEqual([]);
   expect(res.applied).toHaveLength(1);
   expect(res.events.map((e) => e.kind)).toContain("opened");
   expect(res.events.map((e) => e.kind)).toContain("watch");
   // observer-steps-owed-only: `to_do` owes owner, `waiting_on_someone` owes life.
   const stepEvents = res.events.filter((e) => e.kind === "step");
-  expect(stepEvents.map((e) => e.owes)).toEqual(["owner", "life"]);
+  expect(stepEvents.map((e) => e.owes)).toStrictEqual(["owner", "life"]);
   // benefit & delayCost live in roundNotes only, never stored on MatterEvent.
   const [opened] = res.applied;
-  expect(res.roundNotes.get(opened?.id ?? "")).toEqual({
+  expect(res.roundNotes.get(opened?.id ?? "")).toStrictEqual({
     benefit: "Avoid late fee",
     delayCost: "50 EUR penalty",
   });
@@ -255,7 +253,7 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
     }
   );
   expect(rereadCalled).toBe(1);
-  expect(closed.rejected).toEqual([]);
+  expect(closed.rejected).toStrictEqual([]);
   expect(closed.applied[0]?.lifecycle).toBe("closed");
 
   // observer-cites-a-unit: citing a unit rewrites to its matching line ref.
@@ -296,27 +294,23 @@ test("observer-cites-a-unit, observer-cites-what-it-searched, attention-closure-
       }),
     }
   );
-  expect(fromUnit.rejected).toEqual([]);
+  expect(fromUnit.rejected).toStrictEqual([]);
   expect(fromUnit.applied[0]?.lifecycle).toBe("closing");
   expect(fromUnit.applied[0]?.closingAskedAt).toBe(AT);
   expect(fromUnit.applied[0]?.closingRefs?.[0]?.ref).toBe("msg:whatsapp|m9");
 });
 
-test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summary-quote-not-raw, todo-key-raw, upsert-policy-hash-unchanged & observer-namesake-relative", async () => {
-  // observer-namesake-relative: v12 prompt keeps the namesake-relative rule.
-  const promptText = readFileSync(
-    join(
-      import.meta.dir,
-      "../../../../../prompts",
-      `${MATTER_OBSERVER_PROMPT}.md`
-    ),
-    "utf8"
-  );
-  expect(promptText).toContain("Others may share {{owner}}'s first name");
-  expect(promptText).toContain(
+test("observer-namesake-relative: the observer's prompt keeps the namesake-relative rule", async () => {
+  const prompt = await Bun.file(
+    `${import.meta.dir}/../../../../../prompts/${MATTER_OBSERVER_PROMPT}.md`
+  ).text();
+  expect(prompt).toContain("Others may share {{owner}}'s first name");
+  expect(prompt).toContain(
     "give them a family tie to {{owner}} only when a source states it"
   );
+});
 
+test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summary-quote-not-raw, todo-key-raw & upsert-policy-hash-unchanged", async () => {
   // number-not-in-source: inventing a long number not in sources is rejected.
   const badNum = await observeMatter(
     { items: [item({ text: "Pay the electricity bill soon." })], matters: [] },
@@ -432,7 +426,7 @@ test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summa
       }),
     }
   );
-  expect(payOpen.rejected).toEqual([]);
+  expect(payOpen.rejected).toStrictEqual([]);
   expect(payOpen.applied[0]?.policyHash).toMatch(HEX16);
   // upsert-policy-hash-unchanged & todo-key-raw: revising with a todo key keeps policyHash stable.
   const revised = await observeMatter(
@@ -467,7 +461,7 @@ test("derived-sole-proof, number-not-in-source, payment-sole-support-kept, summa
       readers: stubReaders(),
     }
   );
-  expect(revised.rejected).toEqual([]);
+  expect(revised.rejected).toStrictEqual([]);
   expect(revised.applied[0]?.policyHash).toBe(payOpen.applied[0]?.policyHash);
 });
 
@@ -547,7 +541,7 @@ test("links-1-made-unneeded: a step made pointless by a later outcome resolves c
       readers: stubReaders(),
     }
   );
-  expect(closed.rejected).toEqual([]);
+  expect(closed.rejected).toStrictEqual([]);
   expect(closed.applied[0]?.lifecycle).toBe("closed");
   expect(closed.applied[0]?.closed?.ending).toBe("dropped");
 });

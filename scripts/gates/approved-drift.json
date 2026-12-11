@@ -144,10 +144,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["14", "2"],
+    "after": ["15", "2"],
     "before": ["10"],
     "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts"
+    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MATTERS (owner standing Wave-2B A-everywhere rebuild authorization): matter index 14 -> 15 for the no-op refusal fold, a derived store rebuilt on first open"
   },
   {
     "after": null,
@@ -219,24 +219,6 @@
     "before": ["sha256:e7503fd8c7a8aad6"],
     "key": "const:MATTER_WORDS",
     "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["20"],
-    "before": ["25"],
-    "key": "const:MAX_CATCH_CHUNKS",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
-  },
-  {
-    "after": null,
-    "before": ["4"],
-    "key": "const:MAX_CHUNKS_PER_TICK",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
-  },
-  {
-    "after": ["24000"],
-    "before": ["48000"],
-    "key": "const:MAX_CHUNK_CHARS",
-    "ruling": "\u00a74.5 row 1 (B-MATTERS restores it)"
   },
   {
     "after": ["150"],
@@ -429,12 +411,6 @@
     "before": ["\"messaging-quick-suggestions.v1\""],
     "key": "const:SUGGESTIONS_PROMPT",
     "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["\"/^(?:all|area|project|matter):/\""],
-    "before": ["\"/^(project|matter):/\""],
-    "key": "const:UNIT_BLIND",
-    "ruling": "\u00a74.5 row 11b (B-MATTERS restores it)"
   },
   {
     "after": null,

@@ -6,7 +6,7 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { matterOpsOf } from "../matters/matter-catch";
-import { readUnmergedMattersIndexed } from "../matters/matter-index-reads";
+import { readUnmergedMatters } from "../matters/matter-index-reads";
 import { applyInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, instructionsNow } from "./instructions";
 
@@ -52,8 +52,8 @@ test("case instruction-out-reaches-open-matters-from-every-door: an `out` line i
   expect(done.closed.map((c) => c.id)).toEqual([id]);
   expect(instructionsNow().map((i) => i.id)).toEqual([done.line.id]);
   expect(
-    readUnmergedMattersIndexed(NO_DELETIONS, file).find((m) => m.id === id)
-      ?.closed?.ending
+    readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.closed
+      ?.ending
   ).toBe("dropped");
 });
 
@@ -89,7 +89,6 @@ test("no model runs on save for an effect that closes nothing, nor for a line al
   expect([ended.closed, calls]).toEqual([[], 0]);
   expect(instructionsNow()).toEqual([]);
   expect(
-    readUnmergedMattersIndexed(NO_DELETIONS, file).find((m) => m.id === id)
-      ?.lifecycle
+    readUnmergedMatters(NO_DELETIONS, file).find((m) => m.id === id)?.lifecycle
   ).toBe("open");
 });

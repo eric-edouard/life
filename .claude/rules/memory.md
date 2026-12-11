@@ -35,7 +35,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
 | `instructions.jsonl` | `memory/ledger/record-instruction.ts:recordInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/cards/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
-| `matter-log.jsonl` | `memory/matters/matter-events.ts:appendMatterEvents` | single synchronous append calls |
+| `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
@@ -68,7 +68,7 @@ What each writer is for, and a line is never rewritten:
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
   and `keptMatterVersions` remain parseable but have no matter reader.
-- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
+- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvents` (`memory/matters/matter-writer.ts`: validated on the touched index rows under the index lock, a busy index refuses `busy`; Life's `revised`/`watch` that change nothing are refused), his
   controls (`recordMatterControl`), and the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
   writers and `recordHisCorrection`); single-line synchronous appends of narrow `MatterEvent`s, read through the SQLite
   matter index (`matter-index-reads.ts`, backed by `projectMatterEvents`: his event on a field beats Life's later ones
@@ -86,7 +86,7 @@ What each writer is for, and a line is never rewritten:
   identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
   Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, folded `MatterNow` JSON including revision, holds, accepted event ids), the projection engine's cursor and `deletions` stamp (`memory/store/projection.ts`), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the desk closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and the cursor inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
-  Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy falls back to the log. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
+  Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
   Remaining whole-log readers are counted by `scripts/gates/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
 - `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.

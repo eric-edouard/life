@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
-import { runMatterArrival } from "./matter-arrival";
-import { readOpenMattersIndexed } from "./matter-index-reads";
+import {
+  MAX_CHUNKS_PER_TICK,
+  runMatterArrival,
+  screenChunks,
+} from "./matter-arrival";
+import { readOpenMatters } from "./matter-index-reads";
 import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
@@ -98,7 +102,7 @@ describe("runMatterArrival (appointment shell)", () => {
     const again = await run();
     expect(again.items).toBe(1);
     expect(again.appointmentReads).toBe(0);
-    expect(read).toEqual([1]);
+    expect(read).toStrictEqual([1]);
   });
 
   test("case appointment-failed-not-stamped: a failed appointment read is read again on the next pass", async () => {
@@ -127,7 +131,7 @@ describe("runMatterArrival (appointment shell)", () => {
     expect((await run()).appointmentReads).toBe(0);
     expect((await run()).appointmentReads).toBe(1);
     expect((await run()).appointmentReads).toBe(0);
-    expect(read).toEqual([1, 1]);
+    expect(read).toStrictEqual([1, 1]);
   });
 
   // night-never-screened-held: the night reads what the day's gate held.
@@ -169,7 +173,7 @@ describe("runMatterArrival (appointment shell)", () => {
     expect((await run(true)).items).toBe(2);
   });
 
-  test("runMatterArrival screens ready items through Stage 1 & Stage 2 and writes events directly to matter-log", async () => {
+  test("matter-arrival-rerun-appends-nothing & matter-observer-rerun-appends-nothing: runMatterArrival screens ready items through Stage 1 & Stage 2, writes events directly to matter-log, and a rerun screens nothing", async () => {
     const dir = tempDir();
     const file = join(dir, "matter-log.jsonl");
     const seenPath = join(dir, "matter-seen.json");
@@ -230,13 +234,13 @@ describe("runMatterArrival (appointment shell)", () => {
         seenPath,
       }
     );
-    expect(res).toEqual({
+    expect(res).toStrictEqual({
       applied: 1,
       appointmentReads: 0,
       items: 1,
       reviewed: true,
     });
-    expect(readOpenMattersIndexed(NO_DELETIONS, file)).toHaveLength(1);
+    expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
     const again = await runMatterArrival(
       { built: [sampleBuilt()], fileEvents: [], fileLines: new Map() },
       people,
@@ -250,5 +254,166 @@ describe("runMatterArrival (appointment shell)", () => {
       }
     );
     expect(again.items).toBe(0);
+  });
+});
+
+const manyBuilt = (n: number): Built => {
+  const b = sampleBuilt();
+  const messages = Array.from({ length: n }, (_, i) => ({
+    ...b.messages[0],
+    at: `2026-12-02T10:${String(i % 60).padStart(2, "0")}:00.000Z`,
+    id: `m${i}`,
+    text: `Line ${i} about the plan`,
+  }));
+  return {
+    ...b,
+    messages,
+    text: messages.map((m) => m.text).join("\n"),
+  } as Built;
+};
+
+/** Items one chunk of `manyBuilt` holds, and unit counts of six and two chunks. */
+const CHUNK_ITEMS = 40;
+const SIX_CHUNKS = 240;
+const TWO_CHUNKS = 80;
+
+/** A chunk screen whose second call throws, every other applying one item. */
+const failsOnSecondChunk = (): (() => Promise<{
+  applied: number;
+  isSeen: boolean;
+  reviewed: boolean;
+}>) => {
+  let calls = 0;
+  return () => {
+    calls += 1;
+    if (calls === 2) {
+      throw new Error("model down");
+    }
+    return Promise.resolve({ applied: 1, isSeen: true, reviewed: true });
+  };
+};
+
+describe("arrival ticks (findings 1, 2, 11a)", () => {
+  it("matter-arrival-chunks-per-tick-capped: one tick screens at most MAX_CHUNKS_PER_TICK chunks; the rest stays unseen", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "matter-seen.json");
+    let calls = 0;
+    const res = await runMatterArrival(
+      { built: [manyBuilt(SIX_CHUNKS)], fileEvents: [], fileLines: new Map() },
+      people,
+      {
+        appointments: false,
+        file: join(dir, "matter-log.jsonl"),
+        filterAsk: () => {
+          calls += 1;
+          return Promise.resolve({ review: false });
+        },
+        now: new Date("2026-12-02T12:20:00.000Z"),
+        online: async () => true,
+        seenPath,
+      }
+    );
+    expect(res.items).toBe(SIX_CHUNKS);
+    expect(calls).toBe(MAX_CHUNKS_PER_TICK);
+    const seen: object = await Bun.file(seenPath).json();
+    expect(Object.keys(seen)).toHaveLength(MAX_CHUNKS_PER_TICK * CHUNK_ITEMS);
+  });
+
+  it("matter-arrival-chunk-error-logged: a throwing chunk is logged as matter.arrival and stops the run", async () => {
+    const logs = await import("../../core/log");
+    const lines: unknown[][] = [];
+    const spy = spyOn(logs, "log").mockImplementation((...a: unknown[]) => {
+      lines.push(a);
+    });
+    const seen: number[] = [];
+    try {
+      const res = await screenChunks(
+        [[], [], []] as never,
+        failsOnSecondChunk(),
+        () => {
+          seen.push(1);
+        }
+      );
+      expect(res.applied).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(seen).toStrictEqual([1]);
+    // One line: the arrays' lengths must match.
+    expect(lines).toMatchObject([["run.error", { step: "matter.arrival" }]]);
+  });
+});
+
+describe("arrival crashes (finding 2)", () => {
+  it("matter-appointment-seen-after-screening and matter-arrival-crash-resumes: a chunk that throws leaves its unit's appointment unread and its items unseen; chunks before it stay seen", async () => {
+    const dir = tempDir();
+    const seenPath = join(dir, "matter-seen.json");
+    const read: number[] = [];
+    const logs = await import("../../core/log");
+    const lines = spyOn(logs, "log").mockImplementation(() => undefined);
+    let calls = 0;
+    try {
+      const run = (isFailing: boolean): ReturnType<typeof runMatterArrival> =>
+        runMatterArrival(
+          {
+            built: [manyBuilt(TWO_CHUNKS)],
+            fileEvents: [],
+            fileLines: new Map(),
+          },
+          people,
+          {
+            appointments: (ready) => {
+              read.push(ready.length);
+              return Promise.resolve({ failed: [], stored: ready.length });
+            },
+            file: join(dir, "matter-log.jsonl"),
+            filterAsk: () => {
+              calls += 1;
+              return Promise.resolve({ review: isFailing && calls === 2 });
+            },
+            observerAsk: () => Promise.reject(new Error("crash mid-pass")),
+            now: new Date("2026-12-02T12:20:00.000Z"),
+            online: async () => true,
+            seenPath,
+          }
+        );
+      expect((await run(true)).appointmentReads).toBe(0);
+      expect(read).toStrictEqual([]);
+      const afterCrash: object = await Bun.file(seenPath).json();
+      expect(Object.keys(afterCrash)).toHaveLength(CHUNK_ITEMS);
+      calls = 0;
+      const again = await run(false);
+      expect(calls).toBe(1);
+      expect(again.appointmentReads).toBe(1);
+    } finally {
+      lines.mockRestore();
+    }
+  });
+  it("matter-agent-report-ending-closes: his agents' report never reaches the observer, so no log step rests on one (row 5 of the ending table is unreachable; the book retires such observations at read)", async () => {
+    const b = sampleBuilt();
+    const report = {
+      at: b.unit.end,
+      fromMe: false,
+      id: "m-report",
+      text: "Done: the transcript",
+      sender: "alerts@agents.example.test",
+    };
+    const res = await runMatterArrival(
+      {
+        built: [{ ...b, messages: [report] }],
+        fileEvents: [],
+        fileLines: new Map(),
+      },
+      people,
+      {
+        appointments: false,
+        file: join(tempDir(), "matter-log.jsonl"),
+        filterAsk: () => Promise.reject(new Error("never screened")),
+        now: new Date("2026-12-02T12:20:00.000Z"),
+        online: async () => true,
+        seenPath: join(tempDir(), "matter-seen.json"),
+      }
+    );
+    expect(res.items).toBe(0);
   });
 });

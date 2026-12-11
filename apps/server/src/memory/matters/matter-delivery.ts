@@ -4,6 +4,7 @@ import { clock, DAY } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
@@ -13,6 +14,7 @@ import { matterOverridesNow } from "../ledger/instructions";
 import { MATTER_LOG, OUT } from "../store/memory-paths";
 import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
+  askLookAtOf,
   attentionGateOf,
   changedSinceShownOf,
   interruptsOf,
@@ -21,10 +23,11 @@ import {
 import { isOpenMatter } from "./matter-events";
 import { matterSubjectOf } from "./matter-filter";
 import {
-  readHiddenClosuresIndexed,
-  readOpenMattersIndexed,
+  readHiddenClosures,
+  readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
+import { isOwedByHim } from "./matter-steps";
 
 export type { MatterOverrides } from "./matter-attention";
 
@@ -95,7 +98,7 @@ export function recordMatterDelivered(
     return 0;
   }
   return withSyncLock(`${path}.lock`, () => {
-    const openList = readOpenMattersIndexed(deletionsNow(), file);
+    const openList = readOpenMatters(deletionsNow(), file);
     const open = new Set(openList.map((m) => m.id));
     const existing = readMatterDeliveries(file);
     const base =
@@ -179,6 +182,29 @@ export const matterGateOf = (
     minImpact
   );
 
+export type AskPreferences = Pick<
+  typeof PREFERENCE_DEFAULTS,
+  "askWithinDays" | "minInterruptImpact"
+> & { overrides?: MatterOverrides };
+
+/** When Life looks before an owed step asks him, under `prefs` (`look-1-asked-before-looked`): the sweep's and the waiting list's one rule. Pure. */
+export const askLookOf = (
+  m: GateMatter,
+  {
+    askWithinDays,
+    minInterruptImpact,
+    overrides,
+  }: AskPreferences = PREFERENCE_DEFAULTS
+): number | undefined =>
+  askLookAtOf(
+    m.steps.flatMap((s) =>
+      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
+    ),
+    m.lastEventAt,
+    askWithinDays,
+    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
+  );
+
 /** Whether an indexed open matter may interrupt or wake its leased worker. */
 export const shouldInterrupt = (
   m: GateMatter,
@@ -208,12 +234,12 @@ export function readGateMatters(
   const resolve = (people: readonly string[]) => [
     ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
   ];
-  const closures = readHiddenClosuresIndexed(d, file).map((c) => ({
+  const closures = readHiddenClosures(d, file).map((c) => ({
     ...c,
     people: resolve(c.people),
   }));
   const marks = readMatterDeliveries(file);
-  return readOpenMattersIndexed(d, file).map((stored) => {
+  return readOpenMatters(d, file).map((stored) => {
     const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
     const m: GateMatter = {
       ...resolved,

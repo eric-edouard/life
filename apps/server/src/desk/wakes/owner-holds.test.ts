@@ -8,7 +8,7 @@ import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { shouldInterrupt } from "../../memory/matters/matter-delivery";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { readMatterByIdIndexed } from "../../memory/matters/matter-index-reads";
+import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
@@ -73,7 +73,7 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
   expect(shouldInterrupt({ ...m, delivered: undefined }, now)).toBe(true);
   expect(
     shouldInterrupt(
-      { ...(readMatterByIdIndexed(MATTER) ?? m), delivered: undefined },
+      { ...(readMatterById(MATTER) ?? m), delivered: undefined },
       now
     )
   ).toBe(false);
@@ -105,7 +105,7 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(0);
-  expect(readMatterByIdIndexed(MATTER)?.heldSince).toBeDefined();
+  expect(readMatterById(MATTER)?.heldSince).toBeDefined();
 });
 
 test("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {

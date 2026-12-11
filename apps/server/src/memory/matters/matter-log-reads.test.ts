@@ -22,17 +22,14 @@ import {
 } from "./matter-controls";
 import { readGateMatters } from "./matter-delivery";
 import {
-  appendMatterEvent,
   matterEventsReachedOf,
   projectMatterLog,
   readMatterLog,
 } from "./matter-events";
-import {
-  readMatterByIdIndexed,
-  readUnmergedMattersIndexed,
-} from "./matter-index-reads";
+import { readMatterById, readUnmergedMatters } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";
+import { appendMatterEvent } from "./matter-writer";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
@@ -128,10 +125,10 @@ function openDeposit(log: string) {
   write({ action: "take", at: at(13), by: "owner", kind: "control" });
 }
 
-test("matter-readers-on-log: readUnmergedMattersIndexed serves the whole matter from the log, with no legacy store", () => {
+test("matter-readers-on-log: readUnmergedMatters serves the whole matter from the log, with no legacy store", () => {
   const { file, log } = store();
   openDeposit(log);
-  const [m] = readUnmergedMattersIndexed(NO_DELETIONS, log);
+  const [m] = readUnmergedMatters(NO_DELETIONS, log);
   expect(existsSync(file)).toBe(false);
   expect(m).toMatchObject({
     areas: ["finance"],
@@ -174,7 +171,7 @@ test("matter-readers-on-log: the book shows the log's name, next step, quote and
     todoItems: [],
   };
   const [v] = matterBookOf(
-    readUnmergedMattersIndexed(NO_DELETIONS, log),
+    readUnmergedMatters(NO_DELETIONS, log),
     records,
     "2026-12-03"
   );
@@ -526,7 +523,7 @@ test("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an end
   const stepOf = () =>
     projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0];
   const indexed = () =>
-    readMatterByIdIndexed(ID, NO_DELETIONS, opts.file, index)?.steps[0];
+    readMatterById(ID, NO_DELETIONS, opts.file, index)?.steps[0];
   const stepId = stepOf()?.id as string;
   tick("2026-12-02T10:00:00Z", true);
   const his = { by: "owner" as const, matterId: ID, step: stepId };

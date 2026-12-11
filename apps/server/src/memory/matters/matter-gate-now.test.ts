@@ -36,10 +36,7 @@ import {
   shouldInterrupt,
   sourceVersionsOfMatter,
 } from "./matter-delivery";
-import {
-  readHiddenClosuresIndexed,
-  readMatterByIdIndexed,
-} from "./matter-index-reads";
+import { readHiddenClosures, readMatterById } from "./matter-index-reads";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -89,7 +86,7 @@ function setup(initMarks = true) {
       ...extra,
     });
   const current = (id = A) => {
-    const m = readMatterByIdIndexed(id, NO_DELETIONS, file);
+    const m = readMatterById(id, NO_DELETIONS, file);
     if (!m) {
       throw new Error("missing fixture matter");
     }
@@ -111,7 +108,7 @@ test("matter-gate-hidden-closure-indexed: attention-hidden-close-pings-again, at
   });
   s.open(B, { at: NOW });
   const d = { ...NO_DELETIONS, refs: new Set([`msg:gmail|${A}`]) };
-  const closures = readHiddenClosuresIndexed(d, s.file);
+  const closures = readHiddenClosures(d, s.file);
   expect(closures).toEqual([
     {
       channels: ["gmail"],
@@ -124,7 +121,7 @@ test("matter-gate-hidden-closure-indexed: attention-hidden-close-pings-again, at
   const lock = takeOwned(`${s.file}.sqlite.lock`);
   expect(lock).not.toBeNull();
   try {
-    expect(readHiddenClosuresIndexed(d, s.file, `${s.file}.sqlite`, 0)).toEqual(
+    expect(readHiddenClosures(d, s.file, `${s.file}.sqlite`, 0)).toEqual(
       closures
     );
   } finally {
@@ -142,10 +139,10 @@ test("matter-gate-hidden-closure-indexed: attention-hidden-close-pings-again, at
     ).find((m) => m.id === C)?.delivery
   ).toBe("private");
   s.add({ at: NOW, into: B, kind: "merged_into", matterId: A });
-  expect(readHiddenClosuresIndexed(NO_DELETIONS, s.file)).toEqual([]);
-  expect(readHiddenClosuresIndexed(d, s.file)).toEqual(closures);
+  expect(readHiddenClosures(NO_DELETIONS, s.file)).toEqual([]);
+  expect(readHiddenClosures(d, s.file)).toEqual(closures);
   expect(
-    readHiddenClosuresIndexed({ ...d, refs: new Set([...d.refs, A]) }, s.file)
+    readHiddenClosures({ ...d, refs: new Set([...d.refs, A]) }, s.file)
   ).toEqual([]);
 });
 

@@ -10,7 +10,7 @@ import {
   readInstructions,
 } from "../ledger/instructions";
 import { matterSubjectOf } from "./matter-filter";
-import { readMergedInto, readOpenMattersIndexed } from "./matter-index-reads";
+import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 
 // Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on a desk event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
@@ -31,7 +31,7 @@ export function readIsDirect(now = clock()) {
     (i) => i.effect === "direct" || i.effect === "no-direct"
   );
   const matterNow = readMergedInto(deletionsNow());
-  const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
+  const open = new Map(readOpenMatters().map((m) => [m.id, m]));
   return (matter: string | null | undefined, payload = "{}") => {
     const m = matter ? open.get(matterNow(matter)) : undefined;
     const of = m ? matterSubjectOf(m) : {};

@@ -43,7 +43,7 @@ import { readUnitQuoteDaysIndexed } from "./index/memory-store";
 import { instructionsHolding } from "./ledger/instructions";
 import { readLedgerForTodoPrefix } from "./ledger/ledger-store";
 import { matterEventsReachedOf } from "./matters/matter-events";
-import { readUnmergedMattersIndexed } from "./matters/matter-index-reads";
+import { readUnmergedMatters } from "./matters/matter-index-reads";
 import { readShownSituations } from "./pages/situation-parts";
 import { readPeople } from "./people/read-people";
 import { lifeRefsOf, parseRef } from "./refs/refs";
@@ -350,7 +350,7 @@ export async function planDeletion(
     sourceRefs: [...asked],
     unitIds: units.map((u) => u.id),
   });
-  const matters = readUnmergedMattersIndexed().map((m) => {
+  const matters = readUnmergedMatters().map((m) => {
     const sources = sourcesOfMatter(m);
     const refs = [
       ...m.steps.flatMap((s) => (s.refs[0] ? [s.refs[0].ref] : [s.id])),

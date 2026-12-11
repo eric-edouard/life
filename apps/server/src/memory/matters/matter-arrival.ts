@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { clock, DAY } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnline } from "../../models/llm";
@@ -32,17 +34,17 @@ import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
 import { openIndexOfMatters } from "./matter-candidates";
-import { appendMatterEvents } from "./matter-events";
 import type { FilterAsk } from "./matter-filter";
 import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
-  readOpenMattersIndexed,
-  readUnmergedMattersIndexed,
+  readOpenMatters,
+  readUnmergedMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
+import { appendMatterEvents } from "./matter-writer";
 
 // Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `desk/replay-desk.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
@@ -51,7 +53,9 @@ import type { ObserverReaders } from "./matter-observer-readers";
 const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
 export const MAX_CHUNK_ITEMS = 40;
-export const MAX_CHUNK_CHARS = 24_000;
+export const MAX_CHUNK_CHARS = 48_000;
+/** Chunks one arrival tick screens; the rest stays unseen for the next tick (no model-call burst after a backlog). */
+export const MAX_CHUNKS_PER_TICK = 4;
 const MIN_CHUNK_CHARS = 8000;
 export const MAX_REJECTED_TRIES = 3;
 
@@ -362,7 +366,7 @@ export async function screenChunk(
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
   const d = deletionsNow();
-  const all = readUnmergedMattersIndexed(d, file).map((m) =>
+  const all = readUnmergedMatters(d, file).map((m) =>
     resolveMatterPeople(m, refOf)
   );
   const filter = await filterMatterBatch(chunk, all, {
@@ -433,16 +437,19 @@ export async function screenChunk(
   return { applied: written.matters.size, isSeen, reviewed: true };
 }
 
-/** Screens `chunks` in order; a throwing chunk stops early, returning what earlier chunks wrote. */
+/**
+ * Screens `chunks` in order, each seeing the last one's writes; `onSeen` runs after each chunk whose items are seen (the
+ * caller stamps them at once, so a crash mid-pass never screens them again). A throwing chunk is logged and stops the run.
+ */
 export async function screenChunks(
   chunks: readonly MatterBatchItem[][],
   screen: (
     chunk: MatterBatchItem[]
-  ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>
+  ) => Promise<{ applied: number; isSeen: boolean; reviewed: boolean }>,
+  onSeen: (chunk: readonly MatterBatchItem[]) => void = () => undefined
 ) {
   let applied = 0;
   let reviewed = false;
-  const seenChunks: MatterBatchItem[][] = [];
   for (const chunk of chunks) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: each chunk must see the last chunk's writes
@@ -450,13 +457,14 @@ export async function screenChunks(
       applied += res.applied;
       reviewed ||= res.reviewed;
       if (res.isSeen) {
-        seenChunks.push(chunk);
+        onSeen(chunk);
       }
-    } catch {
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "matter.arrival" });
       break;
     }
   }
-  return { applied, reviewed, seenChunks };
+  return { applied, reviewed };
 }
 
 export interface ArrivalMatterResult {
@@ -524,8 +532,38 @@ export async function runMatterArrival(
     return { applied: 0, appointmentReads: 0, items: 0, reviewed: false };
   }
   const stamp = `${now.toISOString()} ${print}`;
+  // Only what this pass sees, merged into the file as it is at each write, so another pass's stamps meanwhile stay.
   const nextSeen: SeenMap = {};
-  const ready = candidates.filter((c) => !c.keys.every((k) => k in kept));
+  const writeSeen = (): void => {
+    const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
+    writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
+  };
+  const chars = chunkCharsOfMatters(
+    readOpenMatters(deletionsNow(), file),
+    rules
+  );
+  const { applied, reviewed } = await screenChunks(
+    chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
+    (chunk) =>
+      screenChunk(chunk, file, people.refOf, {
+        filterAsk: opts.filterAsk,
+        now,
+        observerAsk: opts.observerAsk,
+        readers: opts.readers,
+      }),
+    (chunk) => {
+      for (const item of chunk) {
+        nextSeen[item.ref] = stamp;
+      }
+      writeSeen();
+    }
+  );
+  // A unit's appointment read runs once all its items are seen (case matter-appointment-seen-after-screening); its
+  // keys are then seen too. A read that failed is not done: its keys stay unseen (case appointment-failed-not-stamped).
+  const settled = candidates.filter((c) =>
+    c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
+  );
+  const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
   const readAppointments =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
@@ -534,7 +572,7 @@ export async function runMatterArrival(
     readAppointments && ready.length > 0
       ? await readAppointments(ready)
       : { failed: [], stored: 0 };
-  for (const c of candidates) {
+  for (const c of settled) {
     if (failed.includes(c) || (!readAppointments && ready.includes(c))) {
       continue;
     }
@@ -542,24 +580,6 @@ export async function runMatterArrival(
       nextSeen[k] = stamp;
     }
   }
-  const chars = chunkCharsOfMatters(
-    readOpenMattersIndexed(deletionsNow(), file),
-    rules
-  );
-  const { applied, reviewed, seenChunks } = await screenChunks(
-    chunksOf(items, chars),
-    (chunk) =>
-      screenChunk(chunk, file, people.refOf, {
-        filterAsk: opts.filterAsk,
-        now,
-        observerAsk: opts.observerAsk,
-        readers: opts.readers,
-      })
-  );
-  for (const item of seenChunks.flat()) {
-    nextSeen[item.ref] = stamp;
-  }
-  const merged = { ...readSeen(seenPath, now, print).kept, ...nextSeen };
-  writeWhole(seenPath, `${JSON.stringify(merged, null, 2)}\n`);
+  writeSeen();
   return { applied, appointmentReads, items: items.length, reviewed };
 }

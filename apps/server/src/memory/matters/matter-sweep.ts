@@ -3,7 +3,6 @@ import type { Engine } from "../../core/engine";
 import { writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
@@ -16,36 +15,29 @@ import {
 import { readPeople } from "../people/read-people";
 import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-import { askLookAtOf, matterRecheckOf } from "./matter-attention";
-import { isActiveMatter } from "./matter-candidates";
+import { matterRecheckOf } from "./matter-attention";
 import { recordMatterControl } from "./matter-controls";
-import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import type { AskPreferences, GateMatter } from "./matter-delivery";
+import { askLookOf, readGateMatters, shouldInterrupt } from "./matter-delivery";
 import {
-  matterGateOf,
-  readGateMatters,
-  shouldInterrupt,
-} from "./matter-delivery";
-import type { MatterEventDraft } from "./matter-events";
-import {
-  appendMatterEvents,
+  isActionableStepKind,
+  isActiveMatter,
   isClosingMatter,
   isOpenMatter,
 } from "./matter-events";
 import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
-  readMatterByIdIndexed,
-  readUnmergedMattersIndexed,
+  readMatterById,
+  readUnmergedMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserveResult, ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
-import {
-  isActionable,
-  isActiveWithinQuietDays,
-  isOwedByHim,
-} from "./matter-steps";
+import { isActiveWithinQuietDays, isOwedByHim } from "./matter-steps";
+import type { MatterEventDraft } from "./matter-writer";
+import { appendMatterEvents } from "./matter-writer";
 
 // Nightly / periodic matter sweep directly on `MatterNow` + `appendMatterEvents`.
 // Selects open then closing matters due (`dueAtOf`) or policy-stale, plus 7-day `QUIET_DAYS`
@@ -55,32 +47,8 @@ export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
 
-type SweepPreferences = Pick<
-  typeof PREFERENCE_DEFAULTS,
-  "askWithinDays" | "minInterruptImpact"
-> & { overrides?: MatterOverrides };
-
-/** When the observer looks before an owed step asks him (`look-1-asked-before-looked`). Pure. */
-export function askLookOf(
-  m: GateMatter,
-  {
-    askWithinDays,
-    minInterruptImpact,
-    overrides,
-  }: SweepPreferences = PREFERENCE_DEFAULTS
-): number | undefined {
-  return askLookAtOf(
-    m.steps.flatMap((s) =>
-      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
-    ),
-    m.lastEventAt,
-    askWithinDays,
-    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
-  );
-}
-
 /** When an active matter is next due: its `nextLook` (else private back-off `matterRecheckOf`) or `askLookOf`. */
-export const dueAtOf = (m: GateMatter, prefs?: SweepPreferences) =>
+export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
   Math.min(
     Date.parse(m.nextLook ?? matterRecheckOf(m)),
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
@@ -96,7 +64,7 @@ export function dueMatters(
     cap?: number;
     now: Date;
     policyHashFor: (m: MatterNow) => string;
-    prefs?: SweepPreferences;
+    prefs?: AskPreferences;
   }
 ): GateMatter[] {
   const nowMs = opts.now.getTime();
@@ -159,7 +127,7 @@ export function quietSteplessClosuresOf(
     if (!isOpenMatter(m) || m.watch || m.control === "owner") {
       continue;
     }
-    if (m.steps.some((s) => !s.ending && isActionable(s.kind ?? "to_do"))) {
+    if (m.steps.some((s) => !s.ending && isActionableStepKind(s.kind))) {
       continue;
     }
     const sources = sourcesOfMatter(m);
@@ -185,10 +153,10 @@ export function quietSteplessClosuresOf(
 
 function inspectedDraftOf(
   m: GateMatter,
-  policyHash: string,
+  policyHash: string | undefined,
   now: Date,
   isRejected: boolean,
-  prefs: SweepPreferences
+  prefs: AskPreferences
 ): MatterEventDraft | undefined {
   const isDue = dueAtOf(m, prefs) <= now.getTime();
   if (!(isDue || m.policyHash !== policyHash)) {
@@ -208,7 +176,7 @@ function inspectedDraftOf(
     kind: "revised",
     matterId: m.id,
     nextLook: isDue ? nextLook : (m.nextLook ?? null),
-    policyHash,
+    ...(policyHash !== undefined && { policyHash }),
     refs: sourcesOfMatter(m).slice(0, 6),
   };
 }
@@ -232,7 +200,7 @@ interface SweepRunnerContext {
   persist: boolean;
   policyHashFor: (m: MatterNow) => string;
   pool: Map<string, GateMatter>;
-  prefs: SweepPreferences;
+  prefs: AskPreferences;
   readers: ObserverReaders;
 }
 
@@ -272,7 +240,7 @@ async function lookAtOneMatter(
     log("run.error", { ...errorOf(e), matter: m.id, step: "matter.sweep" });
     const backedOff = inspectedDraftOf(
       lookedAt,
-      m.policyHash ?? "",
+      m.policyHash,
       ctx.now,
       true,
       ctx.prefs
@@ -304,7 +272,7 @@ export async function sweepMatters(
   const gateById = new Map(
     readGateMatters(d, refOf, file).map((g) => [g.id, g])
   );
-  const rawMatters = readUnmergedMattersIndexed(d, file).map((m) => {
+  const rawMatters = readUnmergedMatters(d, file).map((m) => {
     const resolved = resolveMatterPeople(m, refOf);
     return {
       ...resolved,
@@ -341,7 +309,7 @@ export async function sweepMatters(
     }
     for (const r of res.refused) {
       if (r.reason === "stale") {
-        const live = readMatterByIdIndexed(r.draft.matterId, d, file);
+        const live = readMatterById(r.draft.matterId, d, file);
         if (live) {
           pool.set(live.id, {
             ...resolveMatterPeople(live, refOf),
@@ -353,7 +321,14 @@ export async function sweepMatters(
   };
 
   if (!opts.only) {
-    commitDrafts(quietSteplessClosuresOf([...pool.values()], now));
+    const quiet = quietSteplessClosuresOf([...pool.values()], now);
+    commitDrafts(
+      quiet,
+      undefined,
+      new Map(
+        quiet.map((q) => [q.matterId, pool.get(q.matterId)?.revision ?? 0])
+      )
+    );
   }
   const due = opts.only
     ? [...pool.values()].filter(
@@ -425,7 +400,7 @@ export async function writeWaitChecks(
     if (g) {
       return [g];
     }
-    const m = readMatterByIdIndexed(id);
+    const m = readMatterById(id);
     return m ? [{ ...m, delivered: undefined }] : [];
   });
   writeJson(out, {
@@ -452,7 +427,7 @@ export async function lookAt(
   readers?: ObserverReaders
 ) {
   const picked = opts.moves
-    ? readUnmergedMattersIndexed(deletionsNow())
+    ? readUnmergedMatters(deletionsNow())
         .filter(
           (m) =>
             isOpenMatter(m) &&

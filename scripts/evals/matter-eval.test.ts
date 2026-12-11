@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,7 +103,20 @@ test("all 8 event-native matter fixtures load cleanly and paid-invoice-closes / 
     paidRes.metrics,
     promiseRes.metrics,
   ]);
-  expect(matterEvalFailuresOf(summary, 2, [])).toEqual([]);
+  expect(matterEvalFailuresOf(summary, 2, [])).toStrictEqual([]);
+});
+
+describe("observer-namesake-relative", () => {
+  // Regression case observer-namesake-relative: its fixture is the model-judged eval's (`bun scripts/evals/matter-eval.ts`).
+  it("observer-namesake-relative: namesake-relative.json loads and an observer proposing nothing invents no matter about the namesake", async () => {
+    const fixture = readMatterFixture(
+      join(FIXTURES_DIR, "namesake-relative.json")
+    );
+    const { metrics } = await runMatterFixture(fixture, {
+      observeAsk: () => Promise.resolve({ actions: [] }),
+    });
+    expect(metrics.unwanted).toBe(0);
+  });
 });
 
 // Regression case: attention-eval-stops-only-on-decided-failure, matter-eval-*
@@ -146,7 +159,7 @@ test("attention-eval-stops-only-on-decided-failure: retries once under bar and s
   expect(res.rows).toHaveLength(2);
   expect(
     matterEvalFailuresOf(summarizeMatterPopulation(res.rows), 2, [])
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate, a model's failure still counts", () => {
@@ -181,6 +194,9 @@ test("matter-eval-reruns-a-miss: a fixture under its bar is any critical miss, f
   expect(isFixtureUnderBarOf({ ...clean, rejected: 2 })).toBe(true);
 });
 
+/** One call's timeout: the hung call and its one retry each get it. */
+const CALL_TIMEOUT_MS = 5;
+
 test("matter-eval-call-timeout: a hung call is terminated and retried once", async () => {
   const { askOnce } = await import("@life/server/src/models/llm");
   const durations: number[] = [];
@@ -209,10 +225,10 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
         prompt: "memory-matter-observer.v12",
         reads: readsOf([{ source: "memory", unit: "fixture" }]),
         run: "fixture",
-        timeoutMs: 5,
+        timeoutMs: CALL_TIMEOUT_MS,
       })
     ).rejects.toThrow("timed out");
-    expect(durations).toEqual([5, 5]);
+    expect(durations).toStrictEqual([CALL_TIMEOUT_MS, CALL_TIMEOUT_MS]);
   } finally {
     perf.mockRestore();
     spawn.mockRestore();

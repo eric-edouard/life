@@ -11,6 +11,9 @@ import {
 } from "./read-replies";
 import { storeReply } from "./store-reply";
 
+/** A made-up 16-hex digest. */
+const FAKE_HASH = "0123456789abcdef";
+
 let dir = "";
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "read-replies-"));
@@ -30,7 +33,7 @@ test("a confirm filed in last month's file (its first message's month) is still 
       },
       messages: ["whatsapp|whatsapp:edge"],
       people: [],
-      promptDigest: "0123456789abcdef",
+      promptDigest: FAKE_HASH,
       read: "arrival_confirm",
       reply: { isActionable: true },
       schemaVersion: 1,
@@ -60,7 +63,7 @@ test("an older prompt's confirm still keeps its unit for the night (a bump befor
         madeBy: { engine: "codex", model: "test", prompt, run: "r1" },
         messages: chats.map((c) => `whatsapp|whatsapp:${c}`),
         people: [],
-        promptDigest: "0123456789abcdef",
+        promptDigest: FAKE_HASH,
         read: "arrival_confirm",
         reply: { isActionable },
         schemaVersion: 1,
@@ -106,7 +109,7 @@ test("a confirm counts when something is left for him; one left only low is kept
         },
         messages: [`whatsapp|whatsapp:${chat}`],
         people: [],
-        promptDigest: "0123456789abcdef",
+        promptDigest: FAKE_HASH,
         read: "arrival_confirm",
         reply: {
           event: "no",
@@ -143,7 +146,7 @@ test("a store holding a retired read's lines beside an asked read's still indexe
   const at = "2026-11-02T08:00:00.000Z";
   const line = {
     at,
-    promptDigest: "0123456789abcdef",
+    promptDigest: FAKE_HASH,
     schemaVersion: 1 as const,
     starts: [0],
   };
@@ -203,7 +206,7 @@ test("case exchange-omitted-retried: an exchange a reply left out, or gave no va
           run,
         },
         messages: keys,
-        promptDigest: "0123456789abcdef",
+        promptDigest: FAKE_HASH,
         read: "mentions",
         reply: { exchanges },
         schemaVersion: 1,

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWritable } from "../../core/sqlite";
 import { isOldShape } from "../../desk-store/desk-shape";
-import { appendMatterEvent } from "../../memory/matters/matter-events";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { openDesk, queue } from "./desk-writes";
 import type { StoreStep } from "./store-step";

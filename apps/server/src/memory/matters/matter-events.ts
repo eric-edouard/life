@@ -1,5 +1,4 @@
-import { newId } from "../../core/hash";
-import { appendJsonl, readAppended } from "../../core/jsonl";
+import { readAppended } from "../../core/jsonl";
 import type {
   MatterClosureProof,
   MatterNow,
@@ -13,16 +12,10 @@ import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
-import type { FreshRead } from "./matter-support";
-import {
-  citedOfEvent,
-  unsupportedEventOf,
-  withSendersOf,
-  wordsOfEvent,
-} from "./matter-support";
+import { citedOfEvent, wordsOfEvent } from "./matter-support";
 
 // A matter's events folded into `MatterNow` (#2443): the combining rule, the safe reopen and the
-// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`), its writers and its read. The log is the
+// open-matter invariant, all pure; the matter log (`memory/matter-log.jsonl`) and its read; its writer is `matter-writer.ts`. The log is the
 // matters' one live store; deletion previews match its events, and matter readers use its SQLite index.
 
 type Kind = MatterEvent["kind"];
@@ -87,7 +80,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   opened: () => false,
   // A merged matter stays where it went: its holder carries it.
   reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
-  revised: () => true,
+  revised: (m, e) => e.by === "owner" || isChangeOf(m, e),
   split: () => true,
   step: (m) => m.lifecycle !== "closed",
   step_ended: (m, e) =>
@@ -98,8 +91,21 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
     ),
   step_reopened: (m, e) =>
     e.by === "owner" && m.steps.some((s) => s.id === e.step && s.ending),
-  watch: (m, e) => m.lifecycle !== "closed" && (e.watch !== null || !!m.watch),
+  watch: (m, e) =>
+    m.lifecycle !== "closed" &&
+    (e.watch !== null || !!m.watch) &&
+    (e.by === "owner" || isChangeOf(m, e)),
 };
+
+/** Whether Life's `revised` or `watch` changes a field of `m` (`nextLook` and `policyHash` count): a re-run's same event is refused, so a pass over unchanged input appends nothing; his own are never refused. */
+function isChangeOf(m: MatterNow, e: EventOf<"revised" | "watch">) {
+  const apply = APPLY[e.kind] as (
+    cur: MatterNow,
+    ev: MatterEvent,
+    del: Deletions
+  ) => MatterNow;
+  return !Bun.deepEquals(apply(m, e, NO_DELETIONS), m);
+}
 
 /** `m` without the given optional keys. Pure. */
 const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
@@ -107,14 +113,18 @@ const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
     Object.entries(m).filter(([k]) => !keys.includes(k as keyof MatterNow))
   ) as MatterNow;
 
-const NON_ACTIONABLE_STEP_KINDS = new Set(["episode", "news"]);
-const isActionableStepKind = (kind?: string) =>
-  !(kind && NON_ACTIONABLE_STEP_KINDS.has(kind));
+/** The step kinds that can be open: a to-do, a promise, a wait, a to-do item (none named: a to-do). */
+const ACTIONABLE_STEP_KINDS: readonly string[] = [
+  "promise",
+  "to_do",
+  "todo_item",
+  "waiting_on_someone",
+];
+/** Whether a step of `kind` can be open, whatever record holds it. The one actionable rule. Pure. */
+export const isActionableStepKind = (kind?: string) =>
+  kind === undefined || ACTIONABLE_STEP_KINDS.includes(kind);
 
-/**
- * Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as
- * `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure.
- */
+/** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure. */
 function foldStepEnded(
   m: MatterNow,
   e: EventOf<"step_ended">,
@@ -319,10 +329,7 @@ const hasRawRef = (e: MatterEvent) => {
 /** A source record's own instant, read by the caller from the record (never the instant an event claims for it). */
 export type InstantOf = (ref: string) => string | undefined;
 
-/**
- * The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves
- * forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask.
- */
+/** The records' own instants Life knows: a to-do item key's latest close in the ledger (`lastClosedAt`, which only moves forward, so a fold decides the same on every read); other records none yet. The ledger is read once, at the first ask. */
 export const recordInstantsNow = (): InstantOf => {
   let closes: Map<string, string> | undefined;
   return (ref) => {
@@ -335,11 +342,7 @@ export const recordInstantsNow = (): InstantOf => {
   };
 };
 
-/**
- * Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing
- * after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record
- * whose own instant (`instants`) is newer than his word (the safe reopen).
- */
+/** Whether Life's event `e` passes his hold on its field (`hold`, his last event on it): never, but a close or closing after his reopen, or a step's ending after his reopen of that step (his Undo, then a re-tick), citing a raw record whose own instant (`instants`) is newer than his word (the safe reopen). */
 const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
   ((hold.kind === "reopened" &&
     (e.kind === "closed" || e.kind === "closing")) ||
@@ -349,11 +352,7 @@ const isPastHold = (e: MatterEvent, hold: MatterEvent, instants: InstantOf) =>
     return at !== undefined && Date.parse(at) > Date.parse(hold.at);
   });
 
-/**
- * Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1), Life's own readings
- * beside it proving nothing: any other raw line may prove it, its instant shared too (a recording's turns can share
- * one); a drop needs no new line.
- */
+/** Whether Life's close or closing of `m` rests only on the line that raised it (3A, root cause 1), Life's own readings beside it proving nothing: any other raw line may prove it, its instant shared too (a recording's turns can share one); a drop needs no new line. */
 const isOnRaisingLineOnly = (m: MatterNow, e: MatterEvent) =>
   (e.kind === "closing" ||
     (e.kind === "closed" && e.ending === "done" && !e.why)) &&
@@ -434,13 +433,7 @@ function applyOneEvent(
   return { ...next, lastEventAt: e.at, revision: m.revision + 1 };
 }
 
-/**
- * `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats
- * every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back),
- * and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on
- * Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an
- * event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines.
- */
+/** `events` (in log order) folded into `fold`, in place, and returned. The combining rule: his event on a field beats every later event of Life's (a model's, code's) on it until his next one on it (his hand-back gives control back), and his ending corrects Life's; Life's events rest on raw evidence (an opening's primary too), a close or closing on Life's needs a record newer than it by `instants`, the record's own instant; a merged matter is never reopened; an event that changes nothing valid is refused. Resumable: the matter index (`matter-index.ts`) folds only new lines. */
 export function foldMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],
@@ -494,6 +487,11 @@ export function projectMatterEvents(
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
 
+/** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
+export const isActiveMatter = (
+  m: Pick<MatterNow, "lifecycle" | "mergedInto">
+) => isOpenMatter(m) || isClosingMatter(m);
+
 /** A step by its id or first ref, which owns it; later refs only cite evidence. */
 export const stepOfRef = (m: MatterNow, ref: string) =>
   m.steps.find((s) => s.id === ref || s.refs[0]?.ref === ref);
@@ -506,10 +504,7 @@ export const isClosingMatter = (
 /** A step still owed: not ended, nor ended on an unconfirmed clue. */
 const isOwed = (s: MatterNowStep) => !s.ending;
 
-/**
- * The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease
- * (`hasLiveLease`, the desk's `matter_work`). Pure.
- */
+/** The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease (`hasLiveLease`, the desk's `matter_work`). Pure. */
 export const uncarriedOpenMattersOf = (
   matters: readonly MatterNow[],
   hasLiveLease: (matterId: string) => boolean
@@ -580,174 +575,3 @@ export const matterEventsReachedOf = (
       );
     })
     .map((e) => e.id);
-
-export type MatterEventDraft = MatterEvent extends infer E
-  ? E extends MatterEvent
-    ? Omit<E, "id">
-    : never
-  : never;
-
-/** Why the writer refused an event. */
-export type MatterEventRefusal =
-  | "derived_only"
-  | "no_such_matter"
-  | "not_accepted"
-  | "number_not_in_source"
-  | "stale"
-  | "uncarried"
-  | "unverified";
-
-export interface AppendEventsOptions {
-  d?: Deletions;
-  /** What the run read: a model's event is refused without it. */
-  evidence?: ReadonlyMap<string, FreshRead>;
-  /** Expected revision per matterId before this batch; mismatches refuse as `stale`. */
-  expectedRevisions?: ReadonlyMap<string, number>;
-  file?: string;
-  /** When supplied, checks that every touched open matter has a carrier (`uncarriedOpenMattersOf`). */
-  hasLiveLease?: (matterId: string) => boolean;
-  /** Each record's own instant, for tests alone: Life reads `recordInstantsNow`. */
-  instantOf?: InstantOf;
-}
-
-/** Folds candidate `drafts` onto `existing` in memory without writing disk, returning the projected `MatterNow`. */
-export function projectMatterDrafts(
-  existing: MatterNow | undefined,
-  drafts: readonly MatterEventDraft[],
-  instants: InstantOf = recordInstantsNow()
-): MatterNow | undefined {
-  const fold = emptyMatterFold();
-  if (existing) {
-    fold.byId.set(existing.id, existing);
-  }
-  const events = drafts.map((d, i) =>
-    MatterEvent.parse({
-      ...d,
-      id: `mev_${(i + 1).toString(16).padStart(12, "0")}`,
-    })
-  );
-  foldMatterEvents(fold, events, instants, NO_DELETIONS);
-  const id = drafts[0]?.matterId ?? existing?.id;
-  return id ? fold.byId.get(id) : undefined;
-}
-
-function tryMatterGroup(
-  matterId: string,
-  group: readonly MatterEventDraft[],
-  state: MatterFold,
-  instants: InstantOf,
-  d: Deletions,
-  opts: AppendEventsOptions
-) {
-  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
-  const expected = opts.expectedRevisions?.get(matterId);
-  if (
-    expected !== undefined &&
-    state.byId.get(matterId)?.revision !== expected
-  ) {
-    return {
-      pending: [] as MatterEvent[],
-      refused: group.map((draft) => ({ draft, reason: "stale" as const })),
-    };
-  }
-  const trial: MatterFold = {
-    accepted: new Map(state.accepted),
-    byId: new Map(state.byId),
-    holds: new Map(state.holds),
-    refused: [],
-  };
-  const pending: MatterEvent[] = [];
-  for (const draft of group) {
-    const event = withSendersOf(
-      MatterEvent.parse({ ...draft, id: newId("mev") })
-    );
-    const before = trial.byId.get(matterId);
-    const bad =
-      !before && event.kind !== "opened"
-        ? ("no_such_matter" as const)
-        : unsupportedEventOf(event, before, opts.evidence);
-    if (bad) {
-      refused.push({ draft, reason: bad });
-      continue;
-    }
-    const n = trial.refused.length;
-    foldMatterEvents(trial, [event], instants, d);
-    if (trial.refused.length > n) {
-      refused.push({ draft, reason: "not_accepted" });
-    } else {
-      pending.push(event);
-    }
-  }
-  const after = trial.byId.get(matterId);
-  if (
-    pending.length > 0 &&
-    after &&
-    !pending.every((e) => e.by === "owner") &&
-    opts.hasLiveLease &&
-    uncarriedOpenMattersOf([after], opts.hasLiveLease).length > 0
-  ) {
-    return {
-      pending: [] as MatterEvent[],
-      refused: [
-        ...refused,
-        ...group.map((draft) => ({ draft, reason: "uncarried" as const })),
-      ],
-    };
-  }
-  return { after, pending, refused };
-}
-
-/**
- * Appends a batch of events in one fold and one atomic JSONL write (`batch-folds-once`): checks `expectedRevisions`,
- * `unsupportedEventOf`, fold acceptance, and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`).
- */
-export function appendMatterEvents(
-  drafts: readonly MatterEventDraft[],
-  opts: AppendEventsOptions = {}
-) {
-  const events: MatterEvent[] = [];
-  const refused: { draft: MatterEventDraft; reason: MatterEventRefusal }[] = [];
-  const matters = new Map<string, MatterNow>();
-  if (drafts.length === 0) {
-    return { events, matters, refused };
-  }
-  const { file = MATTER_LOG } = opts;
-  const d = opts.d ?? deletionsNow();
-  const instants = opts.instantOf ?? recordInstantsNow();
-  const state = foldMatterEvents(
-    emptyMatterFold(),
-    readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    instants,
-    d
-  );
-  for (const [matterId, group] of Map.groupBy(drafts, (x) => x.matterId)) {
-    const res = tryMatterGroup(matterId, group, state, instants, d, opts);
-    refused.push(...res.refused);
-    if (res.pending.length > 0 && res.after) {
-      events.push(...res.pending);
-      matters.set(matterId, res.after);
-      state.byId.set(matterId, res.after);
-    }
-  }
-  if (events.length > 0) {
-    appendJsonl(file, MatterEvent, events);
-  }
-  return { events, matters, refused };
-}
-
-/** Appends one event to the matter log via `appendMatterEvents`. */
-export function appendMatterEvent(
-  draft: MatterEventDraft,
-  opts: AppendEventsOptions = {}
-) {
-  const { events, matters, refused } = appendMatterEvents([draft], opts);
-  const [event] = events;
-  if (!event) {
-    return { refused: refused[0]?.reason ?? ("not_accepted" as const) };
-  }
-  return {
-    event,
-    isWritten: true,
-    matter: matters.get(event.matterId) as MatterNow,
-  };
-}
