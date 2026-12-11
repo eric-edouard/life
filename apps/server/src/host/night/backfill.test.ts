@@ -244,7 +244,7 @@ it("phase B writes the summaries once every week is read", async (): Promise<voi
   expect([again.heard, again.summarized]).toStrictEqual([[], []]);
 });
 
-it("a failing week logs and stops the turn, and the next turn reads it again", async (): Promise<void> => {
+it("backfill-failure-surfaces: a failing week fails its job (logged, thrown to its caller) and stops the turn; the next turn reads it again", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const logs = await import("../../core/log");
@@ -253,7 +253,7 @@ it("a failing week logs and stops the turn, and the next turn reads it again", a
   );
   const failing = madeUp({ episodes: async () => ({ failed: 1 }) });
   try {
-    await backfill(NOW, failing.steps);
+    await expect(backfill(NOW, failing.steps)).rejects.toThrow();
     expect(logged.mock.calls[0]?.[1]).toMatchObject({ step: "backfill" });
   } finally {
     logged.mockRestore();

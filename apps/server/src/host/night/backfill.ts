@@ -2,8 +2,6 @@ import { join } from "node:path";
 import { clock, daysBefore, iso, MIN, SECOND } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
-import { log } from "../../core/log";
-import { errorOf } from "../../core/log-line";
 import { listUsdOf } from "../../core/prices";
 import { readBackfillEngine, settings } from "../../core/settings";
 import { NIGHT_CALLS } from "../../memory/people/conversation-summaries";
@@ -339,8 +337,8 @@ async function backfillLater(
  * A turn of the backfill, from the nightly's tick: phase A reads his history's weeks (the voice notes heard, the units
  * collected, the episodes and the extract) newest month first; phase B then places the matters week by week and writes
  * the conversation summaries, oldest first. The turn keeps taking weeks until its twenty minutes are spent, the quota's
- * reserve is reached or the month's amount is passed; each week holds the memory lock for itself. A failing week is
- * logged and stops the turn: the next one retries it.
+ * reserve is reached or the month's amount is passed; each week holds the memory lock for itself. A failing week stops
+ * the turn and fails its job (its status and log show it): the next one retries it.
  */
 async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   const from = settings().backfillFrom;
@@ -381,8 +379,9 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
       await backfillLater(weeks, state, from, mayStart, steps);
     }
   } catch (e) {
-    log("run.error", { ...errorOf(e), step: "backfill" });
+    // Its job's status records the failure and the supervisor logs it (backfill-failure-surfaces).
     writeJson(STATE, state);
+    throw e;
   }
 }
 
