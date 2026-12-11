@@ -136,10 +136,10 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
           zones: ["core-pure", "records", "wire", "memory-time"].map(
             (name: string): { name: string; patterns: string[] } => ({
               name,
-              patterns: [`${source}${name}/**`],
+              patterns: [`${source}${name.replace("-pure", "")}/**`],
             })
           ),
-          rules: [{ from: "core", allow: [] }],
+          rules: [{ from: "core-pure", allow: [] }],
         },
       })
     );
