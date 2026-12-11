@@ -269,6 +269,6 @@
   "scripts/evals/replay.ts:Use parseScriptArgs": 1,
   "scripts/evals/voice-naming-score.ts:Use parseScriptArgs": 1,
   "scripts/voice/events.ts:Use parseScriptArgs": 1,
-  "scripts/voice/install-phone.ts:Use parseScriptArgs": 1,
+  "scripts/release/install-phone.ts:Use parseScriptArgs": 1,
   "scripts/voice/symbolicate.ts:Use parseScriptArgs": 1
 }

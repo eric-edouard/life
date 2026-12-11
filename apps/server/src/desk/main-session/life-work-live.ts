@@ -22,7 +22,7 @@ import { followEntry } from "./thread-entries";
 // changed, Life writes one entry under his yes and pushes it, once. Where it runs is what the code carries: the work's
 // last PR names its id in `life-work-shipped.json` (`mac`, `phone` or both). The Mac's is this running process's copy;
 // the phone's is the build its heartbeat names (`executableUUID`), as its kept dSYMs' `build.json` lists it
-// (`scripts/voice/dsyms.ts`). A phone build Life can't name (none kept) leaves it waiting, never told early.
+// (`scripts/release/dsyms.ts`). A phone build Life can't name (none kept) leaves it waiting, never told early.
 
 type Where = "mac" | "phone";
 
@@ -32,7 +32,7 @@ export const LIFE_WORK_ID = /^lw_[0-9a-f]{10}$/;
 /** Where each finished piece of Life work runs, as this running code carries it. */
 const SHIPPED_HERE = SHIPPED as Record<string, Where[]>;
 
-/** The dSYM store the phone builds keep (`scripts/voice/dsyms.ts`). */
+/** The dSYM store the phone builds keep (`scripts/release/dsyms.ts`). */
 const DSYMS = join(APP_MACHINE_DIR, "voice", "dsyms");
 
 /** The Life work the phone build `uuid` carries, as its build left it; none when Life can't name that build. */

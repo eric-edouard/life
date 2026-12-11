@@ -1,3 +1,5 @@
+// Ad hoc OTA page over the tailnet when the phone is away.
+
 import { existsSync } from "node:fs";
 import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,7 +14,7 @@ import {
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
-import { archive as archiveDsyms } from "../voice/dsyms";
+import { archive as archiveDsyms } from "./dsyms";
 import type { OtaBuild } from "./ota-server";
 import type { OtaTargetSpec } from "./ota-signing";
 import {
