@@ -507,11 +507,14 @@ const nextOf = (gen: Generator<Act>) => {
   return step.done ? undefined : step.value;
 };
 
-/** Merges newest-first generators k-way (ties broken by generator rank), pulling at most `limit + 1` acts. */
+/**
+ * Merges newest-first generators k-way (ties broken by generator rank): `limit` acts, then every act sharing the last
+ * one's instant, so a page never splits one instant and `before` (strict) loses none (action-log-tie-across-pages).
+ */
 function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
   const heads = cursors.map(nextOf);
-  const collected: Act[] = [];
-  while (collected.length <= limit) {
+  const acts: Act[] = [];
+  for (;;) {
     let best = -1;
     for (let i = 0; i < heads.length; i += 1) {
       const h = heads[i];
@@ -520,20 +523,20 @@ function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
       }
     }
     if (best < 0) {
-      break;
+      return { acts, more: false };
     }
-    collected.push(heads[best] as Act);
-    if (collected.length > limit) {
-      break;
+    const head = heads[best] as Act;
+    if (acts.length >= limit && head.at !== acts.at(-1)?.at) {
+      return { acts, more: true };
     }
+    acts.push(head);
     heads[best] = nextOf(cursors[best] as Generator<Act>);
   }
-  return collected;
 }
 
 /**
- * The action log, newest first: at most `limit` acts before `before` (an instant, ISO; default: every one), and whether older
- * ones remain (`more`: read on with `before` the last one's `at`).
+ * The action log, newest first: `limit` acts before `before` (an instant, ISO; default: every one), more only to finish
+ * the last one's instant, and whether older ones remain (`more`: read on with `before` the last one's `at`).
  */
 function readActionLog(
   q: { before?: string; limit?: number } = {},
@@ -551,19 +554,18 @@ function readActionLog(
     appointmentActsGen(q.before, deleted),
     agentActsGen(q.before, deleted, limit),
   ];
-  let collected: Act[];
+  let page: ReturnType<typeof mergeCursors>;
   try {
-    collected = mergeCursors(cursors, limit);
+    page = mergeCursors(cursors, limit);
   } finally {
     for (const c of cursors) {
       c.return(undefined);
     }
   }
-  const acts = withAgentChangeOutcomes(
-    collected.slice(0, limit),
-    pendingChanges
-  );
-  return { acts, more: collected.length > limit };
+  return {
+    acts: withAgentChangeOutcomes(page.acts, pendingChanges),
+    more: page.more,
+  };
 }
 
 export type { Act };

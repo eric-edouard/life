@@ -350,7 +350,12 @@ function referenceActionLog(
           !isGone(a.ref, deleted)
       )
       .sort((a, b) => b.at.localeCompare(a.at));
-    return { acts: all.slice(0, limit), more: all.length > limit };
+    // A page never splits one instant (action-log-tie-across-pages).
+    let end = limit;
+    while (end > 0 && end < all.length && all[end]?.at === all[end - 1]?.at) {
+      end += 1;
+    }
+    return { acts: all.slice(0, end), more: all.length > end };
   } finally {
     db.close();
   }
@@ -589,6 +594,21 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     acts: [],
     more: true,
   });
+
+  // action-log-tie-across-pages: reading on with `before` the last act's `at` loses no act sharing that instant.
+  expect(new Set(fullRef.acts.map((a) => a.at)).size).toBeLessThan(
+    fullRef.acts.length
+  );
+  for (const limit of [1, 3]) {
+    const walked: Act[] = [];
+    let page = readActionLog({ limit }, deleted);
+    walked.push(...page.acts);
+    while (page.more) {
+      page = readActionLog({ before: walked.at(-1)?.at, limit }, deleted);
+      walked.push(...page.acts);
+    }
+    expect(walked).toStrictEqual(fullRef.acts);
+  }
 
   // Walk page by page with `before` and confirm exact parity at every step.
   const distinctInstants = [...new Set(fullRef.acts.map((a) => a.at))];
