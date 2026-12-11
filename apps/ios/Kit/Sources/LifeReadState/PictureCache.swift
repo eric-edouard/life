@@ -147,7 +147,7 @@ public final class PictureCache {
         while diskOrder.count > diskMaxFiles || diskBytes > diskMaxBytes, let oldest = diskOrder.first {
             diskOrder.removeFirst()
             if let bytes = diskSizes.removeValue(forKey: oldest) { diskBytes -= bytes }
-            if let path = file(oldest) { do { try files.removeItem(at: path) } catch { } }
+            if let path = file(oldest) { do { try files.removeItem(at: path) } catch {} }
         }
     }
 
