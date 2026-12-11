@@ -216,7 +216,10 @@ const buildMacApp = async (): Promise<void> => {
 
 const buildVoiceQuiet = async (): Promise<void> => {
   const quiet = ["--package-path", join(ROOT, "apps", "voice-quiet")];
-  const scratch = ["--scratch-path", join(ROOT, ".build", "voice-quiet-release")];
+  const scratch = [
+    "--scratch-path",
+    join(ROOT, ".build", "voice-quiet-release"),
+  ];
   await run([
     "swift",
     "build",

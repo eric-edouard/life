@@ -138,8 +138,9 @@ export const readPeripheryFindings = async (
           | readonly ["apps/ios/LifeWire", "life-wire"]
           | readonly ["apps/ios/Kit", "kit"]
           | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/voice-quiet", "voice-quiet"]): Promise<GateFinding[]> =>
-          readPackageFindings(root, name, built)
+          | readonly ["apps/voice-quiet", "voice-quiet"]): Promise<
+          GateFinding[]
+        > => readPackageFindings(root, name, built)
       )
     )
   ).flat();
@@ -173,7 +174,8 @@ if (import.meta.main) {
           | readonly ["apps/ios/LifeWire", "life-wire"]
           | readonly ["apps/ios/Kit", "kit"]
           | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/voice-quiet", "voice-quiet"]): boolean => name !== known
+          | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
+          name !== known
       )
     )
   ) {
@@ -198,7 +200,8 @@ if (import.meta.main) {
             | readonly ["apps/ios/LifeWire", "life-wire"]
             | readonly ["apps/ios/Kit", "kit"]
             | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/voice-quiet", "voice-quiet"]): string => `${root}/`
+            | readonly ["apps/voice-quiet", "voice-quiet"]): string =>
+            `${root}/`
         )
       )
     );
