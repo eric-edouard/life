@@ -4,7 +4,7 @@ import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
-import { watchTurnOf } from "./codex-turn-watch";
+import { turnUsageOf, watchTurnOf } from "./codex-turn-watch";
 
 /** The desk's answer in memory, not over a socket (#2422). */
 const askDesk = (_door: unknown, usd: number) =>
@@ -22,6 +22,7 @@ const turnOf = (ends: unknown[] = []) =>
   ({
     calls: 0,
     first: null,
+    helpers: new Map(),
     invalidCalls: invalidCallsOf(),
     isCancelled: false,
     last: null,
@@ -171,4 +172,19 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
   expect(sent.at(-1)?.[0]).not.toBe("turn/interrupt");
   tool("thr_1");
   expect(sent.at(-1)?.[0]).toBe("turn/interrupt");
+});
+
+test("codex-subagent-tokens-count: a helper thread's tokens count toward the turn's spending stop and its usage, from its total at the turn's start", async () => {
+  const sent: string[] = [];
+  const turn = { ...turnOf(), helpersBefore: new Map([["thr_helper", { outputTokens: 5 }]]) } as Turn;
+  const hear = watchOf(sent);
+  hear(
+    "thread/tokenUsage/updated",
+    { threadId: "thr_helper", tokenUsage: { total: { inputTokens: 0, outputTokens: 10_000_005 } } },
+    turn
+  );
+  await flush();
+  expect(sent).toEqual(["turn/steer"]);
+  expect(turnUsageOf(turn)?.tokensOut).toBe(10_000_000);
+  expect(turn.calls).toBe(0);
 });

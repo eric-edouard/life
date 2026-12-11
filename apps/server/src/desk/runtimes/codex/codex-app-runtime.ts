@@ -419,6 +419,8 @@ const openOf =
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
     let lastThreadTotal: TokenBreakdown | undefined;
+    /** Its helpers' (subagent threads') totals at the last turn's end, by thread id. */
+    const helperTotals = new Map<string, TokenBreakdown>();
     let ref = resume ?? "";
     let inForce = "";
     const spending = inTurnSpendingStop(a.door);
@@ -443,8 +445,11 @@ const openOf =
       },
       onNotice: (method: string, params: Record<string, unknown>) => {
         const turn = turns.current;
+        subscribeHelpers(params);
         if (turn) {
-          handleNotification(method, params, turn);
+          if (!helperTotals.has(String(params.threadId))) {
+            handleNotification(method, params, turn);
+          }
           onNotified(method, params, turn);
           return;
         }
@@ -460,6 +465,21 @@ const openOf =
         }
       },
     };
+    /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
+    function subscribeHelpers(params: Record<string, unknown>) {
+      const item = params.item as
+        | { receiverThreadIds?: string[]; type?: string }
+        | undefined;
+      if (params.threadId !== ref || item?.type !== "collabAgentToolCall") {
+        return;
+      }
+      for (const id of item.receiverThreadIds ?? []) {
+        if (!helperTotals.has(id)) {
+          helperTotals.set(id, {});
+          server.subscribe(id, ear);
+        }
+      }
+    }
     /** Set by `close`: a thread `thread/start` gives after it is let go at once. */
     let isClosed = false;
     /** Lets the thread go: unsubscribed, the server kept for the others. */
@@ -467,8 +487,8 @@ const openOf =
       isClosed = true;
       // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
       compacting?.reject(new Error("cancelled"));
-      if (ref) {
-        server.release(ref);
+      for (const id of [ref, ...helperTotals.keys()].filter(Boolean)) {
+        server.release(id);
       }
       gone.resolve();
       return Promise.resolve();
@@ -505,6 +525,8 @@ const openOf =
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
         first: null,
+        helpers: new Map(),
+        helpersBefore: new Map(helperTotals),
         invalidCalls: invalidCallsOf(),
         last: null,
         openItems: new Set(),
@@ -553,6 +575,9 @@ const openOf =
         const usage = turnUsageOf(turn);
         if (turn.total) {
           lastThreadTotal = turn.total;
+        }
+        for (const [id, total] of turn.helpers) {
+          helperTotals.set(id, total);
         }
         return { ...end, usage };
       });

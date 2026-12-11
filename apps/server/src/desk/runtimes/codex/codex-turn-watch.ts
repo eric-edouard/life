@@ -31,6 +31,10 @@ export interface ActiveTurn extends ActiveTurnBase {
   calls: number;
   /** Its context size at its first model call (`last`: at its latest). */
   first: number | null;
+  /** Its helpers' (subagent threads') latest totals, by thread id: their tokens count toward its spending stop. */
+  helpers: Map<string, TokenBreakdown>;
+  /** Those helpers' totals at its start (a helper may outlive a turn): each token is counted once. */
+  helpersBefore?: ReadonlyMap<string, TokenBreakdown>;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's MCP calls. */
   invalidCalls: ReturnType<typeof invalidCallsOf>;
   /** The spending stop's line was steered into it. */
@@ -121,11 +125,32 @@ export function codexTurnUsageOf(
 export const isSpent = (u: Usage): boolean =>
   u.tokensIn + u.tokensCached + u.tokensOut > 0;
 
-/** What turn `turn` spent so far, from its thread's totals; none before Codex reported any. */
-export const turnUsageOf = (turn: ActiveTurn): Usage | undefined =>
-  turn.total
-    ? codexTurnUsageOf(turn.total, turn.prevTotal, turn.first, turn.last)
-    : undefined;
+/** What turn `turn` spent so far, from its thread's and its helpers' totals, one `Usage` each. */
+const usagesOf = (turn: ActiveTurn): Usage[] => [
+  ...(turn.total
+    ? [codexTurnUsageOf(turn.total, turn.prevTotal, turn.first, turn.last)]
+    : []),
+  ...[...turn.helpers].map(([id, total]) =>
+    codexTurnUsageOf(total, turn.helpersBefore?.get(id))
+  ),
+];
+
+/** What turn `turn` spent so far, its helpers' tokens included; none before Codex reported any. */
+export function turnUsageOf(turn: ActiveTurn): Usage | undefined {
+  const usages = usagesOf(turn);
+  if (usages.length === 0) {
+    return;
+  }
+  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut") =>
+    usages.reduce((n, u) => n + u[k], 0);
+  return {
+    contextFirst: turn.first,
+    contextLast: turn.last,
+    tokensCached: sum("tokensCached"),
+    tokensIn: sum("tokensIn"),
+    tokensOut: sum("tokensOut"),
+  };
+}
 
 /** The end of a turn the runtime stopped itself. */
 export const stoppedEndOf = ({
@@ -232,12 +257,31 @@ export function watchTurnOf(
       }).catch(() => undefined);
     }
   };
+  /** Prices what the turn spent so far, its helpers' tokens at the agent's model; past the stop, its line is steered in once. */
+  const heardSpend = (turn: ActiveTurn) =>
+    spending.heard(runningUsdOf("codex", a.model, usagesOf(turn))).then((line) => {
+      if (line && !turn.isStopSteered) {
+        turn.isStopSteered = true;
+        if (turn.turnId) {
+          markTurnStopped(turn.turnId, line);
+        }
+        steer(turn, line);
+      }
+    });
   return (
     method: string,
     params: Record<string, unknown>,
     turn: ActiveTurn
   ) => {
+    const isSpendNotice = method === "thread/tokenUsage/updated";
     if (params.threadId !== thread()) {
+      // A helper (a subagent's thread): only its tokens count, toward this turn's stop (codex-subagent-tokens-count).
+      const total = (params.tokenUsage as { total?: TokenBreakdown } | undefined)
+        ?.total;
+      if (isSpendNotice && total) {
+        turn.helpers.set(String(params.threadId), total);
+        heardSpend(turn);
+      }
       return;
     }
     const item = params.item as Record<string, unknown> | undefined;
@@ -246,17 +290,8 @@ export function watchTurnOf(
     if (why) {
       stopTurn(turn, why, false);
     }
-    if (method === "thread/tokenUsage/updated" && turn.total) {
-      const usage = codexTurnUsageOf(turn.total, turn.prevTotal);
-      spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
-        if (line && !turn.isStopSteered) {
-          turn.isStopSteered = true;
-          if (turn.turnId) {
-            markTurnStopped(turn.turnId, line);
-          }
-          steer(turn, line);
-        }
-      });
+    if (isSpendNotice && turn.total) {
+      heardSpend(turn);
       return;
     }
     const u =
