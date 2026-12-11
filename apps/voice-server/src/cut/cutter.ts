@@ -71,7 +71,7 @@ const widestGap = (open: Span[], from: number, to: number, said: number) => {
   let best = to;
   let widest = Number.NEGATIVE_INFINITY;
   let kept = 0;
-  for (let j = from; j <= to; j += 1) {
+  for (let j: number = from; j <= to; j += 1) {
     const span = open[j] ?? { end: 0, kept: 0, start: 0 };
     kept += span.kept;
     const gap = (open[j + 1]?.start ?? said) - span.end;
@@ -158,11 +158,11 @@ export async function cut(
   let heldSource: string | undefined;
   for (const group of fragmentBlocks(db, now)) {
     // biome-ignore lint/performance/noAwaitInLoops: blocks in source order
-    const result = await (group[0]?.fragment.sourceId === heldSource
+    const result = await (group.block[0]?.sourceId === heldSource
       ? undefined
-      : cutSource(db, audio, group, vouched, now, price));
+      : cutSource(db, audio, group, vouched, price));
     if (result?.isHeld === true) {
-      heldSource = group[0]?.fragment.sourceId;
+      heldSource = group.block[0]?.sourceId;
     }
     if (typeof result?.wakeAt === "number") {
       wakes.push(result.wakeAt);
@@ -171,83 +171,80 @@ export async function cut(
   return wakes.length > 0 ? Math.min(...wakes) : null;
 }
 
-// One fragment of lookahead keeps a SQL page seam from becoming a silence or widest gap.
-function* fragmentBlocks(
-  db: Db,
-  now: number
-): Generator<{ fragment: Fragment; heard: Date | null; sent: Date | null }[]> {
-  const group: { fragment: Fragment; heard: Date | null; sent: Date | null }[] =
-    [];
-  for (const row of openFragments(db)) {
-    if (group[0] && group[0].fragment.sourceId !== row.fragment.sourceId) {
-      yield group.splice(0);
-    }
-    group.push(row);
-    const { last } = blockFrom(
-      group.map((r) => spanOf(r.fragment.map)),
-      0,
-      row.sent?.getTime() ?? null,
-      row.heard?.getTime() ?? null,
-      now
-    );
-    if (last !== null && last < group.length - 1) {
-      yield group.splice(0, last + 1);
-    }
-  }
-  if (group.length > 0) {
-    yield group;
-  }
+interface FragmentRow {
+  fragment: Fragment;
+  heard: Date | null;
+  sent: Date | null;
+}
+interface FragmentBlock {
+  block: Fragment[];
+  decision: ReturnType<typeof blockFrom>;
 }
 
-// One source's open fragments, in capture order, with what the phone last said.
+// Decide with lookahead once; admission keeps that decision after the lookahead leaves.
+const decidedBlocks = function* decidedBlocks(
+  group: FragmentRow[],
+  now: number,
+  isComplete: boolean
+): Generator<FragmentBlock> {
+  while (group.length > 0) {
+    const decision = blockFrom(
+      group.map((r) => spanOf(r.fragment.map)),
+      0,
+      group[0]?.sent?.getTime() ?? null,
+      group[0]?.heard?.getTime() ?? null,
+      now
+    );
+    if (
+      !isComplete &&
+      (decision.last === null || decision.last === group.length - 1)
+    ) {
+      return;
+    }
+    yield {
+      block: group
+        .splice(0, decision.last === null ? group.length : decision.last + 1)
+        .map((r) => r.fragment),
+      decision,
+    };
+  }
+};
+
+function* fragmentBlocks(db: Db, now: number): Generator<FragmentBlock> {
+  const group: FragmentRow[] = [];
+  for (const row of openFragments(db)) {
+    if (group[0] && group[0].fragment.sourceId !== row.fragment.sourceId) {
+      yield* decidedBlocks(group, now, true);
+    }
+    group.push(row);
+    yield* decidedBlocks(group, now, false);
+  }
+  yield* decidedBlocks(group, now, true);
+}
+
 const cutSource = async (
   db: Db,
   audio: AudioStore,
-  group: { fragment: Fragment; heard: Date | null; sent: Date | null }[],
+  { block, decision }: FragmentBlock,
   vouched: () => Date,
-  now: number,
   price: AdmissionPrice
-) => {
-  const stopped = { isHeld: true, wakeAt: null };
-  const fragments = group.map((r) => r.fragment);
-  const spans = fragments.map((f) => spanOf(f.map));
-  const sent = group[0]?.sent?.getTime() ?? null;
-  const heard = group[0]?.heard?.getTime() ?? null;
-  for (let from = 0; from < spans.length; ) {
-    const { last, onSilence, wakeAt } = blockFrom(
-      spans,
-      from,
-      sent,
-      heard,
-      now
-    );
-    if (typeof last !== "number") {
-      return {
-        isHeld: false,
-        wakeAt,
-      };
-    }
-    const block = fragments.slice(from, last + 1);
-    const end = Math.max(...spans.slice(from, last + 1).map((s) => s.end));
-    const isPastVouched = () => end > vouched().getTime();
-    if (isPastVouched()) {
-      return stopped;
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: blocks in order
-    const held = await close(
-      db,
-      audio,
-      block,
-      onSilence,
-      isPastVouched,
-      price
-    ).catch((error: unknown) => failed(db, audio, block, error));
-    if (held === "held") {
-      return stopped;
-    }
-    from = last + 1;
+): Promise<{ isHeld: boolean; wakeAt: number | null }> => {
+  if (decision.last === null) {
+    return { isHeld: false, wakeAt: decision.wakeAt };
   }
-  return { isHeld: false, wakeAt: stopped.wakeAt };
+  const end = Math.max(...block.map((f) => spanOf(f.map).end));
+  const isPastVouched = () => end > vouched().getTime();
+  const held = isPastVouched()
+    ? "held"
+    : await close(
+        db,
+        audio,
+        block,
+        decision.onSilence,
+        isPastVouched,
+        price
+      ).catch((error: unknown) => failed(db, audio, block, error));
+  return { isHeld: held === "held", wakeAt: decision.wakeAt };
 };
 
 const MAX_FAILURES = 3;

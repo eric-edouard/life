@@ -37,16 +37,31 @@ import { CUT_ALWAYS_CAUSES, turnRuleOf } from "./turn-modes";
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
 // fencing (`fenceOpenTurn`, `cancelOpenTurn`). Every durable transition goes through `settle-agent-turn.ts`.
 
-/** Recovery has no Run.end usage: read the same session interval the restart cut accounts for. */
+/** The uncounted interval of a recovered turn; a reminder already recorded its first run. */
+const readRecoveredUsage = (
+  desk: Desk,
+  turn: TurnRow,
+  runtime: string | null | undefined
+): RunEnd["usage"] => {
+  const read =
+    typeof runtime === "string"
+      ? runtimeFor(desk, runtime)?.readSpentSince
+      : undefined;
+  return turn.ended_at === null &&
+    typeof turn.session === "string" &&
+    read !== undefined
+    ? read(turn.session, turn.reminded_at ?? turn.started_at)
+    : undefined;
+};
+
+/** Recovery has no Run.end usage: read the same interval the restart cut accounts for. */
 const settleRecoveredTurn = (desk: Desk, id: number, end: RunEnd) => {
   const turn = turnOf(desk.db, id);
-  const agent = turn && !turn.ended_at && agentOf(desk.db, turn.agent_id);
-  const read = agent && runtimeFor(desk, agent.runtime)?.readSpentSince;
+  const agent =
+    turn && !turn.ended_at ? agentOf(desk.db, turn.agent_id) : undefined;
   const usage =
     end.usage ??
-    (turn?.session && read
-      ? read(turn.session, turn.reminded_at ?? turn.started_at)
-      : undefined);
+    (turn ? readRecoveredUsage(desk, turn, agent?.runtime) : undefined);
   return settleAgentTurn(desk, id, { ...end, usage });
 };
 
@@ -250,11 +265,7 @@ export function endTurnsCutByRestart(desk: Desk) {
       `select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in ('${CUT_ALWAYS_CAUSES.join("', '")}'))`
     )
     .all()) {
-    const read = t.runtime && runtimeFor(desk, t.runtime)?.readSpentSince;
-    const usage =
-      t.session && read
-        ? read(t.session, t.reminded_at ?? t.started_at)
-        : undefined;
+    const usage = readRecoveredUsage(desk, t, t.runtime);
     if (desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", usage))()) {
       logTurnEnded(t, "cut", usage);
     }

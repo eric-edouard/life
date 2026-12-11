@@ -125,7 +125,7 @@
   "lint/nursery/noNegatedArrayPredicate": 99,
   "lint/nursery/noNestedTemplateLiterals": 214,
   "lint/nursery/noNewArray": 20,
-  "lint/nursery/noNull": 4395,
+  "lint/nursery/noNull": 4392,
   "lint/nursery/noProcessExit": 85,
   "lint/nursery/noPromiseExecutorReturn": 49,
   "lint/nursery/noReactObjectTypeAsDefaultProp": 2,
