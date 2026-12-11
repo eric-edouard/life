@@ -68,3 +68,29 @@ export const FoundQuote = z
   .object({ at: isoDateTime, text: z.string().min(1).max(QUOTE_CHARS) })
   .strict();
 export type FoundQuote = z.infer<typeof FoundQuote>;
+
+/**
+ * A stored record read back: undefined when absent or in an older version (then it is due); its data in the current
+ * shape. Any other shape (a newer or unknown version, a current version that fails) throws: a write or a migration is
+ * wrong, never silently read as none.
+ */
+export const storedRecordOf = <
+  T extends z.ZodObject<{ schemaVersion: z.ZodLiteral<number> }>,
+>(
+  record: T,
+  value: unknown
+): z.infer<T> | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  const parsed = record.safeParse(value);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  const version = z.object({ schemaVersion: z.number() }).safeParse(value)
+    .data?.schemaVersion;
+  if (version !== undefined && version < record.shape.schemaVersion.value) {
+    return undefined;
+  }
+  throw new Error(`an unknown stored shape: ${parsed.error.message}`);
+};

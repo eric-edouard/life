@@ -1,5 +1,6 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { clock, DAY } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
@@ -276,6 +277,35 @@ test("a group chat-day goes to whoever wrote in it, with only his and their line
   expect(of(["person:7"])).toEqual([]);
 });
 
+describe("addons-stored-shape-unknown", () => {
+  it("a persona of an unknown version, or its own version broken, throws instead of reading as none", async () => {
+    const ref = "person:unknown-shape";
+    const write = (fields: object): Promise<number> =>
+      Bun.write(
+        personaPath(ref),
+        JSON.stringify({
+          built: "2026-11-08T00:00:00.000Z",
+          gist: "g",
+          inputs: "a",
+          lines: [],
+          madeBy: { model: "m", prompt: "p", run: "r" },
+          page: ref,
+          ...fields,
+        })
+      );
+    try {
+      await write({ schemaVersion: 2 });
+      expect(readPersona(ref)?.gist).toBe("g");
+      await write({ schemaVersion: 3 });
+      expect(() => readPersona(ref)).toThrow("an unknown stored shape");
+      await write({ schemaVersion: 2, surprise: true });
+      expect(() => readPersona(ref)).toThrow("an unknown stored shape");
+    } finally {
+      await rm(personaPath(ref), { force: true });
+    }
+  });
+});
+
 test("a persona in an older shape reads as none, so it is due at the next run (no migration)", async () => {
   const ref = "person:older-shape";
   await Bun.write(
@@ -543,6 +573,29 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
       );
     }
   };
+  const movedWhileWaiting = async (): Promise<void> => {
+    // addons-persona-moved-while-waiting: Pa's new line lands while only Pb is eligible; the cursor moves past it, and
+    // Pa is still read once a week old.
+    events = [...events, chat("+1", "2026-10-01", 3)];
+    age(bo);
+    expect(await night()).toStrictEqual([]);
+    age(ana);
+    expect(await night()).toStrictEqual(["Test Pa"]);
+  };
+  const ownerWeekly = async (): Promise<void> => {
+    // addons-persona-owner-weekly: his persona a week old with nothing new is read whole once, then not every night.
+    age(OWNER);
+    expect(await night()).toStrictEqual([OWNER]);
+    age(OWNER);
+    expect(await night()).toStrictEqual([]);
+    const tablesSpy = spyOn(sources, "tables");
+    try {
+      await personas({}, warm.deps);
+      expect(tablesSpy).not.toHaveBeenCalled();
+    } finally {
+      tablesSpy.mockRestore();
+    }
+  };
   try {
     setSettings({ personal: { personas: {} } });
     writeOwner();
@@ -560,6 +613,8 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
     expect(await night()).toEqual([]);
     age(bo);
     expect(await night()).toEqual(["Test Pb"]);
+    await movedWhileWaiting();
+    await ownerWeekly();
   } finally {
     setSettings({ personal: was ?? null });
     peopleSpy.mockRestore();

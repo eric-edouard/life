@@ -124,7 +124,7 @@ export const communicationStyleTargetsOf = (
 export function dueStylesOf(
   samples: ReadonlyMap<string, StyleSample>,
   named: (ref: string) => string,
-  styleOf: (ref: string) => { built: string; inputs: string } | null,
+  styleOf: (ref: string) => { built: string; inputs: string } | undefined,
   now: Date
 ) {
   const targets = [...samples]
