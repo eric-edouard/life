@@ -16,14 +16,13 @@ import { exchangesOf } from "./exchanges";
 import { checkedOf } from "./moves";
 import type { People } from "./read-people";
 import {
-  makeReplies,
   promptDigestOf,
   READS,
   readReplies,
   readReplyIndex,
   replyOf,
 } from "./read-replies";
-import { storeReply } from "./store-reply";
+import { makeReplies, storeReply } from "./store-reply";
 
 const START = Date.parse("2026-10-01T12:00:00.000Z");
 const msg = (ms: number, fromMe: boolean, text = "hello"): SourceEvent => ({

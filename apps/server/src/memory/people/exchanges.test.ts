@@ -2,12 +2,7 @@ import { expect, test } from "bun:test";
 import { HOUR, MIN } from "../../core/clock";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import type { SourceEvent } from "../../records/source";
-import {
-  EXCHANGE_ENDS_AFTER,
-  exchangesOf,
-  isFinished,
-  isTwoWay,
-} from "./exchanges";
+import { EXCHANGE_ENDS_AFTER, exchangesOf, isFinished } from "./exchanges";
 
 const START = Date.parse("2026-10-01T22:00:00.000Z");
 const msg = (ms: number, fromMe = false): SourceEvent => ({
@@ -53,12 +48,6 @@ test("the persona's prompt says the quiet in words: changing one without the oth
 
 test("no message, no exchange", () => {
   expect(exchangesOf([])).toEqual([]);
-});
-
-test("a chat is two-way when both sides wrote in it", () => {
-  expect(isTwoWay([msg(0), msg(1, true)])).toBe(true);
-  expect(isTwoWay([msg(0), msg(1)])).toBe(false);
-  expect(isTwoWay([msg(0, true)])).toBe(false);
 });
 
 test("the conversation quiet is 5 minutes: 4:59 stays one, 5:00 cuts, whoever speaks, from the turn's end", () => {

@@ -1,5 +1,5 @@
 import { LedgerEntry } from "../../records/ledger-entry";
-import { tasksOf } from "../units/agent-tasks";
+import { tasksOf } from "../store/agent-tasks";
 import {
   readLedgerAskById,
   readLedgerByKind,

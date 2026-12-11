@@ -193,7 +193,7 @@ test("a payment after crossing the date line stays under its episode on that his
       ]),
   });
   const replies = spyOn(
-    await import("../people/read-replies"),
+    await import("../people/store-reply"),
     "makeReplies"
   ).mockResolvedValue({ failed: [], stored: 1 });
   try {

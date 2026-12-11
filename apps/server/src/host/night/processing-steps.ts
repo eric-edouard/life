@@ -6,6 +6,7 @@ import { isOn } from "../../core/outputs";
 import { settings } from "../../core/settings";
 import { appointments } from "../../memory/appointments/build-appointments";
 import { communicationStyles } from "../../memory/communication-styles/communication-styles";
+import { recordCorrections } from "../../memory/corrections/record-corrections";
 import { sentDraftsNow } from "../../memory/decisions/agent-questions";
 import { shownClipsOf } from "../../memory/decisions/voice-decisions";
 import { episodes, episodesStep } from "../../memory/episodes/episodes";
@@ -478,7 +479,11 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     perNight:
       "The observations filed to each page due tonight (its cap), with their page files.",
     run: (_ctx, opts = {}) =>
-      pages({ only: opts.only, rebuild: opts.rebuild ?? false }),
+      pages({
+        only: opts.only,
+        rebuild: opts.rebuild ?? false,
+        recordCorrections,
+      }),
   }),
   defineStep({
     inNight: true,

@@ -14,7 +14,6 @@ import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import type { Unit } from "../../records/unit";
-import { recordCorrections } from "../corrections/record-corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import {
@@ -507,6 +506,8 @@ function oftenBy(
 interface PagesOptions {
   only?: string;
   rebuild?: boolean;
+  /** Appends his edits on a page before it is rewritten or removed: the corrections writer, passed by the night's step so this pass imports no writer of another stage. */
+  recordCorrections: (list: Correction[]) => unknown;
 }
 
 /** `bun life memory pages`. Its callers hold the memory lock (`locked`, memory-lock.ts); the nightly commits what it writes. */
@@ -538,7 +539,7 @@ export async function pages(opts: PagesOptions) {
     targets: all,
   } = await targets(current.observations, people);
   const refs = refContext(people, close, contextPeopleBy(levels));
-  const { only } = opts;
+  const { only, recordCorrections } = opts;
   const chosen = only
     ? all.filter(
         (t) =>

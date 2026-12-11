@@ -12,7 +12,11 @@
 // 14: the projection engine's cursor and `deletions` stamp replace `meta`; `position` is a log ordinal, not a byte.
 // 15: Life's `revised` and `watch` that change nothing are refused.
 // 16: `changed_at`, a matter's last event instant, so the sweep reads recently closed matters by index.
-export const INDEX_VERSION = 16;
+// 17: the same watch again keeps its `since`; `MARKED_WHERE` indexes his marked matters (a corrupt row reads unmarked).
+export const INDEX_VERSION = 17;
+
+export const MARKED_WHERE =
+  "iif(json_valid(matter_json), json_extract(matter_json, '$.feedback'), null) is not null";
 
 export const SCHEMA = `
 create table if not exists matters (
@@ -31,6 +35,7 @@ create index if not exists matters_by_status on matters (status, position);
 create index if not exists matters_by_primary_ref on matters (primary_ref, status);
 create index if not exists matters_by_changed on matters (status, changed_at);
 create index if not exists matters_by_latest_ref on matters (latest_ref_at) where latest_ref_at is not null;
+create index if not exists matters_by_feedback on matters (status) where iif(json_valid(matter_json), json_extract(matter_json, '$.feedback'), null) is not null;
 create table if not exists hidden_closures (id text primary key, closure_json text not null);
 create table if not exists log_refs (
   ref text primary key

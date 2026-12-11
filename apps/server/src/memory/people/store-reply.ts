@@ -1,6 +1,33 @@
+import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import type { CallReads } from "../../models/model-call";
+import { MAY_KEEP, promptText } from "../../models/prompt-parts";
+import type { AskedRead } from "../../records/read-reply";
 import { ReadReply } from "../../records/read-reply";
+import type { Step } from "../runs/run";
+import { inBatches } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
+import { promptDigestOf, READS } from "./read-replies";
+
+/** One call: what the model is shown (`input`), the key of each message its lines are, the instant of the first, and where each item starts in them. */
+interface Call {
+  /** What a reply must pass before it is stored (the voice naming's `checkedVoices`); it may throw, so nothing is stored. */
+  checked?: (reply: unknown) => unknown;
+  /** The local day its lines are of, for the reads that store it (the day record's). */
+  day?: string;
+  firstAt: string;
+  input: object;
+  /** The digest of what it was shown, for the reads that store it (the day record's): its evidence's refs. */
+  inputs?: string;
+  keys: string[];
+  /** Who wrote its lines, for the read that stores it (the arrival confirm). */
+  people?: string[];
+  /** What the call is shown, counted per source (`readsOf`). */
+  reads: CallReads;
+  starts: number[];
+  /** The unit its lines are of, for the reads that store it (the arrival reader's). */
+  unit?: string;
+}
 
 /**
  * Stores one reply line in the month file of its batch's first message (`firstAt`): the one writer of
@@ -11,3 +38,79 @@ export const storeReply = (
   firstAt: string,
   where = READ_REPLIES
 ) => appendJsonl(readReplyPath(firstAt, where), ReadReply, [line]);
+
+/** A call to make, with the instant of its newest exchange (the night asks the newest first). */
+export interface Asked {
+  at: string;
+  call: Call;
+  read: AskedRead;
+}
+
+/**
+ * Makes each call, a few at a time, and stores its reply as given (except the voice naming, stored after `checkedVoices`), with what made it (`madeBy`), the
+ * digest of the prompt's text and the keys of the messages it read. A call that fails, or a reply that is not one (an
+ * object with its `exchanges` or its `summary`), stores nothing, is returned in `failed` and is asked again at the next pass.
+ */
+export async function makeReplies(
+  asked: Asked[],
+  step: Pick<
+    Step,
+    "ask" | "attempt" | "dir" | "keeps" | "llm" | "madeBy" | "run"
+  >,
+  where = READ_REPLIES
+) {
+  const wordings = Object.fromEntries(
+    [...new Set(asked.map((a) => a.read))].map((r) => [
+      r,
+      promptDigestOf(
+        promptText(
+          READS[r].prompt,
+          step.keeps(READS[r].prompt) ? [MAY_KEEP] : []
+        )
+      ),
+    ])
+  );
+  let stored = 0;
+  const failed: Asked[] = [];
+  await inBatches(asked, step, async (one, dir) => {
+    const { call, read } = one;
+    const ok = await step.attempt(
+      async () => {
+        const { prompt } = READS[read];
+        const answer = await step.ask({
+          dir,
+          input: call.input,
+          prompt,
+          reads: call.reads,
+        });
+        const reply = call.checked ? call.checked(answer) : answer;
+        const at = clock().toISOString();
+        storeReply(
+          {
+            at,
+            madeBy: step.madeBy(prompt),
+            messages: call.keys,
+            promptDigest: wordings[read] as string,
+            read,
+            reply,
+            schemaVersion: 1,
+            starts: call.starts,
+            ...(call.unit && { unit: call.unit }),
+            ...(call.people && { people: call.people }),
+            ...(call.day && { day: call.day }),
+            ...(call.inputs && { inputs: call.inputs }),
+          } as ReadReply,
+          call.firstAt,
+          where
+        );
+        stored += 1;
+        return true;
+      },
+      { read }
+    );
+    if (!ok) {
+      failed.push(one);
+    }
+  });
+  return { failed, stored };
+}

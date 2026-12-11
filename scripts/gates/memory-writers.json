@@ -127,7 +127,7 @@
   {
     "locked": "always",
     "stored": "people-inferred.jsonl",
-    "writers": ["memory/people/record-inferred.ts:recordInferred"]
+    "writers": ["memory/episodes/record-inferred.ts:recordInferred"]
   },
   {
     "locked": "always",

@@ -17,10 +17,10 @@ import * as matters from "../matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as summaries from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
+import { readReplies } from "../people/read-replies";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as readReplyFiles from "../people/read-replies";
-import { makeReplies, readReplies } from "../people/read-replies";
-import { storeReply } from "../people/store-reply";
+import * as storeReplyFile from "../people/store-reply";
+import { makeReplies, storeReply } from "../people/store-reply";
 import type { Step } from "../runs/run";
 import { readsOf } from "../runs/run";
 import { CORRECTIONS, EPISODES, INDEX } from "../store/memory-paths";
@@ -295,7 +295,7 @@ test("day-records-read-once: a night's days share one read of the matter book an
   const path = join(EPISODES, `${first}.jsonl`);
   const book = spyOn(matters, "readMatterBookAndRecords");
   const held = spyOn(summaries, "currentSummaries");
-  const replies = spyOn(readReplyFiles, "makeReplies").mockResolvedValue({
+  const replies = spyOn(storeReplyFile, "makeReplies").mockResolvedValue({
     failed: [],
     stored: 1,
   });
@@ -345,7 +345,7 @@ test("day-records-given-records: the night's records serve while nothing they re
     within: null,
   } satisfies Episode;
   const path = join(EPISODES, `${day}.jsonl`);
-  const replies = spyOn(readReplyFiles, "makeReplies").mockResolvedValue({
+  const replies = spyOn(storeReplyFile, "makeReplies").mockResolvedValue({
     failed: [],
     stored: 1,
   });

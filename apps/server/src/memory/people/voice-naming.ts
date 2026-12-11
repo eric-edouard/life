@@ -48,10 +48,11 @@ import {
 } from "./naming-evidence";
 import { stayOf } from "./places";
 import type { People } from "./read-people";
-import type { Asked } from "./read-replies";
-import { makeReplies, READS, readReplyIndex, replyOf } from "./read-replies";
+import { READS, readReplyIndex, replyOf } from "./read-replies";
 import type { SpokenPart } from "./spoken-conversations";
 import { isSummarised, partLine } from "./spoken-conversations";
+import type { Asked } from "./store-reply";
+import { makeReplies } from "./store-reply";
 import type { VoiceGuess } from "./voice-guesses";
 import {
   readVoiceGuessesOfMonths,

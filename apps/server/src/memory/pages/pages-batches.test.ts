@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import type { Observation } from "../../records/observation";
 import { madeBy, unit } from "../../test-data/record-fixtures";
+import { recordCorrections } from "../corrections/record-corrections";
 import {
   EXTRACTED,
   OBSERVATIONS,
@@ -95,19 +96,25 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
     return {};
   }) as never);
   try {
-    expect(await pages({})).toMatchObject({ failed: 1, pages: 1 });
+    expect(await pages({ recordCorrections })).toMatchObject({
+      failed: 1,
+      pages: 1,
+    });
     expect(gardenOnDisk).toBe(true);
     expect(existsSync(shed)).toBe(false);
     // The next run asks only for the page that failed, then an unchanged run asks nothing and writes nothing.
     ask.mockClear();
     ask.mockResolvedValue({} as never);
-    await pages({});
+    await pages({ recordCorrections });
     expect(ask.mock.calls.map((c) => c[0].input)).toMatchObject([
       { page: { ref: "area:shed" } },
     ]);
     ask.mockClear();
     const before = [readFileSync(garden, "utf8"), readFileSync(shed, "utf8")];
-    expect(await pages({})).toMatchObject({ calls: 0, failed: 0 });
+    expect(await pages({ recordCorrections })).toMatchObject({
+      calls: 0,
+      failed: 0,
+    });
     expect([readFileSync(garden, "utf8"), readFileSync(shed, "utf8")]).toEqual(
       before
     );

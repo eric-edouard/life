@@ -1,15 +1,23 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MatterSeed } from "../../test-data/test-matters";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
 import {
   MAX_CHUNKS_PER_TICK,
   runMatterArrival,
+  screenChunk,
   screenChunks,
 } from "./matter-arrival";
+import type { MatterBatchItem } from "./matter-candidates";
 import { readOpenMatters } from "./matter-index-reads";
+import { MARKED_WHERE, SCHEMA } from "./matter-index-schema";
+import type { ObserverReaders } from "./matter-observer-readers";
+import type { ObserverReadResult, ReadRequest } from "./matter-reread";
 import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
@@ -415,5 +423,147 @@ describe("arrival crashes (finding 2)", () => {
       }
     );
     expect(res.items).toBe(0);
+  });
+});
+
+const NOW: Date = new Date("2026-12-02T10:00:00Z");
+const ASK_TEXT = "Please send the signed contract today.";
+const askItem: MatterBatchItem = {
+  at: "2026-12-02T09:00:00.000Z",
+  channel: "whatsapp",
+  people: ["person:p-one"],
+  ref: "msg:whatsapp|m1",
+  text: ASK_TEXT,
+};
+const contractAsk = (): Promise<unknown> =>
+  Promise.resolve({
+    actions: [
+      {
+        action: "open",
+        delivery: "offer",
+        evidence: "strong",
+        goal: "Send signed contract to P One",
+        impact: "high",
+        matterKey: "signed-contract-p-one",
+        people: ["person:p-one"],
+        sources: [
+          {
+            at: askItem.at,
+            channel: askItem.channel,
+            quote: ASK_TEXT,
+            ref: askItem.ref,
+          },
+        ],
+        steps: [
+          { kind: "to_do", ref: askItem.ref, text: "Send signed contract" },
+        ],
+        title: "Send signed contract",
+        watch: {
+          ends: false,
+          expects: "Contract sent",
+          triggers: [{ person: "person:p-one" }],
+        },
+      },
+    ],
+  });
+const unavailableNow = (request: ReadRequest): Promise<ObserverReadResult> =>
+  Promise.resolve(unavailable(request));
+const stubReaders: ObserverReaders = {
+  appointments: () => unavailableNow({ kind: "appointments" }),
+  openSteps: () => Promise.resolve(new Map()),
+  payments: unavailableNow,
+  projects: () => Promise.resolve([]),
+  search: unavailableNow,
+  source: () => Promise.resolve(undefined),
+  unit: unavailableNow,
+};
+const OLD_AT = "2026-06-01T10:00:00.000Z";
+/** Open, closed lately, closed long ago, and closed long ago but marked by him. */
+const ARRIVAL_SEEDS: MatterSeed[] = [
+  { id: "matter_00000000000a" },
+  { closed: { ending: "done" }, id: "matter_00000000000b" },
+  { at: OLD_AT, closed: { ending: "done" }, id: "matter_00000000000c" },
+  {
+    at: OLD_AT,
+    closed: { ending: "done" },
+    feedback: "useful",
+    id: "matter_00000000000d",
+  },
+];
+/** Screens the contract ask in `file`, the observer answering with its matter. */
+const screenAsk = (file: string): ReturnType<typeof screenChunk> =>
+  screenChunk([askItem], file, (r) => r, {
+    filterAsk: () => Promise.resolve({ review: true }),
+    now: NOW,
+    observerAsk: contractAsk,
+    readers: stubReaders,
+  });
+
+// Regression case: matters-arrival-bounded-reads: an arrival reads open, recently changed and marked matters only,
+// never the closed history.
+describe("matters-arrival-bounded-reads", () => {
+  it("reads no matter closed long ago", async () => {
+    const file = join(tempDir(), "matter-log.jsonl");
+    seedMatterEvents(ARRIVAL_SEEDS, file);
+    const matterReads = await import("./matter-index-reads");
+    const bounded = spyOn(matterReads, "readArrivalMatters");
+    try {
+      await screenChunk(
+        [{ ...askItem, people: ["person:p-two"] }],
+        file,
+        (r) => r,
+        {
+          filterAsk: () => Promise.resolve({ review: false }),
+          now: NOW,
+        }
+      );
+      expect(bounded).toHaveBeenCalledWith(NOW, expect.anything(), file);
+      expect(
+        matterReads.readArrivalMatters(NOW, NO_DELETIONS, file).map((m) => m.id)
+      ).toStrictEqual([
+        "matter_00000000000a",
+        "matter_00000000000b",
+        "matter_00000000000d",
+      ]);
+    } finally {
+      bounded.mockRestore();
+    }
+  });
+});
+
+describe("matters-arrival-bounded-reads plan", () => {
+  it("reads his marked closed matters by index", () => {
+    const db = new Database(":memory:");
+    db.exec(SCHEMA);
+    const plan = db
+      .query<{ detail: string }, []>(
+        `explain query plan select matter_json from matters where status = 'closed' and ${MARKED_WHERE}`
+      )
+      .all();
+    expect(plan.map((r) => r.detail)).toContain(
+      "SEARCH matters USING INDEX matters_by_feedback (status=?)"
+    );
+  });
+});
+
+// Regression case: matter-arrival-busy-not-stamped-seen: an index another process holds refuses every draft as busy;
+// the chunk is not seen, so the next pass screens it again and writes the matter.
+describe("matter-arrival-busy-not-stamped-seen", () => {
+  it("screens again a chunk whose drafts were refused busy", async () => {
+    const file = join(tempDir(), "matter-log.jsonl");
+    const locks = await import("../../core/lock");
+    const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+      throw new locks.SyncLockTimeout("held");
+    });
+    try {
+      expect(await screenAsk(file)).toMatchObject({
+        applied: 0,
+        isSeen: false,
+      });
+    } finally {
+      lock.mockRestore();
+    }
+    expect(await screenAsk(file)).toMatchObject({ applied: 1, isSeen: true });
+    expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
   });
 });
