@@ -101,7 +101,8 @@ describe("observer deadline scheduling", () => {
   it.each([
     ["2026-12-05T10:00:00Z", "2026-12-04T10:00:00.000Z"],
     ["2027-03-01T10:00:00Z", "2027-01-01T10:00:00.000Z"],
-    ["2026-12-02T10:05:00Z", "2026-12-02T10:05:00.000Z"],
+    ["2026-12-02T10:05:00Z", undefined],
+    ["2026-12-03T10:15:00Z", undefined],
   ])("matter-deadline-default-look: %s schedules %s", (deadline, expected) => {
     expect(nextLook({ deadline })).toBe(expected);
   });
@@ -120,14 +121,19 @@ describe("observer timing on revisions", () => {
       "2026-12-05T10:00:00.000Z"
     );
   });
-  it("matter-deadline-passed: an inherited past deadline is refused too", () => {
-    expect(build({}, { ...existing, deadline: AT })).toMatchObject({
-      rejection: { reason: "deadline_passed" },
-    });
+  it("matter-deadline-passed: an inherited past deadline permits revisions and never clamps a future look", () => {
+    const overdue = { ...existing, deadline: "2026-12-01T10:00:00Z" };
+    expect(nextLook({}, overdue)).toBeUndefined();
+    expect(nextLook({ nextLook: "2026-12-02T10:01:00Z" }, overdue)).toBe(
+      "2026-12-02T10:15:00.000Z"
+    );
   });
   it("matter-deadline-default-look: clearing a look still leaves the deadline's day-before look", () => {
     const cleared: Partial<ObserverAction> = JSON.parse('{"nextLook":null}');
     expect(nextLook(cleared, existing)).toBe("2026-12-04T10:00:00.000Z");
+    expect(
+      nextLook({ ...cleared, deadline: "2026-12-02T10:05:00Z" }, existing)
+    ).toBeNull();
   });
   it("keeps an active snooze and leaves an unrelated revision's existing look alone", () => {
     expect(nextLook({}, existing)).toBeUndefined();

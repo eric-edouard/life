@@ -381,12 +381,10 @@ const nextLookOf = (
   existing: MatterNow | undefined,
   now: number
 ): { nextLook?: string | null } | { rejection: ObserveRejection } => {
-  const deadline = a.deadline === undefined ? existing?.deadline : a.deadline;
-  const deadlineMs =
-    typeof deadline === "string"
-      ? Date.parse(deadline)
-      : Number.POSITIVE_INFINITY;
-  if (deadlineMs <= now) {
+  const deadlineMs = Date.parse(
+    (a.deadline === undefined ? existing?.deadline : a.deadline) ?? ""
+  );
+  if (typeof a.deadline === "string" && deadlineMs <= now) {
     return reject("deadline_passed", existing?.id);
   }
   const requested =
@@ -406,13 +404,13 @@ const nextLookOf = (
   return {
     nextLook:
       requested !== undefined ||
-      (typeof deadline === "string" &&
+      (deadlineMs - DAY > now + MINIMUM_LOOK_MS &&
         (a.deadline !== undefined ||
           a.nextLook !== undefined ||
           typeof existing?.nextLook !== "string"))
         ? iso(
             Math.min(
-              deadlineMs,
+              deadlineMs > now ? deadlineMs : Number.POSITIVE_INFINITY,
               now + MAX_LOOK_MS,
               Math.max(now + MINIMUM_LOOK_MS, requested ?? deadlineMs - DAY)
             )
