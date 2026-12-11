@@ -38,6 +38,7 @@ struct ChatListScreen: View {
             _ = await (people, chats)
         }
         .onAppear { if !list.isArchived { filter = Set(list.sources ?? []) } }
+        .timesFirstRender(list.isArchived ? "archivedChats" : "chatList", ready: held != nil, rows: list.rows.count)
         .onChange(of: filter) { _, picked in
             changeFilter(picked)
         }

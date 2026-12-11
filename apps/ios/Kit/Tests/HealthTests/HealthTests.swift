@@ -326,3 +326,17 @@ private actor Sent {
     #expect(Set(event.keys) == ["id", "at", "name", "fields"])
     #expect(event["fields"] as? [String: String] == ["macDictating": "true"])
 }
+
+@Test("ios-screen-shown-emitted: a screen is timed once, whether its rows were ready before or after it appeared")
+internal func firstRenderTimedOnceReadyEitherSide() {
+    var renders: FirstRenders = .init()
+    let start: ContinuousClock.Instant = .now
+    // Ready from the cache before it appears: timed at its appearing, not lost.
+    #expect(renders.ready("thread", at: start) == nil)
+    #expect(renders.appeared("thread", ready: true, at: start + .milliseconds(5)) == .zero)
+    #expect(renders.appeared("thread", ready: true, at: start + .seconds(1)) == nil)
+    // Appears first, ready later: the time between.
+    #expect(renders.appeared("chats", ready: false, at: start) == nil)
+    #expect(renders.ready("chats", at: start + .milliseconds(300)) == .milliseconds(300))
+    #expect(renders.ready("chats", at: start + .seconds(2)) == nil)
+}

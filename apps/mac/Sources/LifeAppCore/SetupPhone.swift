@@ -3,6 +3,10 @@ import LifeAppWire
 
 extension Setup {
     public enum PhoneMode { case firstPhone, app, paired }
+
+    /// How long a pairing code lives: the connector's `PAIRING_MS` (`apps/server/src/host/http/oauth.ts`), checked by
+    /// `macMirrorsTheServersPairingAndPhoneRules`.
+    internal static let pairingCodeLifetime: Duration = .seconds(300)
     public var phoneMode: PhoneMode { paired ? .paired : pairedAtEntry ? .app : .firstPhone }
 
     // MARK: - Step 9: his phone
@@ -39,7 +43,7 @@ extension Setup {
                 URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code" }?.value
                 ?? ""
             qr = image
-            do { try await host.sleep(.seconds(300)) } catch { return }
+            do { try await host.sleep(Self.pairingCodeLifetime) } catch { return }
             guard !Task.isCancelled else { return }
             hideCode(expired: true)
         }

@@ -68,6 +68,7 @@ struct ChatPage: View {
             }
             // A tab switch hides the page without closing it; it closes once no page of this chat is left on the path.
             .onDisappear { life.messaging.closePages(notIn: shownTargets) }
+            .timesFirstRender("chatPage", ready: chat != nil, rows: page.shown.count)
             .accessibilityIdentifier(AID.chatPage)
     }
 

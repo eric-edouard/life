@@ -163,6 +163,7 @@ struct ThreadView: View {
 
     var body: some View {
         threaded(thread.timeline(calendar: calendar))
+            .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
             // First launch, or back after five minutes away (relaunch included), opens clean; back sooner, the sitting
             // continues (scrolled to the latest on relaunch). Record leaving on active -> inactive too so a force close
             // straight from the app switcher keeps its time, without overwriting an earlier leave when returning.

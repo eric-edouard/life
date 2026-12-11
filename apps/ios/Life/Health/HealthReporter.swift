@@ -72,30 +72,26 @@ extension View {
     /// with the milliseconds from appearing to `ready`, read with `bun run events screen`. Screens render local rows
     /// first (docs/architecture.md), so this should stay well under a second, offline too.
     func timesFirstRender(_ screen: String, ready: Bool, rows: Int) -> some View {
-        onAppear { ScreenTiming.appeared(screen) }
-            .onChange(of: ready, initial: true) { _, ready in if ready { ScreenTiming.shown(screen, rows: rows) } }
+        onAppear {
+            ScreenTiming.shown(screen, rows: rows, after: ScreenTiming.renders.appeared(screen, ready: ready, at: .now))
+        }
+        .onChange(of: ready) { _, ready in
+            if ready { ScreenTiming.shown(screen, rows: rows, after: ScreenTiming.renders.ready(screen, at: .now)) }
+        }
     }
 }
 
 enum ScreenTiming {
     /// Read first in `AppDelegate.init`.
     static let launched = ContinuousClock.now
-    private static var appeared: [String: ContinuousClock.Instant] = [:]
-    private static var shown: Set<String> = []
+    static var renders: FirstRenders = .init()
 
-    static func appeared(_ screen: String) {
-        if appeared[screen] == nil { appeared[screen] = .now }
-    }
-
-    static func shown(_ screen: String, rows: Int) {
-        guard let start = appeared[screen], shown.insert(screen).inserted else { return }
+    static func shown(_ screen: String, rows: Int, after took: Duration?) {
+        guard let took else { return }
         let millis = { (duration: Duration) in String(Int(duration / .milliseconds(1))) }
         appEvent(
             "screen.shown",
-            [
-                "screen": screen, "ms": millis(.now - start), "sinceLaunch": millis(.now - launched),
-                "rows": String(rows),
-            ])
+            ["screen": screen, "ms": millis(took), "sinceLaunch": millis(.now - launched), "rows": String(rows)])
     }
 }
 

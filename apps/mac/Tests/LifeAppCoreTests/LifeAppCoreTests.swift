@@ -311,3 +311,18 @@ private actor Gateway {
     #expect(AutomationCheck.statusName("missing") == "Not set")
     #expect(AutomationCheck.statusName("refused") == "Off")
 }
+
+/// The Mac's copies of two server rules, read from the server's source: a drift fails here, not in his setup.
+@MainActor @Test("mac-mirrors-server-rules: the pairing code's lifetime and the phone pattern are the server's")
+internal func macMirrorsTheServersPairingAndPhoneRules() throws {
+    let server: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../server/src/host")
+        .standardized
+    let oauth: String = try .init(contentsOf: server.appending(path: "http/oauth.ts"), encoding: .utf8)
+    let match: Regex<(Substring, Substring)>.Match = try #require(
+        oauth.firstMatch(of: /const PAIRING_MS = (\d+) \* MIN;/))
+    let minutes: Int = try #require(Int(match.1))
+    #expect(Setup.pairingCodeLifetime == .seconds(minutes * 60))
+    let initFile: String = try .init(contentsOf: server.appending(path: "setup/init.ts"), encoding: .utf8)
+    #expect(initFile.contains("const E164_PHONE = /\(PhoneNumber.e164)/;"))
+    #expect(!PhoneNumber.isInvalid("+33 6 12 34 56 78") && PhoneNumber.isInvalid("0612"))
+}
