@@ -37,6 +37,34 @@ import { CUT_ALWAYS_CAUSES, turnRuleOf } from "./turn-modes";
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
 // fencing (`fenceOpenTurn`, `cancelOpenTurn`). Every durable transition goes through `settle-agent-turn.ts`.
 
+/** The uncounted interval of a recovered turn; a reminder already recorded its first run. */
+const readRecoveredUsage = (
+  desk: Desk,
+  turn: TurnRow,
+  runtime: string | null | undefined
+): RunEnd["usage"] => {
+  const read =
+    typeof runtime === "string"
+      ? runtimeFor(desk, runtime)?.readSpentSince
+      : undefined;
+  return turn.ended_at === null &&
+    typeof turn.session === "string" &&
+    read !== undefined
+    ? read(turn.session, turn.reminded_at ?? turn.started_at)
+    : undefined;
+};
+
+/** Recovery has no Run.end usage: read the same interval the restart cut accounts for. */
+const settleRecoveredTurn = (desk: Desk, id: number, end: RunEnd) => {
+  const turn = turnOf(desk.db, id);
+  const agent =
+    turn && !turn.ended_at ? agentOf(desk.db, turn.agent_id) : undefined;
+  const usage =
+    end.usage ??
+    (turn ? readRecoveredUsage(desk, turn, agent?.runtime) : undefined);
+  return settleAgentTurn(desk, id, { ...end, usage });
+};
+
 /** Runs `f` on each active agent's open desk turn, with its runtime, all at once. */
 const eachOpenTurn = (
   desk: Desk,
@@ -81,7 +109,7 @@ export async function stopAndSettleOpenTurn(
     return;
   }
   await activeTurnOf(desk.db, turn.id)?.cancel?.();
-  await settleAgentTurn(desk, turn.id, end);
+  await settleRecoveredTurn(desk, turn.id, end);
   await stopOpenRun(desk, agentId, turn);
 }
 
@@ -162,7 +190,7 @@ async function settleLostTurn(
     }
     await activeTurnOf(desk.db, t.id)?.cancel?.();
   }
-  await settleAgentTurn(desk, t.id, {
+  await settleRecoveredTurn(desk, t.id, {
     ok:
       turnRuleOf(t.cause).endsAs === undefined && typeof t.outcome === "string",
     ...(watched && !t.outcome
@@ -215,7 +243,7 @@ export async function endLostTurns(desk: Desk) {
       .all()
       .filter(({ id }) => !isWatchedTurn(desk.db, id))
       .map(({ cause, id }) =>
-        settleAgentTurn(desk, id, { ok: !turnRuleOf(cause).endsAs })
+        settleRecoveredTurn(desk, id, { ok: !turnRuleOf(cause).endsAs })
       )
   );
   await eachOpenTurn(desk, (a, t, runtime) =>
@@ -237,11 +265,7 @@ export function endTurnsCutByRestart(desk: Desk) {
       `select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in ('${CUT_ALWAYS_CAUSES.join("', '")}'))`
     )
     .all()) {
-    const read = t.runtime && runtimeFor(desk, t.runtime)?.readSpentSince;
-    const usage =
-      t.session && read
-        ? read(t.session, t.reminded_at ?? t.started_at)
-        : undefined;
+    const usage = readRecoveredUsage(desk, t, t.runtime);
     if (desk.db.transaction(() => closeTurnInTx(desk.db, t, "cut", usage))()) {
       logTurnEnded(t, "cut", usage);
     }
@@ -307,10 +331,10 @@ export async function stopWithdrawn(desk: Desk, at = clock()) {
     for (const { assignment_id: id } of rows) {
       const s = assignmentOf(desk.db, id);
       const t = s && openTurn(desk.db, s.agent_id);
-      if (t && t.assignment_id === id && !t.begun_at) {
-        // biome-ignore lint/performance/noAwaitInLoops: one stop at a time, few cards
-        await cancelOpenTurn(desk, s.agent_id, t);
-      }
+      // biome-ignore lint/performance/noAwaitInLoops: one stop at a time, few cards
+      await (t && t.assignment_id === id && !t.begun_at
+        ? cancelOpenTurn(desk, t.agent_id, t)
+        : undefined);
     }
     if (rows.length > 0) {
       reached.push(d.id);

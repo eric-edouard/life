@@ -17,6 +17,7 @@ import {
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isCut, isGone } from "../../memory/corrections/deletions";
 import { readCardActs } from "../../memory/decisions/card-acts";
+import type { CardActRow } from "../../memory/decisions/decision-store";
 import { readAnsweredCorrectionsPage } from "../../memory/index/answered-checks";
 import {
   INSTRUCTIONS,
@@ -324,27 +325,37 @@ function* cardActsGen(
   deleted: Deletions,
   limit: number
 ): Generator<Act> {
-  const { acts } = readCardActs({ before, limit: limit + 1 }, deleted);
-  for (const { act, at, card: d } of acts) {
-    const picked =
-      d.answer?.options.map(
-        (id) => d.options.find((o) => o.id === id)?.label ?? id
-      ) ?? [];
-    const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer?.note ? `: ${d.answer.note}` : ""}`;
-    yield {
-      act: (
-        { added: "calendar event", ran: "apify run", sent: "sent" } as const
-      )[act],
-      allowedBy: clip(allowedBy, MAX_WHAT),
-      at,
-      ref: d.id,
-      what: clip(
-        act === "sent"
-          ? `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`
-          : d.title,
-        MAX_WHAT
-      ),
-    };
+  let after: CardActRow | undefined;
+  while (true) {
+    const { acts, more, next } = readCardActs(
+      { after, before, limit: limit + 1 },
+      deleted
+    );
+    for (const { act, at, card: d } of acts) {
+      const picked =
+        d.answer?.options.map(
+          (id) => d.options.find((o) => o.id === id)?.label ?? id
+        ) ?? [];
+      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer?.note ? `: ${d.answer.note}` : ""}`;
+      yield {
+        act: (
+          { added: "calendar event", ran: "apify run", sent: "sent" } as const
+        )[act],
+        allowedBy: clip(allowedBy, MAX_WHAT),
+        at,
+        ref: d.id,
+        what: clip(
+          act === "sent"
+            ? `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`
+            : d.title,
+          MAX_WHAT
+        ),
+      };
+    }
+    if (!(more && next)) {
+      return;
+    }
+    after = next;
   }
 }
 

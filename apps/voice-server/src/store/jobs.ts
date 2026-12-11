@@ -381,18 +381,46 @@ export const withdrawJob = (db: Db, audio: AudioStore, jobId: string) =>
     return { ...row, ids: [jobId, ...fragments.map((f) => f.id)] };
   });
 
-export const openFragments = (db: Db) =>
-  db
-    .select({
-      fragment: speechFragments,
-      heard: sources.heardThrough,
-      sent: sources.sentThrough,
-    })
-    .from(speechFragments)
-    .leftJoin(sources, eq(sources.id, speechFragments.sourceId))
-    .where(isNotNull(speechFragments.objectKey))
-    .orderBy(speechFragments.sourceId, speechFragments.captureStart)
-    .all();
+export function* openFragments(
+  db: Db,
+  limit = 128
+): Generator<{
+  fragment: typeof speechFragments.$inferSelect;
+  heard: Date | null;
+  sent: Date | null;
+}> {
+  let after: { sourceId: string; captureStart: Date; id: string } | undefined;
+  while (true) {
+    const rows = db
+      .select({
+        fragment: speechFragments,
+        heard: sources.heardThrough,
+        sent: sources.sentThrough,
+      })
+      .from(speechFragments)
+      .leftJoin(sources, eq(sources.id, speechFragments.sourceId))
+      .where(
+        and(
+          isNotNull(speechFragments.objectKey),
+          after
+            ? sql`(${speechFragments.sourceId}, ${speechFragments.captureStart}, ${speechFragments.id}) > (${after.sourceId}, ${after.captureStart.getTime()}, ${after.id})`
+            : undefined
+        )
+      )
+      .orderBy(
+        speechFragments.sourceId,
+        speechFragments.captureStart,
+        speechFragments.id
+      )
+      .limit(limit)
+      .all();
+    yield* rows;
+    if (rows.length < limit) {
+      return;
+    }
+    after = rows.at(-1)?.fragment;
+  }
+}
 
 export const coverFragment = (db: Db, fragment: { id: string }) =>
   db
@@ -616,7 +644,7 @@ export const settledSpendingJobs = (
   db: Db,
   from: Date,
   to: Date,
-  UNSETTLED: readonly (typeof jobs.$inferSelect.state)[]
+  Unsettled: readonly (typeof jobs.$inferSelect.state)[]
 ) =>
   db
     .select({
@@ -632,7 +660,7 @@ export const settledSpendingJobs = (
       and(
         gte(transcriptionJobs.admittedAt, from),
         lt(transcriptionJobs.admittedAt, to),
-        notInArray(transcriptionJobs.state, [...UNSETTLED]),
+        notInArray(transcriptionJobs.state, [...Unsettled]),
         or(ne(transcriptionJobs.state, "failed"), transcriptionJobs.maybeBilled)
       )
     )
@@ -642,7 +670,7 @@ export const unsettledSpendingJobs = (
   db: Db,
   from: Date,
   to: Date,
-  UNSETTLED: readonly (typeof jobs.$inferSelect.state)[]
+  Unsettled: readonly (typeof jobs.$inferSelect.state)[]
 ) =>
   db
     .select({ n: count() })
@@ -651,7 +679,7 @@ export const unsettledSpendingJobs = (
       and(
         gte(transcriptionJobs.admittedAt, from),
         lt(transcriptionJobs.admittedAt, to),
-        inArray(transcriptionJobs.state, UNSETTLED)
+        inArray(transcriptionJobs.state, Unsettled)
       )
     )
     .get()?.n ?? 0;
@@ -760,4 +788,6 @@ export const readPendingJobExcerpts = (db: Db, limit = 50) =>
     .all();
 
 export const readJobsByIds = (db: Db, ids: string[]) =>
-  ids.length ? db.select().from(jobs).where(inArray(jobs.id, ids)).all() : [];
+  ids.length > 0
+    ? db.select().from(jobs).where(inArray(jobs.id, ids)).all()
+    : [];

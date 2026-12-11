@@ -231,3 +231,6 @@ past the archive's last change, so the feed starts them over from the beginning 
 Open it read-only, never write it: `sqlite3 -readonly "$HOME/Library/Application Support/Life/voice/archive.sqlite"`.
 The server's scripts take the same path: `DATABASE_PATH=<that path> bun run --cwd apps/voice-server check:archive` (the
 archive's invariants) or `diagnostics:recent [days] [--json]` (crashes and errors); both open it read-only.
+
+Backup exports walk directory entries asynchronously without collecting the whole audio tree. Completed staging files
+survive a failed daily export; the retry copies only missing or changed files.

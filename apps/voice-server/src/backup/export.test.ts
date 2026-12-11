@@ -1,7 +1,15 @@
 // The archive as a folder and back (export.ts): a round trip, and every refusal leaving nothing.
 
 import { Database } from "bun:sqlite";
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: spies replace the real module functions.
@@ -105,7 +113,7 @@ const target = () => {
 test("voice-restic-round-trip, voice-backup-restore-search: an export restores archive, audio and rebuilds search", async () => {
   const { folder, totals } = await exported();
   const manifest = await Bun.file(join(folder, "manifest.json")).json();
-  expect(Object.keys(manifest.files).sort()).toEqual([
+  expect(Object.keys(manifest.files).sort()).toStrictEqual([
     "archive.sqlite",
     "audio/blocks/s/1-a.ogg",
   ]);
@@ -118,14 +126,16 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
   ).rejects.toThrow("is not empty");
 
   const to = target();
-  expect(await importArchive(folder, to.db, to.audio)).toEqual(totals);
-  expect(await readdir(join(to.audio, "blocks/s"))).toEqual(["1-a.ogg"]);
+  expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(totals);
+  expect(await readdir(join(to.audio, "blocks/s"))).toStrictEqual(["1-a.ogg"]);
   const db = connect(to.db);
   expect(countRows(db, conversations)).toBe(1);
   expect(db.select().from(conversations).get()?.ownerTitle).toBe(
     "Still in WAL"
   );
-  expect(db.select().from(voiceSamples).get()?.embedding).toEqual([0.2, 0.8]);
+  expect(db.select().from(voiceSamples).get()?.embedding).toStrictEqual([
+    0.2, 0.8,
+  ]);
   expect(db.all(sql`select * from search_passages`)).toHaveLength(0);
   await searchFor(db, embedder).index();
   // Keyword search finds the passages it holds (search_text follows them by rowid).
@@ -134,7 +144,7 @@ test("voice-restic-round-trip, voice-backup-restore-search: an export restores a
       sql`select text from search_passages where rowid in
         (select rowid from search_text where search_text match 'Tuesday')`
     )
-  ).toEqual([{ text: "Tuesday at ten." }]);
+  ).toStrictEqual([{ text: "Tuesday at ten." }]);
   db.$client.close(true);
   expect(existsSync(`${to.db}.importing`)).toBe(false);
 
@@ -160,7 +170,7 @@ test("an import that crashed between its renames runs again over its own audio",
   expect(await importArchive(folder, to.db, to.audio)).toMatchObject({
     files: 2,
   });
-  expect(await readdir(join(to.audio, "blocks/s"))).toEqual(["1-a.ogg"]);
+  expect(await readdir(join(to.audio, "blocks/s"))).toStrictEqual(["1-a.ogg"]);
   // Audio that isn't the export's is refused.
   await rm(to.db);
   await writeFile(join(to.audio, "blocks/s/1-a.ogg"), "other");
@@ -237,14 +247,14 @@ test("import refuses occupied non-conversation owner tables, WAL-only rows, unkn
   emptyMigrated.db.$client.close(true);
   expect(
     await importArchive(folder, emptyMigrated.to.db, emptyMigrated.to.audio)
-  ).toEqual(totals);
+  ).toStrictEqual(totals);
 
   const zeroByte = target();
   await mkdir(join(zeroByte.db, ".."), { recursive: true });
   await writeFile(zeroByte.db, "");
-  expect(await importArchive(folder, zeroByte.db, zeroByte.audio)).toEqual(
-    totals
-  );
+  expect(
+    await importArchive(folder, zeroByte.db, zeroByte.audio)
+  ).toStrictEqual(totals);
 
   // 2. Quiet-ranges-only destination (with existing audio) is refused and untouched.
   const quietOnly = await makeMigrated();
@@ -405,7 +415,7 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
     expect(copied.some((path) => path.endsWith("1-a.ogg"))).toBe(false);
     expect(statSync(join(folder, "archive.sqlite")).ino).toBe(archive.ino);
     const to = target();
-    expect(await importArchive(folder, to.db, to.audio)).toEqual(totals);
+    expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(totals);
     expect(await Bun.file(join(to.audio, "blocks/s/3-c.ogg")).text()).toBe(
       "second chunk"
     );
@@ -413,4 +423,28 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
     copy.mockRestore();
     await rm(extra, { force: true });
   }
+});
+
+describe("streamed backup traversal", () => {
+  it("voice-queue-and-backup-bounded: export streams directory entries", async () => {
+    const read = spyOn(fs, "readdir");
+    try {
+      await exportArchive(
+        env.db,
+        join(dir, "audio"),
+        join(dir, `streamed-${randomUUID()}`),
+        ARCHIVE_COPY_WORKER_URL
+      );
+      expect(
+        read.mock.calls.some(
+          ([, options]) =>
+            typeof options === "object" &&
+            options !== null &&
+            "recursive" in options
+        )
+      ).toBe(false);
+    } finally {
+      read.mockRestore();
+    }
+  });
 });
