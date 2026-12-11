@@ -128,7 +128,7 @@ export function recordTurnUsage(
   }
 }
 
-/** Ends open spend-only turn `turnId` once at `at`, with its usage: never begun, no outcome, no context. How many rows it ended (0 or 1). */
+/** Ends open spend-only turn `turnId` once at `at`: never begun, no outcome, no context. Its usage is recorded even when the turn was already ended (preempted or cut). How many rows it ended (0 or 1). */
 export const endSpendOnlyTurn = (
   db: Database,
   turnId: number,
@@ -140,7 +140,7 @@ export const endSpendOnlyTurn = (
     "update turn set ended_at = ? where id = ? and ended_at is null",
     [at, turnId]
   );
-  if (changes > 0 && usage) {
+  if (usage) {
     recordTurnUsage(db, turnId, null, {
       ...usage,
       contextFirst: null,

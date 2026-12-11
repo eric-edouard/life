@@ -105,10 +105,12 @@ export const postDeskReportLine = (json: string): 0 => {
  */
 export async function openDeskHelper(): Promise<Desk> {
   await hold("desk");
-  // The store's shape, before anything opens it. A failure leaves the desk parked, saying why, and the helper idle until
+  // The store's shape, then its open (a store it can't open parks too). A failure leaves the desk parked, saying why, and the helper idle until
   // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
+  let db: Desk["db"];
   try {
     runStoreSteps();
+    db = openDesk();
   } catch (error) {
     // The Agents status card turns red on it for as long as this helper parks (`desk-card.ts`), and the nightly report
     // mails it.
@@ -119,9 +121,9 @@ export async function openDeskHelper(): Promise<Desk> {
       step: "store_step",
     });
     console.error(`${clock().toISOString()} desk: ${String(error)}`);
-    await new Promise(() => setInterval(() => undefined, HOUR));
+    return await new Promise<never>(() => setInterval(() => undefined, HOUR));
   }
-  const d: Desk = { db: openDesk(), runtimes: RUNTIMES };
+  const d: Desk = { db, runtimes: RUNTIMES };
   await reconcileDesk(d);
   openDoor(d);
   return d;

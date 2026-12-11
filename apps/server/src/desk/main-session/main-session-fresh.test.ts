@@ -121,6 +121,15 @@ it("a big main session quiet 10 minutes is compacted in the background, and his 
   expect(resumed?.message).not.toContain("Your last exchanges with");
 });
 
+/** What a compaction's run reports it spent. */
+const COMPACTION_USAGE = {
+  contextFirst: null,
+  contextLast: 9000,
+  tokensCached: 0,
+  tokensIn: 70_000,
+  tokensOut: 2000,
+};
+
 it("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn spending counts, and the next tick does not compact again", async () => {
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
@@ -131,13 +140,7 @@ it("compaction-tokens-uncounted: a compaction's usage lands as a compaction turn
   ]);
   compactMainSession(t.desk);
   t.fake.exit(first.ref, true, {
-    usage: {
-      contextFirst: null,
-      contextLast: 9000,
-      tokensCached: 0,
-      tokensIn: 70_000,
-      tokensOut: 2000,
-    },
+    usage: COMPACTION_USAGE,
   });
   // Its end settles a few promises on: after them, as the test's IO turn ends.
   await new Promise((r) => setImmediate(r));
@@ -219,14 +222,25 @@ describe("compaction turns (desk-compaction-turn-no-drift)", () => {
     expect(causes).not.toContain("compaction");
   });
 
-  it("a restart cuts a compaction once: its run ending later changes nothing", async () => {
+  it("a restart cuts a compaction once: its run ending later keeps the cut and records its spend", async () => {
     const { ref } = await compacting();
     endTurnsCutByRestart(t.desk);
-    t.fake.exit(ref);
+    const cut = compactionRow();
+    t.fake.exit(ref, true, {
+      usage: COMPACTION_USAGE,
+    });
     await new Promise((r) => {
       setImmediate(r);
     });
-    expect(compactionRow()?.outcome).toBe("cut");
+    expect(cut?.outcome).toBe("cut");
+    expect(compactionRow()).toStrictEqual(cut);
+    expect(
+      t.desk.db
+        .query<{ tokensIn: number | null }, []>(
+          "select tokens_in as tokensIn from turn where cause = 'compaction'"
+        )
+        .get()?.tokensIn
+    ).toBe(COMPACTION_USAGE.tokensIn);
   });
 });
 
