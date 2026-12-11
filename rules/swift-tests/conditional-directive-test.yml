@@ -1,7 +1,7 @@
 id: swift-conditional-directive
 valid:
-- let value = 1
+  - let value = 1
 invalid:
-- '#if DEBUG
+  - "#if DEBUG
 
-  #endif'
+    #endif"

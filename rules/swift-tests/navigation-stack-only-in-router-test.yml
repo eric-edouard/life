@@ -1,5 +1,5 @@
 id: swift-navigation-stack-only-in-router
 valid:
-- Router()
+  - Router()
 invalid:
-- NavigationStack { Text("Hi") }
+  - NavigationStack { Text("Hi") }
