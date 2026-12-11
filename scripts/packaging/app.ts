@@ -319,7 +319,6 @@ const copyResources = async (): Promise<void> => {
 const buildIcons = async (): Promise<void> => {
   // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
   // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (18 px = 18 pt).
-  const Icon = join(ROOT, "assets", "icon");
   const iconset = join(out, "Life.iconset");
   await mkdir(iconset, { recursive: true });
   await Promise.all([
@@ -333,7 +332,7 @@ const buildIcons = async (): Promise<void> => {
           String(size * scale),
           "-o",
           join(iconset, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`),
-          join(Icon, "app.svg"),
+          join(ROOT, "assets", "icon", "app.svg"),
         ])
       )
     ),
