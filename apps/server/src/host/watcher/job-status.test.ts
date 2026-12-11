@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { join } from "node:path";
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import { writeJson } from "../../core/files";
+import { recentEvents } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { JobStatus } from "./job-status";
 import {
@@ -177,9 +178,12 @@ describe("stuck jobs", (): void => {
       )?.state
     ).toBe("running");
     expect(style.timeout).toBe(HOUR / 2);
-    expect(
-      WATCH_JOBS.find((job) => job.name === "watch.describe")?.timeout
-    ).toBe(HOUR / 2);
+    // watch-embed-has-a-budget: a long first embed pass is not stuck at its ten-minute tick.
+    for (const name of ["watch.describe", "watch.embed"]) {
+      expect(WATCH_JOBS.find((job) => job.name === name)?.timeout).toBe(
+        HOUR / 2
+      );
+    }
   });
   it("host-job-failure-and-stuck-status: a pending promise becomes stuck within its interval without another writer", (): void => {
     const status: JobStatus = {
@@ -303,5 +307,60 @@ describe("hot job health", (): void => {
     pending.done.resolve();
     await running;
     expect(observed.status?.startedAt).toBeUndefined();
+  });
+});
+
+describe("job bookkeeping", (): void => {
+  it("chat-sync-outage-logs-once: a quiet job logs an outage's first failure, then again only after a recovery", async (): Promise<void> => {
+    const outcomes = [false, false, false, true, false, false];
+    const job = supervisedJob(
+      {
+        every: 30 * SECOND,
+        isQuietWhileFailing: true,
+        name: "test.quiet-outage",
+        run: () => {
+          if (outcomes.shift() !== true) {
+            throw new Error("made-up homeserver outage");
+          }
+        },
+      },
+      {
+        now: () => "2026-12-10T10:00:00Z",
+        read: () => undefined,
+        write: () => undefined,
+      }
+    );
+    while (outcomes.length > 0) {
+      // biome-ignore lint/performance/noAwaitInLoops: one retry after another, as the sync loop runs them
+      await job.run();
+    }
+    expect(
+      (await recentEvents(1, "run.error")).filter(
+        (e) => e.step === "test.quiet-outage"
+      )
+    ).toHaveLength(2);
+  });
+
+  it("job-status-write-never-blocks-run: a status file that cannot be written still lets the job run and keeps its result", async (): Promise<void> => {
+    let runs = 0;
+    const job = supervisedJob(
+      {
+        every: HOUR,
+        name: "test.unwritable-status",
+        run: () => {
+          runs += 1;
+          return "ran";
+        },
+      },
+      {
+        now: () => "2026-12-10T10:00:00Z",
+        read: () => undefined,
+        write: () => {
+          throw new Error("disk full");
+        },
+      }
+    );
+    expect(await job.run()).toStrictEqual({ ok: true, value: "ran" });
+    expect(runs).toBe(1);
   });
 });

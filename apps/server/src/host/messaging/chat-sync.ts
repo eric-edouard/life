@@ -633,6 +633,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const joined = new Set<string>();
   const syncJob = supervisedJob({
     every: SYNC_RETRY_MS,
+    isQuietWhileFailing: true,
     name: "chat-sync.sync",
     run: async (): Promise<boolean> => {
       const answer = await deps.sync(cursorOf(db, MATRIX_SYNC));

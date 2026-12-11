@@ -5,6 +5,8 @@ import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import {
   LIFE_CODE_DIR,
@@ -314,16 +316,16 @@ export function mintVoiceSecrets() {
   return secrets;
 }
 
-/** Installed helper entry: prepare before dispatch, while a mint failure leaves only voice unavailable. */
+/** Installed helper entry: prepare before dispatch, while a mint failure is logged and leaves only voice unavailable. */
 export function prepareVoiceSecrets(
   prepare = mintVoiceSecrets,
   installed = IS_COMPILED_HELPER && isOwnLife()
-) {
+): void {
   if (installed) {
     try {
       prepare();
     } catch (e) {
-      return (e as Error).message;
+      log("run.error", { ...errorOf(e), step: "voice.secrets" });
     }
   }
 }

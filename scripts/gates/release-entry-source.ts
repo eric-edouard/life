@@ -388,8 +388,12 @@ const releaseRunnerProblems = (source: string) => {
   const barrier = calls.find((n) => calledOf(n.callee) === "barrier");
   const authorized = calls.find((n) => calledOf(n.callee) === "authorized");
   const held = new Set(nodesOf(codeItemsOf(barrier?.arguments)[0]));
+  // A read before the barrier only asks whether a step is pending; the barrier re-reads before any work.
   const protectedCalls = calls.filter((n) =>
-    ["read", "write", "run"].includes(calledOf(n.callee))
+    ["write", "run"].includes(calledOf(n.callee))
+  );
+  const isReadHeld = calls.some(
+    (n) => calledOf(n.callee) === "read" && held.has(n)
   );
   return barrier &&
     authorized &&
@@ -400,7 +404,8 @@ const releaseRunnerProblems = (source: string) => {
     body.some(
       (n) => n.type === "CallExpression" && calledOf(n.callee) === "isOwnLife"
     ) &&
-    protectedCalls.length >= 3 &&
+    isReadHeld &&
+    protectedCalls.length >= 2 &&
     protectedCalls.every((n) => held.has(n))
     ? []
     : ["release runner bypasses authority, lock or durable checkpoint"];

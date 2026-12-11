@@ -23,6 +23,7 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
   "watch.poll": POLL_GRACE_MINUTES * MIN,
   "watch.style-refresh": HOUR / 2,
   "watch.describe": HOUR / 2,
+  "watch.embed": HOUR / 2,
   "chat-sync.sync": 2 * MIN,
   ...Object.fromEntries(
     [
@@ -42,7 +43,6 @@ const JOB_TIMEOUTS: Record<string, number | undefined> = {
       "watch.sign-ins",
       "watch.process-logs",
       "watch.resources",
-      "watch.embed",
       "watch.pictures",
       "watch.draft-files",
       "chat-sync.index",
@@ -96,6 +96,8 @@ interface JobDefinition<T, A extends unknown[]> {
   every: number;
   failureOf?: (value: T) => string | undefined;
   isOn?: () => boolean;
+  /** Logs only an outage's first failure, as the watcher's poll does: a retry every 30 s is not a line each time. */
+  isQuietWhileFailing?: boolean;
   name: string;
   onFailure?: (error: unknown) => void;
   persistRuns?: boolean;
@@ -128,7 +130,10 @@ const startedJobStatus = (
 };
 const failureReporter =
   (
-    job: Pick<JobDefinition<unknown, never[]>, "name" | "onFailure">,
+    job: Pick<
+      JobDefinition<unknown, never[]>,
+      "isQuietWhileFailing" | "name" | "onFailure"
+    >,
     status: JobStatus,
     now: () => string
   ) =>
@@ -138,7 +143,10 @@ const failureReporter =
     status.lastFailedAt = now();
     if (job.onFailure) {
       job.onFailure(error);
-    } else {
+    } else if (
+      job.isQuietWhileFailing !== true ||
+      status.consecutiveFailures === 1
+    ) {
       log("run.error", { ...errorOf(error), step: job.name });
     }
   };
@@ -156,10 +164,16 @@ const supervisedJob = <T, A extends unknown[]>(
   let isRunning = false;
   let latest = deps.read();
   let persisted = latest && { ...latest };
+  // Bookkeeping only: a status file that cannot be written is logged, never a reason not to run the job.
   const save = (status: JobStatus): void => {
-    if (healthKeyOf(status) !== healthKeyOf(persisted)) {
+    if (healthKeyOf(status) === healthKeyOf(persisted)) {
+      return;
+    }
+    try {
       deps.write(status);
       persisted = { ...status };
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: job.name });
     }
   };
   const run = async (...args: A) => {
@@ -180,13 +194,7 @@ const supervisedJob = <T, A extends unknown[]>(
       if (job.persistRuns ?? job.every >= MIN) {
         save(status);
       } else {
-        deadline = setTimeout(() => {
-          try {
-            save(status);
-          } catch (error) {
-            log("run.error", { ...errorOf(error), step: job.name });
-          }
-        }, status.timeout);
+        deadline = setTimeout(() => save(status), status.timeout);
         deadline.unref();
       }
       const value = await job.run(...args);
@@ -203,11 +211,8 @@ const supervisedJob = <T, A extends unknown[]>(
     } finally {
       clearTimeout(deadline);
       status.startedAt = undefined;
-      try {
-        save(status);
-      } finally {
-        isRunning = false;
-      }
+      save(status);
+      isRunning = false;
     }
   };
   const runSafely = (...args: A) =>
