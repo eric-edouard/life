@@ -81,7 +81,7 @@ const CAPS: Record<string, Record<string, number>> = {
   "Items/MatterEvidenceRow.swift": {
     capsule: 1,
   },
-  "Items/SettingTitle.swift": {
+  "Settings/SettingTitle.swift": {
     sleep: 1,
   },
   "Messaging/ChatListRow.swift": {

@@ -310,7 +310,7 @@ const checks: Record<string, () => void> = {
   "messaging-offline-muted": () => {
     // The one out-of-reach mark (`MessagingOutOfReach`), inline at the top of every Messaging screen with Messaging's
     // own line; never the thread's notices.
-    const mark = app("Items/MessagingOutOfReach");
+    const mark = app("Messaging/MessagingOutOfReach");
     expect(mark).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
     expect(mark).toContain(
       "message: notice.messagingLine(since: life.outOfReachSince)"

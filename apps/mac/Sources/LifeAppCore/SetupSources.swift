@@ -35,7 +35,8 @@ extension Setup {
 
     /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
     public func enableWhatsAppReader() async {
-        guard await addSources(["whatsapp"]) else { return }
+        // A refusal shows as `saveWhy` on the messaging step.
+        guard (try? await addSources(["whatsapp"])) == true else { return }
         await supervisor.restart()
         await refresh()
     }
@@ -111,6 +112,7 @@ extension Setup {
     /// the helper reads, and Life starts again on the settings that say so.
     public func connect() async {
         var added: [String] = []
+        var addedIDs: [String] = []
         var googleConnected = false
         for integration in tickedSources where integration.state == .off {
             if integration.id == "google" {
@@ -129,10 +131,17 @@ extension Setup {
                 googleConnected = true
             } else if let name = integration.sourceName {
                 added.append(name)
+                addedIDs.append(integration.id)
             }
         }
-        // Photos' first day to describe is the gate's default, written with it.
-        await addSources(added)
+        // Photos' first day to describe is the gate's default, written with it. A refusal stays on each row, still off.
+        do {
+            _ = try await addSources(added)
+            for id in addedIDs { rowWhy[id] = nil }
+        } catch {
+            for id in addedIDs { rowWhy[id] = error.why }
+            added = []
+        }
         if !added.isEmpty || googleConnected {
             await supervisor.restart()
         }

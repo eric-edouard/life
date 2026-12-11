@@ -47,6 +47,10 @@ public enum SetupStep: String, Sendable {
 
 /// His phone number as setup takes it.
 public enum PhoneNumber {
+    /// The server's `E164_PHONE` (`apps/server/src/host/setup/init.ts`), checked by
+    /// `macMirrorsTheServersPairingAndPhoneRules`.
+    static let e164 = #"^\+\d{6,15}$"#
+
     /// Strips spaces and punctuation from a phone input.
     public static func cleaned(_ raw: String) -> String {
         raw.trimmed.replacingOccurrences(of: #"[\s().-]+"#, with: "", options: .regularExpression)
@@ -55,7 +59,7 @@ public enum PhoneNumber {
     /// Whether what he typed can't be a phone: blank is fine (it is optional); else E.164 (`+<6–15 digits>`) once cleaned.
     public static func isInvalid(_ raw: String) -> Bool {
         guard !raw.trimmed.isEmpty else { return false }
-        return cleaned(raw).wholeMatch(of: /^\+\d{6,15}$/) == nil
+        return cleaned(raw).range(of: e164, options: .regularExpression) == nil
     }
 }
 

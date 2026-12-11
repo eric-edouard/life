@@ -113,7 +113,12 @@ extension Setup {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed
             return
         }
-        if await addSources(["voice"]) { await supervisor.restart() }
+        do {
+            if try await addSources(["voice"]) { await supervisor.restart() }
+        } catch {
+            languageWhy = error.why
+            return
+        }
         advance()
     }
 

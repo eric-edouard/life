@@ -201,14 +201,17 @@ public final class Setup {
     }
 
     /// The one way setup adds sources: on settings read fresh, since the helper writes them too (`life init`, a linked
-    /// network). True when it wrote any not there yet; a source's own defaults are the gate's (Photos' first day).
-    @discardableResult
-    public func addSources(_ names: [String]) async -> Bool {
+    /// network). True when it wrote any not there yet; a source's own defaults are the gate's (Photos' first day). A
+    /// refused write throws what the helper said, so no caller goes on as if Life reads them.
+    public func addSources(_ names: [String]) async throws(SettingRefused) -> Bool {
         guard !names.isEmpty else { return false }
         await readSettings(refreshVoice: false)
         let new = names.filter { !sources.contains($0) }
         guard !new.isEmpty else { return false }
-        return await writeSetting("sources", sources + new)
+        guard await writeSetting("sources", sources + new) else {
+            throw SettingRefused(why: saveWhy ?? "Life couldn't save that.")
+        }
+        return true
     }
 
     /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
@@ -327,4 +330,9 @@ public final class Setup {
         }
         flow.running = false
     }
+}
+
+/// The helper refused a settings write; `why` is what it said, the words the step shows.
+public struct SettingRefused: Error {
+    public let why: String
 }
