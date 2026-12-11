@@ -1,30 +1,5 @@
 {
   "repo": "life",
-  "scorers": [
-    {
-      "slot": "a",
-      "family": "sonnet",
-      "bucket": "claudeAgent",
-      "label": "Claude Sonnet 5.5 (Primary)",
-      "target": {
-        "providerInstanceId": "claudeAgent",
-        "model": "claude-sonnet-5-5"
-      }
-    },
-    {
-      "slot": "b",
-      "family": "sol",
-      "bucket": "codex",
-      "label": "GPT-6.2 Sol (Codex)",
-      "target": {
-        "providerInstanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      }
-    }
-  ],
   "exclude": [
     "apps/design/**",
     "docs/**",
