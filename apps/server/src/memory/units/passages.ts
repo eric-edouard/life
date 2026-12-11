@@ -72,7 +72,7 @@ export interface Passage {
 }
 type Stored = Omit<Passage, "events"> & { events: string };
 
-export function passageFilterOf(range: DayRange, mail?: boolean) {
+export function readPassageFilter(range: DayRange, mail?: boolean) {
   const ranges = dayRanges(range.from, range.to);
   const bounded = !!(range.from || range.to);
   const hasMessage = bounded
@@ -139,7 +139,7 @@ function hasMessageDeletionFor(sources: readonly string[], d: Deletions) {
 /** Filters cached passage candidates against live deletions/cuts so deleted text never matches before rebuild. */
 function filteredPassageCandidates(
   db: Database,
-  f: ReturnType<typeof passageFilterOf>,
+  f: ReturnType<typeof readPassageFilter>,
   where: string,
   args: string[],
   terms: string[],
@@ -248,7 +248,7 @@ export function readPassageCandidates(
     };
   }
   const db = openReadOnly(path);
-  const f = passageFilterOf(range, mail);
+  const f = readPassageFilter(range, mail);
   const terms = normalize(words).split(" ").filter(Boolean);
   const where = `${f.sql} and ${terms.length ? terms.map(() => "instr(normalized, ?) > 0").join(" and ") : "0"}`;
   const args = [...f.args, ...terms];
@@ -303,7 +303,7 @@ export function readPassages(
     return [];
   }
   const db = openReadOnly(path);
-  const f = passageFilterOf(range, mail);
+  const f = readPassageFilter(range, mail);
   const d = deletionsNow();
   const hasDeletions = d.refs.size > 0 || d.cuts.size > 0;
   let rows: Passage[];

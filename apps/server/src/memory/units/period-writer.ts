@@ -21,6 +21,7 @@ import type {
   ChatRow,
   PeriodDeps,
   PeriodSource,
+  PreparedPeriods,
 } from "./changed-periods";
 import {
   coldFloorOf,
@@ -392,15 +393,7 @@ const prepareChangedPeriods = (
       o.dry || commitPeriodRead(db, consumer, { top, state }, advances),
   };
 };
-interface PreparedPeriods {
-  commit: (top: number, state?: unknown) => void;
-  db: Database;
-  failed: string[];
-  files: Set<string>;
-  isDry: boolean;
-}
 
-export type { PreparedPeriods };
 export {
   dropDryCopy,
   forgetPeriodConsumer,

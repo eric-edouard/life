@@ -16,6 +16,7 @@ import {
   notesFixture,
   whatsappFixture,
 } from "../../test-data/store-fixtures";
+import { writePassages } from "../../test-data/write-passages";
 import { communicationStylePath } from "../communication-styles/communication-style-read";
 import { batchLines } from "../people/exchanges";
 import {
@@ -27,7 +28,6 @@ import { embedNew } from "../search/vectors";
 import { localTime } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { LIFE_MAIL } from "../units/email";
-import { writePassages } from "../units/passage-writer";
 import { passagesOf } from "../units/passages";
 import type { Tables } from "../units/sources";
 import { lifeChat } from "../units/units";

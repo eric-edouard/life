@@ -11,7 +11,7 @@ import { PASSAGES } from "../store/memory-paths";
 import { localDate, readZones, windowRanges } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
 import type { Passage } from "./passages";
-import { PASSAGE_GAP, passageFilterOf, passagesOf } from "./passages";
+import { PASSAGE_GAP, passagesOf, readPassageFilter } from "./passages";
 import type { Tables } from "./sources";
 import {
   enabledSources,
@@ -339,10 +339,6 @@ function preparePassages(
   return Object.assign(publish, { window: context });
 }
 
-/** Publish only after every boundary read and validation in the month succeeded. */
-function writePassages(...args: Parameters<typeof preparePassages>) {
-  preparePassages(...args)();
-}
 /** The collected windows must span every source without a gap before absent hashes can safely be pruned. */
 function preparePassageTexts(db: Database): boolean {
   if (!existsSync(PASSAGES)) {
@@ -352,7 +348,7 @@ function preparePassageTexts(db: Database): boolean {
     return false;
   }
   db.run("attach database ? as passage_store", [`file:${PASSAGES}?mode=ro`]);
-  const f = passageFilterOf({});
+  const f = readPassageFilter({});
   let parameter = 0;
   const where = f.sql.replaceAll("?", () => {
     const value = f.args[parameter];
@@ -396,4 +392,4 @@ function preparePassageTexts(db: Database): boolean {
   return isWhole;
 }
 
-export { preparePassages, preparePassageTexts, writePassages };
+export { preparePassages, preparePassageTexts };

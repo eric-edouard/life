@@ -8,7 +8,6 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { OWNER } from "../identity/read-truth";
 import { OUT } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
-import type { PreparedPeriods } from "./period-writer";
 import { isWithPeople, readySources, tables } from "./sources";
 import type { Resolve } from "./units";
 import { isLifeOutput, oneToOnePersonOf } from "./units";
@@ -213,6 +212,14 @@ export const readPeriodCursor = <T>(
     ? ((JSON.parse(row.cursor_json) ?? undefined) as T | undefined)
     : undefined;
 };
+export interface PreparedPeriods {
+  commit: (top: number, state?: unknown) => void;
+  db: Database;
+  failed: string[];
+  files: Set<string>;
+  isDry: boolean;
+}
+
 /** What moved for one consumer since it last stored its output. */
 export interface ChangedPeriods {
   /** The `source|chat` keys (`chatGroups`'s) whose cells moved. */

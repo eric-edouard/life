@@ -580,7 +580,7 @@ function monthsMoved(
 }
 
 /** Quotation marks: a summary holding any would carry words no check has seen. */
-const QUOTE_MARKS = /["“”«»]/u;
+const QUOTE_MARKS = /["“”«»]/;
 
 const Reply = z.object({
   quotes: z.array(z.string()).default([]),

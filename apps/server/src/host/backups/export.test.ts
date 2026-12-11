@@ -32,8 +32,8 @@ import {
 } from "../../memory/search/chat-search-index";
 import { isLocked, LOCK } from "../../memory/store/memory-lock";
 import { PASSAGES } from "../../memory/store/memory-paths";
-import { writePassages } from "../../memory/units/passage-writer";
 import { DESCRIPTIONS } from "../../sources/photos/photos-descriptions";
+import { writePassages } from "../../test-data/write-passages";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";
 import { PORTAL_JOINS } from "../messaging/portal-joins";

@@ -10,6 +10,7 @@ import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
+import { writePassages } from "../../test-data/write-passages";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { agentQuestionsNow } from "../decisions/agent-questions";
 import { requestDecision } from "../decisions/decision-ask";
@@ -31,7 +32,6 @@ import {
   PASSAGES,
   UNITS,
 } from "../store/memory-paths";
-import { writePassages } from "../units/passage-writer";
 import { SOURCES } from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
 import { deletionsNow, readCorrections } from "./corrections";
