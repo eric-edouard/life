@@ -12,12 +12,7 @@ import {
 import { decisionAnswerEventIdOf } from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { readOpenMatters } from "../../memory/matters/matter-index-reads";
-import {
-  clearUncarriedWatch,
-  endAssignment,
-  stopOpenRun,
-} from "../assignments/assignment-writes";
+import { endAssignment, stopOpenRun } from "../assignments/assignment-writes";
 import { withdrawOrphanedDecisions } from "../decisions/decision-asks";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
@@ -257,17 +252,13 @@ export function endTurnsCutByRestart(desk: Desk) {
  * The desk helper's one reconciliation at its start, before its first tick: the turns a restart cut ended
  * (`endTurnsCutByRestart`), then what a crash left undone after an assignment ended or an agent stopped, derived from
  * the store and never queued: his pending cards whose assignment is closed or whose agent is stopped withdrawn
- * (`withdrawOrphanedDecisions`), and each open matter's watch no open assignment of an active agent carries cleared
- * (`clearUncarriedWatch`). Each write is checked first, so a second run writes nothing. Bounded by his pending cards
- * and open matters.
+ * (`withdrawOrphanedDecisions`). Each write is checked first, so a second run writes nothing. Bounded by his pending
+ * cards. A matter's watch is never swept here: the log keeps no writer for it, so a sweep would also clear the matter
+ * observer's watch on an unworked matter and a stopped agent's; a watch a crash left wakes like any unleased one.
  */
 export const reconcileDesk = async (desk: Desk): Promise<void> => {
   endTurnsCutByRestart(desk);
   await withdrawOrphanedDecisions(desk.db);
-  const watched = readOpenMatters().filter((m) => m.watch);
-  for (const m of watched) {
-    clearUncarriedWatch(desk.db, m.id);
-  }
 };
 
 /**

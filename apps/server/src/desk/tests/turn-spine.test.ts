@@ -135,9 +135,11 @@ const handedCountOf = (desk: Desk): number =>
     )
     .get()?.n ?? 0;
 
-/** A made-up open matter with a watch no assignment carries; its id. */
-const aWatchedMatter = (): string => {
-  const matter = "matter_00000000d0e1";
+/** A made-up open matter with a watch no assignment carries, written by `by`; its id. */
+const aWatchedMatter = (
+  by: "code" | "model" = "code"
+): "matter_00000000d0e1" | "matter_00000000d0e2" => {
+  const matter = by === "code" ? "matter_00000000d0e1" : "matter_00000000d0e2";
   const at = new Date().toISOString();
   appendMatterEvent({
     at,
@@ -150,17 +152,21 @@ const aWatchedMatter = (): string => {
     primary: { at, ref: "msg:whatsapp|made-up-1" },
     projects: [],
   });
-  appendMatterEvent({
-    at,
-    by: "code",
-    kind: "watch",
-    matterId: matter,
-    watch: {
-      ends: false,
-      expects: "A made-up reply",
-      triggers: [{ chat: "chat-made-up", from_me: false }],
+  appendMatterEvent(
+    {
+      at,
+      by,
+      kind: "watch",
+      matterId: matter,
+      watch: {
+        ends: false,
+        expects: "A made-up reply",
+        triggers: [{ chat: "chat-made-up", from_me: false }],
+      },
     },
-  });
+    // The observer's run read its evidence; a watch cites none.
+    { evidence: new Map() }
+  );
   return matter;
 };
 
@@ -297,12 +303,13 @@ describe("claim hands events (desk-claim-hands-events)", () => {
 });
 
 describe("reconciliation (desk-reconcile-once)", () => {
-  it("what a crash left after an assignment ended is done at the helper's start: its card withdrawn, the watch cleared", async () => {
-    const { card, desk, matter } = await aCrashedEnd();
+  it("what a crash left after an assignment ended is done at the helper's start: its card withdrawn; no watch swept, the observer's on an unworked matter kept", async () => {
+    const { card, desk } = await aCrashedEnd();
+    const unworked = aWatchedMatter("model");
     expect(isPendingCard(card)).toBe(true);
     await reconcileDesk(desk);
     expect(isPendingCard(card)).toBe(false);
-    expect(readMatterById(matter)?.watch).toBeFalsy();
+    expect(readMatterById(unworked)?.watch).toBeTruthy();
   });
 
   it("a second reconciliation writes nothing", async () => {

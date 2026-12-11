@@ -277,7 +277,7 @@ export const clearWatchOf = (matterId: string): void => {
 };
 
 /** Clears matter `matterId`'s watch when it has one and no open assignment of an active agent carries it. */
-export const clearUncarriedWatch = (db: Desk["db"], matterId: string): void => {
+const clearUncarriedWatch = (db: Desk["db"], matterId: string): void => {
   const d = deletionsNow();
   const matterNow = readMergedInto(d);
   const canonical = matterNow(matterId);

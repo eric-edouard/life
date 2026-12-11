@@ -19,7 +19,6 @@ import {
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
-  clearEndedAssignmentWork,
   commitAgentFiles,
   stopOpenRun,
 } from "../assignments/assignment-writes";
@@ -442,10 +441,6 @@ export async function settleAgentTurn(
   if (closed) {
     logTurnEnded(t, ...ended);
     commitAgentFiles(a, s);
-  }
-  if (isNotStarted) {
-    // Ended like any assignment: what follows it too (its watch, its cards: a never-begun turn asked none).
-    await clearEndedAssignmentWork(desk, s);
   }
   return closed;
 }
