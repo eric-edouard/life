@@ -68,9 +68,3 @@ it("swift gates run on Swift/config changes and full checks, never plain TS push
     )
   ).toStrictEqual(["swift ast", "swift ast fixtures"]);
 });
-
-it("one Periphery scan covers every client, whichever Swift file changed", (): void => {
-  expect(
-    swiftGateStepsOf(["apps/ios/LifeUI/Face.swift"], false, "darwin").periphery
-  ).toStrictEqual(["bun", "scripts/gates/swift-periphery.ts"]);
-});

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import emptyProject from "./periphery-project.json" with { type: "json" };
 import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
 import {
   phoneBuildCommand,
@@ -69,11 +70,8 @@ const findingsOf = (rows: PeripheryFinding[]): GateFinding[] =>
     );
   });
 
-/** One scan over every client's index: only then is an unused `public` in Kit or LifeWire really unused. */
-export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
-  if (swiftCommand(["periphery", "version"]).trim() !== "3.8.0") {
-    throw new Error("Periphery 3.8.0 required");
-  }
+/** Every client's index store, built or incrementally refreshed. */
+const buildIndexes = async (): Promise<string[]> => {
   await Promise.all(
     SWIFT_PACKAGES.map(
       ([root, name]: (typeof SWIFT_PACKAGES)[number]): Promise<void> =>
@@ -83,32 +81,28 @@ export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
   await execOk(["tools/heavy.sh", ...phoneBuildCommand()], {
     timeout: BUILD_TIMEOUT_MS,
   });
+  return [
+    ...SWIFT_PACKAGES.map(([, name]: (typeof SWIFT_PACKAGES)[number]): string =>
+      resolve(`.build/${name}/out`)
+    ),
+    resolve(".build/DerivedData/Index.noindex/DataStore"),
+  ];
+};
+
+const scan = async (indexstores: string[]): Promise<PeripheryFinding[]> => {
   const folder = await mkdtemp(join(tmpdir(), "life-periphery-"));
   try {
     const project = join(folder, "project.json");
+    // The extensions' principal classes are named only in their Info.plists.
+    const plists = await Array.fromAsync(
+      new Bun.Glob("apps/ios/{*,Watch/*}/Info.plist").scan(".")
+    );
     await writeFile(
       project,
       JSON.stringify({
-        indexstores: [
-          ...SWIFT_PACKAGES.map(
-            ([, name]: (typeof SWIFT_PACKAGES)[number]): string =>
-              resolve(`.build/${name}/out`)
-          ),
-          resolve(".build/DerivedData/Index.noindex/DataStore"),
-        ],
-        // The extensions' principal classes are named only here.
-        plists: [
-          ...new Bun.Glob("apps/ios/{*,Watch/*}/Info.plist").scanSync("."),
-        ].map((path: string): string => resolve(path)),
-        test_targets: [
-          "HelperTests",
-          "LifeAppCoreTests",
-          "LifeAppWireTests",
-          "LifeE2E",
-        ],
-        xcdatamodels: [],
-        xcmappingmodels: [],
-        xibs: [],
+        ...emptyProject,
+        indexstores,
+        plists: plists.map((path: string): string => resolve(path)),
       })
     );
     const output = await execOk(
@@ -122,10 +116,19 @@ export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
       ],
       { timeout: SCAN_TIMEOUT_MS }
     );
-    return findingsOf(JSON.parse(output));
+    const rows: PeripheryFinding[] = JSON.parse(output);
+    return rows;
   } finally {
     await rm(folder, { force: true, recursive: true });
   }
+};
+
+/** One scan over every client's index: only then is an unused `public` in Kit or LifeWire really unused. */
+export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
+  if (swiftCommand(["periphery", "version"]).trim() !== "3.8.0") {
+    throw new Error("Periphery 3.8.0 required");
+  }
+  return findingsOf(await scan(await buildIndexes()));
 };
 
 if (import.meta.main) {
