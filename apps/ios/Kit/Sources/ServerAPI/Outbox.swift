@@ -84,6 +84,8 @@ public struct OutboxEntry: Sendable, Equatable {
 
 /// The outbox, in `library.sqlite`: durable, in the order the edits were made.
 extension LibraryStore {
+    /// At most this many outbox rows per read; settled rows leave room for the rest on the next read.
+    public static let outboxReadLimit: Int64 = 200
     /// A dictation's stretch at its end (#802), stored and queued for the server in one write, so a reinstalled phone
     /// gets it back from the feed whatever happens after.
     public func closeDictation(_ range: Range<CaptureInstant>, at now: Date = .now) throws {
@@ -111,7 +113,10 @@ extension LibraryStore {
     /// older build queued and this one no longer makes, which nothing could ever send.
     public func outbox() throws -> [OutboxEntry] {
         var unreadable: [String] = []
-        let entries = try db.query("SELECT id, intent, created_ms, refused FROM outbox ORDER BY seq") {
+        let entries = try db.query(
+            "SELECT id, intent, created_ms, refused FROM outbox ORDER BY seq LIMIT ?1",
+            [.int(Self.outboxReadLimit)]
+        ) {
             row -> OutboxEntry? in
             do {
                 return OutboxEntry(

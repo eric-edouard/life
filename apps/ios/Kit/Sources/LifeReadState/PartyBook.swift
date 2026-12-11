@@ -7,14 +7,20 @@ import Observation
 /// generation when it starts (`generation.current`) and hands it back to `remember`.
 @MainActor @Observable
 public final class PartyBook {
+    public static let defaultMaxEntries = 1_000
+
     public private(set) var byRef: [String: Party] = [:]
     public let pictures: PictureCache
     @ObservationIgnored public let generation: PairingGeneration
-    /// When each party's newest read was answered: an older read never replaces it.
     @ObservationIgnored private var readAt: [String: Date] = [:]
+    @ObservationIgnored private let maxEntries: Int
+    @ObservationIgnored private var insertionOrder: [String] = []
 
-    public init(pictures: PictureCache, generation: PairingGeneration) {
-        (self.pictures, self.generation) = (pictures, generation)
+    public init(
+        pictures: PictureCache, generation: PairingGeneration,
+        maxEntries: Int = PartyBook.defaultMaxEntries
+    ) {
+        (self.pictures, self.generation, self.maxEntries) = (pictures, generation, maxEntries)
     }
 
     /// Keeps each party a read answered `at` names, unless a newer read already gave them, and has their pictures on
@@ -25,7 +31,7 @@ public final class PartyBook {
         for party in named {
             if let newer = readAt[party.ref], at < newer { continue }
             readAt[party.ref] = at
-            if byRef[party.ref] != party { byRef[party.ref] = party }
+            if byRef[party.ref] != party { store(party) }
         }
         let ids = named.compactMap(\.picture?.id)
         guard !ids.isEmpty else { return nil }
@@ -36,7 +42,17 @@ public final class PartyBook {
     /// Another Life is paired: the generation moves on, and no party of the last one stays.
     public func startOver() {
         generation.next()
-        (byRef, readAt) = ([:], [:])
+        (byRef, readAt, insertionOrder) = ([:], [:], [])
         pictures.forgetAsked()
+    }
+
+    private func store(_ party: Party) {
+        if byRef[party.ref] == nil { insertionOrder.append(party.ref) }
+        byRef[party.ref] = party
+        while byRef.count > maxEntries, !insertionOrder.isEmpty {
+            let evict = insertionOrder.removeFirst()
+            byRef[evict] = nil
+            readAt[evict] = nil
+        }
     }
 }

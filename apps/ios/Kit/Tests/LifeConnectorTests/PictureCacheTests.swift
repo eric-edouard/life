@@ -44,6 +44,26 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(life.pictureCalls.withLock { $0.count } == 1)
 }
 
+/// Regression case `kit-bounded-client-state`: disk files and bytes stay within the cache's caps.
+@MainActor @Test func diskPicturesEvictOldestPastFileAndByteCaps() async throws {
+    let directory = folder()
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let ids = (1...3).map { String(format: "%032x", $0) }
+    for id in ids {
+        try Data(repeating: 1, count: 3).write(to: directory.appending(path: id + ".jpg"))
+    }
+    let cache = PictureCache(directory: directory, api: nil, capacity: 64, diskMaxFiles: 2, diskMaxBytes: 6)
+    await cache.want(ids)
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path())
+    #expect(files.count <= 2)
+    var bytes = 0
+    for name in files {
+        let path = directory.appending(path: name).path()
+        bytes += (try FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+    }
+    #expect(bytes <= 6)
+}
+
 @MainActor @Test func theLeastRecentlyWantedPictureGoesAndComesBackOnItsNextWant() async throws {
     let life = FakeLife()
     let directory = folder()

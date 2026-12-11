@@ -69,6 +69,20 @@ import Timeline
     #expect(sent == Array(repeating: "POST /quiet-ranges", count: 4))
 }
 
+/// Regression case `kit-bounded-client-state`: each outbox read returns at most `outboxReadLimit` rows.
+@Test func outboxReadsAreBoundedPerQuery() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "outbox-cap-\(UUID().uuidString)")
+    let library = try LibraryStore(directory: directory)
+    let limit = Int(LibraryStore.outboxReadLimit)
+    for n in 0..<(limit + 5) {
+        try await library.enqueue(
+            .playbackQuiet(from: at(Double(n)).date, to: at(Double(n + 1)).date), id: UUID())
+    }
+    #expect(try await library.outbox().count == limit)
+    for entry in try await library.outbox() { try await library.dismiss(entry.id) }
+    #expect(try await library.outbox().count == 5)
+}
+
 // MARK: Driver
 
 /// The Pendant's status as a run reads it, received at `seconds`: only the page being written is still on it.

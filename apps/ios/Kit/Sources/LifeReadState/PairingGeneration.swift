@@ -10,10 +10,8 @@ public final class PairingGeneration {
 
     public init() {}
 
-    /// Another Life is paired.
     public func next() { current += 1 }
 
-    /// `fetch`'s answer or failure, or nil when another pairing began while it ran.
     public func answer<Value: Sendable>(_ fetch: () async throws -> Value) async -> Result<Value, any Error>? {
         let began = current
         let answer: Result<Value, any Error>
@@ -21,8 +19,6 @@ public final class PairingGeneration {
         return began == current ? answer : nil
     }
 
-    /// `text` decoded off the main actor by `parse`, or nil when another pairing than `began` is current once it is
-    /// decoded, its failure included: a caller that gets a value or an error is still in the pairing it began in.
     public func decoded<V: Sendable>(
         _ text: String, since began: Int, parse: @escaping @Sendable (String) throws -> V
     ) async throws -> V? {
