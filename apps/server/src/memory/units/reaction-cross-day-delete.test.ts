@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: the test pins the deletion's clock
 import * as clocks from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
@@ -7,7 +7,7 @@ import {
   whatsappReactionDeletionFixture,
 } from "../../test-data/reaction-deletion-fixture";
 import { deletionsNow } from "../corrections/corrections";
-import { deleteFromMemory } from "../delete-from-memory";
+import { deleteFromMemory } from "../corrections/delete-from-memory";
 import { loadTruth } from "../identity/read-truth";
 import { reindex } from "../search/index-writer";
 import { search } from "../search/search";
@@ -33,7 +33,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
     "reaction-delete-reached-days-only",
   ],
 ] as const) {
-  test(`${regression}: deletion scrubs search immediately and rebuilds only the reached days`, async () => {
+  it(`${regression}: deletion scrubs search immediately and rebuilds only the reached days`, async () => {
     const clock = spyOn(clocks, "clock").mockReturnValue(
       new Date("2026-12-01T12:00:00.000Z")
     );

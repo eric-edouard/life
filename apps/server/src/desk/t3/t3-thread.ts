@@ -10,6 +10,7 @@ import {
 } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
+import { codingRepoOf } from "../assignments/coding-worktree";
 import type { Desk } from "../store/desk-writes";
 import { queue } from "../store/desk-writes";
 import {
@@ -17,7 +18,6 @@ import {
   recordT3ThreadSend,
   updateT3ThreadSeen,
 } from "../store/thread-writes";
-import { codingRepoOf } from "./coding-worktree";
 import type { T3, T3Thread } from "./t3-seat";
 import {
   readT3Block,

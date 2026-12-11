@@ -2,7 +2,7 @@ import type { AddOn } from "../core/add-ons";
 import { ADD_ON_SECTIONS, hasAddOn } from "../core/add-ons";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { collectShownDerived } from "../memory/delete-from-memory";
+import { collectShownDerived } from "../memory/corrections/delete-from-memory";
 import type { SituationReadings } from "../memory/pages/situations";
 import type { People } from "../memory/people/read-people";
 import { dayNow, localDate } from "../memory/time/zone-store";

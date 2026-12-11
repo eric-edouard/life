@@ -2,7 +2,9 @@ import type { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
+import { z } from "zod";
 import { keptReader } from "../../core/file-read-cache";
+import { parseJsonWith } from "../../core/json";
 import { MACHINE_DIR } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import type { StoreShape } from "../../core/sqlite";
@@ -44,8 +46,25 @@ export const configOf = (bridge: string) =>
 /** The homeserver's address on this Mac. */
 export const HOMESERVER_URL = "http://127.0.0.1:8008";
 
+const matrixAccountSchema = z.object({
+  password: z.string().optional(),
+  token: z.string().optional(),
+});
+const ghostMetadataSchema = z.object({
+  username: z.string().optional(),
+});
+const synapseEventJsonSchema = z.object({
+  content: z.unknown().optional(),
+});
+
 const keptAccount = keptReader((path): { password?: string; token?: string } =>
-  existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {}
+  existsSync(path)
+    ? parseJsonWith(
+        readFileSync(path, "utf8"),
+        matrixAccountSchema,
+        "matrix account"
+      )
+    : {}
 );
 
 /** His account on the homeserver as `bun life bridge` saved it (`SECRETS.matrix`, kept until it changes); empty before it is set up. */
@@ -135,9 +154,11 @@ export function ghostPicturesOf(
           if (!(file && existsSync(file))) {
             return [];
           }
-          const { username } = JSON.parse(r.metadata ?? "{}") as {
-            username?: string;
-          };
+          const { username } = parseJsonWith(
+            r.metadata ?? "{}",
+            ghostMetadataSchema,
+            "ghost metadata"
+          );
           return [
             {
               bytes: readFileSync(file),
@@ -286,7 +307,8 @@ function featuresIn(hs: Database, room: string) {
     )
     .get(room);
   return row
-    ? (JSON.parse(row.json).content as RoomFeatures | undefined)
+    ? (parseJsonWith(row.json, synapseEventJsonSchema, "room features event")
+        .content as RoomFeatures | undefined)
     : undefined;
 }
 
@@ -515,9 +537,13 @@ export function memberNamesOf(
           users.map((u) => {
             const row = read.get(room, u);
             const name = row
-              ? (JSON.parse(row.json).content?.displayname as
-                  | string
-                  | undefined)
+              ? (
+                  parseJsonWith(
+                    row.json,
+                    synapseEventJsonSchema,
+                    "room member event"
+                  ).content as { displayname?: string } | undefined
+                )?.displayname
               : undefined;
             return [u, name];
           })

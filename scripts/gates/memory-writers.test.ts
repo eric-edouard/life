@@ -1,7 +1,7 @@
 // G1 + G2 (`memory.gating.append-deletion`, `memory.modularity.read-write-sends`, `record-ownership`): each memory/ file
 // is written only by its named writers (`memory-writers.json`), under the lock or by single synchronous appends; a
 // `deleted` correction only by the deletion door; memory.md's writer table is generated here. G2: see readWriteProblemsOf.
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 import type { SyntaxNode } from "./gate-source.test";
@@ -50,7 +50,7 @@ const NOT_APPENDS: Record<string, string> = {
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
 
-const DELETION_DOOR = "memory/delete-from-memory.ts";
+const DELETION_DOOR = "memory/corrections/delete-from-memory.ts";
 const MEMORY_DOC = ".claude/rules/memory.md";
 const DOC_START =
   "<!-- WRITERS: generated from scripts/gates/memory-writers.test.ts; edit the table there -->";
@@ -270,10 +270,11 @@ function memoryPathsOf({ mods, resolve }: Code) {
       (x) => !x.map.has(x.key)
     )) {
       const stored = storedOf(paths, resolve, mod, expr);
-      if (stored !== undefined) {
-        map.set(key, stored);
-        changed = true;
+      if (stored === undefined) {
+        continue;
       }
+      map.set(key, stored);
+      changed = true;
     }
   }
   return (mod: Module, n: SyntaxNode | undefined) =>
@@ -617,7 +618,7 @@ const problemsOf = (sources: Source[]) => {
   ];
 };
 
-test("every memory write comes from its named writer, under the lock or as single appends; deleted corrections only from the door", () => {
+it("every memory write comes from its named writer, under the lock or as single appends; deleted corrections only from the door", () => {
   const c = productionCode();
   expect(memoryWritesOf(c).length).toBeGreaterThan(40);
   expect(writerProblemsOf(c, WRITERS)).toEqual([]);
@@ -634,11 +635,11 @@ test("every memory write comes from its named writer, under the lock or as singl
   ).toEqual([]);
 });
 
-test("a memory/ or personal/ module that exports a writer exports no read, and a read module imports no writer", () => {
+it("a memory/ or personal/ module that exports a writer exports no read, and a read module imports no writer", () => {
   expect(readWriteProblemsOf(productionCode())).toEqual([]);
 });
 
-test(".claude/rules/memory.md's writer table is WRITERS", () => {
+it(".claude/rules/memory.md's writer table is WRITERS", () => {
   const doc = readFileSync(MEMORY_DOC, "utf8");
   const start = doc.indexOf(DOC_START);
   const end = doc.indexOf(DOC_END);
@@ -684,7 +685,7 @@ const NIGHT = fixture(
 );
 const DOOR = fixture(
   "host/acts/deletion-door.ts",
-  'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const door = () => deleteFromMemory();'
+  'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const door = () => deleteFromMemory();'
 );
 const GOOD = [
   PATHS,
@@ -702,7 +703,7 @@ const g1 = (file?: string, text = "") =>
 const IN =
   'import { CORRECTIONS, FILES, MEMORY } from "../store/memory-paths";\n';
 
-test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite of a single-line file, a deleted correction outside the door and a stale doc", () => {
+it("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite of a single-line file, a deleted correction outside the door and a stale doc", () => {
   expect(g1()).toEqual([]);
   // A direct append to corrections.jsonl from a page step (the old `pages.ts` bypass).
   expect(
@@ -744,7 +745,7 @@ test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite
   expect(
     g1(
       "host/acts/forget.ts",
-      'import { deleteFromMemory } from "../../memory/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
+      'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const forget = (r) => r([{ kind: "deleted", refs: [] }]);'
     )
   ).toEqual([
     "host/acts/forget.ts:2 builds a deleted correction outside the deletion door",
@@ -754,7 +755,7 @@ test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite
   expect(writersDocOf(WRITERS)).not.toBe(writersDocOf(WRITERS.slice(1)));
 });
 
-test("G2 rejects a module exporting a read and a writer, a read module importing a writer, and a read that leaves a want beside a pure read", () => {
+it("G2 rejects a module exporting a read and a writer, a read module importing a writer, and a read that leaves a want beside a pure read", () => {
   const g2 = (...more: Source[]) =>
     readWriteProblemsOf(codeOf([...GOOD, ...more]));
   expect(g2()).toEqual([]);

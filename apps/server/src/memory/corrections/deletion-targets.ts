@@ -1,22 +1,25 @@
-import { clock } from "../core/clock";
-import { titleOfMatter } from "../records/matter-event";
-import type { Unit } from "../records/unit";
-import { deletionsNow } from "./corrections/corrections";
-import { isDeleted } from "./corrections/deletions";
-import { readAgentQuestionById } from "./decisions/agent-questions";
-import { readEpisodeLineById, readObservationById } from "./index/memory-reads";
-import { readInstructions } from "./ledger/instructions";
-import { readMatterById } from "./matters/matter-index-reads";
-import { findTurn } from "./reads/find-refs";
-import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "./refs/refs";
-import { readIndex } from "./store/read-index";
-import { localDate } from "./time/zone-store";
-import { findMessage } from "./units/message-by-id";
-import { readFiles } from "./units/message-files";
-import { readUnit } from "./units/read-units";
-import { dayUnitId, voiceUnitId } from "./units/unit-ids";
-import { transcripts } from "./units/unit-words";
-import { clip, isFrozen, textOf } from "./units/units";
+import { clock } from "../../core/clock";
+import { titleOfMatter } from "../../records/matter-event";
+import type { Unit } from "../../records/unit";
+import { readAgentQuestionById } from "../decisions/agent-questions";
+import {
+  readEpisodeLineById,
+  readObservationById,
+} from "../index/memory-reads";
+import { readInstructions } from "../ledger/instructions";
+import { readMatterById } from "../matters/matter-index-reads";
+import { findTurn } from "../reads/find-refs";
+import { deletionRefusalOf, parseRef, parseThreadEntryRef } from "../refs/refs";
+import { readIndex } from "../store/read-index";
+import { localDate } from "../time/zone-store";
+import { findMessage } from "../units/message-by-id";
+import { readFiles } from "../units/message-files";
+import { readUnit } from "../units/read-units";
+import { dayUnitId, voiceUnitId } from "../units/unit-ids";
+import { transcripts } from "../units/unit-words";
+import { clip, isFrozen, textOf } from "../units/units";
+import { deletionsNow } from "./corrections";
+import { isDeleted } from "./deletions";
 
 // What a deletion names (`delete-from-memory.ts`): each ref it is asked for resolved to its kind, a short line, its day
 // and its unit, refused when it is not there; and a cut's line's own words.

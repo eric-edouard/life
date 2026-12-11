@@ -24,6 +24,11 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readPacket } from "../assignments/agent-packet";
+import {
+  codingFolderOf,
+  isSessionElsewhere,
+  matterCodingRepoOf,
+} from "../assignments/coding-worktree";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
 import { spendingGateOf } from "../decisions/spending-stop";
@@ -36,11 +41,6 @@ import {
   runtimeFor,
 } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
-import {
-  codingFolderOf,
-  isSessionElsewhere,
-  matterCodingRepoOf,
-} from "../t3/coding-worktree";
 import { unreadLinesOf } from "./desk-polls";
 import type { WakeCause } from "./wake-rule";
 import {

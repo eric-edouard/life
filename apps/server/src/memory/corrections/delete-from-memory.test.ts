@@ -1,41 +1,28 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { writeJson } from "../core/files";
-import { appendJsonl } from "../core/jsonl";
-import { releasePath, takeOwned } from "../core/lock";
-import { setSettings, settings } from "../core/settings";
-import { matterIdOf } from "../records/matter-event";
-import { Observation } from "../records/observation";
-import type { SourceEvent } from "../records/source";
-import { Unit } from "../records/unit";
-import { buildIndex } from "../test-data/build-index";
-import { deletionsNow, readCorrections } from "./corrections/corrections";
-import {
-  cutOf,
-  deletionDigestOf,
-  dependentsOf,
-  shownKeyOf,
-} from "./corrections/deletions";
-import { DECISIONS } from "./decisions/agent-question-lines";
-import { agentQuestionsNow } from "./decisions/agent-questions";
-import { requestDecision } from "./decisions/decision-ask";
-import {
-  cutInLine,
-  DeletionRequest,
-  deleteFromMemory,
-  deletionProblemOf,
-} from "./delete-from-memory";
-import { projectMatterLog } from "./matters/matter-events";
-import { MATTER_INDEX } from "./matters/matter-index";
-import { readMatterById, readOpenMatters } from "./matters/matter-index-reads";
-import { appendMatterEvent } from "./matters/matter-writer";
+import { writeJson } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
+import { releasePath, takeOwned } from "../../core/lock";
+import { setSettings, settings } from "../../core/settings";
+import { matterIdOf } from "../../records/matter-event";
+import { Observation } from "../../records/observation";
+import type { SourceEvent } from "../../records/source";
+import { Unit } from "../../records/unit";
+import { buildIndex } from "../../test-data/build-index";
+import { DECISIONS } from "../decisions/agent-question-lines";
+import { agentQuestionsNow } from "../decisions/agent-questions";
+import { requestDecision } from "../decisions/decision-ask";
+import { projectMatterLog } from "../matters/matter-events";
+import { MATTER_INDEX } from "../matters/matter-index";
+import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
+import { appendMatterEvent } from "../matters/matter-writer";
 import {
   matterSituationPath,
   readShownSituations,
-} from "./pages/situation-parts";
-import { search } from "./search/search";
-import { LOCK } from "./store/memory-lock";
+} from "../pages/situation-parts";
+import { search } from "../search/search";
+import { LOCK } from "../store/memory-lock";
 import {
   CORRECTIONS,
   INDEX,
@@ -43,10 +30,18 @@ import {
   OBSERVATIONS,
   PASSAGES,
   UNITS,
-} from "./store/memory-paths";
-import { writePassages } from "./units/passages";
-import { SOURCES } from "./units/sources";
-import { dayUnitId } from "./units/unit-ids";
+} from "../store/memory-paths";
+import { writePassages } from "../units/passages";
+import { SOURCES } from "../units/sources";
+import { dayUnitId } from "../units/unit-ids";
+import { deletionsNow, readCorrections } from "./corrections";
+import {
+  cutInLine,
+  DeletionRequest,
+  deleteFromMemory,
+  deletionProblemOf,
+} from "./delete-from-memory";
+import { cutOf, deletionDigestOf, dependentsOf, shownKeyOf } from "./deletions";
 
 const NO_ADD_ON_SHOWN = { addOnShownDerivedOf: () => Promise.resolve([]) };
 

@@ -24,6 +24,10 @@ import {
   deletionsNow,
   readCorrections,
 } from "../../memory/corrections/corrections";
+import type {
+  DeletionCopy,
+  DeletionThreadReads,
+} from "../../memory/corrections/delete-from-memory";
 import { agentQuestionCheckOf } from "../../memory/decisions/agent-question-card";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { shownOutcomeOf } from "../../memory/decisions/agent-question-lines";
@@ -34,10 +38,6 @@ import { rateOffersOf } from "../../memory/decisions/decision-after-answer";
 import { deliveryOf } from "../../memory/decisions/decision-delivery";
 import type { Decision } from "../../memory/decisions/life-decisions";
 import { LIFE_DECISIONS } from "../../memory/decisions/life-decisions";
-import type {
-  DeletionCopy,
-  DeletionThreadReads,
-} from "../../memory/delete-from-memory";
 import {
   ICON_PICKS,
   iconNow,

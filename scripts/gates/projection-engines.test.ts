@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readGateCode } from "@life/server/src/test-data/architecture-gate";
 import { isExempt } from "./exemptions";
 
@@ -16,7 +16,7 @@ const WHOLE_MATTER_LOG =
 /** Whole-matter-log calls per file at W1-ENGINE: a count may only go down. */
 const WHOLE_MATTER_LOG_BASELINE: Record<string, number> = {
   "apps/server/src/desk/store/store-step.ts": 1,
-  "apps/server/src/memory/delete-from-memory.ts": 1,
+  "apps/server/src/memory/corrections/delete-from-memory.ts": 1,
   "apps/server/src/memory/matters/matter-events.ts": 5,
   "apps/server/src/memory/matters/matter-index.ts": 6,
 };
@@ -44,16 +44,16 @@ const overBaselineOf = (counts: Record<string, number>) =>
     )
   );
 
-test("projection-engines: no durable JSONL cursor outside memory/store/projection.ts", () => {
+it("projection-engines: no durable JSONL cursor outside memory/store/projection.ts", () => {
   expect(durableCursorsOf(readGateCode(["apps/server/src"]))).toEqual({});
 });
 
-test("projection-engines: whole-matter-log folds never rise above their baseline", () => {
+it("projection-engines: whole-matter-log folds never rise above their baseline", () => {
   const counts = countsOf(WHOLE_MATTER_LOG, readGateCode(["apps/server/src"]));
   expect(overBaselineOf(counts)).toEqual({});
 });
 
-test("projection-engines: rejects a private cursor engine and a new whole-log fold", () => {
+it("projection-engines: rejects a private cursor engine and a new whole-log fold", () => {
   const privateEngine = {
     file: "apps/server/src/memory/x.ts",
     source:
@@ -74,10 +74,10 @@ test("projection-engines: rejects a private cursor engine and a new whole-log fo
     overBaselineOf(
       countsOf(WHOLE_MATTER_LOG, [
         {
-          file: "apps/server/src/memory/delete-from-memory.ts",
+          file: "apps/server/src/memory/corrections/delete-from-memory.ts",
           source: "readMatterLog(f); readMatterLog(g);",
         },
       ])
     )
-  ).toEqual({ "apps/server/src/memory/delete-from-memory.ts": 2 });
+  ).toEqual({ "apps/server/src/memory/corrections/delete-from-memory.ts": 2 });
 });

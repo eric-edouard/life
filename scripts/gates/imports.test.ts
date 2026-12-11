@@ -293,8 +293,8 @@ test("forward and recordCorrection have only their known importers", () => {
   ]);
   expect(importers(["recordCorrection"], "record-corrections")).toEqual([
     "apps/server/src/host/matters/correct-matter.ts",
+    "apps/server/src/memory/corrections/delete-from-memory.ts",
     "apps/server/src/memory/decisions/answer-decision.ts",
-    "apps/server/src/memory/delete-from-memory.ts",
   ]);
   expect(importers(["recordHisCorrection"], "correct-matter")).toEqual([
     "apps/server/src/host/commands/memory-command.ts",

@@ -1,4 +1,4 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, mock, spyOn } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -42,10 +42,13 @@ import {
 } from "../../test-data/store-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as correctionsModule from "../corrections/corrections";
+import {
+  extraUnitRefsOf,
+  readResolvedTarget,
+} from "../corrections/deletion-targets";
 import { messageRefOf, NO_DELETIONS } from "../corrections/deletions";
 import { DECISIONS } from "../decisions/agent-question-lines";
 import { requestDecision } from "../decisions/decision-ask";
-import { extraUnitRefsOf, readResolvedTarget } from "../deletion-targets";
 import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
@@ -100,7 +103,7 @@ const found = async (id: string) => {
   return f.found ? true : f.why;
 };
 
-test("each kind: a live ref is found, a dead one says why", async () => {
+it("each kind: a live ref is found, a dead one says why", async () => {
   expect(await found("ask/decision")).toBe(true);
   expect(await found("ask/draft")).toBe(true);
   expect(await found("ask/nope")).toContain("no page ask/nope");
@@ -139,7 +142,7 @@ test("each kind: a live ref is found, a dead one says why", async () => {
 const REFUSED =
   /not fetched|not to fetch|no page ask|no read parts|no part "|only a person's|is off or holds no messages|message by its id|payments are off/;
 
-test("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef`) is one `findRef` reads, never refuses", async () => {
+it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef`) is one `findRef` reads, never refuses", async () => {
   // Every source on, a message ref of each; one ref of every other kind.
   spyOn(sources, "enabledSources").mockReturnValue(sources.SOURCES);
   const ids = [
@@ -179,7 +182,7 @@ test("openable-matches-fetchable: every ref a card's link may name (`isOpenableR
   }
 });
 
-test("an observation by its index row, a unit, a file's line", async () => {
+it("an observation by its index row, a unit, a file's line", async () => {
   spyOn(readIndexModule, "readIndex").mockImplementation(((
     read: (db: unknown) => unknown
   ) =>
@@ -217,7 +220,7 @@ test("an observation by its index row, a unit, a file's line", async () => {
   );
 });
 
-test("a message by its id, whatever its age; a source that can't find one says so", async () => {
+it("a message by its id, whatever its age; a source that can't find one says so", async () => {
   const id = "whatsapp:120@g.us/S1#2";
   const event = {
     at: "2020-01-02T03:04:05.000Z",
@@ -267,7 +270,7 @@ test("a message by its id, whatever its age; a source that can't find one says s
   expect(shown).not.toContain("4471");
 });
 
-test("fetch-opens-an-episode: an episode id opens the episode as it stands, a dead one says why", async () => {
+it("fetch-opens-an-episode: an episode id opens the episode as it stands, a dead one says why", async () => {
   const episode = {
     copies: [],
     day: "2031-02-03",
@@ -303,7 +306,7 @@ test("fetch-opens-an-episode: an episode id opens the episode as it stands, a de
   }
 });
 
-test("fetch prints a miss as before", async () => {
+it("fetch prints a miss as before", async () => {
   const none = () => Promise.resolve("");
   expect(
     await openById("unit_000000000000", undefined, undefined, none)
@@ -313,7 +316,7 @@ test("fetch prints a miss as before", async () => {
   );
 });
 
-test("a card's context is required Markdown, at most 20,000 characters, and its life: links must open", async () => {
+it("a card's context is required Markdown, at most 20,000 characters, and its life: links must open", async () => {
   rmSync(DECISIONS, { force: true });
   const now = new Date("2026-11-18T09:00:00.000Z");
   const ask = (context: string) => ({
@@ -379,7 +382,7 @@ const archivedComment = (archive: string) => {
   }
 };
 
-test("a stored GitHub comment is found by its id at its instant, which its archive keeps without milliseconds", () => {
+it("a stored GitHub comment is found by its id at its instant, which its archive keeps without milliseconds", () => {
   const archive = mkdtempSync(join(tmpdir(), "github-"));
   archivedComment(archive);
   const github = {
@@ -407,7 +410,7 @@ test("a stored GitHub comment is found by its id at its instant, which its archi
   }
 });
 
-test("bridged-sticker-deletable: a bridged sticker is found by its id through Messaging, in no unit, and no longer once he deleted it", async () => {
+it("bridged-sticker-deletable: a bridged sticker is found by its id through Messaging, in no unit, and no longer once he deleted it", async () => {
   const hs = lineHomeserver();
   const archive = mkdtempSync(join(tmpdir(), "sticker-"));
   hs.event("m.room.message", ANA, { body: "hi", msgtype: "m.text" });
@@ -456,7 +459,7 @@ test("bridged-sticker-deletable: a bridged sticker is found by its id through Me
   rmSync(archive, { force: true, recursive: true });
 });
 
-test("fetch-episode-reads-its-days: an episode is read from the day files the index names and those written since, merged over its days, never every day", async () => {
+it("fetch-episode-reads-its-days: an episode is read from the day files the index names and those written since, merged over its days, never every day", async () => {
   const line = (day: string, title: string, units: string[]) =>
     `${JSON.stringify({
       copies: [],

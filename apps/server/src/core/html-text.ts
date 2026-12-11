@@ -16,9 +16,12 @@ export const htmlTextOf = (html: string) =>
     .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&#(x?)([0-9a-f]+);/gi, (_, x: string, n: string) =>
-      String.fromCodePoint(Number.parseInt(n, x ? 16 : 10))
-    )
+    .replace(/&#(x?)([0-9a-f]+);/gi, (entity, x: string, n: string) => {
+      const code = Number.parseInt(n, x ? 16 : 10);
+      return Number.isInteger(code) && code >= 0 && code <= 0x10_ff_ff
+        ? String.fromCodePoint(code)
+        : entity;
+    })
     .replace(
       /&(\w+);/g,
       (m, name: string) => ENTITIES[name.toLowerCase()] ?? m

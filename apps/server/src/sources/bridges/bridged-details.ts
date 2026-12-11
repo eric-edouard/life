@@ -1,5 +1,16 @@
+import { z } from "zod";
+import { parseJsonWith } from "../../core/json";
 import type { BridgedChatRows, MessageDetail } from "../archive/archive-store";
 import { OWNER } from "../matrix/matrix-homeserver";
+
+const matrixEventJsonSchema = z.object({
+  content: z.record(z.string(), z.unknown()).optional(),
+  redacts: z.string().optional(),
+});
+
+/** One homeserver event's stored JSON, validated before read. */
+export const matrixEventJsonOf = (json: string) =>
+  parseJsonWith(json, matrixEventJsonSchema, "matrix event json");
 
 // What a bridged archive keeps beside its messages (docs/SCHEMA.md): chat reactions, stickers (an `m.sticker` is no
 // message: never a `messages` row, so nothing of it reaches units) and message details. The live copier writes them in
@@ -69,10 +80,7 @@ interface Ctx {
 }
 
 const contentOf = (e: MatrixEvent) =>
-  ((JSON.parse(e.json) as { content?: object }).content ?? {}) as Record<
-    string,
-    unknown
-  >;
+  (matrixEventJsonOf(e.json).content ?? {}) as Record<string, unknown>;
 
 /** A chat reaction's or sticker's row from its event, `removed` 1 for its redaction's; none for the bridge's own room. */
 function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {
@@ -127,7 +135,7 @@ export function addChatRowOf(e: MatrixEvent, ctx: Ctx, rows: BridgedChatRows) {
   const target =
     e.type === "m.room.redaction"
       ? ctx.find(
-          (JSON.parse(e.json) as { redacts?: string }).redacts ??
+          matrixEventJsonOf(e.json).redacts ??
             (contentOf(e).redacts as string | undefined) ??
             ""
         )

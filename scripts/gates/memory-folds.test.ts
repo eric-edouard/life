@@ -1,7 +1,7 @@
 // G7, canonical folds (`memory.reuse.canonical-folds`): where an observation or episode stands is decided only in
 // `memory/corrections/` (`status-folds.ts`, `deletions.ts`). A reader under memory/ or personal/ composes those folds; it
 // never compares a correction's kind with a status or deletion kind, nor builds `ObservationStatusInputs` by hand.
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 
@@ -11,7 +11,8 @@ const NOT_PRODUCTION = /\.test\.tsx?$|\/test-support\/|\/test-data\//;
 /** Files that read a status kind for something other than a fold: each with its reason. */
 const NOT_A_FOLD: Record<string, string> = {
   // The deletion door's own check that an identical `deleted` line is already written (idempotency), not a read fold.
-  "apps/server/src/memory/delete-from-memory.ts": "deletion door idempotency",
+  "apps/server/src/memory/corrections/delete-from-memory.ts":
+    "deletion door idempotency",
   // An ended move is settled by an `outdated` recorded after it: an order rule over his lines, not a status fold.
   "apps/server/src/memory/matters/move-ended.ts": "order after move-ended",
 };
@@ -35,7 +36,7 @@ const foldCopiesOf = (file: string, text: string) => [
     : []),
 ];
 
-test("memory/ and personal/ compose the canonical folds: no status kind compared, no status inputs built by hand", () => {
+it("memory/ and personal/ compose the canonical folds: no status kind compared, no status inputs built by hand", () => {
   const files = repoFiles(
     ".",
     [`${SERVER}memory`, `${SERVER}personal`],
@@ -54,7 +55,7 @@ test("memory/ and personal/ compose the canonical folds: no status kind compared
   ).toEqual([]);
 });
 
-test("the canonical-folds gate rejects a copied kind fold and a hand-built status inputs literal", () => {
+it("the canonical-folds gate rejects a copied kind fold and a hand-built status inputs literal", () => {
   expect(
     foldCopiesOf(
       "made-up-reader.ts",

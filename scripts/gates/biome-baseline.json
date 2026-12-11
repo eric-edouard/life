@@ -62,7 +62,7 @@
   "apps/server/src/memory/decisions/draft-send-parts.ts:Observe or propagate rejected work": 1,
   "apps/server/src/memory/decisions/draft-send.ts:Export sends only with an AnsweredSend parameter": 1,
   "apps/server/src/memory/decisions/fix-decisions.ts:Observe or propagate rejected work": 1,
-  "apps/server/src/memory/delete-from-memory.ts:An xOf function is pure and synchronous": 1,
+  "apps/server/src/memory/corrections/delete-from-memory.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/memory/matters/matter-observer.ts:An xOf function is pure and synchronous": 1,
   "apps/server/src/memory/matters/matter-reread.ts:Observe or propagate rejected work": 1,
   "apps/server/src/memory/people/conversation-summaries.ts:Observe or propagate rejected work": 1,

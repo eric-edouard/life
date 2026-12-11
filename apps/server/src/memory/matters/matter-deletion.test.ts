@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,8 +6,8 @@ import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { RawRef } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
+import { copyMatchOf } from "../corrections/delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
-import { copyMatchOf } from "../delete-from-memory";
 import type { OwnerInstruction } from "../ledger/instructions";
 import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { CORRECTIONS } from "../store/memory-paths";
@@ -115,7 +115,7 @@ function storedMatter(primary: RawRef = { at: AT, ref: KEPT }) {
   return { close, deletion, file, index, read, write };
 }
 
-test("case deleted-source-drops-own-step: unaffected events read on without the deleted source and step", () => {
+it("case deleted-source-drops-own-step: unaffected events read on without the deleted source and step", () => {
   const s = storedMatter();
   const m = s.read(s.deletion([GONE, GONE_STEP]));
   expect(m?.id).toBe(ID);
@@ -124,7 +124,7 @@ test("case deleted-source-drops-own-step: unaffected events read on without the 
   expect(m?.steps.map((x) => x.refs[0]?.ref)).toEqual([KEPT]);
 });
 
-test("case old-deletion-stays-hidden: old deleted refs still hide an opening; old version fields parse without runtime state", () => {
+it("case old-deletion-stays-hidden: old deleted refs still hide an opening; old version fields parse without runtime state", () => {
   const s = storedMatter();
   const line = Correction.parse({
     at: AT,
@@ -142,7 +142,7 @@ test("case old-deletion-stays-hidden: old deleted refs still hide an opening; ol
   expect(s.read(d)).toBeUndefined();
 });
 
-test("case title-holds-deleted-words-hidden: the event holding deleted words is hidden", () => {
+it("case title-holds-deleted-words-hidden: the event holding deleted words is hidden", () => {
   const s = storedMatter();
   s.write({
     kind: "revised",
@@ -154,19 +154,19 @@ test("case title-holds-deleted-words-hidden: the event holding deleted words is 
   );
 });
 
-test("case deleted-closing-source-reopens: a close resting on deleted evidence goes", () => {
+it("case deleted-closing-source-reopens: a close resting on deleted evidence goes", () => {
   const s = storedMatter();
   s.close();
   expect(s.read()?.lifecycle).toBe("closed");
   expect(s.read(s.deletion([CLOSE]))?.lifecycle).toBe("open");
 });
 
-test("case deleted-primary-by-channel-hidden; matter-deletion-qualified-ref: a qualified deletion hides a bare cited primary", () => {
+it("case deleted-primary-by-channel-hidden; matter-deletion-qualified-ref: a qualified deletion hides a bare cited primary", () => {
   const s = storedMatter({ at: AT, channel: "whatsapp", ref: "w-plan" });
   expect(s.read(s.deletion([GONE]))).toBeUndefined();
 });
 
-test("case wait-holds-deleted-words-hidden: only the watch holding deleted words goes", () => {
+it("case wait-holds-deleted-words-hidden: only the watch holding deleted words goes", () => {
   const s = storedMatter();
   s.write({
     kind: "watch",
@@ -181,7 +181,7 @@ test("case wait-holds-deleted-words-hidden: only the watch holding deleted words
   ).toBeUndefined();
 });
 
-test("case deleted-closing-source-by-channel-reopens: qualified evidence takes the close", () => {
+it("case deleted-closing-source-by-channel-reopens: qualified evidence takes the close", () => {
   const s = storedMatter();
   s.close();
   const d = deletionsOf([
@@ -197,7 +197,7 @@ test("case deleted-closing-source-by-channel-reopens: qualified evidence takes t
   expect(s.read(d)?.lifecycle).toBe("open");
 });
 
-test("case wait-match-holds-deleted-words-hidden: matching trigger words takes its watch event", () => {
+it("case wait-match-holds-deleted-words-hidden: matching trigger words takes its watch event", () => {
   const s = storedMatter();
   s.write({
     kind: "watch",
@@ -209,7 +209,7 @@ test("case wait-match-holds-deleted-words-hidden: matching trigger words takes i
   expect(s.read(s.deletion([], ["start on Monday"]))?.watch).toBeUndefined();
 });
 
-test("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: references in a rejected-closure pin are deleted", () => {
+it("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: references in a rejected-closure pin are deleted", () => {
   const s = storedMatter();
   s.close();
   s.write({ kind: "reopened", refs: [] });
@@ -226,7 +226,7 @@ test("case deleted-rejected-closure-dropped; matter-deletion-rejected-closure: r
   expect(s.read(d)?.rejectedClosures ?? []).toEqual([]);
 });
 
-test("matter-deletion-cited-quotes: opening primary and every citing-event quote are matched", () => {
+it("matter-deletion-cited-quotes: opening primary and every citing-event quote are matched", () => {
   const s = storedMatter({
     at: AT,
     quote: "a secret opening quote",
@@ -250,7 +250,7 @@ test("matter-deletion-cited-quotes: opening primary and every citing-event quote
   );
 });
 
-test("matter-deletion-preserves-later-rejections: deleting an older closure ref preserves the later rejected rule in the fold and warm index", async () => {
+it("matter-deletion-preserves-later-rejections: deleting an older closure ref preserves the later rejected rule in the fold and warm index", async () => {
   const s = storedMatter();
   const line: OwnerInstruction = {
     at: AT,

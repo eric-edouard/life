@@ -9,8 +9,8 @@ import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
-import { codingFolderOf } from "../t3/coding-worktree";
 import { rulesOf } from "./agent-packet";
+import { codingFolderOf } from "./coding-worktree";
 
 // Single session-agent builder for every desk runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
 // resolves sticky routing speed, standing rules (`rulesOf`, including `main`), and matter coding worktrees in one place.
