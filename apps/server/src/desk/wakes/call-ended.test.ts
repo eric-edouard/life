@@ -30,12 +30,13 @@ import {
   ahead,
   asgOf,
   chatSource,
+  seeding,
   setup,
   T0,
 } from "../test-support/test-desk";
+import { DEFAULT_SETTLE_MS } from "../wake-rule/wake-rule";
 import { pollCalls, pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
-import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // The wait contract's call.ended: a call with an agent's people wakes it once its words are in, by the voice server's signals.
 // Made-up chat, calls and recordings; the watcher's store is a fresh one in a temp folder.
@@ -245,7 +246,7 @@ test("an agent created after the call gets nothing", async () => {
     jobs: [job("j1", 1), job("j2", 5)],
     turns: [turn("j1", 0, 6), turn("j2", 0, 30, "c2")],
   });
-  desk.db.run("update assignment set opened_at = ?", [at(16)]);
+  seeding(desk.db).run("update assignment set opened_at = ?", [at(16)]);
   advance(60 * MIN);
   await poll();
   expect(queued()).toHaveLength(0);

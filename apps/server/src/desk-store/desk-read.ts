@@ -119,7 +119,7 @@ export const MAIN_ASK = "main_ask";
 /** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
 export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
 
-/** A spend-only turn's causes (`recordSpendTurn`): Life's compaction of a session, his own run of it on his Mac. */
+/** A spend-only turn's causes: Life's compaction of a session (a claimed turn, `runCompactionTurn`), his own run of it on his Mac (`recordSpendTurn`). */
 export const COMPACTION = "compaction";
 export const CONTINUED_ON_MAC = "continued_on_mac";
 /** A turn row's condition for "a turn the desk ran": every row but a spend-only turn, which only spending reads. */
@@ -154,7 +154,8 @@ export const handOutsSince = (db: Database, since: string) =>
 export const handedOutActive = (db: Database) =>
   db
     .query<AssignmentRow & { first_begun_at: string | null }, []>(
-      "select s.*, (select min(t.begun_at) from turn t where t.assignment_id = s.id and t.id > (select coalesce(max(o.id), 0) from turn o where o.assignment_id = s.id and o.agent_id <> s.agent_id)) as first_begun_at from assignment s join agent a on a.id = s.agent_id where s.opened_by = 'desk' and s.closed_at is null and a.status = 'active'"
+      "select s.*, min(case when t.id > coalesce(o.last, 0) then t.begun_at end) as first_begun_at from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null and +s.opened_by = 'desk' " +
+        "left join (select x.assignment_id, max(x.id) as last from agent b cross join assignment y on y.agent_id = b.id and y.closed_at is null and +y.opened_by = 'desk' cross join turn x on x.assignment_id = y.id and x.agent_id <> y.agent_id where b.status = 'active' group by x.assignment_id) o on o.assignment_id = s.id left join turn t on t.assignment_id = s.id where a.status = 'active' group by s.id"
     )
     .all();
 
@@ -208,6 +209,27 @@ export const lastTurns = (db: Database, id: string, n = 4) =>
     )
     .all(id, n);
 
+/** Each of assignments `ids`' last `n` turns, newest first, in one windowed read (`turn_by_assignment`). */
+export const lastTurnsOf = (
+  db: Database,
+  ids: readonly string[],
+  n: number
+): Map<string, TurnRow[]> => {
+  const out = new Map<string, TurnRow[]>();
+  const rows =
+    ids.length === 0
+      ? []
+      : db
+          .query<TurnRow & { nth: number }, [string, number]>(
+            `select * from (select t.*, row_number() over (partition by t.assignment_id order by t.id desc) as nth from turn t where t.assignment_id in (select value from json_each(?1)) and ${DESK_RUN}) where nth <= ?2 order by assignment_id, id desc`
+          )
+          .all(JSON.stringify([...new Set(ids)]), n);
+  for (const { nth: _, ...t } of rows) {
+    out.set(t.assignment_id, [...(out.get(t.assignment_id) ?? []), t]);
+  }
+  return out;
+};
+
 /**
  * When assignment `id`'s last turn before turn `before` (any, when none) that ran to its end ended: a turn cut by a
  * restart or failed saw nothing through, so what it was shown is new again (the deadline sweep's since-line, his marks).
@@ -222,13 +244,24 @@ export const lastSweptEnd = (db: Database, id: string, before?: number) =>
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 
-/** The desk turn running now for an agent, if any: its session takes one turn at a time. */
+/** The desk turn running now for an agent, if any: its session takes one turn at a time. A compaction is no desk run: only the claim sees it (`openClaimOf`). */
 export const openTurn = (db: Database, id: string) =>
   db
     .query<TurnRow, [string]>(
-      "select * from turn where agent_id = ? and ended_at is null"
+      `select * from turn where agent_id = ? and ended_at is null and cause <> '${COMPACTION}'`
     )
     .get(id);
+
+/** Any open turn row of an agent, a compaction included: what a new claim waits behind. */
+export const openClaimOf = (
+  db: Database,
+  id: string
+): Pick<TurnRow, "cause" | "id"> | undefined =>
+  db
+    .query<Pick<TurnRow, "cause" | "id">, [string]>(
+      "select id, cause from turn where agent_id = ? and ended_at is null"
+    )
+    .get(id) ?? undefined;
 
 /** An assignment's queued events, oldest first. */
 export const queuedEvents = (db: Database, id: string) =>
@@ -532,8 +565,6 @@ export const newestWorkerOn = (db: Database, brief: string) =>
 const caretakerEventsOf = (name: string) =>
   `select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = '${name}'`;
 
-const CARETAKER_EVENTS = caretakerEventsOf(COMPLAINT_RECEIVED);
-
 /** Where event `eventId` of a caretaker's event named `name` was received (its event row), or null before. */
 export const caretakerReceiptOf = (
   db: Database,
@@ -561,7 +592,7 @@ export const complaintsAtWork = (db: Database) =>
       { alone: number; ask: string; assignment: string; since: string },
       []
     >(
-      `select e.event_id as ask, e.received_at as since, e.assignment, (select count(*) from event x where x.assignment_id = e.assignment and x.name = '${COMPLAINT_RECEIVED}') = 1 as alone from (${CARETAKER_EVENTS} and s.closed_at is null and e.dropped_at is null) e order by e.received_at, e.event_id`
+      `select ask, since, assignment, alone from (select e.event_id as ask, e.received_at as since, s.id as assignment, e.dropped_at, count(*) over (partition by s.id) = 1 as alone from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null cross join event e on e.assignment_id = s.id and e.name = '${COMPLAINT_RECEIVED}' where a.role = 'caretaker') where dropped_at is null order by since, ask`
     )
     .all();
 

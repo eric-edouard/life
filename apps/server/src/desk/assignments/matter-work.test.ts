@@ -20,7 +20,7 @@ import {
 import { closeTurnInTx } from "../agent-turns/settle-agent-turn";
 import type { Desk } from "../store/desk-writes";
 import {
-  closeAssignmentRow,
+  closeOpenAssignment,
   moveAssignment,
   openDesk,
   parkAgentMatterWork,
@@ -130,7 +130,7 @@ test("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and
   expect(holderOfMatter(db, "matter_live")).toBe(a2);
 
   // Closing the assignment releases matter_work.
-  closeAssignmentRow(db, asgId, { outcome: "done" });
+  closeOpenAssignment(db, asgId, { outcome: "done" });
   expect(matterWorkOf(db, "matter_live")).toBeNull();
   expect(leasedAssignmentOf(db, "matter_live")).toBeUndefined();
   db.close();

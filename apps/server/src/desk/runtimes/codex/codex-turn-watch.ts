@@ -94,8 +94,8 @@ export function itemUpdateOf(
 export function codexTurnUsageOf(
   total: TokenBreakdown,
   prev: TokenBreakdown | undefined,
-  first: number | null,
-  last: number | null
+  first: number | null = null,
+  last: number | null = null
 ): Usage {
   const delta = (now?: number, before?: number) =>
     Math.max(0, (now ?? 0) - (before ?? 0));
@@ -116,6 +116,16 @@ export function codexTurnUsageOf(
     tokensOut: output,
   };
 }
+
+/** Whether usage `u` spent anything: a replayed or no-op total spends nothing. */
+export const isSpent = (u: Usage): boolean =>
+  u.tokensIn + u.tokensCached + u.tokensOut > 0;
+
+/** What turn `turn` spent so far, from its thread's totals; none before Codex reported any. */
+export const turnUsageOf = (turn: ActiveTurn): Usage | undefined =>
+  turn.total
+    ? codexTurnUsageOf(turn.total, turn.prevTotal, turn.first, turn.last)
+    : undefined;
 
 /** The end of a turn the runtime stopped itself. */
 export const stoppedEndOf = ({
@@ -237,7 +247,7 @@ export function watchTurnOf(
       stopTurn(turn, why, false);
     }
     if (method === "thread/tokenUsage/updated" && turn.total) {
-      const usage = codexTurnUsageOf(turn.total, turn.prevTotal, null, null);
+      const usage = codexTurnUsageOf(turn.total, turn.prevTotal);
       spending.heard(runningUsdOf("codex", a.model, [usage])).then((line) => {
         if (line && !turn.isStopSteered) {
           turn.isStopSteered = true;

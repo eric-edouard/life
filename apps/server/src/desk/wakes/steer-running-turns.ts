@@ -15,28 +15,28 @@ import { moveOn } from "../../desk-store/move-read";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
-import { handEventsTo } from "../agent-turns/settle-agent-turn";
+import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
-import type { IsDirect, IsHeld } from "./wake-rule";
+import type { IsDirect, IsHeld } from "../wake-rule/wake-rule";
 import {
   assignmentWakeOf,
-  eventLineOf,
+  eventsDataOf,
   readIsHeld,
   wakingEventsOf,
-} from "./wake-rule";
+} from "../wake-rule/wake-rule";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.
 
 /**
  * What came for a worker's assignment while its turn ran, given to that turn mid-run (`Runtime.steer`), with Nod's
- * wrapper sentence: the events' facts, as a wake hands them (`eventLineOf`), never their words.
+ * wrapper sentence: the events' facts, as a wake hands them (`eventsDataOf`), never their words.
  */
 export const steeredEventsOf = (events: readonly SelectedEvent[]) =>
   [
     "This came while you were working. If it changes the work in progress, apply it and continue; else carry on and take it up before you end your turn.",
-    ...events.map(eventLineOf),
+    ...eventsDataOf(events),
   ].join("\n");
 
 /** What woke another assignment of a busy agent, told to its running turn: facts, never handed (that one's turn acts on them). */
@@ -88,7 +88,7 @@ function siblingWakesOf(
     }
     const lines = d.selectedEvents
       .filter((e) => fresh(`${s.id} ${e.rowid}`))
-      .map(eventLineOf);
+      .flatMap((e) => eventsDataOf([e]));
     if (d.isFirst) {
       if (fresh(`${s.id} first`)) {
         lines.push("its first turn is due.");
@@ -120,7 +120,7 @@ const isSteerableTurn = (db: Desk["db"], id: number) => {
  * A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). Each running worker
  * turn this process drives (the main session steers its own) gets, in one steer:
  * - the events queued for its own assignment that would wake it and it was not handed (`wakingEventsOf`,
- *   `turn_input`), his spoken asks included; taken, they are handed to that turn (`handEventsTo`), so its settlement
+ *   `turn_input`), his spoken asks included; taken, they are handed to that turn (`handSteeredEventsTo`), so its settlement
  *   consumes them, and his words among them refuse its next `finish` or card once (`refusalOf`);
  * - what is due now on its agent's other assignments (`assignmentWakeOf`, never a retry), as facts naming each: not
  *   handed, so that assignment's own turn still acts on them, and kept on the turn (`steeredFacts`) so each goes once.
@@ -204,7 +204,7 @@ async function steerTurn(
     if (turnOf(db, t.id)?.ended_at) {
       return false;
     }
-    handEventsTo(db, t.id, events, true);
+    handSteeredEventsTo(db, t.id, events);
     return true;
   })();
   if (isHanded) {

@@ -8,10 +8,22 @@ import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { openDesk } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { react, recordTold } from "./thread-entries";
 
 // Made-up thread entries.
+
+/** The paragraph of `text` that starts with `start`, through the end of its data block. */
+const blockOf = (text: string, start: string): string => {
+  const from = text.indexOf(start);
+  return from === -1
+    ? ""
+    : text.slice(
+        from,
+        text.indexOf("</life-data>", from) + "</life-data>".length
+      );
+};
 
 test("his reactions put since his ask before this one reach the next turn as data; older ones and Life's own don't", () => {
   const db = openDesk(
@@ -23,7 +35,7 @@ test("his reactions put since his ask before this one reach the next turn as dat
     answer: string,
     reactions: unknown[]
   ) =>
-    db.run(
+    seeding(db).run(
       "insert into thread_entry (asked_at, words, answer, reactions) values (?, ?, ?, ?)",
       [at, words, answer, JSON.stringify(reactions)]
     );
@@ -43,9 +55,10 @@ test("his reactions put since his ask before this one reach the next turn as dat
     { at: "2026-12-02T10:30:00.000Z", by: "owner", with: "👎" },
   ]);
   entry("This ask", "2026-12-03T08:00:00.000Z", "", []);
-  const line = messageOf(db, { words: "This ask" }, 4)
-    .text.split("\n")
-    .find((l) => l.startsWith("His reactions"));
+  const line = blockOf(
+    messageOf(db, { words: "This ask" }, 4).text,
+    "His reactions"
+  );
   expect(line).toContain('❤️ on entry 2 ("The plumber comes Tuesday.")');
   expect(line).toContain('👎 on entry 3 ("A late reply from an agent.")');
   expect(line).not.toContain("😐");
@@ -56,7 +69,7 @@ test("a reaction is one per person: a new one replaces it, null takes it off, Li
   const db = openDesk(
     join(mkdtempSync(join(tmpdir(), "life-react-")), "d.sqlite")
   );
-  db.run(
+  seeding(db).run(
     "insert into thread_entry (asked_at, words, answer) values ('2026-12-03T08:00:00.000Z', 'Hi', 'Hello.')"
   );
   const marks = () =>
@@ -110,7 +123,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     answer: string,
     refs: string[] = []
   ) =>
-    db.run(
+    seeding(db).run(
       "insert into thread_entry (asked_at, words, answer, reactions, refs) values (?, ?, ?, '[]', ?)",
       [at, words, answer, JSON.stringify(refs)]
     );
@@ -143,7 +156,7 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     entry(null, "2026-12-02T08:40:00.000Z", "Quoting the gone note.", [
       "unit_test_gone",
     ]);
-    db.run(
+    seeding(db).run(
       "update thread_entry set reactions = ? where answer = 'Quoting the gone note.'",
       [
         JSON.stringify([
@@ -170,10 +183,8 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     );
     entry("Remind me tomorrow", "2026-12-02T09:05:00.000Z", "");
     setSystemTime(new Date("2026-12-02T09:05:00.000Z"));
-    const lines = messageOf(db, { words: "Remind me tomorrow" }, 4).text.split(
-      "\n"
-    );
-    const posted = lines.find((l) => l.startsWith("Life posted")) ?? "";
+    const message = messageOf(db, { words: "Remind me tomorrow" }, 4).text;
+    const posted = blockOf(message, "Life posted");
     expect(posted).toContain(nudge);
     expect(posted).toContain("Get the test bakery to confirm");
     expect(posted).toContain("A late reply from an agent.");
@@ -188,12 +199,10 @@ test("thread-card-above-ask: what Life posted since his last ask reaches his nex
     const steered = steeredOf(db, { words: "Remind me tomorrow" }, 4).text;
     expect(steered).toContain(posted);
     // His reaction on a reply his thread hides quotes nothing of it, asked or steered.
-    for (const message of [lines.join("\n"), steered]) {
-      expect(message).not.toContain("gone note");
+    for (const text of [message, steered]) {
+      expect(text).not.toContain("gone note");
     }
-    expect(lines.indexOf(posted)).toBeLessThan(
-      lines.findIndex((l) => l.startsWith("His words"))
-    );
+    expect(message.indexOf(posted)).toBeLessThan(message.indexOf("His words"));
   } finally {
     setSystemTime();
   }
@@ -206,7 +215,7 @@ test("ask-told-cards-once: a card stamped before an ask but written after its pr
   const ask = (words: string, at: string) => {
     setSystemTime(new Date(at));
     const id = Number(
-      db.run(
+      seeding(db).run(
         "insert into thread_entry (asked_at, words, reactions) values (?, ?, '[]')",
         [at, words]
       ).lastInsertRowid

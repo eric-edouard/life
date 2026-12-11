@@ -29,7 +29,7 @@ import {
 import { ask } from "../../host/cards/asks";
 import { register } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
-import { advance, setup } from "../test-support/test-desk";
+import { advance, seeding, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { applyAgentChanges } from "./agent-changes";
 import { BUSY, takeBackIfLeft } from "./continue-on-mac";
@@ -231,9 +231,10 @@ test("the main session, sitting in his Claude app's sidebar: his app's hold is t
   await tick(desk, false);
   const main = agentInRole(desk.db, "main");
   expect(main?.status).toBe("active");
-  desk.db.run("update agent set session = 'sess-main-test' where id = ?", [
-    main?.id ?? "",
-  ]);
+  seeding(desk.db).run(
+    "update agent set session = 'sess-main-test' where id = ?",
+    [main?.id ?? ""]
+  );
   const busy = await holder("sess-main-test", 9 * MIN);
   await tick(desk, false);
   expect(busy.exitCode).toBeNull();

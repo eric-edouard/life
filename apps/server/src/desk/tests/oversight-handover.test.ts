@@ -5,7 +5,7 @@ import { agentsNow } from "../../host/agents/agents-now";
 import type { AgentChange } from "../../records/registered-agent";
 import { register } from "../assignments/assignment-writes";
 import { writeQuietLine } from "../store/desk-writes";
-import { matterView, withMatters } from "../test-support/test-desk";
+import { matterView, seeding, withMatters } from "../test-support/test-desk";
 import { setupOversight } from "../test-support/test-oversight";
 
 const { applied, desk, folder, nextWords } = setupOversight();
@@ -95,7 +95,7 @@ test("a resume while 50 agents are active is refused, saying why", async () => {
   const filler: string[] = [];
   while (active() < 50) {
     const id = `agt_${(0xf_00 + filler.length).toString(16).padStart(12, "0")}`;
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'claude', ?, 'active', ?)",
       [id, folder, clock().toISOString()]
     );
@@ -107,7 +107,7 @@ test("a resume while 50 agents are active is refused, saying why", async () => {
     );
     expect(agentOf(desk.db, c)?.status).toBe("stopped");
   } finally {
-    desk.db.run(
+    seeding(desk.db).run(
       `delete from agent where id in (${filler.map(() => "?").join(",")})`,
       filler
     );
@@ -118,7 +118,10 @@ test("a start that returns the existing agent (active, same words) hands nothing
   const d = await startedOn({ name: "Test repeat" });
   const e = await startedOn({ name: "Test repeat" });
   await stopped(e);
-  desk.db.run("update agent set brief = ? where id = ?", [nextWords(), d]);
+  seeding(desk.db).run("update agent set brief = ? where id = ?", [
+    nextWords(),
+    d,
+  ]);
   expect(await startedOn({ name: "Test repeat" })).toBe(d);
   expect(agentOf(desk.db, e)?.status).toBe("stopped");
 });

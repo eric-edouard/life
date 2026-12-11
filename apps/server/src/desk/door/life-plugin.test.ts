@@ -26,6 +26,7 @@ import { DOORS_DIR, writeDoorFile } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
+import { seeding } from "../test-support/test-desk";
 import { doorFetch, writeDoorFiles } from "./desk-door";
 
 // The Life plugin (door.ts, and life.ts through a fake engine) against the desk's own door (`doorFetch`): a session he opened himself finds its agent's door, its
@@ -54,11 +55,11 @@ function agentWithSession(ref: string) {
     folder: dir,
     runtime: "fake",
   });
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', ?, ?, ?)",
     [id, ref, `fake://${ref}`, clock().toISOString()]
   );
-  desk.db.run("update agent set session = ? where id = ?", [ref, id]);
+  seeding(desk.db).run("update agent set session = ? where id = ?", [ref, id]);
   writeDoorFile(id, ref, doors);
   return id;
 }
@@ -85,7 +86,7 @@ test("a session is an agent's only by its door file: no route answers without a 
 
 test("the desk writes a door file, private, for every session it recorded, an old one too", () => {
   const id = agentWithSession("sess-bakery-old");
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into session (agent_id, runtime, ref, link, started_at) values (?, 'fake', 'sess-bakery-older', 'fake://x', ?)",
     [id, clock().toISOString()]
   );

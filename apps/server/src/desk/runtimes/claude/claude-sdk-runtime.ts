@@ -29,12 +29,16 @@ import {
 import { inTurnSpendingStop } from "../spending-in-turn";
 import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
+import type { AnswerUsage } from "./claude-sessions";
 import {
+  answerSpentOf,
   continueInClaudeApp,
   listInClaudeApp,
   readClaudeExchanges,
   readClaudeSessionFolder,
   readClaudeSessionState,
+  readClaudeSpentSince,
+  spentTogetherOf,
 } from "./claude-sessions";
 import { turnHooksOf } from "./claude-turn-hooks";
 
@@ -169,18 +173,9 @@ function resultUsageOf(
  */
 function spentSoFarOf(turn: ActiveTurn): Usage | undefined {
   const answers = [...turn.spent.values()];
-  if (answers.length === 0) {
-    return turn.carried;
-  }
-  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut") =>
-    answers.reduce((n, u) => n + u[k], 0);
-  return {
-    contextFirst: turn.first,
-    contextLast: turn.last,
-    tokensCached: sum("tokensCached"),
-    tokensIn: sum("tokensIn"),
-    tokensOut: sum("tokensOut"),
-  };
+  return answers.length === 0
+    ? turn.carried
+    : spentTogetherOf(answers, turn.first, turn.last);
 }
 
 export function claudeTurnOutcomeOf(
@@ -269,12 +264,7 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
           name?: string;
           type?: string;
         }[];
-        usage?: {
-          cache_creation_input_tokens?: number;
-          cache_read_input_tokens?: number;
-          input_tokens?: number;
-          output_tokens?: number;
-        };
+        usage?: AnswerUsage;
       }
     | undefined;
   if (Array.isArray(msg?.content)) {
@@ -297,23 +287,8 @@ function handleAssistantMessage(message: unknown, turn: ActiveTurn) {
 }
 
 /** An answer's `usage` (Claude's API counts): its spend so far, and the context it filled. */
-function usageHeard(
-  turn: ActiveTurn,
-  id: string,
-  u: {
-    cache_creation_input_tokens?: number;
-    cache_read_input_tokens?: number;
-    input_tokens?: number;
-    output_tokens?: number;
-  }
-) {
-  turn.spent.set(id, {
-    contextFirst: null,
-    contextLast: null,
-    tokensCached: u.cache_read_input_tokens ?? 0,
-    tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-    tokensOut: u.output_tokens ?? 0,
-  });
+function usageHeard(turn: ActiveTurn, id: string, u: AnswerUsage) {
+  turn.spent.set(id, answerSpentOf(u));
   const used =
     (u.input_tokens ?? 0) +
     (u.cache_read_input_tokens ?? 0) +
@@ -587,6 +562,7 @@ const claudeSessionRow = (isOwn: boolean): SessionRow => ({
   readExchanges: readClaudeExchanges,
   readSessionFolder: readClaudeSessionFolder,
   readSessionState: readClaudeSessionState,
+  readSpentSince: readClaudeSpentSince,
 });
 
 /** Claude Code as a native runtime over `@anthropic-ai/claude-agent-sdk`. */

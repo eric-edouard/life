@@ -20,7 +20,13 @@ import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceMoves } from "../moves/agent-moves";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestDesk } from "../test-support/test-desk";
-import { advance, askedOf, reply, setup } from "../test-support/test-desk";
+import {
+  advance,
+  askedOf,
+  flush,
+  reply,
+  setup,
+} from "../test-support/test-desk";
 import { askMainSession } from "./main-session";
 
 // Switching the main session's runtime (his `hand_over`): its turns run only on his words, so its switch waits for them
@@ -89,7 +95,7 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   });
   for (let i = 0; i < 40 && !other.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
-    await Bun.sleep(5);
+    await flush();
   }
   const [first] = other.said;
   expect(first?.message).toContain("you now run on");

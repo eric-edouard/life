@@ -1,7 +1,7 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { PUSH_ID } from "@life/push-relay/push";
-import { HOUR } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
@@ -14,11 +14,17 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import * as push from "../../sources/voice-server/voice-server-push";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import {
-  closeAssignmentRow,
+  closeOpenAssignment,
   readSpokenAndToldAsksCursor,
   saveSpokenAndToldAsksCursor,
 } from "../store/desk-writes";
-import { asgOf, callDoorOf, setup } from "../test-support/test-desk";
+import {
+  asgOf,
+  callDoorOf,
+  flush,
+  seeding,
+  setup,
+} from "../test-support/test-desk";
 import {
   askMainSession,
   COULD_NOT_START,
@@ -70,7 +76,7 @@ function deskOf() {
   const toldMain = async (count: number) => {
     for (let i = 0; i < 40 && s.fake.said.length < count; i += 1) {
       // biome-ignore lint/performance/noAwaitInLoops: a poll
-      await Bun.sleep(5);
+      await flush();
     }
     return s.fake.said.at(-1)?.ref ?? "";
   };
@@ -96,7 +102,7 @@ function deskOf() {
 const settle = async () => {
   for (let i = 0; i < 10; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a settle
-    await Bun.sleep(5);
+    await flush();
   }
 };
 
@@ -182,7 +188,7 @@ test("every spoken ask ends with an answer or an error in his thread: a reply, n
     // A turn cut by a restart: begun, held by no process. It ends with a line and its outcome push, never asked again.
     const cut = spoken("cut");
     ids.push(cut);
-    d.s.desk.db.run(
+    seeding(d.s.desk.db).run(
       "insert into thread_entry (ask_key, asked_at, words, turn_id) values (?, ?, ?, 1)",
       [cut, new Date().toISOString(), `hey Life, cut ${n}`]
     );
@@ -259,7 +265,7 @@ test("a spoken ask from over an hour ago never starts a turn: it ends with a lin
     const old = spoken(
       "add the test invoices",
       "high",
-      new Date(Date.now() - 2 * HOUR).toISOString()
+      new Date(clock().getTime() - 2 * HOUR).toISOString()
     );
     await d.receive();
     await settle();
@@ -298,7 +304,7 @@ test("his words told to one agent go there; its agent ended, to a worker the des
   await d.receive();
   expect(events()).toEqual([[to, kept, { to, why: "told" }]]);
   // Its agent ends: the unhanded ask is given back, and both it and a later one go to the new worker.
-  closeAssignmentRow(d.s.desk.db, to, { outcome: "done" });
+  closeOpenAssignment(d.s.desk.db, to, { outcome: "done" });
   const late = told("move the test appointment");
   await d.receive();
   const worker = defaultWorkerOf(d.s.desk.db);
@@ -437,7 +443,7 @@ test("deleted-while-running: a spoken ask he deletes while its turn runs leaves 
     await d.receive();
     const ref = await d.toldMain(1);
     // His deletion, as the desk blanks it (`blankDeletedThreadEntries`).
-    d.s.desk.db.run(
+    seeding(d.s.desk.db).run(
       "update thread_entry set words = '', answer = '', deleted_at = ? where ask_key = ?",
       [new Date().toISOString(), id]
     );

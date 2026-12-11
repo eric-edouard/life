@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
+import { turnsAfterTurn } from "@life/server/src/desk-store/desk-turn-reads";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import type { ReplayEvent } from "./replay";
@@ -28,11 +29,7 @@ const turnsAfter = (after: number) => {
   }
   const db = new Database(DESK_STORE, { readonly: true });
   try {
-    return db
-      .query<{ id: number; session: string | null }, [number]>(
-        "SELECT id, session FROM turn WHERE id > ? ORDER BY id"
-      )
-      .all(after);
+    return turnsAfterTurn(db, after);
   } finally {
     db.close();
   }

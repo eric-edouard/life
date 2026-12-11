@@ -22,7 +22,7 @@ import { readHandedConversation } from "../main-session/main-session-handed-work
 import { readToldAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { Desk } from "../store/desk-writes";
 import { inQuietLineOrder, writeQuietLine } from "../store/desk-writes";
-import { AgentWaitAsk } from "../wakes/wake-rule";
+import { AgentWaitAsk } from "../wake-rule/wake-rule";
 import type { DoorTool } from "./door-tool";
 import { doorCapabilitiesOf, doorTool } from "./door-tool";
 import { openMatter } from "./open-matter";

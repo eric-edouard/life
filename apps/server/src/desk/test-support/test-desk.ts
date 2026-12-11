@@ -1,4 +1,5 @@
 import "../../test-data/only-in-tests";
+import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -39,7 +40,7 @@ import { refuseAtDoor } from "../door/turn-refusal";
 import { askMainSession } from "../main-session/main-session";
 import { doorOf } from "../runtimes/door-keys";
 import type { Desk } from "../store/desk-writes";
-import { openDesk } from "../store/desk-writes";
+import { openDesk, runWrite } from "../store/desk-writes";
 import { wakeDue } from "../wakes/wake-due";
 import { fakeRuntime } from "./fake-runtime";
 
@@ -47,8 +48,51 @@ export type TestDesk = ReturnType<typeof setup>;
 
 // The desk's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-contract.test.ts`), a made-up book.
 
+/** `db` written through the store's `writing`, for a test's made-up rows: `seeding(desk.db).run(…)` as `db.run(…)`. */
+export const seeding = (
+  db: Database
+): { run: (sql: string, ...bindings: SQLQueryBindings[][]) => Changes } => ({
+  run: (sql: string, ...bindings: SQLQueryBindings[][]): Changes =>
+    runWrite(db, sql, ...bindings),
+});
+
 export const T0 = Date.UTC(2026, 10, 18, 9, 0);
 export const ANA = { chat: "Test Ana", from_me: false };
+
+/** The event loop's next turn: what is pending in memory has run by then, with no real time. */
+const nextTurn = (): Promise<void> =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+/** Lets every pending promise of the in-memory desk run: a few turns of the event loop. */
+export const flush = async (): Promise<void> => {
+  for (let i = 0; i < 10; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: turns of the loop, one after the other
+    await nextTurn();
+  }
+};
+
+/** Whether `promise` settled, either way, within a few turns of the event loop: "at once", with no wall clock. */
+export const isSettledAtOnce = async (
+  promise: Promise<unknown>
+): Promise<boolean> => {
+  let isSettled = false;
+  const mark = (): void => {
+    isSettled = true;
+  };
+  promise.then(mark, mark);
+  await flush();
+  return isSettled;
+};
+
+/** Turns the event loop until `isDone`, with no sleep: a test that never gets there ends at its timeout. */
+export const turnsUntil = async (isDone: () => boolean): Promise<void> => {
+  while (!isDone()) {
+    // biome-ignore lint/performance/noAwaitInLoops: one turn after the other
+    await nextTurn();
+  }
+};
 
 export const advance = (ms: number) =>
   setSystemTime(new Date(clock().getTime() + ms));
@@ -57,7 +101,7 @@ export const ahead = (ms: number) => iso(clock().getTime() + ms);
 export function waitAssignments(desk: Desk, ...ids: string[]) {
   const until = ahead(DAY);
   for (const id of ids) {
-    desk.db.run("update assignment set wait_until = ? where id = ?", [
+    seeding(desk.db).run("update assignment set wait_until = ? where id = ?", [
       until,
       id,
     ]);
@@ -147,7 +191,7 @@ export function setup() {
       )
       .all(id);
   const queue = (id: string, eventId: string, name = "message.received") =>
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, '{}', ?)",
       [asgOf(desk, id), eventId, name, clock().toISOString()]
     );
@@ -164,7 +208,19 @@ export function setup() {
         `select ${handedCountOf("event")} as handed, consumed_at, dropped_at from event where assignment_id = ? and event_id = ?`
       )
       .get(asgOf(desk, id), eventId);
-  return { desk, dir, end, eventRow, fake, path, queue, turns, waiting, write };
+  return {
+    desk,
+    dir,
+    end,
+    eventRow,
+    fake,
+    path,
+    queue,
+    seed: seeding(desk.db),
+    turns,
+    waiting,
+    write,
+  };
 }
 
 /** A tool of rules `rules` (`args`) of agent `id`, as its door calls it: refused first as the door refuses (`refuseAtDoor`), then `act`. */
@@ -199,11 +255,11 @@ export function markHanded(
 ) {
   const at = clock().toISOString();
   for (let i = 0; i < times; i += 1) {
-    const turn = desk.db.run(
+    const turn = seeding(desk.db).run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values ((select min(0, coalesce(min(id), 0)) - 1 from turn), 'agt_test', ?1, 'event', ?2, ?2, ?2, 'waited')",
       [assignment, at]
     ).lastInsertRowid;
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn_input (turn_id, source, ref, handed_at, applied_at) select ?1, 'event', event_id || '@' || received_at, ?2, ?2 from event where assignment_id = ?3 and event_id = ?4",
       [turn, at, assignment, eventId]
     );

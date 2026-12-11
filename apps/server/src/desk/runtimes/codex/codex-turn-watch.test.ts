@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, jest, onTestFinished, test } from "bun:test";
+import { flush } from "../../test-support/test-desk";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
@@ -47,9 +48,9 @@ const watchOf = (sent: string[], silentWithin?: number) =>
 test("Codex: five wrong calls of one MCP tool stop the turn, failed with why; a success between resets the count; another server's tool of the same name counts apart", () => {
   const sent: string[] = [];
   const turn = turnOf();
-  const watch = watchOf(sent);
+  const hear = watchOf(sent);
   const call = (server: string, isWrong: boolean) =>
-    watch(
+    hear(
       "item/completed",
       {
         item: {
@@ -91,29 +92,32 @@ test("Codex: five wrong calls of one MCP tool stop the turn, failed with why; a 
 });
 
 test("Codex: a turn that hears nothing with no item open is stopped as its provider's failure; an open item (a tool, long thinking) holds the timer", async () => {
+  jest.useFakeTimers();
+  onTestFinished(() => jest.useRealTimers());
   const sent: string[] = [];
   const ends: unknown[] = [];
   const turn = turnOf(ends);
-  const watch = watchOf(sent, 30);
+  const hear = watchOf(sent, 30);
   const item = (method: string) =>
-    watch(
+    hear(
       method,
       { item: { id: "r", type: "reasoning" }, threadId: "thr_1" },
       turn
     );
-  watch("turn/started", { threadId: "thr_1" }, turn);
+  hear("turn/started", { threadId: "thr_1" }, turn);
   item("item/started");
-  await Bun.sleep(80);
+  jest.advanceTimersByTime(80);
   expect(sent).toEqual([]);
   item("item/completed");
-  await Bun.sleep(80);
+  jest.advanceTimersByTime(80);
   expect(sent).toEqual(["turn/interrupt"]);
   expect(turn.stopped).toEqual({
     isProviderError: true,
     why: "the model said nothing for 0.03 s",
   });
   // Codex never confirmed the interrupt: the turn ends anyway, with why.
-  await Bun.sleep(EXIT_WITHIN_MS + 50);
+  jest.advanceTimersByTime(EXIT_WITHIN_MS + 50);
+  await flush();
   expect(ends).toEqual([
     {
       end: { ok: false, why: "the model said nothing for 0.03 s" },
@@ -126,7 +130,7 @@ test("Codex: a turn that hears nothing with no item open is stopped as its provi
 test("Codex: the spending stop's line is steered in once, the 5th tool past it (the door's never) interrupts; his context is steered in every 20 tools of its own thread (R2)", async () => {
   const sent: [string, Record<string, unknown>][] = [];
   const turn = turnOf();
-  const watch = watchTurnOf(
+  const hear = watchTurnOf(
     agent,
     () => "thr_1",
     () => "His rules.",
@@ -137,7 +141,7 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
     }
   );
   const tool = (threadId: string, server = "files") =>
-    watch(
+    hear(
       "item/started",
       {
         item: { id: "i", server, tool: "read", type: "mcpToolCall" },
@@ -152,9 +156,9 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
   expect(JSON.stringify(sent[0])).toContain("His rules.");
 
   turn.total = { inputTokens: 0, outputTokens: 10_000_000 } as never;
-  watch("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
-  watch("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
-  await Bun.sleep(0); // the in-memory answer lands within the tick
+  hear("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
+  hear("thread/tokenUsage/updated", { threadId: "thr_1" }, turn);
+  await flush(); // the in-memory answer lands within the tick
   expect(
     sent.filter(([, p]) =>
       JSON.stringify(p).includes("Past the spending stop.")

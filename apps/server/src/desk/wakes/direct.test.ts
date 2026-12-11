@@ -20,7 +20,11 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterNow } from "../../records/matter-event";
 import { queue } from "../store/desk-writes";
 import { advance, on, setup } from "../test-support/test-desk";
-import { assignmentWakeOf, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
+import {
+  assignmentWakeOf,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+} from "../wake-rule/wake-rule";
 
 // His decisions of 7 Dec 2026: the settle is 60 s by default, and "answer this person's messages directly" is one
 // instruction (`direct`) that wakes the agent at once on each of their messages, offers their matters and delivers

@@ -35,10 +35,11 @@ import {
   ahead,
   matterView,
   on,
+  seeding,
   setup,
   withMatters,
 } from "../test-support/test-desk";
-import { nextWakeOf } from "../wakes/wake-rule";
+import { nextWakeOf } from "../wake-rule/wake-rule";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an
@@ -520,7 +521,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     refusalOf(desk, ENDS_WORK, {}, { cause: "main_question" } as never, null, s)
       ?.message
   ).toContain("read it");
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?1, ?2, 'main_question', ?3, ?3, ?3, 'waited')",
     [agent, s.id, new Date().toISOString()]
   );
@@ -543,7 +544,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     desk.db.query("select words, answer, follows from thread_entry").all()
   ).toEqual([]);
   // ... and only while the entry of his ask stands.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into thread_entry (id, asked_at, words) values (7, ?, 'And the roof?')",
     [new Date().toISOString()]
   );
@@ -560,7 +561,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     'Fixed on Monday.\n```life:items\n["life:nope"]\n```'
   );
   // An entry his deletion blanked takes no reply.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into thread_entry (id, asked_at, deleted_at) values (20, ?1, ?1)",
     [new Date().toISOString()]
   );
@@ -589,7 +590,7 @@ test("the main session's question outlives a restart of the desk; its reply then
   const { desk, path } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = on(desk, agent);
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into thread_entry (id, asked_at, words) values (7, ?, 'And the roof?')",
     [new Date().toISOString()]
   );
@@ -598,7 +599,7 @@ test("the main session's question outlives a restart of the desk; its reply then
     throw new Error(asked.error);
   }
   // Its turn began, then the helper was stopped under it.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?1, ?2, 'main_question', ?3, ?3)",
     [agent, s.id, new Date().toISOString()]
   );
@@ -635,7 +636,7 @@ test("his reaction on an agent's late reply reaches that agent and wakes it at o
   const { desk } = setup();
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = on(desk, agent);
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into thread_entry (id, asked_at, words, answer) values (7, ?, 'And the roof?', 'Asked its agent.')",
     [new Date().toISOString()]
   );
@@ -645,13 +646,15 @@ test("his reaction on an agent's late reply reaches that agent and wakes it at o
   }
   asked.late();
   // Its reply is written by its desk turn, then the turn ends.
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?1, ?2, 'main_question', ?3, ?3)",
     [agent, s.id, new Date().toISOString()]
   );
   await answerQuestion(desk, s, asked.id, "Fixed on Monday.");
-  desk.db.run("update event set consumed_at = ?1", [new Date().toISOString()]);
-  desk.db.run("update turn set ended_at = ?1, outcome = 'waited'", [
+  seeding(desk.db).run("update event set consumed_at = ?1", [
+    new Date().toISOString(),
+  ]);
+  seeding(desk.db).run("update turn set ended_at = ?1, outcome = 'waited'", [
     new Date().toISOString(),
   ]);
   const reply =

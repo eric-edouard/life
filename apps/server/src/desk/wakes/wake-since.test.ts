@@ -1,10 +1,10 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { agentOf } from "../../desk-store/desk-read";
-import { advance, asgOf, setup } from "../test-support/test-desk";
+import { advance, asgOf, seeding, setup } from "../test-support/test-desk";
+import { DEFAULT_SETTLE_MS } from "../wake-rule/wake-rule";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
-import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // A deadline wake says since when to sweep; an event wake and a first turn do not. Made-up agent and chat.
 
@@ -67,7 +67,7 @@ test("desk-since-line-skips-failed: a failed turn and five cut ones after it nev
   advance(10 * MIN);
   const at = clock().toISOString();
   for (const outcome of ["failed", "cut", "cut", "cut", "cut", "cut"]) {
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?, ?, 'deadline', ?3, ?3, ?3, ?)",
       [id, asgOf(desk, id), at, outcome]
     );

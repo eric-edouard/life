@@ -4,7 +4,7 @@ import { setSettings } from "../../core/settings";
 import { MAIN_ASK, openTurn, SPENDING_STOP } from "../../desk-store/desk-read";
 import { DECISION_ANSWERED } from "../../events/events";
 import { register } from "../assignments/assignment-writes";
-import { advance, on, setup } from "../test-support/test-desk";
+import { advance, on, seeding, setup } from "../test-support/test-desk";
 import { wakeDue } from "../wakes/wake-due";
 import { spendingStopInTurn } from "./spending-stop";
 
@@ -21,7 +21,7 @@ test("his own ask never stops nor counts toward the stop; the main session's bac
   const s = on(desk, agent);
   const at = clock().toISOString();
   const turn = (cause: string, ended: string | null, cost: number | null) =>
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd) values (?, ?, ?, ?, ?, ?, ?, ?)",
       [agent, s.id, cause, at, at, ended, ended ? "ok" : null, cost]
     );
@@ -30,7 +30,9 @@ test("his own ask never stops nor counts toward the stop; the main session's bac
   turn("main_question", at, 1);
   turn(MAIN_ASK, null, null);
   expect(await spendingStopInTurn(desk, agent, 3)).toBeNull();
-  desk.db.run("update turn set ended_at = ? where ended_at is null", [at]);
+  seeding(desk.db).run("update turn set ended_at = ? where ended_at is null", [
+    at,
+  ]);
   turn("event", null, null);
   expect(await spendingStopInTurn(desk, agent, 1)).toBeNull();
   expect(await spendingStopInTurn(desk, agent, 2.5)).toContain(
@@ -43,7 +45,7 @@ test("a spending cap set while the tick asks a runtime stops the wake it was abo
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = on(desk, agent);
   const at = clock().toISOString();
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd) values (?, ?, 'first', ?, ?, ?, 'failed', 2.5)",
     [agent, s.id, at, at, at]
   );
@@ -66,7 +68,7 @@ test("stop-loses-to-answer: his answer arriving while the spending stop is read 
   const agent = register(desk, { brief: "Test brief", runtime: "fake" });
   const s = on(desk, agent);
   const at = clock().toISOString();
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome, cost_usd) values (?, ?, 'first', ?, ?, ?, 'failed', 2.5)",
     [agent, s.id, at, at, at]
   );

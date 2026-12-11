@@ -3,7 +3,7 @@ import { clock } from "../../core/clock";
 import { isQuietLineDeleted } from "../../desk-store/thread-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { parseThreadEntryRef } from "../../memory/refs/refs";
-import { blankDeletedThreadEntriesRows } from "../store/thread-writes";
+import { blankThreadEntries } from "../store/thread-writes";
 
 // His deletion on the Life thread: an entry a `deleted` correction names (`thread:<id>`, `deleteFromMemory`) is blanked
 // in place by the desk, the only writer of its store: words, answer, screen and its files' names emptied, `deleted_at` set, the row and its
@@ -23,7 +23,5 @@ export function blankDeletedThreadEntries(db: Database) {
     .all()
     .filter(isQuietLineDeleted);
   const at = clock().toISOString();
-  return db.transaction(() =>
-    blankDeletedThreadEntriesRows(db, ids, quiet, at)
-  )();
+  return db.transaction(() => blankThreadEntries(db, ids, quiet, at))();
 }

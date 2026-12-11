@@ -28,8 +28,8 @@ import {
 } from "../main-session/thread-entries";
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
-import { advance, setup } from "../test-support/test-desk";
-import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
+import { advance, flush, seeding, setup } from "../test-support/test-desk";
+import { BEGIN_WITHIN_MS } from "../wake-rule/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,
@@ -92,7 +92,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
     { key: "k-cut", words: "Book the flight" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   expect(t.fake.said).toHaveLength(1);
 
   const restarted = { ...t.desk, db: openDesk(t.path) };
@@ -121,7 +121,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   });
   const s = currentAssignmentOf(t2.desk.db, mainId);
   const tid = Number(
-    t2.desk.db.run(
+    seeding(t2.desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, outcome) values (?, ?, ?, ?, 'replied')",
       [mainId, s?.id ?? "", MAIN_ASK, clock().toISOString()]
     ).lastInsertRowid
@@ -142,7 +142,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     { key: "k-1", words: "First" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   const ask2 = askMainSession(
     t.desk,
@@ -162,7 +162,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     { key: "k-3", words: "Third" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   expect(await stopMainSession(t.desk, "k-1")).toBe(
     "Life is not answering anything now."
   );
@@ -179,7 +179,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     { key: "k-4", words: "Fourth" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   const saidBefore = t.fake.said.length;
   expect(await stopMainSession(t.desk, "k-4")).toBeUndefined();
   openingGate.resolve();
@@ -193,7 +193,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
     { key: "k-5", words: "Fifth" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   const res = await doorFetch(t.desk)(
     new Request(`http://127.0.0.1${MAIN_SESSION_PATH}`, {
       body: JSON.stringify({ key: "k-5", stop: true }),
@@ -288,7 +288,7 @@ test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit 
     { key: "k-unbegun", words: "Still thinking" },
     () => undefined
   );
-  await Bun.sleep(10);
+  await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   advance(BEGIN_WITHIN_MS + MIN);
   await endUnbegunTurns(t.desk);

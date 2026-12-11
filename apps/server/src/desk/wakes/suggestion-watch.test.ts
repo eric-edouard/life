@@ -29,7 +29,7 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register, setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
-import { ahead, on, setup } from "../test-support/test-desk";
+import { ahead, on, seeding, setup } from "../test-support/test-desk";
 import { wakeDue } from "./wake-due";
 
 // What holds a quick suggestion back (host/messaging/suggestion-sync.ts): an agent's wait or a matter watching the chat, an agent
@@ -200,10 +200,10 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
         },
       },
     ]);
-    desk.db.run("update event set received_at = ? where event_id = ?", [
-      at.toISOString(),
-      eventId,
-    ]);
+    seeding(desk.db).run(
+      "update event set received_at = ? where event_id = ?",
+      [at.toISOString(), eventId]
+    );
   };
   message("m0", CHAT, new Date(since.getTime() - MIN));
   message("m1", "other");
@@ -211,7 +211,7 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
 
   message("m2", LID);
   expect(woken()).toBe(true);
-  desk.db.run("delete from event");
+  seeding(desk.db).run("delete from event");
 
   queue(desk.db, MATTER_WOKE, [
     {
@@ -230,7 +230,7 @@ test("suggestions-only-when-needed: an agent woken for the chat since its first 
     },
   ]);
   expect(woken()).toBe(true);
-  desk.db.run("delete from event");
+  seeding(desk.db).run("delete from event");
 
   const imessageWake = (eventId: string, guid: string) =>
     queue(desk.db, MATTER_WOKE, [

@@ -28,7 +28,10 @@ import { waitChannelsOf } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/cards/asks";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import type { MatterWatch } from "../../records/matter-event";
@@ -38,13 +41,13 @@ import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenDecisions } from "../decisions/decision-asks";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import {
-  insertAgentRow,
-  insertAssignmentRow,
+  addAgent,
+  addAssignment,
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
 import {
-  closeAssignmentRow,
+  closeOpenAssignment,
   forgetShownSteps,
   markTurnHeard,
   recordToldWork,
@@ -52,7 +55,7 @@ import {
   upsertMatterWork,
   writeWait,
 } from "../store/desk-writes";
-import { waitOf, withStandingOf } from "../wakes/wake-rule";
+import { waitOf, withStandingOf } from "../wake-rule/wake-rule";
 
 // An assignment's lifecycle, written by the desk and by an agent's door tools (`door-mcp.ts`, which checks it is
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
@@ -100,7 +103,7 @@ export function openAssignment(
   const now = clock().toISOString();
   const { matter = null, openedBy, said = null } = a;
   db.transaction(() => {
-    insertAssignmentRow(db, {
+    addAssignment(db, {
       agentId: agent,
       id,
       intention: a.intention,
@@ -139,7 +142,7 @@ export function insertAgent(
 ) {
   const id = newId("agt");
   const folder = a.folder ?? join(DESK_AGENT_FOLDERS, id);
-  insertAgentRow(db, {
+  addAgent(db, {
     brief: a.brief,
     createdAt: clock().toISOString(),
     effort: a.effort ?? null,
@@ -252,29 +255,58 @@ export async function setWait(
   return result;
 }
 
-/** Closes assignment `s` with `outcome` (its agent ended when it has no other open), clears its matter's watch if no assignment still carries it, and withdraws its open card (the desk asked it, as `desk`). */
-export async function closeWithdrawing(
+/**
+ * What follows an assignment `s` that ended, derived from the store, never queued: its matter's watch cleared when no
+ * open assignment of an active agent carries it any more (`canonicalAssignmentOf`), and its open cards withdrawn (the
+ * desk asked them, as `desk`). Each is checked before its write, so a second run (`reconcileDesk` after a crash)
+ * writes nothing.
+ */
+export const clearEndedAssignmentWork = async (
   desk: Desk,
-  s: { agent_id: string; id: string; matter_id: string | null },
-  outcome: string
-) {
-  desk.db.transaction(() => {
-    closeAssignmentRow(desk.db, s.id, { outcome });
-    markTurnHeard(desk.db, s, "finished");
-  })();
+  s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">
+): Promise<void> => {
   if (s.matter_id) {
-    const d = deletionsNow();
-    const matterNow = readMergedInto(d);
-    if (!canonicalAssignmentOf(desk.db, matterNow(s.matter_id), matterNow)) {
-      writeMatterWatch(s, null, clock());
-    }
+    clearUncarriedWatch(desk.db, s.matter_id);
   }
   await withdrawOpenDecisions(desk.db, s, "its agent finished");
-}
+};
+
+/** Clears matter `matterId`'s watch now: its worker works it no more. */
+export const clearWatchOf = (matterId: string): void => {
+  writeMatterWatch({ matter_id: matterId }, null, clock());
+};
+
+/** Clears matter `matterId`'s watch when it has one and no open assignment of an active agent carries it. */
+export const clearUncarriedWatch = (db: Desk["db"], matterId: string): void => {
+  const d = deletionsNow();
+  const matterNow = readMergedInto(d);
+  const canonical = matterNow(matterId);
+  const hasWatch = Boolean(readMatterById(canonical, d)?.watch);
+  if (hasWatch && !canonicalAssignmentOf(db, canonical, matterNow)) {
+    clearWatchOf(matterId);
+  }
+};
+
+/**
+ * The one end of an assignment `s` with `outcome` (its agent ended when it has no other open): its row closed, its
+ * events given back and its matter's lease released in one transaction (`closeOpenAssignment`), then what follows it
+ * (`clearEndedAssignmentWork`). The turn it ran in ends by itself; the tick's close also stops it (`closeAssignment`).
+ */
+export const endAssignment = async (
+  desk: Desk,
+  s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">,
+  outcome: string
+): Promise<void> => {
+  desk.db.transaction(() => {
+    closeOpenAssignment(desk.db, s.id, { outcome });
+    markTurnHeard(desk.db, s, "finished");
+  })();
+  await clearEndedAssignmentWork(desk, s);
+};
 
 /** `finish`: assignment `s` is closed with its outcome; its turn ends by itself. The door refuses it while his words wait unread (`refusalOf`). */
 export const finish = (desk: Desk, s: AssignmentRow, outcome: string) =>
-  closeWithdrawing(desk, s, outcome);
+  endAssignment(desk, s, outcome);
 
 /** Stops the desk's own run of agent `id`'s open turn (`turn`, read before whatever closes it), if it has one (`Runtime.stop`): every end, and his stop. A failure is logged. */
 export async function stopOpenRun(

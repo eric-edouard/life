@@ -8,7 +8,7 @@ import { requestDecision } from "../../memory/decisions/decision-ask";
 import { register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../decisions/answer-poll";
 import { moveAssignment } from "../store/desk-writes";
-import { advance, ahead, on, setup } from "../test-support/test-desk";
+import { advance, ahead, on, seeding, setup } from "../test-support/test-desk";
 import { wakeDue } from "./wake-due";
 
 // Which turn starts, and for whom (one due rule, `dueOf`): his answer first, only for the agent holding the assignment
@@ -108,13 +108,15 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
     question: "Test: book the made-up table?",
     title: "a test",
   });
-  desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    id,
+  ]);
   advance(1000);
   await answerAgentQuestion(dec, ["yes"]);
   advance(1000);
   pollAnswers(desk);
   pollAnswers(desk);
-  desk.db.run("update agent set status = 'active' where id = ?", [id]);
+  seeding(desk.db).run("update agent set status = 'active' where id = ?", [id]);
   await wakeDue(desk);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(

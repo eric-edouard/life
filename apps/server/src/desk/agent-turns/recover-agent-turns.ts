@@ -6,17 +6,19 @@ import {
   agentOf,
   assignmentOf,
   lastTurns,
-  MAIN_ASK,
   openTurn,
   turnOf,
 } from "../../desk-store/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import {
-  closeWithdrawing,
+  clearUncarriedWatch,
+  endAssignment,
   stopOpenRun,
 } from "../assignments/assignment-writes";
+import { withdrawOrphanedDecisions } from "../decisions/decision-asks";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
@@ -27,13 +29,14 @@ import {
   isBeginLate,
   isHoldingHisWords,
   RETRIES,
-} from "../wakes/wake-rule";
+} from "../wake-rule/wake-rule";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import {
   closeTurnInTx,
   logTurnEnded,
   settleAgentTurn,
 } from "./settle-agent-turn";
+import { CUT_ALWAYS_CAUSES, turnRuleOf } from "./turn-modes";
 
 // Recovery and fencing for open desk turns: startup cut recovery (`endTurnsCutByRestart`), unwatched lost-turn cleanup
 // (`endLostTurns`), unbegun launch timeouts (`endUnbegunTurns`), Undo withdrawal (`stopWithdrawn`), and move/stop
@@ -107,7 +110,7 @@ export async function closeAssignment(desk: Desk, id: string, outcome: string) {
     return;
   }
   const open = openTurn(desk.db, s.agent_id);
-  await closeWithdrawing(desk, s, outcome);
+  await endAssignment(desk, s, outcome);
   if (open?.assignment_id === id) {
     await stopAndSettleOpenTurn(desk, s.agent_id, { ok: true }, open);
   }
@@ -135,8 +138,15 @@ function canReconcileTurn(db: Desk["db"], t: TurnRow) {
     return null;
   }
   const watched = isWatchedTurn(db, t.id);
-  // Watched unbegun turns belong to `endUnbegunTurns`; watched Ask Life turns belong to `MAIN_TURN_LIMIT`.
-  if (watched && !(t.begun_at && t.session && t.cause !== MAIN_ASK)) {
+  // Watched unbegun turns belong to `endUnbegunTurns`; watched turns its caller limits to that caller (`turnRuleOf`).
+  if (
+    watched &&
+    !(
+      typeof t.begun_at === "string" &&
+      typeof t.session === "string" &&
+      !turnRuleOf(t.cause).isLimitedByCaller
+    )
+  ) {
     return null;
   }
   return { watched };
@@ -158,7 +168,8 @@ async function settleLostTurn(
     await activeTurnOf(desk.db, t.id)?.cancel?.();
   }
   await settleAgentTurn(desk, t.id, {
-    ok: t.cause !== MAIN_ASK && !!t.outcome,
+    ok:
+      turnRuleOf(t.cause).endsAs === undefined && typeof t.outcome === "string",
     ...(watched && !t.outcome
       ? { why: "the runtime session ended before the turn settled" }
       : {}),
@@ -196,9 +207,9 @@ async function reconcileOpenTurn(
 
 /**
  * Ends desk turns whose runtime runs nothing now: unwatched turns (after a restart or `SessionLive` reminder park),
- * and watched, already-begun non-`MAIN_ASK` turns that lost their transport while their completion remained unresolved
+ * and watched, already-begun turns no caller limits that lost their transport while their completion remained unresolved
  * (leaving healthy quiet background turns whose runtime reports `"running"` or `null` untouched). Settles by outcome
- * when it set a wait or finished, else failed and retried (never `ok: true` for an unwatched `MAIN_ASK` turn).
+ * when it set a wait or finished, else failed and retried (never `ok: true` for a turn whose mode names its end, `turnRuleOf`).
  */
 export async function endLostTurns(desk: Desk) {
   await Promise.all(
@@ -209,7 +220,7 @@ export async function endLostTurns(desk: Desk) {
       .all()
       .filter(({ id }) => !isWatchedTurn(desk.db, id))
       .map(({ cause, id }) =>
-        settleAgentTurn(desk, id, { ok: cause !== MAIN_ASK })
+        settleAgentTurn(desk, id, { ok: !turnRuleOf(cause).endsAs })
       )
   );
   await eachOpenTurn(desk, (a, t, runtime) =>
@@ -219,19 +230,18 @@ export async function endLostTurns(desk: Desk) {
 
 /**
  * At the desk helper's start, before its first tick, when it watches and runs nothing: closes every open turn with no
- * outcome (and any open `MAIN_ASK` turn, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
+ * outcome (and any open turn whose mode names its end, `CUT_ALWAYS_CAUSES`, including legacy stores where `outcome` was pre-filled) as `cut`. Leaves
  * `thread_entry.turn_id` intact and `answered_at` unset so `spoken-and-told-ask-intake.ts` sends `thread.failed` and Ask Life
  * retries refuse auto-replay. A cut turn keeps what its session's file says it spent since it started
- * (`readSpentSince`: pi), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
- * from its reminder, its first run already counted by `tryRemind`. ponytail: Claude and
- * Codex have no such reader; their cut turns stay uncounted.
+ * (`readSpentSince`), so a later read of his own run starts after it and nothing counts twice; a reminded turn reads
+ * from its reminder, its first run already counted by `tryRemind`.
  */
 export function endTurnsCutByRestart(desk: Desk) {
   for (const t of desk.db
-    .query<TurnRow & { runtime: string | null }, [string]>(
-      "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause = ?)"
+    .query<TurnRow & { runtime: string | null }, []>(
+      `select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in ('${CUT_ALWAYS_CAUSES.join("', '")}'))`
     )
-    .all(MAIN_ASK)) {
+    .all()) {
     const read = t.runtime && runtimeFor(desk, t.runtime)?.readSpentSince;
     const usage =
       t.session && read
@@ -244,16 +254,33 @@ export function endTurnsCutByRestart(desk: Desk) {
 }
 
 /**
+ * The desk helper's one reconciliation at its start, before its first tick: the turns a restart cut ended
+ * (`endTurnsCutByRestart`), then what a crash left undone after an assignment ended or an agent stopped, derived from
+ * the store and never queued: his pending cards whose assignment is closed or whose agent is stopped withdrawn
+ * (`withdrawOrphanedDecisions`), and each open matter's watch no open assignment of an active agent carries cleared
+ * (`clearUncarriedWatch`). Each write is checked first, so a second run writes nothing. Bounded by his pending cards
+ * and open matters.
+ */
+export const reconcileDesk = async (desk: Desk): Promise<void> => {
+  endTurnsCutByRestart(desk);
+  await withdrawOrphanedDecisions(desk.db);
+  const watched = readOpenMatters().filter((m) => m.watch);
+  for (const m of watched) {
+    clearUncarriedWatch(desk.db, m.id);
+  }
+};
+
+/**
  * Ends each desk turn launched and not begun within `BEGIN_WITHIN_MS` (`isBeginLate`): cancels any in-process handle,
  * settles the turn first (first turn closes assignment not started; later one failed, retried), then stops its run.
  */
 export async function endUnbegunTurns(desk: Desk) {
   const at = clock().getTime();
   await eachOpenTurn(desk, async (a, t, runtime) => {
-    // Watched Ask Life turns are bounded by `main-session.ts`'s own `MAIN_TURN_LIMIT` so `thread_entry` settles atomically.
+    // Watched turns its caller limits end by that limit (his ask's `MAIN_TURN_LIMIT`, so `thread_entry` settles atomically).
     if (
       !(runtime && isBeginLate(t, at)) ||
-      (t.cause === MAIN_ASK && isWatchedTurn(desk.db, t.id))
+      (turnRuleOf(t.cause).isLimitedByCaller && isWatchedTurn(desk.db, t.id))
     ) {
       return;
     }

@@ -27,7 +27,7 @@ import {
 } from "../assignments/assignment-writes";
 import {
   askDecision,
-  hasAsked,
+  askedAssignmentsOf,
   withdrawOpenDecisions,
 } from "../decisions/decision-asks";
 import { decisionHomeOf } from "../decisions/decision-home";
@@ -37,8 +37,10 @@ import {
   ANA,
   advance,
   ahead,
+  flush,
   matterView,
   on,
+  seeding,
   setup,
   toDo,
   withBook,
@@ -95,7 +97,7 @@ function move(
       { action: "hand_over", ...c },
       { blocked, matter }
     );
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
       [
         ask,
@@ -133,7 +135,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
     const ref = agentOf(desk.db, old)?.session ?? "";
     const at = (ms: number) => iso(clock().getTime() + ms);
     // A turn on the matter, after the notes: what the delta carries; one before them is not.
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, session, started_at, begun_at, ended_at) values (?, ?, 'deadline', ?, ?, ?, ?)",
       [old, assignment, ref, at(-DAY), at(-DAY), at(2 * MIN)]
     );
@@ -167,7 +169,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
     expect(fake.said.some((x) => x.message.includes("write_notes"))).toBe(
       false
     );
-    await Bun.sleep(1);
+    await flush();
     await advanceMoves(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");
     expect(phaseOf(desk)).toMatchObject({
@@ -214,7 +216,7 @@ test("a move to a runtime that can't run is refused, and nothing moves", async (
 
 test("a move finds its assignment by the matter he chose, whatever its anchors", async () => {
   const { assignment, desk, old } = await holding();
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     MATTER.id,
     assignment,
   ]);
@@ -310,16 +312,18 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
       throw new Error("no assignment");
     }
     // The inherited open card stands; once withdrawn, the new holder owes its own plan.
-    expect(hasAsked(desk.db, moved)).toBe(true);
+    expect(askedAssignmentsOf(desk.db, [moved]).has(moved.id)).toBe(true);
     await withdrawOpenDecisions(desk.db, moved, `test over ${card.id}`);
-    expect(hasAsked(desk.db, moved)).toBe(false);
+    expect(askedAssignmentsOf(desk.db, [moved]).has(moved.id)).toBe(false);
     expect(assignmentOf(desk.db, assignment)?.agent_id).toBe(moved.agent_id);
   });
 });
 
 test("a whole agent switches runtime, its model and session cleared; one that never starts gets them back", async () => {
   const { desk, old, other } = await holding();
-  desk.db.run("update agent set model = 'test-model' where id = ?", [old]);
+  seeding(desk.db).run("update agent set model = 'test-model' where id = ?", [
+    old,
+  ]);
   const before = agentOf(desk.db, old);
   expect(move(desk, { agent: old, runtime: "other" })).toEqual({ id: old });
   await advanceMoves(desk);
@@ -386,11 +390,13 @@ test("the old holder is kept until the move is done: a rollback finds it active,
     other.isFailing = false;
     move(desk, { runtime: "other", steps: [STEP] }, "entry_test_move_2");
     await advanceMoves(desk);
-    desk.db.run("update agent set status = 'stopped' where id = ?", [old]);
+    seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+      old,
+    ]);
     const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
     await wakeDue(desk);
     other.begin(agentOf(desk.db, to)?.session ?? "");
-    await Bun.sleep(1);
+    await flush();
     await advanceMoves(desk);
     expect(agentOf(desk.db, old)?.status).toBe("ended");
   });
@@ -417,7 +423,9 @@ test("the old holder's cards on a matter moved away are refused, though its agen
       );
       // Its new holder stopped: still its alone.
       const to = assignmentOf(desk.db, assignment)?.agent_id ?? "";
-      desk.db.run("update agent set status = 'stopped' where id = ?", [to]);
+      seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+        to,
+      ]);
       await expect(decisionHomeOf(desk.db, s, STEP)).rejects.toThrow(
         "not on a matter you hold"
       );
@@ -432,9 +440,10 @@ test("the old holder's cards on a matter moved away are refused, though its agen
 test("after a move, a card seen done before it does not count as asked, and a desk-opened assignment opens with a plan", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, desk, old } = await holding();
-    desk.db.run("update assignment set opened_by = 'desk' where id = ?", [
-      assignment,
-    ]);
+    seeding(desk.db).run(
+      "update assignment set opened_by = 'desk' where id = ?",
+      [assignment]
+    );
     const card = await askDecision(desk, on(desk, old), {
       ask: "Decide it",
       context: "A made-up reason to ask.",
@@ -455,7 +464,7 @@ test("after a move, a card seen done before it does not count as asked, and a de
     if (!moved) {
       throw new Error("no assignment");
     }
-    expect(hasAsked(desk.db, moved)).toBe(false);
+    expect(askedAssignmentsOf(desk.db, [moved]).has(moved.id)).toBe(false);
     // The new holder's card may present its plan, its steps in `plan`.
     const plan = await askDecision(desk, moved, {
       ask: "Approve the plan",
@@ -474,7 +483,7 @@ test("after a move, a card seen done before it does not count as asked, and a de
     expect(
       agentQuestionsNow().find((d) => d.id === plan.id)?.plan
     ).toBeDefined();
-    expect(hasAsked(desk.db, moved)).toBe(true);
+    expect(askedAssignmentsOf(desk.db, [moved]).has(moved.id)).toBe(true);
   });
 });
 

@@ -17,7 +17,8 @@ import { READS_SERVER } from "./contract";
 // wrapped as data with a notice (`asDataOf`, `core/data-tag.ts`), so its words never pass for Life's or his; the
 // connector's reads come wrapped from their source (`tool()`) and keep within their own budget; a long result is kept
 // whole in a file, the model given its start, its end and where the rest is; reading that file back is outside data too
-// (Nod wraps its `files` tool). The door's answers are Life's own words (its refusals are instructions), so they stay as
+// (Nod wraps its `files` tool), and so is a file reader's read of his recorded data (`RecordedRoots`: his data repo
+// with its `imports/`, the archive, Life's state), never of code, a skill or the agent's own folders. The door's answers are Life's own words (its refusals are instructions), so they stay as
 // they are. pi (`pi-extension.ts`) and Claude (`claude-sdk-runtime.ts`) rewrite results through this file, each with its
 // running model's window. Codex's hooks can't rewrite a result: 0.173 refuses `updatedMCPToolOutput`, and a `PostToolUse`
 // `decision: "block"` whose reason says the call succeeded still reads as a failed call (live, 4 Dec 2026: the model ran
@@ -83,6 +84,28 @@ export interface ToolCallResult {
   toolName: string;
 }
 
+/**
+ * His recorded data on disk (`recorded`: his data repo with its `imports/`, the archive, Life's state) and the agent's
+ * own folders inside it (`own`: its notes, its work folders, its code worktrees), as its caller resolves them from
+ * `core/paths.ts`, which pi's extension (it loads this file) cannot load.
+ */
+export interface RecordedRoots {
+  own: readonly string[];
+  recorded: readonly string[];
+}
+
+/** Whether `call` is a file reader's read under a recorded root but none of the agent's own folders: outside data. */
+const isRecordedRead = (
+  { path, toolName }: ToolCallResult,
+  { own, recorded }: RecordedRoots
+): boolean => {
+  const at = path === undefined ? undefined : resolve(path);
+  const isUnder = (roots: readonly string[]): boolean =>
+    at !== undefined &&
+    roots.some((root) => pathInside(resolve(root), at) !== null);
+  return PAGED_TOOLS.has(toolName) && isUnder(recorded) && !isUnder(own);
+};
+
 /** Whether `call` reads back a result kept in `dir`: outside data like the result it keeps. */
 const isReadBack = ({ path, toolName }: ToolCallResult, dir: string) =>
   PAGED_TOOLS.has(toolName) &&
@@ -91,18 +114,22 @@ const isReadBack = ({ path, toolName }: ToolCallResult, dir: string) =>
 
 /**
  * `call`'s text as the model reads it, or none when it stays as it is. A long result (but a file reader's, which pages itself)
- * is kept in `dir`, one file per call; `window` is the model's, if known.
+ * is kept in `dir`, one file per call; `window` is the model's, if known; `roots`, where his recorded data is.
  */
 export function resultTextOf(
   call: ToolCallResult,
   dir: string,
-  window?: number
+  window?: number,
+  roots: RecordedRoots = { own: [], recorded: [] }
 ) {
   const { text, toolName } = call;
   if (toolName.startsWith(DOOR_TOOL) || isConnectorRead(toolName)) {
     return;
   }
-  const isOutside = isOutsideTool(toolName) || isReadBack(call, dir);
+  const isOutside =
+    isOutsideTool(toolName) ||
+    isReadBack(call, dir) ||
+    isRecordedRead(call, roots);
   const isLong =
     text.length > keepOutAtOf(window) && !PAGED_TOOLS.has(toolName);
   if (!(isLong || isOutside)) {

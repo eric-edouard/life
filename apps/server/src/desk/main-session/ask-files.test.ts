@@ -12,7 +12,7 @@ import * as fs from "node:fs";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
@@ -31,6 +31,7 @@ import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { MainSessionAsk } from "../../wire/main-session-wire";
 import { openDesk } from "../store/desk-writes";
+import { seeding } from "../test-support/test-desk";
 import { carriedOf } from "./main-session-fresh";
 import { messageOf } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
@@ -156,7 +157,7 @@ test("a card's draft file is downloaded by its card and place, only as stamped w
       asker: "t3-test",
       at: new Date().toISOString(),
       context: "",
-      deadline: new Date(Date.now() + 86_400_000).toISOString(),
+      deadline: new Date(clock().getTime() + 86_400_000).toISOString(),
       draft: {
         channel: "gmail",
         files: [
@@ -230,9 +231,10 @@ test("two uploads of the same bytes at once both keep the file", async () => {
 test("a fresh session carries his last exchanges, one of files alone with its files' names", () => {
   const id = `file_${"c".repeat(64)}`;
   const entry = openEntry(db, { files: [photo(id)] });
-  db.run("update thread_entry set answer = 'A beach at dusk.' where id = ?", [
-    entry,
-  ]);
+  seeding(db).run(
+    "update thread_entry set answer = 'A beach at dusk.' where id = ?",
+    [entry]
+  );
   // The formatter sorts keys, so the line's order is checked as text.
   expect(carriedOf(db, entry + 1)).toContain(
     '{"answered":"A beach at dusk.","asked":"","files":"beach.jpg"}'
@@ -248,7 +250,7 @@ test("bytes no ask holds go a day after their upload; a held file stays", async 
   };
   openEntry(db, { files: [photo(held.id)], words: "Look" });
   expect(sweepAskFiles(db)).toBe(0);
-  setSystemTime(new Date(Date.now() + 2 * DAY));
+  setSystemTime(new Date(clock().getTime() + 2 * DAY));
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(held.id))).toBe(true);
   expect(existsSync(askFilePathOf(loose.id))).toBe(false);
@@ -303,7 +305,7 @@ test("a sweep with nothing deleted, uploaded or due since its last reads no file
   stat.mockRestore();
   read.mockRestore();
   // Deleted a second after the upload: the file's mtime can sit a fraction of a millisecond past `new Date()`.
-  db.run("update thread_entry set deleted_at = ? where id = ?", [
+  seeding(db).run("update thread_entry set deleted_at = ? where id = ?", [
     new Date(fs.statSync(askFilePathOf(id)).mtimeMs + 1000).toISOString(),
     entry,
   ]);

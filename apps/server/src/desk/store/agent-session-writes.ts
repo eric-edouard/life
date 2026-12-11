@@ -7,6 +7,7 @@ import {
   forgetShownSteps,
   markAssignmentDueNow,
   parkAgentMatterWork,
+  runWrite,
   unparkAgentMatterWork,
 } from "./desk-writes";
 
@@ -16,7 +17,7 @@ import {
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
 /** Inserts a new active agent row. */
-export const insertAgentRow = (
+export const addAgent = (
   db: Database,
   a: {
     brief: string;
@@ -30,7 +31,8 @@ export const insertAgentRow = (
     runtime: string;
   }
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert into agent (id, brief, runtime, folder, model, effort, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
     [
       a.id,
@@ -46,7 +48,7 @@ export const insertAgentRow = (
   );
 
 /** Inserts an open assignment row and, when anchored on an intention, its `anchor` row. */
-export function insertAssignmentRow(
+export function addAssignment(
   db: Database,
   s: {
     agentId: string;
@@ -60,7 +62,8 @@ export function insertAssignmentRow(
     waitReason: string;
   }
 ) {
-  db.run(
+  runWrite(
+    db,
     "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, notes_path, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?8, ?6, ?7)",
     [
       s.id,
@@ -74,7 +77,8 @@ export function insertAssignmentRow(
     ]
   );
   if (!s.matter && s.intention) {
-    db.run(
+    runWrite(
+      db,
       "insert into anchor (assignment_id, step, added_at) values (?, ?, ?)",
       [s.id, s.intention, s.openedAt]
     );
@@ -87,15 +91,15 @@ export function repointAssignmentToMatter(
   assignmentId: string,
   matterId: string
 ) {
-  db.run("update assignment set matter_id = ? where id = ?", [
+  runWrite(db, "update assignment set matter_id = ? where id = ?", [
     matterId,
     assignmentId,
   ]);
-  db.run("delete from anchor where assignment_id = ?", [assignmentId]);
+  runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 
 /** Updates `agent`'s runtime, model, effort, session, and link together with `matter_work.session`. */
-export function setAgentRuntimeRow(
+export function setAgentRuntime(
   db: Database,
   id: string,
   runtime: string,
@@ -107,7 +111,8 @@ export function setAgentRuntimeRow(
   } | null
 ) {
   const sessionRef = target?.ref ?? null;
-  db.run(
+  runWrite(
+    db,
     "update agent set runtime = ?, model = ?, effort = ?, session = ?, link = ? where id = ?",
     [
       runtime,
@@ -118,7 +123,7 @@ export function setAgentRuntimeRow(
       id,
     ]
   );
-  db.run("update matter_work set session = ? where agent_id = ?", [
+  runWrite(db, "update matter_work set session = ? where agent_id = ?", [
     sessionRef,
     id,
   ]);
@@ -141,18 +146,20 @@ export function switchAgentSession(
     runtime: string;
   }
 ) {
-  setAgentRuntimeRow(
+  setAgentRuntime(
     db,
     s.agentId,
     s.runtime,
     s.reusable ?? { effort: s.effort ?? null, model: s.model ?? null }
   );
-  db.run(
+  runWrite(
+    db,
     "update session set ended_at = ?, why_ended = ? where agent_id = ? and ended_at is null",
     [s.at, s.parkedAs, s.agentId]
   );
   if (s.reusable) {
-    db.run(
+    runWrite(
+      db,
       "update session set ended_at = null, why_ended = null where agent_id = ? and ref = ? and runtime = ? and why_ended in ('runtime', 'fallback')",
       [s.agentId, s.reusable.ref, s.runtime]
     );
@@ -164,7 +171,7 @@ export function switchAgentSession(
     .all(s.agentId)) {
     forgetShownSteps(db, row.id);
   }
-  db.run("delete from runtime_fallback where agent_id = ?", [s.agentId]);
+  runWrite(db, "delete from runtime_fallback where agent_id = ?", [s.agentId]);
 }
 
 /** Records a fallback to `toRuntime` on an agent with no session yet (`agent`, `matter_work`, `runtime_fallback`). */
@@ -179,8 +186,9 @@ export function recordRuntimeFallback(
   toRuntime: string,
   at: string
 ) {
-  setAgentRuntimeRow(db, a.id, toRuntime);
-  db.run(
+  setAgentRuntime(db, a.id, toRuntime);
+  runWrite(
+    db,
     "insert or replace into runtime_fallback (agent_id, from_runtime, from_model, from_effort, at) values (?, ?, ?, ?, ?)",
     [a.id, a.runtime, a.model, a.effort, at]
   );
@@ -188,7 +196,7 @@ export function recordRuntimeFallback(
 
 /** Removes any pending fallback record for `agentId`. */
 export const clearRuntimeFallback = (db: Database, agentId: string) =>
-  db.run("delete from runtime_fallback where agent_id = ?", [agentId]);
+  runWrite(db, "delete from runtime_fallback where agent_id = ?", [agentId]);
 
 /** Updates editable profile columns on `agent`: `name`, `model`/`effort`, or `brief`. */
 export function updateAgentProfile(
@@ -200,11 +208,11 @@ export function updateAgentProfile(
     | { name: string | null }
 ) {
   if ("name" in patch) {
-    db.run("update agent set name = ? where id = ?", [patch.name, id]);
+    runWrite(db, "update agent set name = ? where id = ?", [patch.name, id]);
   } else if ("brief" in patch) {
-    db.run("update agent set brief = ? where id = ?", [patch.brief, id]);
+    runWrite(db, "update agent set brief = ? where id = ?", [patch.brief, id]);
   } else {
-    db.run("update agent set model = ?, effort = ? where id = ?", [
+    runWrite(db, "update agent set model = ?, effort = ? where id = ?", [
       patch.model,
       patch.effort,
       id,
@@ -214,10 +222,12 @@ export function updateAgentProfile(
 
 /** Deletes assignment `assignmentId`'s `quiet_line`. */
 export const clearQuietLine = (db: Database, assignmentId: string) =>
-  db.run("delete from quiet_line where assignment_id = ?", [assignmentId]);
+  runWrite(db, "delete from quiet_line where assignment_id = ?", [
+    assignmentId,
+  ]);
 
 /** Activates agent `agentId`, unparks its `matter_work` when `unpark` is true, and marks its current assignment due now via `writeWait`. */
-export function resumeAgentRow(
+export function resumeAgent(
   db: Database,
   agentId: string,
   reason: string,
@@ -226,22 +236,28 @@ export function resumeAgentRow(
   if (unpark) {
     unparkAgentMatterWork(db, agentId);
   }
-  db.run("update agent set status = 'active', stopped_at = null where id = ?", [
-    agentId,
-  ]);
+  runWrite(
+    db,
+    "update agent set status = 'active', stopped_at = null where id = ?",
+    [agentId]
+  );
   const current = currentAssignmentOf(db, agentId)?.id;
   if (current) {
     markAssignmentDueNow(db, current, reason);
   }
 }
 
-/** Stops active agent `agentId` and parks all its `matter_work` leases. */
-export function stopAgentRow(db: Database, agentId: string, at: string) {
-  db.run("update agent set status = 'stopped', stopped_at = ? where id = ?", [
-    at,
-    agentId,
-  ]);
-  parkAgentMatterWork(db, agentId);
+/** Stops active agent `agentId` and parks all its `matter_work` leases; 0 (nothing changed) when it is not active. */
+export function stopAgent(db: Database, agentId: string, at: string) {
+  const { changes } = runWrite(
+    db,
+    "update agent set status = 'stopped', stopped_at = ? where id = ? and status = 'active'",
+    [at, agentId]
+  );
+  if (changes > 0) {
+    parkAgentMatterWork(db, agentId);
+  }
+  return changes;
 }
 
 /** Records an applied or refused owner ask in `agent_change`. */
@@ -254,7 +270,8 @@ export const recordAgentChange = (
     error: string | null;
   }
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
     [c.ask, c.agentId, c.error, c.appliedAt]
   );
@@ -266,7 +283,8 @@ export const upsertRoleRuntimeSeen = (
   runtime: string,
   at: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert or replace into role_runtime_seen (role, runtime, seen_at) values (?, ?, ?)",
     [role, runtime, at]
   );
@@ -278,7 +296,8 @@ export const upsertRuntimeBlock = (
   why: string | null,
   at: string
 ) =>
-  db.run(
+  runWrite(
+    db,
     "insert into runtime_block (runtime, why, checked_at) values (?, ?, ?) on conflict (runtime) do update set why = excluded.why, checked_at = excluded.checked_at",
     [runtime, why, at]
   );

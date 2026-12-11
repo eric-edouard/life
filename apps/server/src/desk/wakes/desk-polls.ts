@@ -1,4 +1,5 @@
 import { clock, iso } from "../../core/clock";
+import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isEventHandedToAssignment } from "../../desk-store/agent-reads";
@@ -90,7 +91,8 @@ function sentByAssignmentOf(
 }
 
 /**
- * Reads the new messages once and queues each for one open assignment of each agent waiting for it (`wakeFiltersOf`)
+ * Reads the new messages once and queues each for one open assignment of each agent whose wait hears it (`filtersOf`:
+ * its wait's filters only; a leased matter's watch reaches its worker as a facts-only `matter.woke`, `pollMatterWakes`)
  * (`message.received`, `routeOf`), in the transaction that saves the cursor: delivered at least once, never twice. With
  * none open, nothing is read, and the next read starts at that time. Whether it has caught up (no message left unread):
  * only then does `pollMatterWakes` route matter wakes.
@@ -276,7 +278,7 @@ export async function pollChannels(desk: Desk, readPeopleNow: ReadPeople) {
   }
 }
 
-/** The lines a wake of assignment `s` carries for each channel it hears (`wakeFiltersOf`) that cannot be read now: since when, and why. */
+/** The lines a wake of assignment `s` carries for each channel its wait hears (`filtersOf`) that cannot be read now: since when, and why. */
 export const unreadLinesOf = (
   db: Desk["db"],
   s: Pick<AssignmentRow, "id" | "matter_id" | "wait_events">
@@ -287,7 +289,9 @@ export const unreadLinesOf = (
     (name) => {
       const r = reads.get(name);
       return r?.failedSince
-        ? [`${name} could not be read since ${r.failedSince}: ${r.why}`]
+        ? [
+            `${name} could not be read since ${r.failedSince}:\n${asDataOf("read_error", r.why)}`,
+          ]
         : [];
     }
   );

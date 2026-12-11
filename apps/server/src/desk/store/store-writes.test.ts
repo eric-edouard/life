@@ -1,5 +1,8 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   agentOf,
   assignmentOf,
@@ -8,17 +11,20 @@ import {
 } from "../../desk-store/desk-read";
 import { SCHEMA } from "../../desk-store/desk-schema";
 import {
-  insertAgentRow,
-  insertAssignmentRow,
+  addAgent,
+  addAssignment,
   recordRuntimeFallback,
   switchAgentSession,
 } from "./agent-session-writes";
 import {
   markAssignmentDueNow,
+  openDesk,
+  saveCursor,
   upsertMatterWork,
   writeWait,
+  writing,
 } from "./desk-writes";
-import { claimTurnRow, rollbackUnbegunTurnRows } from "./turn-writes";
+import { claimTurn, rollbackUnbegunTurn } from "./turn-writes";
 
 const openMemoryDesk = () => {
   const db = new Database(":memory:");
@@ -30,7 +36,7 @@ test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, sessio
   const db = openMemoryDesk();
   try {
     const at = "2026-12-10T01:00:00.000Z";
-    insertAgentRow(db, {
+    addAgent(db, {
       brief: "Worker",
       createdAt: at,
       effort: "high",
@@ -41,7 +47,7 @@ test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, sessio
       role: null,
       runtime: "claude",
     });
-    insertAssignmentRow(db, {
+    addAssignment(db, {
       agentId: "agt_1",
       id: "asg_1",
       matter: "matter_1",
@@ -112,11 +118,11 @@ test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, sessio
   }
 });
 
-test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_events and rollbackUnbegunTurnRows cleans up atomically", () => {
+test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_events and rollbackUnbegunTurn cleans up atomically", () => {
   const db = openMemoryDesk();
   try {
     const at = "2026-12-10T01:00:00.000Z";
-    insertAgentRow(db, {
+    addAgent(db, {
       brief: "Worker",
       createdAt: at,
       effort: null,
@@ -127,7 +133,7 @@ test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_ev
       role: null,
       runtime: "pi",
     });
-    insertAssignmentRow(db, {
+    addAssignment(db, {
       agentId: "agt_2",
       id: "asg_2",
       matter: null,
@@ -159,7 +165,7 @@ test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_ev
       "insert into thread_entry (id, asked_at, words, told) values (1, ?, 'hi', '[\"dec_1\"]')",
       [at]
     );
-    const turnId = claimTurnRow(db, {
+    const turnId = claimTurn(db, {
       agentId: "agt_2",
       assignmentId: "asg_2",
       cause: "main_ask",
@@ -170,7 +176,7 @@ test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_ev
       threadEntryId: 1,
     });
     expect(turnOf(db, turnId)).toBeTruthy();
-    expect(rollbackUnbegunTurnRows(db, turnId)).toBe(true);
+    expect(rollbackUnbegunTurn(db, turnId)).toBe(true);
     expect(turnOf(db, turnId)).toBeNull();
     expect(
       db
@@ -182,4 +188,67 @@ test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_ev
   } finally {
     db.close();
   }
+});
+
+const queryOnlyOf = (db: Database): unknown =>
+  db.query("pragma query_only").values()[0]?.[0];
+
+/** What `run` throws, or "" for nothing. */
+const thrownBy = (run: () => unknown): string => {
+  try {
+    run();
+    return "";
+  } catch (error) {
+    return String(error);
+  }
+};
+
+/** A transition that throws, and one that returns a promise: what each throws, each rolled back. */
+const refusedTransitions = (db: Database): string[] => [
+  thrownBy(() =>
+    writing(db, (): never => {
+      saveCursor(db, "half", "4");
+      throw new Error("test: failed transition");
+    })
+  ),
+  thrownBy(() =>
+    writing(db, async (): Promise<void> => {
+      saveCursor(db, "later", "5");
+      await Promise.resolve();
+    })
+  ),
+];
+
+describe("the desk store's handle", () => {
+  it("case desk-store-query-only-outside-writes: the opened store refuses a write outside the store's writes; its transitions write, in a caller's transaction too", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-store-writes-"));
+    const db = openDesk(join(dir, "desk.sqlite"));
+    expect(() =>
+      db.run("insert into cursor (name, value) values ('stray', 'x')")
+    ).toThrow("attempt to write a readonly database");
+    saveCursor(db, "own", "1");
+    db.transaction((): void => {
+      saveCursor(db, "inside", "2");
+      writing(db, (): void => {
+        saveCursor(db, "nested", "3");
+      });
+    })();
+    const afterTransitions = queryOnlyOf(db);
+    expect({
+      refused: refusedTransitions(db),
+      afterRefused: queryOnlyOf(db),
+      afterTransitions,
+      names: db.query("select name from cursor order by name").all(),
+    }).toStrictEqual({
+      afterRefused: 1,
+      afterTransitions: 1,
+      refused: [
+        "Error: test: failed transition",
+        "Error: a store write runs synchronously",
+      ],
+      names: [{ name: "inside" }, { name: "nested" }, { name: "own" }],
+    });
+    db.close();
+    await rm(dir, { force: true, recursive: true });
+  });
 });

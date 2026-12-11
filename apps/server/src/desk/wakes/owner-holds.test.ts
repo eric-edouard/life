@@ -27,6 +27,7 @@ import {
   markHanded,
   matterView,
   on,
+  seeding,
   setup,
   started,
   withMatters,
@@ -90,7 +91,7 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
 test("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
   const { desk, eventRow, queue, turns, waiting } = setup();
   const id = await waiting(HOUR);
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     MATTER,
     asgOf(desk, id),
   ]);
@@ -156,14 +157,14 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   );
   // Work the main session handed on since the turn began counts, before the intake queues it.
   markHanded(desk, asgOf(desk, id), "ask_2");
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, ?, 'redraft', ?)",
     [asgOf(desk, id), new Date(clock().getTime() + MIN).toISOString()]
   );
   advance(2 * MIN);
   await expect(finishAtDoor(desk, id)).rejects.toThrow("he said more");
   // No desk turn running: his own session acts freely.
-  desk.db.run("update turn set ended_at = ? where agent_id = ?", [
+  seeding(desk.db).run("update turn set ended_at = ? where agent_id = ?", [
     clock().toISOString(),
     id,
   ]);
@@ -175,7 +176,7 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
   const { desk } = setup();
   const id = await started(desk, "obs_00000000b602");
   const s = on(desk, id);
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     "mat_b602",
     s.id,
   ]);

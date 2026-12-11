@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -15,6 +15,7 @@ import { SEND_GUARD_HOOK } from "../send-guard";
 import { OUTSIDE_NOTICE } from "../tool-results";
 import {
   CODEX_GUARD_KEY,
+  codexSpentSinceOf,
   isRolloutTurnOpen,
   readCodexHooksTrust,
   readCodexSessionState,
@@ -173,4 +174,37 @@ test("readCodexSessionState reports gone, running, and idle once stale", async (
   } finally {
     rmSync(codexFile, { force: true });
   }
+});
+
+describe("codexSpentSinceOf", () => {
+  /** A made-up `token_count` line at `at`: the thread's total then (`input` with `cached` of it, `out`). */
+  const count = (at: string, totals: string): string =>
+    `{"type":"event_msg","timestamp":"2026-12-01T${at}Z","payload":{"type":"token_count","info":${totals}}}`;
+  const lines = [
+    count(
+      "09:00:00",
+      '{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":50}}'
+    ),
+    count("10:30:00", "null"),
+    count(
+      "11:00:00",
+      '{"total_token_usage":{"input_tokens":1500,"cached_input_tokens":1100,"output_tokens":80}}'
+    ),
+    count(
+      "11:05:00",
+      '{"total_token_usage":{"input_tokens":2500,"cached_input_tokens":1900,"output_tokens":120}}'
+    ),
+    "not json",
+  ];
+
+  it("is the thread's last total less its total at `since`", () => {
+    // Input includes cached reads: 1500 in, 1100 of them cached, 70 out since 10:00.
+    expect(codexSpentSinceOf(lines, "2026-12-01T10:00:00Z")).toMatchObject({
+      tokensCached: 1100,
+      tokensIn: 400,
+      tokensOut: 70,
+    });
+    expect(codexSpentSinceOf(lines, "")).toMatchObject({ tokensOut: 120 });
+    expect(codexSpentSinceOf(lines, "2026-12-02T00:00:00Z")).toBeUndefined();
+  });
 });

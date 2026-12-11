@@ -30,10 +30,10 @@ import { dayNow } from "../../memory/time/zone-store";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
+  clearWatchOf,
   openAssignment,
   register,
   tellAssignment,
-  writeMatterWatch,
   writeSubject,
 } from "../assignments/assignment-writes";
 import { standingAgentOf } from "../assignments/role-agents";
@@ -43,13 +43,13 @@ import {
   clearQuietLine,
   clearRuntimeFallback,
   recordAgentChange,
-  resumeAgentRow,
-  stopAgentRow,
+  resumeAgent,
+  stopAgent,
   updateAgentProfile,
   upsertRoleRuntimeSeen,
 } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
-import { closeAssignmentRow, saveCursor } from "../store/desk-writes";
+import { closeOpenAssignment, saveCursor } from "../store/desk-writes";
 import type { HandOverFacts } from "./agent-moves";
 import { applyHandOver } from "./agent-moves";
 import { continueOnMac } from "./continue-on-mac";
@@ -183,7 +183,7 @@ function replaceStoppedOnMatter(desk: Desk, matter: string, id: string) {
       "select s.id from assignment s join agent a on a.id = s.agent_id where a.status = 'stopped' and s.closed_at is null and s.matter_id = ?"
     )
     .all(matter)) {
-    closeAssignmentRow(desk.db, old, {
+    closeOpenAssignment(desk.db, old, {
       outcome: `replaced by ${id}`,
       replaced: true,
     });
@@ -220,7 +220,7 @@ function apply(
   const refusal = (allowed: string[]) => statusRefusal(desk, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
   const due = (reason: string, unpark = false) =>
-    resumeAgentRow(db, id, reason, unpark);
+    resumeAgent(db, id, reason, unpark);
   let refused: string | null;
   switch (c.action) {
     case "start":
@@ -233,7 +233,7 @@ function apply(
     case "stop":
       refused = refusal(["active"]);
       if (!refused) {
-        stopAgentRow(db, id, now());
+        stopAgent(db, id, now());
       }
       break;
     case "resume":
@@ -330,7 +330,7 @@ async function changeFactsOf(
       ),
     };
   }
-  return { blocked: await startBlockOf(desk, runtimeOf(c.data)) };
+  return { blocked: await startBlockOf(desk, c.data) };
 }
 
 /** The matter a re-point would move its agent's assignment off, read before it applies; else undefined. */
@@ -407,7 +407,7 @@ export async function applyAgentChanges(desk: Desk) {
     }
     // A re-point's previous matter keeps no watch once committed: its worker set it, and works it no more.
     if (r.left) {
-      writeMatterWatch({ matter_id: r.left }, null, clock());
+      clearWatchOf(r.left);
     }
     // A refusal is logged by its class: its sentence can quote a runtime's output.
     // A refusal by its class (its sentence can quote a runtime's output); a change that threw is an error, by `errorOf`.

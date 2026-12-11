@@ -49,12 +49,12 @@ import {
   moveAssignment,
 } from "../store/desk-writes";
 import {
-  failResumedSessionRows,
-  insertMoveRow,
+  failResumedSession,
   markMoveCompleted,
   markMoveFailed,
+  recordMove,
   recordMoveRuntimeOrigin,
-  rollbackRuntimeMoveRows,
+  rollbackRuntimeMove,
 } from "../store/move-writes";
 import { movedBriefOf } from "./moved-lines";
 
@@ -187,7 +187,7 @@ export function applyHandOver(
     to_agent: s && c.agent ? c.agent : null,
     to_runtime: c.runtime ?? null,
   };
-  insertMoveRow(db, {
+  recordMove(db, {
     agentId: from.id,
     ask,
     askedAt: now(),
@@ -361,7 +361,7 @@ function rollback(desk: Desk, m: MoveRow, failure: MoveFailure) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
       }
     } else {
-      rollbackRuntimeMoveRows(db, m, now(), "his move did not go");
+      rollbackRuntimeMove(db, m, now(), "his move did not go");
     }
     fail(db, m, failure);
   })();
@@ -378,7 +378,7 @@ async function startFresh(desk: Desk, m: MoveRow, a: AgentRow) {
     return;
   }
   db.transaction(() => {
-    failResumedSessionRows(
+    failResumedSession(
       db,
       a.id,
       a.runtime,

@@ -35,13 +35,19 @@ import {
   advance,
   ahead,
   asgOf,
+  flush,
   on,
+  seeding,
   setup,
   started,
 } from "../test-support/test-desk";
+import {
+  BEGIN_WITHIN_MS,
+  DEFAULT_SETTLE_MS,
+  nextWakeOf,
+} from "../wake-rule/wake-rule";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
-import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 /** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, id: string, at = "") =>
@@ -57,7 +63,7 @@ afterEach(() => {
 test("W1: the store refuses an open assignment with no deadline", () => {
   const { desk } = setup();
   expect(() =>
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into assignment (id, agent_id, opened_at, opened_by, notes_path) values ('asg_x', 'agt_x', ?, 'owner', '/x')",
       [clock().toISOString()]
     )
@@ -208,7 +214,7 @@ test("W9: an event read twice is one row, handed once", async () => {
   const start = desk.db.query("select value from cursor").get();
   const m = write();
   await pollMessages(desk, readPeopleOnce());
-  desk.db.run("update cursor set value = ?", [
+  seeding(desk.db).run("update cursor set value = ?", [
     (start as { value: string }).value,
   ]);
   await pollMessages(desk, readPeopleOnce());
@@ -225,18 +231,16 @@ test("W10: killed before the transaction commits, the next poll reads the same e
   const { desk, path, waiting, write } = setup();
   await waiting();
   await pollMessages(desk, readPeopleOnce());
-  const cursor = desk.db.query("select value from cursor").get();
   const m = write();
-  desk.db.run("drop table cursor");
+  seeding(desk.db).run(
+    "create trigger test_killed before insert on cursor begin select raise(abort, 'test: killed'); end"
+  );
   await expect(pollMessages(desk, readPeopleOnce())).rejects.toThrow();
   expect(desk.db.query("select count(*) as n from event").get()).toEqual({
     n: 0,
   });
   const again = { ...desk, db: openDesk(path) };
-  again.db.run(
-    "insert into cursor (name, value) values ('message.received', ?)",
-    [(cursor as { value: string }).value]
-  );
+  seeding(again.db).run("drop trigger test_killed");
   await pollMessages(again, readPeopleOnce());
   expect(again.db.query("select event_id from event").all()).toEqual([
     { event_id: m },
@@ -378,7 +382,7 @@ test("a run's end ends its turn, once: the lost-turn check leaves a healthy watc
   await endLostTurns(desk);
   expect(openTurn(desk.db, id)).not.toBeNull();
   fake.exit(ref);
-  await Bun.sleep(0);
+  await flush();
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: "waited" });
 });
 
@@ -389,7 +393,7 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
   expect(fake.said.at(-1)?.title).toBe("Agent: Test brief: follow up with Ana");
   fake.sessions.delete(old?.session ?? "");
   writeNotes(desk, on(desk, id), "Test notes: Ana may answer Friday");
-  desk.db.run("update agent set name = 'Ana' where id = ?", [id]);
+  seeding(desk.db).run("update agent set name = 'Ana' where id = ?", [id]);
   advance(HOUR);
   await wakeDue(desk);
   const now = agentOf(desk.db, id);
@@ -535,7 +539,7 @@ test("a run reporting begun writes the turn's begun_at once", async () => {
   const ref = agentOf(desk.db, id)?.session ?? "";
   expect(openTurn(desk.db, id)?.begun_at).toBeNull();
   fake.begin(ref);
-  await Bun.sleep(0);
+  await flush();
   expect(openTurn(desk.db, id)?.begun_at).toBe(clock().toISOString());
 });
 
@@ -559,7 +563,7 @@ test("a first turn whose run ends before it began ends its agent; one that had b
   fake.holdBegun();
   const lost = await started(desk, "matter_b003");
   fake.exit(agentOf(desk.db, lost)?.session ?? "", false);
-  await Bun.sleep(5);
+  await flush();
   expect(agentOf(desk.db, lost)?.status).toBe("ended");
   expect(currentAssignmentOf(desk.db, lost)?.why_not_started).toBe(
     "its first turn ended before it began"
@@ -568,9 +572,9 @@ test("a first turn whose run ends before it began ends its agent; one that had b
   const begun = await started(desk, "matter_b004");
   const ref = agentOf(desk.db, begun)?.session ?? "";
   fake.begin(ref);
-  await Bun.sleep(0);
+  await flush();
   fake.exit(ref, false);
-  await Bun.sleep(5);
+  await flush();
   expect(agentOf(desk.db, begun)?.status).toBe("active");
   expect(turns(begun)).toEqual([{ cause: "deadline", outcome: "failed" }]);
 });
@@ -581,7 +585,7 @@ test("a restart never ends an agent whose first turn had begun, and ends one who
   const never = await started(desk, "matter_b005");
   const did = await started(desk, "matter_b006");
   fake.begin(agentOf(desk.db, did)?.session ?? "");
-  await Bun.sleep(0);
+  await flush();
   fake.sessions.clear();
   const again: Desk = { ...desk, db: openDesk(path) };
   await endLostTurns(again);
@@ -596,7 +600,7 @@ test("a first turn that began in the instant its run failed is retried, not ende
   const ref = agentOf(desk.db, id)?.session ?? "";
   // It exits failed and `begun` settles right after `ended`.
   fake.exit(ref, false, { isBegunLate: true });
-  await Bun.sleep(5);
+  await flush();
   expect(agentOf(desk.db, id)?.status).toBe("active");
   expect(turns(id)).toEqual([{ cause: "deadline", outcome: "failed" }]);
 });
@@ -689,7 +693,9 @@ test("an agent he stopped mid-turn gets no reminder when that turn ends without 
   advance(HOUR + MIN);
   await wakeDue(desk);
   const said = fake.said.length;
-  desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    id,
+  ]);
   await end(id);
   expect(fake.said).toHaveLength(said);
   expect(turns(id).at(-1)?.outcome).toBe("default_wait");
@@ -714,7 +720,7 @@ test("a run launched whose session write fails is still watched: its turn is not
   const [ref] = [...fake.sessions.keys()];
   fake.begin(ref ?? "");
   fake.exit(ref ?? "", true);
-  await Bun.sleep(5);
+  await flush();
   expect(turns(id)).toEqual([{ cause: "deadline", outcome: "default_wait" }]);
 });
 

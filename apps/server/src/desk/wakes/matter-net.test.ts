@@ -43,7 +43,7 @@ import {
 } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { on } from "../test-support/test-desk";
-import { asgOf } from "../test-support/test-desk";
+import { asgOf, seeding } from "../test-support/test-desk";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { handOutNext } from "./hand-out-tick";
 import {
@@ -158,10 +158,10 @@ test("one-watch-retire-matter-net-wakes: pollMessages queues only explicit wait 
   await mockPeople();
   const { agent, desk, write } = setup();
   openLoggedMatter(MATTER_A);
-  desk.db.run("update assignment set wait_events = ? where agent_id = ?", [
-    JSON.stringify([{ chat: "Test Ana", from_me: false }]),
-    agent,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set wait_events = ? where agent_id = ?",
+    [JSON.stringify([{ chat: "Test Ana", from_me: false }]), agent]
+  );
   await pollMessages(desk, readPeopleOnce());
   const fromAna = write("Test Ana", "ok");
   write("Test Shop", "The beads are ready for pickup on Friday");
@@ -233,14 +233,15 @@ test("a closing matter ends a handed-out agent as over while his own keeps going
     matter: MATTER_A,
     runtime: "fake",
   });
-  desk.db.run("update assignment set opened_by = 'desk' where agent_id = ?", [
-    handed,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set opened_by = 'desk' where agent_id = ?",
+    [handed]
+  );
   for (const id of [agent, handed]) {
-    desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-      new Date(T0 + DAY).toISOString(),
-      id,
-    ]);
+    seeding(desk.db).run(
+      "update assignment set wait_until = ? where agent_id = ?",
+      [new Date(T0 + DAY).toISOString(), id]
+    );
   }
   appendMatterEvent({
     at: new Date(T0 + MIN).toISOString(),
@@ -427,11 +428,10 @@ function mergedAssignments(
   }
   const first = asgOf(desk, agent);
   const second = asgOf(desk, other);
-  desk.db.run("update assignment set opened_by = ? where id in (?, ?)", [
-    openedBy,
-    first,
-    second,
-  ]);
+  seeding(desk.db).run(
+    "update assignment set opened_by = ? where id in (?, ?)",
+    [openedBy, first, second]
+  );
   return { desk, first, second };
 }
 
@@ -478,9 +478,10 @@ for (const chained of [false, true]) {
       matter: ALIAS_B,
       runtime: "fake",
     });
-    desk.db.run("update assignment set opened_by = 'desk' where id = ?", [
-      asgOf(desk, anotherAlias),
-    ]);
+    seeding(desk.db).run(
+      "update assignment set opened_by = 'desk' where id = ?",
+      [asgOf(desk, anotherAlias)]
+    );
     const direct = register(desk, {
       brief: "b",
       folder: "/",
@@ -545,7 +546,9 @@ test("merged-aliases-keep-one-assignment: stopped direct worker cannot hide the 
     matter: MERGE_TARGET,
     runtime: "fake",
   });
-  desk.db.run("update agent set status = 'stopped' where id = ?", [direct]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    direct,
+  ]);
   parkAgentMatterWork(desk.db, direct);
   expect(leasedAssignmentOf(desk.db, MERGE_TARGET, readMergedInto())?.id).toBe(
     first

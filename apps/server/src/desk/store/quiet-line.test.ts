@@ -11,6 +11,7 @@ import {
   ahead,
   callDoorOf,
   on,
+  seeding,
   setup,
 } from "../test-support/test-desk";
 
@@ -288,7 +289,7 @@ test("paused set_wait and queued write_notes cannot overwrite after handover, St
       });
       await gate.queued;
       const movedUntil = ahead(3 * HOUR);
-      t.desk.db.run(
+      seeding(t.desk.db).run(
         "update assignment set agent_id = ?, wait_events = ?, wait_until = ?, wait_reason = ?, wait_is_default = ? where id = ?",
         [other, "[]", movedUntil, "moved to you", 1, assignmentId]
       );
@@ -333,7 +334,10 @@ test("paused set_wait and queued write_notes cannot overwrite after handover, St
         text: "must not write after stop",
       });
       await gate.queued;
-      t.desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+      seeding(t.desk.db).run(
+        "update agent set status = 'stopped' where id = ?",
+        [id]
+      );
       gate.release();
       const [firstRes, secondRes] = await Promise.all([first, second]);
       expect(firstRes).toContain("is not active");
@@ -387,11 +391,13 @@ test.each(["missing table", "current query failure"])(
       runtime: "fake",
     });
     if (shape === "current query failure") {
-      desk.db.run("alter table quiet_line rename column doing to broken");
+      seeding(desk.db).run(
+        "alter table quiet_line rename column doing to broken"
+      );
       expect(() => lineOf(desk.db, id)).toThrow("no such column: doing");
       return;
     }
-    desk.db.run("drop table quiet_line");
+    seeding(desk.db).run("drop table quiet_line");
     expect(lineOf(desk.db, id)).toEqual({ doing: null, eta: null });
   }
 );

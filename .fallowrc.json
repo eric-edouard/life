@@ -242,7 +242,7 @@
       },
       {
         "name": "wake-rule",
-        "patterns": ["apps/server/src/desk/wakes/wake-rule.ts"]
+        "patterns": ["apps/server/src/desk/wake-rule/**"]
       },
       {
         "name": "desk-runtimes",

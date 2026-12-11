@@ -18,7 +18,7 @@ import { register } from "../assignments/assignment-writes";
 import type { Desk } from "../store/desk-writes";
 import { openDesk } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
-import { asgOf } from "../test-support/test-desk";
+import { asgOf, seeding } from "../test-support/test-desk";
 
 // What `readRegisteredAgents` adds from the desk's store: `wakesOn` while an agent waits, `statusSince` by status, the
 // chat names of the agent's own events, its open card and its wide net. Made-up agents, chats and a card.
@@ -46,17 +46,17 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     runtimes: { claude: fakeRuntime().runtime },
   };
   const on = (id: string, filters: EventFilter[]) =>
-    desk.db.run(
+    seeding(desk.db).run(
       "update assignment set wait_events = ?, wait_until = ? where agent_id = ?",
       [JSON.stringify(filters), "2026-11-25T09:00:00.000Z", id]
     );
   const turn = (id: string, endedAt: string | null) =>
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'start', '2026-11-20T08:00:00.000Z', ?, ?)",
       [id, asgOf(desk, id), endedAt, endedAt ? "waited" : null]
     );
   const event = (id: string, chatName: string) =>
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'whatsapp:e1', 'message.received', ?, '2026-11-20T08:30:00.000Z')",
       [
         asgOf(desk, id),
@@ -91,7 +91,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     folder,
     runtime: "claude",
   });
-  desk.db.run("update assignment set matter_id = ? where id = ?", [
+  seeding(desk.db).run("update assignment set matter_id = ? where id = ?", [
     "matter_00000000c002",
     asgOf(desk, lost),
   ]);
@@ -110,7 +110,9 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     folder,
     runtime: "claude",
   });
-  desk.db.run("update agent set status = 'stopped' where id = ?", [stopped]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    stopped,
+  ]);
   const ended = register(desk, {
     brief: "Test brief",
     folder,
@@ -118,10 +120,10 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   });
   // Ended a day ago by the clock, so the test never ages out of the read's window.
   const agentEndedAt = new Date(clock().getTime() - DAY).toISOString();
-  desk.db.run("update agent set status = 'ended', ended_at = ? where id = ?", [
-    agentEndedAt,
-    ended,
-  ]);
+  seeding(desk.db).run(
+    "update agent set status = 'ended', ended_at = ? where id = ?",
+    [agentEndedAt, ended]
+  );
 
   const chatWait = [filter({ chat: DM })];
   for (const id of [onMatter, lost, onItsOwn, running, stopped]) {
@@ -206,7 +208,7 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     agentsNow(desk.db, t, true).find((a) => a.id === onMatter)?.chatsSeen
   ).toEqual({ [DM]: { name: "Test Ben", source: "whatsapp" } });
   for (let i = 0; i < 200; i += 1) {
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{\"chat\":\"other\"}', '2026-11-20T09:00:00.000Z')",
       [asgOf(desk, onMatter), `whatsapp:o${i}`]
     );

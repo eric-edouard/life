@@ -3,11 +3,83 @@ import { Database } from "bun:sqlite";
 export interface ExplainedQuery {
   name?: string;
   plan: string[];
+  /** Executions of this statement inside the window (a `db.run` is one); a prepared statement reused in a loop counts each run. */
+  runs?: number;
   sql: string;
 }
 const proto = Database.prototype;
 const original = { prepare: proto.prepare, query: proto.query, run: proto.run };
 const DML = /^\s*(?:select|with|insert|update|delete|replace)\b/i;
+const EXECUTES = ["all", "get", "iterate", "run", "values"] as const;
+/** The entry each statement's executions count toward: its latest `query`/`prepare` inside the open window. */
+let entryOfStatement = new WeakMap<object, ExplainedQuery>();
+const counted = new WeakSet<object>();
+
+/** Statement method `execute`, each run counted toward `statement`'s entry (`ExplainedQuery.runs`). */
+const countingOf = (
+  statement: object,
+  execute: unknown
+): ((...args: unknown[]) => unknown) =>
+  function countedRun(this: unknown, ...args: unknown[]): unknown {
+    const entry = entryOfStatement.get(statement);
+    if (entry) {
+      entry.runs = (entry.runs ?? 0) + 1;
+    }
+    return typeof execute === "function"
+      ? Reflect.apply(execute, this, args)
+      : undefined;
+  };
+
+/** `statement`, its executions counted toward `entries`' one from now on. */
+const countRuns = <S extends object>(
+  statement: S,
+  entries: readonly ExplainedQuery[]
+): S => {
+  const [entry] = entries;
+  if (entry) {
+    entryOfStatement.set(statement, entry);
+  }
+  if (!counted.has(statement)) {
+    counted.add(statement);
+    for (const m of EXECUTES) {
+      Reflect.set(
+        statement,
+        m,
+        countingOf(statement, Reflect.get(statement, m))
+      );
+    }
+  }
+  return statement;
+};
+
+/** Installs the recording readers on the SQLite prototype: each DML statement explained (`record`), its runs counted. */
+const recordOnProto = (
+  record: (db: Database, sql: string, runs: number) => ExplainedQuery[]
+): void => {
+  proto.query = function query(this: Database, sql, ...rest) {
+    return countRuns(
+      original.query.call(this, sql, ...rest),
+      record(this, sql, 0)
+    );
+  } as typeof proto.query;
+  proto.prepare = function prepare(this: Database, sql, ...rest) {
+    return countRuns(
+      original.prepare.call(this, sql, ...rest),
+      record(this, sql, 0)
+    );
+  } as typeof proto.prepare;
+  proto.run = function run(this: Database, sql, ...rest) {
+    record(this, sql, 1);
+    return original.run.call(this, sql, ...rest);
+  } as typeof proto.run;
+};
+
+/** Restores the SQLite prototype and stops counting: later runs leave a closed window's entries as they were. */
+const restoreProto = (): void => {
+  Object.assign(proto, original);
+  entryOfStatement = new WeakMap();
+};
+
 /** Intercept synchronous fixture readers only; always restore the global SQLite prototype, including on a throw. */
 export function explainedOf(
   run: () => Promise<unknown>,
@@ -19,41 +91,29 @@ export function explainedOf(
   name = "query"
 ): ExplainedQuery[] | Promise<ExplainedQuery[]> {
   const explained: ExplainedQuery[] = [];
-  const record = (db: Database, sql: string) => {
+  recordOnProto((db, sql, runs) => {
     if (!DML.test(sql) || sql.replace(TRAILING_SEMICOLON, "").includes(";")) {
-      return;
+      return [];
     }
     const statement = original.prepare.call(db, `explain query plan ${sql}`);
     try {
       const plan = statement.all() as { detail: string }[];
-      explained.push({ name, plan: plan.map((r) => r.detail), sql });
+      const entry = { name, plan: plan.map((r) => r.detail), runs, sql };
+      explained.push(entry);
+      return [entry];
     } finally {
       statement.finalize();
     }
-  };
-  proto.query = function (this: Database, sql, ...rest) {
-    record(this, sql);
-    return original.query.call(this, sql, ...rest);
-  } as typeof proto.query;
-  proto.prepare = function (this: Database, sql, ...rest) {
-    record(this, sql);
-    return original.prepare.call(this, sql, ...rest);
-  } as typeof proto.prepare;
-  proto.run = function (this: Database, sql, ...rest) {
-    record(this, sql);
-    return original.run.call(this, sql, ...rest);
-  } as typeof proto.run;
+  });
   try {
     const result = run();
     if (result instanceof Promise) {
-      return result
-        .then(() => explained)
-        .finally(() => Object.assign(proto, original));
+      return result.then(() => explained).finally(restoreProto);
     }
-    Object.assign(proto, original);
+    restoreProto();
     return explained;
   } catch (error) {
-    Object.assign(proto, original);
+    restoreProto();
     throw error;
   }
 }

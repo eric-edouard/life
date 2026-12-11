@@ -4,23 +4,22 @@ import { errorOf } from "../../core/log-line";
 import type {
   AgentRow,
   AssignmentRow,
-  COMPACTION,
-  CONTINUED_ON_MAC,
   SelectedEvent,
   TurnRow,
 } from "../../desk-store/desk-read";
 import {
   agentOf,
   assignmentOf,
+  CONTINUED_ON_MAC,
   currentAssignmentOf,
   isWaiting,
   lastTurns,
-  MAIN_ASK,
   turnModelOf,
   turnOf,
 } from "../../desk-store/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
+  clearEndedAssignmentWork,
   commitAgentFiles,
   stopOpenRun,
 } from "../assignments/assignment-writes";
@@ -30,17 +29,17 @@ import { SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
 import {
-  closeAssignmentRow,
+  closeOpenAssignment,
   recordMatterWorkTurn,
   writeWait,
 } from "../store/desk-writes";
 import {
-  beginTurnRow,
+  beginTurn,
   clearTurnReminded,
-  closeTurnRows,
-  insertSpendOnlyTurnRow,
+  closeTurn,
+  recordSpendOnlyTurn,
   recordTurnInputEvents,
-  recordTurnUsageRows,
+  recordTurnUsage,
   setTurnReminded,
 } from "../store/turn-writes";
 import {
@@ -48,7 +47,7 @@ import {
   failuresOf,
   HIS_WORDS,
   MAX_HANDED,
-} from "../wakes/wake-rule";
+} from "../wake-rule/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,
@@ -56,6 +55,7 @@ import {
   trackActiveTurn,
   unwatchTurn,
 } from "./active-turns";
+import { turnRuleOf } from "./turn-modes";
 
 // One settlement path for every desk turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
@@ -67,9 +67,8 @@ const REMINDER =
 const now = () => clock().toISOString();
 
 /**
- * Marks turn `turn` under way, once, and hands it the exact event rows frozen and dispatched to it
- * (`active.selectedEvents`, `handEventsTo`): settlement touches only them, live, across `SessionLive` parks, and after
- * a restart.
+ * Marks turn `turn` under way, once: the event rows handed to it at its claim (`turn_input`) now settle with it, live,
+ * across `SessionLive` parks, and after a restart; a turn that never began settles none (`closeTurn`).
  */
 export const markTurnBegun = (db: Desk["db"], turn: number) =>
   db.transaction(() => {
@@ -81,37 +80,55 @@ export const markTurnBegun = (db: Desk["db"], turn: number) =>
     if (!t) {
       return false;
     }
-    beginTurnRow(db, turn, now());
+    beginTurn(db, turn, now());
     log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
-    handEventsTo(db, turn, activeTurnOf(db, turn)?.selectedEvents ?? []);
     return true;
   })();
 
 /**
- * Hands the event rows `events` still queued to turn `turn` (`turn_input`; call inside a transaction): a wake's own as
- * its turn begins (`markTurnBegun`), applied at once, or a steer's (`isSteered`), his words among them unapplied until a
- * refusal makes the worker read them (`applyRefusal`).
+ * Hands the event rows `events` still queued to running turn `turn` as steered (`turn_input`; call inside a
+ * transaction): his words among them unapplied until a refusal makes the worker read them (`applyRefusal`).
  */
-export function handEventsTo(
+export const handSteeredEventsTo = (
   db: Desk["db"],
   turn: number,
-  events: readonly SelectedEvent[],
-  isSteered = false
-) {
+  events: readonly SelectedEvent[]
+): void => {
   const at = now();
-  const applied = events.filter(
-    (e) => !(isSteered && HIS_WORDS.includes(e.name))
+  const isHis = (e: SelectedEvent): boolean => HIS_WORDS.includes(e.name);
+  recordTurnInputEvents(
+    db,
+    turn,
+    events.filter((e) => !isHis(e)),
+    at,
+    at
   );
-  const deferred = events.filter(
-    (e) => isSteered && HIS_WORDS.includes(e.name)
-  );
-  if (applied.length > 0) {
-    recordTurnInputEvents(db, turn, applied, at, at);
-  }
-  if (deferred.length > 0) {
-    recordTurnInputEvents(db, turn, deferred, at, null);
-  }
-}
+  recordTurnInputEvents(db, turn, events.filter(isHis), at, null);
+};
+
+/**
+ * Marks turn `turn` begun once its `run` has begun: false when it never did, or when the mark itself failed (logged), so
+ * the turn still settles when its run ends and a failed write never goes unhandled.
+ */
+export const hasRunBegun = (
+  desk: Desk,
+  turn: number,
+  run: Pick<Run, "begun">
+): Promise<boolean> =>
+  run.begun
+    .then(
+      () => markTurnBegun(desk.db, turn),
+      () => false
+    )
+    .catch((error: unknown) => {
+      log("desk.runtime", {
+        ...errorOf(error),
+        ok: false,
+        turn,
+        what: "begin",
+      });
+      return false;
+    });
 
 /** Watches `run` of turn `turn`, marking begun and settling when it ends. */
 export function watchTurnRun(desk: Desk, turn: number, run: Run) {
@@ -122,10 +139,7 @@ export function watchTurnRun(desk: Desk, turn: number, run: Run) {
     step: run.step,
     stepRefusal: undefined,
   });
-  const begun = run.begun.then(
-    () => markTurnBegun(desk.db, turn),
-    () => false
-  );
+  const begun = hasRunBegun(desk, turn, run);
   run.ended
     .then(async (end) => {
       await begun;
@@ -153,19 +167,17 @@ function applyUsage(
   if (!usage) {
     return;
   }
-  recordTurnUsageRows(db, t.id, t.session, usage);
+  recordTurnUsage(db, t.id, t.session, usage);
 }
 
 /**
- * Records what agent `a`'s session spent outside a desk run (`cause`: Life's compaction of it, his own run of it on his
- * Mac) as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
+ * Records what agent `a`'s session spent in his own run of it on his Mac as one ended spend-only turn on its current assignment: never run, waited on or woken (no `begun_at`, no
  * outcome, no context), so the readers of the desk's runs skip it (`DESK_RUN`) and spending counts it. None without
  * usage or an assignment.
  */
 export function recordSpendTurn(
   db: Desk["db"],
   a: Pick<AgentRow, "effort" | "id" | "model" | "runtime" | "session">,
-  cause: typeof COMPACTION | typeof CONTINUED_ON_MAC,
   usage: Usage | undefined
 ) {
   const s = usage && currentAssignmentOf(db, a.id);
@@ -174,11 +186,11 @@ export function recordSpendTurn(
   }
   const at = now();
   db.transaction(() => {
-    insertSpendOnlyTurnRow(db, {
+    recordSpendOnlyTurn(db, {
       agentId: a.id,
       assignmentId: s.id,
       at,
-      cause,
+      cause: CONTINUED_ON_MAC,
       model: turnModelOf(a),
       session: a.session,
       usage,
@@ -223,7 +235,7 @@ export function closeTurnInTx(
   unwatchTurn(db, t.id);
   const at = now();
   if (
-    !closeTurnRows(db, {
+    !closeTurn(db, {
       assignmentId: t.assignment_id,
       at,
       maxHanded: MAX_HANDED,
@@ -256,7 +268,7 @@ function endNotStarted({ db }: Desk, t: TurnRow, why: string) {
   if (lastTurns(db, t.assignment_id, 2).length !== 1 || t.begun_at || t.move) {
     return false;
   }
-  closeAssignmentRow(db, t.assignment_id, {
+  closeOpenAssignment(db, t.assignment_id, {
     outcome: null,
     whyNotStarted: why,
   });
@@ -365,8 +377,8 @@ async function tryRemind(
 /**
  * Settles desk turn `turn` when its run ends (`failed` when `!end.ok`); a no-op once closed so racing or late
  * finalizers never touch the turn or double-count usage. A turn ends by `set_wait` or `finish`; with neither, the desk
- * reminds it once (a continuation of the same turn), then sets the default wait. `MAIN_ASK` settles as `replied` on
- * `end.ok`. Post-terminal side effects (`commitAgentFiles`) run after the durable transaction commits.
+ * reminds it once (a continuation of the same turn), then sets the default wait; a mode whose rule names its end
+ * (`turnRuleOf`: his ask's `replied`) settles as that on `end.ok`. Post-terminal side effects (`commitAgentFiles`) run after the durable transaction commits.
  */
 export async function settleAgentTurn(
   desk: Desk,
@@ -383,31 +395,32 @@ export async function settleAgentTurn(
     return false;
   }
   const { usage } = end;
+  const { endsAs } = turnRuleOf(t.cause);
   let closed = false;
+  let isNotStarted = false;
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", usage, options);
-      if (
+      isNotStarted =
         ok &&
-        !endNotStarted(
+        endNotStarted(
           desk,
           t,
           end.why ?? "its first turn ended before it began"
-        )
-      ) {
+        );
+      if (ok && !isNotStarted) {
         afterFailure(desk, a, s);
       }
       return ok;
     })();
   } else if (
-    t.cause === MAIN_ASK ||
+    endsAs ||
     t.outcome === "waited" ||
     t.outcome === "finished" ||
     t.outcome === "replied"
   ) {
-    const outcome: TurnOutcome =
-      t.cause === MAIN_ASK ? "replied" : (t.outcome as TurnOutcome);
+    const outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
     ended = [outcome, usage];
     closed = db.transaction(() =>
       closeTurnInTx(db, t, outcome, usage, options)
@@ -429,6 +442,10 @@ export async function settleAgentTurn(
   if (closed) {
     logTurnEnded(t, ...ended);
     commitAgentFiles(a, s);
+  }
+  if (isNotStarted) {
+    // Ended like any assignment: what follows it too (its watch, its cards: a never-begun turn asked none).
+    await clearEndedAssignmentWork(desk, s);
   }
   return closed;
 }

@@ -41,6 +41,7 @@ import {
   matterView,
   on,
   pastFirstDecision,
+  seeding,
   setup,
   toDo,
   withBook,
@@ -125,10 +126,10 @@ const deskOf = (t = setup()) => {
     folder: t.dir,
     runtime: "claude",
   });
-  t.desk.db.run("update assignment set wait_until = ? where agent_id = ?", [
-    iso(clock().getTime() + 30 * DAY),
-    worker,
-  ]);
+  seeding(t.desk.db).run(
+    "update assignment set wait_until = ? where agent_id = ?",
+    [iso(clock().getTime() + 30 * DAY), worker]
+  );
   return t.desk;
 };
 /** The assignments the desk opened itself (the hand-out), oldest first. */
@@ -200,11 +201,15 @@ test("ten matters: a look opens WORKING_AT_ONCE, no agent row and no session; a 
 
 test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
   const desk = deskOf();
-  desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    worker,
+  ]);
   const { read, reads } = book();
   expect(await handOutNext(desk, read)).toEqual([]);
   expect(reads.n).toBe(0);
-  desk.db.run("update agent set status = 'active' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'active' where id = ?", [
+    worker,
+  ]);
   setSystemTime(new Date(clock().getTime() + 9 * MIN));
   expect(await handOutNext(desk, read)).toEqual([]);
   setSystemTime(new Date(clock().getTime() + 2 * MIN));
@@ -430,7 +435,9 @@ test("an agent's `ends: step` card answered Done wakes it and never ends it", as
     [toDo(step, "I'll send the invoice")],
     { id: "matter_00000000f031", projects: ["test-bakery"], steps: [step] },
     async () => {
-      desk.db.run("update agent set status = 'stopped' where id = ?", [worker]);
+      seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+        worker,
+      ]);
       const agent = register(desk, {
         brief: "Test brief: the bakery",
         runtime: "claude",
@@ -517,7 +524,7 @@ test("an assignment on a closed matter is closed; one on an open matter stays op
 const begin = async (desk: ReturnType<typeof deskOf>, id: string) => {
   // A session already open is shown its matter's record, read from the book.
   await withMatters(views(), () => wakeDue(desk));
-  desk.db.run("update turn set begun_at = ? where assignment_id = ?", [
+  seeding(desk.db).run("update turn set begun_at = ? where assignment_id = ?", [
     clock().toISOString(),
     id,
   ]);
@@ -531,7 +538,7 @@ test("a card asked in time keeps the assignment; none at 2 hours closes it with 
   const asked = await begin(desk, first);
   await ask(desk, asked);
   // Its turn ends with a wait set (none set, it would be reminded): the agent takes one turn at a time.
-  desk.db.run(
+  seeding(desk.db).run(
     "update turn set outcome = 'waited' where agent_id = ? and ended_at is null",
     [worker]
   );
@@ -554,7 +561,7 @@ test("an agent he started himself is never ended for asking no card", async () =
   const desk = deskOf();
   const id = register(desk, { brief: "Test brief", runtime: "claude" });
   await wakeDue(desk);
-  desk.db.run("update turn set begun_at = ? where agent_id = ?", [
+  seeding(desk.db).run("update turn set begun_at = ? where agent_id = ?", [
     clock().toISOString(),
     id,
   ]);
@@ -568,7 +575,7 @@ test("a hand-out whose first turn never began is not picked again", async () => 
   const { read } = book();
   MATTERS = [matterOf("mat_a")];
   const [first = ""] = await handOutNext(desk, read);
-  desk.db.run(
+  seeding(desk.db).run(
     "update assignment set closed_at = ?, why_not_started = 'test' where id = ?",
     [clock().toISOString(), first]
   );
@@ -584,9 +591,11 @@ test("a hand-out whose first turn never began is not picked again", async () => 
 // reply-owed matters still hand out to the default registered agent with a live matter_work lease.
 test("c1-reply-owed-default-agent: reply-owed matters hand out to the default registered agent while a stopped agent stays stopped", async () => {
   const desk = deskOf();
-  desk.db.run("update agent set status = 'ended' where id = ?", [worker]);
+  seeding(desk.db).run("update agent set status = 'ended' where id = ?", [
+    worker,
+  ]);
   const stoppedLegacy = register(desk, { brief: "Legacy", runtime: "claude" });
-  desk.db.run("update agent set status = 'stopped' where id = ?", [
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
     stoppedLegacy,
   ]);
   const defaultAgent = register(desk, {
@@ -626,7 +635,7 @@ test("the 2 hours run from the first turn's beginning, not the agent's creation"
   const [id = ""] = await handOutNext(desk, book().read);
   setSystemTime(new Date(clock().getTime() + HOUR));
   await wakeDue(desk);
-  desk.db.run("update turn set begun_at = ? where assignment_id = ?", [
+  seeding(desk.db).run("update turn set begun_at = ? where assignment_id = ?", [
     clock().toISOString(),
     id,
   ]);
@@ -652,11 +661,11 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   await endAgentsWithoutDecision(desk);
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn read them and ended; then the main session handed it more work, not queued yet.
-  desk.db.run("update event set consumed_at = ?1 where assignment_id = ?2", [
-    clock().toISOString(),
-    id,
-  ]);
-  desk.db.run(
+  seeding(desk.db).run(
+    "update event set consumed_at = ?1 where assignment_id = ?2",
+    [clock().toISOString(), id]
+  );
+  seeding(desk.db).run(
     "update turn set ended_at = ?1, outcome = 'waited' where assignment_id = ?2",
     [clock().toISOString(), id]
   );
@@ -666,7 +675,7 @@ test("regression case timed-close-swallows-his-words: no tick close while his wo
   expect(byId(desk, id).closed_at).toBeNull();
   // A turn after it ended: nothing of his waits, so the close goes.
   setSystemTime(new Date(clock().getTime() + MIN));
-  desk.db.run(
+  seeding(desk.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'answer', ?3, ?3, 'waited')",
     [worker, id, clock().toISOString()]
   );
@@ -683,12 +692,12 @@ test("a worker whose retries are spent holds no close for his words: the close g
   ]);
   setSystemTime(new Date(clock().getTime() + 3 * HOUR));
   // Its turn failed, then every retry failed too.
-  desk.db.run(
+  seeding(desk.db).run(
     "update turn set ended_at = ?1, outcome = 'failed' where assignment_id = ?2",
     [clock().toISOString(), id]
   );
   for (let i = 0; i < 3; i += 1) {
-    desk.db.run(
+    seeding(desk.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?1, ?2, 'retry', ?3, ?3, 'failed')",
       [worker, id, clock().toISOString()]
     );

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
+import { endedTurnsCount } from "@life/server/src/desk-store/desk-turn-reads";
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -209,10 +210,11 @@ async function setUp() {
       "bun",
       "-e",
       `import { register } from "${src}/assignments/assignment-writes";
-import { openDesk } from "${src}/store/desk-writes";
+import { filtersOf, openAssignmentsOf } from "${src}-store/desk-read";
+import { openDesk, writeWait } from "${src}/store/desk-writes";
 const db = openDesk();
 const id = register({ db, runtimes: {} }, { brief: "Demo: a worker", name: "Errands", runtime: "${process.env.LIFE_DEMO_RUNTIME ?? "claude"}" });
-db.run("update assignment set wait_until = '2099-01-01T00:00:00.000Z' where agent_id = ?", [id]);`,
+for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filtersOf(s), reason: s.wait_reason ?? "start", until: "2099-01-01T00:00:00.000Z" }, s.wait_is_default === 1);`,
     ],
     { env }
   );
@@ -266,13 +268,7 @@ function turnsEnded() {
   }
   const db = new Database(path, { readonly: true });
   try {
-    return (
-      db
-        .query<{ n: number }, []>(
-          "select count(*) as n from turn where ended_at is not null"
-        )
-        .get()?.n ?? 0
-    );
+    return endedTurnsCount(db);
   } finally {
     db.close();
   }

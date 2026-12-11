@@ -10,7 +10,7 @@ import { latestMoveOf } from "../../desk-store/move-read";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestDesk } from "../test-support/test-desk";
-import { setup } from "../test-support/test-desk";
+import { seeding, setup } from "../test-support/test-desk";
 import { followRuntimeSettings } from "./agent-changes";
 
 // A standing role's runtime setting followed (#2668, his word of 9 Dec 2026): a change switches its agent as his
@@ -52,7 +52,7 @@ test("setting-runtime-switches-standing: first seen is only recorded; a change s
   expect(moveOf("caretaker")).toBeNull();
 
   // Unchanged since: nothing more, whatever runtime the agent is on (his own switch away included).
-  t.desk.db.run("update agent set runtime = 'pi' where id = ?", [
+  seeding(t.desk.db).run("update agent set runtime = 'pi' where id = ?", [
     agent("main").id,
   ]);
   await followRuntimeSettings(t.desk);
@@ -74,7 +74,7 @@ test("a setting changed to the runtime its agent fell back to ends that fallback
   roles("claude");
   await followRuntimeSettings(t.desk);
   const { id } = agent("main");
-  t.desk.db.run(
+  seeding(t.desk.db).run(
     "insert into runtime_fallback (agent_id, from_runtime, at) values (?, 'claude', '2026-11-18T09:00:00Z')",
     [id]
   );

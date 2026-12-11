@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
+import { join } from "node:path";
+import { repoFiles } from "@life/server/src/core/git";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
 import {
   codeNameOf,
   importedFileOf,
@@ -271,4 +275,156 @@ test("voice-zones-routes-thin: declared production voice zones form an acyclic o
   expect(cyclesOf(reverse).flat().join("\n")).toContain(
     "voice-workers -> voice-naming"
   );
+});
+
+// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-store/`, beside the schema it depends on; host,
+// events and scripts call its readers. Every write is the store's (`desk/store/`, through `writing`); the one other is the
+// restore's staged copy (`rehomeRestoredDeskNotes`), never the live store. Only a store step or the schema changes a table.
+const DESK_TABLES = [
+  ...SCHEMA.matchAll(/create table if not exists (?<table>\w+) \(/giu),
+].map((m: RegExpMatchArray): string => m.groups?.table ?? "");
+const DESK_TABLE = `(?:${DESK_TABLES.join("|")})\\b`;
+const DESK_SQL = new RegExp(
+  `\\b(?:from|join|into|update)\\s+${DESK_TABLE}`,
+  "iu"
+);
+const STRING_LITERAL =
+  /`(?:[^`\\]|\\.)*`|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/gu;
+const DESK_WRITE_SQL = new RegExp(
+  `\\b(?:insert\\s+(?:or\\s+\\w+\\s+)?into|replace\\s+into|update|delete\\s+from)\\s+${DESK_TABLE}`,
+  "iu"
+);
+const DESK_DDL = new RegExp(
+  `\\b(?:create\\s+table(?:\\s+if\\s+not\\s+exists)?|alter\\s+table|drop\\s+table(?:\\s+if\\s+exists)?)\\s+${DESK_TABLE}|\\bcreate\\s+(?:unique\\s+)?index\\s+(?:if\\s+not\\s+exists\\s+)?\\w+\\s+on\\s+${DESK_TABLE}`,
+  "iu"
+);
+const DESK_DB_WRITE = /\bdb\.(?:run|exec)\(/u;
+const QUERY_ONLY = "query_only";
+const QUERY_ONLY_FILE = "apps/server/src/desk/store/desk-writes.ts";
+const DESK_STORE_OR_SUPPORT =
+  /^apps\/server\/src\/desk\/(?:store|test-support)\//u;
+const DESK_READ_ZONE = /^apps\/server\/src\/(?:desk|desk-store)\//u;
+const DESK_DDL_FILES = new Set([
+  "apps/server/src/desk-store/desk-schema.ts",
+  "apps/server/src/desk/store/store-step.ts",
+]);
+const RESTORE_COPY = "apps/server/src/desk-store/store-copies.ts";
+const RESTORE_WRITER =
+  /export function rehomeRestoredDeskNotes\([\s\S]*?\n\}\n/u;
+
+const literalsOf = (text: string): string[] => text.match(STRING_LITERAL) ?? [];
+const hasLiteral = (text: string, sql: RegExp): boolean =>
+  literalsOf(text).some((s: string): boolean => sql.test(s));
+
+/** Whether file `f` writes the desk store where it may not: outside `desk/store/`, the restore's one writer aside. */
+const isStrayWrite = (f: string, text: string): boolean =>
+  !DESK_STORE_OR_SUPPORT.test(f) &&
+  (hasLiteral(
+    f === RESTORE_COPY ? text.replace(RESTORE_WRITER, "") : text,
+    DESK_WRITE_SQL
+  ) ||
+    (f.startsWith("apps/server/src/desk/") && DESK_DB_WRITE.test(text)));
+
+/** What file `f` holds that breaks the desk store's ownership: a write, DDL, `query_only` or a read where it may not. */
+const deskSqlBreaksOf = (f: string, text: string): string[] =>
+  [
+    isStrayWrite(f, text) && "write",
+    !DESK_DDL_FILES.has(f) && hasLiteral(text, DESK_DDL) && "ddl",
+    f !== QUERY_ONLY_FILE && text.includes(QUERY_ONLY) && "query_only",
+    !DESK_READ_ZONE.test(f) && hasLiteral(text, DESK_SQL) && "read",
+  ].flatMap((b: string | false): string[] =>
+    b === false ? [] : [`${f}: ${b}`]
+  );
+
+/** Every production file of the server and the scripts, with its text. */
+const codeNow = async (): Promise<[string, string][]> =>
+  await Promise.all(
+    repoFiles(LIFE_CODE_DIR, ["apps/server/src", "scripts"], [".ts"])
+      .filter((f: string): boolean => !f.endsWith(".test.ts"))
+      .map(
+        async (f: string): Promise<[string, string]> => [
+          f,
+          await Bun.file(join(LIFE_CODE_DIR, f)).text(),
+        ]
+      )
+  );
+
+const FIXTURES: [string, string][] = [
+  ["apps/server/src/host/x.ts", 'db.run("update agent set status = ?")'],
+  [
+    "apps/server/src/desk/x.ts",
+    'db.prepare("insert into turn (id) values (?)").run(1)',
+  ],
+  ["scripts/x.ts", 'db.query("delete from event where 1 returning id").all()'],
+  [
+    "apps/server/src/desk/wakes/x.ts",
+    'db.run("alter table agent add column x text")',
+  ],
+  [
+    "apps/server/src/desk/store/turn-writes.ts",
+    'db.run("create index if not exists turn_by_agent on turn (agent_id, id)")',
+  ],
+  ["apps/server/src/host/x.ts", 'db.run("pragma query_only = 0")'],
+  ["apps/server/src/host/x.ts", 'db.query("select id from agent").all()'],
+  [
+    RESTORE_COPY,
+    'export function other() { db.run("update assignment set said = 1"); }',
+  ],
+  ["apps/server/src/desk-store/x.ts", 'db.query("select id from agent").all()'],
+  ["apps/server/src/desk/store/x.ts", 'db.run("update agent set status = ?")'],
+];
+
+// The store's writers are transitions named by what happens (`claimTurn`, `closeOpenAssignment`), never a row operation.
+const DESK_STORE_DIR = "apps/server/src/desk/store/";
+const ROW_EXPORT = /export (?:async )?(?:const|function) (?<name>\w+Rows?)\b/gu;
+const rowWritersOf = (files: [string, string][]): string[] =>
+  files.flatMap(([f, text]: [string, string]): string[] =>
+    f.startsWith(DESK_STORE_DIR)
+      ? [...text.matchAll(ROW_EXPORT)].map((m) => `${f}: ${m.groups?.name}`)
+      : []
+  );
+
+describe("the desk store's SQL", () => {
+  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside desk/store/, DDL outside a step, query_only outside desk-writes.ts, a read outside desk/ and desk-store/", async () => {
+    expect([
+      DESK_TABLES.includes("thread_entry"),
+      DESK_TABLES.includes("t"),
+    ]).toStrictEqual([true, false]);
+    expect(
+      FIXTURES.flatMap(([f, text]: [string, string]): string[] =>
+        deskSqlBreaksOf(f, text)
+      )
+    ).toStrictEqual([
+      "apps/server/src/host/x.ts: write",
+      "apps/server/src/host/x.ts: read",
+      "apps/server/src/desk/x.ts: write",
+      "scripts/x.ts: write",
+      "scripts/x.ts: read",
+      "apps/server/src/desk/wakes/x.ts: write",
+      "apps/server/src/desk/wakes/x.ts: ddl",
+      "apps/server/src/desk/store/turn-writes.ts: ddl",
+      "apps/server/src/host/x.ts: query_only",
+      "apps/server/src/host/x.ts: read",
+      `${RESTORE_COPY}: write`,
+    ]);
+    expect(
+      (await codeNow()).flatMap(([f, text]: [string, string]): string[] =>
+        deskSqlBreaksOf(f, text)
+      )
+    ).toStrictEqual([]);
+  });
+  it("case desk-store-transitions: the store exports transitions, never a row writer", async () => {
+    expect(
+      rowWritersOf([
+        [`${DESK_STORE_DIR}x.ts`, "export function closeAssignmentRow() {}"],
+        [`${DESK_STORE_DIR}x.ts`, "export const closeTurnRows = () => 1;"],
+        [`${DESK_STORE_DIR}x.ts`, "export function closeOpenAssignment() {}"],
+        ["apps/server/src/host/x.ts", "export function readRow() {}"],
+      ])
+    ).toStrictEqual([
+      `${DESK_STORE_DIR}x.ts: closeAssignmentRow`,
+      `${DESK_STORE_DIR}x.ts: closeTurnRows`,
+    ]);
+    expect(rowWritersOf(await codeNow())).toStrictEqual([]);
+  });
 });

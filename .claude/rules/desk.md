@@ -16,11 +16,15 @@ paths:
 
 Every desk turn, a worker's or the main session's, goes through one path (`desk/agent-turns/`):
 
-1. **Claim** (`claimAgentTurn`, `run-agent-turn.ts`): one transaction opens the `turn` row, freezes the exact queued
-   event rows it will be handed (`selectQueuedEvents`) and, for Ask Life, links his thread entry. One open turn per agent.
-2. **Dispatch** (`runAgentTurn`): the runtime starts, sends or talks; a proven refusal before the prompt (`SessionLive`,
-   `PrePromptCancelled`) rolls the claim back. Once the model answers, the turn is begun (`markTurnBegun`): its frozen
-   events are handed to it, durably.
+1. **Claim** (`claimAgentTurn`, `run-agent-turn.ts`): one transaction opens the `turn` row, hands it the exact queued
+   event rows frozen for it (`turn_input`) and, for Ask Life, links his thread entry. One open turn per agent. Each mode
+   carries only its own parameters (`TurnContext`: a wake, his ask) and its settle and recovery rule is one row of
+   `agent-turns/turn-modes.ts`. A compaction is a claimed turn too (`runCompactionTurn`), invisible to every reader of
+   the desk's runs; his ask ends it in its own claim.
+2. **Dispatch** (`runAgentTurn`): the runtime starts, sends or talks, only there or in a turn's two in-turn calls (the
+   reminder, a steer; `turn-spine.test.ts`); a proven refusal before the prompt (`SessionLive`, `PrePromptCancelled`)
+   rolls the claim back. Once the model answers, the turn is begun (`markTurnBegun`); a turn that never began counts
+   nothing it was handed.
 3. **Steer**: a wake for a busy agent goes into its running turn, never a queue (`steerRunningTurns`; the main session's
    `steerIntoTurn`). Steered events are handed to the turn like its own.
 4. **Refuse**: an agent's door lists only its role's tools (`doorRoles`, `door-tool.ts`); before each, it asks whether
@@ -30,7 +34,11 @@ Every desk turn, a worker's or the main session's, goes through one path (`desk/
    (or, past `MAX_HANDED`, drops) only the events it was handed; with neither `set_wait` nor `finish`, one reminder,
    then the default wait.
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
-   reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`).
+   reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
+   helper's start `reconcileDesk` also redoes, once, what a crash left after an assignment ended or an agent stopped
+   (its cards withdrawn, an uncarried watch cleared), derived from the store, never queued.
+7. **End** (`endAssignment`, `assignment-writes.ts`): the one close of an assignment, its row in one transaction, then
+   what follows it (`clearEndedAssignmentWork`), a first turn that never began included.
 
 The dated rulings below say what each step may and may not do.
 
@@ -125,17 +133,17 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
-  desk's store and the settle preference (it reads them, never writes), `desk/wakes/wake-rule.ts`, its own fallow zone
+  desk's store and the settle preference (it reads them, never writes), `desk/wake-rule/wake-rule.ts`, its own fallow zone
   below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
   preference); `wakes/wake-due.ts` starts the turns it says are due,
-  `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is the ordered list of its steps.
+  `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `desk-tick.test.ts` checks the order).
 - `desk/runtimes/` is the layer every runtime shares (the contract, `sessionRuntime`, the send guard, the door's keys,
   the runtime fallback), with one folder per runtime below it: `claude/`, `codex/`, `pi/`. `desk/moves/` is where an
   agent or its session changes where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `desk/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The desk's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
-  above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `t3/`, `decisions/`,
+  above them all): `runtimes/contract.ts`, `store/`, `wake-rule/wake-rule.ts`, `runtimes/`, `t3/`, `decisions/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `caretaker/`, `main-session/`, `door/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
@@ -190,11 +198,10 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   matter (worker, session, lease, last result).
 - `open_matter` on the desk door replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
   his words verbatim (`said`); it never writes `truth/` and starts no agent.
-- One wake loop (#2060): a matter whose lease is live is heard by the desk's own polls, its worker's wait plus its
-  watch's triggers and, handled directly, its people (`readMatterWakeFilters`, `wakeFiltersOf` in `desk-store/matter-wake-reads.ts`, also read by `wakesOn` and
-  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matters/matter-waits.ts` tests every open matter's watch: a narrow ending match closes by
-  code; any other match emits one facts-only `matter.woke`, dropped for a leased matter (its poll heard it) and offered
-  otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
+- One wake loop (#2060): the desk's own polls hear an assignment's wait (`filtersOf`, also read by `wakesOn` and
+  `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matters/matter-waits.ts` tests every open matter's
+  watch: a narrow ending match closes by code; any other match emits one facts-only `matter.woke`, routed to the worker
+  holding its live lease (`pollMatterWakes`, a match its wait already heard skipped) and offered otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
   its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
   assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 

@@ -89,3 +89,16 @@ export function openAssignmentAgentsOf(
       .map((r) => [r.id, r.agent_id])
   );
 }
+
+/** The `decision_owner` rows of assignments `ids` (`decision_owner_by_assignment`): the cards each asked, settled ones too. */
+export const ownedDecisionsOf = (
+  db: Database,
+  ids: readonly string[]
+): { assignmentId: string; decisionId: string }[] =>
+  ids.length === 0
+    ? []
+    : db
+        .query<{ assignmentId: string; decisionId: string }, [string]>(
+          "select decision_id as decisionId, assignment_id as assignmentId from decision_owner where assignment_id in (select value from json_each(?))"
+        )
+        .all(JSON.stringify(ids));

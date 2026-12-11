@@ -604,8 +604,9 @@ test("Claude: five wrong calls of one tool interrupt the turn, which ends failed
     readProgram: () => "/usr/local/bin/claude",
   });
   const run = await rt.start(agent, "[wrong]");
-  expect(await run.ended).toEqual({
+  expect(await run.ended).toMatchObject({
     ok: false,
+    usage: { tokensIn: 30, tokensOut: 4 },
     why: "Read was called wrong 5 times",
   });
   expect(stats.interrupts).toBe(1);

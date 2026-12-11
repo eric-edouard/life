@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { hasTable } from "./desk-shape";
 import type { HandedKind } from "./desk-turn-reads";
-import { HANDED_END } from "./desk-turn-reads";
+import { HANDED_END, HANDED_END_JOINS } from "./desk-turn-reads";
 
 // The desk store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
@@ -48,7 +49,7 @@ export const handedWorkOfEntry = (db: Database, entry: number) =>
       },
       [number]
     >(
-      `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`
+      `select h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS} where h.entry_id = ? group by h.entry_id, h.assignment_id order by h.handed_at`
     )
     .all(entry);
 
@@ -150,16 +151,22 @@ export function quietLineOf(db: Database, id: string) {
   return line && !isQuietLineDeleted(line) ? line : undefined;
 }
 
-/** Every non-deleted thread entry that carries at least one reaction, via `thread_entry_reacted`. */
-export const reactedThreadEntriesOf = (db: Database) =>
+/**
+ * The non-deleted thread entries reacted to since `since` (ms): their last reaction (the writer appends each new one last,
+ * `react`) is at or after it, read by the whole second through `thread_entry_reacted_at`; a caller keeps its exact instant.
+ */
+export const reactedThreadEntriesSince = (
+  db: Database,
+  since: number
+): { answer: string | null; id: number; reactions: string; refs: string }[] =>
   db
     .query<
       { answer: string | null; id: number; reactions: string; refs: string },
-      []
+      [number]
     >(
-      "select id, answer, reactions, refs from thread_entry where reactions != '[]' and deleted_at is null"
+      "select id, answer, reactions, refs from thread_entry where reactions != '[]' and deleted_at is null and unixepoch(json_extract(reactions, '$[#-1].at')) >= ?"
     )
-    .all();
+    .all(Math.floor(since / SECOND));
 
 /** Every quiet line's words, by assignment; none in a store the desk has not opened since quiet lines came. */
 export const quietLinesOf = (db: Database) =>

@@ -6,7 +6,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { lifeWorkIdOf } from "../t3/life-work";
-import { setup } from "../test-support/test-desk";
+import { seeding, setup } from "../test-support/test-desk";
 import {
   followLifeWork,
   isLifeWorkLiveOf,
@@ -27,9 +27,9 @@ function handed() {
   const { desk } = setup();
   const sql =
     "insert into life_work_handoff (key, thread, handed_at, error) values (?, ?, ?, ?)";
-  desk.db.run(sql, ["ask 1", "t-ui", "2026-01-05T10:00:00Z", null]);
-  desk.db.run(sql, ["ask 2", "t-core", "2026-01-05T10:01:00Z", null]);
-  desk.db.run(sql, [
+  seeding(desk.db).run(sql, ["ask 1", "t-ui", "2026-01-05T10:00:00Z", null]);
+  seeding(desk.db).run(sql, ["ask 2", "t-core", "2026-01-05T10:01:00Z", null]);
+  seeding(desk.db).run(sql, [
     "ask 3",
     "t-core",
     "2026-01-05T10:02:00Z",

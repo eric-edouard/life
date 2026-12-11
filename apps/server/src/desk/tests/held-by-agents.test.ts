@@ -4,7 +4,7 @@ import { agentOf, HOLD_DAYS, heldByAgents } from "../../desk-store/desk-read";
 import { agentsNow } from "../../host/agents/agents-now";
 import { register } from "../assignments/assignment-writes";
 import { tick } from "../desk-tick";
-import { setup, started } from "../test-support/test-desk";
+import { seeding, setup, started } from "../test-support/test-desk";
 
 afterEach(() => {
   setSystemTime();
@@ -28,11 +28,11 @@ test("every matter assignment is a fact for the hold rule: when it closed, who o
     set = "",
     args: (string | null)[] = []
   ) => {
-    desk.db.run(
+    seeding(desk.db).run(
       "update agent set status = 'ended', ended_at = ? where id = ?",
       [at, id]
     );
-    desk.db.run(
+    seeding(desk.db).run(
       `update assignment set closed_at = ?${set} where agent_id = ?`,
       [at, ...args, id]
     );
@@ -68,7 +68,9 @@ test("every matter assignment is a fact for the hold rule: when it closed, who o
 });
 
 const stop = (desk: ReturnType<typeof setup>["desk"], id: string) =>
-  desk.db.run("update agent set status = 'stopped' where id = ?", [id]);
+  seeding(desk.db).run("update agent set status = 'stopped' where id = ?", [
+    id,
+  ]);
 
 test("two active agents on one project: stopping one leaves it stopped, listed and resumable after ticks", async () => {
   const { desk } = setup();

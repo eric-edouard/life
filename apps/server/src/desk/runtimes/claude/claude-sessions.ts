@@ -11,7 +11,7 @@ import {
   settings,
 } from "../../../core/settings";
 import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
-import type { Agent } from "../contract";
+import type { Agent, Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import {
   cwdOf,
@@ -102,6 +102,96 @@ export async function readClaudeExchanges(ref: string) {
   const file = transcriptOf(ref);
   return file ? claudeExchangesOf(linesOf(file)) : [];
 }
+
+/** An answer's `usage`, as Claude's API counts it (cache reads apart, cache writes billed as input). */
+export interface AnswerUsage {
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+}
+
+/** What one answer spent (`u`): no context, which only a running turn reads. */
+export const answerSpentOf = (u: AnswerUsage): Usage => ({
+  contextFirst: null,
+  contextLast: null,
+  tokensCached: u.cache_read_input_tokens ?? 0,
+  tokensIn: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+  tokensOut: u.output_tokens ?? 0,
+});
+
+/** What answers `spent` spent together, with the context of their run's first and last call. */
+export const spentTogetherOf = (
+  spent: Usage[],
+  first: number | null,
+  last: number | null
+): Usage => {
+  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut"): number =>
+    spent.reduce((n, u) => n + u[k], 0);
+  return {
+    contextFirst: first,
+    contextLast: last,
+    tokensCached: sum("tokensCached"),
+    tokensIn: sum("tokensIn"),
+    tokensOut: sum("tokensOut"),
+  };
+};
+
+/** A transcript line, as far as its spend goes. */
+interface TranscriptLine {
+  message?: { id?: string; usage?: AnswerUsage };
+  timestamp?: string;
+  type?: string;
+}
+
+/** Transcript line `l` read, none when it is no JSON. */
+const transcriptLinesOf = (l: string): TranscriptLine[] => {
+  try {
+    const line: TranscriptLine = JSON.parse(l);
+    return [line];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * What Claude transcript lines `lines` spent after `since` (ISO; empty: from its start): each answer once (Claude writes
+ * one line per content block, each with its answer's id and usage: the last counts); none when none.
+ */
+export const claudeSpentSinceOf = (
+  lines: string[],
+  since: string
+): Usage | undefined => {
+  const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
+  const answers = new Map<string, Usage>();
+  for (const e of lines.flatMap(transcriptLinesOf)) {
+    if (
+      e.type === "assistant" &&
+      e.message?.usage &&
+      Date.parse(e.timestamp ?? "") > sinceMs
+    ) {
+      answers.set(
+        e.message.id ?? crypto.randomUUID(),
+        answerSpentOf(e.message.usage)
+      );
+    }
+  }
+  // No context: a file's answers carry none (`answerSpentOf`).
+  const [first, ...rest] = answers.values();
+  return (
+    first &&
+    spentTogetherOf([first, ...rest], first.contextFirst, first.contextLast)
+  );
+};
+
+/** What Claude session `ref` spent after `since`, as its transcript holds it (`claudeSpentSinceOf`); none without one. */
+export const readClaudeSpentSince = (
+  ref: string,
+  since: string
+): Usage | undefined => {
+  const file = transcriptOf(ref);
+  return file ? claudeSpentSinceOf(linesOf(file), since) : undefined;
+};
 
 /** The bytes of a transcript read for its folder: Claude names it in its first lines. */
 const HEAD_BYTES = 256 * 1024;
