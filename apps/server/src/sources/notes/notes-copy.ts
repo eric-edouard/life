@@ -18,6 +18,7 @@ import type {
 import { withNotesArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb } from "../archive/archived";
 import { eachField, fieldsOf } from "../formats/protobuf";
+import { PHONE_SLICE } from "../phone/phone-copy";
 import { fromAppleS } from "../shared/normalize";
 
 // Apple Notes' own store, opened read-only by `copyNotes`, which keeps every version of each note in the archive.
@@ -44,22 +45,54 @@ interface StoreNote {
 const entity = (name: string) =>
   `(select Z_ENT from Z_PRIMARYKEY where Z_NAME = '${name}')`;
 
-export const listNotes = (db: Database) =>
-  db
-    .query<StoreNote & { modified: number | null }, []>(
+/** Listed notes one SQL batch reads (F6); `listNotes` never loads the whole store in one call. */
+const NOTES_LIST_BATCH: typeof PHONE_SLICE = PHONE_SLICE;
+
+const mapStoreNote = ({
+  modified,
+  ...n
+}: StoreNote & { modified: number | null }): StoreNote => ({
+  ...n,
+  at: fromAppleS(modified ?? Number()).toISOString(),
+});
+
+export const listNotes = (
+  db: Database,
+  o: { afterPk?: number; limit?: number } = {}
+): StoreNote[] => {
+  const afterPk = o.afterPk ?? Number();
+  const limit = o.limit ?? NOTES_LIST_BATCH;
+  return db
+    .query<StoreNote & { modified: number | null }, [number, number]>(
       `select o.Z_PK as pk, o.ZIDENTIFIER as id, o.ZTITLE1 as title, f.ZTITLE2 as folder,
               o.ZSERVERSHAREDATA is not null as shared, o.ZMODIFICATIONDATE1 as modified,
               coalesce(f.ZFOLDERTYPE = 1 or o.ZMARKEDFORDELETION = 1, 0) as deleted,
               coalesce(o.ZISPASSWORDPROTECTED = 1 or o.ZNEEDSINITIALFETCHFROMCLOUD = 1
                 or o.ZMODIFICATIONDATE1 is null, 0) as unreadable
          from ZICCLOUDSYNCINGOBJECT o left join ZICCLOUDSYNCINGOBJECT f on f.Z_PK = o.ZFOLDER
-        where o.Z_ENT = ${entity("ICNote")}`
+        where o.Z_ENT = ${entity("ICNote")} and o.Z_PK > ?
+        order by o.Z_PK limit ?`
     )
-    .all()
-    .map(({ modified, ...n }) => ({
-      ...n,
-      at: fromAppleS(modified ?? 0).toISOString(),
-    }));
+    .all(afterPk, limit)
+    .map(mapStoreNote);
+};
+
+const allListedNotesOf = (store: Database): StoreNote[] => {
+  const notes: StoreNote[] = [];
+  for (let afterPk = Number(); ; ) {
+    const batch = listNotes(store, { afterPk });
+    if (batch.at(Number()) === undefined) {
+      return notes;
+    }
+    notes.push(...batch);
+    if (batch.length < NOTES_LIST_BATCH) {
+      return notes;
+    }
+    for (const row of batch) {
+      afterPk = row.pk;
+    }
+  }
+};
 
 const field = (buf: Uint8Array | undefined, n: number) =>
   buf ? fieldsOf(buf).get(n) : undefined;
@@ -268,7 +301,7 @@ function collectNoteVersions(
 ) {
   const latest = new Map(archive.latestVersions().map((v) => [v.note, v]));
   const seenAt = new Date(o.now).toISOString();
-  const notes = listNotes(store);
+  const notes = allListedNotesOf(store);
   const present = new Set(notes.map((n) => n.id));
   for (const key of checked.keys()) {
     if (

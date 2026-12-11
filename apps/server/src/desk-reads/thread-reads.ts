@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { MAX_PAGE } from "../memory/store/page-cursor";
 import { hasTable } from "./desk-shape";
 import type { HandedKind } from "./desk-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./desk-turn-reads";
@@ -95,13 +96,23 @@ export const threadEntriesUpTo = (
     )
     .all(from, at, entry, before + 1);
 
-/** Every entry not yet blanked: its words, answer and refs. */
-export const undeletedThreadEntriesOf = (db: Database) =>
+/** Every entry not yet blanked: its words, answer and refs (paged by `id`). */
+export const undeletedThreadEntriesOf = (
+  db: Database,
+  o: { afterId?: number; beforeId?: number; limit?: number } = {}
+): Pick<ThreadEntryRow, "answer" | "id" | "refs" | "words">[] =>
   db
-    .query<Pick<ThreadEntryRow, "answer" | "id" | "refs" | "words">, []>(
-      "select id, words, answer, refs from thread_entry where deleted_at is null order by id"
+    .query<
+      Pick<ThreadEntryRow, "answer" | "id" | "refs" | "words">,
+      [number, number, number]
+    >(
+      "select id, words, answer, refs from thread_entry where deleted_at is null and id > ? and id < ? order by id limit ?"
     )
-    .all();
+    .all(
+      o.afterId ?? Number(),
+      o.beforeId ?? Number.MAX_SAFE_INTEGER,
+      o.limit ?? MAX_PAGE
+    );
 
 /** His time of asking Life last (the newest thread entry), none before his first. */
 export const latestAskedAtOf = (db: Database) =>

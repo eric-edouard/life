@@ -32,10 +32,8 @@ import {
 import { messageOf } from "../main-session/main-session-prompt";
 import { closeTurn } from "./turn-writes";
 
-/** The one named exemption: `undeletedThreadEntriesOf` is the deletion preview's read (rare, never a tick's nor an ask's). */
-const BASELINE: Record<string, number> = {
-  "undeletedThreadEntriesOf: SCAN thread_entry": 1,
-};
+/** Named exemptions: none while every desk read pages or uses an index. */
+const BASELINE: Record<string, number> = {};
 
 /** The desk tables whose scan (or a correlated subquery over any) is a plan problem. */
 const TABLES = [

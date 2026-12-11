@@ -3,14 +3,19 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { fullDiskErrorOf } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
+import { log } from "../../core/log";
 import { withScreenArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "../archive/archived";
 import type { Field } from "../formats/protobuf";
 import { fieldsOf } from "../formats/protobuf";
+import { MAX_JSON } from "../instagram/instagram-export";
 import { fromAppleS } from "../shared/normalize";
 import type { ScreenRecord, Stream } from "./screen-biome";
 import { BIOME, readPeers } from "./screen-biome";
 import { countOf, parseSegb, readHeadCount } from "./screen-segb";
+
+/** A Biome SEGB file larger than this is skipped so one huge file cannot OOM capture. */
+const SCREEN_FILE_MAX_BYTES: typeof MAX_JSON = MAX_JSON;
 
 const text = (f: Field | undefined) =>
   f instanceof Uint8Array ? new TextDecoder().decode(f) : "";
@@ -151,27 +156,42 @@ export function copyScreen(
         break;
       }
       try {
-        const bytes = readFileSync(f.path);
-        const prev = seen.get(f.path) ?? 0;
-        const total = countOf(bytes);
-        const through = Math.min(total, prev > total ? budget : prev + budget);
-        copied += archive.appendEvents(
-          parseSegb(bytes, prev, through).flatMap((r) =>
-            f.feed.record(fieldsOf(r)).map((x) => ({
-              at: x.at,
-              bundle: x.bundle,
-              device: f.device,
-              domain: x.domain,
-              seenAt,
-              starting: x.starting,
-              stream: f.feed.stream,
-              visit: x.visit,
-            }))
-          )
-        );
-        budget -= Math.max(0, through - (prev > total ? 0 : prev));
-        seen.set(f.path, through);
-        dirty = true;
+        const { size } = Bun.file(f.path);
+        if (size > SCREEN_FILE_MAX_BYTES) {
+          log("source.read", {
+            cap: SCREEN_FILE_MAX_BYTES,
+            ok: false,
+            path: f.path,
+            reason: "over_byte_cap",
+            size,
+            source: "screen",
+          });
+        } else {
+          const bytes = readFileSync(f.path);
+          const prev = seen.get(f.path) ?? 0;
+          const total = countOf(bytes);
+          const through = Math.min(
+            total,
+            prev > total ? budget : prev + budget
+          );
+          copied += archive.appendEvents(
+            parseSegb(bytes, prev, through).flatMap((r) =>
+              f.feed.record(fieldsOf(r)).map((x) => ({
+                at: x.at,
+                bundle: x.bundle,
+                device: f.device,
+                domain: x.domain,
+                seenAt,
+                starting: x.starting,
+                stream: f.feed.stream,
+                visit: x.visit,
+              }))
+            )
+          );
+          budget -= Math.max(0, through - (prev > total ? 0 : prev));
+          seen.set(f.path, through);
+          dirty = true;
+        }
       } catch (e) {
         failed.push(`${f.path}: ${(e as Error).message}`);
       }

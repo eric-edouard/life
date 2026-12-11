@@ -111,6 +111,16 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
  * biome on its files, types, the gate tests its diff reaches and its tools' tests; `fallow` for `.fallowrc.json`,
  * biome over the repo for `biome.json`; the design tests for designs and brand tokens. Pure.
  */
+const nonProductionEdgesOf = (
+  files: string[],
+  hasSwiftConfig: boolean
+): string[] => [
+  ...new Set([
+    ...files.flatMap((f: string): string[] => NON_IMPORT_EDGES[f] ?? []),
+    ...(hasSwiftConfig ? ["./scripts/gates/swift-gates.test.ts"] : []),
+  ]),
+];
+
 export const nonProductionStepsOf = (
   steps: Record<string, string[]>,
   files: string[],
@@ -128,7 +138,8 @@ export const nonProductionStepsOf = (
   const scrubbed = present.filter((f) => !isVendoredSkill(f));
   const gate = files.filter((f) => GATE_CODE.test(f));
   const lintable = files.filter((f) => GATE_CODE.test(f) && LINTABLE.test(f));
-  const edges = [...new Set(files.flatMap((f) => NON_IMPORT_EDGES[f] ?? []))];
+  const hasSwiftConfig = files.some((f) => SWIFT_GATE_CONFIG.test(f));
+  const edges = nonProductionEdgesOf(files, hasSwiftConfig);
   const { biome = [], scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
     baselines: steps.baselines,
@@ -153,15 +164,12 @@ export const nonProductionStepsOf = (
         (f) => f === ".fallowrc.json" || f.includes("fallow-dupes-baseline")
       ) && steps.dupes,
     "gate tests":
-      (gate.some((f) => f.startsWith("scripts/")) ||
-        files.some((f) => SWIFT_GATE_CONFIG.test(f))) &&
-      testStep(
-        gate.some((f) => f.startsWith("scripts/"))
-          ? [`--changed=${baseRef}`, "./scripts/"]
-          : ["./scripts/gates/swift-gates.test.ts"]
-      ),
+      gate.some((f) => f.startsWith("scripts/")) &&
+      testStep([`--changed=${baseRef}`, "./scripts/"]),
     // The scrub's command without its whole-tree pathspecs, on this diff's files.
     scrub: scrubbed.length > 0 && [...scrub.slice(0, 2), ...scrubbed],
+    sg: hasSwiftConfig && steps.sg,
+    swiftlint: hasSwiftConfig && steps.swiftlint,
     test:
       files.some(
         (f: string): boolean => isDesignFile(f) || f.startsWith("apps/design/")

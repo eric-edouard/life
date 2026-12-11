@@ -9,6 +9,7 @@ import { ARCHIVE, archiveDb } from "../archive/archived";
 import { portalsOf } from "../bridges/bridged";
 import { asReadOf } from "../bridges/bridged-reads";
 import { BRIDGES, readHomeserverRooms } from "../matrix/matrix-homeserver";
+import { SCREEN_SLICE } from "../screen/screen-copy";
 import type { ExportDoor } from "../shared/contract";
 import type { ChatMessage, ExportChat } from "./instagram-export";
 import {
@@ -38,32 +39,55 @@ interface Held {
   chat: string;
   fromMe: number;
   ms: number;
+  rowid: number;
   sender: string | null;
   text: string;
 }
+
+const HELD_READ_BATCH = SCREEN_SLICE;
+
+const heldBatchAfter = (
+  archive: ReturnType<typeof openReadOnly>,
+  afterRowid: number
+): Held[] =>
+  archive
+    .query<Held, [number, number]>(
+      `select m.rowid as rowid, m.chat, m.fromMe,
+          cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms,
+          m.sender, m.text
+         from messages m where ${asReadOf(readHomeserverRooms())} and m.rowid > ?
+         order by m.rowid limit ?`
+    )
+    .all(afterRowid, HELD_READ_BATCH);
+
+const readHeldRows = (archive: ReturnType<typeof openReadOnly>): Held[] => {
+  const held: Held[] = [];
+  for (let afterRowid = Number(); ; ) {
+    const batch = heldBatchAfter(archive, afterRowid);
+    held.push(...batch);
+    if (batch.length < HELD_READ_BATCH) {
+      return held;
+    }
+    for (const row of batch) {
+      afterRowid = row.rowid;
+    }
+  }
+};
 
 /** What the archive in `dir` holds as read (`asReadOf`), read-only: its messages by chat, and its chats by message instant. */
 function readHeld(dir: string) {
   const file = archiveDb(NETWORK, dir);
   const archive = existsSync(file) ? openReadOnly(file) : undefined;
-  let held: Held[] = [];
   try {
-    held =
-      archive
-        ?.query<Held, []>(
-          `select m.chat, m.fromMe, cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms,
-              m.sender, m.text
-             from messages m where ${asReadOf(readHomeserverRooms())}`
-        )
-        .all() ?? [];
+    const held = archive ? readHeldRows(archive) : [];
+    const chatsAt = new Map<number, Set<string>>();
+    for (const h of held) {
+      chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
+    }
+    return { byChat: Map.groupBy(held, (h) => h.chat), chatsAt };
   } finally {
     archive?.close();
   }
-  const chatsAt = new Map<number, Set<string>>();
-  for (const h of held) {
-    chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
-  }
-  return { byChat: Map.groupBy(held, (h) => h.chat), chatsAt };
 }
 
 /**
@@ -188,6 +212,46 @@ function chatRows(
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
+const exportCopyStatsOf = (o: {
+  chats: ReturnType<typeof readExportChats>;
+  clones: Map<string, string>;
+  made: ReturnType<typeof chatRows>[];
+  otherNames: number;
+  rows: unknown[];
+}): {
+  added: number;
+  chats: number;
+  duplicates: number;
+  files: { kept: number; missing: number };
+  first: string | undefined;
+  last: string | undefined;
+  messages: number;
+  otherNames: number;
+  photos: number;
+} => {
+  const { chats, clones, made, otherNames, rows } = o;
+  const times = chats
+    .flatMap((c) => c.messages.map((m) => m.ms))
+    .sort((a, b) => a - b);
+  let lastMs: number | undefined;
+  for (const ms of times) {
+    lastMs = ms;
+  }
+  const at = (ms: number | undefined): string | undefined =>
+    ms === undefined ? undefined : new Date(ms).toISOString();
+  return {
+    added: rows.length,
+    chats: chats.length,
+    duplicates: sum(made.map((m) => m.duplicates)),
+    files: { kept: clones.size, missing: sum(made.map((m) => m.missing)) },
+    first: at(times.at(Number())),
+    last: at(lastMs),
+    messages: sum(chats.map((c) => c.messages.length)),
+    otherNames,
+    photos: sum(made.map((m) => m.photos)),
+  };
+};
+
 /**
  * Brings an Instagram export into the Instagram archive (`dry`: only counts). A chat lands in the bridge's room for
  * it (`portalsOf`, by the chat's export id), else in the chat of the archive that shares `SAME_CHAT_AT` message
@@ -244,24 +308,7 @@ export function copyInstagramExport(
         )
       );
     }
-    // The export's own span, whatever this run added: a second run describes and collects what a first left undone.
-    const times = chats
-      .flatMap((c) => c.messages.map((m) => m.ms))
-      .sort((a, b) => a - b);
-    const at = (ms: number | undefined) =>
-      ms === undefined ? undefined : new Date(ms).toISOString();
-    return {
-      // What the archive did not hold: a second import of the same export adds none.
-      added: rows.length,
-      chats: chats.length,
-      duplicates: sum(made.map((m) => m.duplicates)),
-      files: { kept: clones.size, missing: sum(made.map((m) => m.missing)) },
-      first: at(times[0]),
-      last: at(times.at(-1)),
-      messages: sum(chats.map((c) => c.messages.length)),
-      otherNames,
-      photos: sum(made.map((m) => m.photos)),
-    };
+    return exportCopyStatsOf({ chats, clones, made, otherNames, rows });
   }
 }
 

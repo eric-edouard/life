@@ -60,6 +60,7 @@ import {
   openingPartOf,
 } from "../../memory/reads/opening-part";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
+import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
@@ -602,10 +603,20 @@ export function conversationAroundOf(db: Database, entry: number) {
  */
 export const threadEntriesHolding: DeletionThreadReads["holding"] = (holds) => {
   const read = readDesk(
-    (db) => ({
-      entries: undeletedThreadEntriesOf(db),
-      quiet: quietLinesOf(db),
-    }),
+    (db) => {
+      const entries: ReturnType<typeof undeletedThreadEntriesOf> = [];
+      for (let afterId = Number(); ; ) {
+        const page = undeletedThreadEntriesOf(db, { afterId });
+        entries.push(...page);
+        if (page.length < MAX_PAGE) {
+          break;
+        }
+        for (const row of page) {
+          afterId = row.id;
+        }
+      }
+      return { entries, quiet: quietLinesOf(db) };
+    },
     { entries: [], quiet: [] },
     // A deletion finds its copies while the desk is off too.
     true

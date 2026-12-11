@@ -14,6 +14,8 @@ import type { RefusalKind } from "../../core/refused";
 import { notDone, Refused, refusalKindOf } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
+import { DELIVERED_NOTE_MAX } from "../../memory/decisions/agent-question-lines";
+import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import { answerVersionOf, unchangedOf } from "../cards/inbox";
@@ -117,6 +119,9 @@ async function answer(
   }
 }
 
+/** Default page size for paged MCP reads (`PAGE.limit` when omitted). */
+const PAGE_DEFAULT_LIMIT = MAX_PAGE;
+
 /** A paged read's own arguments (`ToolDefinition.paged`): its cursor is where the last page ended. */
 const PAGE = z.object({
   cursor: z
@@ -124,13 +129,19 @@ const PAGE = z.object({
     .regex(/^\d+$/)
     .optional()
     .describe("The `next` of the last page"),
-  limit: z.int().min(1).max(500).optional().describe("Default: all"),
+  limit: z
+    .int()
+    .min(1)
+    .max(PAGE_DEFAULT_LIMIT)
+    .optional()
+    .describe("Max items this page (default page size when the list is paged)"),
 });
 
 /**
  * The page of `a`'s `field` a caller asked for (from `cursor`, `limit` long), with `next` when more follow; asked for
  * nothing, `a` whole. ponytail: an offset, so a list that changes between pages shifts; a keyed cursor if it matters.
  */
+
 export function answerPageOf<A>(
   a: A,
   field: string,
@@ -152,6 +163,21 @@ export function answerPageOf<A>(
 
 /** The most a read gives an agent on the reads-only server (`mode` `reads`), in characters: about 8k tokens, a fraction of its context. */
 const READ_BUDGET = 30_000;
+/** His own app's connector reads: whole enough for sync, still capped. */
+const HIS_READ_BUDGET =
+  DELIVERED_NOTE_MAX * MAX_PAGE + DELIVERED_NOTE_MAX * MAX_PAGE;
+/** Writes are not character-clipped; still a finite ceiling so reads never share an infinity escape hatch. */
+const WRITE_BUDGET = Number.MAX_SAFE_INTEGER;
+
+const toolCallBudget = (
+  isWrite: boolean,
+  isBudgeted: boolean
+): typeof READ_BUDGET | typeof WRITE_BUDGET | typeof HIS_READ_BUDGET => {
+  if (isWrite) {
+    return WRITE_BUDGET;
+  }
+  return isBudgeted ? READ_BUDGET : HIS_READ_BUDGET;
+};
 
 /**
  * Read `a` as JSON within `budget` characters: past it, the head of its longest list (a read lists in its own order,
@@ -435,10 +461,6 @@ export function tool<S extends z.ZodObject>(
   if (page) {
     server.pages.set(name, page);
   }
-  // An agent's reads (the reads-only server's, or an agent's grant on the connector) stay within `READ_BUDGET`; his own
-  // apps', which carry no agent claim, are whole.
-  const isBudgetedOn = (agent: string | undefined) =>
-    server.mode === "reads" || (server.mode === "connector" && !!agent);
   server.mcp.registerTool(
     name,
     {
@@ -456,7 +478,9 @@ export function tool<S extends z.ZodObject>(
       // streamed answer's `words`) is one entry with its `count`.
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
-      const isBudgeted = isBudgetedOn(agent);
+      const isBudgeted =
+        server.mode === "reads" ||
+        (server.mode === "connector" && agent !== undefined);
       const caller: Caller<LifeServer> = {
         agent,
         can: capabilitiesAtConnector(server, agent),
@@ -518,9 +542,9 @@ export function tool<S extends z.ZodObject>(
           if (isHisOnly && agent) {
             throw notHis();
           }
-          return runOwn(def, parsed.data as Record<string, unknown>, caller);
+          return runOwn(def, parsed.data, caller);
         },
-        isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
+        toolCallBudget(!annotations.readOnlyHint, isBudgeted),
         isDataCall ? name : undefined
       );
       await sent;
@@ -589,14 +613,15 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
 
 /** Runs a tool on its own arguments: its page (`paged`) and version (`versioned`) are the definition's, taken off them and applied to its answer. */
 function runOwn<S extends z.ZodObject>(
-  { paged, run, versioned }: ToolDefinition<S>,
-  data: Record<string, unknown>,
+  def: ToolDefinition<S>,
+  data: z.infer<ReturnType<typeof compiledToolOf>["input"]>,
   caller: Caller<LifeServer>
 ) {
+  const { paged, run, versioned, input } = def;
   const { cursor, limit, ...unpaged } = data as z.infer<typeof PAGE>;
   const base = paged ? unpaged : data;
   const { ifNot, ...own } = base as { ifNot?: string };
-  return run((versioned ? own : base) as z.infer<S>, caller)
+  return run(input.parse(versioned ? own : base), caller)
     .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
     .then((a) => (versioned ? versionedOf(a, ifNot) : a));
 }

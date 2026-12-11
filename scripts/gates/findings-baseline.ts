@@ -32,6 +32,27 @@ const shrinkEntryOf = (
   return { next: Object.fromEntries(entries), shrunk };
 };
 
+const writeShrunkBaseline = (
+  file: string,
+  next: Record<string, number>,
+  shrunk: number
+): void => {
+  Bun.write(file, `${JSON.stringify(next, undefined, 2)}\n`).then(
+    (): void => {
+      process.stdout.write(
+        `${file}: shrank ${shrunk} stale baseline entries\n`
+      );
+    },
+    (error: unknown): void => {
+      const msg = error instanceof Error ? error.message : String(error);
+      process.stderr.write(
+        `${file}:1: failed to write shrunk baseline: ${msg}\n`
+      );
+      process.exitCode = 1;
+    }
+  );
+};
+
 const maybeShrinkInventory = (opts: {
   actual: Record<string, number>;
   file: string;
@@ -49,10 +70,7 @@ const maybeShrinkInventory = (opts: {
     opts.prefixes
   );
   if (shrunk > 0) {
-    Bun.write(opts.file, `${JSON.stringify(next, undefined, 2)}\n`);
-    process.stdout.write(
-      `${opts.file}: shrank ${shrunk} stale baseline entries\n`
-    );
+    writeShrunkBaseline(opts.file, next, shrunk);
   }
   return next;
 };

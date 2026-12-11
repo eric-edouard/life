@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { TurnSpent } from "../memory/runs/spends";
+import { MAX_PAGE } from "../memory/store/page-cursor";
 import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
@@ -121,16 +122,36 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
 /** The turns a spending stop counts: ended, ran a model, not his own asks (`HIS_ASK_CAUSES`). */
 const COUNTED_TURNS = `ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
 
+const ASSIGNMENT_TURNS_BATCH: typeof MAX_PAGE = MAX_PAGE;
+
+const assignmentTurnBatchOf = (
+  db: Database,
+  id: string,
+  afterId: number
+): RawTurnSpent[] =>
+  db
+    .query<RawTurnSpent, [string, number, number]>(
+      `select ${SPENT_COLS} from turn where ${COUNTED_TURNS} and assignment_id = ? and id > ? order by id limit ?`
+    )
+    .all(id, afterId, ASSIGNMENT_TURNS_BATCH);
+
+const allAssignmentTurnRowsOf = (db: Database, id: string): RawTurnSpent[] => {
+  const rows: RawTurnSpent[] = [];
+  for (let afterId = Number(); ; ) {
+    const batch = assignmentTurnBatchOf(db, id, afterId);
+    rows.push(...batch);
+    if (batch.length < ASSIGNMENT_TURNS_BATCH) {
+      return rows;
+    }
+    for (const row of batch) {
+      afterId = row.id;
+    }
+  }
+};
+
 /** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`); his own asks (`HIS_ASK_CAUSES`) never count toward it. */
-export const assignmentTurnsOf = (db: Database, id: string) =>
-  attachLegacyRuntimes(
-    db,
-    db
-      .query<RawTurnSpent, [string]>(
-        `select ${SPENT_COLS} from turn where ${COUNTED_TURNS} and assignment_id = ?`
-      )
-      .all(id)
-  );
+export const assignmentTurnsOf = (db: Database, id: string): TurnSpent[] =>
+  attachLegacyRuntimes(db, allAssignmentTurnRowsOf(db, id));
 
 /** An assignment's `spending_stop_decision` rows, as `spendStampOf` reads them. */
 const BoundRows = z.array(

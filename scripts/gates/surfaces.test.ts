@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode } from "./gate-source.test";
@@ -107,7 +107,7 @@ const sources = productionFiles().map((file) => ({
   nodes: nodesOf(readCode(file), file),
 }));
 
-test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases and Swift names outside comments", () => {
+it("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases and Swift names outside comments", () => {
   expect(
     surfaceImportsOf(
       `${ROOT}memory/example.ts`,
@@ -150,7 +150,7 @@ test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases a
   expect(layerOf("scripts/example.ts")).toBeUndefined();
 });
 
-test("source internals, runtime details and Swift stores stay behind their public surfaces", () => {
+it("source internals, runtime details and Swift stores stay behind their public surfaces", () => {
   const found: Record<string, number> = {};
   const add = (key: string) => {
     found[key] = (found[key] ?? 0) + 1;
@@ -217,7 +217,7 @@ export function singleLayerCoreOf(edges: [string, string][]) {
   );
 }
 
-test("single-layer core: an importer inside core does not make a helper shared", () => {
+it("single-layer core: an importer inside core does not make a helper shared", () => {
   expect(
     singleLayerCoreOf([
       [`${ROOT}core/y.ts`, `${ROOT}core/x`],
@@ -228,7 +228,7 @@ test("single-layer core: an importer inside core does not make a helper shared",
   ).toEqual({ [`${ROOT}core/x`]: "host" });
 });
 
-test("a core helper with importers in only one production layer has a recorded reason", () => {
+it("a core helper with importers in only one production layer has a recorded reason", () => {
   const found = singleLayerCoreOf(
     sources.flatMap(({ file, nodes }) =>
       importsOf(nodes).map((spec): [string, string] => [
@@ -302,7 +302,7 @@ const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
   ];
 };
 
-test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
+it("capture-normalizers-one-home: only sources/shared/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
   expect(
     inlineNormalizersOf(nodesOf('const d = handle.replace(/\\D/g, "");')).length
   ).toBe(1);
@@ -333,7 +333,7 @@ test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phon
   expect(found).toEqual([]);
 });
 
-test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
+it("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
   expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
     1
   );
@@ -348,7 +348,7 @@ test("capture-no-capture-env: capture sources and API backends never read proces
   expect(found).toEqual([]);
 });
 
-test("capture-no-source-copyfilesync: sources never call copyFileSync directly (use cloneFileAtomically)", () => {
+it("capture-no-source-copyfilesync: sources never call copyFileSync directly (use cloneFileAtomically)", () => {
   expect(
     copyFileSyncCallsOf(
       nodesOf('import { copyFileSync } from "node:fs"; copyFileSync(a, b);')
@@ -394,7 +394,7 @@ const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
     return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
   });
 
-test("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
+it("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
   expect(
     archiveWriteViolationsOf(nodesOf('openArchive(dir, "x", sql);')).length
   ).toBeGreaterThan(0);
@@ -454,7 +454,7 @@ const rowRewritesOf = (nodes: SyntaxNode[]) =>
     return ROW_REWRITE.test(text) ? [text] : [];
   });
 
-test("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
+it("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
   expect(
     exportedRawTypesOf(
       nodesOf("export const openX = (dir: string): Database => open(dir);")
@@ -501,7 +501,7 @@ const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
     return false;
   });
 
-test("capture-native-store-opener-gate: native external SQLite stores open only through the asserting opener", () => {
+it("capture-native-store-opener-gate: native external SQLite stores open only through the asserting opener", () => {
   expect(
     rawSqliteOpensOf(nodesOf('const db = openReadOnly("/tmp/chat.db");')).length
   ).toBe(1);
@@ -539,7 +539,7 @@ const optionalDescriptorMembersOf = (code: string) => {
   );
 };
 
-test("capture-descriptor-members-read: every optional Descriptor member and public service is live and documented", () => {
+it("capture-descriptor-members-read: every optional Descriptor member and public service is live and documented", () => {
   for (const reason of Object.values(PUBLIC_SERVICE_REASONS)) {
     expect(reason.trim().length).toBeGreaterThan(0);
   }
@@ -567,8 +567,14 @@ const BOUNDED_EVENT_READ =
   /deletedReadOf\(s\.name,\s*s\.read\)\(\s*new Date\(since\),\s*before\s*\)/;
 
 const hasSqlLimit = (code: string, fnName: string) => {
-  const start = code.indexOf(`export function ${fnName}(`);
-  if (start < 0) {
+  const markers = [
+    `export function ${fnName}(`,
+    `export const ${fnName} =`,
+  ] as const;
+  const start = markers
+    .map((marker) => code.indexOf(marker))
+    .find((index) => index >= 0);
+  if (start === undefined) {
     return false;
   }
   const end = code.indexOf("\nexport ", start + 1);
@@ -576,8 +582,7 @@ const hasSqlLimit = (code: string, fnName: string) => {
   return SQL_LIMIT.test(body);
 };
 
-test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL LIMIT, events.ts bounds read, and local copiers stamp-gate unchanged polls", () => {
-  // Rejecting checks for SQL LIMIT detector.
+it("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL LIMIT, events.ts bounds read, and local copiers stamp-gate unchanged polls", () => {
   expect(
     hasSqlLimit(
       'export function incomingDemo() { return db.query("select rowid from m order by rowid").all(); }',
@@ -590,7 +595,6 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
       "incomingDemo"
     )
   ).toBe(true);
-  // Every incoming arrival query carries SQL LIMIT.
   expect(
     hasSqlLimit(
       readCode(`${ROOT}sources/archive/archived.ts`),
@@ -606,9 +610,10 @@ test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL L
   expect(
     hasSqlLimit(readCode(`${ROOT}sources/mail/mail.ts`), "incomingMail")
   ).toBe(true);
-  // events.ts passes an explicit upper time bound to deletedReadOf(s.name, s.read)(new Date(since), before).
+  expect(
+    hasSqlLimit(readCode(`${ROOT}sources/notes/notes-copy.ts`), "listNotes")
+  ).toBe(true);
   expect(readCode(`${ROOT}events/events.ts`)).toMatch(BOUNDED_EVENT_READ);
-  // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
   for (const [file, token] of [
     [`${ROOT}sources/notes/notes-copy.ts`, "readStoreStamp"],
     [`${ROOT}sources/phone/phone-copy.ts`, "readStoreStamp"],
@@ -623,7 +628,7 @@ const viewFetchErrors = (files: Record<string, string>) =>
   Object.entries(files).flatMap(([file, text]) =>
     VIEW_DECLARATION.test(text) && VIEW_OWNED_READ.test(text) ? [file] : []
   );
-test("phone views project read stores instead of owning network lifecycles", () => {
+it("phone views project read stores instead of owning network lifecycles", () => {
   const files = repoFiles(LIFE_CODE_DIR, ["apps/ios/Life"], [".swift"]);
   expect(
     viewFetchErrors(
