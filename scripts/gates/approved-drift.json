@@ -614,5 +614,11 @@
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_inbox",
     "ruling": "B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes."
+  },
+  {
+    "after": null,
+    "before": ["\"/^UUID: ([0-9A-F-]{36}) \\\\((\\\\w+)\\\\) (.+)$/gm\""],
+    "key": "const:UUID_LINE",
+    "ruling": "owner 11 Dec 2026 folder cleanup: dsyms.ts moved unchanged from scripts/voice/ to scripts/release/, outside the baseline's scope"
   }
 ]

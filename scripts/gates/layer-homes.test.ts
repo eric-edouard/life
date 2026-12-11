@@ -55,7 +55,6 @@ const CORE_USED_BY_VOICE = [
 const CORE_USED_BY_VOICE_SCRIPTS = [
   "cli-env",
   "clock",
-  "git",
   "hash",
   "helper-environment",
   "paths",
