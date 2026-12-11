@@ -13,8 +13,6 @@ import {
   screenChunks,
 } from "./matter-arrival";
 import type { MatterBatchItem } from "./matter-candidates";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as matterReads from "./matter-index-reads";
 import { readOpenMatters } from "./matter-index-reads";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult, ReadRequest } from "./matter-reread";
@@ -505,6 +503,7 @@ describe("matters-arrival-bounded-reads", () => {
   it("reads no matter closed long ago", async () => {
     const file = join(tempDir(), "matter-log.jsonl");
     seedMatterEvents(ARRIVAL_SEEDS, file);
+    const matterReads = await import("./matter-index-reads");
     const bounded = spyOn(matterReads, "readArrivalMatters");
     try {
       await screenChunk(
