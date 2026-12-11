@@ -84,7 +84,7 @@ extension View {
 enum ScreenTiming {
     /// Read first in `AppDelegate.init`.
     static let launched = ContinuousClock.now
-    static var renders = FirstRenders()
+    static var renders: FirstRenders = .init()
 
     static func shown(_ screen: String, rows: Int, after took: Duration?) {
         guard let took else { return }

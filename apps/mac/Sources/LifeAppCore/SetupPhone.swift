@@ -6,7 +6,7 @@ extension Setup {
 
     /// How long a pairing code lives: the connector's `PAIRING_MS` (`apps/server/src/host/http/oauth.ts`), checked by
     /// `macMirrorsTheServersPairingAndPhoneRules`.
-    static let pairingCodeLifetime = Duration.seconds(5 * 60)
+    internal static let pairingCodeLifetime: Duration = .seconds(300)
     public var phoneMode: PhoneMode { paired ? .paired : pairedAtEntry ? .app : .firstPhone }
 
     // MARK: - Step 9: his phone

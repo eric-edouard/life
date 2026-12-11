@@ -494,23 +494,24 @@ func firstRunAndClosedSetupFailures() async throws {
 
 @MainActor
 @Test("setup-sources-refusal-visible: a refused sources write stays on its row and the voice step, never advancing")
-func refusedSourcesWriteIsShownAndHolds() async throws {
-    let replay = try Replay()
+internal func refusedSourcesWriteIsShownAndHolds() async throws {
+    let replay: Replay = try Replay()
     defer { replay.supervisor.stop() }
-    let file = URL(filePath: #filePath).deletingLastPathComponent()
+    let file: URL = .init(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
-    let rows = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
-    let notes = try #require(rows.first { $0["id"] as? String == "source:notes" })
+    let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []
+    let notes: [String: Any] = try #require(rows.first { $0["id"] as? String == "source:notes" })
     replay.integrations = try JSONDecoder.life().decode(
         [Integration].self, from: JSONSerialization.data(withJSONObject: [notes]))
     await replay.supervisor.refresh()
     replay.replies["settings"] = (0, "{\"sources\":[]}", "")
     for name in ["notes", "voice"] {
-        let write = ["settings", "set", "sources", try HelperRead.json([name]), "--setup"].joined(separator: " ")
+        let write: String = ["settings", "set", "sources", try HelperRead.json([name]), "--setup"].joined(
+            separator: " ")
         replay.replies[write] = (1, "", "Could not save")
     }
 
-    let setup = replay.setup(step: .sources)
+    let setup: Setup = replay.setup(step: .sources)
     defer { setup.pause() }
     await setup.refresh()
     setup.toggle(try #require(setup.sourceIntegrations.first))
@@ -518,7 +519,7 @@ func refusedSourcesWriteIsShownAndHolds() async throws {
     #expect(setup.rowWhy["source:notes"]?.contains("Could not save") == true)
     #expect(setup.step == .sources && setup.hasFreshTickedSources)
 
-    let computer = URL(filePath: #filePath).deletingLastPathComponent()
+    let computer: URL = .init(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: computer)))
     setup.jump(to: .langs)

@@ -49,7 +49,7 @@ public enum SetupStep: String, Sendable {
 public enum PhoneNumber {
     /// The server's `E164_PHONE` (`apps/server/src/host/setup/init.ts`), checked by
     /// `macMirrorsTheServersPairingAndPhoneRules`.
-    static let e164 = #"^\+\d{6,15}$"#
+    internal static let e164: String = #"^\+\d{6,15}$"#
 
     /// Strips spaces and punctuation from a phone input.
     public static func cleaned(_ raw: String) -> String {

@@ -5,7 +5,9 @@ public struct FirstRenders: Sendable {
     private var appeared: [String: ContinuousClock.Instant] = [:]
     private var shown: Set<String> = []
 
-    public init() {}
+    public init() {
+        // Nothing timed yet.
+    }
 
     /// The screen appeared, ready or not: the time to its rows when it is ready now.
     public mutating func appeared(_ screen: String, ready: Bool, at now: ContinuousClock.Instant) -> Duration? {

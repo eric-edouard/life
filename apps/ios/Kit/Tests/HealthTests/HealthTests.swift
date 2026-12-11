@@ -328,9 +328,9 @@ private actor Sent {
 }
 
 @Test("ios-screen-shown-emitted: a screen is timed once, whether its rows were ready before or after it appeared")
-func firstRenderTimedOnceReadyEitherSide() {
-    var renders = FirstRenders()
-    let start = ContinuousClock.now
+internal func firstRenderTimedOnceReadyEitherSide() {
+    var renders: FirstRenders = .init()
+    let start: ContinuousClock.Instant = .now
     // Ready from the cache before it appears: timed at its appearing, not lost.
     #expect(renders.ready("thread", at: start) == nil)
     #expect(renders.appeared("thread", ready: true, at: start + .milliseconds(5)) == .zero)
