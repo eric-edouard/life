@@ -176,11 +176,17 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
 
 test("codex-subagent-tokens-count: a helper thread's tokens count toward the turn's spending stop and its usage, from its total at the turn's start", async () => {
   const sent: string[] = [];
-  const turn = { ...turnOf(), helpersBefore: new Map([["thr_helper", { outputTokens: 5 }]]) } as Turn;
+  const turn = {
+    ...turnOf(),
+    helpersBefore: new Map([["thr_helper", { outputTokens: 5 }]]),
+  } as Turn;
   const hear = watchOf(sent);
   hear(
     "thread/tokenUsage/updated",
-    { threadId: "thr_helper", tokenUsage: { total: { inputTokens: 0, outputTokens: 10_000_005 } } },
+    {
+      threadId: "thr_helper",
+      tokenUsage: { total: { inputTokens: 0, outputTokens: 10_000_005 } },
+    },
     turn
   );
   await flush();

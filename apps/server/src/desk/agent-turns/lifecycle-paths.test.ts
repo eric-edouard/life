@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import { agentOf, currentAssignmentOf } from "../../desk-reads/desk-read";
-import { endTurnsCutByRestart, reconcileDesk } from "./recover-agent-turns";
-import { claimAgentTurn } from "./run-agent-turn";
-import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 import { endAssignment, register } from "../assignments/assignment-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";
 import { writeWait, writing } from "../store/desk-writes";
 import { setup } from "../test-support/test-desk";
+import { endTurnsCutByRestart, reconcileDesk } from "./recover-agent-turns";
+import { claimAgentTurn } from "./run-agent-turn";
+import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
 // Every lifecycle transition of the desk from each start state it may meet: from a legal one it moves, from any other
 // it refuses and changes no row of the store. Made-up agents.

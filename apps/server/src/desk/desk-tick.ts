@@ -41,6 +41,7 @@ import { takeBackMainIfLeft } from "./moves/continue-on-mac";
 import type { Desk } from "./store/desk-writes";
 import { pollT3Threads } from "./t3/t3-thread";
 import { pollMatterWakes } from "./wakes/arrival-route";
+import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import {
   pollCalls,
   pollChannels,
@@ -54,7 +55,6 @@ import {
   handOutNext,
   openIntentions,
 } from "./wakes/hand-out-tick";
-import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 import { wakeDue } from "./wakes/wake-due";
 

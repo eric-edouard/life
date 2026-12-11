@@ -259,15 +259,17 @@ export function watchTurnOf(
   };
   /** Prices what the turn spent so far, its helpers' tokens at the agent's model; past the stop, its line is steered in once. */
   const heardSpend = (turn: ActiveTurn) =>
-    spending.heard(runningUsdOf("codex", a.model, usagesOf(turn))).then((line) => {
-      if (line && !turn.isStopSteered) {
-        turn.isStopSteered = true;
-        if (turn.turnId) {
-          markTurnStopped(turn.turnId, line);
+    spending
+      .heard(runningUsdOf("codex", a.model, usagesOf(turn)))
+      .then((line) => {
+        if (line && !turn.isStopSteered) {
+          turn.isStopSteered = true;
+          if (turn.turnId) {
+            markTurnStopped(turn.turnId, line);
+          }
+          steer(turn, line);
         }
-        steer(turn, line);
-      }
-    });
+      });
   return (
     method: string,
     params: Record<string, unknown>,
@@ -276,8 +278,9 @@ export function watchTurnOf(
     const isSpendNotice = method === "thread/tokenUsage/updated";
     if (params.threadId !== thread()) {
       // A helper (a subagent's thread): only its tokens count, toward this turn's stop (codex-subagent-tokens-count).
-      const total = (params.tokenUsage as { total?: TokenBreakdown } | undefined)
-        ?.total;
+      const total = (
+        params.tokenUsage as { total?: TokenBreakdown } | undefined
+      )?.total;
       if (isSpendNotice && total) {
         turn.helpers.set(String(params.threadId), total);
         heardSpend(turn);

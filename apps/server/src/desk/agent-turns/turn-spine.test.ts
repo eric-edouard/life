@@ -12,14 +12,6 @@ import { isPending } from "../../memory/decisions/draft-contest";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
-import {
-  endTurnsCutByRestart,
-  fenceOpenTurn,
-  reconcileDesk,
-} from "./recover-agent-turns";
-import type { Launched, WakeTurn } from "./run-agent-turn";
-import { claimAgentTurn, runAgentTurn } from "./run-agent-turn";
-import { markTurnBegun } from "./settle-agent-turn";
 import { register } from "../assignments/assignment-writes";
 import {
   askDecision,
@@ -34,6 +26,14 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-desk";
+import {
+  endTurnsCutByRestart,
+  fenceOpenTurn,
+  reconcileDesk,
+} from "./recover-agent-turns";
+import type { Launched, WakeTurn } from "./run-agent-turn";
+import { claimAgentTurn, runAgentTurn } from "./run-agent-turn";
+import { markTurnBegun } from "./settle-agent-turn";
 
 // The turn spine across its zones: one claim core by mode (`TurnContext`), the events a turn is handed written in its
 // claim, the helper's one reconciliation at its start (`reconcileDesk`), and where a runtime may be prompted. Made-up

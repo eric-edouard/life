@@ -35,8 +35,8 @@ import {
   seeding,
   setup,
 } from "../test-support/test-desk";
-import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import { wakeDue } from "../wakes/wake-due";
+import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

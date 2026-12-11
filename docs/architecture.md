@@ -269,7 +269,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 
 1. `runtimes/contract.ts`: the contract every runtime implements.
 2. `store/`: the store's writes and its one opener, query-only outside `writing` (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
-3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure.
+3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure: a file of `wakes/` in its own zone, below the turns.
 4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
 5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
 6. `decisions/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
@@ -280,7 +280,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 11. `caretaker/`: the caretaker's complaint intake.
 12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).
 13. `door/`: the door and its tools (`desk-door.ts`, `door-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
-14. Tests sit beside their owning modules; cross-cutting tests are in `tests/`, all in the `desk-tests` zone.
+14. Tests sit beside the module they test (a tick's beside `desk-tick.ts`), all in the `desk-tests` zone.
 15. The top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's desk and a question case's ask (`replay-desk.ts`, `ask-in-copy.ts`).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
