@@ -157,7 +157,7 @@
   "lint/nursery/noZeroFractions": 4,
   "lint/nursery/useAccessorPairs": 1,
   "lint/nursery/useAtomicUpdates": 118,
-  "lint/nursery/useAwaitThenable": 21,
+  "lint/nursery/useAwaitThenable": 19,
   "lint/nursery/useBetterDomTraversing": 6,
   "lint/nursery/useBlockStatementOverIife": 2,
   "lint/nursery/useCalledWith": 4,
