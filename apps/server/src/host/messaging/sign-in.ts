@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
+import { sha256Hasher } from "../../core/hash";
 import { exec, readProgram } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";
@@ -23,7 +24,7 @@ const PAGE = "Back to Life: you can close this tab.";
 
 /** The verifier's challenge: its SHA-256, base64url without padding. */
 export const challengeOf = (verifier: string) =>
-  createHash("sha256").update(verifier).digest("base64url");
+  sha256Hasher().update(verifier).digest("base64url");
 
 /** The page he allows Life on: the loopback callback carrying the state, the challenge and the key's label and limit. */
 export const authUrlOf = (parts: {

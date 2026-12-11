@@ -1,8 +1,8 @@
 import "../../test-data/only-in-tests";
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../../core/hash";
 
 // Content-addressed, shared by test workers and subsequent runs. Data paths belong in the fake's environment,
 // not its source. Publish atomically so another worker never launches a partially written fake.
@@ -14,7 +14,7 @@ mkdirSync(folder, { recursive: true });
 const shellWordOf = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
 
 function writeRuntimeFake(source: string, suffix: string) {
-  const key = createHash("sha256").update(source).digest("hex") + suffix;
+  const key = sha256Hex(source) + suffix;
   const cached = written.get(key);
   if (cached) {
     return cached;
@@ -44,7 +44,7 @@ export function runtimeFakeShell(
   source: string,
   env: Record<string, string> = {}
 ) {
-  const key = createHash("sha256").update(source).digest("hex");
+  const key = sha256Hex(source);
   const file = join(folder, `${key}.${process.pid}.env`);
   const config = Object.entries(env)
     .map(([name, value]) => `export ${name}=${shellWordOf(value)}`)

@@ -1,0 +1,5 @@
+language js
+
+`new Date(0)` where {
+  register_diagnostic(span=$match, message="Read from a cursor or a range, not from the epoch")
+}

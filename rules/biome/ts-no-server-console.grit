@@ -1,0 +1,5 @@
+language js
+
+`console.$method($...)` where {
+  register_diagnostic(span=$match, message="Log through core/log, not console")
+}

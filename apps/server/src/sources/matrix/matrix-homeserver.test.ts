@@ -41,14 +41,14 @@ test("a room's people are its joined ghosts, him included; his account, the bot 
   const db = new Database(synapse);
   db.run("alter table current_state_events add column state_key text");
   db.run("alter table current_state_events add column membership text");
-  for (const [user, membership] of <[string, string][]>[
+  for (const [user, membership] of [
     ["@net_ana:life.local", "join"],
     ["@net_kit:life.local", "join"],
     ["@net_him:life.local", "join"],
     ["@net_bo:life.local", "leave"],
     ["@netbot:life.local", "join"],
     ["@owner:life.local", "join"],
-  ]) {
+  ] as [string, string][]) {
     db.run(
       "insert into current_state_events (room_id, type, event_id, state_key, membership) values ('!g', 'm.room.member', ?, ?, ?)",
       [`$${user}`, user, membership]

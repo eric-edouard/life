@@ -19,7 +19,67 @@
   "javascript": {
     "globals": ["Bun"]
   },
-  "overrides": [],
+  "overrides": [
+    {
+      "includes": [
+        "apps/**",
+        "packages/**",
+        "scripts/**",
+        "!scripts/bench/stt-bench/**",
+        "!apps/web-relay/**",
+        "!apps/server/src/core/hash.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:crypto": {
+                    "importNames": ["createHash"],
+                    "message": "Hash through core/hash (digest, sha256Hex, sha256Hasher)."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/server/src/wire/**",
+        "apps/server/src/models/**",
+        "apps/server/src/records/**",
+        "apps/server/src/host/http/**",
+        "apps/push-relay/**",
+        "apps/claude-plugin/**",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:crypto": {
+                    "importNames": ["createHash"],
+                    "message": "Hash through core/hash (digest, sha256Hex, sha256Hasher)."
+                  },
+                  "bun:sqlite": {
+                    "message": "This layer reads through a store or core/sqlite, never raw bun:sqlite."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
   "linter": {
     "rules": {
       "preset": "all",
@@ -695,7 +755,16 @@
         "noPlaywrightWaitForSelector": "error",
         "noProcessEnv": "error",
         "noReactNativeLiteralColors": "off",
-        "noRestrictedGlobals": "error",
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "XMLHttpRequest": "Use fetch.",
+              "__dirname": "Use import.meta.dir.",
+              "__filename": "Use import.meta.path."
+            }
+          }
+        },
         "noRestrictedImports": "error",
         "noRestrictedTypes": "error",
         "noRootType": "error",
@@ -927,6 +996,58 @@
     }
   },
   "plugins": [
+    {
+      "path": "./rules/biome/ts-no-epoch-date.grit",
+      "includes": [
+        "apps/**/*.ts",
+        "packages/**/*.ts",
+        "!apps/server/src/host/messaging/chat-fold.ts",
+        "!apps/server/src/host/messaging/chat-page.ts",
+        "!apps/server/src/host/night/nightly.ts",
+        "!apps/server/src/host/watcher/watch-index.ts",
+        "!apps/server/src/host/watcher/watch.ts",
+        "!apps/server/src/memory/units/changed-periods.ts",
+        "!apps/server/src/memory/units/historical-zones.ts",
+        "!apps/voice-server/src/mac/mac-connection.ts",
+        "!**/test-support/**",
+        "!**/*.test.ts"
+      ]
+    },
+    {
+      "path": "./rules/biome/ts-no-server-console.grit",
+      "includes": [
+        "apps/server/src/**",
+        "apps/voice-server/src/**",
+        "!apps/server/src/host/cli.ts",
+        "!apps/server/src/host/commands/**",
+        "!apps/server/src/core/lock.ts",
+        "!apps/server/src/core/log.ts",
+        "!apps/server/src/desk/desk-helper.ts",
+        "!apps/server/src/desk/runtimes/send-guard-hook.ts",
+        "!apps/server/src/host/http/mac-link.ts",
+        "!apps/server/src/host/http/server.ts",
+        "!apps/server/src/host/http/tools/messaging-tools.ts",
+        "!apps/server/src/host/http/web-address.ts",
+        "!apps/server/src/host/windows/supervise.ts",
+        "!apps/server/src/memory/intake/imports.ts",
+        "!apps/server/src/memory/runs/run.ts",
+        "!apps/server/src/memory/search/index-writer.ts",
+        "!apps/server/src/memory/store/memory-lock.ts",
+        "!apps/server/src/sources/notes/notes-copy.ts",
+        "!apps/voice-server/src/app.ts",
+        "!apps/voice-server/src/backup/export.ts",
+        "!apps/voice-server/src/backup/restic.ts",
+        "!apps/voice-server/src/intelligence/intelligence.ts",
+        "!apps/voice-server/src/store/audio-store.ts",
+        "!apps/voice-server/src/store/error-reporting.ts",
+        "!apps/voice-server/src/store/events.ts",
+        "!**/*.test.ts"
+      ]
+    },
+    {
+      "path": "./rules/biome/ts-no-async-interval.grit",
+      "includes": ["apps/**/*.ts", "packages/**/*.ts", "scripts/**/*.ts"]
+    },
     {
       "path": "./rules/biome/ts-no-silent-catch.grit",
       "includes": ["apps/**/*.ts", "packages/**/*.ts", "!**/*.test.ts"]

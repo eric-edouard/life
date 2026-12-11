@@ -17,6 +17,7 @@ import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
 
 /** In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. */
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
+  "scripts/gates/biome-suppressions.test.ts": ["CAPS"],
   "scripts/gates/design-system.test.ts": [
     "CAPS",
     "SYSTEM_CAPS",
