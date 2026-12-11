@@ -237,7 +237,7 @@
   "lint/style/useImportsFirst": 35,
   "lint/style/useImportType": 3,
   "lint/style/useNamedCaptureGroup": 490,
-  "lint/style/useNamingConvention": 2941,
+  "lint/style/useNamingConvention": 2939,
   "lint/style/useSingleVarDeclarator": 2,
   "lint/style/useTestHooksInOrder": 27,
   "lint/style/useTestHooksOnTop": 31,
