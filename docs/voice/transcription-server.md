@@ -215,7 +215,7 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
   saved without some file (exit 3) is incomplete, stays retryable and never triggers retention. `GET /status` `backup.restic` gives
   the last snapshot and the last error; never the repository or the password (readers see `/status`).
 - To restore: `restic restore latest --target <dir>`, then `voice-server import <dir>/…/restic-staging` into an
-  empty install (`apps/mac-quiet/README.md`, "Restoring a backup").
+  empty install (`apps/voice-quiet/README.md`, "Restoring a backup").
 
 ### A restore from a daily copy
 

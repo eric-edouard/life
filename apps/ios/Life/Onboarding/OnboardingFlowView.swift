@@ -15,10 +15,6 @@ import SwiftUI
 /// Never pushes screens right-to-left: background, calm top mist, top bar, and airy floating footer stay anchored while
 /// step elements exit cleanly to invisible, swap, and glide in with staggered motion-design timing.
 struct OnboardingFlowView: View {
-    /// True when launched from the `#if DEV_VARIANT` replay control on an already-paired phone.
-    var isDevReplay: Bool = false
-    var onFinished: () -> Void
-
     @Environment(LifeStore.self) var life
     @Environment(SyncStore.self) var sync
     @Environment(CaptureStore.self) private var capture
@@ -46,8 +42,7 @@ struct OnboardingFlowView: View {
     @State private var stepStates: [PhoneAccess: ActionPillState] = [:]
     /// Accesses currently awaiting an OS permission prompt or pendant discovery so `scenePhase` never double-triggers.
     @State private var inFlightAccesses: Set<PhoneAccess> = []
-    /// Delayed auto-advance after approval; cancelled immediately on `goBack()`, stage transition, or disappear.
-    /// Real pendant discovery tracking when pairing outside dev replay.
+    /// Pendant discovery tracking.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
     /// Per-step option picks (`Notifications` Focus mode, `Pendant` model).
@@ -60,27 +55,13 @@ struct OnboardingFlowView: View {
     @State var cameraAuth = AVCaptureDevice.authorizationStatus(for: .video)
     @State var pairButtonState: ActionPillState = .idle
     var pairCardVisible: Bool { flow.isPairVisible }
-    /// Simulated pairing state in `DEV_VARIANT` so the owner can step through the full flow cleanly.
-    @State var devPairPhase: DevPairPhase = .waiting
-    @State var devPairPassedChecks = 0
-
-    enum DevPairPhase: Equatable { case waiting, confirming, pairing, paired }
-
-    var isSimulatingPair: Bool {
-        #if DEV_VARIANT
-            return devPairPhase != .waiting
-        #else
-            return false
-        #endif
-    }
 
     private var includesPair: Bool {
-        startedWithPair ?? (isDevReplay || !life.isPaired || life.pairOffer?.isFirst == true)
+        startedWithPair ?? (!life.isPaired || life.pairOffer?.isFirst == true)
     }
 
     var permissionSteps: [PhoneAccess] {
         if let flowSteps { return flowSteps }
-        if isDevReplay || isSimulatingPair { return OnboardingStore.activeAccesses }
         return onboarding.pendingAccesses
     }
 
@@ -152,7 +133,6 @@ struct OnboardingFlowView: View {
             returnedFromSettings()
         }
         .onChange(of: pendantPairing) {
-            guard !(isDevReplay || isSimulatingPair) else { return }
             if pendantPairing == .paired {
                 pairingSince = nil
                 inFlightAccesses.remove(.pendant)
@@ -197,20 +177,6 @@ struct OnboardingFlowView: View {
                 }
 
                 Spacer(minLength: 0)
-
-                #if DEV_VARIANT
-                    if isDevReplay {
-                        Button(action: finishFlow) {
-                            Glyph(.close, size: 15)
-                                .foregroundStyle(Palette.fg)
-                                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                                .contentShape(.circle)
-                        }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Exit onboarding preview")
-                    }
-                #endif
             }
         }
         .frame(height: Metrics.tapTarget)
@@ -238,8 +204,7 @@ struct OnboardingFlowView: View {
         case .access(let access):
             let state = stepStates[access] ?? .idle
             let status = onboarding.status(access)
-            let needsSettings =
-                !(isDevReplay || isSimulatingPair) && (PhoneAccess.needsSettings(status) || status == .half)
+            let needsSettings = PhoneAccess.needsSettings(status) || status == .half
             accessFooter(access, state: state, needsSettings: needsSettings)
         case .allSet:
             ActionPill(isCompact: false, title: "Open Life", action: finishFlow)
@@ -287,7 +252,7 @@ struct OnboardingFlowView: View {
             if access == .pendant {
                 // Clean 3-option picker alone — no distracting example block.
                 pendantOptionsList
-                if !(isDevReplay || isSimulatingPair), pairingSince != nil || hasGivenUp,
+                if pairingSince != nil || hasGivenUp,
                     onboarding.status(.pendant) != .allowed
                 {
                     let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
@@ -429,7 +394,7 @@ struct OnboardingFlowView: View {
     private var selectedPendantName: String { PhoneAccess.pendantName(pick: pick(.pendant)) }
 
     private func pick(_ access: PhoneAccess) -> Int {
-        if access == .pendant, !(isDevReplay || isSimulatingPair), onboarding.record.hasNoPendant {
+        if access == .pendant, onboarding.record.hasNoPendant {
             return PhoneAccess.noPendantIndex
         }
         return picks[access] ?? 0
@@ -440,7 +405,7 @@ struct OnboardingFlowView: View {
     private func initializeFlowIfNeeded() {
         guard !didStartEntry else { return }
         didStartEntry = true
-        let startsAtPair = isDevReplay || !life.isPaired || life.pairOffer?.isFirst == true
+        let startsAtPair = !life.isPaired || life.pairOffer?.isFirst == true
         startedWithPair = startsAtPair
         if startsAtPair {
             currentStage = .pair
@@ -457,11 +422,7 @@ struct OnboardingFlowView: View {
 
     func latchFlowStepsIfNeeded() {
         guard flowSteps == nil else { return }
-        if isDevReplay || isSimulatingPair {
-            flowSteps = OnboardingStore.activeAccesses
-        } else {
-            flowSteps = onboarding.pendingAccesses
-        }
+        flowSteps = onboarding.pendingAccesses
     }
 
     /// Clean two-beat transition: current stage exits completely to invisible before the next stage swaps and glides in.
@@ -504,9 +465,7 @@ struct OnboardingFlowView: View {
 
     private func skipAccess(_ access: PhoneAccess) {
         if flow.isTransitioning { flow.whenSettled { skipAccess(access) }; return }
-        if !(isDevReplay || isSimulatingPair) {
-            onboarding.skip(access)
-        }
+        onboarding.skip(access)
         advance(after: access)
     }
 
@@ -521,17 +480,6 @@ struct OnboardingFlowView: View {
         }
 
         flow.perform(.access) {
-            // Dev replay simulates pendant & already-granted steps cleanly without touching real hardware.
-            if isDevReplay || isSimulatingPair {
-                if access == .pendant || !PhoneAccess.isPending(onboarding.status(access)) {
-                    guard await flow.pause(access == .pendant ? .simulatedPendant : .simulatedAccess) else { return }
-                    inFlightAccesses.remove(access)
-                    guard currentStage == .access(access) else { return }
-                    scheduleCelebrateAndAdvance(access)
-                    return
-                }
-            }
-
             await onboarding.allow(access, pick: pick(access))
             if access == .pendant {
                 if onboarding.permissions.bluetooth != .off {
@@ -587,19 +535,7 @@ struct OnboardingFlowView: View {
     }
 
     private func finishFlow() {
-        if isSimulatingPair && !life.isPaired {
-            transition(to: .pair, direction: -1) {
-                devPairPhase = .waiting
-                devPairPassedChecks = 0
-                pairButtonState = .idle
-                stepStates = [:]
-            }
-            return
-        }
-        if !isDevReplay {
-            onboarding.completeFlow()
-        }
-        onFinished()
+        onboarding.completeFlow()
     }
 
     func openIOSSettings() {

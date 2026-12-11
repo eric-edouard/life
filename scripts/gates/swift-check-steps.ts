@@ -48,19 +48,19 @@ export const SWIFT_PACKAGES = [
   ["apps/ios/LifeWire", "life-wire"],
   ["apps/ios/Kit", "kit"],
   ["apps/mac", "life-mac"],
-  ["apps/mac-quiet", "mac-quiet"],
+  ["apps/voice-quiet", "voice-quiet"],
 ] as const;
 
 /** LifeWire is shared by all three clients; other package internals have no downstream Swift packages. */
 export const peripheryPackagesOf = (
   files: string[] | null
-): ("life-wire" | "kit" | "mac-quiet" | "life-mac")[] =>
+): ("life-wire" | "kit" | "voice-quiet" | "life-mac")[] =>
   SWIFT_PACKAGES.filter(
     ([root]:
       | readonly ["apps/ios/LifeWire", "life-wire"]
       | readonly ["apps/ios/Kit", "kit"]
       | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/mac-quiet", "mac-quiet"]): boolean =>
+      | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
       files === null ||
       files.some(
         (file: string): boolean =>
@@ -73,10 +73,10 @@ export const peripheryPackagesOf = (
       | readonly ["apps/ios/LifeWire", "life-wire"]
       | readonly ["apps/ios/Kit", "kit"]
       | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/mac-quiet", "mac-quiet"]):
+      | readonly ["apps/voice-quiet", "voice-quiet"]):
       | "life-wire"
       | "kit"
-      | "mac-quiet"
+      | "voice-quiet"
       | "life-mac" => name
   );
 

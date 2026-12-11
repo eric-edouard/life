@@ -14,7 +14,7 @@ import { createdAt, instant, json, newId, updatedAt, uuid } from "./columns";
 import { macEngines } from "./processing-switches";
 
 // A stretch the owner spent dictating to the Mac (FluidVoice, macOS dictation, an AI app), posted by the
-// Mac helper (apps/mac-quiet) already padded. The phone leaves it out of the audio it sends, and
+// Mac helper (apps/voice-quiet) already padded. The phone leaves it out of the audio it sends, and
 // words already bought inside it are hidden wherever transcripts are read. Never edited; the
 // helper's own id makes a retried post a no-op.
 export const quietRanges = sqliteTable(

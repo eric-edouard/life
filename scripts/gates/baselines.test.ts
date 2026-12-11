@@ -50,6 +50,15 @@ test("baselines: a moved path keeps its allowance only when the path is new and 
     )
   ).toEqual(['T gained "apps/old.ts"']);
   expect(risesOf(["apps/old.ts:x"], ["apps/new.ts:x"], "S", isOld)).toEqual([]);
+  // A rule-prefixed key (the Swift AST baseline) moves with its file too.
+  expect(
+    risesOf(
+      { "rule:apps/old.ts:x": 1 },
+      { "rule:apps/new.ts:x": 1 },
+      "R",
+      isOld
+    )
+  ).toStrictEqual([]);
 });
 
 const readerOf =

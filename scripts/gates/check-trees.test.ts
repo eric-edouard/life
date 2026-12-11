@@ -230,7 +230,7 @@ test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touche
   ).toStrictEqual(["swift test life"]);
   expect(
     macPushTargetsOf(
-      ["apps/mac-quiet/Sources/voice-quiet/main.swift"],
+      ["apps/voice-quiet/Sources/voice-quiet/main.swift"],
       targets,
       "darwin"
     )

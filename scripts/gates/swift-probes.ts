@@ -19,7 +19,7 @@ const PROBES: Record<string, string[]> = {
     "catch_block",
     "--json=compact",
     "apps/mac",
-    "apps/mac-quiet",
+    "apps/voice-quiet",
   ],
   "client-state": [
     "rg",
@@ -34,7 +34,7 @@ const PROBES: Record<string, string[]> = {
     "--no-heading",
     "@Test|func test",
     "apps/mac/Tests",
-    "apps/mac-quiet/Tests",
+    "apps/voice-quiet/Tests",
   ],
   "kit-data": [
     "ast-grep",
@@ -52,7 +52,7 @@ const PROBES: Record<string, string[]> = {
     "--no-heading",
     "crash|sleep|update|rollback",
     "apps/mac/Tests",
-    "apps/mac-quiet/Tests",
+    "apps/voice-quiet/Tests",
   ],
 };
 

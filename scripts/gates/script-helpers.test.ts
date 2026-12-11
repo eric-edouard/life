@@ -87,7 +87,7 @@ test("script-helpers-gates: scripts use parseArgs/parseScriptArgs, execOk/exec/g
 
 test("phone-release-one-way: every phone release script archives dSYMs and every install:phone* script is documented in docs/releasing.md", () => {
   for (const rel of [
-    "scripts/voice/install-phone.ts",
+    "scripts/release/install-phone.ts",
     "scripts/release/install-phone-ota.ts",
     "scripts/release/testflight.ts",
   ]) {
@@ -96,7 +96,10 @@ test("phone-release-one-way: every phone release script archives dSYMs and every
     expect(text, `${rel} calls archive(...)`).toMatch(DSYMS_CALL);
   }
   expect(
-    readFileSync(join(LIFE_CODE_DIR, "scripts/voice/install-phone.ts"), "utf8")
+    readFileSync(
+      join(LIFE_CODE_DIR, "scripts/release/install-phone.ts"),
+      "utf8"
+    )
   ).not.toContain(".claude/worktrees/install-build");
   const pkg = JSON.parse(
     readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf8")
@@ -108,7 +111,7 @@ test("phone-release-one-way: every phone release script archives dSYMs and every
   const phoneScripts = Object.keys(pkg.scripts).filter((k) =>
     k.startsWith("install:phone")
   );
-  expect(phoneScripts.length).toBeGreaterThanOrEqual(4);
+  expect(phoneScripts.length).toBeGreaterThanOrEqual(3);
   for (const name of phoneScripts) {
     expect(releasing, `docs/releasing.md documents ${name}`).toContain(name);
   }

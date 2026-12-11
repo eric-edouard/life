@@ -36,7 +36,7 @@ export const swiftTargetsOf = (): {
     isSwiftWire(f) || f.startsWith("apps/ios/LifeWire/");
   const isIos = (f: string): boolean => isSharedSwift(f) || isPhoneFile(f);
   const isMac = (f: string): boolean =>
-    isSharedSwift(f) || f.startsWith("apps/mac-quiet/");
+    isSharedSwift(f) || f.startsWith("apps/voice-quiet/");
   const isLife = (f: string): boolean =>
     isSharedSwift(f) || f.startsWith("apps/mac/");
   const targets: Record<

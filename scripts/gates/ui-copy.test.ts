@@ -145,7 +145,7 @@ test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () =>
 // like `CFBundleVersion` aside) in two files is a repeat; today's are capped (`ui-copy-repeats.json`), each fix lowers
 // its count, and a new one fails. Catalog, previews, test fixtures and accessibility ids are not shown words.
 const notShown =
-  /\/(?:Catalog|E2E|Fixtures)\/|(?:Previews?|DevVariantPicker|AccessibilityIDs|UICopy|PhoneCopy)\.swift$/;
+  /\/(?:Catalog|E2E|Fixtures)\/|(?:Previews?|AccessibilityIDs|UICopy|PhoneCopy)\.swift$/;
 const quoted = /"((?:[^"\\\n]|\\[^(])*)"/g;
 const capitalFirst = /^[A-Z]/;
 const hasWords = /[a-z…]/;

@@ -138,11 +138,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Before any store opens: a restored library the owner chose replaces the live one.
         BackupStore.applyScheduledSwitch()
         library = Self.libraryAtLaunch()
-        #if DEV_VARIANT
-            capture = CaptureStore(live: false)
-        #else
-            capture = CaptureStore()
-        #endif
+        capture = CaptureStore()
         super.init()
         // Shortcuts and the Recording control may launch the app just to run an intent; it reaches capture here.
         let capture = capture
@@ -217,19 +213,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #if DEBUG
             E2E.start(life: life)
         #endif
-        #if !DEV_VARIANT
-            // An end-to-end run asks the phone for nothing: no location or Health sheet over a flow.
-            #if DEBUG
-                let isEndToEnd = E2E.isOn
-            #else
-                let isEndToEnd = false
-            #endif
-            if !isEndToEnd {
-                startLocation()
-                appleHealth.start { [sync] in sync.client }
-            }
-            application.registerForRemoteNotifications()
+        // An end-to-end run asks the phone for nothing: no location or Health sheet over a flow.
+        #if DEBUG
+            let isEndToEnd = E2E.isOn
+        #else
+            let isEndToEnd = false
         #endif
+        if !isEndToEnd {
+            startLocation()
+            appleHealth.start { [sync] in sync.client }
+        }
+        application.registerForRemoteNotifications()
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.

@@ -1,8 +1,8 @@
-// Builds a commit in one standing worktree (its derived data stays, so a build recompiles only what changed), keeps its dSYMs, then installs it on the owner's iPhone
-// and Watch and launches it:
+// Build a commit and install it directly on the paired iPhone and Watch (devicectl).
+// One standing worktree keeps derived data and dSYMs, so a build recompiles only what changed:
 //   bun run install:phone [-- <commit>] [--no-install] [--no-watch]
 // The default commit is origin/main after a fetch. The dSYMs (app, widgets, Watch) go to the store
-// in scripts/dsyms.ts before anything is installed, so every installed build can be symbolicated.
+// in scripts/release/dsyms.ts before anything is installed, so every installed build can be symbolicated.
 // --no-install only builds and archives. --no-watch skips the Watch. The Watch app embedded in the
 // phone build can't be installed directly, so the Watch scheme is built and installed on its own.
 // A build is skipped when the iOS app's files, the devices and Xcode are the ones of the last build that finished (its key,

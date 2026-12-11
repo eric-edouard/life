@@ -198,7 +198,7 @@ const Env = z.object({
   // The address the server listens on; every interface without it. The Mac host sets 127.0.0.1,
   // so only Tailscale Serve reaches it.
   LISTEN_HOST: z.string().min(1).optional(),
-  // The Mac helper's token (apps/mac-quiet), minted by `bun run mint-token mac`. It opens only
+  // The Mac helper's token (apps/voice-quiet), minted by `bun run mint-token mac`. It opens only
   // the Mac's socket (mac-socket.ts); without it the socket refuses everyone.
   MAC_TOKEN_HASH: Hex64.optional(),
   // The voice map, its clips and naming answers only.

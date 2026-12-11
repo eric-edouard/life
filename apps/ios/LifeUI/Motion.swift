@@ -230,11 +230,9 @@ extension Motion {
         .initialReveal: .milliseconds(30), .stageExit: .milliseconds(230),
         .stageHidden: .milliseconds(25), .stageSettle: .milliseconds(360),
         .pairExit: .milliseconds(210), .pairHidden: .milliseconds(20),
-        .simulatedPendant: .milliseconds(900), .simulatedAccess: .milliseconds(620),
         .approvalSettle: .milliseconds(220), .approvalReset: .milliseconds(180),
         .advance: .milliseconds(1050), .returnSettle: .milliseconds(260),
-        .simulatedFound: .milliseconds(500), .simulatedPaired: .milliseconds(520),
-        .simulatedFinished: .milliseconds(1500), .declinedReset: .milliseconds(180),
+        .pairSettle: .milliseconds(1500), .declinedReset: .milliseconds(180),
         .allowPreDelay: .milliseconds(280), .settingsPreDelay: .milliseconds(300),
         .allSet: .milliseconds(750),
     ]

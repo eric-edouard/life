@@ -164,7 +164,7 @@ import LifeWire
                     Button("Press") {}.buttonStyle(SpringPressStyle())
                 },
                 Sample("LaunchSplashOverlay") {
-                    LaunchSplashOverlay(replayToken: 0).frame(height: 140)
+                    LaunchSplashOverlay().frame(height: 140)
                 },
                 Sample("OnboardingAmbientGlow") {
                     OnboardingAmbientGlow().frame(height: 120)
@@ -301,22 +301,7 @@ import LifeWire
                         formatTime: { _ in "Today 08:45" }
                     )
                 },
-            ] + devVariantSamples
-        }
-
-        private var devVariantSamples: [Sample] {
-            #if DEV_VARIANT
-                [
-                    Sample("DevVariantBarPill") {
-                        DevVariantBarPill().environment(DevVariantStore())
-                    },
-                    Sample("DevVariantRailButtons") {
-                        VStack { DevVariantRailButtons() }.environment(DevVariantStore())
-                    },
-                ]
-            #else
-                []
-            #endif
+            ]
         }
 
         private static let rowStates: [RowState] = [

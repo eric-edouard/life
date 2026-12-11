@@ -8,7 +8,7 @@ import { exec, execOk } from "@life/server/src/core/proc";
 import { withScratchDir } from "../shared/script-cli";
 
 // Ad Hoc signing for the OTA installs (`install-phone-ota.ts`): one locally cached `Apple Distribution` cert in its own
-// keychain, shared by both variants, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.
+// keychain, and `IOS_APP_ADHOC` profiles bootstrapped via `asc`.
 
 export const SIGNING_CERT = "Apple Distribution";
 const PROFILES_DIR = join(
@@ -23,8 +23,7 @@ const SIGNING_KEYCHAIN = join(
   homedir(),
   "Library/Keychains/life-dev-signing.keychain-db"
 );
-// The keychain and its password sit outside both variants' folders, so removing `ota-dev/` never mints a new cert
-// against Apple's limit of three.
+// Keep the existing keychain name and password location so OTA builds reuse the owner's signing certificate.
 const KEYCHAIN_PASS_FILE = join(VOICE_SUPPORT_DIR, "ota-signing/keychain.pass");
 
 const NON_HEX = /[^0-9a-fA-F]/g;

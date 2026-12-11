@@ -34,10 +34,6 @@ private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().dele
             #expect(macLink == c.macLink, "\(c.case)")
         }
     }
-    let devURL = try #require(URL(string: "life-dev://pair?life=https://life.example&code=ABC123"))
-    let dev = try #require(PairLink(link: devURL))
-    #expect(dev.life?.origin.absoluteString == "https://life.example")
-    #expect(dev.life?.code == "ABC123")
 }
 
 @Test func aRequestCarriesItsMacLink() throws {

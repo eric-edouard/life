@@ -163,7 +163,7 @@ covers. How ids are made and how a block maps back to capture time: `docs/voice/
 
 ## The Mac helper's socket
 
-The Mac helper (`apps/mac-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=3` with the Mac's token
+The Mac helper (`apps/voice-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=3` with the Mac's token
 as a bearer (`MAC_TOKEN_HASH`). Its hello and an ordered heartbeat every 10 s carry its time (`at`) and the last event it sent (`lastSeq`); a ping
 every 30 s is liveness only and never moves the watermark. The server's side is `mac-socket.ts`. Another protocol (a
 helper older or newer than the server; no `protocol` is 1) gets `426` with what to install, and `mac.refused`.
@@ -206,7 +206,7 @@ outbox again, in order, on every new socket and every 10 s heartbeat. After its 
 A hello means the Mac is awake. `running` lists the model calls the Mac still runs from before this socket; after a
 server restart they hold their slots until they answer.
 
-The dictation rules (`mac-dictation.ts`): only the dictation apps listed there count (Mac
+The dictation rules (`quiet-dictation.ts`): only the dictation apps listed there count (Mac
 bundle ids and their helper processes; Windows images, `*.exe` in any case, from their own table; calls are
 conversations, so FaceTime and browsers don't); each dictation becomes a quiet range as soon as its microphone flag
 turns off, padded 1 s before and 0.5 s after (back-to-back dictations within 1.5 s overlap naturally, while longer

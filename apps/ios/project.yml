@@ -35,7 +35,6 @@ settings:
     STRING_CATALOG_GENERATE_SYMBOLS: NO
     SWIFT_EMIT_LOC_STRINGS: NO
 targetTemplates:
-  # Shared between the full iPhone app (`Life`) and the slim phone-only dev variant (`LifeDev`).
   LifeApp:
     type: application
     platform: iOS
@@ -195,26 +194,6 @@ targets:
         # App Attest proves the install for the web address (`LifeStore.proveWebAddress`). Ad hoc builds use it as
         # written (development); the relay takes both environments.
         com.apple.developer.devicecheck.appattest-environment: development
-  # Slim side-by-side dev variant (`scripts/install-phone-ota.ts --dev`): phone app only (no Watch or extensions), isolated
-  # bundle id and URL scheme (`life-dev://`), Pendant Bluetooth off so it never competes with the daily-driver app.
-  LifeDev:
-    templates: [LifeApp]
-    scheme: {}
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_BUNDLE_ID).dev
-        PRODUCT_NAME: LifeDev
-        INFOPLIST_KEY_CFBundleDisplayName: Life Dev
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEV_VARIANT"
-    info:
-      path: LifeDev/Info.plist
-      properties:
-        LifeAppGroup: group.$(PHONE_BUNDLE_ID).dev
-        LifeBundleID: $(PHONE_BUNDLE_ID).dev
-        UIBackgroundModes: [audio]
-        CFBundleURLTypes:
-          - CFBundleURLName: pairing
-            CFBundleURLSchemes: [life-dev]
   LifeWidgets:
     type: app-extension
     platform: iOS

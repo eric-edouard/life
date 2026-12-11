@@ -70,7 +70,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
 What never reaches ElevenLabs:
 
 - **Dictation to the Mac.** The Mac's quiet ranges, read from the feed's rows in the cache, are cut out of fragments.
-  Which apps count is the server's list (`mac-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
+  Which apps count is the server's list (`quiet-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
   images (`*.exe`, any case) from their own table. When unsure whether an app is voice input, it is on the list:
   matching too much only holds audio back, matching too little sends dictation to be processed.
   The phone doesn't wait for the Mac, so a dictation it hasn't reported yet can be in a fragment. The server joins no

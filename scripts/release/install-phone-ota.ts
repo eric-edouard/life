@@ -1,3 +1,5 @@
+// Ad hoc OTA page over the tailnet when the phone is away.
+
 import { existsSync } from "node:fs";
 import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -12,7 +14,7 @@ import {
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
-import { archive as archiveDsyms } from "../voice/dsyms";
+import { archive as archiveDsyms } from "./dsyms";
 import type { OtaBuild } from "./ota-server";
 import type { OtaTargetSpec } from "./ota-signing";
 import {
@@ -21,100 +23,55 @@ import {
   VOICE_SUPPORT_DIR,
 } from "./ota-signing";
 
-// Fast remote Ad Hoc OTA install over private tailnet HTTPS (`tailscale serve --bg --https=<port>`):
 //   bun run install:phone:ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
-//   bun run install:phone:dev [--notes "what changed"] [--port 8444] [--release] [--refresh-profile] [--no-serve]
-// Default (`prod`) builds the full `Life` app (Bluetooth, Watch, Widgets, notification extensions) in Release;
-// `--dev` builds the slim phone-only `LifeDev` variant (`DEV_VARIANT`, Bluetooth off) in Debug.
-// Both sign with `ota-signing.ts` and serve the page (`ota-server.ts`) + `manifest.plist` + `.ipa` from a standing folder outside any worktree.
+// Builds the full Life app (Bluetooth, Watch, Widgets, notification extensions) in Release by default.
+// Signs with ota-signing.ts and serves the page, manifest.plist and .ipa from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");
 const IOS = join(ROOT, "apps/ios");
 
 const TRAILING_DOT = /\.$/u;
 
-export type OtaVariantKind = "dev" | "prod";
+const APP = {
+  defaultPort: 8445,
+  derivedDirName: "phone-ota",
+  hint: "Tailscale-only Ad Hoc build. Full app (Bluetooth, Watch, Widgets).",
+  ipaPrefix: "Life",
+  localPort: 46_245,
+  otaDirName: "ota",
+  scheme: "Life",
+  title: "Life",
+};
 
-export interface OtaVariant {
-  bundleId: string;
-  defaultConfiguration: "Debug" | "Release";
-  defaultPort: number;
-  derivedDirName: string;
-  hint: string;
-  ipaPrefix: string;
-  kind: OtaVariantKind;
-  launchLabel: string;
-  localPort: number;
-  otaDirName: string;
-  scheme: string;
-  targets: OtaTargetSpec[];
-  title: string;
-}
-
-export function otaVariantOf(
-  kind: OtaVariantKind,
-  baseBundleId: string
-): OtaVariant {
-  if (kind === "dev") {
-    const bundleId = `${baseBundleId}.dev`;
-    return {
-      bundleId,
-      defaultConfiguration: "Debug",
-      defaultPort: 8444,
-      derivedDirName: "phone-dev",
-      hint: "Tailscale-only Ad Hoc build. Pendant Bluetooth is off.",
-      ipaPrefix: "LifeDev",
-      kind: "dev",
-      launchLabel: `${baseBundleId}.ota-dev`,
-      localPort: 46_244,
-      otaDirName: "ota-dev",
-      scheme: "LifeDev",
-      targets: [{ bundleId, name: "Life Dev", profileName: "Life Dev AdHoc" }],
-      title: "Life Dev",
-    };
-  }
-  return {
-    bundleId: baseBundleId,
-    defaultConfiguration: "Release",
-    defaultPort: 8445,
-    derivedDirName: "phone-ota",
-    hint: "Tailscale-only Ad Hoc build. Full app (Bluetooth, Watch, Widgets).",
-    ipaPrefix: "Life",
-    kind: "prod",
-    launchLabel: `${baseBundleId}.ota`,
-    localPort: 46_245,
-    otaDirName: "ota",
-    scheme: "Life",
-    targets: [
-      { bundleId: baseBundleId, name: "Life", profileName: "Life AdHoc" },
-      {
-        bundleId: `${baseBundleId}.widgets`,
-        name: "Life Widgets",
-        profileName: "Life Widgets AdHoc",
-      },
-      {
-        bundleId: `${baseBundleId}.notification-service`,
-        name: "Life Notification Service",
-        profileName: "Life Notification Service AdHoc",
-      },
-      {
-        bundleId: `${baseBundleId}.notification-content`,
-        name: "Life Notification Content",
-        profileName: "Life Notification Content AdHoc",
-      },
-      {
-        bundleId: `${baseBundleId}.watchkitapp`,
-        name: "Life Watch",
-        profileName: "Life Watch AdHoc",
-      },
-      {
-        bundleId: `${baseBundleId}.watchkitapp.widgets`,
-        name: "Life Watch Widgets",
-        profileName: "Life Watch Widgets AdHoc",
-      },
-    ],
-    title: "Life",
-  };
+export function otaTargetsOf(baseBundleId: string): OtaTargetSpec[] {
+  return [
+    { bundleId: baseBundleId, name: "Life", profileName: "Life AdHoc" },
+    {
+      bundleId: `${baseBundleId}.widgets`,
+      name: "Life Widgets",
+      profileName: "Life Widgets AdHoc",
+    },
+    {
+      bundleId: `${baseBundleId}.notification-service`,
+      name: "Life Notification Service",
+      profileName: "Life Notification Service AdHoc",
+    },
+    {
+      bundleId: `${baseBundleId}.notification-content`,
+      name: "Life Notification Content",
+      profileName: "Life Notification Content AdHoc",
+    },
+    {
+      bundleId: `${baseBundleId}.watchkitapp`,
+      name: "Life Watch",
+      profileName: "Life Watch AdHoc",
+    },
+    {
+      bundleId: `${baseBundleId}.watchkitapp.widgets`,
+      name: "Life Watch Widgets",
+      profileName: "Life Watch Widgets AdHoc",
+    },
+  ];
 }
 
 const escapeXml = (value: string) =>
@@ -318,41 +275,31 @@ async function ensureLocalOtaServer(opts: {
   }
 }
 
-export function parseCliArgs(argv: string[], baseBundleId: string) {
+export function parseCliArgs(argv: string[]) {
   const { values } = parseArgsOrThrow(
     {
       options: {
         debug: { type: "boolean" },
-        dev: { type: "boolean" },
         "no-serve": { type: "boolean" },
         notes: { type: "string" },
         port: { type: "string" },
         "refresh-profile": { type: "boolean" },
-        release: { type: "boolean" },
       },
     },
     argv
   );
-  const kind: OtaVariantKind = values.dev ? "dev" : "prod";
-  const variant = otaVariantOf(kind, baseBundleId);
   const portRaw = values.port;
-  const port = portRaw ? Number(portRaw) : variant.defaultPort;
+  const port = portRaw ? Number(portRaw) : APP.defaultPort;
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
     throw new Error(`invalid --port: ${portRaw}`);
   }
-  let configuration: "Debug" | "Release" = variant.defaultConfiguration;
-  if (values.release) {
-    configuration = "Release";
-  } else if (values.debug) {
-    configuration = "Debug";
-  }
+  const configuration = values.debug ? "Debug" : "Release";
   return {
     configuration,
     notes: values.notes,
     port,
     refreshProfile: Boolean(values["refresh-profile"]),
     serve: !values["no-serve"],
-    variant,
   };
 }
 
@@ -360,19 +307,18 @@ async function main() {
   await inHeavyLane("release");
 
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
-  const opts = parseCliArgs(process.argv.slice(2), baseBundleId);
-  const { variant } = opts;
+  const opts = parseCliArgs(process.argv.slice(2));
   const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
   const marketingVersion: string = project.settings.base.MARKETING_VERSION;
   const build = buildNumber();
-  const otaDir = join(VOICE_SUPPORT_DIR, variant.otaDirName);
+  const otaDir = join(VOICE_SUPPORT_DIR, APP.otaDirName);
   const publicDir = join(otaDir, "public");
 
   const profiles = await timedStep("adhoc signing", () =>
     ensureAdHocSigning({
       force: opts.refreshProfile,
       otaDir,
-      targets: variant.targets,
+      targets: otaTargetsOf(baseBundleId),
       teamId,
     })
   );
@@ -383,9 +329,9 @@ async function main() {
     "--git-common-dir",
   ]);
   const commonRoot = dirname(commonGitDir);
-  const derived = join(ROOT, ".build", variant.derivedDirName);
+  const derived = join(ROOT, ".build", APP.derivedDirName);
   const spmCache = join(commonRoot, ".build/spm-cache");
-  const archivePath = join(derived, `${variant.scheme}.xcarchive`);
+  const archivePath = join(derived, `${APP.scheme}.xcarchive`);
   const exportDir = join(derived, "export");
   const exportPlist = join(derived, "ExportOptions.plist");
 
@@ -405,7 +351,7 @@ async function main() {
     "-project",
     "Life.xcodeproj",
     "-scheme",
-    variant.scheme,
+    APP.scheme,
     "-configuration",
     opts.configuration,
     "-destination",
@@ -425,7 +371,7 @@ async function main() {
     "-quiet",
     "archive",
   ];
-  await timedStep(`archive (${variant.scheme}, ${opts.configuration})`, () =>
+  await timedStep(`archive (${APP.scheme}, ${opts.configuration})`, () =>
     execOk(["xcodebuild", ...archiveFlags], {
       cwd: IOS,
       timeout: 30 * 60_000,
@@ -455,7 +401,7 @@ async function main() {
     )
   );
 
-  const exportedIpa = join(exportDir, `${variant.scheme}.ipa`);
+  const exportedIpa = join(exportDir, `${APP.scheme}.ipa`);
   if (!existsSync(exportedIpa)) {
     throw new Error(`expected ${exportedIpa} after exportArchive`);
   }
@@ -465,7 +411,7 @@ async function main() {
     : "localhost";
   const baseUrl =
     opts.port === 443 ? `https://${host}` : `https://${host}:${opts.port}`;
-  const ipaName = `${variant.ipaPrefix}-${build}.ipa`;
+  const ipaName = `${APP.ipaPrefix}-${build}.ipa`;
   const ipaUrl = `${baseUrl}/${ipaName}`;
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
@@ -478,9 +424,9 @@ async function main() {
   await Bun.write(
     join(publicDir, "manifest.plist"),
     otaManifestPlist({
-      bundleId: variant.bundleId,
+      bundleId: baseBundleId,
       ipaUrl,
-      title: variant.title,
+      title: APP.title,
       version: `${marketingVersion}.${build}`,
     })
   );
@@ -507,7 +453,7 @@ async function main() {
   const oldIpas = (await readdir(publicDir)).filter(
     (name) =>
       name !== ipaName &&
-      name.startsWith(`${variant.ipaPrefix}-`) &&
+      name.startsWith(`${APP.ipaPrefix}-`) &&
       name.endsWith(".ipa")
   );
   await Promise.all(
@@ -517,13 +463,13 @@ async function main() {
   if (opts.serve) {
     await timedStep("ota server", () =>
       ensureLocalOtaServer({
-        hint: variant.hint,
-        ipaPrefix: variant.ipaPrefix,
-        launchLabel: variant.launchLabel,
-        localPort: variant.localPort,
+        hint: APP.hint,
+        ipaPrefix: APP.ipaPrefix,
+        launchLabel: `${baseBundleId}.ota`,
+        localPort: APP.localPort,
         otaDir,
         publicDir,
-        title: variant.title,
+        title: APP.title,
       })
     );
     await timedStep("tailscale serve", () =>
@@ -532,13 +478,13 @@ async function main() {
         "serve",
         "--bg",
         `--https=${opts.port}`,
-        `http://127.0.0.1:${variant.localPort}`,
+        `http://127.0.0.1:${APP.localPort}`,
       ])
     );
   }
 
   console.log(
-    `\n${variant.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
+    `\n${APP.title} ${build} (${commit}, ${(ipaBytes / (1024 * 1024)).toFixed(1)} MB)`
   );
   console.log(`Install page: ${baseUrl}/`);
   console.log(`Direct link:  ${installUrl}`);

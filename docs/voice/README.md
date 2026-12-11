@@ -164,7 +164,7 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 | [Providers](providers.md) | What each outside service sees and keeps |
 | [Voice-source contract](voice-source.md) | The read API for other programs |
 | [Design](design.md) | The look and each screen |
-| [The Mac helper](../../apps/mac-quiet/README.md) | How it runs, its sign-in, its log |
+| [The Mac helper](../../apps/voice-quiet/README.md) | How it runs, its sign-in, its log |
 
 ## Security
 
