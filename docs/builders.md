@@ -23,6 +23,7 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 ## The check
 
+- `.githooks/pre-commit` auto-fixes staged TS/Swift formatting, import order, `import type`, and safe SwiftLint rules on commit. If a gate fails only on stale shrinking baseline counts, run `bun scripts/gates/shrink-baselines.ts`.
 - A push runs `bun run check` scoped to your diff against `origin/main` (`scripts/gates/check-scope.ts`): the tests of the
   areas it touches, lint and types on what changed, scrub, cases and voice eval. The landing push runs it whole, Swift
   only when the diff touches Swift or what it reads (`--full` runs everything, Swift included). A clean tree that passed is not checked again.

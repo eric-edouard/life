@@ -76,6 +76,7 @@ const SWIFT_GATE_CONFIG =
 
 /** Non-import edges: each tool or hook and the test that runs it (no import links them). */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
+  ".githooks/pre-commit": ["./scripts/gates/pre-commit.test.ts"],
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
   "tools/build-and-swap.sh": ["./scripts/release/build-and-swap.test.ts"],
   "tools/close-epic.sh": ["./scripts/doors/close-epic.test.ts"],

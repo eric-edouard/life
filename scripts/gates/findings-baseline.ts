@@ -3,8 +3,73 @@ import { git, gitOut } from "@life/server/src/core/git";
 import { existedAtOf, risesOf, withoutNewSwiftRules } from "./baselines";
 
 const SOURCE_PATTERN = /\s*\n\s*/gu;
-
 const MAX_CANDIDATES = 5;
+const SHRINK_ENV = "SHRINK_BASELINES";
+
+const shrinkEntryOf = (
+  inventory: Record<string, number>,
+  actual: Record<string, number>,
+  zeros: string[],
+  prefixes?: string[]
+): { next: Record<string, number>; shrunk: number } => {
+  const zeroSet = new Set(zeros);
+  const isInScope = (key: string): boolean =>
+    !prefixes ||
+    prefixes.some((prefix: string): boolean => key.startsWith(prefix));
+  let shrunk = 0;
+  const entries = Object.entries(inventory)
+    .flatMap(([key, allowed]: [string, number]): [string, number][] => {
+      const count = actual[key] ?? 0;
+      if (!isInScope(key) || count >= allowed) {
+        return [[key, allowed]];
+      }
+      shrunk += 1;
+      return count > 0 || zeroSet.has(key) ? [[key, count]] : [];
+    })
+    .toSorted(([a]: [string, number], [b]: [string, number]): number =>
+      a.localeCompare(b)
+    );
+  return { next: Object.fromEntries(entries), shrunk };
+};
+
+const maybeShrinkInventory = (opts: {
+  actual: Record<string, number>;
+  file: string;
+  inventory: Record<string, number>;
+  prefixes?: string[];
+  zeros: string[];
+}): Record<string, number> => {
+  if (Bun.env[SHRINK_ENV] !== "1") {
+    return opts.inventory;
+  }
+  const { next, shrunk } = shrinkEntryOf(
+    opts.inventory,
+    opts.actual,
+    opts.zeros,
+    opts.prefixes
+  );
+  if (shrunk > 0) {
+    Bun.write(opts.file, `${JSON.stringify(next, undefined, 2)}\n`);
+    process.stdout.write(
+      `${opts.file}: shrank ${shrunk} stale baseline entries\n`
+    );
+  }
+  return next;
+};
+
+const hintShrinkIfStale = (problems: string[]): void => {
+  if (
+    problems.some(
+      (problem: string): boolean =>
+        problem.includes("shrink the stale baseline") ||
+        problem.includes("remove stale baseline entry")
+    )
+  ) {
+    process.stderr.write(
+      "Run: bun scripts/gates/shrink-baselines.ts (shrinks stale counts downward only)\n"
+    );
+  }
+};
 
 export interface GateFinding {
   key: string;
@@ -12,6 +77,14 @@ export interface GateFinding {
   message: string;
   path: string;
 }
+
+export const shrinkBaselineOf = (
+  inventory: Record<string, number>,
+  actual: Record<string, number>,
+  zeros: string[] = [],
+  prefixes?: string[]
+): { next: Record<string, number>; shrunk: number } =>
+  shrinkEntryOf(inventory, actual, zeros, prefixes);
 
 export const findingCountsOf = (
   findings: GateFinding[],
@@ -84,10 +157,14 @@ export const checkFindingBaseline = (
   zeros: string[] = [],
   prefixes?: string[]
 ): void => {
-  const inventory = JSON.parse(readFileSync(file, "utf8")) as Record<
-    string,
-    number
-  >;
+  const actual = findingCountsOf(findings, zeros);
+  const inventory = maybeShrinkInventory({
+    actual,
+    file,
+    inventory: JSON.parse(readFileSync(file, "utf8")) as Record<string, number>,
+    prefixes,
+    zeros,
+  });
   const baseline = prefixes
     ? Object.fromEntries(
         Object.entries(inventory).filter(([key]: [string, number]): boolean =>
@@ -97,7 +174,6 @@ export const checkFindingBaseline = (
     : inventory;
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   const old = git(".", ["show", `${base}:${file}`]);
-  const actual = findingCountsOf(findings, zeros);
   const problems = baselineProblemsOf(baseline, actual);
   // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
   if (old.exitCode === 0) {
@@ -129,6 +205,7 @@ export const checkFindingBaseline = (
     console.error(`${file}:1: ${problem}`);
   }
   if (problems.length > 0) {
+    hintShrinkIfStale(problems);
     process.exitCode = 1;
   } else {
     console.log(`${file}: exact baseline (${findings.length} findings)`);

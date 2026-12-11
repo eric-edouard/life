@@ -40,7 +40,8 @@ bun run check                    # the gate for strict production code: lint, ty
                                  # on a landing, a new test file runs 10x and an edited one 3x; a failure that passes alone twice is filed as flaky, not blocking
 bun test apps/server/src/memory/units/units.test.ts   # one test file
 bun test --isolate <files…>                     # several: each file its own data copy and clock, as the gate runs them
-bun run fix                      # format and lint fixes
+bun run fix                      # format and lint fixes (whole repo); .githooks/pre-commit auto-fixes staged TS/Swift files
+bun scripts/gates/shrink-baselines.ts  # shrink stale gate baselines downward only (never raises a count)
 bun run design                   # the designs app (apps/design) over docs/design
 bun life <command>               # the CLI (apps/server/src/desk/life-entry.ts, host/cli.ts); `bun life memory …` for the pipeline and reads
 bun life validate                # check truth/ (from the live checkout only, never a worktree)

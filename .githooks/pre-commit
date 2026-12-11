@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fast staged-files-only auto-fix: formatting, import order, `import type`, and Swift safe fixes.
+# Set LIFE_NO_AUTOFIX=1 to skip.
+[ "${LIFE_NO_AUTOFIX:-0}" = "1" ] && exit 0
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+ts_files=$(printf '%s\n' "$staged" | grep -E '\.(tsx?|json)$' || true)
+if [ -n "$ts_files" ] && [ -x ./node_modules/.bin/biome ]; then
+  printf '%s\n' "$ts_files" | xargs ./node_modules/.bin/biome check --write --only=assist/source/organizeImports --only=style/useImportType >/dev/null 2>&1 || true
+  printf '%s\n' "$ts_files" | xargs ./node_modules/.bin/biome format --write >/dev/null 2>&1 || true
+  printf '%s\n' "$ts_files" | xargs git add --
+fi
+
+swift_files=$(printf '%s\n' "$staged" | grep -E '\.swift$' || true)
+if [ -n "$swift_files" ]; then
+  if command -v swift >/dev/null 2>&1; then
+    printf '%s\n' "$swift_files" | xargs swift format --in-place >/dev/null 2>&1 || true
+  fi
+  if command -v swiftlint >/dev/null 2>&1; then
+    printf '%s\n' "$swift_files" | xargs swiftlint lint --fix --quiet >/dev/null 2>&1 || true
+  fi
+  printf '%s\n' "$swift_files" | xargs git add --
+fi
