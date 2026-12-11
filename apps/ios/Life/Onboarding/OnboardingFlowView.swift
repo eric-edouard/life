@@ -5,7 +5,6 @@ import AVFoundation
 import Capture
 import Incidents
 import LifeUI
-import MacLink
 import PendantProtocol
 import SwiftUI
 
