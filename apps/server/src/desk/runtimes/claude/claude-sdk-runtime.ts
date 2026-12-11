@@ -27,6 +27,7 @@ import {
   withinLaunch,
 } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
+import { asyncQueue } from "./async-queue";
 import { claudeQueryOptionsOf, readClaudeBlock } from "./claude-query-options";
 import { windowOfSession } from "./claude-result-hook";
 import type { AnswerUsage } from "./claude-sessions";
@@ -51,49 +52,6 @@ export interface ClaudeSdkDeps {
   query?: typeof query;
   readBlock?: (program: string) => Promise<string | undefined>;
   readProgram?: (name: string) => string;
-}
-
-/** A minimal single-consumer async queue for streaming `SDKUserMessage` prompts to `query()`. */
-function userMessageQueue() {
-  const queued: SDKUserMessage[] = [];
-  let waiting: ((r: IteratorResult<SDKUserMessage>) => void) | undefined;
-  let isClosed = false;
-  const iterable: AsyncIterable<SDKUserMessage> = {
-    [Symbol.asyncIterator]: () => ({
-      next() {
-        const next = queued.shift();
-        if (next) {
-          return Promise.resolve({ done: false, value: next });
-        }
-        if (isClosed) {
-          return Promise.resolve({ done: true, value: undefined });
-        }
-        return new Promise((resolve) => {
-          waiting = resolve;
-        });
-      },
-    }),
-  };
-  return {
-    end() {
-      isClosed = true;
-      waiting?.({ done: true, value: undefined });
-      waiting = undefined;
-    },
-    iterable,
-    push(msg: SDKUserMessage) {
-      if (isClosed) {
-        return;
-      }
-      if (waiting) {
-        const r = waiting;
-        waiting = undefined;
-        r({ done: false, value: msg });
-      } else {
-        queued.push(msg);
-      }
-    },
-  };
 }
 
 interface ActiveTurn extends ActiveTurnBase {
@@ -410,7 +368,7 @@ const openOf =
       ),
       windowOf: windowOfSession(() => q),
     });
-    const input = userMessageQueue();
+    const input = asyncQueue<SDKUserMessage>();
     const q: Query = (deps.query ?? query)({
       options,
       prompt: input.iterable,

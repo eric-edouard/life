@@ -4,6 +4,9 @@ Reference: the existing helper for each need in the server. Before adding a help
 
 | Need | Use |
 |---|---|
+| A byte stream line by line | `linesFrom` (`core/line-stream.ts`) |
+| The keys with the highest scores | `topKeys` (`core/lists.ts`) |
+| The first file a glob finds in a folder that may not be there | `firstFileOf` (`core/files.ts`) |
 | Opening a chat in its original app | `Descriptor.chatOpenOf` (`sources/shared/contract.ts`), each source's exact-thread link, using the facts in `ChatOpenFacts` (`sources/shared/networks.ts`) |
 | Whether a chat's language needs translation for the owner | `isTranslated` (`memory/identity/languages.ts`); `ChatLanguage.isTranslated` (`apps/ios/LifeWire/Sources/LifeWire/Messaging/ChatLanguage.swift`) follows the same language-rule fixture |
 | A language name's ISO code | `languageCodeOf` (`memory/identity/languages.ts`) |

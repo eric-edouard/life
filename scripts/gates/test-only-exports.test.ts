@@ -49,6 +49,8 @@ test("no new production export is used only by tests", async (): Promise<void> =
     "fallow",
     "--no-cache",
     "dead-code",
+    // The type-aware sidecar does not run under `--bun`, and production reachability needs none.
+    "--no-type-aware",
     "--production",
     "--unused-exports",
     "--format",

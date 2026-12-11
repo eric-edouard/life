@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMeasuredCopy } from "../../../core/clock";
 import { linesOf } from "../../../core/file-lines";
+import { firstFileOf } from "../../../core/files";
 import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
 import { claudeExchangesOf } from "../../../core/session-exchanges";
@@ -13,28 +14,14 @@ import {
 import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import type { Agent, Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
-import {
-  cwdOf,
-  isMissing,
-  isRunByAnother,
-  readOwnChildren,
-} from "../host-sessions";
+import { cwdOf, isRunByAnother, readOwnChildren } from "../host-sessions";
 
 // Claude Code's host sessions: its transcripts under the desk's login, whether a process holds one, opening and listing
 // one in his Claude app, and where a frozen copy's turns go. The runtime is `claude-sdk-runtime.ts`.
 
 /** The session's transcript's path, if Claude wrote one under the desk's login (`deskClaudeHome`). */
-export const transcriptOf = (ref: string) => {
-  const projects = join(deskClaudeHome(), "projects");
-  try {
-    const path = new Bun.Glob(`*/${ref}.jsonl`).scanSync(projects).next().value;
-    return path ? join(projects, path) : undefined;
-  } catch (e) {
-    if (!isMissing(e)) {
-      throw e;
-    }
-  }
-};
+export const transcriptOf = (ref: string) =>
+  firstFileOf(`*/${ref}.jsonl`, join(deskClaudeHome(), "projects"));
 
 /**
  * Whether a process runs Claude on session `ref`: Claude's own record names a live one (his app, a terminal or the

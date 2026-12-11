@@ -35,6 +35,33 @@
   "boundaries": {
     "zones": [
       {
+        "name": "core-io",
+        "patterns": [
+          "apps/server/src/core/agent-acts.ts",
+          "apps/server/src/core/clock.ts",
+          "apps/server/src/core/embedder.ts",
+          "apps/server/src/core/file-access.ts",
+          "apps/server/src/core/file-lines.ts",
+          "apps/server/src/core/file-read-cache.ts",
+          "apps/server/src/core/file-stamp.ts",
+          "apps/server/src/core/file-trigger.ts",
+          "apps/server/src/core/files.ts",
+          "apps/server/src/core/git.ts",
+          "apps/server/src/core/gog.ts",
+          "apps/server/src/core/hash.ts",
+          "apps/server/src/core/helper-environment.ts",
+          "apps/server/src/core/jsonl.ts",
+          "apps/server/src/core/lock.ts",
+          "apps/server/src/core/log.ts",
+          "apps/server/src/core/paths.ts",
+          "apps/server/src/core/pinned.ts",
+          "apps/server/src/core/platform.ts",
+          "apps/server/src/core/secret.ts",
+          "apps/server/src/core/settings.ts",
+          "apps/server/src/core/sqlite.ts"
+        ]
+      },
+      {
         "name": "core",
         "patterns": ["apps/server/src/core/**"]
       },
@@ -461,16 +488,23 @@
         "name": "voice-voices",
         "patterns": ["apps/voice-server/src/voices/**"]
       },
-      { "name": "design", "patterns": ["apps/design/**"] }
+      {
+        "name": "design",
+        "patterns": ["apps/design/**"]
+      }
     ],
     "rules": [
       {
+        "from": "core-io",
+        "allow": ["core"]
+      },
+      {
         "from": "core",
-        "allow": []
+        "allow": ["core-io"]
       },
       {
         "from": "wire",
-        "allow": ["core"]
+        "allow": ["core", "core-io"]
       },
       {
         "from": "push-relay",
@@ -478,36 +512,37 @@
       },
       {
         "from": "records",
-        "allow": ["core", "wire"]
+        "allow": ["core", "core-io", "wire"]
       },
       {
         "from": "models",
-        "allow": ["core", "records", "wire"]
+        "allow": ["core", "core-io", "records", "wire"]
       },
       {
         "from": "sources",
-        "allow": ["core", "records", "wire", "push-relay"]
+        "allow": ["core", "core-io", "records", "wire", "push-relay"]
       },
       {
         "from": "todo-list",
-        "allow": ["core", "records", "wire"]
+        "allow": ["core", "core-io", "records", "wire"]
       },
       {
         "from": "payments",
-        "allow": ["core", "records", "wire"]
+        "allow": ["core", "core-io", "records", "wire"]
       },
       {
         "from": "web-search",
-        "allow": ["core"]
+        "allow": ["core", "core-io"]
       },
       {
         "from": "apify",
-        "allow": ["core"]
+        "allow": ["core", "core-io"]
       },
       {
         "from": "memory-tests",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -546,6 +581,7 @@
         "from": "memory-allow-ledger",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -582,6 +618,7 @@
         "from": "memory-allow-matters",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -619,6 +656,7 @@
         "from": "memory-allow-decisions",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -656,6 +694,7 @@
         "from": "memory-entry",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -693,6 +732,7 @@
         "from": "memory-store",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -706,6 +746,7 @@
         "from": "memory-corrections",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -720,6 +761,7 @@
         "from": "memory-time",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -735,6 +777,7 @@
         "from": "memory-identity",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -751,6 +794,7 @@
         "from": "memory-asks",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -768,6 +812,7 @@
         "from": "memory-refs",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -786,6 +831,7 @@
         "from": "memory-runs",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -805,6 +851,7 @@
         "from": "memory-units",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -825,6 +872,7 @@
         "from": "memory-index",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -846,6 +894,7 @@
         "from": "memory-people",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -868,6 +917,7 @@
         "from": "memory-episodes",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -891,6 +941,7 @@
         "from": "memory-observations",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -915,6 +966,7 @@
         "from": "memory-ledger",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -941,6 +993,7 @@
         "from": "memory-pages",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -968,6 +1021,7 @@
         "from": "memory-intake",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -996,6 +1050,7 @@
         "from": "memory-communication-styles",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1025,6 +1080,7 @@
         "from": "memory-appointments",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1055,6 +1111,7 @@
         "from": "memory-search",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1086,6 +1143,7 @@
         "from": "memory-matters",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1119,6 +1177,7 @@
         "from": "memory-decisions",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1154,6 +1213,7 @@
         "from": "memory-reads",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1190,6 +1250,7 @@
         "from": "personal",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1228,6 +1289,7 @@
         "from": "events",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "payments",
@@ -1264,6 +1326,7 @@
         "from": "desk-reads",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1304,6 +1367,7 @@
         "from": "host-entry",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1366,12 +1430,13 @@
       },
       {
         "from": "runtime-contract",
-        "allow": ["core"]
+        "allow": ["core", "core-io"]
       },
       {
         "from": "desk-store-writes",
         "allow": [
           "core",
+          "core-io",
           "records",
           "memory-store",
           "memory-corrections",
@@ -1408,6 +1473,7 @@
         "from": "wake-rule",
         "allow": [
           "core",
+          "core-io",
           "records",
           "memory-store",
           "memory-corrections",
@@ -1444,6 +1510,7 @@
         "from": "desk-runtimes",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1511,6 +1578,7 @@
         "from": "desk-t3",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1578,6 +1646,7 @@
         "from": "desk-decisions",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1646,6 +1715,7 @@
         "from": "desk-assignments",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1715,6 +1785,7 @@
         "from": "desk-agent-turns",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1785,6 +1856,7 @@
         "from": "desk-moves",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1856,6 +1928,7 @@
         "from": "desk-wakes",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -1928,6 +2001,7 @@
         "from": "desk-caretaker",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2001,6 +2075,7 @@
         "from": "desk-main-session",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2075,6 +2150,7 @@
         "from": "desk-door",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2151,6 +2227,7 @@
         "from": "desk",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2229,6 +2306,7 @@
         "from": "desk-tests",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2309,6 +2387,7 @@
         "from": "host-tests",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2374,6 +2453,7 @@
         "from": "host-http",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2438,6 +2518,7 @@
         "from": "voice-tests",
         "allow": [
           "core",
+          "core-io",
           "push-relay",
           "sources",
           "voice-backup",
@@ -2462,15 +2543,15 @@
       },
       {
         "from": "voice-db",
-        "allow": ["core"]
+        "allow": ["core", "core-io"]
       },
       {
         "from": "voice-shared",
-        "allow": ["core", "voice-db"]
+        "allow": ["core", "core-io", "voice-db"]
       },
       {
         "from": "voice-store",
-        "allow": ["core", "voice-db", "voice-shared"]
+        "allow": ["core", "core-io", "voice-db", "voice-shared"]
       },
       {
         "from": "voice-workers",
@@ -2500,6 +2581,7 @@
         "from": "voice-entry",
         "allow": [
           "core",
+          "core-io",
           "voice-backup",
           "voice-cut",
           "voice-db",
@@ -2515,7 +2597,7 @@
       },
       {
         "from": "voice-phone",
-        "allow": ["core", "voice-db", "voice-store"]
+        "allow": ["core", "core-io", "voice-db", "voice-store"]
       },
       {
         "from": "voice-push",
@@ -2523,16 +2605,17 @@
       },
       {
         "from": "voice-mac",
-        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
       },
       {
         "from": "voice-cut",
-        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
       },
       {
         "from": "voice-thin-phone",
         "allow": [
           "core",
+          "core-io",
           "voice-cut",
           "voice-db",
           "voice-shared",
@@ -2541,12 +2624,13 @@
       },
       {
         "from": "voice-speakers",
-        "allow": ["core", "voice-db", "voice-shared", "voice-store"]
+        "allow": ["core", "core-io", "voice-db", "voice-shared", "voice-store"]
       },
       {
         "from": "voice-transcribe",
         "allow": [
           "core",
+          "core-io",
           "voice-cut",
           "voice-db",
           "voice-mac",
@@ -2559,6 +2643,7 @@
         "from": "voice-intelligence",
         "allow": [
           "core",
+          "core-io",
           "voice-db",
           "voice-mac",
           "voice-push",
@@ -2572,6 +2657,7 @@
         "from": "voice-naming",
         "allow": [
           "core",
+          "core-io",
           "voice-db",
           "voice-intelligence",
           "voice-mac",
@@ -2585,6 +2671,7 @@
         "from": "voice-search",
         "allow": [
           "core",
+          "core-io",
           "voice-db",
           "voice-shared",
           "voice-store",
@@ -2595,6 +2682,7 @@
         "from": "voice-backup",
         "allow": [
           "core",
+          "core-io",
           "voice-db",
           "voice-push",
           "voice-shared",
@@ -2605,6 +2693,7 @@
         "from": "voice-reads",
         "allow": [
           "core",
+          "core-io",
           "voice-backup",
           "voice-db",
           "voice-intelligence",
@@ -2622,6 +2711,7 @@
         "from": "voice-routes",
         "allow": [
           "core",
+          "core-io",
           "push-relay",
           "voice-backup",
           "voice-cut",
@@ -2649,6 +2739,7 @@
         "from": "host-settings",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2712,6 +2803,7 @@
         "from": "host-design",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2775,6 +2867,7 @@
         "from": "host-watcher",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2838,6 +2931,7 @@
         "from": "host-processes",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2901,6 +2995,7 @@
         "from": "host-cards",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -2964,6 +3059,7 @@
         "from": "host-platform",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3028,6 +3124,7 @@
         "from": "host-setup",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3091,6 +3188,7 @@
         "from": "host-agents",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3154,6 +3252,7 @@
         "from": "host-status",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3217,6 +3316,7 @@
         "from": "host-release-steps",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3280,6 +3380,7 @@
         "from": "host-acts",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3343,6 +3444,7 @@
         "from": "host-search",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3406,6 +3508,7 @@
         "from": "host-integrations",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3469,6 +3572,7 @@
         "from": "host-connector",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3532,6 +3636,7 @@
         "from": "host-commands",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3596,6 +3701,7 @@
         "from": "host-windows",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3660,6 +3766,7 @@
         "from": "host-night",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3723,6 +3830,7 @@
         "from": "host-messaging",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3786,6 +3894,7 @@
         "from": "host-outputs",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3849,6 +3958,7 @@
         "from": "host-backups",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3912,6 +4022,7 @@
         "from": "host-matters",
         "allow": [
           "core",
+          "core-io",
           "models",
           "sources",
           "todo-list",
@@ -3971,12 +4082,20 @@
           "host-http"
         ]
       },
-      { "from": "design", "allow": [] }
+      {
+        "from": "design",
+        "allow": []
+      }
     ]
   },
   "ignoreBinaries": ["pdfunite", "xcodegen"],
   "rulePacks": ["rules/fallow/life.json"],
+  "typeAware": {
+    "enabled": true,
+    "require": "complete"
+  },
   "rules": {
+    "private-type-leaks": "off",
     "complexity-cognitive": "off",
     "complexity-cyclomatic": "off",
     "complexity-crap": "off"

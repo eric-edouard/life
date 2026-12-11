@@ -6,6 +6,16 @@ import { daysBefore } from "./clock";
 export const count = (n: number, noun: string) =>
   `${n} ${noun}${n === 1 ? "" : "s"}`;
 
+/** The `limit` keys of `scores` with the highest score, ties by key. */
+export const topKeys = (
+  scores: ReadonlyMap<string, number>,
+  limit: number
+): string[] =>
+  [...scores]
+    .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([key]) => key);
+
 /** The first items of `list` whose sizes add up to `budget` at most. */
 export function within<T>(list: T[], budget: number, size: (x: T) => number) {
   let used = 0;

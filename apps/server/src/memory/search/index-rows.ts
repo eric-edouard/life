@@ -104,13 +104,7 @@ export function latest(
        order by o.date desc, o.at desc`
     )
     .all(value)
-    .filter(
-      (r) =>
-        !isDeleted(
-          { channel: r.channel, id: r.id, ref: r.ref ?? "", unit: r.unit },
-          deleted
-        )
-    );
+    .filter((r) => !isDeleted(r, deleted));
   return limit < 0 ? rows : rows.slice(0, limit);
 }
 

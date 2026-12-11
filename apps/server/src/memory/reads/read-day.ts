@@ -330,13 +330,7 @@ export async function readDayParts(
            order by o.importance desc, o.at`
       )
       .all(date)
-      .filter(
-        (f) =>
-          !isDeleted(
-            { channel: f.channel, id: f.id, ref: f.ref ?? "", unit: f.unit },
-            deleted
-          )
-      )
+      .filter((f) => !isDeleted(f, deleted))
       .slice(0, DAY_FACTS);
     const of = shownEpisode(byEpisode, new Set(episodes));
     const observationsOf = (m: Episode | undefined) =>

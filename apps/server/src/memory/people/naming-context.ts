@@ -1,4 +1,5 @@
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { topKeys } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups } from "../../records/source";
@@ -254,10 +255,7 @@ export function topSoundMatchesOf(
       }
     }
   }
-  return [...scores.entries()]
-    .toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([ref]) => ref);
+  return topKeys(scores, limit);
 }
 
 /**

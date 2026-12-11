@@ -165,7 +165,3 @@ export async function isSessionHolder(r: { entrypoint: string; pid: number }) {
     ? TERMINAL_LAUNCHER.test(line)
     : basename(line) === "claude";
 }
-
-/** Whether `e` is a file or folder that is not there. */
-export const isMissing = (e: unknown) =>
-  (e as { code?: string }).code === "ENOENT";

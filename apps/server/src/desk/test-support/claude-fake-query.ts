@@ -1,4 +1,5 @@
 import "../../test-data/only-in-tests";
+import { asyncQueue } from "../runtimes/claude/async-queue";
 import type { ClaudeSdkDeps } from "../runtimes/claude/claude-sdk-runtime";
 
 // The SDK's own types, through the runtime's: only the runtimes name the SDK (`scripts/gates/imports.test.ts`).
@@ -178,22 +179,12 @@ export function fakeQueryFactory(
     const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
       Symbol.asyncIterator
     ]();
-    const outQueue: SDKMessage[] = [];
-    let outWait: ((r: IteratorResult<SDKMessage>) => void) | undefined;
-    const emit = (m: SDKMessage) => {
-      if (outWait) {
-        const w = outWait;
-        outWait = undefined;
-        w({ done: false, value: m });
-      } else {
-        outQueue.push(m);
-      }
-    };
+    const out = asyncQueue<SDKMessage>();
+    const emit = out.push;
     const finish = () => {
       closed = true;
       pendingCancel?.();
-      outWait?.({ done: true, value: undefined });
-      outWait = undefined;
+      out.end();
     };
 
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: a made-up SDK stream, kept whole to read as one
@@ -386,22 +377,7 @@ export function fakeQueryFactory(
     })();
 
     return {
-      [Symbol.asyncIterator]() {
-        return {
-          next() {
-            const m = outQueue.shift();
-            if (m) {
-              return Promise.resolve({ done: false, value: m });
-            }
-            if (closed) {
-              return Promise.resolve({ done: true, value: undefined });
-            }
-            return new Promise((resolve) => {
-              outWait = resolve;
-            });
-          },
-        };
-      },
+      [Symbol.asyncIterator]: out.iterable[Symbol.asyncIterator],
       close() {
         finish();
       },

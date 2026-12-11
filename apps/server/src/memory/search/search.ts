@@ -212,13 +212,7 @@ function matchedLines(
     `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
     obsIds
   )
-    .filter(
-      (r) =>
-        !isDeleted(
-          { channel: r.channel, id: r.id, ref: r.ref ?? "", unit: r.unit },
-          d
-        )
-    )
+    .filter((r) => !isDeleted(r, d))
     .map(observationLine);
   const units = unitRowsOf(db, unitIds, d).map(unitLine);
   if (observations.length + units.length === 0) {

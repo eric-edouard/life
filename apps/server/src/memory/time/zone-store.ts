@@ -1,4 +1,3 @@
-import { statSync } from "node:fs";
 import {
   clock,
   DAY,
@@ -6,6 +5,7 @@ import {
   iso as instantAt,
   MIN,
 } from "../../core/clock";
+import { keptReader } from "../../core/file-read-cache";
 import { rowsOf } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -26,22 +26,17 @@ export interface ZoneLine {
   tz: string;
 }
 
-let cache = { list: [] as ZoneLine[], mtime: -1 };
-
 /**
  * The records by `from` (a later line at the same `from` replaces an earlier one: the sort is stable), read again
  * when the file changed (the watcher runs for days; a tick may append meanwhile).
  */
-export function readZones() {
-  const mtime = statSync(ZONES, { throwIfNoEntry: false })?.mtimeMs ?? -1;
-  if (mtime !== cache.mtime) {
-    const list = (mtime === -1 ? [] : rowsOf(ZONES, Zone))
-      .map((z) => ({ from: Date.parse(z.from), source: z.source, tz: z.tz }))
-      .toSorted((a, b) => a.from - b.from);
-    cache = { list, mtime };
-  }
-  return cache.list;
-}
+const keptZones = keptReader((): ZoneLine[] =>
+  rowsOf(ZONES, Zone)
+    .map((z) => ({ from: Date.parse(z.from), source: z.source, tz: z.tz }))
+    .toSorted((x, y) => x.from - y.from)
+);
+
+export const readZones = () => keptZones(ZONES);
 
 /** The owner's time zone at `iso`: the latest record from before it (the first one before them all). */
 export function zoneAt(iso: string) {

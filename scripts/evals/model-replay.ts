@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { digest } from "@life/server/src/core/hash";
+import { stringsOf } from "@life/server/src/memory/pages/situation-parts";
 import { readLines } from "../../apps/server/src/core/file-lines";
 import { RULES_HEADING } from "../../apps/server/src/core/life-names";
 
@@ -47,12 +48,6 @@ const instructionsOf = (servers: string[], texts: string[]) => {
 /** The server a tool `mcp__<server>__<tool>` belongs to. */
 const MCP_SERVER = /^mcp__(.+?)__/;
 /** Every string in `v`, at any depth. */
-const stringsIn = (v: unknown): string[] => {
-  if (typeof v === "string") {
-    return [v];
-  }
-  return v && typeof v === "object" ? Object.values(v).flatMap(stringsIn) : [];
-};
 /** A block's tool call, when it is a tool's answer: answers to calls made at once come back in the order they ended. */
 const answeredOf = (b: unknown) =>
   (b as { tool_use_id?: string } | null)?.tool_use_id ?? "";
@@ -117,9 +112,9 @@ export function fingerprintOf(method: string, path: string, body: string) {
         )
       ),
     ],
-    stringsIn([r?.system, r?.messages])
+    stringsOf([r?.system, r?.messages])
   );
-  const rules = stringsIn(r?.system).flatMap((t) =>
+  const rules = stringsOf(r?.system).flatMap((t) =>
     t.includes(RULES_HEADING) ? [t.slice(t.indexOf(RULES_HEADING))] : []
   );
   // Only when there are any: a request without them keeps the fingerprint it had.
