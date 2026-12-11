@@ -63,6 +63,14 @@
       "zones": ["core-pure", "records", "wire", "memory-time"],
       "exclude": ["**/*.test.ts"],
       "message": "Keep Bun filesystem I/O in its owning adapter."
+    },
+    {
+      "id": "pure-bun-shell",
+      "kind": "banned-call",
+      "callees": ["Bun.spawn", "Bun.spawnSync"],
+      "zones": ["core-pure", "records", "wire", "memory-time"],
+      "exclude": ["**/*.test.ts"],
+      "message": "Keep subprocesses in their owning adapter."
     }
   ]
 }

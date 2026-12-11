@@ -35,10 +35,19 @@
   "boundaries": {
     "zones": [
       {
+        "name": "core-tests",
+        "patterns": ["apps/server/src/core/**/*.test.ts"]
+      },
+      {
+        "name": "core-clock",
+        "patterns": ["apps/server/src/core/clock.ts"]
+      },
+      {
         "name": "core-io",
         "patterns": [
+          "apps/server/src/core/add-ons.ts",
           "apps/server/src/core/agent-acts.ts",
-          "apps/server/src/core/clock.ts",
+          "apps/server/src/core/chat-file-token.ts",
           "apps/server/src/core/embedder.ts",
           "apps/server/src/core/file-access.ts",
           "apps/server/src/core/file-lines.ts",
@@ -50,12 +59,17 @@
           "apps/server/src/core/gog.ts",
           "apps/server/src/core/hash.ts",
           "apps/server/src/core/helper-environment.ts",
+          "apps/server/src/core/imessage-automation.ts",
           "apps/server/src/core/jsonl.ts",
           "apps/server/src/core/lock.ts",
           "apps/server/src/core/log.ts",
+          "apps/server/src/core/outputs.ts",
           "apps/server/src/core/paths.ts",
           "apps/server/src/core/pinned.ts",
           "apps/server/src/core/platform.ts",
+          "apps/server/src/core/proc.ts",
+          "apps/server/src/core/push-id.ts",
+          "apps/server/src/core/replay.ts",
           "apps/server/src/core/secret.ts",
           "apps/server/src/core/settings.ts",
           "apps/server/src/core/sqlite.ts"
@@ -495,16 +509,24 @@
     ],
     "rules": [
       {
+        "from": "core-clock",
+        "allow": []
+      },
+      {
+        "from": "core-tests",
+        "allow": ["core-clock", "core-pure", "core-io"]
+      },
+      {
         "from": "core-io",
-        "allow": ["core-pure"]
+        "allow": ["core-clock", "core-pure"]
       },
       {
         "from": "core-pure",
-        "allow": ["core-io"]
+        "allow": ["core-clock"]
       },
       {
         "from": "wire",
-        "allow": ["core-pure", "core-io"]
+        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "push-relay",
@@ -512,36 +534,44 @@
       },
       {
         "from": "records",
-        "allow": ["core-pure", "core-io", "wire"]
+        "allow": ["core-pure", "core-clock", "core-io", "wire"]
       },
       {
         "from": "models",
-        "allow": ["core-pure", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
       },
       {
         "from": "sources",
-        "allow": ["core-pure", "core-io", "records", "wire", "push-relay"]
+        "allow": [
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "records",
+          "wire",
+          "push-relay"
+        ]
       },
       {
         "from": "todo-list",
-        "allow": ["core-pure", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
       },
       {
         "from": "payments",
-        "allow": ["core-pure", "core-io", "records", "wire"]
+        "allow": ["core-pure", "core-clock", "core-io", "records", "wire"]
       },
       {
         "from": "web-search",
-        "allow": ["core-pure", "core-io"]
+        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "apify",
-        "allow": ["core-pure", "core-io"]
+        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "memory-tests",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -581,6 +611,7 @@
         "from": "memory-allow-ledger",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -618,6 +649,7 @@
         "from": "memory-allow-matters",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -656,6 +688,7 @@
         "from": "memory-allow-decisions",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -694,6 +727,7 @@
         "from": "memory-entry",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -732,6 +766,7 @@
         "from": "memory-store",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -746,6 +781,7 @@
         "from": "memory-corrections",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -761,6 +797,7 @@
         "from": "memory-time",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -777,6 +814,7 @@
         "from": "memory-identity",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -794,6 +832,7 @@
         "from": "memory-asks",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -812,6 +851,7 @@
         "from": "memory-refs",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -831,6 +871,7 @@
         "from": "memory-runs",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -851,6 +892,7 @@
         "from": "memory-units",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -872,6 +914,7 @@
         "from": "memory-index",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -894,6 +937,7 @@
         "from": "memory-people",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -917,6 +961,7 @@
         "from": "memory-episodes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -941,6 +986,7 @@
         "from": "memory-observations",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -966,6 +1012,7 @@
         "from": "memory-ledger",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -993,6 +1040,7 @@
         "from": "memory-pages",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1021,6 +1069,7 @@
         "from": "memory-intake",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1050,6 +1099,7 @@
         "from": "memory-communication-styles",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1080,6 +1130,7 @@
         "from": "memory-appointments",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1111,6 +1162,7 @@
         "from": "memory-search",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1143,6 +1195,7 @@
         "from": "memory-matters",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1177,6 +1230,7 @@
         "from": "memory-decisions",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1213,6 +1267,7 @@
         "from": "memory-reads",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1250,6 +1305,7 @@
         "from": "personal",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1289,6 +1345,7 @@
         "from": "events",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1326,6 +1383,7 @@
         "from": "desk-reads",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1367,6 +1425,7 @@
         "from": "host-entry",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1430,12 +1489,13 @@
       },
       {
         "from": "runtime-contract",
-        "allow": ["core-pure", "core-io"]
+        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "desk-store-writes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "records",
           "memory-store",
@@ -1473,6 +1533,7 @@
         "from": "wake-rule",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "records",
           "memory-store",
@@ -1510,6 +1571,7 @@
         "from": "desk-runtimes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1578,6 +1640,7 @@
         "from": "desk-t3",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1646,6 +1709,7 @@
         "from": "desk-decisions",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1715,6 +1779,7 @@
         "from": "desk-assignments",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1785,6 +1850,7 @@
         "from": "desk-agent-turns",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1856,6 +1922,7 @@
         "from": "desk-moves",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -1928,6 +1995,7 @@
         "from": "desk-wakes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2001,6 +2069,7 @@
         "from": "desk-caretaker",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2075,6 +2144,7 @@
         "from": "desk-main-session",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2150,6 +2220,7 @@
         "from": "desk-door",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2227,6 +2298,7 @@
         "from": "desk",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2306,6 +2378,7 @@
         "from": "desk-tests",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2387,6 +2460,7 @@
         "from": "host-tests",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2453,6 +2527,7 @@
         "from": "host-http",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2518,6 +2593,7 @@
         "from": "voice-tests",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "push-relay",
           "sources",
@@ -2543,15 +2619,21 @@
       },
       {
         "from": "voice-db",
-        "allow": ["core-pure", "core-io"]
+        "allow": ["core-pure", "core-clock", "core-io"]
       },
       {
         "from": "voice-shared",
-        "allow": ["core-pure", "core-io", "voice-db"]
+        "allow": ["core-pure", "core-clock", "core-io", "voice-db"]
       },
       {
         "from": "voice-store",
-        "allow": ["core-pure", "core-io", "voice-db", "voice-shared"]
+        "allow": [
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "voice-db",
+          "voice-shared"
+        ]
       },
       {
         "from": "voice-workers",
@@ -2581,6 +2663,7 @@
         "from": "voice-entry",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-backup",
           "voice-cut",
@@ -2597,7 +2680,13 @@
       },
       {
         "from": "voice-phone",
-        "allow": ["core-pure", "core-io", "voice-db", "voice-store"]
+        "allow": [
+          "core-pure",
+          "core-clock",
+          "core-io",
+          "voice-db",
+          "voice-store"
+        ]
       },
       {
         "from": "voice-push",
@@ -2607,6 +2696,7 @@
         "from": "voice-mac",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-shared",
@@ -2617,6 +2707,7 @@
         "from": "voice-cut",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-shared",
@@ -2627,6 +2718,7 @@
         "from": "voice-thin-phone",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-cut",
           "voice-db",
@@ -2638,6 +2730,7 @@
         "from": "voice-speakers",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-shared",
@@ -2648,6 +2741,7 @@
         "from": "voice-transcribe",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-cut",
           "voice-db",
@@ -2661,6 +2755,7 @@
         "from": "voice-intelligence",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-mac",
@@ -2675,6 +2770,7 @@
         "from": "voice-naming",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-intelligence",
@@ -2689,6 +2785,7 @@
         "from": "voice-search",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-shared",
@@ -2700,6 +2797,7 @@
         "from": "voice-backup",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-db",
           "voice-push",
@@ -2711,6 +2809,7 @@
         "from": "voice-reads",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "voice-backup",
           "voice-db",
@@ -2729,6 +2828,7 @@
         "from": "voice-routes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "push-relay",
           "voice-backup",
@@ -2757,6 +2857,7 @@
         "from": "host-settings",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2821,6 +2922,7 @@
         "from": "host-design",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2885,6 +2987,7 @@
         "from": "host-watcher",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -2949,6 +3052,7 @@
         "from": "host-processes",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3013,6 +3117,7 @@
         "from": "host-cards",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3077,6 +3182,7 @@
         "from": "host-platform",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3142,6 +3248,7 @@
         "from": "host-setup",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3206,6 +3313,7 @@
         "from": "host-agents",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3270,6 +3378,7 @@
         "from": "host-status",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3334,6 +3443,7 @@
         "from": "host-release-steps",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3398,6 +3508,7 @@
         "from": "host-acts",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3462,6 +3573,7 @@
         "from": "host-search",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3526,6 +3638,7 @@
         "from": "host-integrations",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3590,6 +3703,7 @@
         "from": "host-connector",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3654,6 +3768,7 @@
         "from": "host-commands",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3719,6 +3834,7 @@
         "from": "host-windows",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3784,6 +3900,7 @@
         "from": "host-night",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3848,6 +3965,7 @@
         "from": "host-messaging",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3912,6 +4030,7 @@
         "from": "host-outputs",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -3976,6 +4095,7 @@
         "from": "host-backups",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
@@ -4040,6 +4160,7 @@
         "from": "host-matters",
         "allow": [
           "core-pure",
+          "core-clock",
           "core-io",
           "models",
           "sources",
