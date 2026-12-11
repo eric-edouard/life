@@ -58,6 +58,8 @@
   "apps/server/src/host/platform/computer-mac.ts:readComputerOnMac|../../core/proc:exec|c551c574f0aefd6f": 1,
   "apps/server/src/host/platform/host-platform-mac.ts:MAC_HOST|../../core/proc:execOk|eaf046746fc15a54": 1,
   "apps/server/src/host/platform/host-platform-mac.ts:MAC_HOST|../../core/proc:exec|f2e3eb4a36eda770": 1,
+  "apps/server/src/host/platform/host-platform-mac.ts:MAC_HOST|../../core/proc:execOk|f36c73fae3872fda": 1,
+  "apps/server/src/host/platform/host-platform-mac.ts:MAC_HOST|Bun:spawnSync|a2accf1c975ec387": 1,
   "apps/server/src/host/platform/launchd-mac.ts:keepRunning|../../core/proc:execOk|2b51d4a0faedf7b7": 1,
   "apps/server/src/host/platform/launchd-mac.ts:keepRunning|node:fs:writeFileSync|d05427c372dcc501": 1,
   "apps/server/src/host/platform/launchd-mac.ts:readJobState|../../core/proc:exec|0df8fa2b13791a49": 1,
