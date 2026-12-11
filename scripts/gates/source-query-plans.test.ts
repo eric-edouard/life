@@ -1,7 +1,7 @@
 // Every registered source's reads, explained on disposable stores opened by the production openers (the archive's) or
 // holding the app's own schema rows (Messages, Mail, Photos): no SCAN of a big table outside BASELINE, which only shrinks.
 import { Database } from "bun:sqlite";
-import { describe, expect, test as it, onTestFinished, spyOn } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -249,7 +249,7 @@ const BASELINE: Record<string, Record<string, number>> = {
 };
 
 // Parameterized readers only. Calling SOURCES' closures would open the owner's stores.
-it("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposable-store plan fixture", async () => {
+test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposable-store plan fixture", async () => {
   const root = mkdtempSync(join(tmpdir(), "source-query-plans-"));
   onTestFinished(() => rmSync(root, { force: true, recursive: true }));
   const hs = lineHomeserver();
@@ -583,7 +583,7 @@ function expectIndexed(
   ).toEqual(MESSAGING_BASELINE[name]);
 }
 
-it("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
+test("bridged reads: the list, a page each way, a message's versions, read through, changed and a message's instant seek by index", () => {
   const hs = lineHomeserver();
   onTestFinished(() => {
     hs.hs.close();
@@ -630,7 +630,7 @@ it("bridged reads: the list, a page each way, a message's versions, read through
   });
 });
 
-it("WhatsApp reads: the list, a page each way, versions, changed and a message's instant seek by index", () => {
+test("WhatsApp reads: the list, a page each way, versions, changed and a message's instant seek by index", () => {
   const dir = mkdtempSync(join(tmpdir(), "plans-wa-"));
   const archive = join(dir, "archive");
   const whatsapp = join(dir, "app");
@@ -676,7 +676,7 @@ it("WhatsApp reads: the list, a page each way, versions, changed and a message's
   });
 });
 
-it("capture-windowed-query-plans: iMessage messaging reads explain all queries under flagIndexScans", () => {
+test("capture-windowed-query-plans: iMessage messaging reads explain all queries under flagIndexScans", () => {
   const dir = mkdtempSync(join(tmpdir(), "plans-im-"));
   const path = join(dir, "chat.db");
   const db = new Database(path);
@@ -724,7 +724,7 @@ it("capture-windowed-query-plans: iMessage messaging reads explain all queries u
   });
 });
 
-it("capture-archive-at-index-gate: an archive missing its (at) index is caught scanning messages", () => {
+test("capture-archive-at-index-gate: an archive missing its (at) index is caught scanning messages", () => {
   const archive = mkdtempSync(join(tmpdir(), "plans-no-at-"));
   onTestFinished(() => rmSync(archive, { force: true, recursive: true }));
   openWhatsapp(archive).close();
@@ -745,7 +745,7 @@ it("capture-archive-at-index-gate: an archive missing its (at) index is caught s
   ).toContain("whatsapp.read: SCAN messages");
 });
 
-it("capture-read-paths-typed: a Descriptor member left out of READ_PATHS does not compile", () => {
+test("capture-read-paths-typed: a Descriptor member left out of READ_PATHS does not compile", () => {
   const { read: _read, ...withoutRead } = READ_PATHS;
   // @ts-expect-error `read` is a Descriptor member, so READ_PATHS must classify it
   const unclassified: typeof READ_PATHS = withoutRead;

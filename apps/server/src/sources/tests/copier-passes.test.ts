@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test as it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,7 +58,7 @@ function phoneFixture() {
   return { add, copy, db, dir, edit, source, versions };
 }
 
-it("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing", () => {
+test("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one slice each, then nothing", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -82,7 +82,7 @@ it("capture-copier-one-slice-per-pass: a backlog of 3 slices takes 3 passes, one
   ]);
 });
 
-it("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged store is never opened again", () => {
+test("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged store is never opened again", () => {
   const phone = phoneFixture();
   phone.add(1);
   expect(phone.copy()).toBe(1);
@@ -102,7 +102,7 @@ it("capture-unchanged-poll-opens-no-store: once nothing is open, an unchanged st
   }
 });
 
-it("capture-phone-late-synced-and-old-edit-archived: a call synced late with an old date lands; an edit to an old call lands within one lap", () => {
+test("capture-phone-late-synced-and-old-edit-archived: a call synced late with an old date lands; an edit to an old call lands within one lap", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(2 * SLICE)) {
     phone.add(pk);
@@ -118,7 +118,7 @@ it("capture-phone-late-synced-and-old-edit-archived: a call synced late with an 
   expect(phone.versions().at(-1)).toEqual([`call-${2 * SLICE}`, 99]);
 });
 
-it("capture-open-lap-continues-without-stamp-change: an unchanged stamp never hides an open lap", () => {
+test("capture-open-lap-continues-without-stamp-change: an unchanged stamp never hides an open lap", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -136,7 +136,7 @@ it("capture-open-lap-continues-without-stamp-change: an unchanged stamp never hi
   expect(JSON.parse(readFileSync(checkpoint, "utf8")).lap).toBeUndefined();
 });
 
-it("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with an old edit time, and a deletion with no edit, are archived", () => {
+test("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with an old edit time, and a deletion with no edit, are archived", () => {
   const notes = notesFixture();
   const copy = () => copyNotes(notes.source, notes.dir, notes.now, SLICE);
   notes.save(1, noteData("first"));
@@ -149,7 +149,7 @@ it("capture-notes-old-edit-time-and-delete-flip-archived: a note arriving with a
   expect(copy()).toBe(1);
 });
 
-it("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice lap lands in the very next pass", () => {
+test("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice lap lands in the very next pass", () => {
   const { add, dir, now, source } = whatsappFixture();
   const bridges = join(source, "no-bridges");
   const copy = (ms: number) =>
@@ -176,7 +176,7 @@ it("capture-whatsapp-fresh-row-first-pass: a message arriving behind a 3-slice l
   ).toBeDefined();
 });
 
-it("two copiers sharing one archive both move in one round, one with a backlog", () => {
+test("two copiers sharing one archive both move in one round, one with a backlog", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(3 * SLICE)) {
     phone.add(pk);
@@ -201,7 +201,7 @@ function abortInserts(path: string, table: string) {
   };
 }
 
-it("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice", () => {
+test("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-slice commits nothing, and the next re-reads only that slice", () => {
   const phone = phoneFixture();
   for (const pk of pksTo(2 * SLICE)) {
     phone.add(pk);
