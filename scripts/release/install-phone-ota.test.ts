@@ -7,7 +7,7 @@ import {
   exportOptionsPlist,
   otaInstallLink,
   otaManifestPlist,
-  otaVariantOf,
+  otaTargetsOf,
   parseChanges,
   parseCliArgs,
   parseTailscaleHost,
@@ -16,14 +16,8 @@ import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, otaLandingHtml, statusOf } from "./ota-server";
 import { normalizeHexSerial } from "./ota-signing";
 
-test("otaVariantOf defines full prod targets and slim dev target", () => {
-  const prod = otaVariantOf("prod", "com.example.life");
-  expect(prod.scheme).toBe("Life");
-  expect(prod.bundleId).toBe("com.example.life");
-  expect(prod.defaultConfiguration).toBe("Release");
-  expect(prod.defaultPort).toBe(8445);
-  expect(prod.localPort).toBe(46_245);
-  expect(prod.targets.map((t) => t.bundleId)).toEqual([
+test("otaTargetsOf defines the full Life app targets", () => {
+  expect(otaTargetsOf("com.example.life").map((t) => t.bundleId)).toEqual([
     "com.example.life",
     "com.example.life.widgets",
     "com.example.life.notification-service",
@@ -31,17 +25,9 @@ test("otaVariantOf defines full prod targets and slim dev target", () => {
     "com.example.life.watchkitapp",
     "com.example.life.watchkitapp.widgets",
   ]);
-
-  const dev = otaVariantOf("dev", "com.example.life");
-  expect(dev.scheme).toBe("LifeDev");
-  expect(dev.bundleId).toBe("com.example.life.dev");
-  expect(dev.defaultConfiguration).toBe("Debug");
-  expect(dev.defaultPort).toBe(8444);
-  expect(dev.localPort).toBe(46_244);
-  expect(dev.targets.map((t) => t.bundleId)).toEqual(["com.example.life.dev"]);
 });
 
-test("otaVariantOf prod covers every transitive target dependency of Life in project.yml", () => {
+test("otaTargetsOf covers every transitive target dependency of Life in project.yml", () => {
   const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
   const targets = project.targets as Record<
     string,
@@ -69,33 +55,25 @@ test("otaVariantOf prod covers every transitive target dependency of Life in pro
     }
   };
   visit("Life");
-  const actual = otaVariantOf("prod", baseBundleId).targets.map(
-    (t) => t.bundleId
-  );
+  const actual = otaTargetsOf(baseBundleId).map((t) => t.bundleId);
   expect(actual.toSorted()).toEqual([...expected].toSorted());
 });
 
-test("parseCliArgs selects prod by default and dev with --dev, with config and port overrides", () => {
-  const prod = parseCliArgs([], "com.example.life");
-  expect(prod.variant.kind).toBe("prod");
+test("parseCliArgs defaults to Release and accepts debug, port and notes overrides", () => {
+  const prod = parseCliArgs([]);
   expect(prod.configuration).toBe("Release");
   expect(prod.port).toBe(8445);
 
-  const prodDebug = parseCliArgs(
-    ["--debug", "--port", "9000", "--notes", "test"],
-    "com.example.life"
-  );
+  const prodDebug = parseCliArgs([
+    "--debug",
+    "--port",
+    "9000",
+    "--notes",
+    "test",
+  ]);
   expect(prodDebug.configuration).toBe("Debug");
   expect(prodDebug.port).toBe(9000);
   expect(prodDebug.notes).toBe("test");
-
-  const dev = parseCliArgs(["--dev"], "com.example.life");
-  expect(dev.variant.kind).toBe("dev");
-  expect(dev.configuration).toBe("Debug");
-  expect(dev.port).toBe(8444);
-
-  const devRelease = parseCliArgs(["--dev", "--release"], "com.example.life");
-  expect(devRelease.configuration).toBe("Release");
 });
 
 test("exportOptionsPlist targets manual release-testing with sorted multi-profile mapping", () => {

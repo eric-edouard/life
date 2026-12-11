@@ -3,7 +3,6 @@ import LifeUI
 import SwiftUI
 
 struct PairOtherOptionsSheet: View {
-    var onPreviewFlow: (() -> Void)? = nil
     let onClose: () -> Void
 
     @State private var pasteRefusal: String?
@@ -36,21 +35,6 @@ struct PairOtherOptionsSheet: View {
                         }
                     }
                 }
-            }
-
-            if let onPreviewFlow {
-                Button {
-                    onClose()
-                    onPreviewFlow()
-                } label: {
-                    Text("Preview remaining steps")
-                        .font(.heading)
-                        .foregroundStyle(Palette.muted)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: Metrics.tapTarget)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
             }
 
             Spacer(minLength: 0)

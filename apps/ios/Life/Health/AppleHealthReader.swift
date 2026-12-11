@@ -16,11 +16,7 @@ final class AppleHealthReader {
     ]
 
     static var isAvailable: Bool {
-        #if DEV_VARIANT
-            false
-        #else
-            HKHealthStore.isHealthDataAvailable()
-        #endif
+        HKHealthStore.isHealthDataAvailable()
     }
     private static var readTypes: Set<HKObjectType> { Set(types.map { $0.1 }) }
 

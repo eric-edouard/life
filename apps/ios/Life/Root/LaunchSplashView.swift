@@ -4,7 +4,6 @@ import SwiftUI
 /// Seamless handoff from `UILaunchScreen` (`LaunchL` on `LaunchBg`): holds briefly, then smoothly scales the brand L
 /// down while fading out onto the clean adaptive canvas before revealing the app.
 struct LaunchSplashOverlay: View {
-    let replayToken: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Phase = .visible
 
@@ -32,7 +31,7 @@ struct LaunchSplashOverlay: View {
         .environment(\.colorScheme, Self.systemScheme)
         .allowsHitTesting(phase != .done && phase != .fadingCanvas)
         .accessibilityHidden(true)
-        .task(id: replayToken) { await playSplash() }
+        .task { await playSplash() }
     }
 
     private func playSplash() async {
@@ -45,7 +44,7 @@ struct LaunchSplashOverlay: View {
             try await Task.sleep(for: .milliseconds(300))
             phase = .done
         } catch {
-            // Task cancelled (view disappeared or superseded by a newer replayToken).
+            // Task cancelled when the view disappeared.
         }
 
     }

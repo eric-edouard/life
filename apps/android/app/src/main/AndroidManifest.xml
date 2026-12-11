@@ -34,7 +34,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="life" android:host="pair" />
-                <data android:scheme="life-dev" android:host="pair" />
             </intent-filter>
         </activity>
 

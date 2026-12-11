@@ -18,7 +18,7 @@ data class PairLink(val life: LifePairing?, val server: Pairing?, val macLink: M
 
         fun parse(link: String): PairLink? {
             val uri = runCatching { URI(link) }.getOrNull() ?: return null
-            if (uri.scheme !in setOf("life", "life-dev") || uri.host != "pair") return null
+            if (uri.scheme != "life" || uri.host != "pair") return null
             val items = uri.rawQuery.orEmpty().split("&").associate {
                 val (name, value) = (it.split("=", limit = 2) + "").take(2)
                 name to runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault("")

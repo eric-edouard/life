@@ -13,7 +13,7 @@ public struct PairLink: Equatable, Sendable {
     private static let loopback: Set<String?> = ["127.0.0.1", "localhost"]
 
     public init?(link: URL) {
-        guard link.scheme == "life" || link.scheme == "life-dev", link.host() == "pair",
+        guard link.scheme == "life", link.host() == "pair",
             let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
         else { return nil }
         let value = { (name: String) in items.first(where: { $0.name == name })?.value }

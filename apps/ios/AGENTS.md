@@ -64,10 +64,8 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
   changed. If the Watch install fails with "Connection invalid", the owner restarts the Watch on its charger and you
   retry once.
 - **Remote OTA install** with `bun run install:phone:ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
-  Bluetooth, served over private tailnet HTTPS on `:8445`) or `bun run install:phone:dev [--notes "…"]` (slim
-  phone-only `LifeDev` target, `$(PHONE_BUNDLE_ID).dev`, `DEV_VARIANT` — no Watch/extensions, Pendant Bluetooth off,
-  `life-dev://` scheme, Debug, served on `:8444`). Both archive the current working tree, export an Ad Hoc `.ipa`, and
-  serve it via `tailscale serve` so the phone installs away from the Mac.
+  Bluetooth, served over private tailnet HTTPS on `:8445`). It archives the current working tree, exports an Ad Hoc
+  `.ipa`, and serves it via `tailscale serve` so the phone installs away from the Mac.
 - **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in
   `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the iOS UI & motion skills in `.claude/skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
 

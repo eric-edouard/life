@@ -59,6 +59,7 @@ const KIT_TESTS = "apps/ios/Kit/Tests/";
 const LIFE_WIRE_TESTS = "apps/ios/LifeWire/Tests/";
 const MAC_TESTS = "apps/mac/Tests/";
 const VOICE_QUIET_TESTS = "apps/voice-quiet/Tests/";
+const FORMER_QUIET_PATH = /^apps\/mac-(?=quiet\/)/u;
 
 /** A file's text, or null when the path is no file. */
 const textOf = (path: string) =>
@@ -95,7 +96,7 @@ const problems = readdirSync(CASES)
     // Stored case records keep their original test paths; resolve the structural move without rewriting his data.
     const check = c.check
       ?.replace("apps/voice/apps/", "apps/")
-      .replace(/^apps\/mac-(?=quiet\/)/u, "apps/voice-");
+      .replace(FORMER_QUIET_PATH, "apps/voice-");
     const named =
       textOf(join(import.meta.dir, "../..", check ?? ""))?.includes(id) ===
       true;
@@ -114,7 +115,7 @@ const problems = readdirSync(CASES)
         ? ""
         : "check is null only while pending",
       c.status === "test" && !isHeld
-        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${MAC_QUIET_TESTS}, or no test there names it`
+        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${VOICE_QUIET_TESTS}, or no test there names it`
         : "",
       c.status === "facts" &&
       textOf(join(OWNER_DATA_DIR, c.check ?? "")) === null

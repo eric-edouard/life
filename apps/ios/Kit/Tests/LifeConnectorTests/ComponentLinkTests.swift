@@ -11,10 +11,6 @@ import Testing
     #expect(link.state == "unfolded")
     #expect(link.props == Data(#"{"columns":["Bags"],"rows":[["3"]]}"#.utf8))
     #expect(ComponentLink(url: url, isDebugBuild: false) == nil)
-    // The dev build's life-dev:// scheme is accepted too.
-    let dev = try #require(
-        URL(string: "life-dev://component/answer%20block%3A%20table?state=unfolded&props=\(props)"))
-    #expect(ComponentLink(url: dev, isDebugBuild: true)?.kind == "table")
     for bad in [
         "life://component/answer%20block%3A%20table?props=%7Bnot",
         "life://component/table",

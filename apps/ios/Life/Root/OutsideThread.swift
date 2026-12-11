@@ -53,7 +53,7 @@ enum OutsideThread {
     /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
     case forward(ForwardPresentation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
-    case pairOtherOptions(onPreviewFlow: (() -> Void)?)
+    case pairOtherOptions
     #if DEBUG
         /// The component gallery, as its own screen.
         case gallery
@@ -334,8 +334,8 @@ private struct ModalLevel: ViewModifier {
                 door.open(.pendantPair)
             }
             .sheetStack()
-        case .pairOtherOptions(let onPreviewFlow):
-            PairOtherOptionsSheet(onPreviewFlow: onPreviewFlow) { door.closeModal(from: level) }
+        case .pairOtherOptions:
+            PairOtherOptionsSheet { door.closeModal(from: level) }
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(Palette.sheet)

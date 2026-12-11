@@ -50,44 +50,17 @@ struct RootView: View {
     @State private var isTabSidebar = false
     /// Send-to-bubble launch motion shared between the input pill and the thread.
     @State private var sendFlight = SendFlight()
-    #if DEV_VARIANT
-        @State private var devVariants = DevVariantStore()
-    #endif
 
     private var thread: LifeThread { life.thread }
-    /// What he sees now, as refs only: the thread and what is open on it.
-    private var isDevReplayingOnboarding: Bool {
-        #if DEV_VARIANT
-            devVariants.isReplayingOnboarding
-        #else
-            false
-        #endif
-    }
-
-    private var splashReplayToken: Int {
-        #if DEV_VARIANT
-            devVariants.splashReplayToken
-        #else
-            0
-        #endif
-    }
-
     private var showsDedicatedOnboarding: Bool {
-        isDevReplayingOnboarding || !life.isPaired || life.pairOffer?.isFirst == true || onboarding.record.showsFlow
+        !life.isPaired || life.pairOffer?.isFirst == true || onboarding.record.showsFlow
     }
 
     var body: some View {
         ZStack {
             if showsDedicatedOnboarding {
-                OnboardingFlowView(isDevReplay: isDevReplayingOnboarding) {
-                    Motion.animate(Motion.onboardingStep) {
-                        #if DEV_VARIANT
-                            devVariants.isReplayingOnboarding = false
-                        #endif
-                    }
-                }
-                .id(splashReplayToken)
-                .transition(.opacity)
+                OnboardingFlowView()
+                    .transition(.opacity)
             } else {
                 TabView(selection: Bindable(door).selectedTab) {
                     // Life's own L and bubble (`Glyph.bubble`), never a house. The L is one filled shape, quieter in the
@@ -136,7 +109,7 @@ struct RootView: View {
                 .transition(.opacity)
             }
 
-            LaunchSplashOverlay(replayToken: splashReplayToken)
+            LaunchSplashOverlay()
         }
         .motion(Motion.onboardingStep, value: showsDedicatedOnboarding)
         .onPreferenceChange(PhraseShown.self) { shown in Motion.animate { isPhraseShown = shown } }
@@ -179,9 +152,6 @@ struct RootView: View {
         .overlay(alignment: .topLeading) { SendFlightCopy(flight: sendFlight) }
         .environment(\.designCatalog, life.designCatalog)
         .environment(\.sendFlight, sendFlight)
-        #if DEV_VARIANT
-            .environment(devVariants)
-        #endif
         .outsideThreadDoor(door)
         .onChange(of: capture.needsLightCheck) {
             guard capture.needsLightCheck else { return }
@@ -593,10 +563,6 @@ struct RootView: View {
         GlassEffectContainer(spacing: Metrics.Spacing.xl) {
             HStack(spacing: Metrics.Spacing.s) {
                 Spacer(minLength: 0)
-                #if DEV_VARIANT
-                    DevVariantBarPill()
-                    Spacer(minLength: 0)
-                #endif
                 #if DEBUG
                     galleryButton
                         .floatingTapTarget()
@@ -650,12 +616,6 @@ struct RootView: View {
         #endif
         if !hasOnlyPhone { ToolbarItem(placement: .topBarTrailing) { settingsButton } }
         ToolbarItem(placement: .topBarTrailing) { pendantButton }
-        #if DEV_VARIANT
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                DevVariantRailButtons()
-            }
-        #endif
     }
 
     #if DEBUG
