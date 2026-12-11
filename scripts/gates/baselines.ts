@@ -348,19 +348,25 @@ export function isMovedOff(
 export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
 const SWIFT_RULE_PREFIX = /^swift-(?<rule>[^:]+).*$/u;
 
-/** The ast-grep inventory without the rules the base did not have: a new rule's first count is nothing risen. Pure. */
+/** The ast-grep inventory without the new rules (a rule file the head has and the base did not): a new rule's first
+ * count is nothing risen. Any other key stays and is compared. Pure. */
 export const withoutNewSwiftRules = (
   file: string,
   inventory: Record<string, number>,
-  hadAtBase: (path: string) => boolean
-): Record<string, number> =>
-  file === SWIFT_AST_BASELINE
-    ? Object.fromEntries(
-        Object.entries(inventory).filter(([key]) =>
-          hadAtBase(key.replace(SWIFT_RULE_PREFIX, "rules/swift/$<rule>.yml"))
-        )
-      )
-    : inventory;
+  hadAtBase: (path: string) => boolean,
+  hasAtHead: (path: string) => boolean
+): Record<string, number> => {
+  if (file !== SWIFT_AST_BASELINE) {
+    return inventory;
+  }
+  return Object.fromEntries(
+    Object.entries(inventory).filter(([key]) => {
+      const rule = SWIFT_RULE_PREFIX.exec(key)?.groups?.rule;
+      const path = `rules/swift/${rule}.yml`;
+      return !(rule && !hadAtBase(path) && hasAtHead(path));
+    })
+  );
+};
 
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue, entry.args]);
@@ -415,7 +421,12 @@ export function baselineRisesOf(
       problems.push(
         ...risesOf(
           JSON.parse(sides.base),
-          withoutNewSwiftRules(file, JSON.parse(sides.head), existedAtBase),
+          withoutNewSwiftRules(
+            file,
+            JSON.parse(sides.head),
+            existedAtBase,
+            (path) => headFiles().includes(path)
+          ),
           file,
           existedAtBase
         )

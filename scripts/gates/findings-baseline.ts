@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
 import { existedAtOf, risesOf, withoutNewSwiftRules } from "./baselines";
 
@@ -105,7 +105,7 @@ export const checkFindingBaseline = (
     problems.push(
       ...risesOf(
         JSON.parse(old.stdout.toString()),
-        withoutNewSwiftRules(file, inventory, existedAtBase),
+        withoutNewSwiftRules(file, inventory, existedAtBase, existsSync),
         "baseline",
         existedAtBase
       )

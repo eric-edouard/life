@@ -92,22 +92,32 @@ describe("swift ratchets", (): void => {
   });
 
   it("swift-new-ast-rule: only a rule the base lacked may add its count", (): void => {
-    const inventory = {
-      "swift-old": 1,
+    const kept = {
+      // No `swift-` prefix, and a rule with no file at the head: neither is a new rule.
+      "made-up": 1,
+      "swift-fake": 1,
       "swift-unchecked-sendable:a/b.swift:x": 1,
     };
-    const hasAtBase = (path: string): boolean => path !== "rules/swift/old.yml";
+    const inventory = { ...kept, "swift-new": 1 };
+    const isAtBase = (path: string): boolean =>
+      path === "rules/swift/unchecked-sendable.yml";
+    const hasAtHead = (path: string): boolean =>
+      path !== "rules/swift/fake.yml";
     expect(
-      Object.keys(
-        withoutNewSwiftRules(
-          "scripts/gates/swift-ast-baseline.json",
-          inventory,
-          hasAtBase
-        )
+      withoutNewSwiftRules(
+        "scripts/gates/swift-ast-baseline.json",
+        inventory,
+        isAtBase,
+        hasAtHead
       )
-    ).toStrictEqual(["swift-unchecked-sendable:a/b.swift:x"]);
+    ).toStrictEqual(kept);
     expect(
-      withoutNewSwiftRules("scripts/gates/other.json", inventory, hasAtBase)
+      withoutNewSwiftRules(
+        "scripts/gates/other.json",
+        inventory,
+        isAtBase,
+        hasAtHead
+      )
     ).toStrictEqual(inventory);
   });
 });
