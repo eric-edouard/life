@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { byInstant } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { readMessagingSignals } from "../../core/settings";
@@ -37,7 +38,9 @@ const STACK_MAX = 3;
 
 /** Words cut at 120 characters: a preview in the list. */
 const clippedOf = (words: string) =>
-  words.length > PREVIEW_MAX ? `${words.slice(0, PREVIEW_MAX - 1)}…` : words;
+  words.length > PREVIEW_MAX
+    ? `${sliceWellFormedOf(words, PREVIEW_MAX - 1)}…`
+    : words.toWellFormed();
 
 /** A message's preview in the list: its shown text cut at 120 characters, or its kind's word. */
 function previewOf(m: ChatMessage) {

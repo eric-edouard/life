@@ -1,3 +1,4 @@
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { digest } from "../../core/hash";
 import { readImessageAutomation } from "../../core/imessage-automation";
 import { settings } from "../../core/settings";
@@ -73,10 +74,13 @@ export const linesHashOf = ({ messages, unit }: Built, n: number): string =>
 const SUMMARY_MAX = 300;
 
 /** `s` cut at a word within `max` characters, with an ellipsis. */
-export const clip = (s: string, max = SUMMARY_MAX) =>
-  s.length <= max
-    ? s
-    : `${s.slice(0, s.lastIndexOf(" ", max - 1) > 0 ? s.lastIndexOf(" ", max - 1) : max - 1)}…`;
+export const clip = (s: string, max = SUMMARY_MAX) => {
+  if (s.length <= max) {
+    return s.toWellFormed();
+  }
+  const space = s.lastIndexOf(" ", max - 1);
+  return `${sliceWellFormedOf(s, space > 0 ? space : max - 1)}…`;
+};
 
 /** `s` on one line (its whitespace runs flattened), cut at a word within `max` characters. */
 export const oneLineOf = (s: string, max: number) =>

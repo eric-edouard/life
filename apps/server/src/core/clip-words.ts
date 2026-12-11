@@ -2,6 +2,20 @@
 
 const WHITESPACE = /\s+/;
 const WORD = /[\p{L}\p{N}]/u;
+const HIGH_SURROGATE_MIN = 0xd8_00;
+const HIGH_SURROGATE_MAX = 0xdb_ff;
+
+/** `s.slice(0, end)` without splitting a UTF-16 surrogate pair, with any lone surrogate replaced so JSON stays valid UTF-8. */
+export const sliceWellFormedOf = (s: string, end: number): string => {
+  let cut = end;
+  if (cut > 0 && cut < s.length) {
+    const last = s.charCodeAt(cut - 1);
+    if (last >= HIGH_SURROGATE_MIN && last <= HIGH_SURROGATE_MAX) {
+      cut -= 1;
+    }
+  }
+  return s.slice(0, cut).toWellFormed();
+};
 
 /** `word` as a pattern that matches it only whole: never inside a longer word ("Sam" in "Samples"). */
 export const wholeWordOf = (word: string, flags = "u") =>
