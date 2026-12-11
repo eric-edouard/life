@@ -1,5 +1,6 @@
 import "../only-in-tests";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { sha256Hasher } from "../../core/hash";
 import { connector } from "../../host/connector/connector-http";
 import { pair } from "../../host/http/oauth";
 
@@ -29,7 +30,7 @@ export const pairedAccessTokenOf = async (at: Request): Promise<string> => {
     "/auth/oauth2/authorize",
     formOf({
       client_id,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge: sha256Hasher().update(verifier).digest("base64url"),
       code_challenge_method: "S256",
       pairing: pair(),
       redirect_uri: callback,

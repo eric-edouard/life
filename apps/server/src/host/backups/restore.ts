@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import {
   constants,
   copyFileSync,
@@ -13,7 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { readJson } from "../../core/files";
-import { sha256Of } from "../../core/hash";
+import { sha256Hasher, sha256Of } from "../../core/hash";
 import { DESK_STORE, LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { expand, SETTINGS } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
@@ -149,7 +148,7 @@ const quoteSql = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 /** Type-preserving digest of one SQLite row across ordered column values, for read-only archive superset proof. */
 function rowDigestOf(values: unknown[]) {
-  const hash = createHash("sha256");
+  const hash = sha256Hasher();
   for (const v of values) {
     if (v === null || v === undefined) {
       hash.update("N\0");

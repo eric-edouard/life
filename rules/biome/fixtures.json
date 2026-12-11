@@ -119,5 +119,26 @@
     "bad": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
     "good": "export type AgentQuestionState = \"answered\" | \"open\" | \"waiting\";",
     "message": null
+  },
+  {
+    "rule": "ts-no-epoch-date",
+    "bad": "const since = new Date(0);",
+    "good": "const since = new Date(cursor);",
+    "path": "apps/fixture/fixture.ts",
+    "message": "Read from a cursor or a range, not from the epoch"
+  },
+  {
+    "rule": "ts-no-server-console",
+    "bad": "console.log(row);",
+    "good": "log(row);",
+    "path": "apps/server/src/fixture",
+    "message": "Log through core/log, not console"
+  },
+  {
+    "rule": "ts-no-async-interval",
+    "bad": "setInterval(async () => await poll(), 1000);",
+    "good": "setInterval(tick, 1000);",
+    "path": "apps/fixture/fixture.ts",
+    "message": "An async interval overlaps its own slow turns: chain setTimeout"
   }
 ]

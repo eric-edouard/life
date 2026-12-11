@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { Hono } from "hono";
 import type { JWK } from "jose";
 import {
@@ -10,7 +10,7 @@ import {
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
-import { digest } from "../../core/hash";
+import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
 import { HEADERS, TOKENS, text } from "../connector/connector-http";
 import type { Stored } from "../connector/oauth-store";
@@ -486,7 +486,7 @@ export function createIssuer(
     if (f.grant_type === "authorization_code") {
       const c = codes.get(f.code ?? "");
       codes.delete(f.code ?? "");
-      const challenge = createHash("sha256")
+      const challenge = sha256Hasher()
         .update(f.code_verifier ?? "")
         .digest("base64url");
       if (

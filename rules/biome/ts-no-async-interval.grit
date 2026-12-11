@@ -1,0 +1,9 @@
+language js
+
+`setInterval($job, $every)` where {
+  $job <: or {
+    `async () => $body`,
+    `async ($args) => $body`
+  },
+  register_diagnostic(span=$job, message="An async interval overlaps its own slow turns: chain setTimeout")
+}
