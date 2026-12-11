@@ -6,7 +6,7 @@ import { mayHaveGone, notSent } from "@life/server/src/core/refused";
 import { DAY } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";

@@ -1,19 +1,19 @@
 import { existsSync, statSync } from "node:fs";
 import { asDataOf } from "../../core/data-tag";
 import type { Exchange } from "../../core/session-exchanges";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   openAssignmentsOf,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
-import type { MoveRow } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import type { MoveRow } from "../../desk-reads/move-read";
 import {
   parkedBeforeOf,
   runtimeWordOf,
   shortNameOf,
   unfinishedMoves,
-} from "../../desk-store/move-read";
+} from "../../desk-reads/move-read";
 import { briefText } from "../../models/prompt-parts";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";

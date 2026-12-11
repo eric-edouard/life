@@ -1,13 +1,13 @@
 import type { AgentRole } from "../../core/agent-role";
 import { DEVELOPER_CONTACT } from "../../core/life-names";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentInRole,
   isFull,
   newestWorkerOn,
   runtimeOf,
   standingAgents,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
 import { startBlockOf } from "../runtimes/runtime-fallback";

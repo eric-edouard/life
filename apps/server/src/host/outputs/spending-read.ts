@@ -1,11 +1,11 @@
 import { clock, daysBefore } from "../../core/clock";
-import type { DeskRead } from "../../desk-store/desk-read";
-import { assignmentOf, readDesk } from "../../desk-store/desk-read";
+import type { DeskRead } from "../../desk-reads/desk-read";
+import { assignmentOf, readDesk } from "../../desk-reads/desk-read";
 import {
   matterDirectTurnsOf,
   sessionTurnsOf,
   turnsEndedIn,
-} from "../../desk-store/desk-turn-reads";
+} from "../../desk-reads/desk-turn-reads";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import type {

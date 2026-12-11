@@ -17,9 +17,9 @@ import { readPreferences } from "../../core/settings";
 import {
   agentWakesSince,
   isChatWatchedByAgent,
-} from "../../desk-store/agent-reads";
-import type { DeskRead } from "../../desk-store/desk-read";
-import { readDesk } from "../../desk-store/desk-read";
+} from "../../desk-reads/agent-reads";
+import type { DeskRead } from "../../desk-reads/desk-read";
+import { readDesk } from "../../desk-reads/desk-read";
 import type { ArrivalFacts } from "../../events/events";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";

@@ -1,12 +1,12 @@
 import "../../test-data/only-in-tests";
 import { clock, DAY } from "../../core/clock";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
   openTurn,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,

@@ -1,29 +1,29 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { DAY } from "../../core/clock";
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { currentAssignmentOf, openTurn } from "../../desk-store/desk-read";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { isPending } from "../../memory/decisions/draft-contest";
+import { DAY } from "../core/clock";
+import type { AssignmentRow } from "../desk-reads/desk-read";
+import { currentAssignmentOf, openTurn } from "../desk-reads/desk-read";
+import { agentQuestionsNow } from "../memory/decisions/agent-questions";
+import { isPending } from "../memory/decisions/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: the tick's model call is stubbed
-import * as run from "../../memory/runs/run";
-import { DECISIONS } from "../../memory/store/memory-paths";
-import { reconcileDesk } from "../agent-turns/recover-agent-turns";
-import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
-import { finish, register } from "../assignments/assignment-writes";
+import * as run from "../memory/runs/run";
+import { DECISIONS } from "../memory/store/memory-paths";
+import { reconcileDesk } from "./agent-turns/recover-agent-turns";
+import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
+import { finish, register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
-import * as decisionAsks from "../decisions/decision-asks";
+import * as decisionAsks from "./decisions/decision-asks";
 import {
   askDecision,
   withdrawOrphanedDecisions,
-} from "../decisions/decision-asks";
-import { tick } from "../desk-tick";
-import type { Desk } from "../store/desk-writes";
+} from "./decisions/decision-asks";
+import { tick } from "./desk-tick";
+import type { Desk } from "./store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
-import * as deskWrites from "../store/desk-writes";
-import { openDesk } from "../store/desk-writes";
+import * as deskWrites from "./store/desk-writes";
+import { openDesk } from "./store/desk-writes";
 // biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
-import * as turnWrites from "../store/turn-writes";
-import type { TestDesk } from "../test-support/test-desk";
+import * as turnWrites from "./store/turn-writes";
+import type { TestDesk } from "./test-support/test-desk";
 import {
   ahead,
   decisionFields,
@@ -31,8 +31,8 @@ import {
   on,
   setup,
   withMatters,
-} from "../test-support/test-desk";
-import { wakeDue } from "../wakes/wake-due";
+} from "./test-support/test-desk";
+import { wakeDue } from "./wakes/wake-due";
 
 // The desk killed at each step of an agent's life (claim, hand its events, record its session, begin, ask a card, end
 // its assignment, withdraw its cards, settle), then restarted on the same store as the helper starts (`reconcileDesk`)

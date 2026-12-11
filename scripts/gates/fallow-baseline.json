@@ -27,7 +27,7 @@
   "apps/server/src/core/sqlite.ts:policy_violations:pure-effects:database: db.query": 4,
   "apps/server/src/core/sqlite.ts:policy_violations:pure-effects:database: kept.db.query": 1,
   "apps/server/src/core/sqlite.ts:policy_violations:pure-filesystem:node:fs": 5,
-  "apps/server/src/desk-store:shallow-directory": 1,
+  "apps/server/src/desk-reads:shallow-directory": 1,
   "apps/server/src/host/connector:shallow-directory": 1,
   "apps/server/src/memory/asks:shallow-directory": 1,
   "apps/server/src/memory/corrections:shallow-directory": 1,

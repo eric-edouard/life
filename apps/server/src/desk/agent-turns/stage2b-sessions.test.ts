@@ -6,7 +6,7 @@ import {
   openTurn,
   selectQueuedEvents,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { register } from "../assignments/assignment-writes";
 import { spendingStopInTurn } from "../decisions/spending-stop";
 import type { Connection } from "../runtimes/session-runtime";

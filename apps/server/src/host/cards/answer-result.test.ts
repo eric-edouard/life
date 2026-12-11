@@ -6,7 +6,7 @@ import { DAY } from "../../core/clock";
 import { DESK_STORE } from "../../core/paths";
 import { mayHaveGone, notSent } from "../../core/refused";
 import { setSettings } from "../../core/settings";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";

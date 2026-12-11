@@ -1,15 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
-import { agentOf, currentAssignmentOf } from "../../desk-store/desk-read";
-import {
-  endTurnsCutByRestart,
-  reconcileDesk,
-} from "../agent-turns/recover-agent-turns";
-import { claimAgentTurn } from "../agent-turns/run-agent-turn";
-import {
-  markTurnBegun,
-  settleAgentTurn,
-} from "../agent-turns/settle-agent-turn";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
+import { agentOf, currentAssignmentOf } from "../../desk-reads/desk-read";
+import { endTurnsCutByRestart, reconcileDesk } from "./recover-agent-turns";
+import { claimAgentTurn } from "./run-agent-turn";
+import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 import { endAssignment, register } from "../assignments/assignment-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import type { Desk } from "../store/desk-writes";

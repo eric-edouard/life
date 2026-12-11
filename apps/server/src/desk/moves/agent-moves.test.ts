@@ -6,13 +6,13 @@ import {
   assignmentOf,
   openAssignmentOfMatter,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   latestMoveOf,
   MOVE_REASONS,
   movedInOf,
   movePhaseOf,
-} from "../../desk-store/move-read";
+} from "../../desk-reads/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { recordDoneSeen } from "../../memory/decisions/answer-agent-question";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on which agent takes a matter

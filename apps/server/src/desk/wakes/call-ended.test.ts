@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { queuedEvents } from "../../desk-store/desk-read";
+import { queuedEvents } from "../../desk-reads/desk-read";
 import { callFilterOf, readEndedCalls } from "../../events/ended-calls";
 import { readPeople } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
@@ -34,7 +34,7 @@ import {
   setup,
   T0,
 } from "../test-support/test-desk";
-import { DEFAULT_SETTLE_MS } from "../wake-rule/wake-rule";
+import { DEFAULT_SETTLE_MS } from "./wake-rule";
 import { pollCalls, pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
 

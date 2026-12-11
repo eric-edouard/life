@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AgentRole } from "../../core/agent-role";
-import { currentAssignmentOf } from "../../desk-store/desk-read";
-import type { ParkedSession } from "../../desk-store/move-read";
+import { currentAssignmentOf } from "../../desk-reads/desk-read";
+import type { ParkedSession } from "../../desk-reads/move-read";
 import type { OpenedBy } from "../../records/registered-agent";
 import {
   forgetShownSteps,

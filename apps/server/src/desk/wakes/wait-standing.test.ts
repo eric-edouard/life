@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { filtersOf } from "../../desk-store/desk-read";
+import { filtersOf } from "../../desk-reads/desk-read";
 import { matterWatchOf } from "../../records/matter-event";
 import { setWait } from "../assignments/assignment-writes";
 import { queue } from "../store/desk-writes";
@@ -11,7 +11,7 @@ import {
   DEFAULT_SETTLE_MS,
   nextWakeOf,
   settleMsOf,
-} from "../wake-rule/wake-rule";
+} from "./wake-rule";
 
 // His decisions of 7 Dec 2026 on an agent's wait: the burst settle is his preference, a filter may ask longer for one
 // chatty person or matter, and a filter he asked to stand stays until he lifts it. Made-up chats only.

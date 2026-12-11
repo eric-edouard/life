@@ -3,7 +3,7 @@ import type {
   AgentRow,
   AssignmentRow,
   openTurn,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { CallerCapabilities } from "../../host/connector/tool-call";
 import type { ToolAnswer, ToolDefinition } from "../../host/http/mcp-tool";
 import type {

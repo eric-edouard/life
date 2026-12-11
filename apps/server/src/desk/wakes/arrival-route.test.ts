@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { queuedEvents } from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { queuedEvents } from "../../desk-reads/desk-read";
+import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
@@ -36,7 +36,7 @@ import { readWorkerBrief } from "../assignments/role-agents";
 import type { Desk } from "../store/desk-writes";
 import { parkAgentMatterWork, queue } from "../store/desk-writes";
 import { advance, asgOf, seeding, setup } from "../test-support/test-desk";
-import { assignmentWakeOf, readIsHeld } from "../wake-rule/wake-rule";
+import { assignmentWakeOf, readIsHeld } from "./wake-rule";
 import {
   hasAnsweredOf,
   isOwnPromiseWaitingOf,

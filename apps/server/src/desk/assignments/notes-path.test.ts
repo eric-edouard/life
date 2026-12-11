@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DESK_AGENT_FOLDERS, LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { readNotes, resolveNotesPath } from "../../desk-store/desk-read";
+import { readNotes, resolveNotesPath } from "../../desk-reads/desk-read";
 import { openDesk } from "../store/desk-writes";
 import { writeNotes } from "./assignment-writes";
 

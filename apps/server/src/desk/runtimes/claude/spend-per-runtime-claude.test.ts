@@ -1,17 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iso, MIN } from "../../core/clock";
-import { CLAUDE_HOME } from "../../core/platform";
-import { claudeSdkRuntime } from "../runtimes/claude/claude-sdk-runtime";
-import type { Agent, RunEnd, Runtime } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
-import { fakeQueryFactory } from "../test-support/claude-fake-query";
+import { iso, MIN } from "../../../core/clock";
+import { CLAUDE_HOME } from "../../../core/platform";
+import { claudeSdkRuntime } from "./claude-sdk-runtime";
+import type { Agent, RunEnd, Runtime } from "../contract";
+import { doorOf } from "../door-keys";
+import { fakeQueryFactory } from "../../test-support/claude-fake-query";
 import {
   expectSpendRecorded,
   readCutSpend,
   readRecordedSpend,
-} from "../test-support/spend-checks";
+} from "../../test-support/spend-checks";
 
 // desk-spend-every-end-per-runtime, Claude: a completed, failed, cancelled and stopped turn of the Claude runtime (over a
 // made-up SDK) and one a restart cut (its transcript read) each record what it spent on the turn's row.

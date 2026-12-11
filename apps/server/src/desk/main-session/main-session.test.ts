@@ -14,8 +14,8 @@ import {
   agentWaitOf,
   currentAssignmentOf,
   openTurn,
-} from "../../desk-store/desk-read";
-import { MOVE_REASONS } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { MOVE_REASONS } from "../../desk-reads/move-read";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/cards/asks";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";

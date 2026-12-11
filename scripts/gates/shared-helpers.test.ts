@@ -11,7 +11,7 @@ import {
 
 // One hash helper and one day constant: a hex SHA-256 is `digest` (`core/hash.ts`), a day `DAY` (`core/clock.ts`). Tests,
 // their support and data are exempt. So are the base64url hashes (`host/messaging/sign-in.ts`, one in `host/http/oauth.ts`), the
-// row digest that feeds one hash several parts (`host/backups/restore.ts`), and the SQL in `desk-store/desk-turn-reads.ts`,
+// row digest that feeds one hash several parts (`host/backups/restore.ts`), and the SQL in `desk-reads/desk-turn-reads.ts`,
 // which cannot name a constant.
 
 const SCOPE = ["apps/server/src", "scripts"];
@@ -70,7 +70,7 @@ const DAY_LITERAL =
   /86_400_000|86400000|24 \* 60 \* 60 \* 1000|24 \* 3600 \* 1000/;
 const DAY_HOMES = [
   "apps/server/src/core/clock.ts",
-  "apps/server/src/desk-store/desk-turn-reads.ts",
+  "apps/server/src/desk-reads/desk-turn-reads.ts",
 ];
 
 const hasPrivateDigits = (text: string) =>

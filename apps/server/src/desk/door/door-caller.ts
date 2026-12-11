@@ -3,9 +3,9 @@ import type {
   AgentRow,
   AssignmentRow,
   openTurn,
-} from "../../desk-store/desk-read";
-import { agentOf } from "../../desk-store/desk-read";
-import { shortNameOf } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
+import { shortNameOf } from "../../desk-reads/move-read";
 import type { Caller } from "../../host/connector/tool-call";
 import { askCardOf } from "../../host/http/tools/request-decision";
 import type { WriteCaller } from "../../host/http/tools/shared-write";

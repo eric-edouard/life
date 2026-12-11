@@ -7,7 +7,7 @@ import { clock } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { agentChangeOf } from "../../desk-store/desk-read";
+import { agentChangeOf } from "../../desk-reads/desk-read";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask, asksFor } from "../../host/cards/asks";
 import { CORRECTIONS } from "../../memory/store/memory-paths";

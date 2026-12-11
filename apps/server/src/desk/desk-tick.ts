@@ -4,7 +4,7 @@ import { onFileChange } from "../core/file-trigger";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
-import { sweepAskFiles } from "../desk-store/ask-files";
+import { sweepAskFiles } from "../desk-reads/ask-files";
 import { TICK_STEP } from "../host/status/crash-card";
 import { DECISIONS } from "../memory/decisions/agent-question-lines";
 import { INSTRUCTIONS } from "../memory/ledger/instructions";
@@ -54,7 +54,7 @@ import {
   handOutNext,
   openIntentions,
 } from "./wakes/hand-out-tick";
-import { endAgentsOnOverMatters } from "./wakes/matter-net";
+import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import { steerRunningTurns } from "./wakes/steer-running-turns";
 import { wakeDue } from "./wakes/wake-due";
 

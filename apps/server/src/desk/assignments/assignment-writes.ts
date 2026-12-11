@@ -10,7 +10,7 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { DESK_AGENT_FOLDERS } from "../../core/paths";
 import { settings } from "../../core/settings";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentHomeOf,
   agentOf,
@@ -19,9 +19,9 @@ import {
   isFull,
   openTurn,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
-import type { HandedKind } from "../../desk-store/desk-turn-reads";
-import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
+} from "../../desk-reads/desk-read";
+import type { HandedKind } from "../../desk-reads/desk-turn-reads";
+import { canonicalAssignmentOf } from "../../desk-reads/matter-wake-reads";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import { waitChannelsOf } from "../../events/events";
@@ -55,7 +55,7 @@ import {
   upsertMatterWork,
   writeWait,
 } from "../store/desk-writes";
-import { waitOf, withStandingOf } from "../wake-rule/wake-rule";
+import { waitOf, withStandingOf } from "../wakes/wake-rule";
 
 // An assignment's lifecycle, written by the desk and by an agent's door tools (`door-mcp.ts`, which checks it is
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row

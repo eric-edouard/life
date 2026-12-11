@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { HOME } from "../../core/platform";
-import { agentOf } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
 import { agentsNow, queuedWordsOf } from "../../host/agents/agents-now";
 import { agentLine } from "../../host/agents/registered-agents";
 import { advance, setup } from "../test-support/test-desk";

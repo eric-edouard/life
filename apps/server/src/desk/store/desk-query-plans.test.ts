@@ -11,19 +11,19 @@ import {
   newestChatEventPayloadsOf,
   seenEventIdsOf,
   sentBackCardIdsOf,
-} from "../../desk-store/agent-reads";
+} from "../../desk-reads/agent-reads";
 import {
   decisionAssignmentsOf,
   openAssignmentAgentsOf,
   ownedDecisionsOf,
-} from "../../desk-store/decision-owner-reads";
+} from "../../desk-reads/decision-owner-reads";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
-import * as reads from "../../desk-store/desk-read";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import * as reads from "../../desk-reads/desk-read";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
-import * as turns from "../../desk-store/desk-turn-reads";
+import * as turns from "../../desk-reads/desk-turn-reads";
 // biome-ignore lint/performance/noNamespaceImport: exercise the parameterized read-only store exports.
-import * as threads from "../../desk-store/thread-reads";
+import * as threads from "../../desk-reads/thread-reads";
 import {
   explainedOf,
   queryProblemsOf,

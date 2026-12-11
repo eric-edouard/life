@@ -3,7 +3,7 @@ import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 import { MIN } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
-import { storeAskFile } from "../../desk-store/ask-files";
+import { storeAskFile } from "../../desk-reads/ask-files";
 import type { MessageDraft } from "../../memory/asks/draft";
 import { cursorAt } from "../../memory/asks/draft";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";

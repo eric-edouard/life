@@ -1,24 +1,21 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, it, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
-import { clock, HOUR, iso } from "../../core/clock";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/decision-ask";
+import { clock, HOUR, iso } from "../core/clock";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { requestDecision } from "../memory/decisions/decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: the gate's model call is stubbed
-import * as run from "../../memory/runs/run";
-import type { ExplainedQuery } from "../../test-data/query-plan-fixture";
-import {
-  explainedOf,
-  queryProblemsOf,
-} from "../../test-data/query-plan-fixture";
-import { register } from "../assignments/assignment-writes";
+import * as run from "../memory/runs/run";
+import type { ExplainedQuery } from "../test-data/query-plan-fixture";
+import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
+import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
-import * as decisionAsks from "../decisions/decision-asks";
-import { tick } from "../desk-tick";
-import { queue, recordDecisionOwner } from "../store/desk-writes";
-import type { TestDesk } from "../test-support/test-desk";
-import { asgOf, seeding, setup } from "../test-support/test-desk";
-import { STARTS_PER_TICK } from "../wake-rule/wake-rule";
+import * as decisionAsks from "./decisions/decision-asks";
+import { tick } from "./desk-tick";
+import { queue, recordDecisionOwner } from "./store/desk-writes";
+import type { TestDesk } from "./test-support/test-desk";
+import { asgOf, seeding, setup } from "./test-support/test-desk";
+import { STARTS_PER_TICK } from "./wakes/wake-rule";
 
 // Regression case: desk-tick-budget-history-flat. One poll tick runs the same statements over a small desk and one with
 // 100 times its history (closed assignments, consumed events, settled turns and cards, thread entries): history never
@@ -42,7 +39,7 @@ const TICK_TABLES = [
 
 /**
  * Tick statements flagged here whose files this suite's change does not own, each to its owner: the moves' anti-joins
- * (`desk-store/move-read.ts`, `desk/moves/agent-moves.ts`: a correlated `not exists`) and the thread deletions' writes
+ * (`desk-reads/move-read.ts`, `desk/moves/agent-moves.ts`: a correlated `not exists`) and the thread deletions' writes
  * by `entry` (`desk/store/thread-writes.ts`: no index on `main_question.entry`, `life_work_follow.entry`).
  */
 const OWNED_ELSEWHERE = [

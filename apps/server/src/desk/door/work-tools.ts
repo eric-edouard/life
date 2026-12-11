@@ -2,8 +2,8 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { agentOf } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import {
   ANY_TURN,
@@ -22,7 +22,7 @@ import { readHandedConversation } from "../main-session/main-session-handed-work
 import { readToldAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { Desk } from "../store/desk-writes";
 import { inQuietLineOrder, writeQuietLine } from "../store/desk-writes";
-import { AgentWaitAsk } from "../wake-rule/wake-rule";
+import { AgentWaitAsk } from "../wakes/wake-rule";
 import type { DoorTool } from "./door-tool";
 import { doorCapabilitiesOf, doorTool } from "./door-tool";
 import { openMatter } from "./open-matter";

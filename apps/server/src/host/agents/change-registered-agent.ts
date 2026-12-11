@@ -9,8 +9,8 @@ import {
   readStartFacts,
   runtimeOf,
   standingAgents,
-} from "../../desk-store/desk-read";
-import { holderOfMatter } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { holderOfMatter } from "../../desk-reads/move-read";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";

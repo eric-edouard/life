@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { SCHEMA } from "../../desk-store/desk-schema";
-import { turnsEndedIn } from "../../desk-store/desk-turn-reads";
+import { SCHEMA } from "../../desk-reads/desk-schema";
+import { turnsEndedIn } from "../../desk-reads/desk-turn-reads";
 
 test("a turn's runtime: its model's, else (before turn.model) its session's, each turn once", () => {
   const db = new Database(":memory:");

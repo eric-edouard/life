@@ -1,21 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iso, MIN } from "../../core/clock";
-import { CODEX_HOME } from "../../models/runtime-auth";
-import { codexAppRuntime } from "../runtimes/codex/codex-app-runtime";
-import type { Agent, RunEnd, Runtime } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
-import { runtimeFakeProgram } from "../test-support/runtime-fakes";
+import { iso, MIN } from "../../../core/clock";
+import { CODEX_HOME } from "../../../models/runtime-auth";
+import { codexAppRuntime } from "./codex-app-runtime";
+import type { Agent, RunEnd, Runtime } from "../contract";
+import { doorOf } from "../door-keys";
+import { runtimeFakeProgram } from "../../test-support/runtime-fakes";
 import {
   expectSpendRecorded,
   readCutSpend,
   readRecordedSpend,
-} from "../test-support/spend-checks";
+} from "../../test-support/spend-checks";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
-} from "../test-support/test-launch";
+} from "../../test-support/test-launch";
 
 // desk-spend-every-end-per-runtime, Codex: a completed, failed, cancelled and stopped turn of the Codex runtime (over a
 // made-up `codex app-server`) and one a restart cut (its rollout read) each record what it spent on the turn's row, each

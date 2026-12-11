@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { DAY } from "../../core/clock";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   currentAssignmentOf,
   lastTurns,
   selectQueuedEvents,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { isPending } from "../../memory/decisions/draft-contest";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
@@ -16,10 +16,10 @@ import {
   endTurnsCutByRestart,
   fenceOpenTurn,
   reconcileDesk,
-} from "../agent-turns/recover-agent-turns";
-import type { Launched, WakeTurn } from "../agent-turns/run-agent-turn";
-import { claimAgentTurn, runAgentTurn } from "../agent-turns/run-agent-turn";
-import { markTurnBegun } from "../agent-turns/settle-agent-turn";
+} from "./recover-agent-turns";
+import type { Launched, WakeTurn } from "./run-agent-turn";
+import { claimAgentTurn, runAgentTurn } from "./run-agent-turn";
+import { markTurnBegun } from "./settle-agent-turn";
 import { register } from "../assignments/assignment-writes";
 import {
   askDecision,

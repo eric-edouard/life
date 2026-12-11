@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { quietLineOf } from "../../desk-store/thread-reads";
+import { quietLineOf } from "../../desk-reads/thread-reads";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
 import {

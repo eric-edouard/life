@@ -7,7 +7,7 @@ import type {
   AssignmentRow,
   EventRow,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   COMPACTION,
   CONTINUED_ON_MAC,
@@ -18,8 +18,8 @@ import {
   MAIN_ASK,
   SPENDING_STOP,
   selectQueuedEvents,
-} from "../../desk-store/desk-read";
-import { moveOn } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { moveOn } from "../../desk-reads/move-read";
 import {
   ASK_TOLD,
   DECISION_ANSWERED,

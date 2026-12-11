@@ -4,9 +4,9 @@ import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import type { ActTurn } from "../../desk-store/agent-reads";
-import { actTurnsOf, agentChangesOf } from "../../desk-store/agent-reads";
-import { readDesk } from "../../desk-store/desk-read";
+import type { ActTurn } from "../../desk-reads/agent-reads";
+import { actTurnsOf, agentChangesOf } from "../../desk-reads/agent-reads";
+import { readDesk } from "../../desk-reads/desk-read";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {

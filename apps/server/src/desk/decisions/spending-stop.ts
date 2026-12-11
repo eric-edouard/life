@@ -1,8 +1,8 @@
 import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
@@ -11,11 +11,11 @@ import {
   MAX_ACTIVE,
   openTurn,
   SPENDING_STOP,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   assignmentTurnsOf,
   spendStampOf,
-} from "../../desk-store/desk-turn-reads";
+} from "../../desk-reads/desk-turn-reads";
 import {
   budgetOf,
   monthBudgetOf,

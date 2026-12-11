@@ -10,7 +10,7 @@ import {
   currentAssignmentOf,
   handedCountOf,
   openTurn,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { ListenedSource } from "../../events/events";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { ENDS_WORK } from "../../host/http/tools/shared-write";

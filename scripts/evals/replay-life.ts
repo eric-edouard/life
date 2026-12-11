@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DESK_STORE, LIFE_CODE_DIR, PI_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
-import { turnsAfterTurn } from "@life/server/src/desk-store/desk-turn-reads";
+import { turnsAfterTurn } from "@life/server/src/desk-reads/desk-turn-reads";
 import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import type { ReplayEvent } from "./replay";

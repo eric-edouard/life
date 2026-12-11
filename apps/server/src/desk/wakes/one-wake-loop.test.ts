@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, MIN } from "../../core/clock";
-import { assignmentOf, queuedEvents } from "../../desk-store/desk-read";
+import { assignmentOf, queuedEvents } from "../../desk-reads/desk-read";
 import type { EventChannel } from "../../events/event-channels";
 import { agentsNow } from "../../host/agents/agents-now";
 import type { MatterWake } from "../../host/matters/matter-waits";

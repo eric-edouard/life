@@ -1,7 +1,7 @@
 import { clock, HOUR, MIN } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { isAskSqlOf } from "../../desk-store/ask-files";
-import { DESK_RUN } from "../../desk-store/desk-read";
+import { isAskSqlOf } from "../../desk-reads/ask-files";
+import { DESK_RUN } from "../../desk-reads/desk-read";
 import { briefText } from "../../models/prompt-parts";
 import { runCompactionTurn } from "../agent-turns/run-agent-turn";
 import type { Runtime, Usage } from "../runtimes/contract";

@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
+import { agentInRole } from "../../desk-reads/desk-read";
 import type { TestDesk } from "../test-support/test-desk";
 import { askedOf, callDoorOf, flush, setup } from "../test-support/test-desk";
 import { askMainSession } from "./main-session";

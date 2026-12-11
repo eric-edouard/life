@@ -9,7 +9,7 @@ import {
 import { rmSync } from "node:fs";
 import { clock, DAY, MIN } from "../../core/clock";
 // biome-ignore lint/performance/noNamespaceImport: a test reads the registered agents from its own desk
-import * as deskRead from "../../desk-store/desk-read";
+import * as deskRead from "../../desk-reads/desk-read";
 import {
   DECISION_ANSWERED,
   DRAFT_CONTESTED,
@@ -32,7 +32,7 @@ import {
   pastFirstDecision,
   setup,
 } from "../test-support/test-desk";
-import { nextWakeOf } from "../wake-rule/wake-rule";
+import { nextWakeOf } from "../wakes/wake-rule";
 import { pollAnswers } from "./answer-poll";
 import { askDecision, readContestedDecision } from "./decision-asks";
 

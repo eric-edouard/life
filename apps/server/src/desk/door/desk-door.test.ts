@@ -16,7 +16,7 @@ import {
   agentInRole,
   currentAssignmentOf,
   eventHeard,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { ask as recordAsk } from "../../host/cards/asks";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

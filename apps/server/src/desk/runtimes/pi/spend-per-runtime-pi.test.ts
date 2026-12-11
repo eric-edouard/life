@@ -2,28 +2,25 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { iso, MIN } from "../../core/clock";
-import { setSettings } from "../../core/settings";
-import { openTurn } from "../../desk-store/desk-read";
-import { register } from "../assignments/assignment-writes";
-import { doorFetch } from "../door/desk-door";
-import type { Agent, RunEnd, Runtime } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
-import {
-  PI_EXTENSION_COMMAND,
-  stopAtSpendingStop,
-} from "../runtimes/pi/pi-extension";
-import { piRowOf, piRuntime } from "../runtimes/pi/pi-runtime";
-import { SUBAGENT } from "../runtimes/pi/pi-subagent";
-import { runtimeFakeCommand } from "../test-support/runtime-fakes";
+import { iso, MIN } from "../../../core/clock";
+import { setSettings } from "../../../core/settings";
+import { openTurn } from "../../../desk-reads/desk-read";
+import { register } from "../../assignments/assignment-writes";
+import { doorFetch } from "../../door/desk-door";
+import type { Agent, RunEnd, Runtime } from "../contract";
+import { doorOf } from "../door-keys";
+import { PI_EXTENSION_COMMAND, stopAtSpendingStop } from "./pi-extension";
+import { piRowOf, piRuntime } from "./pi-runtime";
+import { SUBAGENT } from "./pi-subagent";
+import { runtimeFakeCommand } from "../../test-support/runtime-fakes";
 import {
   expectSpendRecorded,
   readCutSpend,
   readRecordedSpend,
-} from "../test-support/spend-checks";
-import { setup } from "../test-support/test-desk";
-import { TEST_LAUNCH_WITHIN_MS } from "../test-support/test-launch";
-import { wakeDue } from "../wakes/wake-due";
+} from "../../test-support/spend-checks";
+import { setup } from "../../test-support/test-desk";
+import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
+import { wakeDue } from "../../wakes/wake-due";
 
 // desk-spend-every-end-per-runtime, pi: a completed, failed, cancelled and stopped turn of the pi runtime (over a made-up
 // pi process) and one a restart cut (its session file read) each record what it spent on the turn's row; and a pi turn

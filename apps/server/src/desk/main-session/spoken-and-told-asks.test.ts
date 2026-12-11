@@ -6,7 +6,7 @@ import { DESK_AGENT } from "../../core/life-names";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
-import { agentInRole, agentOf } from "../../desk-store/desk-read";
+import { agentInRole, agentOf } from "../../desk-reads/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor } from "../../host/cards/asks";
 import { LEDGER } from "../../memory/store/memory-paths";

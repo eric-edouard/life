@@ -12,14 +12,14 @@ import type {
   AgentRow,
   AssignmentRow,
   EventRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   agentWaitOf,
   intentionOf,
   queuedEvents,
   readNotes,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { RECIPIENT_RULE } from "../../memory/decisions/decision-pages";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
@@ -36,7 +36,7 @@ import { pendingDecisionsOf } from "../decisions/decision-asks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { Desk } from "../store/desk-writes";
 import { readLifeWork } from "../t3/life-work";
-import { eventsDataOf } from "../wake-rule/wake-rule";
+import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
 import {
   handStepsTo,

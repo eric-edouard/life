@@ -4,27 +4,27 @@ import type {
   AssignmentRow,
   SelectedEvent,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   openAssignments,
   selectQueuedEvents,
   turnOf,
-} from "../../desk-store/desk-read";
-import { moveOn } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { moveOn } from "../../desk-reads/move-read";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { Desk } from "../store/desk-writes";
-import type { IsDirect, IsHeld } from "../wake-rule/wake-rule";
+import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
   eventsDataOf,
   readIsHeld,
   wakingEventsOf,
-} from "../wake-rule/wake-rule";
+} from "./wake-rule";
 
 // A wake for a busy agent steers its running turn; it never queues (his ruling of 4 Dec 2026). What would wake an
 // assignment (`assignmentWakeOf`, the one wake rule) goes into its agent's running turn.

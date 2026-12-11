@@ -9,9 +9,9 @@ import {
 import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
-import type { MoveRow } from "../../desk-store/move-read";
-import { latestMoveOf, movePhaseOf } from "../../desk-store/move-read";
+import { agentInRole } from "../../desk-reads/desk-read";
+import type { MoveRow } from "../../desk-reads/move-read";
+import { latestMoveOf, movePhaseOf } from "../../desk-reads/move-read";
 import { requested } from "../../host/acts/change-todo-item";
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask } from "../../host/cards/asks";

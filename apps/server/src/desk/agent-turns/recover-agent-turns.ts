@@ -1,6 +1,6 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import type { AgentRow, TurnRow } from "../../desk-store/desk-read";
+import type { AgentRow, TurnRow } from "../../desk-reads/desk-read";
 import {
   activeAgents,
   agentOf,
@@ -8,7 +8,7 @@ import {
   lastTurns,
   openTurn,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import { answerRevisionOf } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -24,7 +24,7 @@ import {
   isBeginLate,
   isHoldingHisWords,
   RETRIES,
-} from "../wake-rule/wake-rule";
+} from "../wakes/wake-rule";
 import { activeTurnOf, isWatchedTurn } from "./active-turns";
 import {
   closeTurnInTx,

@@ -1,8 +1,8 @@
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
-import { agentHasEventId, seenEventIdsOf } from "../../desk-store/agent-reads";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
+import { agentHasEventId, seenEventIdsOf } from "../../desk-reads/agent-reads";
+import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";

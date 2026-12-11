@@ -7,23 +7,23 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { DESK_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import type { AgentRow } from "../../desk-store/desk-read";
+import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
+import type { AgentRow } from "../../desk-reads/desk-read";
 import {
   assignmentOf,
   filtersOf,
   handedCountOf,
   readCursor,
-} from "../../desk-store/desk-read";
-import { SCHEMA } from "../../desk-store/desk-schema";
+} from "../../desk-reads/desk-read";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import {
   isOldShape,
   NOT_MIGRATED,
   STORE_VERSION,
   storeVersionOf,
-} from "../../desk-store/desk-shape";
-import type { HandedKind } from "../../desk-store/desk-turn-reads";
-import { HANDED_KINDS } from "../../desk-store/desk-turn-reads";
+} from "../../desk-reads/desk-shape";
+import type { HandedKind } from "../../desk-reads/desk-turn-reads";
+import { HANDED_KINDS } from "../../desk-reads/desk-turn-reads";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import {
@@ -38,7 +38,7 @@ import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
 
-// The desk's writes to its store (schema: `desk-store/desk-schema.ts`), and its one opener: only the store writes it.
+// The desk's writes to its store (schema: `desk-reads/desk-schema.ts`), and its one opener: only the store writes it.
 // The connection `openDesk` hands out is query-only (`pragma query_only`): a write anywhere but inside `writing` throws
 // "attempt to write a readonly database", so no caller holds a writable handle.
 
@@ -47,7 +47,7 @@ export interface Desk {
   /** The event channels the desk reads; none given: `EVENT_CHANNELS`. */
   channels?: EventChannel[];
   db: Database;
-  /** The wide net's embedder (`matter-net.ts`); none given: voice's (`embedderNow`), null: none. */
+  /** The wide net's embedder (`close-over-matter-assignments.ts`); none given: voice's (`embedderNow`), null: none. */
   embedder?: Embedder | null;
   runtimes: Record<string, Runtime>;
   sources?: ListenedSource[];

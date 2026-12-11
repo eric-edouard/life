@@ -1,13 +1,13 @@
-import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import { lastActiveWorkerOnMatter } from "../../desk-reads/agent-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   assignmentOf,
   intentionOf,
   isOwnAssignmentOf,
   openAssignments,
   standingAgents,
-} from "../../desk-store/desk-read";
-import { pinnedAssignmentsOf } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { pinnedAssignmentsOf } from "../../desk-reads/move-read";
 import { agentForMatterOf } from "../../memory/matters/matter-list";
 import {
   isAwaitingHisWord,

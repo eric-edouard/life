@@ -13,13 +13,13 @@ import {
   newestChatEventPayloadsOf,
   stoppedAgents,
   waitingSinceOf,
-} from "../../desk-store/agent-reads";
+} from "../../desk-reads/agent-reads";
 import type {
   AgentRow,
   AssignmentRow,
   EventRow,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   activeAgents,
   agentWaitOf,
@@ -30,15 +30,15 @@ import {
   modelOf,
   queuedEvents,
   readNotes,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   isWaitingSwitch,
   latestMoveOf,
   movePhaseOf,
   runtimeBlocksOf,
   runtimeFallbackOf,
-} from "../../desk-store/move-read";
-import { quietLineOf } from "../../desk-store/thread-reads";
+} from "../../desk-reads/move-read";
+import { quietLineOf } from "../../desk-reads/thread-reads";
 import {
   CONVERSATION_RECORDED,
   PAYMENT_BOOKED,

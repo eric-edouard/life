@@ -14,7 +14,7 @@ import {
   handedSteps,
   openTurn,
   queuedEvents,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import type { EventFilter } from "../../records/registered-agent";

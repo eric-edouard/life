@@ -6,7 +6,7 @@ import type {
   AssignmentRow,
   SelectedEvent,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
@@ -16,7 +16,7 @@ import {
   lastTurns,
   turnModelOf,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
   commitAgentFiles,
@@ -46,7 +46,7 @@ import {
   failuresOf,
   HIS_WORDS,
   MAX_HANDED,
-} from "../wake-rule/wake-rule";
+} from "../wakes/wake-rule";
 import {
   activeTurnOf,
   drivenTurnOf,

@@ -2,7 +2,7 @@ import { describe, expect, it, test } from "bun:test";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { SCHEMA } from "@life/server/src/desk-store/desk-schema";
+import { SCHEMA } from "@life/server/src/desk-reads/desk-schema";
 import {
   codeNameOf,
   importedFileOf,
@@ -277,7 +277,7 @@ test("voice-zones-routes-thin: declared production voice zones form an acyclic o
   );
 });
 
-// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-store/`, beside the schema it depends on; host,
+// 8 Dec 2026 audit: every read of the desk's store lives in its zone, `desk-reads/`, beside the schema it depends on; host,
 // events and scripts call its readers. Every write is the store's (`desk/store/`, through `writing`); the one other is the
 // restore's staged copy (`rehomeRestoredDeskNotes`), never the live store. Only a store step or the schema changes a table.
 const DESK_TABLES = [
@@ -303,12 +303,12 @@ const QUERY_ONLY = "query_only";
 const QUERY_ONLY_FILE = "apps/server/src/desk/store/desk-writes.ts";
 const DESK_STORE_OR_SUPPORT =
   /^apps\/server\/src\/desk\/(?:store|test-support)\//u;
-const DESK_READ_ZONE = /^apps\/server\/src\/(?:desk|desk-store)\//u;
+const DESK_READ_ZONE = /^apps\/server\/src\/(?:desk|desk-reads)\//u;
 const DESK_DDL_FILES = new Set([
-  "apps/server/src/desk-store/desk-schema.ts",
+  "apps/server/src/desk-reads/desk-schema.ts",
   "apps/server/src/desk/store/store-step.ts",
 ]);
-const RESTORE_COPY = "apps/server/src/desk-store/store-copies.ts";
+const RESTORE_COPY = "apps/server/src/desk-reads/store-copies.ts";
 const RESTORE_WRITER =
   /export function rehomeRestoredDeskNotes\([\s\S]*?\n\}\n/u;
 
@@ -370,7 +370,7 @@ const FIXTURES: [string, string][] = [
     RESTORE_COPY,
     'export function other() { db.run("update assignment set said = 1"); }',
   ],
-  ["apps/server/src/desk-store/x.ts", 'db.query("select id from agent").all()'],
+  ["apps/server/src/desk-reads/x.ts", 'db.query("select id from agent").all()'],
   ["apps/server/src/desk/store/x.ts", 'db.run("update agent set status = ?")'],
 ];
 
@@ -385,7 +385,7 @@ const rowWritersOf = (files: [string, string][]): string[] =>
   );
 
 describe("the desk store's SQL", () => {
-  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside desk/store/, DDL outside a step, query_only outside desk-writes.ts, a read outside desk/ and desk-store/", async () => {
+  it("case desk-store-sql-ownership: desk SQL outside its zones is refused: a write outside desk/store/, DDL outside a step, query_only outside desk-writes.ts, a read outside desk/ and desk-reads/", async () => {
     expect([
       DESK_TABLES.includes("thread_entry"),
       DESK_TABLES.includes("t"),

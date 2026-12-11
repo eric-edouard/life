@@ -229,7 +229,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         public let until: Date?
     }
 
-    /// Its worker as the desk leases it (`MatterWorkLease`, `desk-store/move-read.ts`); no `agent`: none holds it.
+    /// Its worker as the desk leases it (`MatterWorkLease`, `desk-reads/move-read.ts`); no `agent`: none holds it.
     public struct Work: Decodable, Sendable, Equatable {
         public enum Lease: String, UnknownTolerant, Sendable {
             case running, parked, idle

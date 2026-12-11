@@ -5,7 +5,7 @@ import {
   agentInRole,
   complaintReceiptOf,
   readDesk,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { stageOf } from "../../memory/ledger/complaint-stage";
 import { MATTER_OBSERVER_PROMPT } from "../../memory/matters/matter-observer";
 import { readInferred } from "../../memory/people/inferred-people";

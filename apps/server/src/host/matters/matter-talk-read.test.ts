@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as deskRead from "../../desk-store/desk-read";
+import * as deskRead from "../../desk-reads/desk-read";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -198,7 +198,7 @@ it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and las
   const id = "matter_00000000aa04";
   storedMatter(id);
   const desk = new Database(":memory:");
-  // The desk's own table (`matter_work`, `desk-store/desk-schema.ts`) as `readDesk` hands it: host reads, never imports, the desk.
+  // The desk's own table (`matter_work`, `desk-reads/desk-schema.ts`) as `readDesk` hands it: host reads, never imports, the desk.
   desk.run(
     "create table matter_work (matter_id text primary key, agent_id text not null, session text, lease text not null, last_result text, last_turn_at text)"
   );

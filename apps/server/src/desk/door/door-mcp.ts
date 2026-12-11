@@ -1,14 +1,14 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { notDone, Refused } from "../../core/refused";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
   currentAssignmentOf,
   openAssignmentsOf,
   openTurn,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { buildServer } from "../../host/http/mcp";
 import { lifeServerOf, saysOf, tool } from "../../host/http/mcp-tool";
 import type { DoorRole, SharedWrite } from "../../host/http/tools/shared-write";

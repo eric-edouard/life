@@ -1,14 +1,14 @@
 import { DESK_AGENT } from "../../core/life-names";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
   openAssignmentOfMatter,
   openAssignmentsOf,
   readNotes,
-} from "../../desk-store/desk-read";
-import type { HandedKind } from "../../desk-store/desk-turn-reads";
-import { shortNameOf } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import type { HandedKind } from "../../desk-reads/desk-turn-reads";
+import { shortNameOf } from "../../desk-reads/move-read";
 import { conversationAroundOf } from "../../host/cards/life-thread";
 import { requestDecision } from "../../memory/decisions/decision-ask";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";

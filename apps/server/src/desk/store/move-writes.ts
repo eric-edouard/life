@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-import { currentAssignmentOf, DESK_RUN } from "../../desk-store/desk-read";
-import type { MoveFailure, MoveRow } from "../../desk-store/move-read";
+import { currentAssignmentOf, DESK_RUN } from "../../desk-reads/desk-read";
+import type { MoveFailure, MoveRow } from "../../desk-reads/move-read";
 import { setAgentRuntime } from "./agent-session-writes";
 import { markAssignmentDueNow, runWrite } from "./desk-writes";
 

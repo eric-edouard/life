@@ -7,7 +7,7 @@ import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";

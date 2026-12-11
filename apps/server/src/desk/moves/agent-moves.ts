@@ -1,7 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
@@ -9,12 +9,12 @@ import {
   isFull,
   openAssignmentOfMatter,
   openTurn,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type {
   MoveFailure,
   MoveRow,
   ParkedSession,
-} from "../../desk-store/move-read";
+} from "../../desk-reads/move-read";
 import {
   isWaitingSwitch,
   MOVE_REASONS,
@@ -24,7 +24,7 @@ import {
   shortNameOf,
   startableSinceOf,
   unfinishedMoves,
-} from "../../desk-store/move-read";
+} from "../../desk-reads/move-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-steps";

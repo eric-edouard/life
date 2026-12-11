@@ -8,8 +8,8 @@ import {
   assignmentOf,
   filtersOf,
   turnOf,
-} from "../../desk-store/desk-read";
-import { SCHEMA } from "../../desk-store/desk-schema";
+} from "../../desk-reads/desk-read";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import {
   addAgent,
   addAssignment,

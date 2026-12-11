@@ -1,4 +1,4 @@
-import { openAssignments, readCursor } from "../../desk-store/desk-read";
+import { openAssignments, readCursor } from "../../desk-reads/desk-read";
 import { MATTER_HANDED_BACK } from "../../events/events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";

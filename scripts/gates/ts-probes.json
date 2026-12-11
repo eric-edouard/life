@@ -225,7 +225,7 @@
       "-n",
       "-i",
       "user_version|schemaColumns|STORE_STEPS|runStoreSteps|migrat",
-      "apps/server/src/desk-store",
+      "apps/server/src/desk-reads",
       "apps/server/src/desk/store",
       "apps/server/src/host",
       "--glob",
@@ -240,7 +240,7 @@
       "rg",
       "-n",
       "db\\.query|pragma|transaction",
-      "apps/server/src/desk-store",
+      "apps/server/src/desk-reads",
       "apps/server/src/desk/store",
       "--glob",
       "!*.test.ts"
@@ -268,7 +268,7 @@
       "rg",
       "-n",
       "schemaColumns|user_version|db\\.query|isOldShape",
-      "apps/server/src/desk-store",
+      "apps/server/src/desk-reads",
       "--glob",
       "!*.test.ts"
     ]
@@ -633,7 +633,7 @@
       "rg",
       "-n",
       "desk_meta|STORE_STEPS|user_version|CREATE TABLE",
-      "apps/server/src/desk-store",
+      "apps/server/src/desk-reads",
       "apps/server/src/desk/store",
       "--glob",
       "!*.test.ts"

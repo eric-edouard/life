@@ -1,9 +1,9 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { askFilesOf } from "../../desk-store/ask-files";
-import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-store/desk-read";
-import { MOVE_REASONS, moveOn } from "../../desk-store/move-read";
+import { askFilesOf } from "../../desk-reads/ask-files";
+import { agentOf, assignmentOf, MAIN_ASK } from "../../desk-reads/desk-read";
+import { MOVE_REASONS, moveOn } from "../../desk-reads/move-read";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import type {
   AskFile,

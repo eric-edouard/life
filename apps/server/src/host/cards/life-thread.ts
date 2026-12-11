@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../../core/clock";
 import { settings } from "../../core/settings";
-import { shownAskFilesOf } from "../../desk-store/ask-files";
-import { readDesk } from "../../desk-store/desk-read";
-import { estimateOf } from "../../desk-store/desk-turn-reads";
-import type { ThreadEntryRow } from "../../desk-store/thread-reads";
+import { shownAskFilesOf } from "../../desk-reads/ask-files";
+import { readDesk } from "../../desk-reads/desk-read";
+import { estimateOf } from "../../desk-reads/desk-turn-reads";
+import type { ThreadEntryRow } from "../../desk-reads/thread-reads";
 import {
   handedWorkOfEntry,
   hasPendingEventMatching,
@@ -16,7 +16,7 @@ import {
   threadEntriesUpTo,
   threadEntryOf,
   undeletedThreadEntriesOf,
-} from "../../desk-store/thread-reads";
+} from "../../desk-reads/thread-reads";
 import { decisionAnswerEventMatchOf } from "../../events/events";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";

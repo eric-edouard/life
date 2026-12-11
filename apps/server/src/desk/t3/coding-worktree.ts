@@ -4,7 +4,7 @@ import { git, gitOut } from "../../core/git";
 import { pathInside } from "../../core/path-inside";
 import { DESK_WORKTREES, LIFE_STATE_DIR, real } from "../../core/paths";
 import { expand, settings } from "../../core/settings";
-import type { AgentRow } from "../../desk-store/desk-read";
+import type { AgentRow } from "../../desk-reads/desk-read";
 import type { Truth } from "../../memory/identity/read-truth";
 import { loadTruth } from "../../memory/identity/read-truth";
 import {

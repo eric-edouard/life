@@ -943,8 +943,8 @@ by the client's removal, carried as the `phone` claim on its tokens), the signin
 ## The desk's store (not in memory/)
 
 `LIFE_STATE_DIR/desk/desk.sqlite` (WAL; backed up whole with Life's state) is the desk's one state, written only by the
-desk (`apps/server/src/desk/`: its helper, and `life desk report-line`, through `desk/store/desk-writes.ts`; its schema in `desk-store/desk-schema.ts`), read only
-through `desk-store/desk-read.ts` (read-only): table `agent` (a registered agent: `agt_…`, its
+desk (`apps/server/src/desk/`: its helper, and `life desk report-line`, through `desk/store/desk-writes.ts`; its schema in `desk-reads/desk-schema.ts`), read only
+through `desk-reads/desk-read.ts` (read-only): table `agent` (a registered agent: `agt_…`, its
 brief, runtime, folder (named at its start, else its own `desk/agents/<agt_…>` under Life's state; an agent of a one-off project, retired in #2443, keeps its work folder, `projects/<id>/` under Life's state), `model` and `effort` (null: the desk's default for its
 runtime), current session and link, `status` `active`, `stopped`, `handed_over` (a stopped agent whose project or matter an agent was started on after: `ended_at` set, `outcome` "replaced by <id>"), or `ended`; `stopped_at` (when he stopped it; null unless stopped), `name` (his name for it; null until set), `role` (`caretaker` or `main`: code's list, `AgentRole`, the store checks none; one active or stopped at most of each; null for every other agent, a worker), its end (`ended_at`, `outcome`: its last assignment's)), `assignment` (one subject given to an agent, `asg_…`:
 `agent_id`, `opened_at`, `opened_by` (`owner` or `desk`, the hand-out), `said` (his words, when he gave it), its agent

@@ -9,7 +9,7 @@ import {
   heldByAgents,
   heldStampOf,
   readDesk,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import { NO_LONGER_OPEN } from "../../memory/decisions/answer-decision";
 import {

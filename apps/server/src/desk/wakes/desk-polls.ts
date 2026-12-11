@@ -2,14 +2,14 @@ import { clock, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isEventHandedToAssignment } from "../../desk-store/agent-reads";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import { isEventHandedToAssignment } from "../../desk-reads/agent-reads";
+import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   filtersOf,
   openAssignments,
   readCursor,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   callFilterOf,
   callMatchableOf,

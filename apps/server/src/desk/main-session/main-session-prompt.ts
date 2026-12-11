@@ -1,8 +1,8 @@
 import { clock, MIN } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { askFilesLineOf } from "../../desk-store/ask-files";
-import { estimateOf, HANDED_KINDS } from "../../desk-store/desk-turn-reads";
-import { reactedThreadEntriesSince } from "../../desk-store/thread-reads";
+import { askFilesLineOf } from "../../desk-reads/ask-files";
+import { estimateOf, HANDED_KINDS } from "../../desk-reads/desk-turn-reads";
+import { reactedThreadEntriesSince } from "../../desk-reads/thread-reads";
 import { isGoneOf } from "../../host/cards/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import {

@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock } from "../../core/clock";
-import { heldByAgents } from "../../desk-store/desk-read";
+import { heldByAgents } from "../../desk-reads/desk-read";
 import { isHeldOf } from "../../memory/matters/held-matters";
 import { FIRST_TURN_WAIT, register } from "../assignments/assignment-writes";
 import { seeding, setup } from "../test-support/test-desk";

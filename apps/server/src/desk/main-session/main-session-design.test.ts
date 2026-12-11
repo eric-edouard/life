@@ -8,7 +8,7 @@ import {
   OWNER_DATA_DIR,
 } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
+import { agentInRole } from "../../desk-reads/desk-read";
 import { designCatalogAt } from "../../host/design/design-catalog-store";
 import { readMainBrief } from "../assignments/agent-packet";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";

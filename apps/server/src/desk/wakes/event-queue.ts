@@ -1,5 +1,5 @@
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { filtersOf, isOwnAssignmentOf } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { filtersOf, isOwnAssignmentOf } from "../../desk-reads/desk-read";
 import { isOnOrAfter } from "../../events/event-channels";
 import type { Matchable } from "../../events/event-match";
 import { matcherOf } from "../../events/event-match";

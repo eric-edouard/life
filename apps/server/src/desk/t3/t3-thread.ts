@@ -1,7 +1,7 @@
 import { realTime } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {

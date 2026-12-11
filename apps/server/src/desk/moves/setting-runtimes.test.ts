@@ -5,8 +5,8 @@ import {
   agentChangeOf,
   agentInRole,
   agentOf,
-} from "../../desk-store/desk-read";
-import { latestMoveOf } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { latestMoveOf } from "../../desk-reads/move-read";
 import { standUp } from "../assignments/role-agents";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestDesk } from "../test-support/test-desk";

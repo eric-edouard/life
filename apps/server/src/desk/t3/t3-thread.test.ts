@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { gitOut } from "../../core/git";
 import { setSettings, settings } from "../../core/settings";
-import { agentOf, assignmentOf } from "../../desk-store/desk-read";
+import { agentOf, assignmentOf } from "../../desk-reads/desk-read";
 import { T3_THREAD_CHANGED } from "../../events/events";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";

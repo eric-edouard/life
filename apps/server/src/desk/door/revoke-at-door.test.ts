@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
+import { agentInRole } from "../../desk-reads/desk-read";
 import { readPairedApps } from "../../host/connector/oauth-store";
 import type { TestDesk } from "../test-support/test-desk";
 import { askedOf, callDoorOf, setup } from "../test-support/test-desk";
