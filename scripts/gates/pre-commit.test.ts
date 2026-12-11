@@ -3,10 +3,12 @@ import { access, constants, readFile } from "node:fs/promises";
 import { shrinkBaselineOf } from "./findings-baseline";
 
 describe("pre-commit hook and shrinkBaselineOf", () => {
-  it("pre-commit hook is executable and stays scoped to staged files", async (): Promise<void> => {
+  it("pre-commit hook is executable and stays scoped to cleanly staged files", async (): Promise<void> => {
     await access(".githooks/pre-commit", constants.X_OK);
     const body: string = await readFile(".githooks/pre-commit", "utf8");
-    expect(body).toContain("git diff --cached --name-only");
+    expect(body).toContain("core.quotePath=false diff --cached --name-only");
+    expect(body).toContain('git diff --quiet -- "$f"');
+    expect(body).toContain("xargs -0");
     expect(body).toContain("biome format --write");
     expect(body).toContain("swift format --in-place");
     expect(body).toContain("swiftlint lint --fix");
