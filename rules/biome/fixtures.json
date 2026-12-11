@@ -140,5 +140,48 @@
     "good": "setInterval(tick, 1000);",
     "path": "apps/fixture/fixture.ts",
     "message": "An async interval overlaps its own slow turns: chain setTimeout"
+  },
+  {
+    "rule": "ts-no-ellipsis-slice",
+    "bad": "const clipped = `${s.slice(0, 10)}\u2026`;",
+    "good": "const clipped = `${sliceWellFormedOf(s, 10)}\u2026`;",
+    "path": "apps/server/src/core/fixture.ts",
+    "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
+  },
+  {
+    "rule": "ts-no-ellipsis-slice",
+    "bad": "const clipped = s.slice(0, n) + \"\u2026\";",
+    "good": "const clipped = sliceWellFormedOf(s, n) + \"\u2026\";",
+    "path": "apps/server/src/core/fixture.ts",
+    "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
+  },
+  {
+    "rule": "ts-no-ellipsis-slice",
+    "bad": "const clipped = `prefix ${s.slice(0, n)}\u2026 (clipped)`;",
+    "good": "const clipped = s.slice(0, n);",
+    "path": "apps/server/src/core/fixture.ts",
+    "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
+  },
+  {
+    "rule": "ts-no-ellipsis-slice",
+    "bad": "const clipped = s.slice(0, 10) + \"\u2026\";",
+    "good": "const clipped = `${Array.from(s).slice(0, 10).join(\"\")}\u2026`;",
+    "path": "apps/web-relay/fixture.ts",
+    "message": "Use sliceWellFormedOf from core/clip-words for ellipsis truncation"
+  },
+  {
+    "rule": "ts-no-layer-sqlite",
+    "bad": "import { Database } from \"bun:sqlite\";",
+    "good": "import { openStore } from \"../../core/sqlite\";",
+    "path": "apps/server/src/host/http/fixture.ts",
+    "message": "This layer reads through a store or core/sqlite, never raw bun:sqlite."
+  },
+  {
+    "rule": "crypto-restriction",
+    "category": "lint/style/noRestrictedImports",
+    "bad": "import { createHash } from \"node:crypto\";",
+    "good": "import { sha256Hex } from \"../../core/hash\";",
+    "path": "apps/server/src/host/http/fixture.ts",
+    "message": "Hash through core/hash (digest, sha256Hex, sha256Hasher)."
   }
 ]

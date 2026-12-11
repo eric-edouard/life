@@ -69,7 +69,7 @@ const mailOf = (
     `Address: ${address}`,
     `When: ${at.toISOString()}`,
     `This week: ${count}/${cap}`,
-    `Mac key: ${macId.slice(0, MAC_SHOWN)}…`,
+    `Mac key: ${Array.from(macId).slice(0, MAC_SHOWN).join("")}…`,
   ];
   return {
     html: `<h1 style="color:#c00">🚨 New address: ${address}</h1><p>${facts.join("<br>")}</p><p>Didn't invite this? <a href="${link}" style="display:inline-block;background:#c00;color:#fff;font-size:22px;font-weight:bold;padding:16px 28px;border-radius:8px;text-decoration:none">KILL SWITCH: revoke ${address}</a></p><p>The link opens a page with two buttons: revoke this address, or revoke it and pause all new sign-ups. Good for 30 days.</p>`,

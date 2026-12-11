@@ -55,6 +55,7 @@ const fixtures = JSON.parse(
   path: string;
   message: string | null;
   plugin?: string;
+  category?: string;
 }[];
 for (const fixture of fixtures) {
   test(`ts-grit-rejections: ${fixture.rule}`, (): void => {
@@ -86,7 +87,7 @@ for (const fixture of fixtures) {
             resolve("node_modules/.bin/biome"),
             "lint",
             `--config-path=${dir}`,
-            "--only=plugin",
+            `--only=${fixture.category ?? "plugin"}`,
             "--reporter=json",
             "--max-diagnostics=none",
             file,
@@ -98,7 +99,8 @@ for (const fixture of fixtures) {
         }
         const report = JSON.parse(result.stdout);
         const messages = report.diagnostics.filter(
-          (d: { category: string }): boolean => d.category === "plugin"
+          (d: { category: string }): boolean =>
+            d.category === (fixture.category ?? "plugin")
         );
         expect(
           messages.map((d: { message: string }): string => d.message)

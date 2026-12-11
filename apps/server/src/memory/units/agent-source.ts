@@ -1,3 +1,4 @@
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { AGENT_WORD } from "../../core/life-names";
 import { askedAgent } from "../../records/ledger-entry";
 import type { SourceEvent } from "../../records/source";
@@ -64,7 +65,7 @@ export function readAgentReports(since: Date, before?: Date) {
       source: AGENT_WORD,
       text: [
         `${askedAgent(ask)} reports it did this task (its own report, not checked by Life; not his words).`,
-        `He had asked, ${localTime(ask.instruction.at)}: "${quote.length > ASK_MAX ? `${quote.slice(0, ASK_MAX)}…` : quote}"`,
+        `He had asked, ${localTime(ask.instruction.at)}: "${quote.length > ASK_MAX ? `${sliceWellFormedOf(quote, ASK_MAX)}…` : quote}"`,
         `Outcome: ${String(last.after.outcome ?? "")}`,
       ].join("\n"),
     };

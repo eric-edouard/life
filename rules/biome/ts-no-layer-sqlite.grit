@@ -1,0 +1,10 @@
+language js
+
+or {
+  `import $bindings from "bun:sqlite"`,
+  `import "bun:sqlite"`,
+  `import("bun:sqlite")`,
+  `require("bun:sqlite")`
+} where {
+  register_diagnostic(span=$match, message="This layer reads through a store or core/sqlite, never raw bun:sqlite.")
+}
