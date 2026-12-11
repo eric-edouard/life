@@ -39,7 +39,7 @@ struct AgentPage: View {
             current?.switchStatus(pendingAsk: pendingSwitchAsk, isDeskRunning: isDeskRunning).status == .moving
         SettingsScroll {
             if let current {
-                part(GlanceCopy.status) {
+                SettingPart(GlanceCopy.status) {
                     pills([Self.active, Self.stopped], Self.status(current)) { picked in
                         guard picked == Self.stopped else {
                             send(.status(true, agent: current.id, said: picked))
@@ -54,7 +54,7 @@ struct AgentPage: View {
                                 ) { send(.status(false, agent: current.id, said: picked)) }))
                     }
                 }
-                part("Runtime") {
+                SettingPart("Runtime") {
                     let runtimes = RuntimeName.offered
                     pills(runtimes.map(\.name), current.runtimeName.name) { picked in
                         if let runtime = runtimes.first(where: { $0.name == picked }) {
@@ -71,7 +71,7 @@ struct AgentPage: View {
                 }
                 let models = current.runtimeName.models
                 if !models.isEmpty {
-                    part("Model") {
+                    SettingPart("Model") {
                         pills(models.map(\.name), models.first { $0.id == current.model }?.name ?? "") { picked in
                             if let model = models.first(where: { $0.name == picked }) {
                                 send(.model(model.id, effort: current.effort, agent: current.id, said: picked))
@@ -79,7 +79,7 @@ struct AgentPage: View {
                         }
                     }
                 }
-                part("Effort") {
+                SettingPart("Effort") {
                     pills(RegisteredAgent.efforts, current.effort ?? "") { picked in
                         send(.model(current.model, effort: picked, agent: current.id, said: picked))
                     }
@@ -95,13 +95,6 @@ struct AgentPage: View {
         .onChange(of: current?.runtimeSwitch) { reconcileSwitch(current) }
         .onChange(of: isDeskRunning) { reconcileSwitch(current) }
         .task(id: watchAsk) { await watchRuntimeSwitch() }
-    }
-
-    private func part<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Caps(label)
-            content()
-        }
     }
 
     /// Pills whose pick runs `pick` when it differs from `chosen`.

@@ -64,7 +64,7 @@ struct DictationField: View {
                 .frame(minHeight: Metrics.tapTarget)
                 DictationKeys(
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    send: send, start: { run.start(text: text, focused: focused) })
+                    send: send) { run.start(text: text, focused: focused) }
             }
         }
         .dictating(run, text: $text, listens: listens, focused: focused, send: send)
@@ -143,9 +143,7 @@ struct DictationField: View {
 
     func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
         if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
-        dictation.fix {
-            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-        }
+        dictation.fix(openSettings: openAppSettings)
     }
 }
 
@@ -196,7 +194,7 @@ extension View {
 struct FramesUntil: TimelineSchedule {
     let end: Date
 
-    func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+    func entries(from start: Date, mode _: TimelineScheduleMode) -> AnyIterator<Date> {
         var next: Date? = min(start, end)
         return AnyIterator {
             guard let now = next else { return nil }
@@ -217,7 +215,7 @@ struct WordFade: TextRenderer {
     let now: Date
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        for run in layout.flatMap({ $0 }) {
+        for run in layout.flatMap(\.self) {
             guard let index = run[SpokenWord.self]?.index, words.indices.contains(index) else {
                 context.draw(run)
                 continue

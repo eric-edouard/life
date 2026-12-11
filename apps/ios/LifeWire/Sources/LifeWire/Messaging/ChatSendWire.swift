@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Wire
 
@@ -81,34 +80,34 @@ public struct TypedCard: Encodable, Sendable, Equatable {
 
     /// His reaction `key` on `message`, in the message's own chat (on a merged page too): one emoji, nothing else; it
     /// never waits on the chat's other cards (§5.5).
-    public static func reaction(_ key: String, on message: ChatMessage) -> TypedCard {
+    public static func reaction(_ key: String, on message: ChatMessage) -> Self {
         var draft = Draft(
             channel: message.chat.source, to: message.chat.key, text: nil, translation: nil, bubbles: nil,
             translations: nil, onMessage: message.id.id, files: nil)
         draft.reaction = key
-        return TypedCard(act: draft)
+        return Self(act: draft)
     }
 
     /// His sent `message` in `chat`, its words replaced with `text` (`translation`: his own words beside, in a
     /// translated chat), made from his composer's `composed`.
     public static func edit(
         _ message: MessageRef, in chat: ChatRef, to text: String, translation: String?, composed: [ComposerBubble]
-    ) -> TypedCard {
+    ) -> Self {
         var draft = Draft(
             channel: chat.source, to: chat.key, text: text, translation: translation, bubbles: nil, translations: nil,
             onMessage: nil, files: nil)
         draft.replacesMessage = message.id
-        return TypedCard(act: draft, composed: composed)
+        return Self(act: draft, composed: composed)
     }
 
     /// `message` copied into `chat` exactly as previewed (`digest`, `ForwardDigest`), seen up to the newest message
     /// the preview read there.
     public static func forward(_ message: MessageRef, digest: String, into chat: ChatRef, seenUpTo: MessageRef?)
-        -> TypedCard
+        -> Self
     {
         var draft = Draft.empty(in: chat)
         draft.forwards = Forward(message: message.description, digest: digest)
-        return TypedCard(act: draft, seenUpTo: seenUpTo)
+        return Self(act: draft, seenUpTo: seenUpTo)
     }
 
     /// The words it sends, one per bubble; files alone, one empty bubble (the one his page draws them going with).
@@ -148,12 +147,10 @@ extension TypedCard.Draft {
 public enum ForwardDigest {
     public static func of(text: String, files: [Data]) -> String {
         let words = text.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = [words] + files.map { hex(SHA256.hash(data: $0)) }
+        let parts = [words] + files.map(sha256Hex)
         let json = "[" + parts.map(jsonString).joined(separator: ",") + "]"
-        return hex(SHA256.hash(data: Data(json.utf8)))
+        return sha256Hex(Data(json.utf8))
     }
-
-    private static func hex(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
 
     /// A string as JavaScript's `JSON.stringify` writes it: quotes, backslashes and control characters escaped, the rest
     /// (slashes, every other character) as is.

@@ -125,7 +125,7 @@ struct MessageRow: View {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
-                        form in try await page.readFile(token: sticker.token, form: form)
+                        form in try await life.messaging.readChatFile(token: sticker.token, form: form)
                     }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
@@ -161,7 +161,7 @@ struct MessageRow: View {
                 }
             }
             .reactions(reactions, isOnMine: isMine)
-            .background { if isPickingEmoji { EmojiKeyboard(picked: react, ended: { isPickingEmoji = false }) } }
+            .background { if isPickingEmoji { EmojiKeyboard(picked: react)  { isPickingEmoji = false }} }
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
@@ -251,7 +251,7 @@ struct MessageRow: View {
             VoiceNoteBubble(
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine,
-                read: { try await page.readFile(token: $0, form: .playable) },
+                read: { try await life.messaging.readChatFile(token: $0, form: .playable) },
                 loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
         } else {
             let thumb = thumbnails[file.token]
@@ -329,19 +329,16 @@ struct MessageRow: View {
             return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
-                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff,
-                run: { confirmUnsend(window: window) })
+                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff)                { confirmUnsend(window: window) }
         case .forward:
             return MessageFocusAct(
-                title: "Forward…", mark: .forward, isEnabled: !isOff,
-                run: { door.open(.forward(ForwardPresentation(message: message))) })
+                title: "Forward…", mark: .forward, isEnabled: !isOff)                { door.open(.forward(ForwardPresentation(message: message))) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
-                    ? "Show original" : "Show translation", mark: .translate,
-                run: {
+                    ? "Show original" : "Show translation", mark: .translate)                {
                     Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
-                })
+                }
         }
     }
 
@@ -453,7 +450,7 @@ struct MessageRow: View {
             + [message.link?.image].compactMap(\.self)
         for token in tokens {
             guard !Task.isCancelled else { return }
-            if let data = try? await page.readFile(token: token, form: .thumb),
+            if let data = try? await life.messaging.readChatFile(token: token, form: .thumb),
                 let image = await ImageDecoding.image(data, maxPixels: 512)
             {
                 thumbnails[token] = image
@@ -468,7 +465,7 @@ struct MessageRow: View {
         Task {
             var images: [UIImage] = []
             for token in photos {
-                if let data = try? await page.readFile(token: token, form: .full),
+                if let data = try? await life.messaging.readChatFile(token: token, form: .full),
                     let image = UIImage(data: data)
                 {
                     images.append(image)

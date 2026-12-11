@@ -21,7 +21,7 @@ struct OnboardingView: View {
     let isCompactByDefault: Bool
     /// Current sitting timestamp (`opening.at`): completed setup rows stay visible with green checkmarks during the
     /// active sitting (including quick Settings switches), and clear when a new sitting begins or the app relaunches.
-    var sittingAt: Date? = nil
+    var sittingAt: Date?
     @Binding var isInterviewShown: Bool
     @State private var isExpanded = false
     @Environment(OnboardingStore.self) private var onboarding
@@ -84,7 +84,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             if isCompactByDefault {
                 // Returning user: keep "Set up your phone" cleanly isolated from interview turns.
-                if isExpanded && !isSetupDismissed && !displayedPendingAccesses.isEmpty {
+                if isExpanded, !isSetupDismissed, !displayedPendingAccesses.isEmpty {
                     setupCard.appears(Motion.arrives)
                 } else if !leftAccesses.isEmpty {
                     compactRow
@@ -159,7 +159,7 @@ struct OnboardingView: View {
         case .life(let words):
             lifeSays(words)
         case .interview(let words):
-            if isLatest && onboarding.next == .setupInterview {
+            if isLatest, onboarding.next == .setupInterview {
                 lifeSays(words)
                     .onScrollVisibilityChange(threshold: 0.5) { isInterviewShown = $0 }
                     .onDisappear { isInterviewShown = false }
@@ -236,8 +236,7 @@ struct OnboardingView: View {
     /// The setup interview: one quiet Not now dismisses cleanly in place without posting fake chat bubbles.
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding,
-            say: { _ in dismissStep(step) })
+            answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding)            { _ in dismissStep(step) }
     }
 
     /// Cleanly dismisses a deferred onboarding step in place (no fake chat bubbles or leftover dead cards).
@@ -273,7 +272,7 @@ struct OnboardingView: View {
         let firstRemaining = left.first
         return Group {
             // Never "You're all set" over a step that is still left (one went back to pending since).
-            if showAllSet && left.isEmpty {
+            if showAllSet, left.isEmpty {
                 AllSetInlineCard(onDismiss: dismissSetupCard)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             } else {
@@ -362,7 +361,7 @@ struct OnboardingView: View {
                 .appears(Motion.arrives)
         }
 
-        if isOpen && !isApproved {
+        if isOpen, !isApproved {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 why(access, status)
                 QuietChip(title: access == .pendant ? "I don’t have a pendant" : GlanceCopy.notNow) {
@@ -395,7 +394,7 @@ struct OnboardingView: View {
             ActionPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
         } else if PhoneAccess.needsSettings(status) || status == .half {
-            ActionPill(title: GlanceCopy.settings, isFilled: false, state: state) { openSettings() }
+            ActionPill(title: GlanceCopy.settings, isFilled: false, state: state) { openAppSettings() }
                 .accessibilityIdentifier(AID.onboarding("settings-\(access.rawValue)"))
         }
     }
@@ -474,10 +473,6 @@ struct OnboardingView: View {
                 }
             }
         }
-    }
-
-    private func openSettings() {
-        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 
     /// Re-reads iOS permissions when returning from Settings and plays the checkmark morph in place for newly granted rows.

@@ -36,6 +36,7 @@ extension ChatMessage {
 /// earlier and later pages as he scrolls, kept with no cap while open and all but the newest dropped on close; read on
 /// open, the one quiet write; the "Unread" divider; others' ticks and typing as the held poll moves them; his hidden
 /// messages; its Life-only marks, tapped on its info sheet. It sends nothing.
+@preconcurrency
 @MainActor @Observable
 public final class ChatPageStore {
     public let target: ChatPageTarget
@@ -475,7 +476,7 @@ public final class ChatPageStore {
             list.marksStore.pageOwned.remove(target)
         }
         let held = Set(messages.map(\.id))
-        var fresh = Dictionary(page.messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var fresh = Dictionary(page.messages.map { ($0.id, $0) }) { a, _ in a }
         for p in pages.indices {
             pages[p].messages = pages[p].messages.map { m in fresh.removeValue(forKey: m.id) ?? m }
         }
@@ -544,7 +545,7 @@ public final class ChatPageStore {
         let through = readThrough()
         let chats = through.isEmpty ? self.chats.map { ChatMarksChange.Chat($0) } : through
         list.marksStore.pageOwned.insert(target)
-        return await list.mark(target, chats: chats, shown: was, mark, receipts: receipts()) { shown in
+        return await list.mark(target, chats: chats, shown: was, mark, receipts: receipts()) { _ in
             archived.settle()
             return { [self] in archived.settle() }
         }
@@ -655,11 +656,6 @@ public final class ChatPageStore {
     }
 
     // MARK: Files
-
-    /// A file's bytes in `form` (`read_chat_file`): a sticker, a voice note, a photo copied whole.
-    public func readFile(token: String, form: ChatFileForm) async throws -> Data {
-        try await api.readChatFile(token: token, form: form)
-    }
 
     /// A GIF's loop on `page`, once read (`keepLoop`).
     public func loop(of token: String, on page: UUID) -> URL? { loops[LoopKey(page: page, token: token)] }

@@ -14,7 +14,7 @@ struct PendantActions {
     func recover(_ recovery: Recovery) async -> RowState {
         switch recovery {
         case .openSettings:
-            if let url = URL(string: UIApplication.openSettingsURLString) { _ = await UIApplication.shared.open(url) }
+            openAppSettings()
             return .known
         case .reconnect: await capture.reconnect()
         case .syncNow: await capture.syncNow()
