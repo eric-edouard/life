@@ -3,13 +3,14 @@ import { join } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
 import { linesOf } from "../../../core/file-lines";
+import { firstFileOf, isMissing } from "../../../core/files";
 import { HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
-import { cwdOf, isMissing } from "../host-sessions";
+import { cwdOf } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import type { TokenBreakdown } from "./codex-turn-watch";
 import { codexTurnUsageOf, isSpent } from "./codex-turn-watch";
@@ -133,17 +134,7 @@ export const isRolloutTurnOpen = (lines: string[]) =>
 /** Codex session `ref`'s rollout file, if Codex wrote one (`.zst` once Codex compressed it). */
 function codexRolloutOf(ref: string, isOwn: boolean) {
   const sessions = join(isOwn ? join(HOME, ".codex") : CODEX_HOME, "sessions");
-  try {
-    const path = new Bun.Glob(`*/*/*/rollout-*-${ref}.jsonl{,.zst}`)
-      .scanSync(sessions)
-      .next().value;
-    return path ? join(sessions, path) : undefined;
-  } catch (e) {
-    if (!isMissing(e)) {
-      throw e;
-    }
-    // no sessions folder yet
-  }
+  return firstFileOf(`*/*/*/rollout-*-${ref}.jsonl{,.zst}`, sessions);
 }
 
 /** A rollout's lines, decompressed when Codex compressed it. */

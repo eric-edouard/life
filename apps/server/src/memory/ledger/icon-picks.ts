@@ -1,9 +1,9 @@
 import { join } from "node:path";
-import { readAppended } from "../../core/jsonl";
 import { IconPick } from "../../records/icon-pick";
 import type { LifeIconKey } from "../../wire/life-icons";
 import { LIFE_ICONS } from "../../wire/life-icons";
 import { inputsOf } from "../runs/run";
+import { readAppendedLatest } from "../store/appended-reads";
 import { MEMORY } from "../store/memory-paths";
 
 // Life's icon picks (docs/glossary.md: icon, ask line): the memory's fast tier is shown each open matter's name and goal,
@@ -75,14 +75,7 @@ export const askItemsOf = (checks: readonly IconCheck[]): IconItem[] =>
 
 /** Every pick made, by its inputs (icon null: none fits), the newest winning. */
 export const readIconPicks = (): ReadonlyMap<string, IconPick> =>
-  readAppended<IconPick, Map<string, IconPick>>(
-    ICON_PICKS,
-    IconPick,
-    () => new Map(),
-    (picks, row) => {
-      picks.set(row.inputs, row);
-    }
-  );
+  readAppendedLatest(ICON_PICKS, IconPick, (row) => row.inputs);
 
 /** Life's pick for `item`, none before it is asked. Pure. */
 export const pickOf = (

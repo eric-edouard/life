@@ -232,7 +232,7 @@ export const isHiddenUntilRedone = (
 export interface ReadFrom {
   channel?: string;
   id: string;
-  ref?: string;
+  ref?: string | null;
   unit?: string;
   unitHash?: string;
 }

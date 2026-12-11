@@ -110,7 +110,9 @@ scoped to the branch's diff against `origin/main` (`scripts/gates/check-scope.ts
 production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
 changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
 runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
-everything unconditionally, Swift included. A nightly QA sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`,
+everything unconditionally, Swift included. Fallow's dead-code check runs type-aware (`typeAware` in `.fallowrc.json`);
+`bun run check:similar` lists similar functions on demand, never in the check (once: `bunx fallow similar-code setup --local`
+downloads its local model). A nightly QA sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`,
 03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, desk, or host code changed) on a clean worktree of
 `origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/ios/`) also compiles it
 (xcodebuild), landing or not. The check, like every heavy script, takes

@@ -116,7 +116,7 @@ export const situationBlock = (
     : [];
 
 /** Every string in a value: where a quote may be found. */
-const stringsOf = (x: unknown): string[] => {
+export const stringsOf = (x: unknown): string[] => {
   if (typeof x === "string") {
     return [x];
   }

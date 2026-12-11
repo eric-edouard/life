@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
-import { packed } from "../../core/lists";
+import { packed, topKeys } from "../../core/lists";
 import { callCharsOf } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { Correction } from "../../records/correction";
@@ -83,10 +83,7 @@ export function topTopics(verdicts: Iterable<Verdict>, n = TOPICS_SHOWN) {
       counts.set(t, (counts.get(t) ?? 0) + 1);
     }
   }
-  return [...counts]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, n)
-    .map(([t]) => t);
+  return topKeys(counts, n);
 }
 
 /** The areas of the projects a chat belongs to (`Project.chats`), by the chat's key and by its WhatsApp id. */

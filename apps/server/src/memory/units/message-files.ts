@@ -6,7 +6,6 @@ import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
-import { readAppended } from "../../core/jsonl";
 import { log } from "../../core/log";
 import { exec } from "../../core/proc";
 import { isOnline } from "../../models/llm";
@@ -24,6 +23,7 @@ import type { Deletions } from "../corrections/deletions";
 import { fileRefOf, isGone } from "../corrections/deletions";
 import { begin, chunks, inBatches, readsOf } from "../runs/run";
 import { runAt } from "../runs/run-ids";
+import { readAppendedLatest } from "../store/appended-reads";
 import { FILES } from "../store/memory-paths";
 import { dayNow, localDate } from "../time/zone-store";
 import { recordFiles } from "./record-files";
@@ -105,14 +105,7 @@ export const showFiles = (
 
 /** Every line the ledger read, the latest for each ref winning: what the description paths ask, so a file he deleted is never read again. */
 export const keptFileLines = (): ReadonlyMap<string, FileEntry> =>
-  readAppended<FileEntry, Map<string, FileEntry>>(
-    FILES,
-    FileEntry,
-    () => new Map(),
-    (all, e) => {
-      all.set(e.ref, e);
-    }
-  );
+  readAppendedLatest(FILES, FileEntry, (e) => e.ref);
 
 let shownFiles:
   | {

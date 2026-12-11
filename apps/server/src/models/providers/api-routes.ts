@@ -1,7 +1,9 @@
 // An API engine's call: its routes, one host at a time, through the routers (OpenRouter, allmodels), streamed.
+
 import { join } from "node:path";
 import { z } from "zod";
 import { MIN } from "../../core/clock";
+import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
 import type { Answer, ModelCall, Tokens } from "../model-call";
 import {
@@ -236,19 +238,14 @@ function logRetry(failed: Route | undefined) {
 
 /** The data of a server-sent event stream, one event at a time, to its end marker (comments, like keepalives, skipped). */
 async function* sseData(body: ReadableStream<Uint8Array>) {
-  const decoder = new TextDecoder();
-  let rest = "";
-  for await (const part of body) {
-    const lines = (rest + decoder.decode(part, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      const data = line.startsWith("data:") ? line.slice(5).trim() : "";
-      if (data === "[DONE]") {
-        return;
-      }
-      if (data) {
-        yield data;
-      }
+  const lines = linesFrom(body, { tail: false });
+  for await (const line of lines) {
+    const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+    if (data === "[DONE]") {
+      return;
+    }
+    if (data) {
+      yield data;
     }
   }
 }

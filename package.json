@@ -21,8 +21,13 @@
   "scripts": {
     "bench": "bun scripts/bench/bench.ts",
     "check": "bun scripts/gates/check.ts",
+    "check:biome": "bun scripts/gates/ts-static.ts biome",
+    "check:dupes": "bun scripts/gates/ts-static.ts dupes",
+    "check:fallow": "bun scripts/gates/ts-static.ts fallow",
+    "check:gates": "bun scripts/gates/structural-check.ts",
     "check:periphery": "bun scripts/gates/swift-periphery.ts",
     "check:sg": "bun scripts/gates/swift-ast.ts",
+    "check:similar": "fallow-similar-code --version && fallow similar-code",
     "check:swiftlint": "bun scripts/gates/swift-lint.ts",
     "design": "bun run --cwd apps/design dev",
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
@@ -33,11 +38,7 @@
     "ios:project": "cd apps/ios && xcodegen generate --quiet",
     "life": "bun apps/server/src/desk/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "symbolicate": "bun scripts/voice/symbolicate.ts",
-    "check:fallow": "bun scripts/gates/ts-static.ts fallow",
-    "check:dupes": "bun scripts/gates/ts-static.ts dupes",
-    "check:biome": "bun scripts/gates/ts-static.ts biome",
-    "check:gates": "bun scripts/gates/structural-check.ts"
+    "symbolicate": "bun scripts/voice/symbolicate.ts"
   },
   "dependencies": {
     "@life/push-relay": "workspace:*",
@@ -50,6 +51,8 @@
     "@types/bun": "catalog:",
     "commander": "catalog:",
     "fallow": "3.56.0",
+    "fallow-similar-code": "3.56.0",
+    "fallow-type-aware": "3.56.0",
     "lucide-static": "1.89.0",
     "playwright": "1.63.0",
     "svgpath": "2.7.1",

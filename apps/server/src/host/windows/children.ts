@@ -1,6 +1,7 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import { linesFrom } from "../../core/line-stream";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS } from "../../core/platform";
 import type { Containment } from "./job-object";
@@ -38,18 +39,8 @@ export async function onLines(
   stream: ReadableStream<Uint8Array>,
   onLine: (line: string) => void
 ) {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream) {
-    buffer += decoder.decode(chunk, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      onLine(line);
-    }
-  }
-  if (buffer) {
-    onLine(buffer);
+  for await (const line of linesFrom(stream)) {
+    onLine(line);
   }
 }
 

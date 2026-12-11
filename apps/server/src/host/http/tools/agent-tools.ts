@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { linesFrom } from "../../../core/line-stream";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
@@ -35,20 +36,6 @@ const error = (
   what: string,
   code?: "desk_off" | "desk_unreachable"
 ): MainSessionAnswer => ({ kind: "error", what, ...(code && { code }) });
-
-/** Each NDJSON line of `body` as it arrives. */
-async function* linesOf(body: ReadableStream<Uint8Array>) {
-  const decoder = new TextDecoder();
-  let rest = "";
-  for await (const chunk of body) {
-    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
-    rest = lines.pop() ?? "";
-    yield* lines.filter(Boolean);
-  }
-  if (rest) {
-    yield rest;
-  }
-}
 
 /**
  * Hands `ask` to the desk at `url`: with words or files (each uploaded first, `POST /files`), each line it streams goes to `report` and its answer is returned; with
@@ -88,12 +75,15 @@ export async function askDesk(
   if (!isAskOf(ask)) {
     return (await res.json()) as { done: boolean; why?: string };
   }
-  for await (const text of linesOf(res.body)) {
-    const line = JSON.parse(text) as MainSessionLine;
-    if (line.kind === "answer") {
+  for await (const text of linesFrom(res.body)) {
+    // A blank line between two NDJSON records is nothing.
+    const line = text ? (JSON.parse(text) as MainSessionLine) : undefined;
+    if (line?.kind === "answer") {
       return line.answer;
     }
-    report(line);
+    if (line) {
+      report(line);
+    }
   }
   return error("Life's desk ended with no answer.", "desk_unreachable");
 }
