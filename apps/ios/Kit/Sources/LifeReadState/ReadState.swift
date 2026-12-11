@@ -11,6 +11,7 @@ public struct ReadState<Value: Sendable>: Sendable {
         case failed(String)
     }
 
+    /// Why a value is stale.
     public enum Why: Sendable, Equatable {
         case unreachable
         case failed(String)
@@ -21,6 +22,7 @@ public struct ReadState<Value: Sendable>: Sendable {
         case loaded(Value)
         case empty
         case stale(Value, since: Date, why: Why)
+        /// The Mac cannot be reached from here, and nothing was ever read.
         case unreachable
         case failed(String)
         case notPaired
@@ -28,13 +30,16 @@ public struct ReadState<Value: Sendable>: Sendable {
 
     public enum Event: Sendable {
         case started
+        /// The value, with when its read was asked.
         case succeeded(Value, Date)
         case failed(MCPError)
     }
 
     public private(set) var value: Value?
+    /// When the read of `value` was asked (a cached value: when it was kept).
     public private(set) var loadedAt: Date?
     public private(set) var phase = Phase.idle
+    /// Where the last try ended, which a cancelled one goes back to.
     private var settled = Phase.idle
 
     public init() {}
@@ -44,6 +49,7 @@ public struct ReadState<Value: Sendable>: Sendable {
         case .started:
             if phase != .loading { settled = phase }
             phase = .loading
+        // Cancelled (the screen left, the app went to the background): nothing was learned, so the read stands as it was.
         case .failed(.cancelled): phase = settled
         case .succeeded(let new, let asked):
             value = new
@@ -55,12 +61,15 @@ public struct ReadState<Value: Sendable>: Sendable {
         }
     }
 
+    /// This read showing `shown` in place of its value (what it holds, with a card in hand added), its phase as it is: as
+    /// of `at` when nothing was read, so a failed read shows the card in hand as stale, never a blank.
     public func showing(_ shown: Value, at: Date) -> ReadState {
         var read = self
         (read.value, read.loadedAt) = (shown, loadedAt ?? at)
         return read
     }
 
+    /// Keeps `pages` to `limit`: the one read longest ago goes first (one never read before any), never `kept`.
     public static func trim<Key: Hashable>(_ pages: inout [Key: ReadState], to limit: Int, keeping kept: Key) {
         while pages.count > limit,
             let oldest = pages.filter({ $0.key != kept })
@@ -70,6 +79,8 @@ public struct ReadState<Value: Sendable>: Sendable {
         }
     }
 
+    /// A read with nothing to show and a last try that was cancelled, failed or unreachable must be tried again; a
+    /// loaded one (even an empty one) and an unpaired one never.
     public var needsRetry: Bool {
         guard value == nil else { return false }
         switch phase {
@@ -78,8 +89,11 @@ public struct ReadState<Value: Sendable>: Sendable {
         }
     }
 
+    /// A read tried with nothing to show because the phone is offline or the Mac is unreachable (auto-retries on
+    /// reconnect, unlike terminal connector refusals).
     public var isUnreachable: Bool { value == nil && phase == .unreachable }
 
+    /// A read tried, with nothing to show: it failed or the Mac was out of reach (never one not tried yet).
     public var hasFailed: Bool {
         guard value == nil else { return false }
         switch phase {
@@ -88,6 +102,7 @@ public struct ReadState<Value: Sendable>: Sendable {
         }
     }
 
+    /// What to show; `isEmpty` says when a loaded value has nothing in it.
     public func shown(isEmpty: (Value) -> Bool = { _ in false }) -> Shown {
         guard let value else {
             switch phase {
@@ -122,6 +137,8 @@ extension ReadState.Shown {
         }
     }
 
+    /// The value on screen, loaded or stale; nil when the screen shows none (loading, empty, failed, not paired). What a
+    /// screen says about its read (a title's count) reads this, never `ReadState.value`, which outlives a lost pairing.
     public var onScreen: Value? {
         switch self {
         case .loaded(let value), .stale(let value, _, _): value
@@ -142,7 +159,9 @@ public final class ReadFlights {
         let pairing: Int
     }
     private let generation: PairingGeneration
+    /// Each kind's last pass in a pairing, running or queued, returning that pass's outcome.
     private var last: [Flight: Task<ReadOutcome, Never>] = [:]
+    /// The kinds whose last pass has not started yet.
     private var queued: Set<Flight> = []
 
     public init(generation: PairingGeneration) { self.generation = generation }
@@ -153,6 +172,7 @@ public final class ReadFlights {
         if queued.contains(flight), let pass = last[flight] { return await pass.value }
         let before = last[flight]
         queued.insert(flight)
+        // Its own task: a screen that leaves cancels its wait, never the read that others wait on too.
         let pass = Task { [generation] in
             _ = await before?.value
             queued.remove(flight)
@@ -173,6 +193,7 @@ public final class ReadFlights {
     }
 }
 
+/// The wait before retry number `attempt` (from 0) of a first read: 1, 2, 4, 8, 16 seconds, then every 30.
 public func firstReadRetryDelay(attempt: Int) -> Duration {
     .seconds(attempt < 5 ? 1 << attempt : 30)
 }

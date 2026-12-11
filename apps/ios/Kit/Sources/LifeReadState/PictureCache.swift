@@ -4,11 +4,13 @@ import ImageIO
 import LifeWire
 import Observation
 
-/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, bounded
-/// in memory and on disk; with no `directory`, pictures are held in memory only (S1).
+/// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches. Only the
+/// app fetches (`api`). With no `directory`, pictures are held in memory only (S1). Disk and memory caches are capped.
 @MainActor @Observable
 public final class PictureCache {
+    /// The pictures on hand, by id. At most `capacity`: the least recently wanted goes first.
     public private(set) var shown: [String: Data] = [:]
+    /// Each picture on hand decoded, off the main actor, by id: what a disc draws. None for bytes that aren't an image.
     public private(set) var images: [String: CGImage] = [:]
 
     @ObservationIgnored private let directory: URL?
@@ -23,9 +25,6 @@ public final class PictureCache {
     static let batch = 64
     public static let shownCapacity = 256
     static let askedCapacity = 4096
-    public static let diskFileCapacity = 2_048
-    public static let diskByteCapacity = 32 * 1024 * 1024
-
     @ObservationIgnored private let diskMaxFiles: Int
     @ObservationIgnored private let diskMaxBytes: Int
     @ObservationIgnored private var diskOrder: [String] = []
@@ -34,8 +33,7 @@ public final class PictureCache {
 
     public init(
         directory: URL?, api: (any LifeAPI)? = nil, capacity: Int = PictureCache.shownCapacity,
-        diskMaxFiles: Int = PictureCache.diskFileCapacity, diskMaxBytes: Int = PictureCache.diskByteCapacity,
-        files: FileManager = .default
+        diskMaxFiles: Int = 2_048, diskMaxBytes: Int = 33_554_432, files: FileManager = .default
     ) {
         (self.directory, self.files, self.api, self.capacity, self.diskMaxFiles, self.diskMaxBytes) =
             (directory, files, api, capacity, diskMaxFiles, diskMaxBytes)
@@ -65,12 +63,10 @@ public final class PictureCache {
                 if isCurrent() { forget(asked: ids) }
                 continue
             }
-            if let directory {
-                try? files.createDirectory(at: directory, withIntermediateDirectories: true)
-            }
+            if let directory { try? files.createDirectory(at: directory, withIntermediateDirectories: true) }
             for picture in read.pictures where ids.contains(picture.id) {
-                if let file = file(picture.id) {
-                    try? picture.data.write(to: file, options: .atomic)
+                if let path = file(picture.id) {
+                    try? picture.data.write(to: path, options: .atomic)
                     noteOnDisk(id: picture.id, bytes: picture.data.count)
                 }
                 await show(picture.data, as: picture.id)
@@ -134,23 +130,17 @@ public final class PictureCache {
         guard directory != nil else { return }
         if let prior = diskSizes[id] {
             diskBytes -= prior
-            diskOrder.removeAll(where: { $0 == id })
+            diskOrder.removeAll { $0 == id }
         }
         diskSizes[id] = bytes
         diskBytes += bytes
         diskOrder.append(id)
-        enforceDiskBounds()
-    }
-
-    private func enforceDiskBounds() {
-        guard directory != nil else { return }
         while diskOrder.count > diskMaxFiles || diskBytes > diskMaxBytes, let oldest = diskOrder.first {
             diskOrder.removeFirst()
-            if let bytes = diskSizes.removeValue(forKey: oldest) { diskBytes -= bytes }
+            if let b = diskSizes.removeValue(forKey: oldest) { diskBytes -= b }
             if let path = file(oldest) { do { try files.removeItem(at: path) } catch {} }
         }
     }
 
     private static func isPictureID(_ id: String) -> Bool { id.count == 32 && id.allSatisfy(\.isHexDigit) }
-
 }

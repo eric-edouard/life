@@ -126,8 +126,7 @@ func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
 
 /// Regression case `kit-bounded-client-state`: the party book never holds more than its cap.
 @MainActor @Test func thePartyBookEvictsOldestEntriesAtItsCap() {
-    let parties = PartyBook(
-        pictures: PictureCache(directory: nil), generation: PairingGeneration(), maxEntries: 3)
+    let parties = PartyBook(pictures: PictureCache(directory: nil), generation: PairingGeneration(), maxEntries: 3)
     let pairing = parties.generation.current
     for n in 0..<4 {
         parties.remember(

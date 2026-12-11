@@ -15,9 +15,6 @@ import PendantProtocol
 /// never times out) is always kept open so iOS relaunches us when the Pendant returns. Events from before `start()`
 /// (availability, restoration) wait in `events` until the drain reads them.
 public actor CoreBluetoothTransport: PendantTransport {
-    /// Pending link and page events before `start()`'s drain reads them; oldest drop when full.
-    public static let eventStreamBufferCapacity = 256
-
     private let serviceUUID = CBUUID(string: PendantGATT.service)
     private let controlUUID = CBUUID(string: PendantGATT.control)
     private let dataUUID = CBUUID(string: PendantGATT.data)
@@ -300,6 +297,9 @@ public actor CoreBluetoothTransport: PendantTransport {
     private func drop(_ target: CBPeripheral) {
         central.cancelPeripheralConnection(target)
     }
+
+    /// Pending link and page events before `start()`'s drain reads them; oldest drop when full.
+    public static let eventStreamBufferCapacity = 256
 
     private static func needsBonding(_ error: any Error) -> Bool {
         guard let error = error as? CBATTError else { return false }
