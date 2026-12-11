@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Extracted } from "../../records/extracted";
 import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
-import { KEEP_AT, Unit } from "../../records/unit";
+import { Unit } from "../../records/unit";
 import {
   EXTRACTED,
   OBSERVATIONS,
@@ -13,14 +13,17 @@ import {
 import {
   advanceCursor,
   advanceFolder,
-  IN,
   peekFile,
   peekFolder,
   readProjectionStamp,
   writeProjectionStamp,
 } from "../store/projection";
 import type { PeopleReads } from "./memory-reads";
-import { readHydratedObservations, readObservationRows } from "./memory-reads";
+import {
+  readHydratedObservations,
+  readKeptObservationRows,
+  readReachedObservationRows,
+} from "./memory-reads";
 import { INDEX_PATH, withMemoryStore } from "./memory-store";
 
 const cursorName = (path: string): string => join("page-observations", path);
@@ -68,13 +71,13 @@ const pageRowsOf = (
   db: Database,
   query: PageQuery,
   changes: PageChanges
-): ReturnType<typeof readObservationRows> => {
+): ReturnType<typeof readKeptObservationRows> => {
   if (
     query.rebuild === true ||
     readProjectionStamp(db, STAMP) !== query.stamp ||
     isReset(db, changes)
   ) {
-    return readObservationRows(db, "importance >= ?", KEEP_AT);
+    return readKeptObservationRows(db);
   }
   const ids = [
     ...query.ids,
@@ -90,20 +93,12 @@ const pageRowsOf = (
   ].map((name) => name.replace(".jsonl", ""));
   // Reverse supersession closure: a changed replacement can restore or retire a much older fact.
   // All kept siblings of reached units preserve the per-unit speaker fold.
-  return readObservationRows(
-    db,
-    `importance >= ? and unit in (
-    with recursive reached(id) as (
-      select id from observation_lines where id ${IN} or unit ${IN} or date ${IN} or date >= ?
-      union select s.obs_id from supersession_lines s join reached r on s.by_id = r.id
-    ) select distinct o.unit from observation_lines o join reached r on o.id = r.id
-  )`,
-    KEEP_AT,
-    JSON.stringify(ids),
-    JSON.stringify(changedUnits),
-    JSON.stringify(days),
-    query.recentFrom
-  );
+  return readReachedObservationRows(db, {
+    days,
+    ids,
+    recentFrom: query.recentFrom,
+    unitIds: changedUnits,
+  });
 };
 
 const advancePageChanges = (

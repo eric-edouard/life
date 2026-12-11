@@ -6,6 +6,7 @@ import type { Extracted } from "../../records/extracted";
 import type { Observation } from "../../records/observation";
 import type { Supersession } from "../../records/supersession";
 import type { Unit } from "../../records/unit";
+import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import { refKeyOf } from "../corrections/deletions";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
@@ -382,7 +383,7 @@ export function readObservationById(
 }
 
 /** `observation_lines` rows matching `where`, as the collector takes them. */
-export const readObservationRows = (
+const readObservationRows = (
   db: Database,
   where: string,
   ...args: (string | number)[]
@@ -392,6 +393,37 @@ export const readObservationRows = (
       `select seq, raw_json from observation_lines where ${where}`
     )
     .all(...args);
+
+/** The pages' whole-history fallback, used only when its cursor must be rebuilt. */
+export const readKeptObservationRows = (
+  db: Database
+): ReturnType<typeof readObservationRows> =>
+  readObservationRows(db, "importance >= ?", KEEP_AT);
+
+/** Kept siblings of reached units, including older facts reached by reverse supersession. */
+export const readReachedObservationRows = (
+  db: Database,
+  query: {
+    days: readonly string[];
+    ids: readonly string[];
+    recentFrom: string;
+    unitIds: readonly string[];
+  }
+): ReturnType<typeof readObservationRows> =>
+  readObservationRows(
+    db,
+    `importance >= ? and unit in (
+    with recursive reached(id) as (
+      select id from observation_lines where id ${IN} or unit ${IN} or date ${IN} or date >= ?
+      union select s.obs_id from supersession_lines s join reached r on s.by_id = r.id
+    ) select distinct o.unit from observation_lines o join reached r on o.id = r.id
+  )`,
+    KEEP_AT,
+    JSON.stringify(query.ids),
+    JSON.stringify(query.unitIds),
+    JSON.stringify(query.days),
+    query.recentFrom
+  );
 
 function obsCollector() {
   const seen = new Map<number, Observation>();
