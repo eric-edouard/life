@@ -64,7 +64,8 @@ struct DictationField: View {
                 .frame(minHeight: Metrics.tapTarget)
                 DictationKeys(
                     dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    send: send) { run.start(text: text, focused: focused) }
+                    send: send
+                ) { run.start(text: text, focused: focused) }
             }
         }
         .dictating(run, text: $text, listens: listens, focused: focused, send: send)

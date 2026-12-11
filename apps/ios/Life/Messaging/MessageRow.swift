@@ -161,7 +161,7 @@ struct MessageRow: View {
                 }
             }
             .reactions(reactions, isOnMine: isMine)
-            .background { if isPickingEmoji { EmojiKeyboard(picked: react)  { isPickingEmoji = false }} }
+            .background { if isPickingEmoji { EmojiKeyboard(picked: react) { isPickingEmoji = false } } }
             .onChange(of: message.reactions) { page.reactionsRead(on: message.id) }
             if !isMine, let words = translatable, isTranslated {
                 MessageTranslation(
@@ -329,16 +329,19 @@ struct MessageRow: View {
             return MessageFocusAct(title: GlanceCopy.edit, mark: .paintbrush, isEnabled: !isOff, run: edit)
         case .unsend(let window):
             return MessageFocusAct(
-                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff)                { confirmUnsend(window: window) }
+                title: "Unsend", subtitle: "For everyone", mark: .undo, isDestructive: true, isEnabled: !isOff
+            ) { confirmUnsend(window: window) }
         case .forward:
             return MessageFocusAct(
-                title: "Forward…", mark: .forward, isEnabled: !isOff)                { door.open(.forward(ForwardPresentation(message: message))) }
+                title: "Forward…", mark: .forward, isEnabled: !isOff
+            ) { door.open(.forward(ForwardPresentation(message: message))) }
         case .translate:
             return MessageFocusAct(
                 title: translationVisibility.isShown(automatically: isTranslated)
-                    ? "Show original" : "Show translation", mark: .translate)                {
-                    Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
-                }
+                    ? "Show original" : "Show translation", mark: .translate
+            ) {
+                Motion.animate(Motion.standard) { translationVisibility.toggle(automatically: isTranslated) }
+            }
         }
     }
 

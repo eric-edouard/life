@@ -47,8 +47,10 @@ final class CameraQRController: UIViewController, DataScannerViewControllerDeleg
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        guard DataScannerViewController.isSupported else { showNote() 
-return }
+        guard DataScannerViewController.isSupported else {
+            showNote()
+            return
+        }
         let scanner = DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .accurate,
             recognizesMultipleItems: false, isHighlightingEnabled: true)

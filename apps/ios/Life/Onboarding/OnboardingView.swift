@@ -236,7 +236,8 @@ struct OnboardingView: View {
     /// The setup interview: one quiet Not now dismisses cleanly in place without posting fake chat bubbles.
     private func interview(_ step: OnboardingStep) -> some View {
         AnswerPills(
-            answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding)            { _ in dismissStep(step) }
+            answers: [.init(UICopy.later)], hasLater: false, isOneRow: true, identify: AID.onboarding
+        ) { _ in dismissStep(step) }
     }
 
     /// Cleanly dismisses a deferred onboarding step in place (no fake chat bubbles or leftover dead cards).
