@@ -644,5 +644,12 @@
     "issue": 2881,
     "max": 0,
     "until": "matters' reads are named in domain words, never after the index"
+  },
+  {
+    "args": ["\\bleasedWatchesOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
   }
 ]

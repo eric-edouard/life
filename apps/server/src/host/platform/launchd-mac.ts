@@ -23,12 +23,12 @@ const xml = (s: string) =>
 export const logOf = (job: string) => join(LOGS, `${labelOf(job)}.log`);
 
 /** One launchd job: kept running by default, or started on its calendar interval. */
-export function plistOf(
+export const plistOf = (
   job: string | { label: string; output: string },
   dir: string,
   args: string[],
   options?: { calendar: { hour: number; minute: number } }
-) {
+) => {
   const label = typeof job === "string" ? labelOf(job) : job.label;
   const output = typeof job === "string" ? logOf(job) : job.output;
   const schedule = options?.calendar
@@ -47,11 +47,11 @@ ${schedule}
 </dict></plist>
 `,
   };
-}
+};
 
-const JOB_STATE = /^\s*state = (\S+)/m;
+const JOB_STATE = /^\s*state = (\S+)/mu;
 /** Job `job`'s state as launchd prints it (`running`, `waiting`…); none when it isn't loaded. */
-export async function readJobState(job: string) {
+export const readJobState = async (job: string) => {
   // No launchd on Windows: its host keeps its own children, so there is no job state to report.
   const r = await exec([
     "launchctl",
@@ -59,45 +59,45 @@ export async function readJobState(job: string) {
     `${launchdDomain()}/${labelOf(job)}`,
   ]);
   return r.code === 0 ? (JOB_STATE.exec(r.stdout)?.[1] ?? "loaded") : undefined;
-}
+};
 
 /** Whether launchd has job `job` loaded. */
 export const isLoaded = async (job: string) =>
   (await readJobState(job)) !== undefined;
 
 /** Whether job `job` is loaded with the plist `keepRunning(job, dir, args)` would write (a failed bootstrap is not). */
-export async function isKeptAs(
+export const isKeptAs = async (
   job: string,
   dir: string,
   args: string[],
   loaded = isLoaded
-) {
+) => {
   const { path, text } = plistOf(job, dir, args);
   return (
     existsSync(path) &&
     readFileSync(path, "utf8") === text &&
     (await loaded(job))
   );
-}
+};
 
 /** Keeps `args` running in `dir` as job `job`, replacing (so restarting) the job of that name if there is one. */
-export async function keepRunning(job: string, dir: string, args: string[]) {
+export const keepRunning = async (job: string, dir: string, args: string[]) => {
   // Windows has no launchd jobs: nothing to keep, no plist to write.
   const { path, text } = plistOf(job, dir, args);
   mkdirSync(AGENTS, { recursive: true });
   writeFileSync(path, text);
   await stopJob(labelOf(job));
   await execOk(["launchctl", "bootstrap", launchdDomain(), path]);
-}
+};
 
 /** Stops job `job` and removes its plist. */
-export async function stopRunning(job: string) {
+export const stopRunning = async (job: string) => {
   // Windows has no launchd jobs to stop (its host kills its own children instead).
   await stopJob(labelOf(job));
   rmSync(plistOf(job, "", []).path, { force: true });
-}
+};
 
-async function stopJob(label: string) {
+const stopJob = async (label: string) => {
   const target = `${launchdDomain()}/${label}`;
   await exec(["launchctl", "bootout", target]);
   // bootout returns before the job is gone, and a bootstrap then fails (6 Nov 2026: every bridge down): wait for it.
@@ -106,7 +106,7 @@ async function stopJob(label: string) {
       (await exec(["launchctl", "print", target])).code !== 0 || undefined,
     `${label} stopping`
   );
-}
+};
 
 export const MAC_JOBS = {
   isKeptAs,

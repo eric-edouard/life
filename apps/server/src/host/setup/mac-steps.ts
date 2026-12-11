@@ -50,7 +50,7 @@ export const macStepsOf = (): MacStep[] =>
   [
     ...FIXED_MAC_STEPS,
     ...NETWORKS.map((n) => networkStepOf(n.name, n.label)),
-  ].filter((s) => hostPlatform.setupPage(s.page ?? ""));
+  ].filter((s): boolean => hostPlatform.setupPage(s.page ?? ""));
 
 /** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
 export const macStepStatusOf = (
@@ -62,7 +62,7 @@ export const macStepStatusOf = (
   return state === "broken" ? "broken" : "needed";
 };
 
-const hasVoiceKey = () => {
+const hasVoiceKey = (): boolean => {
   try {
     return hasElevenLabsKeyOf(readVoiceSecrets());
   } catch {
@@ -104,11 +104,15 @@ export async function readMacStepStatuses(
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
   const [integrations, access, backup] = await Promise.all([
-    needs((s) => ["ai", "google"].includes(s.id) || s.page === "messaging")
+    needs(
+      (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
+    )
       ? integrationsNow()
       : [],
-    needs((s) => s.permission !== undefined) ? readAccess() : undefined,
-    needs((s) => s.id === "backup")
+    needs((s): boolean => s.permission !== undefined)
+      ? readAccess()
+      : undefined,
+    needs((s): boolean => s.id === "backup")
       ? backupStatusOf(currentSettings)
       : ("needed" as const),
   ]);
@@ -179,10 +183,10 @@ export async function openMacStep(
   open = openPane
 ) {
   const steps = macStepsOf();
-  const step = steps.find((s) => s.id === id);
+  const step = steps.find((s): boolean => s.id === id);
   if (!step) {
     throw new Error(
-      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s) => s.id).join(", ")}.`
+      `Not done: no Mac step \`${id}\`. Mac steps: ${steps.map((s): string => s.id).join(", ")}.`
     );
   }
   const access = step.permission ? await readAccess() : undefined;

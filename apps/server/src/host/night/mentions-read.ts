@@ -3,11 +3,13 @@ import { readMentions } from "../../memory/people/mentions";
 import { placementOf, readPeople } from "../../memory/people/read-people";
 
 /** The kept mention counts and how they were placed, shared without a terminal context. */
-export async function readMentionSummary() {
+export const readMentionSummary = async () => {
   const kept = readMentions();
-  if (!kept) {
-    return;
-  }
+  return kept ? await readMentionPlacements(kept) : undefined;
+};
+const readMentionPlacements = async (
+  kept: NonNullable<ReturnType<typeof readMentions>>
+) => {
   const people = await readPeople();
   const ties = tiesNow(people);
   const all = Object.values(kept).flat();
@@ -17,4 +19,4 @@ export async function readMentionSummary() {
     byProof[proof] = (byProof[proof] ?? 0) + 1;
   }
   return { byProof, days: Object.keys(kept).length, mentions: all.length };
-}
+};

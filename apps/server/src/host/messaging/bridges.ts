@@ -13,7 +13,6 @@ import { stringify } from "yaml";
 import { forgetCached } from "../../core/cached";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
-import type { SourceName } from "../../core/source-name";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { bundledBridge } from "../../core/platform";
 import { execOk, untilAnswers } from "../../core/proc";
@@ -23,7 +22,8 @@ import type { SourceName } from "../../core/source-name";
 import { forgetSignIn } from "../../memory/decisions/fix-decisions";
 import { dayNow } from "../../memory/time/zone-store";
 import { matrixService } from "../../sources/matrix/matrix-service";
-import { NETWORKS, type Network } from "../../sources/shared/networks";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
 
 const {
@@ -43,11 +43,8 @@ const { keepRunning } = hostPlatform.launchd;
 import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
-import {
-  isPortalJoinGateOpen,
-  type PortalJoins,
-  readPortalJoins,
-} from "./portal-joins";
+import type { PortalJoins } from "./portal-joins";
+import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/messaging/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each
@@ -65,7 +62,7 @@ export const HOMESERVER_YAML = join(SYNAPSE_DIR, "homeserver.yaml");
 const PORT = Number(new URL(HOMESERVER_URL).port);
 
 // 0600, whole or not at all: a bridge's config carries the double-puppet token, the homeserver's its own secrets.
-const writeYaml = (path: string, value: unknown) =>
+const writeYaml = (path: string, value: unknown): void =>
   writePrivate(path, stringify(value, { indent: 2 }));
 
 /** The config with each key set (a dotted path), the rest kept. */
@@ -87,7 +84,7 @@ export function withKeys(config: unknown, values: Record<string, unknown>) {
   return out;
 }
 
-export const isAdded = (n: Network) => isBridgeAdded(n.name);
+export const isAdded = (n: Network): boolean => isBridgeAdded(n.name);
 
 /**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
@@ -134,7 +131,7 @@ export function bridgeConfigOf(
  * and the registration unlisted, otherwise. The registration (`SECRETS.doublePuppet`) is made once: no pushes (empty
  * `url`), his user alone, not exclusive, tokens random and never printed.
  */
-export function doublePuppetTokenOf(gate: PortalJoins) {
+export function doublePuppetTokenOf(gate: PortalJoins): string | null {
   const on = isPortalJoinGateOpen(gate) && gate.doublePuppet.length > 0;
   if (on && !existsSync(SECRETS.doublePuppet)) {
     writeYaml(SECRETS.doublePuppet, {
@@ -156,7 +153,7 @@ export function doublePuppetTokenOf(gate: PortalJoins) {
 }
 
 /** Writes a bridge's changed config: once a day, its last state kept first beside it (`config.yaml.<date>`, 0600). */
-export function writeBridgeConfig(path: string, config: unknown) {
+export function writeBridgeConfig(path: string, config: unknown): void {
   const dated = `${path}.${dayNow()}`;
   if (existsSync(path) && !existsSync(dated)) {
     copyFileSync(path, dated);
@@ -185,7 +182,7 @@ wait
 `;
 
 /** (Re)starts the one job, so it runs what is added now, and waits for the homeserver. */
-export async function restartBridges() {
+export async function restartBridges(): Promise<void> {
   await keepRunning("bridges", BRIDGES, ["/bin/sh", "-c", RUN_BRIDGES]);
   await untilAnswers(
     () => fetch(`${HOMESERVER_URL}/_matrix/client/versions`).then(() => true),
@@ -217,7 +214,7 @@ export function syncBundledBridge(built: string, bin: string): boolean {
  * anew, so one that hung while saying CONNECTED (LINE, 5 Nov 2026) is running again or shows why not on the status
  * snapshot.
  */
-export async function healBridges() {
+export async function healBridges(): Promise<void> {
   if (!(hostPlatform.bridges && existsSync(HOMESERVER_YAML))) {
     return;
   }
@@ -254,7 +251,7 @@ export async function healBridges() {
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
  */
-async function addHomeserver() {
+async function addHomeserver(): Promise<void> {
   mkdirSync(SYNAPSE_DIR, { recursive: true });
   if (!existsSync(PYTHON)) {
     log("run.entered", { step: "bridge.homeserver" });
@@ -353,7 +350,7 @@ async function addHomeserver() {
 }
 
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
-export function setRegistration(path: string, on: boolean) {
+export function setRegistration(path: string, on: boolean): void {
   const c = readYaml(HOMESERVER_YAML);
   const listed = (c.app_service_config_files ?? []) as string[];
   const files = listed.filter((f) => f !== path);
@@ -367,7 +364,11 @@ export function setRegistration(path: string, on: boolean) {
 }
 
 /** Its config, the first time: this homeserver, SQLite, him as its admin, kept as `bridgeConfigOf` says. */
-async function writeConfig(n: Network, bin: string, dir: string) {
+async function writeConfig(
+  n: Network,
+  bin: string,
+  dir: string
+): Promise<void> {
   const config = configPath(n);
   await execOk([bin, "-c", config, "-e"], { cwd: dir });
   const c = readYaml(config) as Partial<
@@ -408,7 +409,7 @@ async function writeConfig(n: Network, bin: string, dir: string) {
 }
 
 /** Refuses bridge work when this host cannot run it. */
-export function refuseBridges(platform = hostPlatform) {
+export function refuseBridges(platform = hostPlatform): void {
   if (platform.bridgeProblem) {
     throw new Error(platform.bridgeProblem.refusal);
   }
@@ -505,7 +506,7 @@ export async function saveAppKeys(
  * After he linked a network (here, or by the Mac app's local sign-in): the fix asks and integration bridge checks read
  * the bridges again, and its source is on. Whether it turned the source on: the archive starts again on the change (`readRunning`).
  */
-export function afterLinked(n: Network) {
+export function afterLinked(n: Network): boolean {
   forgetSignIn(n.name);
   forgetBridgeChecks();
   forgetCached("integration mac");
@@ -513,7 +514,7 @@ export function afterLinked(n: Network) {
 }
 
 /** The bridge setup's sources write, under the settings lock, with one owner-change line when it changes. */
-export function changeBridgeSource(n: Network, on: boolean) {
+export function changeBridgeSource(n: Network, on: boolean): boolean {
   if (n.readByItsApp) {
     return false;
   }

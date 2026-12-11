@@ -27,8 +27,9 @@ import {
 // The run's own copy of the made-up data (OWNER_DATA_DIR): backed up, made a repo, put back.
 const TRUTH = join(OWNER_DATA_DIR, "truth");
 const BACKUP = `${TRUTH}.backup`;
-const file = (p: string) => readFileSync(join(TRUTH, p), "utf8");
-const log = () => git(OWNER_DATA_DIR, ["log", "--format=%B"]).stdout.toString();
+const file = (p: string): string => readFileSync(join(TRUTH, p), "utf8");
+const log = (): string =>
+  git(OWNER_DATA_DIR, ["log", "--format=%B"]).stdout.toString();
 
 beforeAll(() => {
   cpSync(TRUTH, BACKUP, { recursive: true });
@@ -46,9 +47,9 @@ afterAll(() => {
 });
 
 const said = "Add it, please.";
-const OLD_LANGUAGE = /^\s+language:/m;
+const OLD_LANGUAGE = /^\s+language:/mu;
 
-test("an invalid change is refused and truth/ is left as it was", async () => {
+test("an invalid change is refused and truth/ is left as it was", async (): Promise<void> => {
   const before = file("people.yaml");
   await expect(
     changeDirectoryEntry({
@@ -82,7 +83,7 @@ test("an invalid change is refused and truth/ is left as it was", async () => {
 
 // Regression who-card-answered-in-words (7 Dec 2026): his answer to a guessed person's card, typed in Ask Life, met this
 // refusal and was only told to Life, so the card was asked again. The refusal names the answer that closes the card.
-test("an edit of Life's guess is refused with the way to answer it: add the person, then same-person from the guess", async () => {
+test("an edit of Life's guess is refused with the way to answer it: add the person, then same-person from the guess", async (): Promise<void> => {
   await expect(
     changeDirectoryEntry({
       action: "edit",
@@ -103,7 +104,7 @@ test("an edit of Life's guess is refused with the way to answer it: add the pers
   ).rejects.toThrow("area inf_kit is not in his directory.");
 });
 
-test("valid changes are written one entry at a time, commented lines kept, and committed with his words", async () => {
+test("valid changes are written one entry at a time, commented lines kept, and committed with his words", async (): Promise<void> => {
   writeFileSync(join(TRUTH, "people.yaml"), `${file("people.yaml")}# kept\n`);
   // The answer is plain words: the fixture holds them as a JSON string.
   expectWire(
@@ -173,7 +174,7 @@ test("valid changes are written one entry at a time, commented lines kept, and c
 });
 
 // A project's status by his tap (20 Nov 2026): Parked, then Undo back to what it was; only its status line changes.
-test("a project's status edit rewrites its status line alone, and back again", async () => {
+test("a project's status edit rewrites its status line alone, and back again", async (): Promise<void> => {
   await changeDirectoryEntry({
     action: "add",
     area: "work",
@@ -187,7 +188,7 @@ test("a project's status edit rewrites its status line alone, and back again", a
     `${file("projects/kiosk.md")}\nNotes he wrote.\n`
   );
   const before = file("projects/kiosk.md");
-  const status = (to: "parked" | "waiting") =>
+  const status = (to: "parked" | "waiting"): Promise<string> =>
     changeDirectoryEntry({
       action: "edit",
       id: "kiosk",
@@ -209,7 +210,7 @@ test("a project's status edit rewrites its status line alone, and back again", a
 });
 
 // A one-off project (28 Nov 2026): its goal is his ask, word for word, within `said`; it ends done or dropped.
-test("a one-off project keeps his ask as its goal, refuses words he did not say, and ends dropped", async () => {
+test("a one-off project keeps his ask as its goal, refuses words he did not say, and ends dropped", async (): Promise<void> => {
   const ask = "Sort out my old travel photos into albums";
   await changeDirectoryEntry({
     action: "add",
@@ -244,12 +245,12 @@ test("a one-off project keeps his ask as its goal, refuses words he did not say,
     status: "dropped",
   });
   const p = (await loadTruth()).projects.find((x) => x.id === "travel-photos");
-  expect([p?.goal, p?.status]).toEqual([ask, "dropped"]);
+  expect([p?.goal, p?.status]).toStrictEqual([ask, "dropped"]);
 });
 
-test("refused: a goal over two lines, a heading in the text, a name with no id", async () => {
+test("refused: a goal over two lines, a heading in the text, a name with no id", async (): Promise<void> => {
   const before = file("me.md");
-  const text = (t: string, kind: "goal" | "may_keep") =>
+  const text = (t: string, kind: "goal" | "may_keep"): Promise<string> =>
     changeDirectoryEntry({ action: "add", kind, said, text: t });
   await expect(text("One.\n2. Two.", "goal")).rejects.toThrow("one line");
   await expect(text("## Goals", "goal")).rejects.toThrow("start with `#`");
@@ -262,7 +263,7 @@ test("refused: a goal over two lines, a heading in the text, a name with no id",
   expect(file("me.md")).toBe(before);
 });
 
-test("calls at once each land, `$&` in his words stays as written, and a busy git still answers done", async () => {
+test("calls at once each land, `$&` in his words stays as written, and a busy git still answers done", async (): Promise<void> => {
   await Promise.all(
     ["alpha", "beta", "gamma"].map((name) =>
       changeDirectoryEntry({ action: "add", kind: "area", name, said })
@@ -295,8 +296,8 @@ test("calls at once each land, `$&` in his words stays as written, and a busy gi
   expect(file("areas.yaml")).toContain('"id":"delta"');
 });
 
-test("a new person he names answering a check is added with their name's id, numbered past one taken, and committed with his tap (life#721)", async () => {
-  const tap = (n: string) =>
+test("a new person he names answering a check is added with their name's id, numbered past one taken, and committed with his tap (life#721)", async (): Promise<void> => {
+  const tap = (n: string): Promise<string> =>
     addDirectoryEntryByHisWord("person", n, `New person: ${n}`);
   expect(await tap("Léa Fontaine")).toBe("person:lea-fontaine");
   expect(await tap("Léa Fontaine")).toBe("person:lea-fontaine-2");
@@ -309,7 +310,7 @@ test("a new person he names answering a check is added with their name's id, num
   expect(await tap("Test Bakery")).toBe("person:test-bakery-2");
 });
 
-test("an organization is added and edited in full; its file is made on the first add; a clash with a person's id is refused", async () => {
+test("an organization is added and edited in full; its file is made on the first add; a clash with a person's id is refused", async (): Promise<void> => {
   rmSync(join(TRUTH, "organizations.yaml"));
   expect(
     await addDirectoryEntryByHisWord(
@@ -338,7 +339,7 @@ test("an organization is added and edited in full; its file is made on the first
     said,
   });
   const [garage] = (await loadTruth()).organizations;
-  expect(garage).toEqual({
+  expect(garage).toStrictEqual({
     aliases: ["The Garage"],
     domains: ["garage.example"],
     handles: { email: ["desk@garage.example"], phone: [], whatsapp: [] },
@@ -371,7 +372,7 @@ test("an organization is added and edited in full; its file is made on the first
   expect(file("organizations.yaml")).toBe(before);
 });
 
-test("his picture pick on a person and an organization, through the one schema the connector takes; a source that does not exist is refused, and so is a project's member with a role", async () => {
+test("his picture pick on a person and an organization, through the one schema the connector takes; a source that does not exist is refused, and so is a project's member with a role", async (): Promise<void> => {
   await changeDirectoryEntry(
     DirectoryEntryChange.parse({
       action: "edit",
@@ -418,8 +419,8 @@ test("his picture pick on a person and an organization, through the one schema t
   ).rejects.toThrow("a project's `people` are ids");
 });
 
-test("his Yes on an at organization card adds that one member with the card's role, kept beside the others and committed with his tap; someone there already is refused, their role kept (life#874)", async () => {
-  const yes = () =>
+test("his Yes on an at organization card adds that one member with the card's role, kept beside the others and committed with his tap; someone there already is refused, their role kept (life#874)", async (): Promise<void> => {
+  const yes = (): Promise<string> =>
     addOrganizationPersonByHisWord(
       "person:test-garage",
       "person:me",
@@ -430,7 +431,7 @@ test("his Yes on an at organization card adds that one member with the card's ro
   const garage = (await loadTruth()).organizations.find(
     (o) => o.id === "test-garage"
   );
-  expect(garage?.people).toEqual([
+  expect(garage?.people).toStrictEqual([
     { id: "test-ana", role: "manager", until: 2025 },
     { id: "me", role: "Owner" },
   ]);
@@ -438,7 +439,7 @@ test("his Yes on an at organization card adds that one member with the card's ro
   await expect(yes()).rejects.toThrow("me is already at test-garage");
 });
 
-test("an edit of one handle keeps his comments and the rest of the file as written", async () => {
+test("an edit of one handle keeps his comments and the rest of the file as written", async (): Promise<void> => {
   const id = "00000000-0000-8000-8000-0000000000b1";
   const bea = [
     "  - id: test-bea",
@@ -474,7 +475,7 @@ test("an edit of one handle keeps his comments and the rest of the file as writt
   ).toBe(id);
 });
 
-test("person-languages-list: his languages are written as the list; `language` is never written", async () => {
+test("person-languages-list: his languages are written as the list; `language` is never written", async (): Promise<void> => {
   await changeDirectoryEntry({
     action: "edit",
     id: "test-ana",
@@ -493,10 +494,10 @@ test("person-languages-list: his languages are written as the list; `language` i
   expect(people).not.toMatch(OLD_LANGUAGE);
   expect(
     (await loadTruth()).people.find((p) => p.id === "test-ana")?.languages
-  ).toEqual(["th", "en"]);
+  ).toStrictEqual(["th", "en"]);
   expect(
     (await loadTruth()).people.find((p) => p.id === "me")?.languages
-  ).toEqual(["en", "fr"]);
+  ).toStrictEqual(["en", "fr"]);
   expect(
     DirectoryEntryChange.safeParse({
       action: "edit",
@@ -510,12 +511,13 @@ test("person-languages-list: his languages are written as the list; `language` i
 
 // Settings' Goals and About you (his yes of 9 Dec 2026): a goal removed or his goals reordered, one change replacing
 // `## Goals` whole with each goal's words untouched; who he is and what Life calls him, one field per change.
-test("goals are removed and reordered whole, refused unless every goal is named once, and kind `me` edits who he is", async () => {
+test("goals are removed and reordered whole, refused unless every goal is named once, and kind `me` edits who he is", async (): Promise<void> => {
   writeFileSync(
     join(TRUTH, "me.md"),
     "# Me\n\nThe owner, in tests.\n\n## Goals\n1. Be well.\n2. Grow the shop.\n   Its notes.\n3. Learn Thai.\n\n## What Life may keep\nAll.\n"
   );
-  const goals = () => file("me.md").split("## Goals\n")[1]?.split("\n\n")[0];
+  const goals = (): string | undefined =>
+    file("me.md").split("## Goals\n")[1]?.split("\n\n")[0];
   await changeDirectoryEntry({
     action: "reorder",
     kind: "goal",
@@ -578,7 +580,7 @@ test("goals are removed and reordered whole, refused unless every goal is named 
   );
 });
 
-test("an empty Goals section stays itself beside a later numbered list, and who he is is made when me.md has none", async () => {
+test("an empty Goals section stays itself beside a later numbered list, and who he is is made when me.md has none", async (): Promise<void> => {
   writeFileSync(
     join(TRUTH, "me.md"),
     "# Me\n\n## Goals\n\n## What Life may keep\n1. Nothing medical.\n"
@@ -606,7 +608,7 @@ test("an empty Goals section stays itself beside a later numbered list, and who 
   );
 });
 
-test("goal-edit-keeps-projects: editing goal words preserves indented metadata and the following goal", async () => {
+test("goal-edit-keeps-projects: editing goal words preserves indented metadata and the following goal", async (): Promise<void> => {
   const before = file("me.md");
   try {
     writeFileSync(
@@ -628,7 +630,7 @@ test("goal-edit-keeps-projects: editing goal words preserves indented metadata a
   }
 });
 
-test("owner-languages-voice-sync: owner languages reconcile unpinned voice, respect a pin, and survive offline voice", async () => {
+test("owner-languages-voice-sync: owner languages reconcile unpinned voice, respect a pin, and survive offline voice", async (): Promise<void> => {
   const before = file("people.yaml");
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
@@ -675,7 +677,7 @@ test("owner-languages-voice-sync: owner languages reconcile unpinned voice, resp
       (await loadTruth(OWNER_DATA_DIR)).people.find(
         (person) => person.id === "me"
       )?.languages
-    ).toEqual(["fr"]);
+    ).toStrictEqual(["fr"]);
   } finally {
     server.close();
     setSettings({ voice: originalVoice ?? null });
@@ -683,12 +685,12 @@ test("owner-languages-voice-sync: owner languages reconcile unpinned voice, resp
   }
 });
 
-test("setup-languages-directory: setup stores real codes, preserves pins and never puts Other into truth", async () => {
+test("setup-languages-directory: setup stores real codes, preserves pins and never puts Other into truth", async (): Promise<void> => {
   const before = file("people.yaml");
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
   let starts = 0;
-  const startVoice = async () => {
+  const startVoice = async (): Promise<number> => {
     starts += 1;
     expect(
       (await loadTruth(OWNER_DATA_DIR)).people.find(
@@ -704,14 +706,14 @@ test("setup-languages-directory: setup stores real codes, preserves pins and nev
       (await loadTruth(OWNER_DATA_DIR)).people.find(
         (person) => person.id === "me"
       )?.languages
-    ).toEqual(["en", "th"]);
+    ).toStrictEqual(["en", "th"]);
     expect(settings().voice?.transcriber).toBe("speech");
     expect(await setupLanguages('["English", "Other"]', startVoice)).toBe(0);
     expect(
       (await loadTruth(OWNER_DATA_DIR)).people.find(
         (person) => person.id === "me"
       )?.languages
-    ).toEqual(["en"]);
+    ).toStrictEqual(["en"]);
     expect(settings().voice?.transcriber).toBe("scribe");
     const realLanguages = file("people.yaml");
     expect(await setupLanguages('["Other"]', startVoice)).toBe(0);
@@ -734,7 +736,7 @@ test("setup-languages-directory: setup stores real codes, preserves pins and nev
   }
 });
 
-test("voice-unconfigured-preserves-mode: launches without owner languages send no automatic cloud transcriber", async () => {
+test("voice-unconfigured-preserves-mode: launches without owner languages send no automatic cloud transcriber", async (): Promise<void> => {
   const before = file("people.yaml");
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
@@ -761,7 +763,7 @@ test("voice-unconfigured-preserves-mode: launches without owner languages send n
   }
 });
 
-test("owner-me-languages-refused: about and called never silently drop a language change", async () => {
+test("owner-me-languages-refused: about and called never silently drop a language change", async (): Promise<void> => {
   const before = file("me.md");
   await expect(
     changeDirectoryEntry({

@@ -27,11 +27,8 @@ import {
   VOICE_URL,
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
-import {
-  connector,
-  connectorOrigin,
-  type MacLinkAddress,
-} from "../connector/connector-http";
+import type { MacLinkAddress } from "../connector/connector-http";
+import { connector, connectorOrigin } from "../connector/connector-http";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { supervisedJob } from "../watcher/job-status";
 
@@ -256,7 +253,10 @@ export const VOICE_LAUNCHES: Record<
     hasElevenLabsKeyOf(v.secrets) || v.speakers
       ? {
           args: [],
-          binary: join(v.at.helpers, hostPlatformFor(v.windows).voiceServer),
+          binary: join(
+            v.at.helpers,
+            hostPlatformFor(v.windows).voiceServerBinary
+          ),
           env: serverEnvOf(v),
         }
       : "Add your ElevenLabs key in Life's setup to start transcribing.",
@@ -449,11 +449,10 @@ export async function startVoiceChildren(
       states[child] = launch ?? "off";
       continue;
     }
-    const args = jobArgsOf(child, launch, inputs.build);
     states[child] = await hostPlatformFor(inputs.windows).startVoice(
       jobOf(child),
       inputs.at.support,
-      args,
+      jobArgsOf(child, launch, inputs.build),
       o
     );
   }
@@ -537,7 +536,9 @@ export function voiceLineOf(
   if (!answering) {
     return "Not answering";
   }
-  return down.length ? `Running; not running: ${down.join(", ")}` : "Running";
+  return down.length > 0
+    ? `Running; not running: ${down.join(", ")}`
+    : "Running";
 }
 
 const HEALTH_ATTEMPTS = 2;

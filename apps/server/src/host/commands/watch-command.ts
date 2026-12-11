@@ -1,11 +1,17 @@
 import { Command } from "commander";
-import { clock } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
 import { listening } from "../../memory/units/sources";
 import { watch } from "../watcher/watch";
 import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
-import { addSub, type ExitSlot } from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub } from "./cli-output";
 
-export function watcherStatus(): number {
+const ago = (iso: string | null): string =>
+  iso
+    ? `${Math.round((clock().getTime() - new Date(iso).getTime()) / SECOND)}s ago`
+    : "never";
+
+export const watcherStatus = (): number => {
   if (!listening()) {
     console.log("watcher: no voice source, not listening");
     return 0;
@@ -15,10 +21,6 @@ export function watcherStatus(): number {
     console.log("watcher: never ran (no derived/watch/health.json)");
     return 1;
   }
-  const ago = (iso: string | null) =>
-    iso
-      ? `${Math.round((clock().getTime() - new Date(iso).getTime()) / 1000)}s ago`
-      : "never";
   const healthy = isWatcherPolling(h);
   console.log(
     [
@@ -29,9 +31,9 @@ export function watcherStatus(): number {
     ].join("\n")
   );
   return healthy ? 0 : 1;
-}
+};
 
-export function buildWatchCommand(slot: ExitSlot) {
+export const buildWatchCommand = (slot: ExitSlot) => {
   const cmd = new Command("watch");
   addSub(
     cmd,
@@ -49,4 +51,4 @@ export function buildWatchCommand(slot: ExitSlot) {
   );
   addSub(cmd, "status", slot, () => watcherStatus());
   return cmd;
-}
+};

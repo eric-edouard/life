@@ -16,11 +16,11 @@ import { embedEvery } from "./watch-jobs";
 export const earliest = (a: Date | null, b: Date | null) =>
   a && b && b < a ? b : (a ?? b);
 
-export async function syncVoiceIndex(
+export const syncVoiceIndex = async (
   store: Store,
   cursor: string,
   from: Date | null
-): Promise<Date | null> {
+): Promise<Date | null> => {
   const due = hasTruthChanged() ? new Date(0) : from;
   const done = await indexLocked(async () =>
     due ? await syncVoiceUnits(store, due) : null
@@ -36,11 +36,13 @@ export async function syncVoiceIndex(
     });
   }
   return done ? null : due;
-}
+};
 
-async function indexLocked<
+const indexLocked = async <
   T extends { hasGoneOrBack: boolean; written: Unit[] } | null,
->(write: () => Promise<T>) {
+>(
+  write: () => Promise<T>
+) => {
   const done = await locked(async () => {
     const built = await write();
     const changed = await reindex();
@@ -55,9 +57,9 @@ async function indexLocked<
     }
   }
   return done;
-}
+};
 
-export async function publishToday() {
+export const publishToday = async () => {
   const day = dayNow();
   const people = await readPeople();
   const evidence = await gather({ from: day, to: day }, people, {
@@ -67,4 +69,4 @@ export async function publishToday() {
   });
   await indexLocked(() => publishTodayUnits(evidence));
   return { evidence, people };
-}
+};

@@ -25,7 +25,12 @@ import {
 
 /** A live to-do item's fields, as a change writes them: the compared ones (`pickCompared`). */
 const fieldsNow = (r: TodoItem) =>
-  pickCompared({ ...r, deleted: false, due: openOf(r).due, lost: false });
+  pickCompared({
+    ...r,
+    deleted: false,
+    due: openOf(r).due,
+    lost: false,
+  });
 const deepLinkIdOf = (r: TodoItem) => r.deepLink?.split("/").at(-1);
 
 /** One line of his, read from Reminders: never his words (no `instruction`), so nothing can take it for a request. */
@@ -72,14 +77,14 @@ const LAG_MS = 30_000;
  * A linked to-do item's lines this pass. An `import` (no change of his) records what Life does not know yet: every field
  * on the first pass (a baseline), a field it never wrote, a new id (a move whose answer was lost). Then his changes.
  */
-function linesOf(
+const linesOf = (
   prefix: string,
   it: LedgerTodoItem,
   r: TodoItem | undefined,
   gone: boolean,
   first: boolean,
   at: string
-) {
+) => {
   const now = r ? fieldsNow(r) : pickCompared({ deleted: gone, lost: !gone });
   // A field Life tried and could not confirm is learned as it is now (an import), never his change.
   const known = (f: Field) =>
@@ -116,17 +121,17 @@ function linesOf(
       ? [his(prefix, kind, id, at, of(now, changed), of(it.fields, changed))]
       : []),
   ];
-}
+};
 
 /**
  * How long until Life's newest write to this backend leaves the lag window (the items a pass leaves alone), for one
  * more pass then; none when no write is in it.
  */
-export function lagLeftOf(prefix: string, ledger: TodoLedger, at: string) {
+export const lagLeftOf = (prefix: string, ledger: TodoLedger, at: string) => {
   const newest = ledger.get(prefix)?.wrote;
   const left = newest ? Date.parse(newest) + LAG_MS - Date.parse(at) : 0;
   return left > 0 ? left : undefined;
-}
+};
 
 interface BackendLedger {
   imported: Set<string>;
@@ -168,22 +173,22 @@ const emptyBackend = (): BackendLedger => ({
   settled: new Set(),
 });
 /** The to-do projection of ledger lines, also used for in-memory comparisons. */
-export function todoLedgerOf(lines: readonly LedgerEntry[]) {
+export const todoLedgerOf = (lines: readonly LedgerEntry[]) => {
   const all: TodoLedger = new Map();
   for (const a of lines) {
     addTodoLine(all, a);
   }
   return all;
-}
+};
 /** Only new complete lines are parsed and folded, in place (callers only read it); a replacement starts again. */
 export const readTodoLedger = (path = LEDGER) =>
   readAppended(path, LedgerEntry, (): TodoLedger => new Map(), addTodoLine);
 
 /** The lines this pass adds: his changes and his new to-do items (`add`), and imports, which change nothing. */
-export function inbound(s: Snapshot, ledger: TodoLedger, at: string) {
+export const inbound = (s: Snapshot, ledger: TodoLedger, at: string) => {
   // Only this backend's lines: another backend's items (before a switch) are never read here, never marked lost.
   const backend = backendOf(ledger, s.prefix);
-  const first = !backend.imported.size;
+  const first = backend.imported.size === 0;
   const byId = new Map(s.live.map((r) => [r.id, r]));
   const byLink = new Map(s.live.map((r) => [deepLinkIdOf(r), r]));
   const lines: LedgerEntry[] = [];
@@ -221,15 +226,14 @@ export function inbound(s: Snapshot, ledger: TodoLedger, at: string) {
     }
   }
   return lines;
-}
+};
 
-function lostAdds(backend: BackendLedger) {
-  return new Map(
+const lostAdds = (backend: BackendLedger) =>
+  new Map(
     [...backend.pending.values()]
       .filter((a) => !backend.imported.has(normalize(`${a.after.title}`)))
       .map((a) => [normalize(`${a.after.title}`), a.at])
   );
-}
 
 const matchesTodoItem = (it: LedgerTodoItem, d: TodoItem) =>
   d.id === itemId(it) ||

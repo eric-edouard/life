@@ -13,7 +13,7 @@ import { recordPortalJoinProof } from "../messaging/portal-joins";
 import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 
-async function recordAndHeal(c: PortalJoinChange) {
+async function recordAndHeal(c: PortalJoinChange): Promise<number> {
   console.log(JSON.stringify(recordPortalJoinProof(c)));
   await healBridges();
   return 0;

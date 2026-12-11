@@ -125,7 +125,7 @@ function pendantCard(r: Reads, d: Descriptor, h: IntegrationHealth): Card {
 }
 
 /** What the voice server card says: why when the watcher stopped polling (its last error), else whether it ever polled. */
-const polledHeadline = (r: Reads) => {
+const polledHeadline = (r: Reads): string => {
   if (!r.polling) {
     return r.health?.lastError ?? "no poll for 15 minutes";
   }

@@ -2,7 +2,6 @@
 
 2026-12-10. Handoff to B-MIGRATION; nothing applied from this worktree.
 
-- Rename `LIFE_STATE_DIR/watch/matter-waits.json` to `matter-watches.json`, preserving the cursor, seen events, claimed payments and wakes unchanged. Code reads the new name only.
 - `backup.json` adds optional `verifiedAt`, `verifiedSnapshot` and `verifyError`. Existing `okAt` proves snapshot success only; never backfill it as verification. The next real successful check establishes verification.
 - `LIFE_STATE_DIR/jobs/<job>.json` is new machine health: cadence, timeout, pid, pending start, independent success/failure and consecutive failures. No owner memory migration; missing is unknown.
 - `LIFE_STATE_DIR/release-steps.json` is the sole host runner's atomic cursor/completion journal. B-MIGRATION owns registered ids, component transforms, all-service cutover barrier and replay safety.

@@ -11,7 +11,7 @@ import {
 } from "../platform/computer-facts";
 import { setupLanguageModeOf } from "./computer";
 
-test("the line names the Mac, its chip without Apple, its memory and its free space", () => {
+test("the line names the Mac, its chip without Apple, its memory and its free space", (): void => {
   expect(
     computerLineOf({
       chip: "Apple M2",
@@ -25,12 +25,12 @@ test("the line names the Mac, its chip without Apple, its memory and its free sp
   ).toBe("PC · Intel Core i7 · 40 GB free");
 });
 
-test("a free space reads as the Finder writes it, GB below 1 TB and one decimal for TB", () => {
+test("a free space reads as the Finder writes it, GB below 1 TB and one decimal for TB", (): void => {
   expect(freeSpaceOf(212 * 1e9)).toBe("212 GB");
   expect(freeSpaceOf(1.8 * 1e12)).toBe("1.8 TB");
 });
 
-test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", () => {
+test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", (): void => {
   const apple = { chip: "Apple M2", gigabytes: 16, macosMajor: 14 };
   expect(isCapable(apple)).toBe(true);
   expect(isCapable({ ...apple, chip: "Intel Core i7" })).toBe(false);
@@ -40,7 +40,7 @@ test("only an Apple chip, macOS 14 and 16 GB of memory can hear his voice", () =
   expect(LOCAL_LANGUAGES).not.toContain("Thai");
 });
 
-test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", () => {
+test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", (): void => {
   expectWire(
     "life_computer",
     macComputerOf(
@@ -55,7 +55,7 @@ test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTes
   );
 });
 
-test("setup-language-mode-server-authority: setup names follow the server rule including unknown, empty and incapable choices", () => {
+test("setup-language-mode-server-authority: setup names follow the server rule including unknown, empty and incapable choices", (): void => {
   expect(setupLanguageModeOf(["English", "French"], true)).toBe("local");
   expect(setupLanguageModeOf(["English", "Thai"], true)).toBe("speech");
   for (const names of [
@@ -70,7 +70,7 @@ test("setup-language-mode-server-authority: setup names follow the server rule i
   expect(setupLanguageModeOf(["English"], false)).toBe("scribe");
 });
 
-test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async () => {
+test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async (): Promise<void> => {
   const output = spyOn(console, "log").mockImplementation(() => undefined);
   try {
     expect(

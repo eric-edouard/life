@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,12 +9,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Command } from "commander";
-import { repoFiles } from "../core/git";
-import { LIFE_CODE_DIR } from "../core/paths";
-import { buildProgram } from "../host/cli";
-import { buildDeskCommand } from "./desk-helper";
+import { repoFiles } from "../../core/git";
+import { LIFE_CODE_DIR } from "../../core/paths";
+import { buildProgram } from "../../host/cli";
+import { buildDeskCommand } from "../../host/commands/desk-command";
+import { postDeskReportLine, runDeskDaemon } from "../desk-helper";
 
-test("a frozen copy runs no desk: its deadlines would never come", () => {
+it("a frozen copy runs no desk: its deadlines would never come", (): void => {
   const dir = mkdtempSync(join(tmpdir(), "frozen-desk-"));
   mkdirSync(join(dir, "state"));
   writeFileSync(join(dir, "state", "settings.json"), '{"desk":{}}');
@@ -42,54 +43,86 @@ test("a frozen copy runs no desk: its deadlines would never come", () => {
   expect(r.stderr.toString()).toContain("a frozen copy runs no desk");
 });
 
-const QUOTES = /^(['"])(.*)\1$/;
-const TOKEN = /'(?:[^']*)'|"(?:[^"\\]|\\.)*"|[^\s]+/g;
-const EXAMPLE = /`bun life ([^`\n]+)`/g;
-const META = /^(?:[<[].*[>\]]|…|\.\.\.|\$[A-Z_]+)$/;
-function problemOf(example: string) {
-  const tokens = (example.match(TOKEN) ?? []).map((t) =>
-    t.replace(QUOTES, "$2")
-  );
-  let cmd: Command = buildProgram([buildDeskCommand]);
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i] ?? "";
-    if (["|", "||", "&&", "#"].includes(token)) {
-      break;
-    }
-    if (META.test(token)) {
-      continue;
-    }
-    if (token.startsWith("-")) {
-      const [flag] = token.split("=");
-      const option = cmd.options.find(
-        (o) => o.long === flag || o.short === flag
-      );
-      if (!option) {
-        return `unknown flag ${token}`;
-      }
-      if (
-        (option.required || option.optional) &&
-        !token.includes("=") &&
-        tokens[i + 1] &&
-        !tokens[i + 1]?.startsWith("-")
-      ) {
-        i += 1;
-      }
-      continue;
-    }
-    const sub = cmd.commands.find((c) => c.name() === token);
-    if (sub) {
-      cmd = sub;
-      continue;
-    }
-    if (cmd.commands.length > 0) {
-      return `unknown command ${cmd.name()} ${token}`;
-    }
+const QUOTES = /^(?<quote>['"])(?<text>.*)\k<quote>$/u;
+const TOKEN = /'(?:[^']*)'|"(?:[^"\\]|\\.)*"|[^\s]+/gu;
+const EXAMPLE = /`bun life (?<command>[^`\n]+)`/gu;
+const SHELL_STOPS = new Set(["|", "||", "&&", "#"]);
+const META = /^(?:[<[].*[>\]]|…|\.\.\.|\$[A-Z_]+)$/u;
+interface TokenStep {
+  command?: Command;
+  problem?: string;
+  skip?: number;
+}
+const flagStepOf = (
+  cmd: Command,
+  token: string,
+  next: string | undefined
+): TokenStep => {
+  const [flag] = token.split("=");
+  const option = cmd.options.find((o) => o.long === flag || o.short === flag);
+  if (!option) {
+    return { problem: `unknown flag ${token}` };
   }
-  return null;
+  return {
+    skip: Number(
+      Boolean(
+        (option.required || option.optional) &&
+          !token.includes("=") &&
+          next &&
+          !next.startsWith("-")
+      )
+    ),
+  };
+};
+const commandStepOf = (
+  cmd: Command,
+  token: string,
+  next: string | undefined
+): TokenStep => {
+  if (META.test(token)) {
+    return {};
+  }
+  if (token.startsWith("-")) {
+    return flagStepOf(cmd, token, next);
+  }
+  const sub = cmd.commands.find((c) => c.name() === token);
+  return sub
+    ? { command: sub }
+    : {
+        problem:
+          cmd.commands.length > 0
+            ? `unknown command ${cmd.name()} ${token}`
+            : undefined,
+      };
+};
+function problemOf(example: string): string | undefined {
+  const tokens = (example.match(TOKEN) ?? []).map((t) =>
+    t.replace(QUOTES, "$<text>")
+  );
+  let cmd = buildProgram([
+    (slot) =>
+      buildDeskCommand(slot, {
+        run: runDeskDaemon,
+        reportLine: postDeskReportLine,
+      }),
+  ]);
+  for (
+    let i = 0;
+    i < tokens.length && !SHELL_STOPS.has(tokens[i] ?? "");
+    i += 1
+  ) {
+    const token = tokens[i] ?? "";
+    const step = commandStepOf(cmd, token, tokens[i + 1]);
+    if (step.problem !== undefined) {
+      return step.problem;
+    }
+    cmd = step.command ?? cmd;
+    i += step.skip ?? 0;
+  }
+  return undefined;
 }
 
-test("documented-commands-exist: active manual examples resolve without running an action", () => {
+it("documented-commands-exist: active manual examples resolve without running an action", (): void => {
   const paths = [
     "AGENTS.md",
     "docs/operations.md",
@@ -101,18 +134,18 @@ test("documented-commands-exist: active manual examples resolve without running 
     [
       ...readFileSync(join(LIFE_CODE_DIR, path), "utf8").matchAll(EXAMPLE),
     ].flatMap((m) => {
-      const example = m[1] ?? "";
+      const example = m.groups?.command ?? "";
       const problem = problemOf(example);
-      return problem ? [`${path}: ${example}: ${problem}`] : [];
+      return problem === undefined ? [] : [`${path}: ${example}: ${problem}`];
     })
   );
-  expect(problems).toEqual([]);
+  expect(problems).toStrictEqual([]);
   expect(problemOf("memory status")).toContain("unknown command");
   expect(problemOf("voice invented")).toContain("unknown command");
   expect(problemOf("status --invented")).toContain("unknown flag");
-  expect(problemOf("status")).toBeNull();
-  expect(problemOf('memory correct \'{"kind":"outdated"}\'')).toBeNull();
+  expect(problemOf("status")).toBeUndefined();
+  expect(problemOf('memory correct \'{"kind":"outdated"}\'')).toBeUndefined();
   expect(
     problemOf("settings set sources '[\"mail\"]' --said '<his words>'")
-  ).toBeNull();
+  ).toBeUndefined();
 });

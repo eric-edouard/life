@@ -38,11 +38,11 @@ import {
 afterAll(() => setSystemTime());
 
 /** The backup key as `backup start` prints it: one word, long enough to be minted. */
-const PRINTED_KEY = /^\S{40,}$/;
+const PRINTED_KEY = /^\S{40,}$/u;
 /** What a folder has free, as the Finder writes it. */
-const FREE_SPACE = /^\d+(?:\.\d)? (?:GB|TB)$/;
+const FREE_SPACE = /^\d+(?:\.\d)? (?:GB|TB)$/u;
 
-test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", () => {
+test("the backup line is flagged when the last run went wrong or the last snapshot is over 48 h old", (): void => {
   const okAt = "2026-10-15T03:00:00.000Z";
   const s = { bytes: 5_500_000_000, okAt, snapshot: "abcd1234" };
   const hours = (h: number) => new Date(Date.parse(okAt) + h * HOUR);
@@ -64,18 +64,18 @@ test("the backup line is flagged when the last run went wrong or the last snapsh
   );
 });
 
-test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", () => {
+test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, then each OneDrive's", (): void => {
   const home = mkdtempSync(join(tmpdir(), "life-home-"));
-  const mkdir = (path: string) =>
+  const mkdir = (path: string): string | undefined =>
     mkdirSync(join(home, path), { recursive: true });
   try {
-    expect(cloudFoldersOf(home)).toEqual([]);
+    expect(cloudFoldersOf(home)).toStrictEqual([]);
     mkdir("Library/CloudStorage/OneDrive-Personal");
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     // Each carries what its volume has free, as the Finder writes it, read here and not by the app.
     const free = expect.stringMatching(FREE_SPACE);
-    expect(cloudFoldersOf(home)).toEqual([
+    expect(cloudFoldersOf(home)).toStrictEqual([
       {
         free,
         name: "iCloud Drive",
@@ -109,7 +109,7 @@ test("the cloud folders setup offers: iCloud Drive, then each Google Drive's, th
   }
 });
 
-test("Windows' cloud folders: each OneDrive its variables name, then Google Drive's My Drive", () => {
+test("Windows' cloud folders: each OneDrive its variables name, then Google Drive's My Drive", (): void => {
   const home = "C:\\Users\\ada";
   const exists = (paths: string[]) => (path: string) => paths.includes(path);
   const env = {
@@ -126,7 +126,7 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
   ];
   expect(
     cloudFoldersOf(home, { env, exists: exists(both), windows: true })
-  ).toEqual([
+  ).toStrictEqual([
     { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive" },
     { name: "OneDrive", path: "C:\\Users\\ada\\OneDrive - Example" },
     { name: "Google Drive", path: "G:\\My Drive" },
@@ -134,7 +134,7 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
   // Nothing mounted, no variable: nothing offered.
   expect(
     cloudFoldersOf(home, { env: {}, exists: () => false, windows: true })
-  ).toEqual([]);
+  ).toStrictEqual([]);
   // Google Drive's mirror mode: `My Drive` in his home.
   expect(
     cloudFoldersOf(home, {
@@ -142,34 +142,36 @@ test("Windows' cloud folders: each OneDrive its variables name, then Google Driv
       exists: exists([`${home}\\My Drive`]),
       windows: true,
     })
-  ).toEqual([{ name: "Google Drive", path: `${home}\\My Drive` }]);
+  ).toStrictEqual([{ name: "Google Drive", path: `${home}\\My Drive` }]);
 });
 
-test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", () => {
+test("a new install's backup setting is a repository in the cloud folder, its password Life's own key file", (): void => {
   // No shell command at all: restic reads `SECRETS.backupKey` itself (`--password-file`), on Windows too.
-  expect(backupSettingsOf("/cloud/iCloud Drive")).toEqual({
+  expect(backupSettingsOf("/cloud/iCloud Drive")).toStrictEqual({
     repository: "/cloud/iCloud Drive/Life backup/restic",
   });
 });
 
-test("restic is told the password by Life's key file for a setting Life made, by the old setting's command", () => {
+test("restic is told the password by Life's key file for a setting Life made, by the old setting's command", (): void => {
   // An older setting stores a shell command, whose output `sh` prints; one Life makes has none, and restic reads its key
   // file itself (`--password-file`), on Windows too.
-  expect(passwordOf({})).toEqual({ RESTIC_PASSWORD_FILE: SECRETS.backupKey });
-  expect(passwordOf({ password: "echo made-up" })).toEqual({
+  expect(passwordOf({})).toStrictEqual({
+    RESTIC_PASSWORD_FILE: SECRETS.backupKey,
+  });
+  expect(passwordOf({ password: "echo made-up" })).toStrictEqual({
     RESTIC_PASSWORD_COMMAND: "echo made-up",
   });
 });
 
-test("Life's backup target is the setting resolved: the repository expanded, the password its command's output", async () => {
+test("Life's backup target is the setting resolved: the repository expanded, the password its command's output", async (): Promise<void> => {
   // The test run's settings name `echo made-up` and `~/made-up-backup`.
-  expect(await readBackupTarget()).toEqual({
+  expect(await readBackupTarget()).toStrictEqual({
     password: "made-up",
     repository: join(HOME, "made-up-backup"),
   });
 });
 
-test("a backup setting with no password and no key file is no backup target, never a failure", async () => {
+test("a backup setting with no password and no key file is no backup target, never a failure", async (): Promise<void> => {
   const before = settings().backup;
   // A setting Life made: restic reads the key file, and this test run has none.
   setSettings({ backup: { repository: "~/made-up-backup" } });
@@ -180,13 +182,13 @@ test("a backup setting with no password and no key file is no backup target, nev
   }
 });
 
-test("a setting Life made reads its password from Life's key file, once that file is there", async () => {
+test("a setting Life made reads its password from Life's key file, once that file is there", async (): Promise<void> => {
   const before = settings().backup;
   setSettings({ backup: { repository: "~/made-up-backup" } });
   try {
     mkdirSync(dirname(SECRETS.backupKey), { recursive: true });
     writeFileSync(SECRETS.backupKey, " made-up-restic-key\n");
-    expect(await readBackupTarget()).toEqual({
+    expect(await readBackupTarget()).toStrictEqual({
       password: "made-up-restic-key",
       repository: join(HOME, "made-up-backup"),
     });
@@ -196,7 +198,7 @@ test("a setting Life made reads its password from Life's key file, once that fil
   }
 });
 
-test("backup start: one repository and key, no overwrite of existing backup", () => {
+test("backup start: one repository and key, no overwrite of existing backup", (): void => {
   const folder = mkdtempSync(join(tmpdir(), "life-backup-start-"));
   const before = settings().backup;
   setSettings({ backup: null });
@@ -232,7 +234,7 @@ const fakeStage = () =>
     projectFilesLeftOut: [],
   });
 
-test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async () => {
+test("host-backup-initializes-before-snapshot: a missing repository is initialized before staging or backup", async (): Promise<void> => {
   const calls: string[] = [];
   const exec = (cmd: string[]) => {
     calls.push(cmd[1] ?? "");
@@ -253,10 +255,10 @@ test("host-backup-initializes-before-snapshot: a missing repository is initializ
       return fakeStage();
     },
   });
-  expect(calls.slice(0, 4)).toEqual(["cat", "init", "stage", "backup"]);
+  expect(calls.slice(0, 4)).toStrictEqual(["cat", "init", "stage", "backup"]);
 });
 
-test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag and forget --prune; exit 0 qualifies and prunes", async () => {
+test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag and forget --prune; exit 0 qualifies and prunes", async (): Promise<void> => {
   const statusFile = join(LIFE_STATE_DIR, "backup.json");
   const prior = {
     bytes: 500,
@@ -276,7 +278,7 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
         killed: null,
         stderr: backupCode === 3 ? "Warning: skipped unreadable file" : "",
         stdout:
-          '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"snap98765432","total_bytes_processed":999}\n',
+          '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"test-snapshot","total_bytes_processed":999}\n',
       });
     }
     return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
@@ -286,11 +288,11 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
       await backup({ exec: fakeExec as never, stage: fakeStage })
     ).toMatchObject({ state: "failed" });
     // Exit 3 must NOT tag complete and must NOT run forget --prune or check.
-    expect(cmds.map((c) => c[1])).toEqual(["cat", "backup"]);
+    expect(cmds.map((c) => c[1])).toStrictEqual(["cat", "backup"]);
     expect(cmds[1]).toContain("--host");
     expect(cmds[1]).toContain("life");
     expect(cmds[1]).not.toContain("complete");
-    expect(readBackup()).toEqual({
+    expect(readBackup()).toStrictEqual({
       ...prior,
       error: RESTIC_INCOMPLETE_ERROR,
     });
@@ -301,27 +303,27 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     expect(
       await backup({ exec: fakeExec as never, stage: fakeStage })
     ).toMatchObject({ state: "ok" });
-    expect(cmds.map((c) => c[1])).toEqual([
+    expect(cmds.map((c) => c[1])).toStrictEqual([
       "cat",
       "backup",
       "tag",
       "forget",
       "check",
     ]);
-    expect(cmds[2]).toEqual([
+    expect(cmds[2]).toStrictEqual([
       "restic",
       "tag",
       "--add",
       "complete",
-      "snap98765432",
+      "test-snapshot",
     ]);
     expect(cmds[3]).toContain("daily,life,complete");
-    expect(readBackup()).toEqual({
+    expect(readBackup()).toStrictEqual({
       bytes: 999,
       okAt: "2026-10-25T12:00:05.000Z",
-      snapshot: "snap9876",
+      snapshot: "test-sna",
       verifiedAt: new Date(2026, 9, 25, 12).toISOString(),
-      verifiedSnapshot: "snap98765432",
+      verifiedSnapshot: "test-snapshot",
     });
   } finally {
     setSystemTime();
@@ -330,14 +332,14 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
   }
 });
 
-test("cross-process backup lock prevents an overlapping backup from wiping staging while held", async () => {
+test("cross-process backup lock prevents an overlapping backup from wiping staging while held", async (): Promise<void> => {
   mkdirSync(dirname(BACKUP_LOCK), { recursive: true });
   mkdirSync(BACKUP_STAGING, { recursive: true });
   const sentinel = join(BACKUP_STAGING, "in-flight.txt");
   writeFileSync(sentinel, "active-run");
   const owner = takeOwned(BACKUP_LOCK, "other-backup");
   expect(owner).not.toBeNull();
-  let stageStarted = false;
+  let hasStageStarted = false;
   const fakeExec = (cmd: string[]) =>
     Promise.resolve({
       code: 0,
@@ -345,11 +347,11 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
       stderr: "",
       stdout:
         cmd[1] === "backup"
-          ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"lock12345678","total_bytes_processed":10}\n'
+          ? '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"test-locked-snapshot","total_bytes_processed":10}\n'
           : "",
     });
   const staged = () => {
-    stageStarted = true;
+    hasStageStarted = true;
     return fakeStage();
   };
   let run: ReturnType<typeof backup> | undefined;
@@ -357,17 +359,17 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
     run = backup({ exec: fakeExec as never, stage: staged });
     await Bun.sleep(180);
     // While lock is held, the waiting backup must neither start staging nor wipe BACKUP_STAGING.
-    expect(stageStarted).toBe(false);
+    expect(hasStageStarted).toBe(false);
     expect(existsSync(sentinel)).toBe(true);
   } finally {
     releasePath(BACKUP_LOCK, owner ?? undefined);
   }
   expect(await run).toMatchObject({ state: "ok" });
-  expect(stageStarted).toBe(true);
+  expect(hasStageStarted).toBe(true);
   rmSync(BACKUP_STAGING, { force: true, recursive: true });
 });
 
-test("settings-switches-preserve-config: paused backup neither reads its password command nor starts a snapshot", async () => {
+test("settings-switches-preserve-config: paused backup neither reads its password command nor starts a snapshot", async (): Promise<void> => {
   const before = settings().backup;
   setSettings({
     backup: { off: true, password: "exit 9", repository: "/tmp/paused-repo" },
@@ -380,13 +382,13 @@ test("settings-switches-preserve-config: paused backup neither reads its passwor
           throw new Error("must not run restic");
         },
       })
-    ).toEqual({ state: "off" });
+    ).toStrictEqual({ state: "off" });
   } finally {
     setSettings({ backup: before ?? null });
   }
 });
 
-test("settings-setup-cli-owner-gates: backup start records its concrete setup write", () => {
+test("settings-setup-cli-owner-gates: backup start records its concrete setup write", (): void => {
   const before = settings().backup;
   const oldKey = existsSync(SECRETS.backupKey)
     ? readFileSync(SECRETS.backupKey)
@@ -411,7 +413,7 @@ test("settings-setup-cli-owner-gates: backup start records its concrete setup wr
   }
 });
 
-test("backup check: ready only when the key reads and the repository opens with it, or a local one's folder is there", async () => {
+test("backup check: ready only when the key reads and the repository opens with it, or a local one's folder is there", async (): Promise<void> => {
   const before = settings().backup;
   const opens = (code: number) => {
     const seen: Record<string, string | undefined>[] = [];
@@ -461,7 +463,10 @@ test("backup check: ready only when the key reads and the repository opens with 
     expect(await isBackupReady(opens(1).runExec)).toBe(false);
     // No key to read: never ready.
     setSettings({
-      backup: { password: "exit 1", repository: "s3:example.invalid/made-up" },
+      backup: {
+        password: "exit 1",
+        repository: "s3:example.invalid/made-up",
+      },
     });
     expect(await isBackupReady(opens(0).runExec)).toBe(false);
   } finally {
@@ -470,7 +475,7 @@ test("backup check: ready only when the key reads and the repository opens with 
   }
 });
 
-test("host-backup-verified-after-each-run: non-Sunday verification failure preserves the last verified snapshot", async () => {
+test("host-backup-verified-after-each-run: non-Sunday verification failure preserves the last verified snapshot", async (): Promise<void> => {
   const statusFile = join(LIFE_STATE_DIR, "backup.json");
   const verifiedAt = "2026-10-24T03:00:00.000Z";
   writeJson(statusFile, { verifiedAt, verifiedSnapshot: "prior" });
@@ -492,7 +497,7 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
     expect(
       await backup({ exec: run as never, stage: fakeStage })
     ).toMatchObject({ state: "failed" });
-    expect(calls).toEqual(["cat", "backup", "tag", "check"]);
+    expect(calls).toStrictEqual(["cat", "backup", "tag", "check"]);
     expect(readBackup()).toMatchObject({
       snapshot: "new",
       verifiedAt,

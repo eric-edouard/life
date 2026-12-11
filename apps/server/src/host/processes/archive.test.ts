@@ -35,22 +35,23 @@ import {
   runArchiveLoop,
 } from "./archive";
 
-test("the archive opens each closed app, but not again within 10 minutes", () => {
+test("the archive opens each closed app, but not again within 10 minutes", (): void => {
   const now = Date.now();
-  expect(appsToOpen(["Notes", "Finder"], now, new Map(), ARCHIVED)).toEqual([
-    "WhatsApp",
-  ]);
+  expect(
+    appsToOpen(["Notes", "Finder"], now, new Map(), ARCHIVED)
+  ).toStrictEqual(["WhatsApp"]);
   const opened = new Map([["WhatsApp", now - MIN]]);
-  expect(appsToOpen([], now, opened, ARCHIVED)).toEqual(["Notes"]);
-  expect(appsToOpen([], now + 540_000, opened, ARCHIVED)).toEqual([
+  expect(appsToOpen([], now, opened, ARCHIVED)).toStrictEqual(["Notes"]);
+  expect(appsToOpen([], now + 540_000, opened, ARCHIVED)).toStrictEqual([
     "WhatsApp",
     "Notes",
   ]);
 });
 
-const LINE = /^Archive: FAILED: line from [\d-]+ [\d:]+, still failing: no db$/;
+const LINE =
+  /^Archive: FAILED: line from [\d-]+ [\d:]+, still failing: no db$/u;
 
-test("an archive incident lives in the log: open until its run.end, listed by the night and failing until then", async () => {
+test("an archive incident lives in the log: open until its run.end, listed by the night and failing until then", async (): Promise<void> => {
   const step = "archive.line";
   log("run.error", { error: "no db", step });
   log("run.error", { error: "other", step: "memory.nightly" });
@@ -60,16 +61,18 @@ test("an archive incident lives in the log: open until its run.end, listed by th
   const later = Date.now() + HOUR;
   expect(await archiveLine(since)).toMatch(LINE);
   // One failed 5 s pass is no outage: failing only once the incident has been open an hour.
-  expect(await archiveFailing()).toEqual([]);
-  expect((await archiveFailing(later)).map(([name]) => name)).toEqual(["line"]);
+  expect(await archiveFailing()).toStrictEqual([]);
+  expect((await archiveFailing(later)).map(([name]) => name)).toStrictEqual([
+    "line",
+  ]);
   log("run.end", { step });
   expect(await archiveLine(since)).toBe("Archive: no failure");
-  expect(await archiveFailing(later)).toEqual([]);
+  expect(await archiveFailing(later)).toStrictEqual([]);
   const start = { at: "2026-10-18T10:00:00.000Z", kind: "run.error", step };
   expect(openIncidents([start]).get("line")).toBe(start);
 });
 
-test("a message deleted for everyone keeps its text and media in the archive", () => {
+test("a message deleted for everyone keeps its text and media in the archive", (): void => {
   const source = mkdtempSync(join(tmpdir(), "wa-"));
   const dir = mkdtempSync(join(tmpdir(), "archive-"));
   const wa = new Database(join(source, "ChatStorage.sqlite"));
@@ -114,28 +117,30 @@ test("a message deleted for everyone keeps its text and media in the archive", (
       "select chatName, text, media from deleted"
     )
     .all();
-  expect(deleted).toEqual([
+  expect(deleted).toStrictEqual([
     { chatName: "Ana", media: "Media/a.jpg", text: "see you at 8" },
   ]);
   expect(readFileSync(join(dir, "media/Media/a.jpg"), "utf8")).toBe("photo");
 });
 
-test("only the stores of the sources he turned on are copied and kept open", () => {
-  expect(keptStores(["notes", "imessage"]).map((s) => s.name)).toEqual(
+test("only the stores of the sources he turned on are copied and kept open", (): void => {
+  expect(keptStores(["notes", "imessage"]).map((s) => s.name)).toStrictEqual(
     WINDOWS ? [] : ["notes"]
   );
   // A Mac-only app is never opened elsewhere; the others are.
-  expect(keptStores(["line", "notes"]).map((s) => s.name)).toEqual(
+  expect(keptStores(["line", "notes"]).map((s) => s.name)).toStrictEqual(
     WINDOWS ? ["line"] : ["line", "notes"]
   );
-  expect(keptStores([])).toEqual([]);
-  expect(keptStores(["github"])).toEqual([]);
+  expect(keptStores([])).toStrictEqual([]);
+  expect(keptStores(["github"])).toStrictEqual([]);
   expect(ARCHIVED.map((s) => s.name)).toContain("github");
   // A bridged network has no app to open.
-  expect(appsToOpen([], 1e12, new Map(), keptStores(["line"]))).toEqual([]);
+  expect(appsToOpen([], 1e12, new Map(), keptStores(["line"]))).toStrictEqual(
+    []
+  );
 });
 
-test("archive whatsapp validates its folder, holds the archive lock and copies once in full", async () => {
+test("archive whatsapp validates its folder, holds the archive lock and copies once in full", async (): Promise<void> => {
   const run = (args: string[]) => runCommander(buildArchiveCommand, args);
   expect(await run(["whatsapp"])).toBe(2);
   const { add, now, source, wa } = whatsappFixture();
@@ -154,10 +159,9 @@ test("archive whatsapp validates its folder, holds the archive lock and copies o
       readonly: true,
     });
     try {
-      expect(db.query("select id from messages order by id").all()).toEqual([
-        { id: "ancient" },
-        { id: "seed" },
-      ]);
+      expect(
+        db.query("select id from messages order by id").all()
+      ).toStrictEqual([{ id: "ancient" }, { id: "seed" }]);
     } finally {
       db.close();
     }
@@ -168,13 +172,13 @@ test("archive whatsapp validates its folder, holds the archive lock and copies o
   }
 });
 
-test("an incident opened 10 minutes before a restart is still open at startup, so its next good pass closes it", async () => {
+test("an incident opened 10 minutes before a restart is still open at startup, so its next good pass closes it", async (): Promise<void> => {
   const step = "archive.whatsapp";
   log("run.error", { error: "busy", step });
   expect([
     ...openIncidents(await recentEvents(ARCHIVE_LOOKBACK)).keys(),
   ]).toContain("whatsapp");
-  expect(await archiveFailing(Date.now() + 10 * MIN)).toEqual([]);
+  expect(await archiveFailing(Date.now() + 10 * MIN)).toStrictEqual([]);
   log("run.end", { step });
 });
 
@@ -198,7 +202,7 @@ const kept = (name: string, copy: () => unknown, kind = "chat") =>
 
 // messages-arrived-stamp (6 Dec 2026): a message archived wakes its readers (withdrawal, today's units, held polls) at
 // once, instead of their 30 s and 5 min timers.
-test("messages-arrived-stamp: a chat or mail copy that wrote something touches the stamp; nothing new, another kind, or a failure doesn't", async () => {
+test("messages-arrived-stamp: a chat or mail copy that wrote something touches the stamp; nothing new, another kind, or a failure doesn't", async (): Promise<void> => {
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   mkdirSync(ARCHIVE, { recursive: true });
   rmSync(MESSAGES_ARRIVED, { force: true });
@@ -229,24 +233,24 @@ test("messages-arrived-stamp: a chat or mail copy that wrote something touches t
   quiet.mockRestore();
 });
 
-test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGED and not MESSAGES_ARRIVED", async () => {
+test("chats-changed-stamp: a pass that wrote only chat rows touches CHATS_CHANGED and not MESSAGES_ARRIVED", async (): Promise<void> => {
   mkdirSync(ARCHIVE, { recursive: true });
   rmSync(MESSAGES_ARRIVED, { force: true });
   rmSync(CHATS_CHANGED, { force: true });
   await copyAll(new Set(), [kept("chat", () => wrote(0, 3))]);
-  expect([existsSync(MESSAGES_ARRIVED), existsSync(CHATS_CHANGED)]).toEqual([
-    false,
-    true,
-  ]);
+  expect([
+    existsSync(MESSAGES_ARRIVED),
+    existsSync(CHATS_CHANGED),
+  ]).toStrictEqual([false, true]);
   rmSync(CHATS_CHANGED);
   await copyAll(new Set(), [kept("chat", () => wrote(2))]);
-  expect([existsSync(MESSAGES_ARRIVED), existsSync(CHATS_CHANGED)]).toEqual([
-    true,
-    false,
-  ]);
+  expect([
+    existsSync(MESSAGES_ARRIVED),
+    existsSync(CHATS_CHANGED),
+  ]).toStrictEqual([true, false]);
 });
 
-test("copy asks: a store's stamp copies that store alone, and asks inside a second coalesce into one copy after it", async () => {
+test("copy asks: a store's stamp copies that store alone, and asks inside a second coalesce into one copy after it", async (): Promise<void> => {
   const dir = mkdtempSync(join(tmpdir(), "copy-now-"));
   const copied: string[][] = [];
   let at = 10_000;
@@ -274,26 +278,26 @@ test("copy asks: a store's stamp copies that store alone, and asks inside a seco
   };
   try {
     expect(await run()).toBeUndefined();
-    expect(copied).toEqual([]);
+    expect(copied).toStrictEqual([]);
     ask("line");
     expect(await run()).toBeUndefined();
-    expect(copied).toEqual([["line"]]);
+    expect(copied).toStrictEqual([["line"]]);
     at += 100;
     ask("line");
     ask("line");
     ask("nosuchstore");
-    expect(await run()).toEqual({ againInMs: 900 });
-    expect(copied).toEqual([["line"]]);
+    expect(await run()).toStrictEqual({ againInMs: 900 });
+    expect(copied).toStrictEqual([["line"]]);
     at += 900;
     expect(await run()).toBeUndefined();
     expect(await run()).toBeUndefined();
-    expect(copied).toEqual([["line"], ["line"]]);
+    expect(copied).toStrictEqual([["line"], ["line"]]);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
 });
 
-test("copyAll: a copy that never ends holds no other store, and the next pass skips it while it runs", () => {
+test("copyAll: a copy that never ends holds no other store, and the next pass skips it while it runs", (): void => {
   let slow = 0;
   let fast = 0;
   const stores = [
@@ -308,12 +312,12 @@ test("copyAll: a copy that never ends holds no other store, and the next pass sk
   const failing = new Set<string>();
   // Not awaited: the first never ends. The sync store was copied all the same.
   copyAll(failing, stores);
-  expect([slow, fast]).toEqual([1, 1]);
+  expect([slow, fast]).toStrictEqual([1, 1]);
   copyAll(failing, stores);
-  expect([slow, fast]).toEqual([1, 2]);
+  expect([slow, fast]).toStrictEqual([1, 2]);
 });
 
-test("copyAll: a rejecting async copy opens one incident, however many passes fail, and a later success closes it", async () => {
+test("copyAll: a rejecting async copy opens one incident, however many passes fail, and a later success closes it", async (): Promise<void> => {
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   let works = false as boolean;
   const net = kept("flaky", () =>
@@ -322,11 +326,11 @@ test("copyAll: a rejecting async copy opens one incident, however many passes fa
   const failing = new Set<string>();
   await copyAll(failing, [net]);
   await copyAll(failing, [net]);
-  expect([...failing]).toEqual(["flaky"]);
+  expect([...failing]).toStrictEqual(["flaky"]);
   const lines = (await recentEvents(ARCHIVE_LOOKBACK)).filter(
     (e) => e.step === "archive.flaky"
   );
-  expect(lines.map((e) => e.kind)).toEqual(["run.error"]);
+  expect(lines.map((e) => e.kind)).toStrictEqual(["run.error"]);
   expect(openIncidents(lines).has("flaky")).toBe(true);
   works = true;
   await copyAll(failing, [net]);
@@ -334,11 +338,11 @@ test("copyAll: a rejecting async copy opens one incident, however many passes fa
   const after = (await recentEvents(ARCHIVE_LOOKBACK)).filter(
     (e) => e.step === "archive.flaky"
   );
-  expect(after.map((e) => e.kind)).toEqual(["run.error", "run.end"]);
+  expect(after.map((e) => e.kind)).toStrictEqual(["run.error", "run.end"]);
   quiet.mockRestore();
 });
 
-test("runArchiveLoop: daemon mode polls local stores immediately while a slow remote startup copy is in flight and drains cleanly on stop", async () => {
+test("runArchiveLoop: daemon mode polls local stores immediately while a slow remote startup copy is in flight and drains cleanly on stop", async (): Promise<void> => {
   let finishRemote!: () => void;
   const remoteDone = new Promise<void>((resolve) => {
     finishRemote = resolve;
@@ -390,7 +394,7 @@ test("runArchiveLoop: daemon mode polls local stores immediately while a slow re
   expect(settled).toBe(true);
 });
 
-test("runArchiveLoop: --once awaits slow async remote copies before returning", async () => {
+test("runArchiveLoop: --once awaits slow async remote copies before returning", async (): Promise<void> => {
   let finishRemote!: () => void;
   const remoteDone = new Promise<void>((resolve) => {
     finishRemote = resolve;
@@ -418,7 +422,7 @@ test("runArchiveLoop: --once awaits slow async remote copies before returning", 
   expect(exportsRun).toBe(1);
 });
 
-test("runArchiveLoop: a rejecting background remote copy records one incident cleanly with no unhandled rejection", async () => {
+test("runArchiveLoop: a rejecting background remote copy records one incident cleanly with no unhandled rejection", async (): Promise<void> => {
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   try {
     let rejectRemote!: (error: Error) => void;
@@ -444,7 +448,7 @@ test("runArchiveLoop: a rejecting background remote copy records one incident cl
       stores: () => [kept("bg-fail-remote", () => remoteAttempt)],
     });
     await loop;
-    expect([...failing]).toEqual(["bg-fail-remote"]);
+    expect([...failing]).toStrictEqual(["bg-fail-remote"]);
   } finally {
     quiet.mockRestore();
   }

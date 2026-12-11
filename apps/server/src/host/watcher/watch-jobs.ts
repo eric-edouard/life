@@ -14,7 +14,7 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { lookForAccessDone, lookForPaymentsDone } from "../cards/done-seen";
 import { sweepDraftFiles } from "../cards/draft-files";
-import { lookForMatterWaits } from "../matters/matter-watches";
+import { lookForMatterWaits } from "../matters/matter-waits";
 import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
 import { lockReport, sendReport } from "../outputs/report";
@@ -176,7 +176,11 @@ const WATCH_JOB_DEFINITIONS: {
     name: "watch.release-steps",
     run: () => runReleaseSteps("after-start"),
   },
-  { every: MIN, name: "watch.apple-health", run: () => syncMeasurements() },
+  {
+    every: MIN,
+    name: "watch.apple-health",
+    run: () => syncMeasurements(),
+  },
   { every: MIN, name: "watch.todo-list", run: readTodoListEachMinute },
   { every: MIN, name: "watch.lock", run: mailStuckLock },
   { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
@@ -202,7 +206,11 @@ const WATCH_JOB_DEFINITIONS: {
     name: "watch.resources",
     run: () => (isOwnLife() ? sampleResources() : undefined),
   },
-  { every: EMBED_EVERY, name: "watch.embed", run: () => embedSearched() },
+  {
+    every: EMBED_EVERY,
+    name: "watch.embed",
+    run: () => embedSearched(),
+  },
   { every: DESCRIBE_EVERY, name: "watch.describe", run: describeNew },
   { every: HOUR, name: "watch.pictures", run: writePersonPictures },
   appointments,

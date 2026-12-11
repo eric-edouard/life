@@ -6,7 +6,10 @@ import { Engine } from "../core/engine";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { exec } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
-import { buildMemoryCommand } from "../host/commands/memory-command";
+import {
+  buildMemoryCommand,
+  PROCESSING_COMMANDS,
+} from "../host/commands/memory-command";
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 // biome-ignore lint/performance/noNamespaceImport: spying on the real spending boundary
@@ -21,10 +24,14 @@ import {
 import { TIERS } from "../models/model-call";
 import { claudeQuotaOf } from "../models/providers/claude";
 
-test("provider registration supplies every tier, spend basis and runtime without caller branches", () => {
-  expect(Object.keys(PROVIDERS).sort()).toEqual([...Engine.options].sort());
+test("provider registration supplies every tier, spend basis and runtime without caller branches", (): void => {
+  expect(Object.keys(PROVIDERS).sort()).toStrictEqual(
+    [...Engine.options].sort()
+  );
   for (const [engine, provider] of Object.entries(PROVIDERS)) {
-    expect(Object.keys(provider.models).sort()).toEqual([...TIERS].sort());
+    expect(Object.keys(provider.models).sort()).toStrictEqual(
+      [...TIERS].sort()
+    );
     expect(billingBasisOf(engine)).toBe(provider.basis);
     expect(provider.integration).toBeDefined();
   }
@@ -43,7 +50,7 @@ test("provider registration supplies every tier, spend basis and runtime without
   }
 });
 
-test("claude-quota-reserve-stops-heavy-work: the real subscription guard rejects above 75% and releases an expired window", async () => {
+test("claude-quota-reserve-stops-heavy-work: the real subscription guard rejects above 75% and releases an expired window", async (): Promise<void> => {
   const now = new Date("2026-12-10T12:00:00Z");
   const usage = (used: number) =>
     claudeQuotaOf(
@@ -71,7 +78,7 @@ test("claude-quota-reserve-stops-heavy-work: the real subscription guard rejects
   }
 });
 
-test("model-cli-steps-check-spend: every model step rejects before its heavy preparation", async () => {
+test("model-cli-steps-check-spend: every model step rejects before its heavy preparation", async (): Promise<void> => {
   const modelSteps: ProcessingStepName[] = [
     "episodes",
     "extract",
@@ -94,7 +101,7 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
   try {
     for (const name of modelSteps) {
       const step = PROCESSING_STEPS.find((s) => s.name === name);
-      expect(step?.spendsOnCli).toBe(true);
+      expect(PROCESSING_COMMANDS[name]?.spendsOnCli).toBe(true);
       if (!step) {
         throw new Error(name);
       }
@@ -114,16 +121,16 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
     }
     expect(guard).toHaveBeenCalledTimes(modelSteps.length);
     expect(
-      PROCESSING_STEPS.filter((s) => s.spendsOnCli)
+      PROCESSING_STEPS.filter((s) => PROCESSING_COMMANDS[s.name]?.spendsOnCli)
         .map((s) => s.name)
         .sort()
-    ).toEqual(modelSteps.sort());
+    ).toStrictEqual(modelSteps.sort());
   } finally {
     guard.mockRestore();
   }
 });
 
-test("icon fixture-only CLI mode never queries a provider", async () => {
+test("icon fixture-only CLI mode never queries a provider", async (): Promise<void> => {
   const root = mkdtempSync(join(tmpdir(), "life-eval-validation-"));
   const preload = join(root, "no-network.ts");
   writeFileSync(
@@ -168,7 +175,7 @@ test("icon fixture-only CLI mode never queries a provider", async () => {
   }
 });
 
-test("model-cli-steps-check-spend: the real CLI guard reads the selected provider from settings", async () => {
+test("model-cli-steps-check-spend: the real CLI guard reads the selected provider from settings", async (): Promise<void> => {
   const before = settings().engine;
   const entry = PROCESSING_STEPS.find((step) => step.name === "episodes");
   if (!entry) {

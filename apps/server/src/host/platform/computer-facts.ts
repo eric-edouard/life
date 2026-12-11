@@ -1,6 +1,8 @@
+import { SECOND } from "../../core/clock";
+
 const GB = 1e9;
 
-const APPLE = /^Apple /;
+const APPLE = /^Apple /u;
 
 export const LOCAL_LANGUAGES = [
   "English",
@@ -14,7 +16,7 @@ export const LOCAL_LANGUAGES = [
 export const freeSpaceOf = (bytes: number) => {
   const gigabytes = bytes / GB;
   return gigabytes >= 1000
-    ? `${(gigabytes / 1000).toFixed(1)} TB`
+    ? `${(gigabytes / SECOND).toFixed(1)} TB`
     : `${Math.round(gigabytes)} GB`;
 };
 
@@ -37,7 +39,7 @@ export const isCapable = (facts: {
   facts.macosMajor >= 14 &&
   facts.gigabytes >= 16;
 
-export function macComputerOf(
+export const macComputerOf = (
   machine: {
     chip_type?: string;
     machine_name?: string;
@@ -45,7 +47,7 @@ export function macComputerOf(
   },
   macosVersion: string,
   free: string
-) {
+) => {
   const chip = machine.chip_type ?? "";
   const capable = isCapable({
     chip,
@@ -62,4 +64,4 @@ export function macComputerOf(
     }),
     localLanguages: capable ? [...LOCAL_LANGUAGES] : [],
   };
-}
+};

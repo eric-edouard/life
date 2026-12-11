@@ -270,27 +270,36 @@ export function stateInDataOf(data: string, state: string) {
 }
 
 /** Each staged store of Life's state copied whole by SQLite. */
+const copyStagedStore = (
+  dir: string,
+  p: string,
+  projectFilesLeftOut: string[]
+): void => {
+  const staged = join(dir, "state", p);
+
+  // A store (the photo descriptions, a project's) is written meanwhile, in WAL: copied whole by SQLite like the
+  // archive's, never as a file without its -wal, which no reader opens.
+  rmSync(staged);
+  try {
+    copyDb(join(LIFE_STATE_DIR, p), staged);
+    // Counted now, as `inventory` will: a store needing a module bun lacks would stop the whole export there.
+    rowsIn(staged);
+  } catch (e) {
+    // A project's store that won't copy or count (corrupt, locked, an unknown module) is left out and named; Life's own stops the export.
+    if (!isInProject(p)) {
+      throw e;
+    }
+    rmSync(staged, { force: true });
+    projectFilesLeftOut.push(`state/${p}`);
+  }
+};
+
 function stageStores(dir: string, projectFilesLeftOut: string[]) {
   // A kept-out store there was copied under the lock (`underLock`), as it stays.
   for (const p of filesUnder(join(dir, "state")).filter((f) => !isKeptOut(f))) {
     const staged = join(dir, "state", p);
-    const inProject = isInProject(p);
     if (isDb(staged)) {
-      // A store (the photo descriptions, a project's) is written meanwhile, in WAL: copied whole by SQLite like the
-      // archive's, never as a file without its -wal, which no reader opens.
-      rmSync(staged);
-      try {
-        copyDb(join(LIFE_STATE_DIR, p), staged);
-        // Counted now, as `inventory` will: a store needing a module bun lacks would stop the whole export there.
-        rowsIn(staged);
-      } catch (e) {
-        // A project's store that won't copy or count (corrupt, locked, an unknown module) is left out and named; Life's own stops the export.
-        if (!inProject) {
-          throw e;
-        }
-        rmSync(staged, { force: true });
-        projectFilesLeftOut.push(`state/${p}`);
-      }
+      copyStagedStore(dir, p, projectFilesLeftOut);
     }
   }
 }
@@ -386,7 +395,7 @@ export async function stage(
   };
   writeFileSync(
     join(dir, "manifest.json"),
-    `${JSON.stringify(manifest, null, 2)}\n`
+    `${JSON.stringify(manifest, undefined, 2)}\n`
   );
   return manifest;
 }

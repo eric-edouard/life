@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { plistOf } from "../platform/launchd-mac";
 
-test("launchd-plist-preserves-schedule-and-identities", () => {
+test("launchd-plist-preserves-schedule-and-identities", (): void => {
   const persistent = plistOf(
     { label: "com.example.ota", output: "/tmp/ota.log" },
     "/tmp/a&b",

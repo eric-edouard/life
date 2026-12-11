@@ -158,7 +158,7 @@ function callStream(
               return (s.callsWith?.(keys, r.since, r.before) ?? [])
                 .map((e) => callMessageOf(e, chat))
                 .filter(
-                  (m) =>
+                  (m): boolean =>
                     (!before || isPast(before, m)) &&
                     (!after || isPast(m, after))
                 )
@@ -172,7 +172,10 @@ function callStream(
 }
 
 /** The contact key a 1:1 chat's one handle is written under, as a call's is: none for a group or a handle with none. */
-const contactKeyOfChat = (e: ChatEntry | undefined, s: MessagingSourceOf) =>
+const contactKeyOfChat = (
+  e: ChatEntry | undefined,
+  s: MessagingSourceOf
+): string | undefined =>
   e && !e.summary.isGroup && e.summary.members.length === 1
     ? writtenContactKeyOf(
         e.summary.members[0] as string,
@@ -203,34 +206,38 @@ function pageOver(
   const range =
     direction === "before"
       ? {
-          before: cursors.length
-            ? plus1(
-                cursors
-                  .map((c) => c.at)
-                  .sort(byInstant)
-                  .at(-1) as string
-              )
-            : FAR,
-          since: full.length
-            ? new Date(
-                full
-                  .map((x) => x.rows.at(-1)?.at as string)
-                  .sort(byInstant)
-                  .at(-1) as string
-              )
-            : EPOCH,
+          before:
+            cursors.length > 0
+              ? plus1(
+                  cursors
+                    .map((c) => c.at)
+                    .sort(byInstant)
+                    .at(-1) as string
+                )
+              : FAR,
+          since:
+            full.length > 0
+              ? new Date(
+                  full
+                    .map((x) => x.rows.at(-1)?.at as string)
+                    .sort(byInstant)
+                    .at(-1) as string
+                )
+              : EPOCH,
         }
       : {
-          before: full.length
-            ? plus1(
-                full
-                  .map((x) => x.rows[0]?.at as string)
-                  .sort(byInstant)[0] as string
-              )
-            : FAR,
-          since: cursors.length
-            ? new Date(cursors.map((c) => c.at).sort(byInstant)[0] as string)
-            : EPOCH,
+          before:
+            full.length > 0
+              ? plus1(
+                  full
+                    .map((x) => x.rows[0]?.at as string)
+                    .sort(byInstant)[0] as string
+                )
+              : FAR,
+          since:
+            cursors.length > 0
+              ? new Date(cursors.map((c) => c.at).sort(byInstant)[0] as string)
+              : EPOCH,
         };
   const callStreams = calls(range);
   const all = mergeNewestFirst([
@@ -552,8 +559,8 @@ function aroundPage(
 export function chatLanguagesOf(
   people: ChatFoldNow["people"],
   refs: readonly (string | null)[]
-) {
-  const listOf = (ref: string | null) =>
+): string[] {
+  const listOf = (ref: string | null): string[] =>
     people.truth.people.find((p) => `person:${p.id}` === ref)?.languages ?? [];
   if (refs.length === 1) {
     return [...listOf(refs[0] ?? null)];
@@ -636,7 +643,7 @@ const personNotifyOf = (
 /** One chat's read points as message refs: his (the later of the network's and Life's), and theirs; none on a merged page. */
 function readThroughOf(member: Member | undefined) {
   const e = member?.entry;
-  const refOf = (id: string | null | undefined) =>
+  const refOf = (id: string | null | undefined): string | null =>
     member && id ? messageRefOf(member.source.name, id) : null;
   return {
     delivered: refOf(e?.through?.delivered),
@@ -656,7 +663,7 @@ function endsOf(
   direction: "before" | "after" | "around",
   hasBefore: boolean
 ) {
-  const cursorAt = (pick: "oldest" | "newest") => {
+  const cursorAt = (pick: "oldest" | "newest"): string | null => {
     const end = pick === "oldest" ? page.taken.at(-1) : page.taken[0];
     if (!end) {
       return null;

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { Command, CommanderError } from "commander";
+import { ROLE_ASKERS } from "../core/life-names";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { off } from "../core/outputs";
@@ -39,7 +40,6 @@ import { buildChatSyncCommand } from "./commands/chat-sync-command";
 import type { ExitSlot } from "./commands/cli-output";
 import {
   addSub,
-  applyExitOverride,
   refusingCommand,
   runCommander,
   setExit,
@@ -102,25 +102,30 @@ class OwnerWriteRefusedError extends Error {
 }
 
 /** `change-todo-item` needs the to-do list: off, it says so and does nothing. */
-const isTodoListOff = () => {
+const isTodoListOff = (): boolean => {
   const why = off("todoList");
-  if (why) {
+  if (typeof why === "string" && why.length > 0) {
     console.error(why);
   }
   return Boolean(why);
 };
 
 /** Whether `bun life <command> <verb>` writes as him (`OWNER_WRITES`). Pure. */
-export const isOwnerWriteOf = (command: string, verb?: string) => {
+export const isOwnerWriteOf = (command: string, verb?: string): boolean => {
   const writes = OWNER_WRITES[command];
-  return writes === true || Boolean(verb && writes?.includes(verb));
+  return (
+    writes === true ||
+    Boolean(
+      typeof verb === "string" && verb.length > 0 && writes?.includes(verb)
+    )
+  );
 };
 
 /**
  * Pre-parse owner-write check over raw user args: checks the first two non-dash tokens so desk agents are refused
  * before argument parsing or validation (even with `--` or flags before the command/verb). Pure.
  */
-export function isPreParseOwnerWrite(args: readonly string[]) {
+export function isPreParseOwnerWrite(args: readonly string[]): boolean {
   const [command, verb] = args.filter((a) => !a.startsWith("-"));
   return Boolean(command && isOwnerWriteOf(command, verb));
 }
@@ -129,7 +134,7 @@ export function isPreParseOwnerWrite(args: readonly string[]) {
 const changeBySetup = (changes: SettingChange[], allowedBy: string) =>
   changeSetting(changes, allowedBy, "setup", { by: "tap" });
 
-const collect = (value: string, prev: string[]) => [...prev, value];
+const collect = (value: string, prev: string[]): string[] => [...prev, value];
 
 function buildEventsCommand(slot: ExitSlot): Command {
   const cmd = new Command("events");
@@ -178,13 +183,17 @@ function buildPairCommand(slot: ExitSlot): Command {
     "code [agent]",
     slot,
     async (agent: string | undefined, opts: { link?: boolean }) => {
-      if (agent && ROLE_ASKERS.includes(agent)) {
+      if (
+        typeof agent === "string" &&
+        agent.length > 0 &&
+        ROLE_ASKERS.includes(agent)
+      ) {
         console.error(
           `bun life pair [--link] [<agent>]: ${ROLE_ASKERS.join(", ")} are roles, not agents`
         );
         return 2;
       }
-      if (agent && opts.link) {
+      if (typeof agent === "string" && agent.length > 0 && opts.link) {
         console.error(
           `bun life pair: --link makes a phone link, and a phone link pairs no agent (${agent}); pair the phone alone, then the agent by its code`
         );
@@ -200,7 +209,7 @@ function buildPairCommand(slot: ExitSlot): Command {
         hasMacLink: mac !== undefined,
         windows: hostPlatform.windows,
       });
-      if (problem) {
+      if (typeof problem === "string" && problem.length > 0) {
         console.error(problem);
         return 2;
       }
@@ -299,7 +308,11 @@ export function buildProgram(
         return 2;
       }
       const answer = await askDesk(
-        { words, ...(opts.matter && { matter: opts.matter }) },
+        {
+          words,
+          ...(typeof opts.matter === "string" &&
+            opts.matter.length > 0 && { matter: opts.matter }),
+        },
         (line) => console.log(JSON.stringify(line))
       );
       console.log(JSON.stringify(answer));
@@ -457,7 +470,7 @@ export function buildProgram(
         }
         const r = await restore(dir);
         console.log(
-          `Life: ${r.files} files imported, checked and counted.${r.kept ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
+          `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
         );
         return 0;
       }
@@ -501,7 +514,7 @@ export function buildProgram(
           phone: string[];
         }) => {
           const choice = ENGINE_CHOICES.find((c) => c === v.engine);
-          if (!(v.name && choice)) {
+          if (!(typeof v.name === "string" && v.name.length > 0 && choice)) {
             console.error(
               `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--email a]… [--phone +33…]…`
             );
@@ -510,7 +523,7 @@ export function buildProgram(
           const before = settings();
           const phones = v.phone.map((raw) => {
             const normalized = normalizePhone(raw);
-            if (!normalized) {
+            if (!(typeof normalized === "string" && normalized.length > 0)) {
               throw new Error(
                 `invalid phone "${raw}": use international format, like +33612345678`
               );
@@ -565,7 +578,7 @@ export function buildProgram(
 
   program.addCommand(buildWatchCommand(slot));
 
-  return applyExitOverride(program);
+  return program;
 }
 
 /**
@@ -600,14 +613,16 @@ export async function runCli(
  * Runs the `life` CLI: host's commands and `extra` from the layer above (the desk's, `desk/life-entry.ts`, the one
  * entry: host never imports the desk).
  */
-export async function main(extra: readonly ExtraCommandBuilder[] = []) {
+export async function main(
+  extra: readonly ExtraCommandBuilder[] = []
+): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
   const rawArgs = process.argv.slice(2);
   // On Windows no command is the host itself: Life.app's Swift supervisor has no Windows twin, so `life.exe` is it.
   const userArgs = hostPlatform.defaultArgs(rawArgs);
 
-  const crashed = (e: unknown) => {
+  const crashed = (e: unknown): never => {
     if (e instanceof OwnerWriteRefusedError) {
       console.error(e.message);
       process.exit(2);
@@ -623,8 +638,7 @@ export async function main(extra: readonly ExtraCommandBuilder[] = []) {
     });
     process.exit(1);
   };
-  process.on("uncaughtException", crashed);
-  process.on("unhandledRejection", crashed);
+  process.on("uncaughtException", crashed).on("unhandledRejection", crashed);
 
   try {
     await runReleaseSteps("cutover");

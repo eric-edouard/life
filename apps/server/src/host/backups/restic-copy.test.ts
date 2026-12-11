@@ -1,35 +1,57 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Of } from "../../core/hash";
 import { exec } from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import { BACKUP_STAGING, backup, readBackup } from "./backup";
-import { type Manifest, rowsIn, stage } from "./export";
+import type { Manifest } from "./export";
+import { rowsIn, stage } from "./export";
 import { restore } from "./restore";
 
-test("host-restic-restore-copy, host-backup-real-restic-restore: encrypted verified snapshot restores and production restore checks the copy", async () => {
-  const root = mkdtempSync(join(tmpdir(), "life-restic-restore-"));
-  const archive = join(root, "archive");
-  mkdirSync(archive);
+const run: typeof exec = (args, options) =>
+  exec(
+    args[0] === "restic"
+      ? ["/opt/homebrew/bin/restic", ...args.slice(1)]
+      : args,
+    options
+  );
+
+const writeSyntheticArchive = (archive: string): void => {
   const db = new Database(join(archive, "whatsapp.sqlite"));
   db.run("create table messages (id text)");
   db.run("insert into messages values ('made-up-1')");
   db.close();
+};
+const resticFixture = async () => {
+  const root = await mkdtemp(join(tmpdir(), "life-restic-restore-"));
+  const archive = join(root, "archive");
+  await mkdir(archive);
+  writeSyntheticArchive(archive);
   const staging = join(root, "staging");
-  cpSync(
+  await cp(
     new URL("../../test-data/restic-empty", import.meta.url),
     join(root, "repo"),
     { recursive: true }
   );
-  for (const dir of ["data", "index", "locks", "snapshots"]) {
-    mkdirSync(join(root, "repo", dir), { recursive: true });
-  }
-  for (let n = 0; n < 256; n += 1) {
-    mkdirSync(join(root, "repo", "data", n.toString(16).padStart(2, "0")));
-  }
+  await Promise.all(
+    ["data", "index", "locks", "snapshots"].map((dir) =>
+      mkdir(join(root, "repo", dir), { recursive: true })
+    )
+  );
+  await Promise.all(
+    Array.from({ length: 256 }, (_, n) =>
+      mkdir(join(root, "repo", "data", n.toString(16).padStart(2, "0")))
+    )
+  );
+
+  return { root, archive, staging };
+};
+
+test("host-restic-restore-copy, host-backup-real-restic-restore: encrypted verified snapshot restores and production restore checks the copy", async (): Promise<void> => {
+  const { root, archive, staging } = await resticFixture();
   const before = settings().backup;
   setSettings({
     backup: {
@@ -37,13 +59,6 @@ test("host-restic-restore-copy, host-backup-real-restic-restore: encrypted verif
       repository: join(root, "repo"),
     },
   });
-  const run: typeof exec = (args, options) =>
-    exec(
-      args[0] === "restic"
-        ? ["/opt/homebrew/bin/restic", ...args.slice(1)]
-        : args,
-      options
-    );
   try {
     const result = await backup({
       exec: run,
@@ -66,12 +81,12 @@ test("host-restic-restore-copy, host-backup-real-restic-restore: encrypted verif
     expect(output.code).toBe(0);
     const copy = join(restored, staging);
     const manifest = JSON.parse(
-      readFileSync(join(copy, "manifest.json"), "utf8")
+      await readFile(join(copy, "manifest.json"), "utf8")
     ) as Manifest;
     expect(
       await Promise.all(
         manifest.files.map(
-          async (file) =>
+          async (file): Promise<boolean> =>
             (await sha256Of(join(copy, file.path))) === file.sha256
         )
       )
@@ -83,12 +98,12 @@ test("host-restic-restore-copy, host-backup-real-restic-restore: encrypted verif
     };
     const imported = await restore(copy, to);
     expect(imported.files).toBe(manifest.files.length);
-    expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({
+    expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toStrictEqual({
       messages: 1,
     });
   } finally {
     setSettings({ backup: before ?? null });
-    rmSync(root, { force: true, recursive: true });
-    rmSync(BACKUP_STAGING, { force: true, recursive: true });
+    await rm(root, { force: true, recursive: true });
+    await rm(BACKUP_STAGING, { force: true, recursive: true });
   }
 });

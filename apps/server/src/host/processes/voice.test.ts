@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -23,6 +23,7 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { hostPlatform } from "../platform/host-platform";
 import { plistOf } from "../platform/launchd-mac";
+import type { VoiceInputs, VoicePaths } from "./voice";
 import {
   embedderArgsOf,
   identityEnvOf,
@@ -45,7 +46,7 @@ import {
 } from "./voice";
 
 /** 32 random bytes, base64url without padding. */
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const at: VoicePaths = {
   codex: "/app/codex",
@@ -76,7 +77,7 @@ const backup = {
   repository: "/cloud/Life backup/restic",
 };
 
-test("the server gets hashes, never tokens, and listens on loopback", () => {
+it("the server gets hashes, never tokens, and listens on loopback", (): void => {
   const env = serverEnvOf(
     inputs({
       at: { ...at, support: "/tmp/voice" },
@@ -101,7 +102,7 @@ test("the server gets hashes, never tokens, and listens on loopback", () => {
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
-test("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without one, where no one can call it", () => {
+it("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without one, where no one can call it", (): void => {
   const extra = { ELEVENLABS_WEBHOOK_SECRET: "whsec", KEEP: "k" };
   const on = serverEnvOf(
     inputs({ extra, hasTunnel: true, publicUrl: "https://life.example/voice" })
@@ -109,11 +110,14 @@ test("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without o
   const off = serverEnvOf(
     inputs({ extra, publicUrl: "http://127.0.0.1:46200/voice" })
   );
-  expect([on.ELEVENLABS_WEBHOOK_SECRET, on.KEEP]).toEqual(["whsec", "k"]);
-  expect([off.ELEVENLABS_WEBHOOK_SECRET, off.KEEP]).toEqual([undefined, "k"]);
+  expect([on.ELEVENLABS_WEBHOOK_SECRET, on.KEEP]).toStrictEqual(["whsec", "k"]);
+  expect([off.ELEVENLABS_WEBHOOK_SECRET, off.KEEP]).toStrictEqual([
+    undefined,
+    "k",
+  ]);
 });
 
-test("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", () => {
+it("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({ secrets: { elevenLabsKey: "el" }, windows: true, ...o });
   expect(VOICE_LAUNCHES.quiet(win())).toBeUndefined();
@@ -134,7 +138,7 @@ test("on Windows voice is the server alone: no Mac helper, no speaker recognitio
   expect(VOICE_LAUNCHES.quiet(inputs())).toBeDefined();
 });
 
-test("a Windows start writes no job and removes none: the host keeps voice's server itself", async () => {
+it("a Windows start writes no job and removes none: the host keeps voice's server itself", async (): Promise<void> => {
   const support = mkdtempSync(join(tmpdir(), "voice-support-"));
   const kept: string[] = [];
   const stopped: string[] = [];
@@ -160,20 +164,20 @@ test("a Windows start writes no job and removes none: the host keeps voice's ser
         }),
         o
       )
-    ).toEqual({
+    ).toStrictEqual({
       embedder: "off",
       identity: "off",
       quiet: "off",
       server: "running",
     });
-    expect(kept).toEqual([]);
-    expect(stopped).toEqual([]);
+    expect(kept).toStrictEqual([]);
+    expect(stopped).toStrictEqual([]);
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
 });
 
-test("the embedder listens where Life embeds, with inputs no longer than core/embedder.ts sends", () => {
+it("the embedder listens where Life embeds, with inputs no longer than core/embedder.ts sends", (): void => {
   const args = embedderArgsOf("/m.gguf");
   expect(args).toContain("/m.gguf");
   expect(args).toContain("127.0.0.1");
@@ -182,7 +186,7 @@ test("the embedder listens where Life embeds, with inputs no longer than core/em
   expect(args.join(" ")).toContain("--ubatch-size 2048");
 });
 
-test("minting fills only the missing secrets, keeps every key voice doesn't own, and writes an owner-only file once", () => {
+it("minting fills only the missing secrets, keeps every key voice doesn't own, and writes an owner-only file once", (): void => {
   try {
     mkdirSync(dirname(VOICE_SECRETS), { recursive: true });
     writeFileSync(
@@ -199,9 +203,9 @@ test("minting fills only the missing secrets, keeps every key voice doesn't own,
     }
     // Life's own secret (`SECRETS.backupKey`), never voice's.
     expect(secrets.resticPassword).toBeUndefined();
-    expect(readVoiceSecrets()).toEqual(secrets);
+    expect(readVoiceSecrets()).toStrictEqual(secrets);
     expect(statSync(VOICE_SECRETS).mode.toString(8)).toEndWith("600");
-    expect(mintVoiceSecrets()).toEqual(secrets);
+    expect(mintVoiceSecrets()).toStrictEqual(secrets);
     chmodSync(VOICE_SECRETS, 0o644);
     expect(() => mintVoiceSecrets()).toThrow("readable by others");
   } finally {
@@ -209,7 +213,7 @@ test("minting fills only the missing secrets, keeps every key voice doesn't own,
   }
 });
 
-test("the owner's server.env goes under voice's own", () => {
+it("the owner's server.env goes under voice's own", (): void => {
   const extra = parseEnv(`# the owner's extras
 RESEND_API_KEY='re_123'
 export IDENTITY_SECRET="a secret with spaces"
@@ -239,7 +243,7 @@ EMPTY=
   expect(env.BUILD_SHA).toBe("abc1234");
 });
 
-test("restic gets Life's own backup target, and only when there is one", () => {
+it("restic gets Life's own backup target, and only when there is one", (): void => {
   // Switched on with no Life backup to snapshot into: nothing to give restic.
   const unwritten = serverEnvOf(inputs({ backups: true, secrets: minted }));
   expect(unwritten.RESTIC_PASSWORD).toBeUndefined();
@@ -250,14 +254,14 @@ test("restic gets Life's own backup target, and only when there is one", () => {
   expect(on.RESTIC_REPOSITORY).toBe(backup.repository);
 });
 
-test("export and import get only the recordings", () => {
-  expect(recordingsEnvOf("/s")).toEqual({
+it("export and import get only the recordings", (): void => {
+  expect(recordingsEnvOf("/s")).toStrictEqual({
     AUDIO_DIR: "/s/audio",
     DATABASE_PATH: "/s/archive.sqlite",
   });
 });
 
-test("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", () => {
+it("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", (): void => {
   const off = serverEnvOf(inputs({ secrets: minted }));
   expect(off.IDENTITY_URL).toBeUndefined();
   expect(off.IDENTITY_SECRET).toBeUndefined();
@@ -285,7 +289,7 @@ test("speaker recognition shares one secret with the server on loopback, and ser
   expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
 });
 
-test("start restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist", async () => {
+it("start restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist", async (): Promise<void> => {
   const support = mkdtempSync(join(tmpdir(), "voice-support-"));
   const paths = { ...at, serverEnv: join(support, "server.env"), support };
   const kept: string[] = [];
@@ -322,7 +326,7 @@ test("start restarts a job only when its plist changed, stops one that can't run
     setSettings({ voice: { speakers: false } });
     expect((await voiceStart(paths, o)).server).toContain("ElevenLabs");
     expect(stopped).toContain("voice-server");
-    expect(kept).toEqual(["voice-quiet", "voice-embedder"]);
+    expect(kept).toStrictEqual(["voice-quiet", "voice-embedder"]);
     setSettings({ voice: null });
     kept.length = 0;
     stopped.length = 0;
@@ -332,13 +336,13 @@ test("start restarts a job only when its plist changed, stops one that can't run
       { mode: 0o600 }
     );
     const capable = hostPlatform.isCapableHere();
-    expect(await voiceStart(paths, o)).toEqual({
+    expect(await voiceStart(paths, o)).toStrictEqual({
       embedder: "running",
       identity: capable ? "restarted" : "speaker recognition is off",
       quiet: "running",
       server: "restarted",
     });
-    expect(kept).toEqual(
+    expect(kept).toStrictEqual(
       capable ? ["voice-server", "voice-identity"] : ["voice-server"]
     );
     const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
@@ -347,18 +351,21 @@ test("start restarts a job only when its plist changed, stops one that can't run
     }
     kept.length = 0;
     await voiceStart(paths, o);
-    expect(kept).toEqual([]);
+    expect(kept).toStrictEqual([]);
     // A new Claude token: the Mac helper alone restarts, the token itself never in its plist.
     setVoiceKey("claudeToken", "claude-token");
     await voiceStart(paths, o);
-    expect(kept).toEqual(["voice-quiet"]);
+    expect(kept).toStrictEqual(["voice-quiet"]);
     expect(
       readFileSync(plistOf("voice-quiet", "", []).path, "utf8")
     ).not.toContain("claude-token");
     // A job whose bootstrap failed is not running, whatever its plist.
     kept.length = 0;
-    await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
-    expect(kept).toEqual(
+    await voiceStart(paths, {
+      ...o,
+      loaded: () => Promise.resolve(false),
+    });
+    expect(kept).toStrictEqual(
       capable
         ? ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"]
         : ["voice-server", "voice-quiet", "voice-embedder"]
@@ -370,21 +377,21 @@ test("start restarts a job only when its plist changed, stops one that can't run
   }
 });
 
-test("a new Life build changes every job's arguments", () => {
+it("a new Life build changes every job's arguments", (): void => {
   const launch = { args: [], binary: "/app/Helpers/voice-quiet", env: {} };
-  expect(jobArgsOf("quiet", launch, "b1")).not.toEqual(
+  expect(jobArgsOf("quiet", launch, "b1")).not.toStrictEqual(
     jobArgsOf("quiet", launch, "b2")
   );
-  expect(jobArgsOf("quiet", launch, "b1")).toEqual(
+  expect(jobArgsOf("quiet", launch, "b1")).toStrictEqual(
     jobArgsOf("quiet", launch, "b1")
   );
 });
 
-test("voice run can replace itself with its child", () => {
+it("voice run can replace itself with its child", (): void => {
   expect(typeof process.execve).toBe("function");
 });
 
-test("only his own Life's helper reads voice's secrets: a checkout or a second Life puts no token in its pair link and reads with VOICE_TOKEN", async () => {
+it("only his own Life's helper reads voice's secrets: a checkout or a second Life puts no token in its pair link and reads with VOICE_TOKEN", async (): Promise<void> => {
   const seen: string[] = [];
   const server = Bun.serve({
     fetch: (req) => {
@@ -425,7 +432,7 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
     } finally {
       own.mockRestore();
     }
-    expect(seen).toEqual(["Bearer env-token", "Bearer life"]);
+    expect(seen).toStrictEqual(["Bearer env-token", "Bearer life"]);
     expect(pairLinkOf("https://life.example", "ABC234")).toBe(
       "life://pair?code=ABC234&life=https%3A%2F%2Flife.example"
     );
@@ -461,27 +468,30 @@ test("only his own Life's helper reads voice's secrets: a checkout or a second L
   }
 });
 
-test("an owner key is set or removed, every other secret kept, the file still owner-only", () => {
+it("an owner key is set or removed, every other secret kept, the file still owner-only", (): void => {
   try {
     rmSync(VOICE_SECRETS, { force: true });
     const stored = mintVoiceSecrets();
     setVoiceKey("elevenLabsKey", " el-key\n");
-    expect(readVoiceSecrets()).toEqual({ ...stored, elevenLabsKey: "el-key" });
+    expect(readVoiceSecrets()).toStrictEqual({
+      ...stored,
+      elevenLabsKey: "el-key",
+    });
     setVoiceKey("elevenLabsKey", "");
-    expect(readVoiceSecrets()).toEqual(stored);
+    expect(readVoiceSecrets()).toStrictEqual(stored);
     expect(statSync(VOICE_SECRETS).mode.toString(8)).toEndWith("600");
   } finally {
     rmSync(VOICE_SECRETS, { force: true });
   }
 });
 
-test("export and import say how they ended, never raw JSON", () => {
+it("export and import say how they ended, never raw JSON", (): void => {
   const done = recordingsLineOf(
     "export",
     0,
     'copying audio\n{"ok":true,"files":12,"bytes":2048}\n'
   );
-  expect(done).toEqual({ line: "Exported 12 files.", ok: true });
+  expect(done).toStrictEqual({ line: "Exported 12 files.", ok: true });
   expect(
     recordingsLineOf(
       "import",
@@ -497,7 +507,7 @@ test("export and import say how they ended, never raw JSON", () => {
   );
 });
 
-test("the status line: what keeps voice from running first, then the wanted children that aren't", () => {
+it("the status line: what keeps voice from running first, then the wanted children that aren't", (): void => {
   const up = { state: "running", why: null };
   const all = (
     c: Partial<Record<string, { state: string | null; why: string | null }>>
@@ -521,7 +531,7 @@ test("the status line: what keeps voice from running first, then the wanted chil
   expect(voiceLineOf(all({}), false)).toBe("Not answering");
 });
 
-test("voice-health-transient-timeout: one timed-out /health probe retries and succeeds; persistent failures return false", async () => {
+it("voice-health-transient-timeout: one timed-out /health probe retries and succeeds; persistent failures return false", async (): Promise<void> => {
   const sleeps: number[] = [];
   const sleep = (ms: number) => {
     sleeps.push(ms);
@@ -542,14 +552,14 @@ test("voice-health-transient-timeout: one timed-out /health probe retries and su
     sleep,
   });
   expect(recovered).toBe(true);
-  expect(seen.map((s) => s.url)).toEqual([
+  expect(seen.map((s) => s.url)).toStrictEqual([
     "http://127.0.0.1:47613/health",
     "http://127.0.0.1:47613/health",
   ]);
   expect(seen[0]?.signal).toBeInstanceOf(AbortSignal);
   expect(seen[1]?.signal).toBeInstanceOf(AbortSignal);
   expect(seen[0]?.signal).not.toBe(seen[1]?.signal);
-  expect(sleeps).toEqual([250]);
+  expect(sleeps).toStrictEqual([250]);
 
   // Healthy on the first try: does not sleep or make a second request.
   sleeps.length = 0;
@@ -564,7 +574,7 @@ test("voice-health-transient-timeout: one timed-out /health probe retries and su
     })
   ).toBe(true);
   expect(healthyHits).toBe(1);
-  expect(sleeps).toEqual([]);
+  expect(sleeps).toStrictEqual([]);
 
   // Persistent non-OK response returns false after exhausting retries.
   let failingHits = 0;
@@ -578,7 +588,7 @@ test("voice-health-transient-timeout: one timed-out /health probe retries and su
     })
   ).toBe(false);
   expect(failingHits).toBe(2);
-  expect(sleeps).toEqual([250]);
+  expect(sleeps).toStrictEqual([250]);
 
   // Persistent connection failure returns false after exhausting retries.
   sleeps.length = 0;
@@ -593,17 +603,17 @@ test("voice-health-transient-timeout: one timed-out /health probe retries and su
     })
   ).toBe(false);
   expect(refusedHits).toBe(2);
-  expect(sleeps).toEqual([250]);
+  expect(sleeps).toStrictEqual([250]);
 });
 
-test("a server.env others can read is the status line, never a status stuck on Checking", async () => {
+it("a server.env others can read is the status line, never a status stuck on Checking", async (): Promise<void> => {
   const support = mkdtempSync(join(tmpdir(), "voice-status-"));
   const serverEnv = join(support, "server.env");
   writeFileSync(serverEnv, "A=1\n", { mode: 0o644 });
   chmodSync(serverEnv, 0o644);
   try {
     const status = await voiceStatus({ ...at, serverEnv, support });
-    expect(status).toEqual({
+    expect(status).toStrictEqual({
       line: expect.stringContaining("readable by others"),
     });
   } finally {
@@ -611,7 +621,7 @@ test("a server.env others can read is the status line, never a status stuck on C
   }
 });
 
-test("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup config changes", async () => {
+it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup config changes", async (): Promise<void> => {
   const macEnv = serverEnvOf(
     inputs({ backup, backups: true, secrets: { elevenLabsKey: "el" } })
   );
@@ -658,7 +668,7 @@ test("RESTIC_BINARY uses the platform-aware packaged path and voice server finge
   expect(withOtherRepo).not.toBe(withBackup);
 });
 
-test("installed voice preparation mints once, skips worktrees, and returns a mint failure", () => {
+it("installed voice preparation mints once, skips worktrees, and returns a mint failure", (): void => {
   let calls = 0;
   const prepare = () => {
     calls += 1;

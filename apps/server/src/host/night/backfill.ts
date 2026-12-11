@@ -218,7 +218,7 @@ function newestMonthFirst(weeks: Window[]) {
     months.set(month, [...(months.get(month) ?? []), week]);
   }
   return [...months.keys()]
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .reverse()
     .flatMap((month) => months.get(month) ?? []);
 }

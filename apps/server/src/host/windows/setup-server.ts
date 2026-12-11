@@ -58,11 +58,11 @@ const STATIC: Record<string, { file: string; type: string }> = {
 
 /** The brand's tokens, as the page reads them: the one source of its colours, less the Google Fonts import (the font is
  * served here instead: no request leaves the PC for the page). */
-const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/m, "");
+const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/mu, "");
 
 /** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
 const MARK = readFileSync(mark, "utf8").replace(
-  /fill="[^"]*"/,
+  /fill="[^"]*"/u,
   'fill="currentColor"'
 );
 
@@ -178,13 +178,22 @@ export function isSetupCommand(args: readonly string[]): boolean {
 }
 
 /** Whether a request's `Host` is this server's own address: anything else is a name that rebinds to loopback. */
-const isOwnHost = (host: string | null, port: number) =>
+const isOwnHost = (host: string | undefined, port: number) =>
   host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 
 /** Whether a POST comes from the page itself: its own origin, and no other. */
 const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
+
+const INLINE_FILES: Record<string, { body: string; type: string }> = {
+  "/setup-catalog.js": {
+    body: CATALOG_JS,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
+  "/life-l.svg": { body: MARK, type: "image/svg+xml" },
+};
 
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
  * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
@@ -195,23 +204,14 @@ function fileOf(pathname: string): Response | null {
       headers: { "content-type": file.type },
     });
   }
-  if (pathname === "/setup-catalog.js") {
-    return new Response(CATALOG_JS, {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  }
-  if (pathname === "/tokens.css") {
-    return new Response(TOKENS, {
-      headers: { "content-type": "text/css; charset=utf-8" },
-    });
-  }
-  if (pathname === "/life-l.svg") {
-    return new Response(MARK, {
-      headers: { "content-type": "image/svg+xml" },
+  const inline = INLINE_FILES[pathname];
+  if (inline) {
+    return new Response(inline.body, {
+      headers: { "content-type": inline.type },
     });
   }
   if (pathname === "/favicon.ico") {
-    return new Response(null, { status: 204 });
+    return new Response(undefined, { status: 204 });
   }
   return null;
 }
@@ -290,7 +290,7 @@ export function serveSetup(
   let port = 0;
   const app = new Hono()
     .use(async (c, next) => {
-      if (!isOwnHost(c.req.header("host") ?? null, port)) {
+      if (!isOwnHost(c.req.header("host"), port)) {
         return text("not this address", 421);
       }
       const file = fileOf(c.req.path);

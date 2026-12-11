@@ -1,7 +1,8 @@
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { exec } from "../../core/proc";
-import { type Archived, keptStores } from "../../memory/units/sources";
+import type { Archived } from "../../memory/units/sources";
+import { keptStores } from "../../memory/units/sources";
 
 const REOPEN_MS = 600_000;
 
@@ -20,7 +21,7 @@ export const appsToOpen = (
         !running.includes(app) && now - (opened.get(app) ?? 0) >= REOPEN_MS
     );
 
-export async function keepAppsOpen() {
+export const keepAppsOpen = async () => {
   const apps = new Set(
     keptStores().flatMap((s) => (s.store.app ? [s.store.app] : []))
   );
@@ -44,4 +45,4 @@ export async function keepAppsOpen() {
       });
     })
   );
-}
+};

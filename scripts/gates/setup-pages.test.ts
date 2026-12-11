@@ -13,7 +13,7 @@ const swiftCasesOf = (source: string) =>
   [
     ...(
       source.split("public enum SetupStep")[1]?.split("public static")[0] ?? ""
-    ).matchAll(/^\s+case (\w+)(?:\s*=\s*"([^"]+)")?/gm),
+    ).matchAll(/^\s+case (\w+)(?:\s*=\s*"([^"]+)")?/gmu),
   ].map((m) => m[2] ?? m[1] ?? "");
 
 /** What differs between the catalog's pages and Swift's cases, both ways: empty lists when each has the other's. Pure. */
@@ -33,10 +33,10 @@ const swift = readFileSync(
   "utf8"
 );
 
-test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases; Windows targets are exactly its supported pages", () => {
+test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases; Windows targets are exactly its supported pages", (): void => {
   const cases = swiftCasesOf(swift);
   expect(cases.length).toBeGreaterThan(0);
-  expect(pageMismatchOf(SETUP_CATALOG.pages, cases)).toEqual({
+  expect(pageMismatchOf(SETUP_CATALOG.pages, cases)).toStrictEqual({
     notInCatalog: [],
     notInSwift: [],
   });
@@ -44,10 +44,10 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     SETUP_CATALOG.outsidePages.filter(
       (p) => !(SETUP_CATALOG.pages as readonly string[]).includes(p)
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(
     SETUP_PAGES.filter((p) => hostPlatformFor(true).setupPage(p)).toSorted()
-  ).toEqual(SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted());
+  ).toStrictEqual(SETUP_PAGES.filter((p) => STEPS.includes(p)).toSorted());
   expect(setupPageUrlOf("http://127.0.0.1:1/#key", "backup")).toBe(
     "http://127.0.0.1:1/#key&step=backup"
   );
@@ -56,12 +56,12 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
   );
 });
 
-test("setup-page-parity rejects a page on one side only, either way", () => {
+test("setup-page-parity rejects a page on one side only, either way", (): void => {
   const cases = swiftCasesOf(
     "public enum SetupStep: String {\n    case computer\n    case extra\n    public static func x() {}"
   );
-  expect(cases).toEqual(["computer", "extra"]);
-  expect(pageMismatchOf(["computer", "phone"], cases)).toEqual({
+  expect(cases).toStrictEqual(["computer", "extra"]);
+  expect(pageMismatchOf(["computer", "phone"], cases)).toStrictEqual({
     notInCatalog: ["extra"],
     notInSwift: ["phone"],
   });

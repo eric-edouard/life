@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import type { SignInResult } from "../messaging/sign-in";
 import {
   installClaude,
   signInClaude,
@@ -6,7 +7,7 @@ import {
 } from "../messaging/sign-in";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
-/** Builds `bun life sign-in` (`openrouter | claude [install]`). Zero options on `sign-in` itself. */
+
 export function buildSignInCommand(slot: ExitSlot): Command {
   const cmd = new Command("sign-in").description(
     "Sign in to OpenRouter or Claude in his browser"
@@ -14,15 +15,42 @@ export function buildSignInCommand(slot: ExitSlot): Command {
   cmd
     .command("openrouter")
     .description("Sign in to OpenRouter")
-    .action(setExit(slot, () => signInOpenRouter()));
+    .action(
+      setExit(slot, async () =>
+        resultCode(await signInOpenRouter((url) => console.log(`open: ${url}`)))
+      )
+    );
   const claude = cmd.command("claude").description("Sign in or install Claude");
   claude
     .command("login", { hidden: true, isDefault: true })
     .description("Sign in to Claude")
-    .action(setExit(slot, () => signInClaude()));
+    .action(setExit(slot, runClaudeSignIn));
   claude
     .command("install")
     .description("Install Claude Code")
-    .action(setExit(slot, () => installClaude()));
+    .action(
+      setExit(slot, async () =>
+        resultCode(await installClaude(() => console.log("installing")))
+      )
+    );
   return cmd;
+}
+
+function resultCode(result: SignInResult): number {
+  if (result.error) {
+    console.error(result.error);
+  }
+  return result.exitCode ?? Number(!result.ok);
+}
+async function runClaudeSignIn(): Promise<number> {
+  const controller = new AbortController();
+  const abort = (): void => controller.abort();
+  process.once("SIGINT", abort);
+  process.once("SIGTERM", abort);
+  try {
+    return resultCode(await signInClaude(controller.signal));
+  } finally {
+    process.off("SIGINT", abort);
+    process.off("SIGTERM", abort);
+  }
 }

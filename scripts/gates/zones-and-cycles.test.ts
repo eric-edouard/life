@@ -89,12 +89,10 @@ function cyclesOf(edges: Map<string, string[]>) {
   return cycles.toSorted((a, b) => (a[0] ?? "").localeCompare(b[0] ?? ""));
 }
 
-const HTTP_IMPORTERS: string[] = [
-  "apps/server/src/host/commands/web-address-command.ts -> apps/server/src/host/http/web-address.ts",
-];
+const HTTP_IMPORTERS: string[] = [];
 const VOICE_CYCLES: string[][] = [];
 
-test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", () => {
+test("case host-http-layer-order: Life uses the voice REST boundary; host/http has named importers", (): void => {
   const code = readGateCode([
     "apps/server/src",
     "apps/voice-server/src",
@@ -127,8 +125,8 @@ test("case host-http-layer-order: Life uses the voice REST boundary; host/http h
       }
     }
   }
-  expect(voiceImports).toEqual([]);
-  expect(http.toSorted()).toEqual(HTTP_IMPORTERS);
+  expect(voiceImports).toStrictEqual([]);
+  expect(http.toSorted()).toStrictEqual(HTTP_IMPORTERS);
 });
 
 function cyclesIn(dirs: string[]) {
@@ -146,17 +144,17 @@ function cyclesIn(dirs: string[]) {
   );
 }
 
-test("architecture-zone-cycle-ratchet: no import cycles in the server's code, including type-only edges", () => {
-  expect(cyclesIn(["apps/server/src"])).toEqual([]);
+test("architecture-zone-cycle-ratchet: no import cycles in the server's code, including type-only edges", (): void => {
+  expect(cyclesIn(["apps/server/src"])).toStrictEqual([]);
 });
 
-test("architecture-zone-cycle-ratchet: voice cycles including type-only edges can only shrink", () => {
-  expect(cyclesIn(["apps/voice-server/src", "packages/voice-db/src"])).toEqual(
-    VOICE_CYCLES
-  );
+test("architecture-zone-cycle-ratchet: voice cycles including type-only edges can only shrink", (): void => {
+  expect(
+    cyclesIn(["apps/voice-server/src", "packages/voice-db/src"])
+  ).toStrictEqual(VOICE_CYCLES);
 });
 
-test("architecture-zone-cycle-ratchet: the voice server bundle never transitively reaches core/paths (Life.app guard) or host/", () => {
+test("architecture-zone-cycle-ratchet: the voice server bundle never transitively reaches core/paths (Life.app guard) or host/", (): void => {
   const all = readGateCode([
     "apps/voice-server/src",
     "packages/voice-db/src",
@@ -192,10 +190,10 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never transitivel
         f.startsWith("apps/server/src/host/")
     )
     .toSorted();
-  expect(forbidden).toEqual([]);
+  expect(forbidden).toStrictEqual([]);
 });
 
-test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edge cannot hide", () => {
+test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edge cannot hide", (): void => {
   expect(
     cyclesOf(
       new Map([
@@ -204,7 +202,7 @@ test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edg
         ["c", []],
       ])
     )
-  ).toEqual([["a -> b", "b -> a"]]);
+  ).toStrictEqual([["a -> b", "b -> a"]]);
   expect(
     cyclesOf(
       new Map([
@@ -212,19 +210,19 @@ test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edg
         ["b", []],
       ])
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(
     importsOf(
-      `import type { T } from './a'; export type { U } from './b';`,
+      `import type {T} from "./a"; export type { U } from './b';`,
       "a.ts"
     )
-  ).toEqual(["./a", "./b"]);
+  ).toStrictEqual(["./a", "./b"]);
   expect(
     importsOf(
       `const v = import("@voice/db"); type V = import("@voice/db").Db;`,
       "a.ts"
     )
-  ).toEqual(["@voice/db", "@voice/db"]);
+  ).toStrictEqual(["@voice/db", "@voice/db"]);
   expect(
     importedFileOf(
       "a.ts",
@@ -235,11 +233,11 @@ test("architecture-zone-cycle-ratchet: a new cycle, type import or workspace edg
 });
 
 const IMPORT_NODE =
-  /^(ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration)$/;
+  /^(ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration)$/u;
 
-const HTTP_ENTRY = /\/host\/(cli|gateway)\.ts$/;
+const HTTP_ENTRY = /\/host\/(cli|gateway)\.ts$/u;
 
-test("voice-reader-route-contract: relative Life imports cannot bypass the voice REST boundary", () => {
+test("voice-reader-route-contract: relative Life imports cannot bypass the voice REST boundary", (): void => {
   const known = new Set([
     "apps/voice-server/src/app.ts",
     "packages/voice-db/src/index.ts",
@@ -258,7 +256,7 @@ test("voice-reader-route-contract: relative Life imports cannot bypass the voice
   }
 });
 
-test("voice-zones-routes-thin: declared production voice zones form an acyclic order", async () => {
+test("voice-zones-routes-thin: declared production voice zones form an acyclic order", async (): Promise<void> => {
   const config = await Bun.file(".fallowrc.json").json();
   const rules = config.boundaries.rules as { from: string; allow: string[] }[];
   const edges = new Map(
@@ -269,7 +267,7 @@ test("voice-zones-routes-thin: declared production voice zones form an acyclic o
         allow.filter((to) => to.startsWith("voice-")),
       ])
   );
-  expect(cyclesOf(edges)).toEqual([]);
+  expect(cyclesOf(edges)).toStrictEqual([]);
   const reverse = new Map(
     [...edges].map(([from, allow]) => [from, [...allow]])
   );

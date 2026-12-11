@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 import {
   existsSync,
   readFileSync,
@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { appendJsonl } from "../../core/files";
+import { appendJsonl } from "../../core/jsonl";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { INDEX, UNITS } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: fake the source-off condition while running the real index path
@@ -17,7 +17,7 @@ import { Unit } from "../../records/unit";
 import { unit } from "../../test-data/record-fixtures";
 import { publishToday } from "./watch-index";
 
-test("voice-off-staleness-reindex: a truth edit reprojects kept unit names even while voice is off", async () => {
+it("voice-off-staleness-reindex: a truth edit reprojects kept unit names even while voice is off", async (): Promise<void> => {
   const file = join(TRUTH, "people.yaml");
   const original = readFileSync(file, "utf8");
   const listening = spyOn(sources, "listening").mockReturnValue(false);

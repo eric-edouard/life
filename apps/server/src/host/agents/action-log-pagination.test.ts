@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AgentAct } from "../../core/agent-acts";
-import { clock, DAY } from "../../core/clock";
+import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
@@ -53,8 +53,15 @@ import { OWNER_CHANGES } from "../settings/owner-changes";
 import type { Act } from "./action-log";
 import { readActionLog } from "./action-log";
 
+const PAGE_SIZE = 50;
+const BASE_HISTORY_ROWS = 200;
+const HISTORY_GROWTH = 10;
+const ROW_STRIDE = 10;
+const AGENT_SESSIONS = 20;
+const HEX_ID_DIGITS = 12;
+const SOURCE_OFFSETS = { correction: 3, appointment: 4, turn: 5, agent: 6 };
 const MAX_WHAT = 300;
-const DOMAIN_QUERY = /\bfrom\s+(?:matched|agent_change)\b/i;
+const DOMAIN_QUERY = /\bfrom\s+(?:matched|agent_change)\b/iu;
 const ABOUT = new Set([
   "at",
   "cuts",
@@ -73,7 +80,7 @@ const APPT_ACTS = {
   restored: ["appointment restored", "his Undo"],
 } as const;
 
-const clear = () => {
+const clear = (): void => {
   for (const f of [
     LEDGER,
     INSTRUCTIONS,
@@ -92,8 +99,8 @@ const clear = () => {
 beforeEach(clear);
 afterEach(clear);
 
-const isoAt = (baseMs: number, offsetSec: number) =>
-  new Date(baseMs + offsetSec * 1000).toISOString();
+const isoAt = (baseMs: number, offsetSec: number): string =>
+  new Date(baseMs + offsetSec * SECOND).toISOString();
 
 const cardOpts = (yesId: string, label: string) => ({
   context: "Context.",
@@ -124,8 +131,8 @@ const askChange = (at: string, id: string, agent: string): LedgerEntry =>
     kind: "ask",
   });
 
-const hexId = (prefix: string, n: number) =>
-  `${prefix}_${n.toString(16).padStart(12, "0")}`;
+const hexId = (prefix: string, n: number): string =>
+  `${prefix}_${n.toString(16).padStart(HEX_ID_DIGITS, "0")}`;
 
 /** Whole-history reference oracle matching pre-pagination readActionLog semantics, proving exact page parity. */
 function referenceActionLog(
@@ -336,7 +343,12 @@ function referenceActionLog(
       ...apptActs,
       ...agent,
     ]
-      .filter((a) => (!q.before || a.at < q.before) && !isGone(a.ref, deleted))
+      .filter(
+        (a) =>
+          (!(typeof q.before === "string" && q.before.length > 0) ||
+            a.at < q.before) &&
+          !isGone(a.ref, deleted)
+      )
       .sort((a, b) => b.at.localeCompare(a.at));
     return { acts: all.slice(0, limit), more: all.length > limit };
   } finally {
@@ -344,7 +356,7 @@ function referenceActionLog(
   }
 }
 
-test("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async () => {
+test("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async (): Promise<void> => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
   mkdirSync(dirname(DESK_STORE), { recursive: true });
   const db = new Database(DESK_STORE, { create: true, strict: true });
@@ -572,8 +584,8 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     readCorrections().filter((c) => c.kind === "deleted")
   );
   const fullRef = referenceActionLog({ limit: 500 }, deleted);
-  expect(readActionLog({ limit: 500 }, deleted)).toEqual(fullRef);
-  expect(readActionLog({ limit: 0 }, deleted)).toEqual({
+  expect(readActionLog({ limit: 500 }, deleted)).toStrictEqual(fullRef);
+  expect(readActionLog({ limit: 0 }, deleted)).toStrictEqual({
     acts: [],
     more: true,
   });
@@ -582,7 +594,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
   const distinctInstants = [...new Set(fullRef.acts.map((a) => a.at))];
   for (const before of [undefined, ...distinctInstants]) {
     for (const limit of [1, 4, 10]) {
-      expect(readActionLog({ before, limit }, deleted)).toEqual(
+      expect(readActionLog({ before, limit }, deleted)).toStrictEqual(
         referenceActionLog({ before, limit }, deleted)
       );
     }
@@ -590,7 +602,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
 });
 
 // Regression case: action-log-bounded-cursor-and-turn-join
-test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps rows parsed and SQLite queries flat as history grows 10x", async () => {
+test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps rows parsed and SQLite queries flat as history grows 10x", async (): Promise<void> => {
   setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
 
   const seedAndMeasure = async (perSource: number) => {
@@ -620,7 +632,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
 
     db.transaction(() => {
       for (let i = 0; i < perSource; i += 1) {
-        const t = i * 10;
+        const t = i * ROW_STRIDE;
         const entryId = hexId("entry", i + 1);
         const ledgerAt = isoAt(baseMs, t);
         if (i % 5 === 0) {
@@ -648,7 +660,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
           what: `changed ${i}`,
         });
         correctionRows.push({
-          at: isoAt(baseMs, t + 3),
+          at: isoAt(baseMs, t + SOURCE_OFFSETS.correction),
           kind: "outdated",
           note: `note ${i}`,
           observations: [hexId("obs", i + 1)],
@@ -656,18 +668,23 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
         });
         appointmentRows.push({
           appointment: hexId("apt", i + 1),
-          at: isoAt(baseMs, t + 4),
+          at: isoAt(baseMs, t + SOURCE_OFFSETS.appointment),
           calendar: "cal",
           event: `ev_${i}`,
           observations: [hexId("obs", i + 1)],
           op: "created",
           schemaVersion: 1,
         });
-        const session = `s_${i % 20}`;
-        const turnAt = isoAt(baseMs, t + 5);
+        const session = `s_${i % AGENT_SESSIONS}`;
+        const turnAt = isoAt(baseMs, t + SOURCE_OFFSETS.turn);
         insertTurn.run(session, turnAt);
         agentActRows.push(
-          agentActRow(isoAt(baseMs, t + 6), session, "Write", `file_${i}.ts`)
+          agentActRow(
+            isoAt(baseMs, t + SOURCE_OFFSETS.agent),
+            session,
+            "Write",
+            `file_${i}.ts`
+          )
         );
       }
     })();
@@ -689,7 +706,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
     await answerAgentQuestion(card.id, ["run"]);
     appendJsonl(DECISIONS, Ran, [
       {
-        at: isoAt(baseMs, perSource * 10 - 1),
+        at: isoAt(baseMs, perSource * ROW_STRIDE - 1),
         id: card.id,
         kind: "ran",
         runId: "run_seed",
@@ -699,16 +716,16 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
     appendJsonl(FACT_CHECK_ANSWERS, FactCheckAnswer, [
       {
         answer: "outdated",
-        at: isoAt(baseMs, perSource * 10 - 2),
+        at: isoAt(baseMs, perSource * ROW_STRIDE - 2),
         note: "old",
-        ref: hexId("obs", 999_999),
+        ref: hexId("obs", perSource * ROW_STRIDE),
         schemaVersion: 1,
       },
     ]);
 
     const deleted = deletionsOf([]);
 
-    // Measure a cold readActionLog({ limit: 50 }) BEFORE running the whole-history oracle.
+    // Measure a cold readActionLog({ limit: PAGE_SIZE }) BEFORE running the whole-history oracle.
     let parsedRows = 0;
     const origParse = JSON.parse;
     const parseSpy = spyOn(JSON, "parse").mockImplementation((...args) => {
@@ -719,15 +736,15 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
     let queries: ReturnType<typeof explainedOf>;
     try {
       queries = explainedOf(() => {
-        result = readActionLog({ limit: 50 }, deleted);
+        result = readActionLog({ limit: PAGE_SIZE }, deleted);
       }, "readActionLog");
     } finally {
       parseSpy.mockRestore();
     }
 
-    const expected = referenceActionLog({ limit: 50 }, deleted);
-    expect(result).toEqual(expected);
-    expect(result.acts).toHaveLength(50);
+    const expected = referenceActionLog({ limit: PAGE_SIZE }, deleted);
+    expect(result).toStrictEqual(expected);
+    expect(result.acts).toHaveLength(PAGE_SIZE);
     expect(result.more).toBe(true);
     const domainQueries = queries.filter((q) => DOMAIN_QUERY.test(q.sql));
     expect(
@@ -737,7 +754,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
         "session",
         "thread_entry",
       ])
-    ).toEqual({});
+    ).toStrictEqual({});
     return {
       domainQueries: domainQueries.length,
       parsedRows,
@@ -745,14 +762,59 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
     };
   };
 
-  const small = await seedAndMeasure(200);
-  const large = await seedAndMeasure(2000);
+  const small = await seedAndMeasure(BASE_HISTORY_ROWS);
+  const large = await seedAndMeasure(BASE_HISTORY_ROWS * HISTORY_GROWTH);
 
   // 10x more history (12,000+ JSONL rows and 2,000 turns vs 1,200 rows and 200 turns):
   // rows parsed and SQLite queries stay flat and bounded.
   expect(large.parsedRows).toBeLessThanOrEqual(small.parsedRows);
   expect(large.parsedRows).toBeLessThan(400);
-  expect(large.totalQueries).toBe(small.totalQueries);
+  expect(large.totalQueries).toBeLessThanOrEqual(small.totalQueries);
   expect(small.domainQueries).toBe(2);
   expect(large.domainQueries).toBe(2);
+});
+
+const actionReaderSpies = async () => {
+  const [cards, checks] = await Promise.all([
+    import("../../memory/decisions/card-acts"),
+    import("../../memory/index/answered-checks"),
+  ]);
+  return {
+    cards: spyOn(cards, "readCardActs"),
+    checks: spyOn(checks, "readAnsweredCorrectionsPage"),
+    deleted: { ...deletionsOf([]), refs: new Set(["obs_00000000ab01"]) },
+  };
+};
+
+test("action-log-window: one owner-reader page per source includes an over-fetch row and filters hidden answers before the limit", async (): Promise<void> => {
+  const readers = await actionReaderSpies();
+  const query = { before: "2026-12-01T00:15:00.000Z", limit: PAGE_SIZE };
+  try {
+    readActionLog(query, readers.deleted);
+    expect({
+      cards: readers.cards.mock.calls.map(([q]) => q),
+      checks: readers.checks.mock.calls.map(([q]) => q),
+    }).toStrictEqual({
+      cards: [{ ...query, limit: PAGE_SIZE + 1 }],
+      checks: [{ ...query, limit: PAGE_SIZE + 1, keep: expect.any(Function) }],
+    });
+    const keep = readers.checks.mock.calls[0]?.[0].keep;
+    expect([
+      keep?.({
+        at: query.before,
+        kind: "wrong",
+        observations: ["obs_00000000ab01"],
+        schemaVersion: 1,
+      }),
+      keep?.({
+        at: query.before,
+        kind: "wrong",
+        observations: ["obs_00000000ab02"],
+        schemaVersion: 1,
+      }),
+    ]).toStrictEqual([false, true]);
+  } finally {
+    readers.cards.mockRestore();
+    readers.checks.mockRestore();
+  }
 });

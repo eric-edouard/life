@@ -8,7 +8,6 @@ import { errorOf } from "../../core/log-line";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readBirthdaysNear } from "../../memory/people/details";
-import { peopleReadsOf } from "../../memory/people/people-reads";
 import { readPeople } from "../../memory/people/read-people";
 import { doneOf } from "../../memory/reads/read-open-items";
 import { screenLine } from "../../memory/reads/screen-blocks";
@@ -42,10 +41,11 @@ import {
   windowRanges,
 } from "../../memory/time/zone-store";
 import type { Window } from "../../memory/time/zone-time";
-import { keptStores, readSource } from "../../memory/units/sources";
+import { enabledSources, keptStores } from "../../memory/units/sources";
 import { hasQuota, isOnline, quota } from "../../models/llm";
-import type { Quota } from "../../models/quota";
-import { isListed, type LedgerEntry } from "../../records/ledger-entry";
+import type { Quota } from "../../models/model-call";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { isListed } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/desk-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -68,10 +68,8 @@ import { snapshot } from "../status/snapshot";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import { readDecisionsFor } from "./night-reads";
-import {
-  type ProcessingStepContext,
-  runNightProcessing,
-} from "./processing-steps";
+import type { ProcessingStepContext } from "./processing-steps";
+import { runNightProcessing } from "./processing-steps";
 
 /** The report's Actions: what Life did in the last 24 h and what stops it from acting. Never fails the night: a failure is one more problem. */
 async function acted(now: Date, rec: Pick<RunRecorder, "error">) {
@@ -317,7 +315,8 @@ export async function dropOld(now: Date) {
     }
   }
   const yearAgo = `${iso(now.getTime() - 365 * DAY).slice(0, 10)}.jsonl`;
-  for (const name of await logDays()) {
+  const days = await logDays();
+  for (const name of days) {
     if (name < yearAgo) {
       rmSync(join(LOG_DIR, name), { force: true });
     }
@@ -359,11 +358,11 @@ export async function runNight(
   let failure: ReturnType<typeof steps.failed> | undefined;
   try {
     const stepCtx: ProcessingStepContext = {
+      closedDays: closedDays(window, day),
       now,
+      since,
       window,
     };
-    stepCtx.since = since;
-    stepCtx.closedDays = closedDays(window, day);
     const results = await runNightProcessing(steps, stepCtx);
     const {
       gather: gathered,

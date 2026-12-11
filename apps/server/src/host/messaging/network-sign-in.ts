@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
-import {
-  type MatrixLoginStep as LoginStep,
-  matrixService,
-} from "../../sources/matrix/matrix-service";
-import { NETWORKS, type Network, networkNamed } from "../../sources/shared/networks";
+import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
+import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Network } from "../../sources/shared/networks";
+import { NETWORKS, networkNamed } from "../../sources/shared/networks";
 
 const {
   isBridgeAdded,
@@ -31,7 +30,7 @@ import {
 // observe QR scans / PIN confirmations without duplicating bridge calls.
 
 /** An id the bridge gave, sent back in its URL's path: one segment, never `.` or `..`. */
-const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/);
+const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/u);
 
 export const NetworkSignIn = z
   .object({
@@ -45,7 +44,19 @@ export const NetworkSignIn = z
       "Optional login flow override (must match the network's `loginFlow` or `fallbackLoginFlow`)"
     ),
     loginId: StepId.optional().describe("The `loginId` of the step answered"),
-    network: z.enum(NETWORKS.map((n) => n.name) as [Network["name"]]),
+    network: z.enum(
+      NETWORKS.map(
+        (
+          n
+        ):
+          | "whatsapp"
+          | "telegram"
+          | "line"
+          | "instagram"
+          | "messenger"
+          | "linkedin" => n.name
+      ) as [Network["name"]]
+    ),
     stepId: StepId.optional().describe("The `stepId` of the step answered"),
     type: z
       .enum(["app_keys", "cookies", "display_and_wait", "user_input"])

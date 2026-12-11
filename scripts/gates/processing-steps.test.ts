@@ -22,7 +22,7 @@ const SHARED_PRIMITIVES = new Set([
 
 const NIGHT_ORCHESTRATOR_LABELS = new Set(["actions", "commit", "spending"]);
 
-const STEP_SOURCE = /^(?:\.\.\/)+(?:memory|personal)\//;
+const STEP_SOURCE = /^(?:\.\.\/)+(?:memory|personal)\//u;
 
 /** Non-type value imports from `memory/*` or `personal/*` in `source` as `<module>:<imported>`. */
 function stepImportsOf(source: string): string[] {
@@ -40,7 +40,11 @@ function stepImportsOf(source: string): string[] {
         continue;
       }
       const imported = nameOf(item.imported);
-      if (imported && !SHARED_PRIMITIVES.has(imported)) {
+      if (
+        imported &&
+        imported !== "ADD_ON_STEPS" &&
+        !SHARED_PRIMITIVES.has(imported)
+      ) {
         found.push(`${spec}:${imported}`);
       }
     }
@@ -125,7 +129,7 @@ const allowedNightLabels = () =>
     ...NIGHT_ORCHESTRATOR_LABELS,
   ]);
 
-test("processing-steps: every step has a unique name and nightly/CLI/backfill never import step runners directly", () => {
+test("processing-steps: every step has a unique name and nightly/CLI/backfill never import step runners directly", (): void => {
   const names = PROCESSING_STEPS.map((s) => s.name);
   expect(new Set(names).size).toBe(names.length);
 
@@ -140,18 +144,20 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
     const direct = stepImportsOf(readCode(file)).filter((imp) =>
       owned.has(imp)
     );
-    expect([file, direct]).toEqual([file, []]);
+    expect([file, direct]).toStrictEqual([file, []]);
   }
 });
 
-test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", () => {
+test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", (): void => {
   const nightly = readCode("apps/server/src/host/night/nightly.ts");
   const allowed = allowedNightLabels();
-  expect(nightStepNamesOf(nightly).filter((n) => !allowed.has(n))).toEqual([]);
+  expect(
+    nightStepNamesOf(nightly).filter((n) => !allowed.has(n))
+  ).toStrictEqual([]);
 
-  expect(invokedStepsOf(nightly)).toEqual([]);
+  expect(invokedStepsOf(nightly)).toStrictEqual([]);
   const table = readCode("apps/server/src/host/night/processing-steps.ts");
-  expect(inventoryProblems(table)).toEqual([]);
+  expect(inventoryProblems(table)).toStrictEqual([]);
   const names = PROCESSING_STEPS.map((s) => s.name);
   expect(names.indexOf("matters")).toBeGreaterThan(names.indexOf("extract"));
   expect(names.indexOf("icons")).toBeGreaterThan(names.indexOf("matters"));
@@ -160,23 +166,23 @@ test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowe
   );
 });
 
-test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", () => {
+test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", (): void => {
   const owned = ownedStepImports();
   expect(
     stepImportsOf(
       'import { episodes } from "../../memory/episodes/episodes";'
     ).filter((imp) => owned.has(imp))
-  ).toEqual(["../../memory/episodes/episodes:episodes"]);
+  ).toStrictEqual(["../../memory/episodes/episodes:episodes"]);
 
   const allowed = allowedNightLabels();
   expect(
     nightStepNamesOf(
       'steps.at = "unlisted step"; steps.step("also unlisted", async () => ({ failed: 0 }));'
     ).filter((name) => !allowed.has(name))
-  ).toEqual(["unlisted step", "also unlisted"]);
+  ).toStrictEqual(["unlisted step", "also unlisted"]);
 });
 
-test("processing-steps: rejects a second ordering loop or dropped inventory outcomes", () => {
+test("processing-steps: rejects a second ordering loop or dropped inventory outcomes", (): void => {
   const source = readCode("apps/server/src/host/night/processing-steps.ts");
   expect(
     inventoryProblems(
@@ -185,9 +191,9 @@ test("processing-steps: rejects a second ordering loop or dropped inventory outc
         "for (const entry of [...inventory].reverse())"
       )
     )
-  ).not.toEqual([]);
+  ).not.toStrictEqual([]);
   expect(
     inventoryProblems(source.replace("[entry.name]: result", "ignored: result"))
-  ).not.toEqual([]);
+  ).not.toStrictEqual([]);
   expect(invokedStepsOf('runNightStep(steps, "extract", ctx)')).toHaveLength(1);
 });

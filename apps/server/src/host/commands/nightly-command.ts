@@ -1,6 +1,7 @@
-import { type NightEvent, nightly } from "../night/nightly";
+import type { NightEvent } from "../night/nightly";
+import { nightly } from "../night/nightly";
 
-function printNightEvent(event: NightEvent) {
+const printNightEvent = (event: NightEvent): void => {
   switch (event.kind) {
     case "offline":
       console.log("offline: no tick");
@@ -19,7 +20,9 @@ function printNightEvent(event: NightEvent) {
     default:
       break;
   }
-}
-export async function runNightlyCommand(days: number, force?: boolean) {
-  return Number((await nightly(days, force, printNightEvent)).failed > 0);
-}
+};
+export const runNightlyCommand = async (
+  days: number,
+  force?: boolean
+): Promise<number> =>
+  Number((await nightly(days, force, printNightEvent)).failed > 0);

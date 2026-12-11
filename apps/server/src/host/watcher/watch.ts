@@ -1,4 +1,4 @@
-import { clock, MIN } from "../../core/clock";
+import { clock, MIN, SECOND } from "../../core/clock";
 import { fileAt, onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import { log } from "../../core/log";
@@ -16,6 +16,11 @@ import { askItemsOf, ICON_PICKS } from "../../memory/ledger/icon-picks";
 import { pickIconsOnArrival } from "../../memory/ledger/pick-icons";
 import { runMatterArrival } from "../../memory/matters/matter-arrival";
 import { recordInboxDelivered } from "../../memory/matters/matter-delivery";
+import { isOpenMatter } from "../../memory/matters/matter-events";
+import {
+  matterBookStampOf,
+  readMatterBook,
+} from "../../memory/matters/matters";
 import type { readPeople } from "../../memory/people/read-people";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
@@ -34,22 +39,14 @@ import { openDecisionsNow } from "../cards/inbox";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { readRunning, untilNewCode } from "../processes/running-code";
 import { hear, speechIn } from "./hear-wake-words";
-import {
-  fold,
-  hearings,
-  holdFor,
-  resumed,
-  type Speech,
-  TRIES,
-} from "./hearing-queue";
+import type { Speech } from "./hearing-queue";
+import { fold, hearings, holdFor, resumed, TRIES } from "./hearing-queue";
 import { supervisedJob } from "./job-status";
 import { startTodoListRead } from "./todo-list-read";
 import { earliest, publishToday, syncVoiceIndex } from "./watch-index";
 import { appointmentsEvery, WATCH_JOBS } from "./watch-jobs";
-import {
-  readWatcherHealth,
-  WATCHER_HEALTH,
-} from "./watcher-health";
+import type { WatcherHealth } from "./watcher-health";
+import { readWatcherHealth, WATCHER_HEALTH } from "./watcher-health";
 
 // `bun life watch` (kept running by the app): long-polls the voice server's change feed into the store and, when a page changed
 // anything, rewrites the voice units from where it touched and their index rows; the whole index when a unit went
@@ -80,7 +77,7 @@ export function afterPoll(
   return {
     consecutiveErrors: ok ? 0 : (prev?.consecutiveErrors ?? 0) + 1,
     cursor: ok ? result.cursor : (prev?.cursor ?? "0"),
-    lagSec: Math.round(quietMs / 1000),
+    lagSec: Math.round(quietMs / SECOND),
     lastError: ok ? null : result.error,
     lastOkAt,
     lastPollAt: at.toISOString(),
@@ -137,7 +134,7 @@ async function syncToday() {
     return;
   }
   const { evidence, people } = await publishToday();
-  startFileDescriptions(evidence.fileEvents);
+  fileDescriptions.start(evidence.fileEvents);
   const voice = voiceOnce(people.truth);
   startArrivalReader(evidence, people, voice);
   startVoiceNaming(people, voice);
@@ -162,11 +159,12 @@ function voiceOnce(truth: Truth) {
 }
 
 /** Arrival work shares the same durable status and no-overlap guard as the timed jobs. */
-export const startFileDescriptions = supervisedJob({
+const fileDescriptions = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.files",
   run: (events: SourceEvent[]) => describeFilesOnArrival(events),
-}).run;
+});
+export const startFileDescriptions = fileDescriptions.run;
 
 const startArrivalReader = supervisedJob({
   every: TODAY_EVERY,
@@ -188,7 +186,7 @@ const startArrivalReader = supervisedJob({
       await appointmentsEvery();
     }
   },
-}).run;
+}).start;
 
 /** Pruned by nameVoicesOnArrival to the current recent conversations. */
 const examined = new Set<string>();
@@ -201,15 +199,19 @@ const startVoiceNaming = supervisedJob({
     voice: () => Promise<RecentVoice | undefined>
   ) => {
     const v = await voice();
-    return v && nameVoicesOnArrival(v, people, examined);
+    return v && nameVoicesOnArrival(v, people, examined, { shownClipsOf });
   },
-}).run;
+}).start;
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
   run: async (people: Awaited<ReturnType<typeof readPeople>>) =>
-    pickIconsOnArrival(people, askItemsOf(await openDecisionsNow())),
-}).run;
+    pickIconsOnArrival(askItemsOf(await openDecisionsNow()), {
+      readOpen: async () =>
+        (await readMatterBook(people, dayNow())).filter(isOpenMatter),
+      stamp: matterBookStampOf([ICON_PICKS]),
+    }),
+}).start;
 
 export async function watch(
   emit: (event: "quiet" | "restarting") => void = () => undefined
@@ -221,7 +223,7 @@ export async function watch(
   // Before the first minute: a watched list is read by its trigger alone.
   const stopTodoListRead = startTodoListRead();
   for (const job of WATCH_JOBS) {
-    job.run();
+    job.start();
   }
   const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
   const stops = [
@@ -293,7 +295,7 @@ async function listen(
             }
             return heard ? null : h.tries;
           },
-          (e: Error) => {
+          (e: Error): number | null => {
             const lost = h.tries + 1 >= TRIES;
             log("run.error", { ...errorOf(e), lost, step: "watch.hear" });
             return lost ? null : h.tries + 1;

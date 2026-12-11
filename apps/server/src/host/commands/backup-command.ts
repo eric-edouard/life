@@ -5,9 +5,10 @@ import {
   isBackupReady,
   startBackup,
 } from "../backups/backup";
-import { addSub, type ExitSlot, refusingCommand } from "./cli-output";
+import type { ExitSlot } from "./cli-output";
+import { addSub, refusingCommand } from "./cli-output";
 
-export function buildBackupCommand(slot: ExitSlot): Command {
+export const buildBackupCommand = (slot: ExitSlot): Command => {
   const cmd = new Command("backup");
   addSub(
     cmd,
@@ -39,4 +40,4 @@ export function buildBackupCommand(slot: ExitSlot): Command {
     return 0;
   });
   return cmd;
-}
+};

@@ -16,22 +16,21 @@ import { addSub, printJson, refusingCommand } from "./cli-output";
 
 /** The only settings written by Mac and Windows setup; no ordinary setting bypasses his words or confirmation. */
 
-const typedValueOf = (typed: string) => {
+const typedValueOf = (typed: string): unknown => {
   try {
-    return JSON.parse(typed) as unknown;
+    return JSON.parse(typed);
   } catch {
     return typed;
   }
 };
 
 function pairsOf(positionals: string[]) {
-  if (positionals.length === 0 || positionals.length % 2) {
-    return;
-  }
-  return Array.from({ length: positionals.length / 2 }, (_, i) => ({
-    key: positionals[i * 2] as string,
-    value: typedValueOf(positionals[i * 2 + 1] as string),
-  }));
+  return positionals.length === 0 || positionals.length % 2
+    ? undefined
+    : Array.from({ length: positionals.length / 2 }, (_, i) => ({
+        key: positionals[i * 2] as string,
+        value: typedValueOf(positionals[i * 2 + 1] as string),
+      }));
 }
 
 /** Builds `bun life settings` (zero options on `settings` itself). */

@@ -1,4 +1,4 @@
-import { DAY, MIN } from "../../core/clock";
+import { DAY, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { lastSeen } from "../../sources/voice-server/voice-server-feed";
 import type { Store } from "../../sources/voice-server/voice-store";
@@ -15,12 +15,12 @@ export type Pending = Map<string, { at: number; from: string; tries: number }>;
 
 export const TRIES = 5;
 
-export function fold(
+export const fold = (
   pending: Pending,
   turns: { at: string; conversation: string }[],
   now: number,
   tries = 0
-) {
+) => {
   const recent = turns.filter((t) => now - Date.parse(t.at) < RECENT_MS);
   if (recent.length < turns.length) {
     log("run.end", {
@@ -37,7 +37,7 @@ export function fold(
       tries: Math.max(p?.tries ?? 0, tries),
     });
   }
-}
+};
 
 export type Speech = (
   conversation: string,
@@ -49,12 +49,12 @@ const dueAt = (
   speech: Speech
 ) => p.at + SPEECH_WAIT_MS[speech(conversation, p.from)];
 
-export function hearings(
+export const hearings = (
   pending: Pending,
   turns: { at: string; conversation: string }[],
   now: number,
   speech: Speech
-) {
+) => {
   fold(pending, turns, now);
   const due = [...pending].filter((e) => dueAt(e, speech) <= now);
   for (const [conversation] of due) {
@@ -65,18 +65,18 @@ export function hearings(
     from,
     tries,
   }));
-}
+};
 
 export const holdFor = (pending: Pending, now: number, speech: Speech) =>
   Math.min(
     WAIT_S,
     ...[...pending].map((e) =>
-      Math.max(1, Math.ceil((dueAt(e, speech) - now) / 1000))
+      Math.max(1, Math.ceil((dueAt(e, speech) - now) / SECOND))
     )
   );
 
-export function resumed(store: Store, now: number) {
+export const resumed = (store: Store, now: number) => {
   const pending: Pending = new Map();
   fold(pending, lastSeen(store, REPLAY_S), now);
   return pending;
-}
+};

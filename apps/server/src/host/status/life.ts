@@ -48,6 +48,19 @@ function lastOf(list: Run[], step: string) {
  * (pages: nightly) and the index (rebuilt by the watcher on any change from the voice server and by every processing run: a new index is not new memory).
  * A missing record is "unknown", never healthy.
  */
+const watcherStateOf = (
+  health: ReturnType<typeof readWatcherHealth>,
+  isListening: boolean,
+  now: number
+): Record<string, unknown> => {
+  if (!isListening) {
+    return { state: "off" };
+  }
+  return health
+    ? { ...health, state: isWatcherPolling(health, now) ? "ok" : "not-polling" }
+    : { state: "unknown" };
+};
+
 export async function lifeStatus(now = clock()) {
   const health = readWatcherHealth();
   const lock = processingSince();
@@ -56,15 +69,7 @@ export async function lifeStatus(now = clock()) {
   const night = readState(tick);
   const list = await latestRuns(STATUS_DAYS, lock);
   const running = list.filter((r) => r.outcome === "running");
-  let watcher: Record<string, unknown> = { state: "unknown" };
-  if (!listening()) {
-    watcher = { state: "off" };
-  } else if (health) {
-    watcher = {
-      ...health,
-      state: isWatcherPolling(health, now.getTime()) ? "ok" : "not-polling",
-    };
-  }
+  const watcher = watcherStateOf(health, listening(), now.getTime());
   return {
     backup: readBackup() ?? null,
     capture: {

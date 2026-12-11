@@ -26,7 +26,7 @@ await runMatterArrival(today.evidence, today.people, {
   readers: hostObserverReaders(),
 });
 const d = await openDeskHelper();
-const isTurnOpen = () =>
+const isTurnOpen = (): boolean =>
   d.db.query("select 1 from turn where ended_at is null limit 1").get() !==
   null;
 const until = performance.now() + SETTLE_WITHIN;

@@ -1,18 +1,25 @@
 import { HOUR } from "../../core/clock";
 import { isOn } from "../../core/outputs";
 import { localTime } from "../../memory/time/zone-store";
-import { type Card, firstOf } from "./card";
+import type { Card } from "./card";
+import { firstOf } from "./card";
 import type { lifeStatus } from "./life";
 
+const CRASH_LOOP_FAILURES = 3;
+const jobFailureHeadlineOf = (state: string): string =>
+  state === "stuck"
+    ? "A background task is taking longer than expected."
+    : "A background task stopped unexpectedly.";
+
 /** Health records stay detailed on the wire; status cards show only Life's approved words. */
-export function jobCards(
+export const jobCards = (
   status: Pick<Awaited<ReturnType<typeof lifeStatus>>, "backup" | "jobs">,
   now: number
-): Card[] {
+): Card[] => {
   const cards: Card[] = [];
   const { backup } = status;
   if (isOn("backup")) {
-    const overdue =
+    const isOverdue =
       !backup?.verifiedAt || now - Date.parse(backup.verifiedAt) > 48 * HOUR;
     const health = firstOf(
       [
@@ -24,7 +31,7 @@ export function jobCards(
         },
       ],
       [
-        overdue,
+        isOverdue,
         {
           headline: "Backup hasn't been verified recently.",
           tone: "warn",
@@ -53,17 +60,13 @@ export function jobCards(
     (job) => job.state === "failed" || job.state === "stuck"
   );
   if (failed) {
-    const headline =
-      failed.state === "stuck"
-        ? "A background task is taking longer than expected."
-        : "A background task stopped unexpectedly.";
     cards.push({
       at: failed.lastFailedAt ?? failed.startedAt,
       group: "capture",
       headline:
-        (failed.consecutiveFailures ?? 0) >= 3 && failed.state !== "stuck"
+        (failed.consecutiveFailures ?? 0) >= CRASH_LOOP_FAILURES && failed.state !== "stuck"
           ? "A background task keeps stopping."
-          : headline,
+          : jobFailureHeadlineOf(failed.state),
       id: "background-tasks",
       name: "Life",
       tone: "bad",
@@ -71,4 +74,4 @@ export function jobCards(
     });
   }
   return cards;
-}
+};

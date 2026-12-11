@@ -8,9 +8,9 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 // a duration read off the wall clock. Each passed idle and failed at load 40+. The owner's yes of 9 Dec 2026: banned.
 // Across newlines at a dot and type arguments (`Bun.serve<Data>(`); a string holding a script may still count.
 const REAL_TIME =
-  /\bBun\s*\.\s*sleep\(|\bset(?:Timeout|Interval)\(|(?<![\w$]|\.\s*)(?:fs\s*\.\s*)?watch\(|\bperformance\s*\.\s*now\(|\bDate\s*\.\s*now\(|\bBun\s*\.\s*serve\s*(?:<[^>]*>)?\(/g;
+  /\bBun\s*\.\s*sleep\(|\bset(?:Timeout|Interval)\(|(?<![\w$]|\.\s*)(?:fs\s*\.\s*)?watch\(|\bperformance\s*\.\s*now\(|\bDate\s*\.\s*now\(|\bBun\s*\.\s*serve\s*(?:<[^>]*>)?\(/gu;
 // Comments, blanked with their newlines kept so a hit keeps its line; `://` in a URL is no comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gm;
+const COMMENT = /\/\*[\s\S]*?\*\/|(?<!:)\/\/.*$/gmu;
 const HOW_TO =
   "inject a clock or a trigger instead (desk-tick.test.ts passes `() => clock.at`; bun:test's setSystemTime moves clock())";
 
@@ -123,7 +123,7 @@ const CAPS: Record<string, number> = {
   "scripts/release/swap-wait.test.ts": 1,
 };
 
-test("no test waits on real time: CAPS holds each older file's exact count", () => {
+test("no test waits on real time: CAPS holds each older file's exact count", (): void => {
   const counts: Record<string, number> = {};
   const over: string[] = [];
   for (const f of repoFiles(
@@ -133,11 +133,11 @@ test("no test waits on real time: CAPS holds each older file's exact count", () 
   )) {
     const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
       COMMENT,
-      (c) => c.replace(/[^\n]/g, " ")
+      (c) => c.replace(/[^\n]/gu, " ")
     );
     const hits = [...code.matchAll(REAL_TIME)].map(
       (m) =>
-        `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/g, "")}`
+        `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/gu, "")}`
     );
     if (hits.length > 0) {
       counts[f] = hits.length;
@@ -148,5 +148,5 @@ test("no test waits on real time: CAPS holds each older file's exact count", () 
   }
   expect(over.length === 0 ? "" : `${over.join("\n")}\n${HOW_TO}`).toBe("");
   // A file that waits less lowers its cap here, so the count never creeps back.
-  expect(counts).toEqual(CAPS);
+  expect(counts).toStrictEqual(CAPS);
 });

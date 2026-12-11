@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock, HOUR, MIN, realTime } from "../../core/clock";
+import { isSameStamp, readFileStamp } from "../../core/file-stamp";
 import { onFileChange } from "../../core/file-trigger";
 import { hold } from "../../core/lock";
 import type { LogEvent } from "../../core/log";
@@ -20,7 +21,7 @@ import {
   COPY_NOW_DIR,
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
-import type { Copied } from "../../sources/contract";
+import type { Copied } from "../../sources/shared/contract";
 import { hostPlatform } from "../platform/host-platform";
 import { supervisedJob } from "../watcher/job-status";
 import { readRunning } from "./running-code";
@@ -238,10 +239,11 @@ export function onCopyAsks(
           continue;
         }
         looked.set(file, stamp);
-        if (store) {
-          copiedAt.set(file, at);
-          due.push(store);
+        if (!store) {
+          continue;
         }
+        copiedAt.set(file, at);
+        due.push(store);
       }
       if (due.length > 0) {
         await copy(due);
@@ -276,7 +278,7 @@ export async function runArchiveLoop({
   signal,
   sleep,
   stores = keptStores,
-}: ArchiveLoopOptions): Promise<void> {
+}: ArchiveLoopOptions) {
   const wait = sleep ?? (() => sleepUntil(5000, signal));
   const pending = new Set<Promise<void>>();
   const launch = (some = stores()) => {
@@ -346,42 +348,44 @@ export async function runArchive(
   return { state: once || stop.signal.aborted ? "stopped" : "restarting" };
 }
 
-/** The WhatsApp export copies read since this process started: one that failed is retried only by a new one (an update). */
-const triedExports = new Set<string>();
-
 /**
  * One pass over the copies of WhatsApp exports he dropped (`importWhatsappExports`): their messages land in the
  * archive as export rows. A copy Life does not know is logged as its shape alone and skipped: no night fails on it.
  */
 function readWhatsappExports(ownerNames: string[]) {
-  for (const source of ARCHIVED) {
-    const drain = source.exports?.drainPending;
-    if (!drain) {
-      continue;
-    }
-    try {
-      const { added, failed } = drain({
-        atWallOf: wallClockAt,
-        ownerNames,
-      });
-      if (added > 0) {
-        log("run.end", {
-          messages: added,
-          step: `archive.${source.name}-export`,
-        });
-      }
-      for (const report of failed) {
-        log("run.error", {
-          ...report.fields,
-          step: `archive.${source.name}-export`,
-        });
-      }
-    } catch (error) {
-      // Not a shape Life can report (a disk, a store): an incident of the archive's own, as any store's.
-      log("run.error", {
-        ...errorOf(error),
+  for (const source of ARCHIVED) readSourceExports(source, ownerNames);
+}
+
+function readSourceExports(
+  source: (typeof ARCHIVED)[number],
+  ownerNames: string[]
+) {
+  const drain = source.exports?.drainPending;
+  if (!drain) {
+    return;
+  }
+  try {
+    const { added, failed } = drain({
+      atWallOf: wallClockAt,
+      ownerNames,
+    });
+    if (added > 0) {
+      log("run.end", {
+        messages: added,
         step: `archive.${source.name}-export`,
       });
     }
+    for (const report of failed) {
+      log("run.error", {
+        ...report.fields,
+        step: `archive.${source.name}-export`,
+      });
+    }
+  } catch (error) {
+    // Not a shape Life can report (a disk, a store): an incident of the archive's own, as any store's.
+    log("run.error", {
+      ...errorOf(error),
+      step: `archive.${source.name}-export`,
+    });
   }
 }

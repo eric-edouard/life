@@ -8,73 +8,93 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 
 const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
 
-export interface JobStatus {
-  consecutiveFailures?: number;
+type JobStatus = {
   every: number;
-  isOff?: boolean;
-  lastError?: string;
-  lastFailedAt?: string;
-  lastOkAt?: string;
   name: string;
   pid: number;
-  startedAt: string | null;
   timeout: number;
+} & Partial<{
+  consecutiveFailures: number;
+  isOff: boolean;
+  lastError: string;
+  lastFailedAt: string;
+  lastOkAt: string;
+  startedAt: string;
+}>;
+
+interface JobDefinition<T, A extends unknown[]> {
+  every: number;
+  failureOf?: (value: T) => string | undefined;
+  isOn?: () => boolean;
+  name: string;
+  onFailure?: (error: unknown) => void;
+  run: (...args: A) => T | Promise<T>;
+  timeout?: number;
 }
+const startedJobStatus = (
+  job: Pick<
+    JobDefinition<unknown, never[]>,
+    "every" | "isOn" | "name" | "timeout"
+  >,
+  previous: JobStatus | undefined,
+  now: string
+): JobStatus => {
+  const status: JobStatus = {
+    ...previous,
+    every: job.every,
+    isOff: job.isOn?.() === false,
+    name: job.name,
+    pid: process.pid,
+    startedAt: now,
+    timeout: job.timeout ?? job.every,
+  };
+  if (previous?.startedAt && previous.pid !== process.pid) {
+    status.lastError = "process exited before completion";
+    status.lastFailedAt = previous.startedAt;
+    status.consecutiveFailures = (previous.consecutiveFailures ?? 0) + 1;
+  }
+  return status;
+};
+const failureReporter =
+  (
+    job: Pick<JobDefinition<unknown, never[]>, "name" | "onFailure">,
+    status: JobStatus,
+    now: () => string
+  ) =>
+  (error: unknown): void => {
+    status.lastError = errorOf(error).error;
+    status.consecutiveFailures = (status.consecutiveFailures ?? 0) + 1;
+    status.lastFailedAt = now();
+    if (job.onFailure) {
+      job.onFailure(error);
+    } else {
+      log("run.error", { ...errorOf(error), step: job.name });
+    }
+  };
 
 /** One named job at a time. A status timeout reports a stuck writer, never releases it. */
-export function supervisedJob<T, A extends unknown[]>(
-  job: {
-    every: number;
-    failureOf?: (value: T) => string | undefined;
-    isOn?: () => boolean;
-    name: string;
-    run: (...args: A) => T | Promise<T>;
-    onFailure?: (error: unknown) => void;
-    timeout?: number;
-  },
+const supervisedJob = <T, A extends unknown[]>(
+  job: JobDefinition<T, A>,
   deps = {
-    now: () => clock().toISOString(),
+    now: (): string => clock().toISOString(),
     read: () => readJson<JobStatus>(join(JOB_STATUS, `${job.name}.json`)),
-    write: (status: JobStatus) =>
+    write: (status: JobStatus): void =>
       writeJson(join(JOB_STATUS, `${job.name}.json`), status),
   }
-) {
-  let running = false;
+) => {
+  let isRunning = false;
   const run = async (...args: A) => {
-    if (running) {
+    if (isRunning) {
       return;
     }
-    const previous = deps.read();
-    const status: JobStatus = {
-      ...previous,
-      every: job.every,
-      isOff: job.isOn?.() === false,
-      name: job.name,
-      pid: process.pid,
-      startedAt: deps.now(),
-      timeout: job.timeout ?? job.every,
-    };
+    const status = startedJobStatus(job, deps.read(), deps.now());
     if (status.isOff) {
-      status.startedAt = null;
+      status.startedAt = undefined;
       deps.write(status);
       return;
     }
-    if (previous?.startedAt && previous.pid !== process.pid) {
-      status.lastError = "process exited before completion";
-      status.lastFailedAt = previous.startedAt;
-      status.consecutiveFailures = (previous.consecutiveFailures ?? 0) + 1;
-    }
-    running = true;
-    const failed = (error: unknown) => {
-      status.lastError = (error as Error).message;
-      status.consecutiveFailures = (status.consecutiveFailures ?? 0) + 1;
-      status.lastFailedAt = deps.now();
-      if (job.onFailure) {
-        job.onFailure(error);
-      } else {
-        log("run.error", { ...errorOf(error), step: job.name });
-      }
-    };
+    isRunning = true;
+    const failed = failureReporter(job, status, deps.now);
     try {
       deps.write(status);
       const value = await job.run(...args);
@@ -82,19 +102,18 @@ export function supervisedJob<T, A extends unknown[]>(
       if (failure) {
         failed(new Error(failure));
       } else {
-        status.lastOkAt = deps.now();
-        status.consecutiveFailures = 0;
+        Object.assign(status, { lastOkAt: deps.now(), consecutiveFailures: 0 });
       }
       return { ok: true as const, value };
     } catch (e) {
       failed(e);
       return { error: e, ok: false as const };
     } finally {
-      status.startedAt = null;
+      status.startedAt = undefined;
       try {
         deps.write(status);
       } finally {
-        running = false;
+        isRunning = false;
       }
     }
   };
@@ -114,15 +133,20 @@ export function supervisedJob<T, A extends unknown[]>(
       return result?.value;
     },
     run: runSafely,
+    start: (...args: A): void => {
+      run(...args).catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: job.name });
+      });
+    },
     timeout: job.timeout ?? job.every,
   };
-}
+};
 
 /** One small machine record per declared job, never the historical run log. */
-export function readJobStatuses(now = clock().getTime()) {
+const readJobStatuses = (now = clock().getTime()) => {
   const files = existsSync(JOB_STATUS) ? readdirSync(JOB_STATUS) : [];
   return files
-    .filter((name) => name.endsWith(".json"))
+    .filter((name): boolean => name.endsWith(".json"))
     .flatMap((file) => {
       const status = readJson<JobStatus>(join(JOB_STATUS, file));
       if (!status) {
@@ -131,13 +155,13 @@ export function readJobStatuses(now = clock().getTime()) {
       const state = jobStateOf(status, now);
       return [{ ...status, state }];
     });
-}
+};
 
 /** A timeout is a read-time warning; neither a warning nor a dead process releases a service lock here. */
-export function jobStateOf(
+const jobStateOf = (
   status: JobStatus,
   now: number,
-  alive = (pid: number) => {
+  alive = (pid: number): boolean => {
     try {
       process.kill(pid, 0);
       return true;
@@ -145,7 +169,7 @@ export function jobStateOf(
       return false;
     }
   }
-) {
+): "ok" | "failed" | "running" | "off" | "stuck" => {
   if (status.isOff) {
     return "off";
   }
@@ -166,4 +190,8 @@ export function jobStateOf(
     return "failed";
   }
   return "ok";
-}
+};
+
+export type { JobStatus };
+
+export { jobStateOf, readJobStatuses, supervisedJob };

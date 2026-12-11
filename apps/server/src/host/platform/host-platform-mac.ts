@@ -67,7 +67,7 @@ export const MAC_HOST: HostPlatform = {
     ["chat-sync"],
     ...(host.desk ? [["desk"]] : []),
   ],
-  voiceServer: "voice-server",
+  voiceServerBinary: "voice-server",
   windows: false,
   words: (text) => text,
 };

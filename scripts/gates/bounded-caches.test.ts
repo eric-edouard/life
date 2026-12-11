@@ -160,6 +160,27 @@ const MEMORY_JSONL_CAPS: Record<string, number> = {
   "apps/server/src/host/setup/init.ts": 1,
 };
 
+/** These retired daemon caches grew with every export or whole-history card fold. */
+const retiredHostCachesOf = (source: string, file: string): string[] =>
+  parseCode(source, file)
+    .filter((n) => n.type === "VariableDeclarator")
+    .map((n) => codeNameOf(n.id))
+    .filter((name) => ["triedExports", "cardActsCache"].includes(name));
+
+test("architecture-bounded-caches: host history caches stay retired", () => {
+  expect(
+    readGateCode(["apps/server/src/host"]).flatMap(({ file, source }) =>
+      retiredHostCachesOf(source, file).map((name) => `${file}:${name}`)
+    )
+  ).toEqual([]);
+  expect(
+    retiredHostCachesOf(
+      "const triedExports = new Set(); const cardActsCache = new WeakMap();",
+      "apps/server/src/host/processes/archive.ts"
+    )
+  ).toEqual(["triedExports", "cardActsCache"]);
+});
+
 function stringLiteralsOf(source: string, file: string): string[] {
   return parseCode(source, file).flatMap((n) =>
     n.type === "StringLiteral" && typeof n.value === "string" ? [n.value] : []

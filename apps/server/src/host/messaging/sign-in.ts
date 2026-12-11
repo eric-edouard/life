@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { MIN } from "../../core/clock";
 import { cliEnv } from "../../core/cli-env";
+import { MIN } from "../../core/clock";
 import { exec, readProgram } from "../../core/proc";
 import { writeSignInKey } from "../../core/secret";
 import { engineKeys } from "../../models/llm";

@@ -15,7 +15,7 @@ interface Proc {
   rssKb: number;
 }
 
-const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
+const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/u;
 /** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line. */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
@@ -52,16 +52,28 @@ const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
     (m) => `voice.${m[1]}`,
   ],
   [new RegExp(`${AT}/Life\\.app/Contents/`), () => "life.app"],
-  [/^\S*bun \S*\/life-entry\.ts (\S+)/, commandOf],
+  [/^\S*bun \S*\/life-entry\.ts (\S+)/u, commandOf],
   [new RegExp(`${AT}/identity/venv/bin/python3? `), () => "voice.identity"],
-  [/^\.venv\/bin\/python -m synapse\.app\.homeserver /, () => "homeserver"],
+  [/^\.venv\/bin\/python -m synapse\.app\.homeserver /u, () => "homeserver"],
 ];
 /** A bridge, run as `./bridge` in its folder, named at launch in its environment (`LIFE_BRIDGE`, `RUN_BRIDGES`). */
 const BRIDGE_COMMAND = "./bridge -c config.yaml";
-const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/;
-const BRIDGES = new Set<string>(NETWORKS.map((n) => n.name));
+const BRIDGE = /\bLIFE_BRIDGE=([a-z]+)\b/u;
+const BRIDGES = new Set<string>(
+  NETWORKS.map(
+    (
+      n
+    ):
+      | "whatsapp"
+      | "telegram"
+      | "line"
+      | "instagram"
+      | "messenger"
+      | "linkedin" => n.name
+  )
+);
 /** A desk agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the desk. */
-const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
+const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/u;
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
 type Envs = ReadonlyMap<number, string>;
@@ -153,14 +165,14 @@ export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
   );
 }
 
-const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/;
-const FREE = /free percentage:\s*(\d+)%/;
-const SWAP_USED = /used = ([\d.]+)M/;
-const SPACES = /\s+/;
-const BATTERY = /(\d+)%/;
-const ON_AC = /AC Power/;
+const LOAD = /([\d.]+)\s+([\d.]+)\s+([\d.]+)/u;
+const FREE = /free percentage:\s*(\d+)%/u;
+const SWAP_USED = /used = ([\d.]+)M/u;
+const SPACES = /\s+/u;
+const BATTERY = /(\d+)%/u;
+const ON_AC = /AC Power/u;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
-const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
+const THERMAL_WARNING = /warning level[^\n]*?(\d+)/iu;
 
 /** Free disk in GB from `df -k /`'s output, or null when it failed. */
 export const diskFreeGbOf = (df: string | null) => {
@@ -196,7 +208,7 @@ export function systemOf(o: {
   };
 }
 
-const ENV_LINE = /^\s*(\d+)\s+(.*)$/;
+const ENV_LINE = /^\s*(\d+)\s+(.*)$/u;
 /** `ps -Eww -o pid=,command=`'s lines for `pids`: each one's command line then its environment, by pid. */
 export const parseEnvs = (out: string): Envs =>
   new Map(

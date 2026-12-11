@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
 import type { Settings } from "../../core/settings";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import { runCommander } from "./cli-output";
@@ -9,8 +9,9 @@ afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
 });
 
-test("bun life settings set writes its pairs together (mail's two addresses), resets a key, and refuses the old whole-part write", async () => {
-  const run = (args: string[]) => runCommander(buildSettingsCommand, args);
+it("bun life settings set writes its pairs together (mail's two addresses), resets a key, and refuses the old whole-part write", async (): Promise<void> => {
+  const run = (args: string[]): Promise<number> =>
+    runCommander(buildSettingsCommand, args);
   const quiet = [spyOn(console, "log"), spyOn(console, "error")];
   for (const s of quiet) {
     s.mockImplementation(() => undefined);
@@ -24,7 +25,7 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
     // Widening what leaves the Mac needs his "Are you sure?".
     expect(await run([...mail, "--said", "mail me"])).toBe(2);
     expect(await run([...mail, "--said", "mail me", "--yes"])).toBe(0);
-    expect(readSettings().mail).toEqual({
+    expect(readSettings().mail).toStrictEqual({
       from: "life@example.com",
       to: "ada@example.com",
     });
@@ -37,7 +38,7 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
     expect(await run(["set", "reposFolder", "--said", "x"])).toBe(2);
     expect(await run(["set", '{"reposFolder":"~/Code"}', "--setup"])).toBe(2);
     const { mail: _, ...rest } = BEFORE;
-    expect(readSettings()).toEqual(rest);
+    expect(readSettings()).toStrictEqual(rest);
   } finally {
     for (const s of quiet) {
       s.mockRestore();
@@ -45,15 +46,16 @@ test("bun life settings set writes its pairs together (mail's two addresses), re
   }
 });
 
-test("settings-setup-allowlist: setup refuses ordinary keys before changing any pair", async () => {
-  const run = (args: string[]) => runCommander(buildSettingsCommand, args);
+it("settings-setup-allowlist: setup refuses ordinary keys before changing any pair", async (): Promise<void> => {
+  const run = (args: string[]): Promise<number> =>
+    runCommander(buildSettingsCommand, args);
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   try {
     expect(await run(["set", "connector", "false", "--setup"])).toBe(2);
     expect(
       await run(["set", "sources", "[]", "connector", "false", "--setup"])
     ).toBe(2);
-    expect(readSettings()).toEqual(BEFORE);
+    expect(readSettings()).toStrictEqual(BEFORE);
   } finally {
     quiet.mockRestore();
   }

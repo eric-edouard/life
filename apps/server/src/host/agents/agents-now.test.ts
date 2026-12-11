@@ -2,10 +2,10 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { SCHEMA } from "../../desk-store/desk-schema";
 import { appendMatterEvent } from "../../memory/matters/matter-events";
-import { MATTER_WOKE } from "../matters/matter-watches";
+import { MATTER_WOKE } from "../matters/matter-waits";
 import { agentsNow } from "./agents-now";
 
-test("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered wait and facts-only wake remain", () => {
+test("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered wait and facts-only wake remain", (): void => {
   const db = new Database(":memory:");
   db.run(SCHEMA);
   const at = "2026-12-10T10:00:00.000Z";
@@ -55,8 +55,8 @@ test("agents-now-shows-only-heard-wakes: a leased watch is absent, the registere
     const agent = agentsNow(db, Date.parse(at), true).find(
       (a) => a.id === "agt_visible"
     );
-    expect(agent?.filters).toEqual(filters);
-    expect(db.query("select name,payload from event").get()).toEqual({
+    expect(agent?.filters).toStrictEqual(filters);
+    expect(db.query("select name,payload from event").get()).toStrictEqual({
       name: MATTER_WOKE,
       payload,
     });

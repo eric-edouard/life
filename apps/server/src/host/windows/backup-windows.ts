@@ -1,11 +1,11 @@
-const TRAILING_SEP = /[\\/]+$/;
+const TRAILING_SEP = /[\\/]+$/u;
 
 const DRIVE_LETTERS = [..."DEFGHIJKLMNOPQRSTUVWXYZ"];
 
-export function windowsCloudFolders(
+export const windowsCloudFolders = (
   home: string,
   env: Record<string, string | undefined>
-) {
+) => {
   const oneDrives = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
     .flatMap((name) => (env[name] ? [env[name] as string] : []))
     .filter((path, i, all) => all.indexOf(path) === i);
@@ -20,4 +20,4 @@ export function windowsCloudFolders(
     // Google Drive's mirror mode: `My Drive` in his own folder.
     { name: "Google Drive", path: `${mine}\\My Drive` },
   ];
-}
+};

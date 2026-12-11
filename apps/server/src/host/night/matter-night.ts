@@ -12,15 +12,14 @@ import { liveMatterBook, readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { gather } from "../../memory/units/gather";
-import { isSourceOn, quietly } from "../../memory/units/sources";
-import { readSkippedMail } from "../../sources/mail-lookup";
+import { enabledSources, quietly } from "../../memory/units/sources";
 import { hostObserverReaders } from "../matters/observer-readers";
 
 const HELD_DAYS = 30;
 
 const HELD_PASSES = 25;
 
-async function screenHeldArrivals(now: Date) {
+const screenHeldArrivals = async (now: Date) => {
   const today = dayNow(now);
   const people = await readPeople();
   const evidence = await gather(
@@ -41,16 +40,17 @@ async function screenHeldArrivals(now: Date) {
     }
     left = items;
   }
-}
+};
 
-export async function runNightlyMatterSweep(now: Date) {
+export const runNightlyMatterSweep = async (now: Date) => {
   await screenHeldArrivals(now).catch((e: Error) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
   try {
-    if (isSourceOn("mail")) {
-      closeJunkedMatters(readOpenMattersIndexed(), readSkippedMail, {
+    const junkMail = enabledSources().find((s) => s.junkMail)?.junkMail;
+    if (junkMail) {
+      closeJunkedMatters(readOpenMattersIndexed(), junkMail.readSkipped, {
         at: now.toISOString(),
       });
     }
@@ -63,7 +63,7 @@ export async function runNightlyMatterSweep(now: Date) {
   if (!isOn("desk")) {
     recordInboxDelivered(now);
   }
-}
+};
 
 export const openMattersForIcons = async (
   people: Parameters<typeof readMatterBook>[0],

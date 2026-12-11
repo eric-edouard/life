@@ -6,13 +6,11 @@ import { freeSpaceOf, isCapable, macComputerOf } from "./computer-facts";
 
 export const isCapableHere = () =>
   isCapable({
-    chip:
-      process.platform === "darwin" && process.arch === "arm64" ? "Apple" : "",
+    chip: process.arch === "arm64" ? "Apple" : "",
     gigabytes: Math.round(totalmem() / 1024 ** 3),
-    macosMajor:
-      process.platform === "darwin" ? Number.parseInt(release(), 10) - 9 : 0,
+    macosMajor: Number.parseInt(release(), 10) - 9,
   });
-export async function readComputerOnMac() {
+export const readComputerOnMac = async () => {
   const { bavail, bsize } = statfsSync(HOME);
   const [machine, version] = await Promise.all([
     exec(["/usr/sbin/system_profiler", "SPHardwareDataType", "-json"]),
@@ -25,4 +23,4 @@ export async function readComputerOnMac() {
     // An unavailable system profiler leaves the optional machine fields empty.
   }
   return macComputerOf(facts, version.stdout, freeSpaceOf(bavail * bsize));
-}
+};

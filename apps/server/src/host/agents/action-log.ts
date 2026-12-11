@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { AgentAct } from "../../core/agent-acts";
-import { clock, MIN } from "../../core/clock";
+import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
@@ -12,13 +12,12 @@ import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
   CORRECTION_NON_REF_FIELDS,
   deletionsNow,
-  readAnsweredCorrections,
   refsOfCorrection,
 } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { isCut, isGone } from "../../memory/corrections/deletions";
-import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
+import { readCardActs } from "../../memory/decisions/card-acts";
+import { readAnsweredCorrectionsPage } from "../../memory/index/answered-checks";
 import {
   INSTRUCTIONS,
   OwnerInstruction,
@@ -41,12 +40,11 @@ import { OWNER_CHANGES } from "../settings/owner-changes";
 // (`ledger.jsonl`, `instructions.jsonl`, `owner-changes.jsonl`, `corrections.jsonl`, `appointment-events.jsonl`,
 // `agent-acts.jsonl`) stream backwards from EOF via `readLinesReverse`, buffering a bounded `ORDER_SLACK_MS` window
 // so lines stamped before an await (`hear.ts`, `todo-list-read.ts`) or appended from another process still emit in
-// `at` order, then merge k-way so a page of N reads only the tail; stateful folds (`decisions.jsonl` via
-// `agentQuestionsNow`, `fact-check-answers.jsonl` + `fact-checks.jsonl` via `readAppended`) keep their incremental
-// readers. What he deleted is left out. In host/: it reads the desk's store.
+// `at` order, then merge k-way so a page of N reads only the tail. Indexed card acts and answered checks select
+// bounded candidates before presentation. What he deleted is left out. In host/: it reads the desk's store.
 
 /** One act: when, what kind, what it did, the words or answer of his that allowed it, and its record's id. */
-export interface Act {
+interface Act {
   act: string;
   allowedBy: string;
   at: string;
@@ -72,7 +70,7 @@ interface HeldRow<Row> {
 const byNewestThenFile = <Row extends { at: string }>(
   a: HeldRow<Row>,
   b: HeldRow<Row>
-) => b.row.at.localeCompare(a.row.at) || a.seq - b.seq;
+): number => b.row.at.localeCompare(a.row.at) || a.seq - b.seq;
 
 /** Groups already-sorted rows by identical `at`, preserving their order within each instant. */
 function* groupByInstant<Row extends { at: string }>(
@@ -114,7 +112,7 @@ function* readReverseGroups<Row extends { at: string }>(
     const ms = Date.parse(row.at);
     minSeenMs = Math.min(minSeenMs, ms);
     seq -= 1;
-    if (!before || row.at < before) {
+    if (!(typeof before === "string" && before.length > 0) || row.at < before) {
       held.push({ ms, row, seq });
     }
     const readyAt = minSeenMs + ORDER_SLACK_MS;
@@ -171,16 +169,18 @@ function* ledgerActsGen(
         };
         pendingChanges.set(act, change);
         yield act;
-        continue;
+      } else {
+        yield {
+          act:
+            e.kind === "ask" || e.kind === "auto_add"
+              ? e.kind
+              : `todo ${e.kind}`,
+          allowedBy: e.instruction.quote,
+          at: e.at,
+          ref: e.id,
+          what: clip(e.why, MAX_WHAT),
+        };
       }
-      yield {
-        act:
-          e.kind === "ask" || e.kind === "auto_add" ? e.kind : `todo ${e.kind}`,
-        allowedBy: e.instruction.quote,
-        at: e.at,
-        ref: e.id,
-        what: clip(e.why, MAX_WHAT),
-      };
     }
   }
 }
@@ -222,15 +222,17 @@ function agentActOf(
 ): Act | undefined {
   if (
     !t ||
-    (t.matter && isGone(t.matter, deleted)) ||
+    (typeof t.matter === "string" &&
+      t.matter.length > 0 &&
+      isGone(t.matter, deleted)) ||
     isGone(t.assignment, deleted)
   ) {
     return undefined;
   }
   let allowedBy = "its brief";
-  if (t.said) {
+  if (typeof t.said === "string" && t.said.length > 0) {
     allowedBy = clip(t.said, MAX_WHAT);
-  } else if (t.matter) {
+  } else if (typeof t.matter === "string" && t.matter.length > 0) {
     allowedBy = `Life's hand-out of matter ${t.matter}`;
   }
   return {
@@ -254,13 +256,13 @@ function* agentActsGen(
   let batchSize = Math.max(limit + 1, MIN_AGENT_BATCH);
   const groups = readReverseGroups(AGENT_ACTS, AgentAct, before);
   try {
-    let done = false;
-    while (!done) {
+    let isDone = false;
+    while (!isDone) {
       const batch: AgentAct[] = [];
       while (batch.length < batchSize) {
         const step = groups.next();
         if (step.done) {
-          done = true;
+          isDone = true;
           break;
         }
         batch.push(...step.value);
@@ -316,62 +318,33 @@ function* instructionActsGen(
   }
 }
 
-const cardActsCache = new WeakMap<AgentQuestion[], Act[]>();
-
-/** What his answers to cards did outside Life (state fold via `agentQuestionsNow`, memoized per snapshot). */
-function decisionActsSorted(): Act[] {
-  const questions = agentQuestionsNow(clock(), { withTyped: true });
-  const cached = cardActsCache.get(questions);
-  if (cached) {
-    return cached;
-  }
-  const acts = questions
-    .flatMap((d) => {
-      if (!d.answer) {
-        return [];
-      }
-      const picked = d.answer.options.map(
-        (id) => d.options.find((o) => o.id === id)?.label ?? id
-      );
-      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note ? `: ${d.answer.note}` : ""}`;
-      const sent =
-        d.send?.kind === "sent"
-          ? [
-              {
-                act: "sent",
-                at: d.send.at,
-                what: `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
-              },
-            ]
-          : [];
-      const added =
-        d.added && !d.added.error
-          ? [{ act: "calendar event", at: d.added.at, what: d.title }]
-          : [];
-      const ran =
-        d.ran && !d.ran.error
-          ? [{ act: "apify run", at: d.ran.at, what: d.title }]
-          : [];
-      return [...sent, ...added, ...ran].map((a) => ({
-        ...a,
-        allowedBy: clip(allowedBy, MAX_WHAT),
-        ref: d.id,
-        what: clip(a.what, MAX_WHAT),
-      }));
-    })
-    .sort((a, b) => b.at.localeCompare(a.at));
-  cardActsCache.set(questions, acts);
-  return acts;
-}
-
+/** Each card's canonical fold and continuation live in the decision reader. */
 function* cardActsGen(
   before: string | undefined,
-  deleted: Deletions
+  deleted: Deletions,
+  limit: number
 ): Generator<Act> {
-  for (const a of decisionActsSorted()) {
-    if ((!before || a.at < before) && !isGone(a.ref, deleted)) {
-      yield a;
-    }
+  const { acts } = readCardActs({ before, limit: limit + 1 }, deleted);
+  for (const { act, at, card: d } of acts) {
+    const picked =
+      d.answer?.options.map(
+        (id) => d.options.find((o) => o.id === id)?.label ?? id
+      ) ?? [];
+    const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer?.note ? `: ${d.answer.note}` : ""}`;
+    yield {
+      act: (
+        { added: "calendar event", ran: "apify run", sent: "sent" } as const
+      )[act],
+      allowedBy: clip(allowedBy, MAX_WHAT),
+      at,
+      ref: d.id,
+      what: clip(
+        act === "sent"
+          ? `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`
+          : d.title,
+        MAX_WHAT
+      ),
+    };
   }
 }
 
@@ -395,7 +368,7 @@ function* ownerChangeActsGen(
 }
 
 /** Is any of `refs` gone or cut by what he deleted. */
-const touchesDeleted = (refs: string[], deleted: Deletions) =>
+const hasDeletedRefs = (refs: string[], deleted: Deletions): boolean =>
   refs.some((r) => isGone(r, deleted) || isCut(r, deleted));
 
 /** Shapes one correction line into an `Act`, or undefined when hidden by a later deletion. */
@@ -403,7 +376,7 @@ function correctionActOf(c: Correction, deleted: Deletions): Act | undefined {
   const ref = `correction@${c.at}`;
   if (
     isGone(ref, deleted) ||
-    (c.kind !== "deleted" && touchesDeleted(refsOfCorrection(c), deleted))
+    (c.kind !== "deleted" && hasDeletedRefs(refsOfCorrection(c), deleted))
   ) {
     return undefined;
   }
@@ -442,18 +415,23 @@ function* correctionActsGen(
   }
 }
 
-/** His latest answered corrections (state fold via incremental `readAnsweredCorrections`). */
+/** Visibility is supplied to the indexed reader before it applies its page limit. */
 function* answeredCorrectionActsGen(
   before: string | undefined,
-  deleted: Deletions
+  deleted: Deletions,
+  limit: number
 ): Generator<Act> {
-  const acts = readAnsweredCorrections()
-    .flatMap((c) => {
-      const act = correctionActOf(c, deleted);
-      return act && (!before || act.at < before) ? [act] : [];
-    })
-    .sort((a, b) => b.at.localeCompare(a.at));
-  yield* acts;
+  const { corrections } = readAnsweredCorrectionsPage({
+    before,
+    keep: (c) => correctionActOf(c, deleted) !== undefined,
+    limit: limit + 1,
+  });
+  for (const c of corrections) {
+    const act = correctionActOf(c, deleted);
+    if (act) {
+      yield act;
+    }
+  }
 }
 
 const APPOINTMENT_ACTS = {
@@ -462,6 +440,20 @@ const APPOINTMENT_ACTS = {
   removed: ["appointment withdrawn", "Life's reading: the appointment is gone"],
   restored: ["appointment restored", "his Undo"],
 } as const;
+
+const appointmentActOf = (
+  e: AppointmentEvent,
+  titles: ReadonlyMap<string, string>
+): Act => {
+  const [act, allowedBy] = APPOINTMENT_ACTS[e.op];
+  return {
+    act,
+    allowedBy,
+    at: e.at,
+    ref: e.appointment,
+    what: titles.get(e.appointment) ?? "an appointment no longer ahead",
+  };
+};
 
 /** Resolves one same-instant group of appointment events in forward order, dropping any failed Undo (`restored` + `refused` at the same instant). */
 function resolveAppointmentInstant(
@@ -485,16 +477,9 @@ function resolveAppointmentInstant(
         acts.findLastIndex((a) => a.ref === e.appointment && a.at === e.at),
         1
       );
-      continue;
+    } else {
+      acts.push(appointmentActOf(e, titles));
     }
-    const [act, allowedBy] = APPOINTMENT_ACTS[e.op];
-    acts.push({
-      act,
-      allowedBy,
-      at: e.at,
-      ref: e.appointment,
-      what: titles.get(e.appointment) ?? "an appointment no longer ahead",
-    });
   }
   return acts.filter((a) => !isGone(a.ref, deleted));
 }
@@ -550,7 +535,7 @@ function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
  * The action log, newest first: at most `limit` acts before `before` (an instant, ISO; default: every one), and whether older
  * ones remain (`more`: read on with `before` the last one's `at`).
  */
-export function readActionLog(
+function readActionLog(
   q: { before?: string; limit?: number } = {},
   deleted = deletionsNow()
 ) {
@@ -559,10 +544,10 @@ export function readActionLog(
   const cursors = [
     ledgerActsGen(q.before, deleted, pendingChanges),
     instructionActsGen(q.before, deleted),
-    cardActsGen(q.before, deleted),
+    cardActsGen(q.before, deleted, limit),
     ownerChangeActsGen(q.before, deleted),
     correctionActsGen(q.before, deleted),
-    answeredCorrectionActsGen(q.before, deleted),
+    answeredCorrectionActsGen(q.before, deleted, limit),
     appointmentActsGen(q.before, deleted),
     agentActsGen(q.before, deleted, limit),
   ];
@@ -580,3 +565,7 @@ export function readActionLog(
   );
   return { acts, more: collected.length > limit };
 }
+
+export type { Act };
+
+export { readActionLog };

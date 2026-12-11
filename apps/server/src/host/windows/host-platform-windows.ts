@@ -68,7 +68,7 @@ export const WINDOWS_HOST: HostPlatform = {
     ...(host.desk ? [["desk"]] : []),
     ...(host.hasVoiceKey ? [["voice", "run", "server"]] : []),
   ],
-  voiceServer: "voice-server.exe",
+  voiceServerBinary: "voice-server.exe",
   windows: true,
   words: (text) =>
     text.replaceAll("your Mac", "your computer").replaceAll("Mac", "Computer"),

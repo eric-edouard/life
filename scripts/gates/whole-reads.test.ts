@@ -20,6 +20,8 @@ const WHOLE = new Set([
 ]);
 /** Indexed readers whose bound argument is required: calling one with fewer than its required args counts as a whole read. */
 const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
+  readAnsweredCorrectionsPage: 1,
+  readCardActs: 2,
   readAgentQuestionById: 1,
   readAgentQuestionsForRefs: 1,
   readEpisodeLineById: 1,
@@ -44,12 +46,14 @@ const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readRecentEpisodesForPeople: 3,
   readVoiceUnitsForPeople: 2,
 };
-function isWholeCall(name: string, args: unknown[]) {
+function isWholeCall(name: string, args: unknown[], file: string) {
   const minArgs = REQUIRED_BOUND_MIN_ARGS[name];
   if (minArgs !== undefined && args.length < minArgs) {
     return true;
   }
   return (
+    (file.startsWith("apps/server/src/host/") &&
+      name === "readAnsweredCorrections") ||
     WHOLE.has(name) ||
     (["readUnits", "readLedger", "readReplies"].includes(name) &&
       args.length === 0) ||
@@ -122,7 +126,7 @@ function wholeReadsOf(source: string, file = "code.ts") {
     }
     const name = callNameOf(n.callee, aliases);
     const args = n.arguments as unknown[];
-    if (isWholeCall(name, args)) {
+    if (isWholeCall(name, args, file)) {
       found.push(name);
     }
     if (file.startsWith("apps/voice-server/") && name === "all") {
@@ -166,7 +170,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/acts/change-todo-item.ts": 5,
   },
   "apps/server/src/host/agents:agentQuestionsNow": {
-    "apps/server/src/host/agents/action-log.ts": 1,
     "apps/server/src/host/agents/registered-agents.ts": 3,
   },
   "apps/server/src/host/cards:agentQuestionsNow": {
@@ -281,6 +284,19 @@ test("architecture-whole-read-ratchet: no new caller or whole-history call per f
 });
 
 test("architecture-whole-read-ratchet: every epoch constructor counts regardless of callee or binding", () => {
+  expect(
+    wholeReadsOf(
+      "import { readAnsweredCorrections as old } from './reader'; old(); readAnsweredCorrectionsPage(); readCardActs({limit: 10});",
+      "apps/server/src/host/agents/action-log.ts"
+    )
+  ).toEqual({
+    calls: [
+      "readAnsweredCorrections",
+      "readAnsweredCorrectionsPage",
+      "readCardActs",
+    ],
+    epoch: 0,
+  });
   expect(
     wholeReadsOf(`// new Date(0)
     const [since] = [new Date(0)]; renamedReader(since);

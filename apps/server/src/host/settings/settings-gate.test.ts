@@ -34,8 +34,8 @@ import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 const BEFORE: Settings = readSettings();
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const NOT_DONE = /^Not done:/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+const NOT_DONE = /^Not done:/u;
 afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
 });
@@ -44,13 +44,13 @@ const set = (key: string, value: unknown) =>
   changeSetting([{ key, value }], "test", "typed", { by: "tap" });
 const lastChange = () => rowsOf(OWNER_CHANGES, OwnerChange).at(-1);
 
-test("his monthly amount is set through the gate, every other part kept; zero, an unknown key and an empty change are refused", async () => {
-  expect(await set("budget.monthlyUsd", 40)).toEqual([
+test("his monthly amount is set through the gate, every other part kept; zero, an unknown key and an empty change are refused", async (): Promise<void> => {
+  expect(await set("budget.monthlyUsd", 40)).toStrictEqual([
     { default: null, key: "budget.monthlyUsd", value: 40 },
   ]);
   const { budget, ...rest } = readSettings();
-  expect(budget).toEqual({ monthlyUsd: 40 });
-  expect(rest).toEqual(BEFORE);
+  expect(budget).toStrictEqual({ monthlyUsd: 40 });
+  expect(rest).toStrictEqual(BEFORE);
   await expect(set("budget.monthlyUsd", 0)).rejects.toThrow("Not done");
   // The halo is gone, and a key off the list is refused naming its section's keys.
   await expect(set("aura", {})).rejects.toThrow("no setting `aura`");
@@ -58,10 +58,10 @@ test("his monthly amount is set through the gate, every other part kept; zero, a
   await expect(changeSetting([], "test", "tap")).rejects.toThrow("Not done");
   // Reset: the key leaves, and so does its emptied part.
   await set("budget.monthlyUsd", null);
-  expect(readSettings()).toEqual(BEFORE);
+  expect(readSettings()).toStrictEqual(BEFORE);
 });
 
-test("a preference is set over its default, the owner change saying what it was and from where; `null` puts the default back without writing it", async () => {
+test("a preference is set over its default, the owner change saying what it was and from where; `null` puts the default back without writing it", async (): Promise<void> => {
   await changeSetting(
     [{ key: "preferences.askWithinDays", value: 5 }],
     "ask me a week out",
@@ -75,7 +75,7 @@ test("a preference is set over its default, the owner change saying what it was 
     what: "preferences.askWithinDays set to 5 (was 3)",
   });
   await set("preferences.autoAddDaily", 0);
-  expect(readSettings().preferences).toEqual({
+  expect(readSettings().preferences).toStrictEqual({
     askWithinDays: 5,
     autoAddDaily: 0,
   });
@@ -91,14 +91,14 @@ test("a preference is set over its default, the owner change saying what it was 
     "preferences.askWithinDays reset to default 3 (was 5)"
   );
   // Defaults are never frozen into his file: no key left, no `preferences`.
-  expect(readSettings()).toEqual(BEFORE);
-  expect(readPreferences()).toEqual(PREFERENCE_DEFAULTS);
+  expect(readSettings()).toStrictEqual(BEFORE);
+  expect(readPreferences()).toStrictEqual(PREFERENCE_DEFAULTS);
   await expect(set("preferences.askWithinDays", 31)).rejects.toThrow(
     "Not done"
   );
 });
 
-test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs his yes when it widens what leaves but not when it narrows", async () => {
+test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs his yes when it widens what leaves but not when it narrows", async (): Promise<void> => {
   await expect(
     changeSetting([{ key: "backfillFrom", value: "2021-03-04" }], "t", "typed")
   ).rejects.toThrow('"Are you sure?"');
@@ -116,7 +116,7 @@ test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs
     "t",
     "typed"
   );
-  expect(readSettings().sources).toEqual(sources.slice(1));
+  expect(readSettings().sources).toStrictEqual(sources.slice(1));
   await expect(
     changeSetting([{ key: "sources", value: sources }], "t", "typed")
   ).rejects.toThrow('"Are you sure?"');
@@ -125,21 +125,24 @@ test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs
   ).rejects.toThrow('"Are you sure?"');
 });
 
-test("a switch keeps its part: the desk off and on again, the connector off keeps its address, an add-on's part goes with it", async () => {
+test("a switch keeps its part: the desk off and on again, the connector off keeps its address, an add-on's part goes with it", async (): Promise<void> => {
   await set("desk", true);
-  expect(readSettings().desk).toEqual({ runtimes: {} });
+  expect(readSettings().desk).toStrictEqual({ runtimes: {} });
   await set("desk.defaultRuntime", "codex");
   await set("desk.defaultRuntime", null);
   // The desk stays on with nothing else set.
-  expect(readSettings().desk).toEqual({ runtimes: {} });
+  expect(readSettings().desk).toStrictEqual({ runtimes: {} });
   await set("desk", false);
   expect(readSettings().desk).toMatchObject({ off: true });
   await set("connector", false);
-  expect(readSettings().connector).toEqual({ ...BEFORE.connector, off: true });
+  expect(readSettings().connector).toStrictEqual({
+    ...BEFORE.connector,
+    off: true,
+  });
   await set("connector", true);
-  expect(readSettings().connector).toEqual(BEFORE.connector ?? {});
+  expect(readSettings().connector).toStrictEqual(BEFORE.connector ?? {});
   await set("personal.aboutMe", true);
-  expect(readSettings().personal).toEqual({ aboutMe: {} });
+  expect(readSettings().personal).toStrictEqual({ aboutMe: {} });
   await set("personal.aboutMe", false);
   expect(readSettings().personal).toBeUndefined();
   // Mail turns on only by its two addresses.
@@ -148,14 +151,14 @@ test("a switch keeps its part: the desk off and on again, the connector off keep
   await expect(set("mail", true)).rejects.toThrow("Not done");
 });
 
-test("settings-read-no-live-status: every setting has its words, value and default, by section", async () => {
+test("settings-read-no-live-status: every setting has its words, value and default, by section", async (): Promise<void> => {
   await set("budget.monthlyUsd", 25);
   // This assertion checks fields; live integration checks are covered by mac-steps.test.ts.
   const { sections, settings } = await readSettingsView(
     { section: "ai" },
     async () => new Map()
   );
-  expect(sections.map((s) => s.title)).toEqual(["AI"]);
+  expect(sections.map((s) => s.title)).toStrictEqual(["AI"]);
   expect(settings.find((s) => s.key === "budget.monthlyUsd")).toMatchObject({
     default: null,
     isChanged: true,
@@ -188,9 +191,9 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   expectWire("read_settings", { ...whole, version: "0123456789abcdef" });
 });
 
-test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async () => {
+test("settings-union-value-takes-each-shape: a setting whose value is one of several shapes takes each (the to-do list's Google account); a url or a date is drawn as text or a date", async (): Promise<void> => {
   await set("todoList", { account: "ada@example.com", backend: "google" });
-  expect(readSettings().todoList).toEqual({
+  expect(readSettings().todoList).toStrictEqual({
     account: "ada@example.com",
     backend: "google",
   });
@@ -200,7 +203,7 @@ test("settings-union-value-takes-each-shape: a setting whose value is one of sev
   expect(from?.control.kind).toBe("date");
 });
 
-test("settings-reset-widening-needs-yes: a reset that widens what leaves needs his yes (the engine back to Claude, the search chain back to all of it), one that turns off needs none; an email list is drawn as a list", async () => {
+test("settings-reset-widening-needs-yes: a reset that widens what leaves needs his yes (the engine back to Claude, the search chain back to all of it), one that turns off needs none; an email list is drawn as a list", async (): Promise<void> => {
   const typed = (key: string, value: unknown) =>
     changeSetting([{ key, value }], "t", "typed");
   await set("engine", "openrouter");
@@ -226,7 +229,7 @@ test("settings-reset-widening-needs-yes: a reset that widens what leaves needs h
   expect(senders?.control.kind).toBe("list");
 });
 
-test("destructiveSettingChangesConfirm: service-disable settings including connector-origin-disable-confirms expand disable into confirm when turning off, never when turning back on", () => {
+test("destructiveSettingChangesConfirm: service-disable settings including connector-origin-disable-confirms expand disable into confirm when turning off, never when turning back on", (): void => {
   const keys = [
     "backup",
     "connector",
@@ -278,7 +281,7 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
   expect(changeRulesOf(speakers, true, false).has("confirm")).toBe(true);
 });
 
-test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async () => {
+test("the auto-add permission is a setting kept in the ledger: off by default, on and off again through the gate, refused while the to-do list is off", async (): Promise<void> => {
   const autoAdd = async () =>
     (await readSettingsView({ key: "autoAdd" })).settings[0];
   expect(await autoAdd()).toMatchObject({
@@ -299,7 +302,7 @@ test("the auto-add permission is a setting kept in the ledger: off by default, o
   await expect(set("autoAdd", true)).rejects.toThrow("Not done");
 });
 
-test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async () => {
+test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async (): Promise<void> => {
   let switches: Record<string, unknown> = {
     ai: false,
     dictationHeard: "mac",
@@ -323,15 +326,17 @@ test("voice's settings go to the voice server first, settings.json after; a voic
     await set("openAppAfterMinutes", 30);
     await set("vocabulary", ["Lumio"]);
     await set("voice.transcriber", "local");
-    expect([switches.openAppAfterMinutes, switches.transcriber, terms]).toEqual(
-      [30, "local", ["Lumio"]]
-    );
+    expect([
+      switches.openAppAfterMinutes,
+      switches.transcriber,
+      terms,
+    ]).toStrictEqual([30, "local", ["Lumio"]]);
     expect(readSettings().voice?.transcriber).toBe("local");
     expect(lastChange()?.what).toBe(
       'voice.transcriber set to "local" (was not set)'
     );
     const view = await readSettingsView({ key: "vocabulary" });
-    expect(view.settings[0]?.value).toEqual(["Lumio"]);
+    expect(view.settings[0]?.value).toStrictEqual(["Lumio"]);
     // `engine` follows to voice when voice runs it.
     await set("engine", "codex");
     expect(switches.engine).toBe("codex");
@@ -343,10 +348,10 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   await expect(set("voice.transcriber", "speech")).rejects.toThrow(
     "voice server"
   );
-  expect(readSettings()).toEqual(now);
+  expect(readSettings()).toStrictEqual(now);
 });
 
-test("photos-source-sets-describe-photos-in-verb: adding Photos starts its describing today, once; setup writes no default itself (#2566)", async () => {
+test("photos-source-sets-describe-photos-in-verb: adding Photos starts its describing today, once; setup writes no default itself (#2566)", async (): Promise<void> => {
   const before = readSettings().sources.filter((s) => s !== "photos");
   await changeSetting(
     [{ key: "sources", value: [...before, "photos"] }],
@@ -364,7 +369,7 @@ test("photos-source-sets-describe-photos-in-verb: adding Photos starts its descr
   expect(readSettings().describePhotos?.from).toBe("2026-01-02");
 });
 
-test("readSettingsView omits macStep when the step is absent on this platform (such as reach on Windows)", async () => {
+test("readSettingsView omits macStep when the step is absent on this platform (such as reach on Windows)", async (): Promise<void> => {
   const { settings } = await readSettingsView(
     { key: "connector.origin" },
     async () => new Map()
@@ -373,15 +378,15 @@ test("readSettingsView omits macStep when the step is absent on this platform (s
   expect(settings[0]?.macStep).toBeUndefined();
 });
 
-test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile and agentPostRepos to their sections", async () => {
+test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile and agentPostRepos to their sections", async (): Promise<void> => {
   setSettings({ desk: { agentPostRepos: ["acme/site"], runtimes: {} } });
   const reads = spyOn(fs, "readFileSync");
   try {
     const whole = await readSettingsView({}, async () => new Map());
     const settingsReads = reads.mock.calls.filter(([p]) => p === SETTINGS);
     expect(settingsReads.length).toBe(1);
-    expect(whole.agentPostRepos).toEqual(["acme/site"]);
-    expect(whole.profile).toEqual({
+    expect(whole.agentPostRepos).toStrictEqual(["acme/site"]);
+    expect(whole.profile).toStrictEqual({
       about: "The owner, in tests.",
       called: "Test",
       goals: [{ number: 1, projects: [], text: "Be well." }],
@@ -401,11 +406,11 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
     { section: "agents" },
     async () => new Map()
   );
-  expect(agentsOnly.agentPostRepos).toEqual(["acme/site"]);
+  expect(agentsOnly.agentPostRepos).toStrictEqual(["acme/site"]);
   expect(agentsOnly.profile).toBeUndefined();
 });
 
-test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async () => {
+test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async (): Promise<void> => {
   await set("desk", false);
   await expect(set("desk.defaultRuntime", "codex")).rejects.toThrow(
     "Not done: `desk` is off"
@@ -419,7 +424,10 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
   await expect(set("connector.origin", "https://life.example")).rejects.toThrow(
     "Not done: `connector` is off"
   );
-  expect(readSettings().connector).toEqual({ ...BEFORE.connector, off: true });
+  expect(readSettings().connector).toStrictEqual({
+    ...BEFORE.connector,
+    off: true,
+  });
 
   // Turning mail on sets both addresses together; resetting one alone fails cleanly with Not done (never raw ZodError).
   await changeSetting(
@@ -433,20 +441,20 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
     "typed",
     { by: "tap" }
   );
-  expect(readSettings().mail).toEqual({
+  expect(readSettings().mail).toStrictEqual({
     from: "life@example.com",
     to: "owner@example.com",
   });
   await expect(set("mail", { from: "life@example.com" })).rejects.toThrow(
     NOT_DONE
   );
-  expect(readSettings().mail).toEqual({
+  expect(readSettings().mail).toStrictEqual({
     from: "life@example.com",
     to: "owner@example.com",
   });
 });
 
-test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores automatic language selection on the voice server", async () => {
+test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores automatic language selection on the voice server", async (): Promise<void> => {
   expect(automaticLanguageModeOf(["en", "fr-CA"], true)).toBe("local");
   expect(automaticLanguageModeOf(["en", "th"], true)).toBe("speech");
   expect(automaticLanguageModeOf(["en", "ja"], true)).toBe("scribe");
@@ -493,7 +501,7 @@ test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores aut
   }
 });
 
-test("settings-engine-voice-stopped: changing engine succeeds while voice is set up but stopped, and reconcileVoiceSwitches syncs it on start", async () => {
+test("settings-engine-voice-stopped: changing engine succeeds while voice is set up but stopped, and reconcileVoiceSwitches syncs it on start", async (): Promise<void> => {
   const prevToken = process.env.VOICE_TOKEN;
   // Closed loopback port: voice is configured (`VOICE_TOKEN` set), but not answering.
   const down = voiceServer({});
@@ -535,7 +543,7 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
   }
 });
 
-test("structured-settings-editors: mail and every composite value exposes editable schema fields", async () => {
+test("structured-settings-editors: mail and every composite value exposes editable schema fields", async (): Promise<void> => {
   const view = await readSettingsView({}, async () => new Map());
   for (const key of [
     "mail",
@@ -557,7 +565,7 @@ test("structured-settings-editors: mail and every composite value exposes editab
     });
   }
   await set("mail", { from: "life@example.com", to: "owner@example.com" });
-  expect(readSettings().mail).toEqual({
+  expect(readSettings().mail).toStrictEqual({
     from: "life@example.com",
     to: "owner@example.com",
   });
@@ -567,7 +575,7 @@ test("structured-settings-editors: mail and every composite value exposes editab
   expect(readSettings().mail?.from).toBe("life@example.com");
 });
 
-test("settings-host-words: Windows projects computer words while macOS keeps Mac words", async () => {
+test("settings-host-words: Windows projects computer words while macOS keeps Mac words", async (): Promise<void> => {
   const statuses = async (steps: MacStep[] = []) =>
     new Map(steps.map((s) => [s.id, "done" as const]));
   const mac = await readSettingsView({}, statuses, false);
@@ -585,7 +593,7 @@ test("settings-host-words: Windows projects computer words while macOS keeps Mac
   ).toBe(true);
 });
 
-test("settings-spending-cap-removal-needs-confirmation", async () => {
+test("settings-spending-cap-removal-needs-confirmation", async (): Promise<void> => {
   await set("budget.monthlyUsd", 40);
   await expect(
     changeSetting(
@@ -603,7 +611,7 @@ test("settings-spending-cap-removal-needs-confirmation", async () => {
   expect(readSettings().budget?.monthlyUsd).toBeUndefined();
 });
 
-test("settings-unreachable-voice-is-unavailable-not-changed", async () => {
+test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<void> => {
   const view = await readSettingsView({}, async () => new Map());
   const voice = view.settings.filter((s) => s.isUnavailable);
   expect(voice.length).toBeGreaterThan(0);
@@ -612,7 +620,7 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async () => {
   );
 });
 
-test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async () => {
+test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {
   const { desk } = SettingsSchema.parse({
     desk: {
       agentPostRepos: ["sample/repo"],
@@ -640,7 +648,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
   async function cycle(key: "desk" | "backup" | "connector") {
     await set(key, false);
     const paused = readSettings();
-    expect(paused[key]).toEqual({ ...configured[key], off: true });
+    expect(paused[key]).toStrictEqual({ ...configured[key], off: true });
     expect(
       { backup: isBackupOn, connector: isConnectorOn, desk: isDeskOn }[key](
         paused
@@ -651,18 +659,18 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
         ?.value
     ).toBe(false);
     await set(key, true);
-    expect(readSettings()[key]).toEqual(configured[key]);
+    expect(readSettings()[key]).toStrictEqual(configured[key]);
     await set(key, null);
-    expect(readSettings()[key]).toEqual(
+    expect(readSettings()[key]).toStrictEqual(
       key === "connector" ? configured[key] : { ...configured[key], off: true }
     );
     await set(key, true);
-    expect(readSettings()[key]).toEqual(configured[key]);
+    expect(readSettings()[key]).toStrictEqual(configured[key]);
   }
   await cycle("desk");
   await cycle("backup");
   await cycle("connector");
-  expect(SettingsSchema.parse({ connector: false }).connector).toEqual({
+  expect(SettingsSchema.parse({ connector: false }).connector).toStrictEqual({
     off: true,
   });
   expect(isConnectorOn(SettingsSchema.parse({}))).toBe(true);

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { rmSync } from "node:fs";
 import { rowsOf } from "../../core/jsonl";
 import { OwnerChange } from "../../records/owner-change";
@@ -19,14 +19,15 @@ afterEach(() => {
   }
 });
 
-test("chat-marks-his-words: the terminal's door marks on his words, and refuses without them", async () => {
-  const run = (args: string[]) => runCommander(buildChatMarksCommand, args);
+it("chat-marks-his-words: the terminal's door marks on his words, and refuses without them", async (): Promise<void> => {
+  const run = (args: string[]): Promise<number> =>
+    runCommander(buildChatMarksCommand, args);
   const change = JSON.stringify({ notify: "off", person: "person:ben" });
   expect(await run([change])).toBe(2);
   expect(await run(['{"notify":"loud"}', "--said", "x"])).toBe(2);
-  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toEqual([]);
+  expect(rowsOf(OWNER_CHANGES, OwnerChange)).toStrictEqual([]);
   expect(await run([change, "--said", "Never notify me about Ben"])).toBe(0);
-  expect(readChatMarks().people["person:ben"]).toEqual({ notify: "off" });
+  expect(readChatMarks().people["person:ben"]).toStrictEqual({ notify: "off" });
   expect(
     rowsOf(OWNER_CHANGES, OwnerChange).map((c) => [
       c.act,
@@ -34,7 +35,7 @@ test("chat-marks-his-words: the terminal's door marks on his words, and refuses 
       c.from,
       c.ref,
     ])
-  ).toEqual([
+  ).toStrictEqual([
     ["chat-marks", "Never notify me about Ben", "terminal", "person:ben"],
   ]);
 });

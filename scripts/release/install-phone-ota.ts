@@ -8,7 +8,7 @@ import { exec, execOk } from "@life/server/src/core/proc";
 import {
   launchdDomain,
   plistOf,
-} from "@life/server/src/host/processes/launchd";
+} from "@life/server/src/host/platform/launchd-mac";
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseArgsOrThrow, timedStep } from "../shared/script-cli";
@@ -31,7 +31,7 @@ import {
 const ROOT = join(import.meta.dir, "../..");
 const IOS = join(ROOT, "apps/ios");
 
-const TRAILING_DOT = /\.$/;
+const TRAILING_DOT = /\.$/u;
 
 export type OtaVariantKind = "dev" | "prod";
 
@@ -426,7 +426,10 @@ async function main() {
     "archive",
   ];
   await timedStep(`archive (${variant.scheme}, ${opts.configuration})`, () =>
-    execOk(["xcodebuild", ...archiveFlags], { cwd: IOS, timeout: 30 * 60_000 })
+    execOk(["xcodebuild", ...archiveFlags], {
+      cwd: IOS,
+      timeout: 30 * 60_000,
+    })
   );
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>

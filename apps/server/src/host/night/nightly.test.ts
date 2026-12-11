@@ -1,4 +1,4 @@
-import { afterAll, expect, spyOn, test } from "bun:test";
+import { afterAll, expect, test as it, spyOn } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -11,22 +11,40 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DAY } from "../../core/clock";
+import { DAY, SECOND } from "../../core/clock";
 import { LOG_DIR } from "../../core/log";
+import {
+  isCitedOnlyByFrozen,
+  standingReadings,
+} from "../../memory/corrections/status-folds";
+import { observationsNow } from "../../memory/observations/observations-now";
+import { placed } from "../../memory/pages/page-format";
+import { forReaders } from "../../memory/pages/status-inputs";
+import { pagedNow } from "../../memory/people/closeness";
+import { readPeople } from "../../memory/people/read-people";
+import { runId } from "../../memory/runs/run-ids";
 import { scheduleAt } from "../../memory/runs/schedule";
-import { OUT } from "../../memory/store/memory-paths";
-import { standingReadings } from "../../memory/units/read-units";
-import type { Extracted, Observation } from "../../records/observation";
-import { unit } from "../../test-data/record-fixtures";
+import {
+  EXTRACTED,
+  OBSERVATIONS,
+  OUT,
+  SUPERSESSIONS,
+  UNITS,
+} from "../../memory/store/memory-paths";
+import { PROVIDERS } from "../../models/llm";
+import type { Extracted } from "../../records/extracted";
+import type { Observation } from "../../records/observation";
+import { newSince } from "../../test-data/new-since-oracle";
+import { madeBy, unit } from "../../test-data/record-fixtures";
 import { runNightlyCommand } from "../commands/nightly-command";
-import { markedSince, readDecisionsFor } from "./night-reads";
+import { markedSince, readDecisionsFor, whatIsNew } from "./night-reads";
 import { dropOld, runNight } from "./nightly";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
 const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
 afterAll(() => quota.mockRestore());
 
-test("each marked unit is listed once read since the last night, with the observations citing its marked lines", () => {
+it("each marked unit is listed once read since the last night, with the observations citing its marked lines", (): void => {
   const u = unit({ marked: ["j:1@a", "j:2@a"] });
   const built = [
     { messages: [], text: "", unit: u },
@@ -46,7 +64,7 @@ test("each marked unit is listed once read since the last night, with the observ
   );
   expect(
     markedSince(built, after, since, [held]).map((m) => m.relation)
-  ).toEqual(["Shop repairs → He will vote for the stones."]);
+  ).toStrictEqual(["Shop repairs → He will vote for the stones."]);
   expect(markedSince(built, after, since, [])[0]?.relation).toBe(
     "Shop repairs → nothing held"
   );
@@ -58,13 +76,13 @@ test("each marked unit is listed once read since the last night, with the observ
       since,
       [held]
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(
     markedSince(built, latest(read("2026-10-09T13:00:00.000Z")), since, [held])
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
-test("while another install's watcher runs on this Mac, a tick does nothing", async () => {
+it("while another install's watcher runs on this Mac, a tick does nothing", async (): Promise<void> => {
   const locks = await import("../../core/lock");
   const live = spyOn(locks, "holder").mockReturnValue({
     note: "/elsewhere/state",
@@ -83,7 +101,7 @@ test("while another install's watcher runs on this Mac, a tick does nothing", as
   }
 });
 
-test("offline (his model provider unreachable), a tick runs nothing", async () => {
+it("offline (his model provider unreachable), a tick runs nothing", async (): Promise<void> => {
   const offline = spyOn(globalThis, "fetch").mockRejectedValue(
     new TypeError("fetch failed")
   );
@@ -97,12 +115,12 @@ test("offline (his model provider unreachable), a tick runs nothing", async () =
   }
 });
 
-test("the night drops run and eval folders past 30 days and log days past a year, nothing newer", async () => {
+it("the night drops run and eval folders past 30 days and log days past a year, nothing newer", async (): Promise<void> => {
   const now = new Date("2026-11-05T03:00:00Z");
   const run = (name: string, age: number, folder = "runs") => {
     const dir = join(OUT, folder, name);
     mkdirSync(dir, { recursive: true });
-    const t = (now.getTime() - age * DAY) / 1000;
+    const t = (now.getTime() - age * DAY) / SECOND;
     utimesSync(dir, t, t);
     return dir;
   };
@@ -115,12 +133,9 @@ test("the night drops run and eval folders past 30 days and log days past a year
   writeFileSync(join(LOG_DIR, "2025-11-05.jsonl"), "");
   try {
     await dropOld(now);
-    expect([old, kept, oldEval, keptEval].map((d) => existsSync(d))).toEqual([
-      false,
-      true,
-      false,
-      true,
-    ]);
+    expect(
+      [old, kept, oldEval, keptEval].map((d) => existsSync(d))
+    ).toStrictEqual([false, true, false, true]);
     expect(existsSync(join(LOG_DIR, "2025-11-04.jsonl"))).toBe(false);
     expect(existsSync(join(LOG_DIR, "2025-11-05.jsonl"))).toBe(true);
   } finally {
@@ -130,7 +145,7 @@ test("the night drops run and eval folders past 30 days and log days past a year
   }
 });
 
-test("the night skips publishUnits when a source failed and publishes before episodes when all succeed", async () => {
+it("the night skips publishUnits when a source failed and publishes before episodes when all succeed", async (): Promise<void> => {
   const stopped = new Error("stopped after extract");
   const mods = {
     contacts: await import("../../memory/people/contact-people"),
@@ -195,7 +210,7 @@ test("the night skips publishUnits when a source failed and publishes before epi
   }
 });
 
-test("checks that cannot be read are logged and the report has none: the night is not failed", async () => {
+it("checks that cannot be read are logged and the report has none: the night is not failed", async (): Promise<void> => {
   const mods = await import("../../memory/decisions/decisions");
   const broke = spyOn(mods, "decisionsNow").mockRejectedValue(
     new Error("boom")
@@ -207,15 +222,15 @@ test("checks that cannot be read are logged and the report has none: the night i
         errors.push([e.message, extra]);
       },
     } as never);
-    expect(list).toEqual([]);
-    expect(errors).toEqual([["boom", { step: "memory.nightly.checks" }]]);
+    expect(list).toStrictEqual([]);
+    expect(errors).toStrictEqual([["boom", { step: "memory.nightly.checks" }]]);
   } finally {
     broke.mockRestore();
   }
 });
 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
-test("the report's checks leave out the ending checks, keep every other one", async () => {
+it("the report's checks leave out the ending checks, keep every other one", async (): Promise<void> => {
   const mods = await import("../../memory/decisions/decisions");
   const of = (kind: "ending" | "person", ref: string) =>
     ({ group: kind, guess: ref, kind, ref }) as never;
@@ -224,8 +239,10 @@ test("the report's checks leave out the ending checks, keep every other one", as
     of("person", "person:zed"),
   ]);
   try {
-    const list = await readDecisionsFor({ error: () => undefined } as never);
-    expect(list.map((c) => c.ref)).toEqual(["person:zed"]);
+    const list = await readDecisionsFor({
+      error: () => undefined,
+    } as never);
+    expect(list.map((c) => c.ref)).toStrictEqual(["person:zed"]);
   } finally {
     listed.mockRestore();
   }
@@ -233,7 +250,7 @@ test("the report's checks leave out the ending checks, keep every other one", as
 
 // Regression case: spoken-conversations-skip-when-not-listening (#2958): no voice source listening skips spoken reads.
 
-test("a night with no source runs clean", () => {
+it("a night with no source runs clean", (): void => {
   const folder = mkdtempSync(join(tmpdir(), "life-night-"));
   // The report kept on the Mac is announced by osascript: a stand-in that shows nothing on the Mac running the test.
   mkdirSync(join(folder, "bin"));
@@ -285,7 +302,7 @@ test("a night with no source runs clean", () => {
   }
 }, 60_000);
 
-test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async () => {
+it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep run after extract and before the matters are read, the lock let go meanwhile", async (): Promise<void> => {
   const [lock, mods] = [
     await import("../../memory/store/memory-lock"),
     {
@@ -363,7 +380,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
   try {
     const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
     await lock.locked(() => runNight(7, tick, true));
-    expect(order).toEqual([
+    expect(order).toStrictEqual([
       "episodes:locked",
       "extract:locked",
       "held:free",
@@ -389,7 +406,7 @@ test("case night-order, look-2-lone-step-never-read: held arrivals and the sweep
   }
 });
 
-test("whatisnew-same-as-before: the night's new observations, key lines, retirements and marked units read from the index equal the whole-ledger fold", async () => {
+it("whatisnew-same-as-before: the night's new observations, key lines, retirements and marked units read from the index equal the whole-ledger fold", async (): Promise<void> => {
   const since = "2031-07-08T00:00:00.000Z";
   const from = "2031-07-05";
   const before = { ...madeBy, run: runId(new Date("2031-07-07T00:00:00Z")) };
@@ -511,7 +528,7 @@ test("whatisnew-same-as-before: the night's new observations, key lines, retirem
     expect(was.observed).toBe(2);
     expect(was.retired).toBe(1);
     expect(was.marked).toHaveLength(1);
-    expect(await whatIsNew(since, from, built)).toEqual(was);
+    expect(await whatIsNew(since, from, built)).toStrictEqual(was);
   } finally {
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(UNITS, { force: true, recursive: true });

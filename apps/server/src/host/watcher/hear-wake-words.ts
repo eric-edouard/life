@@ -15,8 +15,8 @@ import { ask } from "../cards/asks";
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the desk (`ask`), which routes it to
 // one agent (`desk/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
-const SPACES = /\s+/;
-const NON_WORD = /\W+/g;
+const SPACES = /\s+/u;
+const NON_WORD = /\W+/gu;
 /** One wake word as the voice server may write it: its words, with any spaces or punctuation between them. */
 const phrase = (w: string) =>
   w.trim().split(SPACES).map(RegExp.escape).join(String.raw`\W+`);
@@ -48,16 +48,16 @@ const NAMING_MS = 40_000;
 type Confidence = "high" | "low";
 
 /** How sure a turn's wake is: his "hey Life" high, an unattributed one or his misheard one low; else none. */
-function wakeOf(t: Turn): Confidence | undefined {
+const wakeOf = (t: Turn): Confidence | undefined => {
   const words = wakeWords(t);
   if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
     return t.who === "me" ? "high" : "low";
   }
   return words.length > 0 && t.who === "me" ? "low" : undefined;
-}
+};
 
 /** The wake words in a turn: Life's name or a misheard one. */
-const wakeWords = (t: Turn) =>
+const wakeWords = (t: Turn): string[] =>
   [...t.text.matchAll(new RegExp(wakes().wake, "gi"))].flatMap((m) =>
     m[1] ? [m[1]] : []
   );
@@ -78,8 +78,8 @@ export interface Turn {
  * after `from`: a wake turn, then the following turns of the same speaker until another speaker, a 15 s pause or a new
  * wake. Its confidence is `wakeOf`'s.
  */
-export function spansIn(turns: Turn[], from: string) {
-  return turns.flatMap((t, i) => {
+export const spansIn = (turns: Turn[], from: string) =>
+  turns.flatMap((t, i) => {
     const confidence = wakeOf(t);
     if (t.at < from || !confidence) {
       return [];
@@ -106,14 +106,13 @@ export function spansIn(turns: Turn[], from: string) {
       },
     ];
   });
-}
 
 /**
  * Where a conversation's speech from `from` on stands for hearing: `complete` once its last turn is someone else's,
  * ends a recording nobody spoke after (`endedOnSilence`), or the voice server has settled the conversation (`closed`), as `isSettledAfter` has it:
  * the voice server's own signals, never a timing rule of Life's. Else `open` (the next recording may go on with it).
  */
-export function speechIn(store: Store, conversation: string, from: string) {
+export const speechIn = (store: Store, conversation: string, from: string) => {
   const last = turnsBetween(store, conversation, from).at(-1);
   if (!last || whose(last) === "other") {
     return "complete";
@@ -121,7 +120,7 @@ export function speechIn(store: Store, conversation: string, from: string) {
   return isSettledAfter(store, { conversation, jobId: last.jobId })
     ? "complete"
     : "open";
-}
+};
 
 /**
  * Hears one conversation from `from` on and records its marks and asks, except an ask whose wake has no speaker and is
@@ -129,16 +128,16 @@ export function speechIn(store: Store, conversation: string, from: string) {
  * when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
-export async function hear(
+export const hear = async (
   store: Store,
   conversation: string,
   from: string,
   now = clock().getTime()
-) {
+) => {
   const all = turnsBetween(store, conversation);
   // His words as a deletion leaves them: what he deleted is never heard, never asked on.
   const words = await transcripts(
-    all.filter((t) => t.at >= from),
+    all.filter((t): boolean => t.at >= from),
     { isMissingAnError: true }
   );
   const turns = all.map(
@@ -178,14 +177,16 @@ export async function hear(
     from,
     spans.map((a) => a.turns.flatMap((i) => turns[i]?.ref ?? [])),
     // Only the marks of turns holding Life's wake are heard again: an older "hey <agent>" mark stays.
-    turns.filter((t) => wakeWords(t).length > 0).map((t) => t.ref)
+    turns
+      .filter((t): boolean => wakeWords(t).length > 0)
+      .map((t): string => t.ref)
   );
   // His misheard wake is an ask only once the voice server names him: a turn with no speaker yet waits too.
   const misheard = turns.some(
-    (t) =>
+    (t): boolean =>
       t.who === "unknown" &&
       wakeWords(t).some((w) => !wakes().isName(w)) &&
       now - Date.parse(t.seen) < NAMING_MS
   );
   return { heard: !(spans.some(held) || misheard), marked };
-}
+};

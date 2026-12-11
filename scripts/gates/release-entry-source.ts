@@ -1,21 +1,29 @@
 import { createHash } from "node:crypto";
+import type { CodeNode } from "@life/server/src/test-data/architecture-gate";
 import {
-  type CodeNode,
   calledOf,
+  codeItemsOf,
   codeNameOf,
   importedFileOf,
   nodeOf,
   nodesOf,
   parseCode,
 } from "@life/server/src/test-data/architecture-gate";
+import type {
+  Binding,
+  ReleaseModule,
+  ReleaseSource,
+} from "./release-source-syntax";
+import {
+  dynamicBinding,
+  HOST,
+  isCallable,
+  moduleOf,
+} from "./release-source-syntax";
 
-export interface ReleaseSource {
-  file: string;
-  source: string;
-}
-export type ReleaseRoots = Record<string, string[]>;
-const HOST = "apps/server/src/host/";
-export const RELEASE_ROOTS: ReleaseRoots = {
+type ReleaseRoots = Record<string, string[]>;
+
+const RELEASE_ROOTS: ReleaseRoots = {
   [`${HOST}cli.ts`]: ["main", "runCli", "buildProgram"],
   [`${HOST}status/app-answer.ts`]: ["appAnswer"],
   [`${HOST}setup/init.ts`]: ["init"],
@@ -28,10 +36,10 @@ export const RELEASE_ROOTS: ReleaseRoots = {
   [`${HOST}windows/supervise.ts`]: ["superviseCommand"],
 };
 const MUTATION =
-  /^(?:writeFile(?:Sync)?|appendFile(?:Sync)?|rename(?:Sync)?|rm(?:Sync)?|unlink(?:Sync)?|copyFile(?:Sync)?|cp(?:Sync)?|truncate(?:Sync)?|createWriteStream|writeJson|writeWhole|appendJsonl|cloneFileAtomically|removeAllBut|writeSecret|writePrivate|secretIn|exec|execSync|spawn|spawnSync|execve|writer)$/;
+  /^(?:writeFile(?:Sync)?|appendFile(?:Sync)?|rename(?:Sync)?|rm(?:Sync)?|unlink(?:Sync)?|copyFile(?:Sync)?|cp(?:Sync)?|truncate(?:Sync)?|createWriteStream|writeJson|writeWhole|appendJsonl|cloneFileAtomically|removeAllBut|writeSecret|writePrivate|secretIn|exec|execSync|spawn|spawnSync|execve|writer)$/u;
 const SQL_WRITE =
-  /\b(?:INSERT|UPDATE|DELETE|REPLACE|ALTER|CREATE|DROP)\b|\bPRAGMA\b[^;]*=/i;
-const WRITE_MODE = /[wa+]/;
+  /\b(?:INSERT|UPDATE|DELETE|REPLACE|ALTER|CREATE|DROP)\b|\bPRAGMA\b[^;]*=/iu;
+const WRITE_MODE = /[wa+]/u;
 const LOCKED_COMPONENTS = new Set([
   "hold",
   "release",
@@ -43,16 +51,6 @@ const LOCKED_COMPONENTS = new Set([
   "trackProcessingSteps",
 ]);
 
-interface Binding {
-  file: string;
-  name: string;
-}
-interface ReleaseModule {
-  declarations: Map<string, CodeNode>;
-  imports: Map<string, Binding>;
-  links: string[];
-  locals?: Map<string, string>;
-}
 interface Walk {
   calls: Record<string, number>;
   known: Set<string>;
@@ -63,111 +61,13 @@ interface Walk {
   visited: Set<string>;
 }
 const PUBLIC_LOCK =
-  /(?:core\/lock|store\/memory-lock|runs\/(?:run|schedule))(?:\.ts)?$/;
-const unwrap = (raw: CodeNode) =>
-  raw.type === "ExportNamedDeclaration" && raw.declaration
-    ? (nodeOf(raw.declaration) as CodeNode)
-    : raw;
-
-function collectDeclaration(
-  file: string,
-  n: CodeNode,
-  module: ReleaseModule,
-  known: Set<string>
-) {
-  if (n.type === "FunctionDeclaration") {
-    module.declarations.set(codeNameOf(n.id), n);
-  }
-  if (n.type === "VariableDeclaration") {
-    for (const entry of n.declarations as CodeNode[]) {
-      module.declarations.set(codeNameOf(entry.id), entry);
-    }
-  }
-  if (n.type === "ImportDeclaration" && n.importKind !== "type") {
-    collectImports(file, n, module, known);
-  }
-  if (n.type === "ExportNamedDeclaration" && n.source) {
-    const target =
-      importedFileOf(file, codeNameOf(n.source), known) ?? codeNameOf(n.source);
-    for (const item of n.specifiers as CodeNode[]) {
-      module.imports.set(codeNameOf(item.exported), {
-        file: target,
-        name: codeNameOf(item.local),
-      });
-    }
-  }
-}
-function collectImports(
-  file: string,
-  n: CodeNode,
-  module: ReleaseModule,
-  known: Set<string>
-) {
-  const spec = codeNameOf(n.source),
-    target = importedFileOf(file, spec, known) ?? spec;
-  if (target.startsWith(HOST)) {
-    module.links.push(target);
-  }
-  for (const item of n.specifiers as CodeNode[]) {
-    if (item.importKind !== "type") {
-      module.imports.set(codeNameOf(item.local), {
-        file: target,
-        name: codeNameOf(item.imported) || "*",
-      });
-    }
-  }
-}
-function moduleOf(
-  { file, source }: ReleaseSource,
-  known: Set<string>
-): ReleaseModule {
-  const parsed = parseCode(source, file),
-    body = ((parsed[0]?.body as CodeNode[] | undefined) ?? []).map(unwrap);
-  const module: ReleaseModule = {
-    declarations: new Map(),
-    imports: new Map(),
-    links: [],
-  };
-  for (const node of body) {
-    collectDeclaration(file, node, module, known);
-  }
-  const run = parsed.find(
-    (n) =>
-      n.type === "CallExpression" &&
-      calledOf(n.callee) === "addSub" &&
-      codeNameOf((n.arguments as CodeNode[])[1]) === "run"
-  );
-  const action = nodeOf((run?.arguments as CodeNode[] | undefined)?.[3]);
-  if (action) {
-    module.declarations.set("@run", action);
-  }
-  module.declarations.set("@module", {
-    body: body.flatMap((n) => {
-      if (n.type === "VariableDeclaration") {
-        return (n.declarations as CodeNode[])
-          .map((d) => initialCode(d.init))
-          .filter(Boolean);
-      }
-      return [
-        "ImportDeclaration",
-        "FunctionDeclaration",
-        "TSInterfaceDeclaration",
-        "TSTypeAliasDeclaration",
-        "ExportNamedDeclaration",
-      ].includes(n.type)
-        ? []
-        : [initialCode(n)];
-    }),
-    type: "Program",
-  });
-  return module;
-}
+  /(?:core\/lock|store\/memory-lock|runs\/(?:run|schedule))(?:\.ts)?$/u;
 
 /** Follow host bindings and registered closures, ending at named public component operations. */
-export function releaseMutationsOf(
+const releaseMutationsOf = (
   files: ReleaseSource[],
   roots: ReleaseRoots = RELEASE_ROOTS
-) {
+) => {
   const known = new Set(files.map((f) => f.file));
   const walk: Walk = {
     calls: {},
@@ -180,7 +80,7 @@ export function releaseMutationsOf(
     unresolved: [],
     visited: new Set(),
   };
-  while (walk.queue.length) {
+  while (walk.queue.length > 0) {
     const current = walk.queue.pop();
     if (current) {
       visitBinding(current, walk);
@@ -191,8 +91,8 @@ export function releaseMutationsOf(
     unresolved: walk.unresolved,
     visited: [...walk.visited],
   };
-}
-function visitBinding(current: Binding, walk: Walk) {
+};
+const visitBinding = (current: Binding, walk: Walk) => {
   const qualified = `${current.file}:${current.name}`;
   if (walk.visited.has(qualified)) {
     return;
@@ -226,19 +126,19 @@ function visitBinding(current: Binding, walk: Walk) {
     declaration.type === "VariableDeclarator" && isCallable(declaration)
       ? declaration.init
       : declaration;
-  for (const node of reachableNodes(root, false, true)) {
+  for (const node of reachableNodes(root, false, true, current.name)) {
     visitNode(node, current, scope, walk);
   }
-}
-function visitNode(
+};
+const visitNode = (
   node: CodeNode,
   current: Binding,
   module: ReleaseModule,
   walk: Walk
-) {
+) => {
   if (node.type === "Identifier") {
-    const name = codeNameOf(node),
-      binding = module.imports.get(name);
+    const name = codeNameOf(node);
+    const binding = module.imports.get(name);
     if (
       name !== "runCli" &&
       name !== "buildProgram" &&
@@ -257,9 +157,9 @@ function visitNode(
   if (["CallExpression", "OptionalCallExpression"].includes(node.type)) {
     visitCall(node, current, module, walk);
   }
-}
-function dynamicImport(node: CodeNode, current: Binding, walk: Walk) {
-  const spec = nodeOf((node.arguments as CodeNode[])[0]);
+};
+const dynamicImport = (node: CodeNode, current: Binding, walk: Walk) => {
+  const spec = nodeOf(codeItemsOf(node.arguments)[0]);
   if (spec?.type !== "StringLiteral") {
     walk.unresolved.push(`${current.file}:${current.name}:dynamic import`);
     return;
@@ -270,32 +170,34 @@ function dynamicImport(node: CodeNode, current: Binding, walk: Walk) {
       walk.queue.push({ file: target, name });
     }
   }
-}
-function sqlOf(
+};
+const sqlOf = (
   node: CodeNode,
   name: string,
-  current: Binding,
-  module: ReleaseModule,
-  walk: Walk
-) {
+  {
+    current,
+    module,
+    walk,
+  }: { current: Binding; module: ReleaseModule; walk: Walk }
+) => {
   if (!["run", "exec", "execute"].includes(name)) {
     return;
   }
-  const callee = nodeOf(node.callee),
-    target = nodeOf(callee?.object),
-    object = codeNameOf(callee?.object);
+  const callee = nodeOf(node.callee);
+  const target = nodeOf(callee?.object);
+  const object = codeNameOf(callee?.object);
   const statement =
     target?.type === "Identifier"
       ? nodeOf(module.declarations.get(codeNameOf(target))?.init)
       : target;
-  const prepared = (
+  const prepared = codeItemsOf(
     statement?.type === "CallExpression" &&
-    ["query", "prepare"].includes(calledOf(statement.callee))
+      ["query", "prepare"].includes(calledOf(statement.callee))
       ? statement.arguments
       : node.arguments
-  ) as CodeNode[];
-  const [sqlTarget] = prepared,
-    sql = staticText(current.file, sqlTarget, walk.modules);
+  );
+  const [sqlTarget] = prepared;
+  const sql = staticText(current.file, sqlTarget, walk.modules);
   if (
     (object === "db" ||
       (statement?.type === "CallExpression" &&
@@ -307,56 +209,62 @@ function sqlOf(
     );
   }
   return { mutates: SQL_WRITE.test(sql), target: sqlTarget };
+};
+interface CallScope {
+  current: Binding;
+  module: ReleaseModule;
+  walk: Walk;
 }
-function visitCall(
-  node: CodeNode,
-  current: Binding,
-  module: ReleaseModule,
-  walk: Walk
-) {
-  const callee = nodeOf(node.callee),
-    spelled = calledOf(callee),
-    object = codeNameOf(callee?.object);
+const callFactsOf = (node: CodeNode, module: ReleaseModule, walk: Walk) => {
+  const callee = nodeOf(node.callee);
+  const spelled = calledOf(callee);
+  const object = codeNameOf(callee?.object);
   const namespace = module.imports.get(object);
   const imported =
     module.imports.get(spelled) ??
     (namespace?.name === "*" ? { ...namespace, name: spelled } : undefined);
   const binding = imported ? resolvedBinding(imported, walk) : undefined;
-  const name = binding?.name ?? spelled,
-    qualified = `${current.file}:${current.name}`;
-  const dispatch = defaultCallback(current, object, spelled, module, walk);
-  if (callee?.type === "Import" || name === "require") {
-    dynamicImport(node, current, walk);
-  }
-  if (["eval", "Function"].includes(name)) {
-    walk.unresolved.push(`${qualified}:dynamic mutation dispatch`);
-  }
-  const sql = sqlOf(node, name, current, module, walk);
-  const primitive =
-    MUTATION.test(name) ||
+  return { callee, spelled, object, binding, name: binding?.name ?? spelled };
+};
+const mutationOf = (
+  node: CodeNode,
+  call: ReturnType<typeof callFactsOf>,
+  scope: CallScope
+) => {
+  const { current, walk } = scope;
+  const { object, spelled, name, binding } = call;
+  const dispatch = defaultCallback(object, spelled, scope);
+  const sql = sqlOf(node, name, scope);
+  return MUTATION.test(name) ||
     dispatch ||
-    ["openWritable", "execOk"].includes(name);
-  const writableOpen =
-    ["open", "openSync"].includes(name) &&
-    WRITE_MODE.test(
-      staticText(current.file, (node.arguments as CodeNode[])[1], walk.modules)
-    );
-  const component = Boolean(
-    binding && PUBLIC_LOCK.test(binding.file) && LOCKED_COMPONENTS.has(name)
-  );
-  const bun =
-    object === "Bun" && ["write", "spawn", "spawnSync"].includes(name);
-  if (!(primitive || component || bun || writableOpen || sql?.mutates)) {
-    return;
-  }
+    ["openWritable", "execOk"].includes(name) ||
+    (["open", "openSync"].includes(name) &&
+      WRITE_MODE.test(
+        staticText(current.file, codeItemsOf(node.arguments)[1], walk.modules)
+      )) ||
+    (binding &&
+      PUBLIC_LOCK.test(binding.file) &&
+      LOCKED_COMPONENTS.has(name)) ||
+    (object === "Bun" && ["write", "spawn", "spawnSync"].includes(name)) ||
+    sql?.mutates
+    ? { target: sql?.target }
+    : undefined;
+};
+const recordMutation = (
+  node: CodeNode,
+  call: ReturnType<typeof callFactsOf>,
+  scope: CallScope,
+  sqlTarget: CodeNode | undefined
+): void => {
+  const { current, module, walk } = scope;
+  const { callee, object, name, binding } = call;
+  const qualified = `${current.file}:${current.name}`;
   const target =
-    sql?.target ??
+    sqlTarget ??
     nodeOf(
-      (
-        (name === "writer"
-          ? nodeOf(callee?.object)?.arguments
-          : node.arguments) as CodeNode[] | undefined
-      )?.[0]
+      codeItemsOf(
+        name === "writer" ? nodeOf(callee?.object)?.arguments : node.arguments
+      )[0]
     );
   const targetNode =
     target?.type === "Identifier"
@@ -376,13 +284,35 @@ function visitCall(
     .slice(0, 16);
   const key = `${qualified}|${binding?.file ?? object}:${name}|${hash}`;
   walk.calls[key] = (walk.calls[key] ?? 0) + 1;
-}
+};
 
-function resolvedBinding(
+const visitCall = (
+  node: CodeNode,
+  current: Binding,
+  module: ReleaseModule,
+  walk: Walk
+): void => {
+  const call = callFactsOf(node, module, walk);
+  const scope = { current, module, walk };
+  if (call.callee?.type === "Import" || call.name === "require") {
+    dynamicImport(node, current, walk);
+  }
+  if (["eval", "Function"].includes(call.name)) {
+    walk.unresolved.push(
+      `${current.file}:${current.name}:dynamic mutation dispatch`
+    );
+  }
+  const mutation = mutationOf(node, call, scope);
+  if (mutation) {
+    recordMutation(node, call, scope, mutation.target);
+  }
+};
+
+const resolvedBinding = (
   binding: Binding,
   walk: Walk,
   seen = new Set<string>()
-): Binding {
+): Binding => {
   const key = `${binding.file}:${binding.name}`;
   if (seen.has(key)) {
     return binding;
@@ -390,20 +320,18 @@ function resolvedBinding(
   seen.add(key);
   const next = walk.modules.get(binding.file)?.imports.get(binding.name);
   return next ? resolvedBinding(next, walk, seen) : binding;
-}
+};
 
-function defaultCallback(
-  current: Binding,
-  object: string,
-  name: string,
+const defaultCallbackOf = (
   module: ReleaseModule,
-  walk: Walk
-) {
+  object: string,
+  name: string
+): CodeNode | undefined => {
   const value = nodeOf(module.declarations.get(object)?.init);
   if (value?.type !== "ObjectExpression") {
-    return false;
+    return;
   }
-  const property = (value.properties as CodeNode[]).find(
+  const property = codeItemsOf(value.properties).find(
     (p) => codeNameOf(p.key) === name
   );
   const callback = nodeOf(property?.value);
@@ -413,6 +341,21 @@ function defaultCallback(
       ["FunctionExpression", "ArrowFunctionExpression"].includes(callback.type)
     )
   ) {
+    return;
+  }
+  return callback;
+};
+const defaultCallback = (
+  object: string,
+  name: string,
+  {
+    current,
+    module,
+    walk,
+  }: { current: Binding; module: ReleaseModule; walk: Walk }
+) => {
+  const callback = defaultCallbackOf(module, object, name);
+  if (!callback) {
     return false;
   }
   const target = `${current.name}#${object}.${name}`;
@@ -422,35 +365,32 @@ function defaultCallback(
   return nodesOf(callback).some(
     (n) => n.type === "CallExpression" && MUTATION.test(calledOf(n.callee))
   );
-}
+};
 
 /** The exact normal-writer call/target list may only lose entries or lower counts. */
-export function unmarkedReleaseCalls(
+const unmarkedReleaseCalls = (
   found: ReturnType<typeof releaseMutationsOf>,
   normal: Record<string, number>
-) {
-  return [
-    ...found.unresolved,
-    ...Object.entries(found.calls)
-      .filter(([key, count]) => count > (normal[key] ?? 0))
-      .map(([key, count]) => `${key} (${count})`),
-  ];
-}
+) => [
+  ...found.unresolved,
+  ...Object.entries(found.calls)
+    .filter(([key, count]) => count > (normal[key] ?? 0))
+    .map(([key, count]) => `${key} (${count})`),
+];
 
 /** Check the actual runner, so its named checkpoint allowance cannot become an unguarded writer. */
-export function releaseRunnerProblems(source: string) {
+const releaseRunnerProblems = (source: string) => {
   const nodes = parseCode(source);
   const run = nodes.find(
     (n) =>
-      n.type === "FunctionDeclaration" && codeNameOf(n.id) === "runReleaseSteps"
+      ["FunctionDeclaration", "VariableDeclarator"].includes(n.type) &&
+      codeNameOf(n.id) === "runReleaseSteps"
   );
   const body = nodesOf(run);
   const calls = body.filter((n) => n.type === "CallExpression");
   const barrier = calls.find((n) => calledOf(n.callee) === "barrier");
   const authorized = calls.find((n) => calledOf(n.callee) === "authorized");
-  const held = new Set(
-    nodesOf((barrier?.arguments as CodeNode[] | undefined)?.[0])
-  );
+  const held = new Set(nodesOf(codeItemsOf(barrier?.arguments)[0]));
   const protectedCalls = calls.filter((n) =>
     ["read", "write", "run"].includes(calledOf(n.callee))
   );
@@ -467,7 +407,7 @@ export function releaseRunnerProblems(source: string) {
     protectedCalls.every((n) => held.has(n))
     ? []
     : ["release runner bypasses authority, lock or durable checkpoint"];
-}
+};
 
 const CALLBACKS = new Set([
   "then",
@@ -511,46 +451,13 @@ const TABLES = new Set([
   "MAC_HOST",
   "WINDOWS_HOST",
 ]);
-const isCallable = (node: CodeNode | undefined) =>
-  node?.type === "FunctionDeclaration" ||
-  ["ArrowFunctionExpression", "FunctionExpression"].includes(
-    nodeOf(node?.init)?.type ?? ""
-  );
-function dynamicBinding(
-  file: string,
-  value: unknown,
-  known: Set<string>
-): Binding | undefined {
-  const init = nodeOf(value);
-  const call = init?.type === "AwaitExpression" ? nodeOf(init.argument) : init;
-  if (
-    call?.type !== "CallExpression" ||
-    !(
-      nodeOf(call.callee)?.type === "Import" ||
-      calledOf(call.callee) === "require"
-    )
-  ) {
-    return;
-  }
-  const spec = nodeOf((call.arguments as CodeNode[])[0]);
-  if (spec?.type !== "StringLiteral") {
-    return;
-  }
-  return {
-    file: importedFileOf(file, codeNameOf(spec), known) ?? codeNameOf(spec),
-    name: "*",
-  };
-}
-function scopeOf(
-  current: Binding,
-  declaration: CodeNode,
+
+const collectDefaults = (
+  scoped: CodeNode,
   module: ReleaseModule,
-  walk: Walk
-): ReleaseModule {
-  const declarations = new Map(module.declarations),
-    locals = new Map(module.locals),
-    imports = new Map(module.imports);
-  for (const param of (declaration.params as CodeNode[] | undefined) ?? []) {
+  declarations: Map<string, CodeNode>
+): void => {
+  for (const param of codeItemsOf(scoped.params)) {
     if (
       param.type === "AssignmentPattern" &&
       nodeOf(param.right)?.type === "ObjectExpression"
@@ -565,41 +472,72 @@ function scopeOf(
       });
     }
   }
-  for (const node of nodesOf(declaration)) {
-    if (node === declaration) {
-      continue;
-    }
-    if (!["FunctionDeclaration", "VariableDeclarator"].includes(node.type)) {
-      continue;
-    }
-    const name = codeNameOf(node.id);
-    const imported = dynamicBinding(current.file, node.init, walk.known);
-    if (name && imported) {
-      imports.set(name, imported);
-    }
-    if (!name) {
-      continue;
-    }
-    locals.set(name, `${current.name}#${name}`);
-    declarations.set(name, node);
-    if (isCallable(node)) {
-      walk.modules
-        .get(current.file)
-        ?.declarations.set(`${current.name}#${name}`, node);
-    }
+};
+interface LocalScope {
+  declarations: Map<string, CodeNode>;
+  imports: Map<string, Binding>;
+  locals: Map<string, string>;
+  walk: Walk;
+}
+const registerLocal = (
+  current: Binding,
+  node: CodeNode,
+  { walk, declarations, imports, locals }: LocalScope
+): void => {
+  const name = codeNameOf(node.id);
+  const imported = dynamicBinding(current.file, node.init, walk.known);
+  if (imported) {
+    imports.set(name, imported);
   }
+  locals.set(name, `${current.name}#${name}`);
+  declarations.set(name, node);
+  if (isCallable(node)) {
+    walk.modules
+      .get(current.file)
+      ?.declarations.set(`${current.name}#${name}`, node);
+  }
+};
+const collectLocals = (
+  current: Binding,
+  scoped: CodeNode,
+  scope: LocalScope
+): void => {
+  const declarations = nodesOf(scoped).filter(
+    (node) =>
+      node !== scoped &&
+      ["FunctionDeclaration", "VariableDeclarator"].includes(node.type) &&
+      codeNameOf(node.id)
+  );
+  for (const node of declarations) {
+    registerLocal(current, node, scope);
+  }
+};
+
+const scopeOf = (
+  current: Binding,
+  declaration: CodeNode,
+  module: ReleaseModule,
+  walk: Walk
+): ReleaseModule => {
+  const declarations = new Map(module.declarations);
+  const locals = new Map(module.locals);
+  const imports = new Map(module.imports);
+  const scoped = nodeOf(declaration.init) ?? declaration;
+  collectDefaults(scoped, module, declarations);
+  collectLocals(current, scoped, { walk, declarations, imports, locals });
   const scope = { ...module, declarations, imports, locals };
   for (const target of locals.values()) {
     walk.scopes.set(`${current.file}:${target}`, scope);
   }
   return scope;
-}
+};
 /** Registrations retain their callback as data. Only startup calls and declared background callbacks execute. */
-function reachableNodes(
+const reachableNodes = (
   value: unknown,
   callbacks = false,
-  entry = false
-): CodeNode[] {
+  entry = false,
+  bindingName = ""
+): CodeNode[] => {
   if (Array.isArray(value)) {
     return value.flatMap((v) => reachableNodes(v, callbacks));
   }
@@ -627,7 +565,9 @@ function reachableNodes(
   ) {
     const factory =
       entry &&
-      ["supervisedJob", "styleRefresher"].includes(codeNameOf(node.id));
+      ["supervisedJob", "styleRefresher"].includes(
+        codeNameOf(node.id) || bindingName
+      );
     return entry || callbacks
       ? [
           node,
@@ -644,127 +584,93 @@ function reachableNodes(
     (entry &&
       node.type === "VariableDeclarator" &&
       TABLES.has(codeNameOf(node.id)));
-  const method = node.type === "CallExpression" ? calledOf(node.callee) : "";
-  const registration = ["sharedWrite", "connectorTool"].includes(method);
   return [
     node,
-    ...Object.entries(node).flatMap(([key, child]) => {
-      if (
-        [
-          "loc",
-          "extra",
-          "comments",
-          "leadingComments",
-          "trailingComments",
-          "innerComments",
-          "id",
-          "key",
-        ].includes(key)
-      ) {
-        return [];
-      }
-      if (key === "arguments" && node.type === "CallExpression") {
-        if (REQUESTS.has(method) || registration) {
-          return (child as unknown[]).flatMap((arg) => {
-            const n = nodeOf(arg);
-            return ["ArrowFunctionExpression", "FunctionExpression"].includes(
-              n?.type ?? ""
-            )
-              ? []
-              : reachableNodes(arg, false);
-          });
-        }
-        return reachableNodes(child, CALLBACKS.has(method));
-      }
-      if (key === "callee" && node.type === "CallExpression") {
-        return reachableNodes(child, false, true);
-      }
-      return reachableNodes(child, callChildren);
-    }),
+    ...Object.entries(node).flatMap(([key, child]) =>
+      reachableChild(node, key, child, callChildren)
+    ),
   ];
-}
+};
+const reachableChild = (
+  node: CodeNode,
+  key: string,
+  child: unknown,
+  callChildren: boolean
+): CodeNode[] => {
+  const method = node.type === "CallExpression" ? calledOf(node.callee) : "";
+  const registration = ["sharedWrite", "connectorTool"].includes(method);
 
-function staticText(
+  if (
+    [
+      "loc",
+      "extra",
+      "comments",
+      "leadingComments",
+      "trailingComments",
+      "innerComments",
+      "id",
+      "key",
+    ].includes(key)
+  ) {
+    return [];
+  }
+  if (key === "arguments" && node.type === "CallExpression") {
+    if (REQUESTS.has(method) || registration) {
+      return codeItemsOf(child).flatMap((arg) => {
+        const n = nodeOf(arg);
+        return ["ArrowFunctionExpression", "FunctionExpression"].includes(
+          n?.type ?? ""
+        )
+          ? []
+          : reachableNodes(arg, false);
+      });
+    }
+    return reachableNodes(child, CALLBACKS.has(method));
+  }
+  if (key === "callee" && node.type === "CallExpression") {
+    return reachableNodes(child, false, true);
+  }
+  return reachableNodes(child, callChildren);
+};
+
+const staticText = (
   file: string,
   value: unknown,
-  modules: Map<
-    string,
-    {
-      declarations: Map<string, CodeNode>;
-      imports: Map<string, { file: string; name: string }>;
-    }
-  >,
+  modules: Walk["modules"],
   seen = new Set<string>()
-): string {
-  const node = nodeOf(value);
-  if (!node) {
-    return "";
-  }
-  if (node.type === "StringLiteral") {
-    return codeNameOf(node);
-  }
-  if (node.type === "TemplateLiteral") {
-    return (node.quasis as CodeNode[])
-      .map((q) => String((q.value as { cooked: string }).cooked))
-      .join("?");
-  }
-  if (node.type === "Identifier") {
-    const name = codeNameOf(node),
-      key = `${file}:${name}`;
+): string => {
+  let currentFile = file;
+  let node = nodeOf(value);
+  while (node?.type === "Identifier") {
+    const name = codeNameOf(node);
+    const key = `${currentFile}:${name}`;
     if (seen.has(key)) {
       return "";
     }
     seen.add(key);
-    const module = modules.get(file),
-      binding = module?.imports.get(name);
-    if (binding) {
-      return staticText(
-        binding.file,
-        { name: binding.name, type: "Identifier" },
-        modules,
-        seen
-      );
-    }
-    return staticText(
-      file,
-      module?.declarations.get(name)?.init,
-      modules,
-      seen
-    );
+    const module = modules.get(currentFile);
+    const binding = module?.imports.get(name);
+    currentFile = binding?.file ?? currentFile;
+    node = binding
+      ? { name: binding.name, type: "Identifier" }
+      : nodeOf(module?.declarations.get(name)?.init);
   }
-  return "";
-}
+  return literalTextOf(node);
+};
+const literalTextOf = (node: CodeNode | undefined): string => {
+  if (node?.type === "StringLiteral") {
+    return codeNameOf(node);
+  }
+  return node?.type === "TemplateLiteral"
+    ? codeItemsOf(node.quasis)
+        .map((q) => (q.value as { cooked: string }).cooked)
+        .join("?")
+    : "";
+};
 
-function initialCode(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(initialCode);
-  }
-  const node = nodeOf(value);
-  if (!node) {
-    return value;
-  }
-  if (
-    [
-      "FunctionDeclaration",
-      "FunctionExpression",
-      "ArrowFunctionExpression",
-      "ObjectMethod",
-    ].includes(node.type)
-  ) {
-    return { type: "EmptyStatement" };
-  }
-  return Object.fromEntries(
-    Object.entries(node).map(([key, child]) => [
-      key,
-      [
-        "loc",
-        "extra",
-        "comments",
-        "leadingComments",
-        "trailingComments",
-      ].includes(key)
-        ? undefined
-        : initialCode(child),
-    ])
-  );
-}
+export {
+  RELEASE_ROOTS,
+  releaseMutationsOf,
+  releaseRunnerProblems,
+  unmarkedReleaseCalls,
+};

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { off } from "../../core/outputs";
-import { type Settings, setSettings, settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
+import { setSettings, settings } from "../../core/settings";
 import { readOwnerLanguages } from "../../memory/identity/languages";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";

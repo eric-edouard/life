@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { runCli } from "../cli";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
 // In-process (rule 13, #3004): the spawned `bun desk/life-entry.ts` stalled the check's parallel workers (a zombie child
 // spawnSync never reaped); `runCli` is the same command line `main` runs, minus process.exit.
-test("unknown command or flag exits 2 with help", async () => {
+it("unknown command or flag exits 2 with help", async (): Promise<void> => {
   const said: string[] = [];
   const origErr = console.error;
   const origWrite = process.stderr.write.bind(process.stderr);
@@ -27,7 +27,7 @@ test("unknown command or flag exits 2 with help", async () => {
   }
 });
 
-test("subcommand usage errors exit 2 via exitOverride", async () => {
+it("subcommand usage errors exit 2 via exitOverride", async (): Promise<void> => {
   const origErr = console.error;
   const origWrite = process.stderr.write.bind(process.stderr);
   console.error = () => undefined;

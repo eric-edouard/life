@@ -12,7 +12,7 @@ import { supervisedJob } from "./watcher/job-status";
 // watcher never freezes the phone's reads (measured 30 Nov: 8 stalls in 7 min on the watcher's thread).
 
 /** Whether Life can act from here, in life-gateway.log at start (the connector's `change_todo_item` acts from this process). */
-function sayActions(onEvent: (event: GatewayEvent) => void) {
+function sayActions(onEvent: (event: GatewayEvent) => void): void {
   checks().then((problems) =>
     onEvent({
       at: clock().toISOString(),

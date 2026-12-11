@@ -4,10 +4,10 @@ import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { unreadable } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
+import type { readImessageAutomation } from "../../core/imessage-automation";
 import {
   isAutomationStaleOf,
   provenActsOf,
-  type readImessageAutomation,
 } from "../../core/imessage-automation";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -59,7 +59,7 @@ const HelperStatuses = z
   })
   .strict();
 
-const helper = () => {
+const helper = (): string => {
   const path = permissionsHelperPath();
   if (!path) {
     throw new Error("no permissions helper: Life.app is not running Life");

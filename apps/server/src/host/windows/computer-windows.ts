@@ -3,7 +3,7 @@ import { cpus, totalmem } from "node:os";
 import { parse } from "node:path";
 import { APP_DATA } from "../../core/platform";
 import { computerLineOf, freeSpaceOf } from "../platform/computer-facts";
-export function readComputerOnWindows() {
+export const readComputerOnWindows = () => {
   const { bavail, bsize } = statfsSync(parse(APP_DATA).root);
   return {
     capable: false,
@@ -14,4 +14,4 @@ export function readComputerOnWindows() {
     }),
     localLanguages: [] as string[],
   };
-}
+};

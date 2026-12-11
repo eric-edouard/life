@@ -7,10 +7,10 @@ import { DAYS } from "../../memory/units/gather";
 import { spendGuard } from "../outputs/spending";
 
 /** Imports one memory export, collecting only its days older than the nightly window. Caller owns the memory lock. */
-export async function importData(
+export const importData = async (
   dir: string,
   source: Parameters<typeof importFolder>[1]
-) {
+) => {
   const result = await importFolder(dir, source, spendGuard);
   if (result.failed > 0 || ("unjudged" in result && result.unjudged > 0)) {
     return result;
@@ -25,4 +25,4 @@ export async function importData(
   }
   await reindex();
   return result;
-}
+};
