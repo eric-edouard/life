@@ -29,7 +29,7 @@ const compilerLogOf = async (dir: string, name: string): Promise<string> => {
 };
 
 // One package at a time: each is a whole build. Returns whether any has findings.
-const analyze = async ([first, ...rest]: (readonly [
+const hasFindings = async ([first, ...rest]: (readonly [
   string,
   string,
 ])[]): Promise<boolean> => {
@@ -48,8 +48,8 @@ const analyze = async ([first, ...rest]: (readonly [
     dir,
   ]);
   process.stdout.write(`${dir}\n${lint.stdout}${lint.stderr}`);
-  const hasRest = await analyze(rest);
+  const hasRest = await hasFindings(rest);
   return hasRest || lint.code !== 0;
 };
 
-process.exitCode = (await analyze([...SWIFT_PACKAGES])) ? 1 : 0;
+process.exitCode = (await hasFindings([...SWIFT_PACKAGES])) ? 1 : 0;
