@@ -1,6 +1,5 @@
-import { SECOND } from "../../core/clock";
-
 const GB = 1e9;
+const GB_PER_TB = 1000;
 
 const APPLE = /^Apple /;
 
@@ -15,8 +14,8 @@ export const LOCAL_LANGUAGES = [
 
 export const freeSpaceOf = (bytes: number) => {
   const gigabytes = bytes / GB;
-  return gigabytes >= 1000
-    ? `${(gigabytes / SECOND).toFixed(1)} TB`
+  return gigabytes >= GB_PER_TB
+    ? `${(gigabytes / GB_PER_TB).toFixed(1)} TB`
     : `${Math.round(gigabytes)} GB`;
 };
 

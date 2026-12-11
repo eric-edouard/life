@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import type { ReleaseStep } from "./release-steps";
-import { runReleaseSteps, validateReleaseSteps } from "./release-steps";
+import {
+  RELEASE_STEPS,
+  runReleaseSteps,
+  validateReleaseSteps,
+} from "./release-steps";
 
 const fixture = () => {
   let state: Record<string, { cursor: unknown; done: boolean }> = {};
@@ -22,7 +26,6 @@ const fixture = () => {
       reads += 1;
       return structuredClone(state);
     },
-    today: () => "2026-12-10",
     write: (next: typeof state) => {
       heldChecks.push(held);
       state = structuredClone(next);
@@ -51,7 +54,7 @@ const fixture = () => {
 };
 
 describe("release authority", (): void => {
-  test("host-release-worktree-refused: authority refusal happens before state or history reads", async (): Promise<void> => {
+  test("host-release-worktree-refused: a pending step refuses a checkout before any history work or write", async (): Promise<void> => {
     const f = fixture();
     await expect(
       runReleaseSteps("after-start", [f.step], {
@@ -59,8 +62,38 @@ describe("release authority", (): void => {
         authorized: () => false,
       })
     ).rejects.toThrow("installed Life");
-    expect(f.reads()).toBe(0);
     expect(f.visits).toStrictEqual([]);
+    expect(f.state()).toStrictEqual({});
+  });
+
+  it("release-done-cutover-never-blocks-checkout: a finished cutover step lets a checkout's CLI start", async (): Promise<void> => {
+    const f = fixture();
+    const step = { ...f.step, mode: "cutover" as const };
+    await runReleaseSteps("cutover", [step], f.deps);
+    await expect(
+      runReleaseSteps("cutover", [step], {
+        ...f.deps,
+        authorized: () => false,
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  it("release-expired-step-never-crashes-start: a past retire date fails the gate, never a start", async (): Promise<void> => {
+    const f = fixture();
+    const expired = {
+      ...f.step,
+      mode: "cutover" as const,
+      retire: "2026-01-01",
+    };
+    await runReleaseSteps("cutover", [expired], f.deps);
+    await runReleaseSteps("cutover", [expired], {
+      ...f.deps,
+      authorized: () => false,
+    });
+    expect(f.visits).toStrictEqual([undefined, 2]);
+    expect(() =>
+      validateReleaseSteps(RELEASE_STEPS, new Date().toISOString().slice(0, 10))
+    ).not.toThrow();
   });
 
   test("host-release-cutover-barrier-required: a busy lock cannot let pending cutover work start ordinary helpers", async (): Promise<void> => {
@@ -71,7 +104,7 @@ describe("release authority", (): void => {
         barrier: async () => null,
       })
     ).rejects.toThrow("waiting for the memory lock");
-    expect(f.reads()).toBe(0);
+    expect(f.reads()).toBe(1);
     expect(f.visits).toStrictEqual([]);
   });
 });

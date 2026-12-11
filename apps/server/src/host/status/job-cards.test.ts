@@ -8,12 +8,21 @@ import { JOB_FAILURE_LOOP } from "../watcher/job-status";
 import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 
+const checkedAt = Date.parse("2026-12-10T10:00:00Z");
+/** Runs with a made-up backup repository set, then puts his setting back. */
+const withBackupOn = (run: () => void): void => {
+  const before = settings().backup;
+  setSettings({ backup: { repository: "/tmp/made-up" } });
+  try {
+    run();
+  } finally {
+    setSettings({ backup: before ?? null });
+  }
+};
+
 describe("status job-cards", (): void => {
   it("host-backup-verification-status: an unverified snapshot never replaces the last verified time", (): void => {
-    const before = settings().backup;
-    setSettings({ backup: { repository: "/tmp/made-up" } });
-    const now = Date.parse("2026-12-10T10:00:00Z");
-    try {
+    withBackupOn((): void => {
       const status = {
         backup: {
           okAt: "2026-12-10T09:00:00Z",
@@ -24,21 +33,41 @@ describe("status job-cards", (): void => {
         },
         jobs: [],
       };
-      expect(jobCards(status, now)[0]).toMatchObject({
+      expect(jobCards(status, checkedAt)[0]).toMatchObject({
         at: status.backup.verifiedAt,
         headline: "Backup couldn't be verified.",
         tone: "bad",
       });
       expect(
-        jobCards({ ...status, backup: { okAt: status.backup.okAt } }, now)[0]
+        jobCards(
+          { ...status, backup: { okAt: status.backup.okAt } },
+          checkedAt
+        )[0]
       ).toMatchObject({
         headline: "Backup hasn't been verified recently.",
         tone: "warn",
       });
-    } finally {
-      setSettings({ backup: before ?? null });
-    }
+    });
   });
+});
+
+describe("status backup card", (): void => {
+  it('backup-failed-run-not-green: a failed snapshot within 48 h of the last verified one is not "verified"', (): void => {
+    withBackupOn((): void => {
+      const backup = {
+        error: "a private path",
+        verifiedAt: "2026-12-10T09:00:00Z",
+      };
+      expect(jobCards({ backup, jobs: [] }, checkedAt)[0]).toMatchObject({
+        at: backup.verifiedAt,
+        headline: "The last backup didn't finish.",
+        tone: "warn",
+      });
+    });
+  });
+});
+
+describe("status job-cards failures", (): void => {
   it("host-job-failure-and-stuck-status: approved words distinguish a failed task, repeated failure and a still-running task", (): void => {
     const base = {
       every: MIN,

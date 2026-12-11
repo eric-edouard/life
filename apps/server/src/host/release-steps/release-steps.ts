@@ -1,11 +1,9 @@
 import { join } from "node:path";
-import { clock } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { isOwnLife, systemZone } from "../../core/platform";
+import { isOwnLife } from "../../core/platform";
 import { locked } from "../../memory/store/memory-lock";
-import { wall } from "../../memory/time/zone-store";
 
 /** A release step commits replay-safe bounded slices; only this runner commits its cursor or completion. */
 interface ReleaseStep {
@@ -24,9 +22,10 @@ const STATE = join(LIFE_STATE_DIR, "release-steps.json");
 const RELEASE_STEPS: readonly ReleaseStep[] = [];
 
 const RETIREMENT = /^\d{4}-\d{2}-\d{2}$/u;
+/** Shape at every start; expiry only when given `today`: the gate's test, so an old step fails the check, never a start. */
 const validateReleaseSteps = (
   steps: readonly ReleaseStep[],
-  today = wall(clock().toISOString(), systemZone()).day
+  today?: string
 ): void => {
   const ids = new Set<string>();
   for (const step of steps) {
@@ -37,7 +36,7 @@ const validateReleaseSteps = (
       step.budget < 1 ||
       !RETIREMENT.test(step.retire) ||
       !Number.isFinite(Date.parse(step.retire)) ||
-      step.retire <= today
+      (today !== undefined && step.retire <= today)
     ) {
       throw new Error(`invalid or expired release step: ${step.id}`);
     }
@@ -67,12 +66,15 @@ const runReleaseSteps = async (
     authorized: (): boolean => IS_COMPILED_HELPER && isOwnLife(),
     barrier: locked,
     read: () => readJson<State>(STATE) ?? {},
-    today: (): string => wall(clock().toISOString(), systemZone()).day,
     write: (state: State): void => writeJson(STATE, state),
   }
 ): Promise<void> => {
-  validateReleaseSteps(steps, deps.today());
-  if (!steps.some((step): boolean => step.mode === mode)) {
+  validateReleaseSteps(steps);
+  // Finished steps ask nothing of this process: a checkout's `bun life …` runs once every step of `mode` is done.
+  const done = deps.read();
+  if (
+    !steps.some((step): boolean => step.mode === mode && !done[step.id]?.done)
+  ) {
     return;
   }
   if (!deps.authorized()) {

@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../../core/embedder";
+import { recentEvents } from "../../core/log";
 // biome-ignore lint/performance/noNamespaceImport: spied on, to read as his own Life.
 import * as platform from "../../core/platform";
 import { SECRETS } from "../../core/secret";
@@ -668,7 +669,7 @@ it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerp
   expect(withOtherRepo).not.toBe(withBackup);
 });
 
-it("installed voice preparation mints once, skips worktrees, and returns a mint failure", (): void => {
+it("installed voice preparation mints once, skips worktrees, and logs a mint failure", async (): Promise<void> => {
   let calls = 0;
   const prepare = () => {
     calls += 1;
@@ -678,9 +679,13 @@ it("installed voice preparation mints once, skips worktrees, and returns a mint 
   expect(calls).toBe(1);
   prepareVoiceSecrets(prepare, false);
   expect(calls).toBe(1);
+  // voice-mint-failure-logged: a failed mint leaves a line, never a silent voice outage.
+  prepareVoiceSecrets(() => {
+    throw new Error("made-up mint failure");
+  }, true);
   expect(
-    prepareVoiceSecrets(() => {
-      throw new Error("unavailable");
-    }, true)
-  ).toBe("unavailable");
+    (await recentEvents(1, "run.error")).filter(
+      (e) => e.step === "voice.secrets" && e.error === "made-up mint failure"
+    )
+  ).toHaveLength(1);
 });
