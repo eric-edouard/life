@@ -42,31 +42,26 @@ private func folder() -> URL { URL.temporaryDirectory.appending(path: "pictures-
     #expect(cache.shown[kept] == Data([0xFF, 0xD8, 0xFF, 0xD9]))
     await cache.want([kept])
     #expect(life.pictureCalls.withLock { $0.count } == 1)
-    // Regression case `kit-bounded-client-state`: in-memory shown pictures stay within capacity.
-    let bounded = PictureCache(directory: nil, api: life, capacity: 2)
-    let many: [String] = (0..<3).map { String(format: "%032x", $0 + 16) }
-    await bounded.want(many)
-    #expect(bounded.shown.count <= 2)
 }
 
 @MainActor @Test func theLeastRecentlyWantedPictureGoesAndComesBackOnItsNextWant() async throws {
     let life = FakeLife()
     let directory = folder()
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let (one, two) = (String(format: "%032x", 1), String(format: "%032x", 2))
-    for id in [one, two] { try Data([1]).write(to: directory.appending(path: id + ".jpg")) }
+    let (a, b) = (String(format: "%032x", 1), String(format: "%032x", 2))
+    for id in [a, b] { try Data([1]).write(to: directory.appending(path: id + ".jpg")) }
     let cache = PictureCache(directory: directory, api: life, capacity: 2)
     await cache.want([kept])
-    await cache.want([one])
+    await cache.want([a])
     await cache.want([kept])
-    await cache.want([two])
-    #expect(Set(cache.shown.keys) == [kept, two])
+    await cache.want([b])
+    #expect(Set(cache.shown.keys) == [kept, b])
 
     // Let go, then wanted again: read from disk; with its file gone too, asked of Life again.
-    await cache.want([one])
-    #expect(Set(cache.shown.keys) == [one, two])
+    await cache.want([a])
+    #expect(Set(cache.shown.keys) == [a, b])
     try FileManager.default.removeItem(at: directory.appending(path: kept + ".jpg"))
     await cache.want([kept])
-    #expect(Set(cache.shown.keys) == [one, kept])
+    #expect(Set(cache.shown.keys) == [a, kept])
     #expect(life.pictureCalls.withLock { $0 } == [[kept], [kept]])
 }

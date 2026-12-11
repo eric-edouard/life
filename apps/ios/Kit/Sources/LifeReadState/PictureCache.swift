@@ -59,17 +59,17 @@ public final class PictureCache {
         guard let api, !missing.isEmpty, isCurrent() else { return }
         remember(asked: missing)
         for start in stride(from: 0, to: missing.count, by: Self.batch) {
-            let batch = Array(missing[start..<min(start + Self.batch, missing.count)])
+            let ids = Array(missing[start..<min(start + Self.batch, missing.count)])
             guard isCurrent() else { return }
-            guard let read = try? await api.readPersonPictures(batch)
+            guard let read = try? await api.readPersonPictures(ids)
             else {
-                if isCurrent() { forget(asked: batch) }
+                if isCurrent() { forget(asked: ids) }
                 continue
             }
             if let directory {
                 try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             }
-            for picture in read.pictures where batch.contains(picture.id) {
+            for picture in read.pictures where ids.contains(picture.id) {
                 if let file = file(picture.id) { try? picture.data.write(to: file, options: .atomic) }
                 await show(picture.data, as: picture.id)
             }
@@ -80,16 +80,22 @@ public final class PictureCache {
     /// whichever Life sent them.
     public func forgetAsked() { (asked, askedSet) = ([], []) }
 
-    private func touch(_ id: String) { wants += 1; wantedAt[id] = wants }
+    private func touch(_ id: String) {
+        wants += 1
+        wantedAt[id] = wants
+    }
 
     /// Holds a picture, letting the least recently wanted go past `capacity`. One let go is no longer "asked", so its
     /// next want reads it again (from disk, else from Life).
     private func show(_ data: Data, as id: String) async {
         let image = await Self.decoded(data)
-        (shown[id], images[id]) = (data, image)
+        shown[id] = data
+        images[id] = image
         touch(id)
         while shown.count > capacity, let oldest = wantedAt.min(by: { $0.value < $1.value })?.key {
-            (shown[oldest], images[oldest], wantedAt[oldest]) = (nil, nil, nil)
+            shown[oldest] = nil
+            images[oldest] = nil
+            wantedAt[oldest] = nil
             forget(asked: [oldest])
         }
     }
