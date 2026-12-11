@@ -33,7 +33,7 @@
   "function_parameter_count": 5,
   "identifier_name": 788,
   "implicit_optional_initialization": 19,
-  "implicit_return": 16,
+  "implicit_return": 15,
   "implicitly_unwrapped_optional": 3,
   "incompatible_concurrency_annotation": 105,
   "large_tuple": 29,
