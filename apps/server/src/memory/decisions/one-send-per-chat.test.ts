@@ -1,5 +1,15 @@
-import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+  spyOn,
+  test,
+} from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import type { SourceEvent } from "../../records/source";
@@ -13,9 +23,10 @@ import { readMatterById } from "../matters/matter-index-reads";
 import { MATTER_LOG } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../units/sources";
+import type { Answered } from "./agent-question-lines";
 import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
 import { agentQuestionsNow } from "./agent-questions";
-import { answerAgentQuestion } from "./answer-agent-question";
+import { answerAgentQuestion, unstoredVoidOf } from "./answer-agent-question";
 import { requestDecision } from "./decision-ask";
 import { typedRequestOf } from "./decision-request";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./decision-send";
@@ -338,6 +349,60 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   line({ ...answered, at: at(0), id: alone.id });
   expect(of(alone.id, new Date(t0.getTime() + end + 1))?.send).toMatchObject({
     error: expect.stringContaining("may have gone"),
+  });
+});
+
+describe("queued-send-void-persisted", () => {
+  /** His Send of card `id` at `at`, written as its line. */
+  const answeredLine = (id: string, at: Date): string =>
+    `${JSON.stringify({ at: at.toISOString(), id, kind: "answered", options: ["send"], schemaVersion: DECISIONS_VERSION, via: "connector" })}\n`;
+  /** An agent card answered behind a typed send that started and never ended, and an instant past that send's turn. */
+  const queuedBehindDeadSend = async (): Promise<{
+    id: string;
+    later: Date;
+  }> => {
+    const t0 = new Date();
+    const ahead = await typedCard(t0);
+    const behind = await agentCard(t0);
+    await appendFile(
+      DECISIONS,
+      `${answeredLine(ahead.id, t0)}${JSON.stringify({ at: t0.toISOString(), id: ahead.id, kind: "send-started", schemaVersion: DECISIONS_VERSION })}\n${answeredLine(behind.id, t0)}`
+    );
+    return {
+      id: behind.id,
+      later: new Date(t0.getTime() + limitMs + 2 * ACT_GRACE + 1),
+    };
+  };
+
+  it("a send whose turn never came reads open, and his next answer is kept, not refused as answered already", async () => {
+    const { id, later } = await queuedBehindDeadSend();
+    expect(of(id, later)?.state).toBe("open");
+    const [kept] = await answerAgentQuestion(id, ["wait"], undefined, {
+      now: later,
+      via: "connector",
+    });
+    expect(of(id, later)).toMatchObject({
+      answer: kept,
+      notSent: { error: `not sent: ${TURN_NEVER_CAME}` },
+      state: "answered",
+    });
+  });
+
+  it("queued-send-void-stale-race: a void read before another process answered is never written over that answer", async () => {
+    const { id, later } = await queuedBehindDeadSend();
+    const read = { voided: of(id, later)?.voided };
+    const last = read.voided?.at(-1);
+    const winner: Answered = {
+      at: later.toISOString(),
+      id,
+      kind: "answered",
+      options: ["wait"],
+      schemaVersion: DECISIONS_VERSION,
+      via: "connector",
+    };
+    expect(last?.notSent).toBeDefined();
+    expect(last && unstoredVoidOf(read, last.answer)).toStrictEqual(last);
+    expect(unstoredVoidOf(read, winner)).toBeUndefined();
   });
 });
 

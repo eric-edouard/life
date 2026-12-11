@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { MIN } from "../../core/clock";
-import { isSendable } from "../asks/draft";
+import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { apifyRunOf, eventOf } from "../asks/needs";
 import type {
   AgentQuestion,
@@ -221,16 +221,23 @@ export function foldDecisionLine(
 }
 
 /**
- * Whether card `d` is settled on its own lines: withdrawn, seen done, or answered with its act done or none due. The
- * one settlement rule: the index stores it (`decision_cards.is_settled`), the poll reads only the unsettled.
+ * Whether card `d` is settled: answered with its act done or none due, else withdrawn or seen done (his answer comes
+ * first, as in `stateOf`). The one settlement rule, on stored lines and on a read card alike: the index stores it
+ * (`decision_cards.is_settled`), the poll reads only the unsettled, and a read keeps a settled card (`agentQuestionsNow`).
  */
 export const isSettledOf = (d: Omit<AgentQuestion, "state">) => {
-  if (d.withdrawn || d.doneSeen?.state === "seen") {
-    return true;
-  }
   const act = actDueOf(d);
-  return Boolean(d.answer) && (!act || actOutcomeOf(d, act) !== undefined);
+  return d.answer
+    ? !act || actOutcomeOf(d, act) !== undefined
+    : Boolean(d.withdrawn) || d.doneSeen?.state === "seen";
 };
+
+/** Whether his answer to `d` started a new message's send (`isNewMessageDraft`) and its outcome is not in: its chat is still held. A reaction or edit going, typed or an agent's, holds nothing; it only takes its turn (one send per chat). The one sending rule. */
+export const isSendingOf = (d: AgentQuestion): boolean =>
+  d.state === "answered" &&
+  actDueOf(d) === "send" &&
+  !d.send &&
+  isNewMessageDraft(d.draft);
 
 /** The acts his answer to `d` did outside Life: a message sent, a calendar event added, an Apify run. */
 export const cardActsOf = (d: Omit<AgentQuestion, "state">): CardAct[] =>

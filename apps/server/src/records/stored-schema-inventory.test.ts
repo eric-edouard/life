@@ -42,6 +42,7 @@ const COVERED = [
     "AnswerWithdrawn",
     "Delivered",
     "SendStarted",
+    "SendFailed",
   ].map((name) => `${DECISIONS}#${name}`),
   `${ROOT}memory/ledger/complaint-record.ts#ComplaintRow`,
   `${ROOT}memory/ledger/instructions.ts#OwnerInstruction`,

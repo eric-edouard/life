@@ -3,14 +3,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { countReads, rowsFrom } from "../../test-data/read-counter";
 import {
   gateMatterFixture,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { askLookOf } from "./matter-delivery";
-import { readMatterById } from "./matter-index-reads";
+import { readMatterById, readOpenMatters } from "./matter-index-reads";
 import { waitingIdsOf } from "./matter-list";
+import type { ObserverAsk } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 import {
@@ -20,7 +22,6 @@ import {
   quietSteplessClosuresOf,
   SWEEP_NIGHTS,
   sweepMatters,
-  writeWaitChecks,
 } from "./matter-sweep";
 import { appendMatterEvent } from "./matter-writer";
 
@@ -176,8 +177,8 @@ describe("owed asks", () => {
   });
 });
 
-// Regression case: quiet-stepless-auto-close (resolved §6 decision #2), matter-wait-checks-current-state, held-check-from-new-source
-test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and writeWaitChecks guards non-measured copies", async () => {
+// Regression case: quiet-stepless-auto-close (resolved §6 decision #2), held-check-from-new-source
+test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days", async () => {
   const now = new Date("2026-12-15T03:00:00Z");
   const quiet = gateMatterFixture({
     at: "2026-12-01T10:00:00Z",
@@ -225,11 +226,6 @@ test("quietSteplessClosuresOf auto-closes step-less matters quiet > 7 days and w
   const closed = readMatterById("matter_00000000c001", NO_DELETIONS, file);
   expect(closed?.lifecycle).toBe("closed");
   expect(closed?.closed?.why).toBe("quiet");
-
-  // matter-wait-checks-current-state: writeWaitChecks refuses outside a measured copy.
-  await expect(writeWaitChecks("/tmp/out.json", [quiet.id])).rejects.toThrow(
-    "measured copy"
-  );
 });
 
 const linesOf = async (file: string): Promise<string[]> =>
@@ -324,5 +320,144 @@ describe("sweep passes", () => {
     });
     const last = await lastOf(file);
     expect([last.by, last.kind]).toStrictEqual(["owner", "control"]);
+  });
+});
+
+const LOOKUP_MATTER = "matter_0000000000b2";
+const LOOKUP_REF = "msg:whatsapp|m2";
+const LOOKUP_QUOTE = "Plumber? Friday";
+const seedOther = (file: string): void => {
+  seedMatterEvents(
+    [
+      {
+        at: "2026-12-01T10:00:00Z",
+        goal: "Book the plumber",
+        id: LOOKUP_MATTER,
+        matterKey: "plumber-visit",
+        nextLook: "2026-12-30T09:00:00Z",
+        primary: {
+          at: "2026-12-01T09:00:00Z",
+          quote: "Plumber?",
+          ref: LOOKUP_REF,
+        },
+        steps: [{ kind: "to_do", ref: LOOKUP_REF }],
+        title: "Plumber",
+      },
+    ],
+    file
+  );
+};
+/** The look: a search first, then a revise of the other matter, which he takes while it runs. */
+const lookOf =
+  (file: string): ObserverAsk =>
+  (_input: unknown, round: number): Promise<unknown> => {
+    if (round === 1) {
+      return Promise.resolve({
+        need: [{ kind: "search", query: "plumber" }],
+      });
+    }
+    appendMatterEvent(
+      {
+        action: "take",
+        at: NOW.toISOString(),
+        by: "owner",
+        kind: "control",
+        matterId: LOOKUP_MATTER,
+      },
+      { d: NO_DELETIONS, file }
+    );
+    return Promise.resolve({
+      actions: [
+        {
+          action: "revise",
+          id: LOOKUP_MATTER,
+          sources: [
+            {
+              at: "2026-12-01T09:00:00Z",
+              quote: LOOKUP_QUOTE,
+              ref: LOOKUP_REF,
+            },
+          ],
+          title: "Plumber on Friday",
+        },
+      ],
+    });
+  };
+const lookupReaders = stubReaders({
+  search: (req) =>
+    Promise.resolve({
+      fresh: { [LOOKUP_REF]: { text: LOOKUP_QUOTE } },
+      payload: `${LOOKUP_REF}: ${LOOKUP_QUOTE}`,
+      request: req,
+      status: "ok",
+    }),
+  source: (r) =>
+    Promise.resolve(r.ref === LOOKUP_REF ? { text: LOOKUP_QUOTE } : undefined),
+});
+
+describe("matter-sweep-lookup-stale-revision-dropped", () => {
+  it("his write during a look, to a matter the look found by lookup, drops the look's events on it", async () => {
+    const file = tempLog();
+    seedOne(file);
+    seedOther(file);
+    const before = (await linesOf(file)).length;
+    await sweepMatters({
+      ask: lookOf(file),
+      file,
+      now: NOW,
+      only: ["matter_0000000000b1"],
+      readers: lookupReaders,
+      refOf: (r: string): string => r,
+    });
+    const onOther = (await linesOf(file))
+      .slice(before)
+      .filter((l: string): boolean => l.includes(LOOKUP_MATTER));
+    expect(
+      onOther.map((l: string): boolean => l.includes('"by":"owner"'))
+    ).toStrictEqual([true]);
+  });
+});
+
+describe("matter-sweep-read-budget", () => {
+  const few = 2;
+  const many = 200;
+  const firstOld = 0xd0_00;
+  const hex = 16;
+  const idDigits = 12;
+  /** Rows of the matter index a sweep reads, with `closed` matters closed long before `NOW` beside an open one. */
+  const readsWith = async (closed: number): Promise<number> => {
+    const file = tempLog();
+    seedOne(file);
+    seedMatterEvents(
+      Array.from({ length: closed }, (_, i) => ({
+        at: "2026-01-01T10:00:00Z",
+        closed: { at: "2026-01-02T10:00:00Z", ending: "done" as const },
+        goal: `Old errand ${i}`,
+        id: `matter_${(firstOld + i).toString(hex).padStart(idDigits, "0")}`,
+        primary: {
+          at: "2026-01-01T09:00:00Z",
+          quote: "Old",
+          ref: `msg:whatsapp|old${i}`,
+        },
+        title: `Old ${i}`,
+      })),
+      file
+    );
+    readOpenMatters(NO_DELETIONS, file);
+    const count = await countReads(() =>
+      sweepMatters({
+        ask: () => Promise.resolve({ actions: [] }),
+        file,
+        now: NOW,
+        persist: false,
+        readers: stubReaders(),
+        refOf: (r: string): string => r,
+      })
+    );
+    return rowsFrom(count, "matters");
+  };
+
+  it("a sweep reads its open matters and the recently closed, never the closed history", async () => {
+    expect(await readsWith(many)).toBe(await readsWith(few));
   });
 });

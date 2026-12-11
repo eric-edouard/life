@@ -1,8 +1,22 @@
-import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { rmSync } from "node:fs";
+import { appendFile, rm } from "node:fs/promises";
 import { HOUR, MIN } from "../../core/clock";
-import { DECISIONS } from "./agent-question-lines";
-import { readOpenAgentQuestions } from "./agent-questions";
+import { countReads, rowsFrom } from "../../test-data/read-counter";
+import { DECISIONS, DECISIONS_VERSION } from "./agent-question-lines";
+import { CARD_FOLD } from "./agent-question-state";
+import {
+  readAgentQuestionsByIds,
+  readOpenAgentQuestions,
+} from "./agent-questions";
 import { requestDecision, withdrawDeletedDecisions } from "./decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: the test counts the index reads
 import * as store from "./decision-store";
@@ -45,4 +59,52 @@ test("decisions-poll-work: unchanged polls read the closure once; a line or a cl
   withdrawDeletedDecisions([id], later(3 * HOUR));
   expect(readOpenAgentQuestions(later(3 * HOUR))).toEqual([]);
   expect(reads).toHaveBeenCalledTimes(2);
+});
+
+describe("card-poll-read-budget", () => {
+  const openId = "dec_ffffffffffff";
+  const few = 2;
+  const many = 200;
+  const hex = 16;
+  const idDigits = 12;
+  const draft = {
+    channel: "whatsapp",
+    chat: "166@s.whatsapp.net",
+    styleDigest: "none",
+    text: "Running late",
+    to: "Mai Tran",
+  };
+  const line = (o: object): string =>
+    `${JSON.stringify({ schemaVersion: DECISIONS_VERSION, ...o })}\n`;
+  const asked = (id: string): string =>
+    line({
+      ...ask(1),
+      asker: "planner",
+      at: NOW.toISOString(),
+      draft,
+      id,
+      kind: "asked",
+    });
+  /** Cards read, rows of the card index and records decoded to read the open card, with `history` settled cards before it in its chat. */
+  const readsWith = async (history: number): Promise<number[]> => {
+    await rm(DECISIONS, { force: true });
+    const old = Array.from({ length: history }, (_, i) => {
+      const id = `dec_${i.toString(hex).padStart(idDigits, "0")}`;
+      return `${asked(id)}${line({ at: NOW.toISOString(), id, kind: "withdrawn", why: "old" })}`;
+    });
+    await appendFile(DECISIONS, `${old.join("")}${asked(openId)}`);
+    // The index caught up first: what is counted is the poll's read, not the mirror's catch-up.
+    store.readUnsettledDecisionIds(CARD_FOLD);
+    let read: string[] = [];
+    const count = await countReads(() => {
+      read = readAgentQuestionsByIds([openId], later(MIN)).map((d) => d.id);
+    });
+    return [read.length, rowsFrom(count, "decision_cards"), count.decoded];
+  };
+
+  it("an open draft card's read takes its chat's unsettled cards and recent lines, never the chat's settled history", async () => {
+    // Once to warm the process's caches (settings, merges), then with little and much history.
+    await readsWith(few);
+    expect(await readsWith(many)).toStrictEqual(await readsWith(few));
+  });
 });

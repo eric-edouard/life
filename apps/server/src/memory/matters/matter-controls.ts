@@ -1,4 +1,6 @@
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { notDone, Refused } from "../../core/refused";
 import { InstructionId } from "../../records/fields";
 import type { MatterControl, MatterNow } from "../../records/matter-event";
 import { backendPrefix, canRestoreTodoItems } from "../../todo-list/backend";
@@ -50,7 +52,7 @@ function appendHis(
 ) {
   const words = o.said?.trim();
   const said = words && words.length <= 2000 ? { said: words } : {};
-  const { events, matters } = appendMatterEvents(
+  const { events, matters, refused } = appendMatterEvents(
     drafts.map(
       (draft) =>
         ({
@@ -63,6 +65,10 @@ function appendHis(
     ),
     { file: o.file }
   );
+  // Another process held the matter index past the wait: his tap did nothing, and he hears it.
+  if (refused.some((r) => r.reason === "busy")) {
+    throw notDone("the matter is busy: try again in a moment.");
+  }
   return {
     eventId: events.at(-1)?.id,
     isWritten: events.some((e) => e.by === "owner"),
@@ -238,9 +244,18 @@ export function endStepsOnRecords(
   const at = (o.now ?? clock()).toISOString();
   return readOpenMatters(undefined, file, o.index).flatMap((m) => {
     const drafts = stepEndingsOf(m, ended, o.by);
-    return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
-      ? [m.id]
-      : [];
+    try {
+      return drafts.length > 0 && appendHis(m.id, drafts, { at, file }).matter
+        ? [m.id]
+        : [];
+    } catch (error) {
+      // Code's endings (extraction, the to-do ledger) never fail their own pass on a busy index: logged, not thrown.
+      if (o.by === "code" && error instanceof Refused) {
+        log("matter.stale_write", { matter: m.id, why: error.message });
+        return [];
+      }
+      throw error;
+    }
   });
 }
 

@@ -56,6 +56,21 @@ export const readUnmergedMatters = (
 ): MatterNow[] =>
   readMattersWhere("status != 'merged'", d, file, index, busyMs);
 
+/** The sweep's matters: open and closing, and those closed since `closedSince` (ms), whose last event is that recent. */
+export const readSweepMatters = (
+  closedSince: number,
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG
+): MatterNow[] =>
+  readMattersWhere(
+    "status in ('open', 'closing') or (status = 'closed' and changed_at >= ?)",
+    d,
+    file,
+    indexFileOf(file),
+    DEFAULT_BUSY_MS,
+    closedSince
+  );
+
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
 export const readMattersSince = (
   from: number,

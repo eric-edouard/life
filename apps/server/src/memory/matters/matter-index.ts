@@ -104,8 +104,8 @@ function upsertFoldMatters(
   );
   const upsert = db.query(
     `insert or replace into matters
-      (id, position, status, merged_into, primary_ref, latest_ref_at, matter_json, holds_json, accepted_json)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      (id, position, status, merged_into, primary_ref, latest_ref_at, changed_at, matter_json, holds_json, accepted_json)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
   for (const m of fold.byId.values()) {
     const accepted = fold.accepted.get(m.id) ?? [];
@@ -116,6 +116,7 @@ function upsertFoldMatters(
       m.mergedInto ?? null,
       m.primary.ref,
       latestRefAtOf(m),
+      Date.parse(m.lastEventAt),
       JSON.stringify(m),
       JSON.stringify(holdsByMatter.get(m.id) ?? []),
       JSON.stringify(accepted)

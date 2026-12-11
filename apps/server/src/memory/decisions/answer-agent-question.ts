@@ -16,6 +16,7 @@ import {
   Ended,
   isTypedCard,
   Ran,
+  SendFailed,
   withdrawnOf,
 } from "./agent-question-lines";
 import type { Act } from "./agent-question-state";
@@ -208,6 +209,17 @@ function preemptChatOf(d: Omit<AgentQuestion, "state">, now: Date) {
   }
 }
 
+/** Card `d`'s newest read-time void, when the stored answer is the one it voided: never another process's answer just written. */
+export const unstoredVoidOf = (
+  d: Pick<AgentQuestion, "voided">,
+  storedAnswer: Answered | undefined
+): NonNullable<AgentQuestion["voided"]>[number] | undefined => {
+  const last = d.voided?.at(-1);
+  return storedAnswer && isDeepStrictEqual(storedAnswer, last?.answer)
+    ? last
+    : undefined;
+};
+
 /**
  * Records his answer to an open decision: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
@@ -272,9 +284,13 @@ export async function answerAgentQuestion(
     schemaVersion: DECISIONS_VERSION,
     via,
   };
-  // A look that never finished is only worked out when read: write its `not_found`, so this answer is the one kept.
-  if (d.doneSeen?.state === "not_found" && readAll().get(id)?.answer) {
-    appendJsonl(DECISIONS, DoneSeen, [d.doneSeen]);
+  // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
+  // line, so the stored fold voids the old answer too and this one is kept.
+  const voidedNow = unstoredVoidOf(d, readAll().get(id)?.answer);
+  if (voidedNow?.doneSeen) {
+    appendJsonl(DECISIONS, DoneSeen, [voidedNow.doneSeen]);
+  } else if (voidedNow?.notSent) {
+    appendJsonl(DECISIONS, SendFailed, [voidedNow.notSent]);
   }
   appendJsonl(DECISIONS, Answered, [line]);
   const stored = readAll().get(id);

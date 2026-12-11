@@ -289,3 +289,6 @@ export async function filterMatterBatch(
     return { failedOpen: true, review: true };
   }
 }
+
+/** How long a closed matter may still be reopened by new evidence: the arrival filter's window, and the sweep's. */
+export { REOPEN_WINDOW_MS };

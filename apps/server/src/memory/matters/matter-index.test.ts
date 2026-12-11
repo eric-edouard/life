@@ -659,8 +659,8 @@ it("matter-index-extract-window: numeric source bounds exclude old, dropped and 
   db.run(`with recursive history(n) as (
     select 1 union all select n + 1 from history where n < 100000
   ) insert into matters
-    (id, position, status, merged_into, primary_ref, latest_ref_at, matter_json, holds_json, accepted_json)
-    select 'old-' || n, n, 'closed', null, 'old-ref', 0, 'bad json', '[]', '[]' from history`);
+    (id, position, status, merged_into, primary_ref, latest_ref_at, changed_at, matter_json, holds_json, accepted_json)
+    select 'old-' || n, n, 'closed', null, 'old-ref', 0, 0, 'bad json', '[]', '[]' from history`);
   // If filtering happened after decoding, these unrelated rows would break the read.
   db.run("update matters set matter_json = 'bad json' where id != ?", [B]);
   db.close();
