@@ -1,12 +1,82 @@
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { clock } from "../../core/clock";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { SOURCE_NAMES } from "../../core/source-name";
+
+const JOB_FAILURE_LOOP = 3;
+const NIGHT_MAX_HOURS = 8;
+const BACKUP_MAX_HOURS = 6;
+const POLL_GRACE_MINUTES = 5;
 
 const JOB_STATUS = join(LIFE_STATE_DIR, "jobs");
+
+// Only current declarations are read; retired files cannot keep a warning alive.
+const JOB_TIMEOUTS: Record<string, number | undefined> = {
+  backfill: NIGHT_MAX_HOURS * HOUR,
+  backup: BACKUP_MAX_HOURS * HOUR,
+  "gateway.start": POLL_GRACE_MINUTES * MIN,
+  nightly: NIGHT_MAX_HOURS * HOUR,
+  "voice.start": 2 * HOUR,
+  "watch.poll": POLL_GRACE_MINUTES * MIN,
+  "chat-sync.sync": 2 * MIN,
+  ...Object.fromEntries(
+    [
+      "watch.files",
+      "watch.arrivals",
+      "watch.voice-naming",
+      "watch.icons",
+      "watch.appointments",
+      "watch.release-steps",
+      "watch.apple-health",
+      "watch.todo-list",
+      "watch.lock",
+      "watch.done-seen",
+      "watch.access-seen",
+      "watch.matter-waits",
+      "watch.sign-back-in",
+      "watch.sign-ins",
+      "watch.process-logs",
+      "watch.resources",
+      "watch.embed",
+      "watch.describe",
+      "watch.pictures",
+      "watch.draft-files",
+      "watch.style-refresh",
+      "chat-sync.index",
+      "chat-sync.changed",
+      "chat-sync.typing",
+      "chat-sync.imessage-typing",
+      "chat-sync.reach",
+    ].map((name) => [name, undefined])
+  ),
+  ...Object.fromEntries(
+    SOURCE_NAMES.flatMap((name) => [
+      [`archive.${name}`, POLL_GRACE_MINUTES * MIN],
+      [`chat-sync.in-place.${name}`, MIN],
+    ])
+  ),
+};
+const jobTimeoutOf = (job: {
+  name: string;
+  timeout?: number;
+  every: number;
+}): number => job.timeout ?? JOB_TIMEOUTS[job.name] ?? job.every;
+
+// Healthy hot runs stay in memory. Persist only a health transition, failure-loop threshold or real overrun.
+const healthKeyOf = (status: JobStatus | undefined): string =>
+  JSON.stringify(
+    status && [
+      status.isOff,
+      Math.min(status.consecutiveFailures ?? 0, JOB_FAILURE_LOOP),
+      status.lastError,
+      Boolean(status.startedAt),
+      status.pid,
+      status.timeout,
+    ]
+  );
 
 type JobStatus = {
   every: number;
@@ -28,6 +98,7 @@ interface JobDefinition<T, A extends unknown[]> {
   isOn?: () => boolean;
   name: string;
   onFailure?: (error: unknown) => void;
+  persistRuns?: boolean;
   run: (...args: A) => T | Promise<T>;
   timeout?: number;
 }
@@ -46,7 +117,7 @@ const startedJobStatus = (
     name: job.name,
     pid: process.pid,
     startedAt: now,
-    timeout: job.timeout ?? job.every,
+    timeout: jobTimeoutOf(job),
   };
   if (previous?.startedAt && previous.pid !== process.pid) {
     status.lastError = "process exited before completion";
@@ -83,20 +154,41 @@ const supervisedJob = <T, A extends unknown[]>(
   }
 ) => {
   let isRunning = false;
+  let latest = deps.read();
+  let persisted = latest && { ...latest };
+  const save = (status: JobStatus): void => {
+    if (healthKeyOf(status) !== healthKeyOf(persisted)) {
+      deps.write(status);
+      persisted = { ...status };
+    }
+  };
   const run = async (...args: A) => {
     if (isRunning) {
       return;
     }
-    const status = startedJobStatus(job, deps.read(), deps.now());
+    const status = startedJobStatus(job, latest, deps.now());
+    latest = status;
     if (status.isOff) {
       status.startedAt = undefined;
-      deps.write(status);
+      save(status);
       return;
     }
     isRunning = true;
     const failed = failureReporter(job, status, deps.now);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     try {
-      deps.write(status);
+      if (job.persistRuns ?? job.every >= MIN) {
+        save(status);
+      } else {
+        deadline = setTimeout(() => {
+          try {
+            save(status);
+          } catch (error) {
+            log("run.error", { ...errorOf(error), step: job.name });
+          }
+        }, status.timeout);
+        deadline.unref();
+      }
       const value = await job.run(...args);
       const failure = job.failureOf?.(value);
       if (failure) {
@@ -109,9 +201,10 @@ const supervisedJob = <T, A extends unknown[]>(
       failed(e);
       return { error: e, ok: false as const };
     } finally {
+      clearTimeout(deadline);
       status.startedAt = undefined;
       try {
-        deps.write(status);
+        save(status);
       } finally {
         isRunning = false;
       }
@@ -138,23 +231,24 @@ const supervisedJob = <T, A extends unknown[]>(
         log("run.error", { ...errorOf(error), step: job.name });
       });
     },
-    timeout: job.timeout ?? job.every,
+    timeout: jobTimeoutOf(job),
   };
 };
 
 /** One small machine record per declared job, never the historical run log. */
 const readJobStatuses = (now = clock().getTime()) => {
-  const files = existsSync(JOB_STATUS) ? readdirSync(JOB_STATUS) : [];
-  return files
-    .filter((name): boolean => name.endsWith(".json"))
-    .flatMap((file) => {
-      const status = readJson<JobStatus>(join(JOB_STATUS, file));
-      if (!status) {
-        return [];
-      }
-      const state = jobStateOf(status, now);
-      return [{ ...status, state }];
-    });
+  return Object.keys(JOB_TIMEOUTS).flatMap((name) => {
+    const status = readJson<JobStatus>(join(JOB_STATUS, `${name}.json`));
+    if (!status || status.name !== name) {
+      return [];
+    }
+    // Use current policy even when an older process wrote a retired timeout.
+    const current = {
+      ...status,
+      timeout: JOB_TIMEOUTS[name] ?? status.every,
+    };
+    return [{ ...current, state: jobStateOf(current, now) }];
+  });
 };
 
 /** A timeout is a read-time warning; neither a warning nor a dead process releases a service lock here. */
@@ -194,4 +288,4 @@ const jobStateOf = (
 
 export type { JobStatus };
 
-export { jobStateOf, readJobStatuses, supervisedJob };
+export { JOB_FAILURE_LOOP, jobStateOf, readJobStatuses, supervisedJob };

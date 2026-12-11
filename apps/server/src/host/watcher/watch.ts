@@ -269,6 +269,7 @@ async function listen(
   const pollJob = supervisedJob({
     every: MIN,
     name: "watch.poll",
+    persistRuns: false,
     onFailure: () => undefined,
     run: async () => {
       const page = await poll(

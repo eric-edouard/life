@@ -370,11 +370,12 @@ export async function imessageTypingPass(
     typing: isTyping ? [chatOf(ref).chat] : [],
   });
   for (const [ref, was] of last) {
-    if (!open.includes(ref)) {
-      last.delete(ref);
-      if (was) {
-        facts.push(fact(ref, false));
-      }
+    if (open.includes(ref)) {
+      continue;
+    }
+    last.delete(ref);
+    if (was) {
+      facts.push(fact(ref, false));
     }
   }
   // Typing still on renews its row (`expireTyping` would drop it after `TYPING_MS`) with no fact: nothing moved.
@@ -624,6 +625,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const indexJob = supervisedJob({
     every: MIN,
     name: "chat-sync.index",
+    persistRuns: false,
     run: () => deps.index(),
   });
 
@@ -655,6 +657,7 @@ export function startChatSync(deps: ChatSyncDeps = chatSyncDepsNow()) {
   const changed = supervisedJob({
     every: MIN,
     name: "chat-sync.changed",
+    persistRuns: false,
     run: (): void => {
       suggestions.arrived(changedPass(db, deps, deps.sources()));
       indexSoon();

@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { MIN, SECOND } from "../../core/clock";
 import type { JobStatus } from "./job-status";
-import { jobStateOf, supervisedJob } from "./job-status";
+import { JOB_FAILURE_LOOP, jobStateOf, supervisedJob } from "./job-status";
 import { WATCH_JOBS } from "./watch-jobs";
 
 describe("job overlap", (): void => {
-  test("host-jobs-no-overlap: pending work skips a tick and retries after settlement", async (): Promise<void> => {
+  it("host-jobs-no-overlap: pending work skips a tick and retries after settlement", async (): Promise<void> => {
     let status: JobStatus | undefined;
     let calls = 0;
     let now = "2026-10-26T12:00:00.000Z";
@@ -42,20 +42,19 @@ describe("job overlap", (): void => {
     expect(calls).toBe(2);
   });
 
-  test("host-job-inventory: every timed job has one name, cadence and status timeout", (): void => {
+  it("host-job-inventory: every timed job has one name, cadence and status timeout", (): void => {
     expect(new Set(WATCH_JOBS.map((job) => job.name)).size).toBe(
       WATCH_JOBS.length
     );
     for (const job of WATCH_JOBS) {
       expect(job.every).toBeGreaterThan(0);
       expect(job.timeout).toBeGreaterThan(0);
-      expect(job.timeout).toBeLessThanOrEqual(job.every);
     }
   });
 });
 
 describe("job switches", (): void => {
-  test("host-job-off-is-not-success: disabled work records off without starting or claiming a successful run", async (): Promise<void> => {
+  it("host-job-off-is-not-success: disabled work records off without starting or claiming a successful run", async (): Promise<void> => {
     let status: JobStatus | undefined;
     const job = supervisedJob(
       {
@@ -81,7 +80,7 @@ describe("job switches", (): void => {
 });
 
 describe("job results", (): void => {
-  test("host-job-domain-protocol: direct operations preserve arguments, results and thrown errors while retaining failed outcomes", async (): Promise<void> => {
+  it("host-job-domain-protocol: direct operations preserve arguments, results and thrown errors while retaining failed outcomes", async (): Promise<void> => {
     let status: JobStatus | undefined;
     const failure = new Error("domain failure");
     const job = supervisedJob(
@@ -116,7 +115,7 @@ describe("job results", (): void => {
 });
 
 describe("job failure history", (): void => {
-  test("host-job-failure-and-stuck-status: failure is retained independently of a later success", async (): Promise<void> => {
+  it("host-job-failure-and-stuck-status: failure is retained independently of a later success", async (): Promise<void> => {
     let status: JobStatus | undefined;
     const failures = [new Error("permission missing")];
     let now = "2026-10-26T12:00:00.000Z";
@@ -152,7 +151,7 @@ describe("job failure history", (): void => {
 });
 
 describe("stuck jobs", (): void => {
-  test("host-job-failure-and-stuck-status: a pending promise becomes stuck within its interval without another writer", (): void => {
+  it("host-job-failure-and-stuck-status: a pending promise becomes stuck within its interval without another writer", (): void => {
     const status: JobStatus = {
       every: MIN,
       name: "watch.done-seen",
@@ -170,5 +169,109 @@ describe("stuck jobs", (): void => {
       jobStateOf(status, Date.parse("2026-12-10T10:00:01Z"), () => false)
     ).toBe("failed");
     expect(status.startedAt).toBe("2026-12-10T10:00:00Z");
+  });
+});
+
+const HEALTHY_TICKS = 1000;
+const FAILED_TICKS = 10;
+const hotJobFixture = () => {
+  const writes: JobStatus[] = [];
+  const failures: Error[] = [];
+  let now = 0;
+  const job = supervisedJob(
+    {
+      every: SECOND,
+      name: "chat-sync.typing",
+      onFailure: () => undefined,
+      run: () => {
+        const failure = failures.at(0);
+        if (failure) {
+          throw failure;
+        }
+      },
+    },
+    {
+      now: () => {
+        now += SECOND;
+        return new Date(now).toISOString();
+      },
+      read: () => undefined,
+      write: (status) => {
+        writes.push({ ...status });
+      },
+    }
+  );
+  const ticks = async (remaining: number): Promise<void> => {
+    if (remaining === 0) {
+      return;
+    }
+    await job.run();
+    await ticks(remaining - 1);
+  };
+  return { writes, failures, job, ticks };
+};
+
+describe("hot job health", (): void => {
+  it("host-hot-job-health-transitions: healthy one-second ticks do not rewrite health files", async (): Promise<void> => {
+    const { failures, ticks, writes, job } = hotJobFixture();
+    await ticks(HEALTHY_TICKS);
+    expect(writes).toHaveLength(1);
+    failures.push(new Error("typing failed"));
+    await ticks(FAILED_TICKS);
+    expect([writes.length, writes.at(-1)?.consecutiveFailures]).toEqual([
+      JOB_FAILURE_LOOP + 1,
+      JOB_FAILURE_LOOP,
+    ]);
+    failures.pop();
+    await job.run();
+    expect(writes).toHaveLength(JOB_FAILURE_LOOP + 2);
+    expect(writes.at(-1)).toMatchObject({
+      consecutiveFailures: 0,
+      startedAt: undefined,
+    });
+  });
+
+  it("host-hot-job-overrun-keeps-guard: a real overrun is persisted while the hot run still holds its guard", async (): Promise<void> => {
+    const pending = {
+      done: Promise.withResolvers<void>(),
+      overrun: Promise.withResolvers<void>(),
+    };
+    const observed: { status?: JobStatus; calls: number } = { calls: 0 };
+    const job = supervisedJob(
+      {
+        every: SECOND,
+        name: "test.hot-overrun",
+        timeout: 1,
+        run: () => {
+          observed.calls += 1;
+          return pending.done.promise;
+        },
+      },
+      {
+        now: () => "2026-12-10T10:00:00Z",
+        read: () => undefined,
+        write: (next) => {
+          observed.status = { ...next };
+          if (next.startedAt) {
+            pending.overrun.resolve();
+          }
+        },
+      }
+    );
+    const running = job.run();
+    await pending.overrun.promise;
+    expect(
+      observed.status &&
+        jobStateOf(
+          observed.status,
+          Date.parse("2026-12-10T10:00:01Z"),
+          () => true
+        )
+    ).toBe("stuck");
+    await job.run();
+    expect(observed.calls).toBe(1);
+    pending.done.resolve();
+    await running;
+    expect(observed.status?.startedAt).toBeUndefined();
   });
 });

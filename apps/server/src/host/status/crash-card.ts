@@ -4,14 +4,14 @@ import type { Card } from "./card";
 import { firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
-// `crash`), and a desk tick's step failing (`runSteps`, logged once per failure, of step `desk.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
+// `crash`), and a desk tick's step failing (logged once per failure, of step `desk.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
 // alert (`redCards`) takes either, keyed to the loop's own day (`alertKeyOf`), so a loop between two ticks is mailed once.
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
   command?: unknown;
 };
 
-/** The prefix of a desk tick step's name in its error line (`runSteps`). */
+/** The prefix of a desk tick step's name in its error line. */
 export const TICK_STEP = "desk.tick.";
 
 /** A helper's crash, or a desk tick's step failing: its log line. */

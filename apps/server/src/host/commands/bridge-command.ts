@@ -30,6 +30,8 @@ import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 import { messagingStatus } from "./messaging-status-command";
 
+const INTERRUPTED = 130;
+
 const {
   BRIDGES,
   cookieValues,
@@ -89,7 +91,7 @@ function ask(name: string, isHidden: boolean): string {
   // Ctrl-C still ends the CLI, its echo given back first.
   const abort = (): never => {
     echo(true);
-    process.exit(130);
+    process.exit(INTERRUPTED);
   };
   process.once("SIGINT", abort);
   echo(false);
@@ -121,15 +123,15 @@ async function signIn(step: CookieStep) {
       `Sign in to ${step.url} in the Chrome window that opens; it closes by itself once you're in.`
     );
     const controller = new AbortController();
-    const abort = (): never => {
-      controller.abort();
-      process.exit(130);
-    };
+    const abort = (): void => controller.abort();
     process.once("SIGINT", abort);
     try {
       return await signInWithChrome(step, controller.signal);
     } finally {
       process.off("SIGINT", abort);
+      if (controller.signal.aborted) {
+        process.exit(INTERRUPTED);
+      }
     }
   }
   // Read from the clipboard: a copied request is several lines, longer than a terminal line can hold.
