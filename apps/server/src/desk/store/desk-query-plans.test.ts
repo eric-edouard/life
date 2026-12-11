@@ -119,7 +119,7 @@ const readEveryDeskRead = (
     turns.turnsEndedIn(db, "2026-12-01", "2026-12-02")
   );
   read("sessionTurnsOf", () => turns.sessionTurnsOf(db, ["agent"]));
-  read("assignmentTurnsOf", () => turns.assignmentTurnsOf(db, "assignment"));
+  read("assignmentSpendOf", () => turns.assignmentSpendOf(db, "assignment"));
   read("matterDirectTurnsOf", () => turns.matterDirectTurnsOf(db, "matter"));
   read("estimateOf", () => turns.estimateOf(db, "lookup"));
   read("threadEntriesAskedIn", () =>

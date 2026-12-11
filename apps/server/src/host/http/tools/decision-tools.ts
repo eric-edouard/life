@@ -116,6 +116,13 @@ export const DECISION_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({
+      beforeId: z
+        .int()
+        .nonnegative()
+        .optional()
+        .describe(
+          "Continue older entries with nextEntries.beforeId and nextEntries.before"
+        ),
       before: isoDateTime
         .optional()
         .describe("An instant: the page ending there"),
@@ -123,7 +130,8 @@ export const DECISION_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_thread",
-    run: ({ before, ifNot }) => readThread({ before, ifNot }),
+    run: ({ beforeId, before, ifNot }) =>
+      readThread({ beforeId, before, ifNot }),
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has `opening`, his phone's opening screen.",
       [

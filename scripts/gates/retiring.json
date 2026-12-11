@@ -448,7 +448,7 @@
     ],
     "due": "2026-12-24",
     "issue": 2872,
-    "max": 8,
+    "max": 7,
     "until": "#2872 closes: the architecture audit's fix plan has landed"
   },
   {

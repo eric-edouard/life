@@ -745,7 +745,7 @@ test("only his own app's read gets his payment cards' payee IBAN: never an agent
   expect(hisDecisionsOf([card], false)).toEqual([card]);
 });
 
-test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, or with no list, it is whole", () => {
+test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, it is whole and an oversized object without a list asks to narrow the read", () => {
   const read = {
     decisions: Array.from({ length: 40 }, (_, i) => ({
       ref: `dec_/${i}`,
@@ -760,7 +760,11 @@ test("an agent's read over its budget keeps the head of its longest list, in its
   expect(cut.cut).toMatchObject({ field: "decisions", kept: 10, of: 40 });
   expect(cut.total).toBe(40);
   expect(withinBudgetOf(read, 100_000)).toBe(JSON.stringify(read));
-  expect(withinBudgetOf({ text: "y".repeat(2000) }, 1500)).toBe(
-    JSON.stringify({ text: "y".repeat(2000) })
-  );
+  expect(
+    JSON.parse(withinBudgetOf({ text: "y".repeat(2000) }, 1500))
+  ).toMatchObject({
+    cut: {
+      why: "over 1500 characters: narrow the read (a smaller limit, a filter)",
+    },
+  });
 });

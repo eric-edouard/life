@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { explainedOf } from "../../test-data/query-plan-fixture";
 import { openBridged } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
 import { readBridged } from "../bridges/bridged-reads";
@@ -19,7 +20,11 @@ import {
   isInstagramExport,
   readExportChats,
 } from "./instagram-export";
-import { copyInstagramExport } from "./instagram-export-copy";
+import {
+  copyInstagramExport,
+  INSTAGRAM_HELD_PAGE,
+  readHeld,
+} from "./instagram-export-copy";
 
 const INSTAGRAM = NETWORKS.find((n) => n.name === "instagram") as Network;
 const ME = "Sam Rivera";
@@ -109,12 +114,12 @@ test("an export's chats are read as what each message is worth: words decoded, r
   expect(decoded("caf\u00e9")).toBe("caf\u00e9");
   expect(isInstagramExport(root)).toBe(true);
   const chats = readExportChats(root);
-  expect(chats.map((c) => [c.id, c.title])).toEqual([
+  expect(chats.map((c) => [c.id, c.title])).toStrictEqual([
     ["10001", "Ana López"],
     ["10002", "Ben Ito"],
   ]);
   const [ana] = chats;
-  expect(ana?.messages.map((m) => [m.ms - T, m.isCall, m.text])).toEqual([
+  expect(ana?.messages.map((m) => [m.ms - T, m.isCall, m.text])).toStrictEqual([
     [0, false, "Café at 5? \u{1f600}"],
     [3000, false, "https://example.com/reel/1"],
     [4000, true, "Ana López started a video chat"],
@@ -124,7 +129,7 @@ test("an export's chats are read as what each message is worth: words decoded, r
   // The photo the folder holds has its place; a name from another path and a link have none.
   expect(
     ana?.messages.at(-1)?.files.map((f) => [f.name, f.mimeType, !!f.from])
-  ).toEqual([
+  ).toStrictEqual([
     ["a.jpg", "image/jpeg", true],
     ["secret.jpg", "image/jpeg", false],
     ["link.jpg", "image/jpeg", false],
@@ -148,10 +153,12 @@ test("an export is copied once: a second import adds nothing, its rows are read 
     photos: 1,
   });
   // A dry run writes nothing.
-  expect(readBridged(INSTAGRAM, new Date(0), undefined, { archive })).toEqual(
-    []
+  expect(
+    readBridged(INSTAGRAM, new Date(0), undefined, { archive })
+  ).toStrictEqual([]);
+  expect(copyInstagramExport(root, { archive, bridges, now })).toStrictEqual(
+    dry
   );
-  expect(copyInstagramExport(root, { archive, bridges, now })).toEqual(dry);
   // A second run adds nothing, and still says the export's span: what a stopped import left is described and collected.
   expect(copyInstagramExport(root, { archive, bridges, now })).toMatchObject({
     added: 0,
@@ -162,7 +169,7 @@ test("an export is copied once: a second import adds nothing, its rows are read 
   });
   const read = readBridged(INSTAGRAM, new Date(0), undefined, { archive });
   // With no bridge and no earlier copy, a chat is named by its export id and a person by their name.
-  expect(read.map((e) => [e.chat, e.sender, e.text])).toEqual([
+  expect(read.map((e) => [e.chat, e.sender, e.text])).toStrictEqual([
     ["10001", "Ana López", "Café at 5? \u{1f600}"],
     ["10002", "Ben Ito", "hello"],
     ["10001", "me", "https://example.com/reel/1"],
@@ -170,7 +177,7 @@ test("an export is copied once: a second import adds nothing, its rows are read 
     ["10001", "me", ""],
   ]);
   // The start and its end are one call of a minute.
-  expect(read[3]?.phoneCall).toEqual({
+  expect(read[3]?.phoneCall).toStrictEqual({
     seconds: 60,
     until: "2025-03-10T09:01:04.000Z",
     video: true,
@@ -179,10 +186,10 @@ test("an export is copied once: a second import adds nothing, its rows are read 
   expect(kept?.ref).toBe(`instagram:export:10001/${T + 70_000}/1`);
   expect(kept?.path).toBe(join(archive, "media/instagram/export/10001/a.jpg"));
   expect(existsSync(kept?.path ?? "")).toBe(true);
-  expect(tags.map((f) => f.path)).toEqual([undefined, undefined]);
+  expect(tags.map((f) => f.path)).toStrictEqual([undefined, undefined]);
   expect(
     incomingArchived("instagram", "eventId", undefined, archive).rows
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 test("a chat lands where the archive already holds it: the bridge's room by the chat's id, else the chat sharing its instants; what is held is not doubled", () => {
@@ -232,7 +239,7 @@ test("a chat lands where the archive already holds it: the bridge's room by the 
     (e) => e.id.endsWith(String(T + 4 * 60_000)) || e.chat === "!ben:life.local"
   );
   // Ana's fifth message joins Beeper's chat under the id Beeper gave her; Ben's is in the bridge's room, under the bridge's id for him.
-  expect(added.map((e) => [e.chat, e.sender, e.text])).toEqual([
+  expect(added.map((e) => [e.chat, e.sender, e.text])).toStrictEqual([
     ["!ben:life.local", "777", "hello"],
     ["!beeper:beeper.local", "555", "m4"],
   ]);
@@ -276,5 +283,77 @@ test("two chats with a file of the same millisecond keep two files", () => {
     readBridged(INSTAGRAM, new Date(0), undefined, { archive }).flatMap((e) =>
       (e.files ?? []).map((f) => f.ref)
     )
-  ).toEqual([`instagram:export:10001/${T}/1`, `instagram:export:10002/${T}/1`]);
+  ).toStrictEqual([
+    `instagram:export:10001/${T}/1`,
+    `instagram:export:10002/${T}/1`,
+  ]);
+});
+
+describe("capture-bounded-ingest", () => {
+  it("held Instagram rows are released between SQL pages", () => {
+    const { archive } = dirs();
+    const db = openBridged("instagram", archive);
+    db.run(
+      `with recursive ids(id) as (select 1 union all select id + 1 from ids where id < ?)
+      insert into messages (chat, id, eventId, at, seenAt, text, fromMe, sender, type, deleted)
+      select 'chat', id, 'export:' || id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'words', 0, 'other', 'm.text', 0 from ids`,
+      [INSTAGRAM_HELD_PAGE + 1]
+    );
+    const rows = readHeld(archive, { chat: "chat" });
+    try {
+      expect(rows.next().value?.text).toBe("words");
+      db.run(
+        `insert into messages (chat, id, eventId, at, seenAt, text, fromMe, sender, type, deleted)
+        values ('chat', ?, 'export:last', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'words', 0, 'other', 'm.text', 0)`,
+        [INSTAGRAM_HELD_PAGE + 2]
+      );
+      expect(Array.from(rows)).toHaveLength(INSTAGRAM_HELD_PAGE + 1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("capture-bounded-ingest import matching", () => {
+  it("scans global instants once and searches candidate chats through their chat/time index", () => {
+    const { archive, bridges } = dirs();
+    const db = openBridged("instagram", archive);
+    db.run(
+      `with recursive ids(id) as (select 1 union all select id + 1 from ids where id < ?)
+      insert into messages (chat, id, eventId, at, seenAt, text, fromMe, sender, type, deleted)
+      select 'unrelated', id, 'export:' || id, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'unrelated', 0, 'other', 'm.text', 0 from ids`,
+      [INSTAGRAM_HELD_PAGE * 2 + 1]
+    );
+    db.close();
+    const source = exportOf(
+      Object.fromEntries([
+        [
+          "ana_10001",
+          { other: "Ana", messages: [said("Ana", T, { content: "hello" })] },
+        ],
+        [
+          "ben_10002",
+          {
+            other: "Ben",
+            messages: [said("Ben", T + 1, { content: "hello" })],
+          },
+        ],
+      ])
+    );
+    const queries = explainedOf(() => {
+      expect(
+        copyInstagramExport(source, { archive, bridges, dry: true }).added
+      ).toBe(2);
+    });
+    expect(
+      queries
+        .filter((q) => q.sql.includes("where m.rowid >"))
+        .reduce((n, q) => n + (q.runs ?? 0), 0)
+    ).toBe(Math.ceil((INSTAGRAM_HELD_PAGE * 2 + 1) / INSTAGRAM_HELD_PAGE) + 1);
+    expect(
+      queries
+        .flatMap((q) => q.plan)
+        .some((step) => step.includes("messages_by_chat_at"))
+    ).toBe(true);
+  });
 });

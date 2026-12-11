@@ -111,9 +111,13 @@ async function answer(
     if (a === null) {
       return respond("Give more to look for.", true);
     }
-    return respond(shown(withinBudgetOf(a, budget)), false);
+    return respond(shown(withinBudgetOf(a, budget - shown("").length)), false);
   } catch (e) {
-    return respond((e as Error).message, true, refusalKindOf(e));
+    return respond(
+      withinBudgetOf((e as Error).message, budget),
+      true,
+      refusalKindOf(e)
+    );
   }
 }
 
@@ -124,7 +128,12 @@ const PAGE = z.object({
     .regex(/^\d+$/)
     .optional()
     .describe("The `next` of the last page"),
-  limit: z.int().min(1).max(500).optional().describe("Default: all"),
+  limit: z
+    .int()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe("Default: 100 for agents; whole for owner apps"),
 });
 
 /**
@@ -152,29 +161,38 @@ export function answerPageOf<A>(
 
 /** The most a read gives an agent on the reads-only server (`mode` `reads`), in characters: about 8k tokens, a fraction of its context. */
 const READ_BUDGET = 30_000;
+/** Default rows in an agent's paged list, within its response's character budget. */
+const AGENT_PAGE = 100;
 
 /**
  * Read `a` as JSON within `budget` characters: past it, the head of its longest list (a read lists in its own order,
- * the most pressing first) halved until it fits, and `cut` says what was left out. A read with no list stays whole:
- * its runtime's own cap holds it. A read in words keeps its head, a last line saying what was cut. Pure.
+ * the most pressing first) halved until it fits, and `cut` says what was left out. A read with no list answers a refusal to narrow the read when it exceeds the budget. A read in words keeps its head, a last line saying what was cut. Pure.
  */
-export function withinBudgetOf(a: object | string, budget: number) {
+export function withinBudgetOf(a: object | string, budget: number): string {
   if (typeof a === "string") {
-    return a.length <= budget
-      ? a
-      : `${a.slice(0, budget)}\n\n[cut: ${budget} of ${a.length} characters kept: narrow the read (a shorter range, a filter)]`;
+    if (a.length <= budget) {
+      return a;
+    }
+    const note = `\n\n[cut: of ${a.length} characters: narrow the read (a shorter range, a filter)]`;
+    return `${a.slice(0, Math.max(0, budget - note.length))}${note}`;
   }
   const whole = JSON.stringify(a);
-  if (whole.length <= budget || Array.isArray(a)) {
+  if (whole.length <= budget) {
     return whole;
   }
-  const read = a as Record<string, unknown>;
+  const refusal = (): string =>
+    JSON.stringify({
+      cut: {
+        why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
+      },
+    });
+  const read = (Array.isArray(a) ? { items: a } : a) as Record<string, unknown>;
   const [longest] = Object.entries(read)
     .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
     .map((e) => [e, JSON.stringify(e[1]).length] as const)
     .sort((x, y) => y[1] - x[1]);
   if (!longest) {
-    return whole;
+    return refusal();
   }
   const [field, all] = longest[0];
   const cutOf = (count: number) => ({
@@ -198,7 +216,8 @@ export function withinBudgetOf(a: object | string, budget: number) {
   while (kept > 1 && lengthOf(kept) > budget) {
     kept = Math.ceil(kept / 2);
   }
-  return kept === all.length ? whole : JSON.stringify(cutOf(kept));
+  const result = kept === all.length ? whole : JSON.stringify(cutOf(kept));
+  return result.length <= budget ? result : refusal();
 }
 
 /** A call's arguments as its `mcp.call` line keeps them: their names, never their values (his words can be in them). */
@@ -310,41 +329,52 @@ const standardSchemaOf = (s: z.ZodObject): StandardSchemaWithJSON => {
   };
 };
 
-/** A definition's strict input and the schema clients see: fixed by the definition, so made once per process. */
-interface CompiledTool {
-  input: z.ZodObject;
-  schema: StandardSchemaWithJSON;
-}
-const COMPILED = new WeakMap<z.ZodObject, Map<string, CompiledTool>>();
+/** JSON schema metadata cached by the original input and its transport fields. */
+const COMPILED = new WeakMap<
+  z.ZodObject,
+  Map<string, StandardSchemaWithJSON>
+>();
 
 /**
- * Definition `def` compiled: every input strict, here alone (an argument no tool reads is refused, never silently
- * dropped), with its paging and `ifNot` fields. Made on its input's first server and reused by every later one, each
- * request's included (a door's definition is made per request, its input is not); its description is not compiled (a
- * lazy page reads live settings per request).
+ * Definition `def` compiled: one transport shape declares the JSON schema and strips transport fields before the
+ * original typed input validates once. Unknown arguments are refused here alone. JSON metadata is cached across
+ * per-request servers; each server keeps its typed parser without erasing its input type.
  */
-export const compiledToolOf = ({
+export const compiledToolOf = <S extends z.ZodObject>({
   input,
   paged,
   versioned,
-}: Pick<
-  ToolDefinition<z.ZodObject>,
-  "input" | "paged" | "versioned"
->): CompiledTool => {
-  const byFields = COMPILED.get(input) ?? new Map<string, CompiledTool>();
+}: Pick<ToolDefinition<S>, "input" | "paged" | "versioned">) => {
+  const transportShape = {
+    ...(paged === undefined ? {} : PAGE.shape),
+    ...(versioned === true ? { ifNot: IfNot } : {}),
+  };
+  const byFields =
+    COMPILED.get(input) ?? new Map<string, StandardSchemaWithJSON>();
   COMPILED.set(input, byFields);
   const key = `${paged ?? ""} ${versioned ?? ""}`;
-  const known = byFields.get(key);
-  if (known) {
-    return known;
-  }
-  const strict = input
-    .extend(paged === undefined ? {} : PAGE.shape)
-    .extend(versioned === true ? { ifNot: IfNot } : {})
-    .strict();
-  const compiled = { input: strict, schema: standardSchemaOf(strict) };
-  byFields.set(key, compiled);
-  return compiled;
+  const schema =
+    byFields.get(key) ??
+    standardSchemaOf(input.extend(transportShape).strict());
+  byFields.set(key, schema);
+  const transport = new Set(Object.keys(transportShape));
+  const ownInput = z.preprocess((value, ctx) => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return value;
+    }
+    const own = Object.fromEntries(
+      Object.entries(value).filter(([name]) => !transport.has(name))
+    );
+    if (Object.keys(own).some((name) => !Object.hasOwn(input.shape, name))) {
+      ctx.issues.push({
+        code: "custom",
+        input: value,
+        message: "Unknown argument",
+      });
+    }
+    return own;
+  }, input);
+  return { parse: ownInput.safeParse, schema };
 };
 
 /**
@@ -430,15 +460,46 @@ export function tool<S extends z.ZodObject>(
     return;
   }
   const annotations = ANNOTATIONS[access];
-  const { input: inputSchema, schema } = compiledToolOf(def);
+  const { parse, schema } = compiledToolOf(def);
+  const parsedOf = (args: unknown, isReplayed: boolean) => {
+    const parsed = parse(
+      isReplayed && annotations.readOnlyHint
+        ? boundedByClockOf(args, clock(), dayNow())
+        : args
+    );
+    const paging = PAGE.safeParse(def.paged === undefined ? {} : args);
+    const version = IfNot.safeParse(
+      def.versioned && args !== null && typeof args === "object"
+        ? Reflect.get(args, "ifNot")
+        : undefined
+    );
+    return { parsed, paging, version };
+  };
   const [line, page] = saysOf(description);
   if (page) {
     server.pages.set(name, page);
   }
   // An agent's reads (the reads-only server's, or an agent's grant on the connector) stay within `READ_BUDGET`; his own
   // apps', which carry no agent claim, are whole.
+  const withTransport = (
+    a: ToolAnswer,
+    pageArgs: z.infer<typeof PAGE>,
+    version: string | undefined,
+    isBudgeted: boolean
+  ): ToolAnswer => {
+    const pagedAnswer =
+      typeof def.paged === "string"
+        ? answerPageOf(
+            a,
+            def.paged,
+            pageArgs.limit ?? (isBudgeted ? AGENT_PAGE : undefined),
+            pageArgs.cursor
+          )
+        : a;
+    return def.versioned ? versionedOf(pagedAnswer, version) : pagedAnswer;
+  };
   const isBudgetedOn = (agent: string | undefined) =>
-    server.mode === "reads" || (server.mode === "connector" && !!agent);
+    server.mode !== "connector" || agent !== undefined;
   server.mcp.registerTool(
     name,
     {
@@ -494,11 +555,7 @@ export function tool<S extends z.ZodObject>(
       };
       const isDataCall = isData ?? (access === "read" && !caller.can.isHisRead);
       const isReplayed = isReplayedCopy();
-      const parsed = inputSchema.safeParse(
-        isReplayed && annotations.readOnlyHint
-          ? boundedByClockOf(args, clock(), dayNow())
-          : args
-      );
+      const { parsed, paging, version } = parsedOf(args, isReplayed);
       const result = await answer(
         () => {
           // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
@@ -509,16 +566,22 @@ export function tool<S extends z.ZodObject>(
               return Promise.resolve(RECORDED);
             }
           }
-          if (!parsed.success) {
+          if (!(parsed.success && paging.success && version.success)) {
             throw new Refused(
               "invalid_arguments",
-              `Invalid arguments: ${z.prettifyError(parsed.error)}`
+              parsed.success
+                ? "Invalid paging or version arguments."
+                : `Invalid arguments: ${z.prettifyError(parsed.error)}`
             );
           }
           if (isHisOnly && agent) {
             throw notHis();
           }
-          return runOwn(def, parsed.data as Record<string, unknown>, caller);
+          return def
+            .run(parsed.data, caller)
+            .then((a) =>
+              withTransport(a, paging.data, version.data, isBudgeted)
+            );
         },
         isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
         isDataCall ? name : undefined
@@ -585,20 +648,6 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
     });
     return result;
   });
-}
-
-/** Runs a tool on its own arguments: its page (`paged`) and version (`versioned`) are the definition's, taken off them and applied to its answer. */
-function runOwn<S extends z.ZodObject>(
-  { paged, run, versioned }: ToolDefinition<S>,
-  data: Record<string, unknown>,
-  caller: Caller<LifeServer>
-) {
-  const { cursor, limit, ...unpaged } = data as z.infer<typeof PAGE>;
-  const base = paged ? unpaged : data;
-  const { ifNot, ...own } = base as { ifNot?: string };
-  return run((versioned ? own : base) as z.infer<S>, caller)
-    .then((a) => (paged ? answerPageOf(a, paged, limit, cursor) : a))
-    .then((a) => (versioned ? versionedOf(a, ifNot) : a));
 }
 
 /** A versioned read's answer (`ToolDefinition.versioned`): its own version, the digest of what it answers, never of the files it read (what it reads may change with the clock under the same files); only `unchangedOf` it when the caller holds that version. */

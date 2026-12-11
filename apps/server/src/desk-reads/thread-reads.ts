@@ -22,13 +22,26 @@ export interface ThreadEntryRow {
   words: string | null;
 }
 
-/** The entries asked in [`from`, `to`), not deleted, oldest first. */
-export const threadEntriesAskedIn = (db: Database, from: string, to: string) =>
-  db
-    .query<ThreadEntryRow, [string, string]>(
-      "select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null order by asked_at"
+/** A thread page's maximum rows; callers continue explicitly by entry id. */
+export const THREAD_PAGE = 200;
+
+/** Entries in [`from`, `to`), not deleted, oldest first within the newest bounded page; `beforeId` continues backward. */
+export const threadEntriesAskedIn = (
+  db: Database,
+  from: string,
+  to: string,
+  {
+    beforeId = Number.MAX_SAFE_INTEGER,
+    limit = THREAD_PAGE,
+  }: { beforeId?: number; limit?: number } = {}
+) => {
+  const rows = db
+    .query<ThreadEntryRow, [string, string, number, number]>(
+      "select id, asked_at, words, answer, error, refs, reactions, answered_at, follows from thread_entry where asked_at >= ? and asked_at < ? and deleted_at is null and id < ? order by id desc limit ?"
     )
-    .all(from, to);
+    .all(from, to, beforeId, Math.max(1, Math.min(THREAD_PAGE, limit)));
+  return rows.reverse();
+};
 
 /** Whether any entry was asked before `at`. */
 export const hasThreadEntryBefore = (db: Database, at: string) =>

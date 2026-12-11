@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
@@ -42,75 +43,190 @@ interface Held {
   text: string;
 }
 
-/** What the archive in `dir` holds as read (`asReadOf`), read-only: its messages by chat, and its chats by message instant. */
-function readHeld(dir: string) {
-  const file = archiveDb(NETWORK, dir);
-  const archive = existsSync(file) ? openReadOnly(file) : undefined;
-  let held: Held[] = [];
-  try {
-    held =
-      archive
-        ?.query<Held, []>(
-          `select m.chat, m.fromMe, cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms,
-              m.sender, m.text
-             from messages m where ${asReadOf(readHomeserverRooms())}`
-        )
-        .all() ?? [];
-  } finally {
-    archive?.close();
-  }
-  const chatsAt = new Map<number, Set<string>>();
-  for (const h of held) {
-    chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
-  }
-  return { byChat: Map.groupBy(held, (h) => h.chat), chatsAt };
-}
+/** Archive rows held per page while matching an export, never a whole-archive array. */
+const INSTAGRAM_HELD_PAGE = 250;
 
-/**
- * Where an export's chat lands, the archive's messages of every chat it may be in (`theirs`), and in a one-to-one
- * the other person as the archive names them, when it does.
- */
-function placeOf(
+interface HeldPage {
+  at: string;
+  rowid: number;
+}
+interface HeldScope {
+  chat?: string;
+  from?: string;
+  to?: string;
+}
+const HELD_COLUMNS =
+  "m.rowid, m.at, m.chat, m.fromMe, cast(strftime('%s', m.at) as integer) * 1000 + cast(substr(m.at, 21, 3) as integer) as ms, m.sender, m.text";
+
+const readHeldPage = (
+  db: Database,
+  after: HeldPage,
+  scope: HeldScope
+): (Held & HeldPage)[] => {
+  const filter = asReadOf(readHomeserverRooms());
+  return scope.chat === undefined
+    ? db
+        .query<Held & HeldPage, [number, number]>(
+          `select ${HELD_COLUMNS} from messages m where m.rowid > ? and ${filter} order by m.rowid limit ?`
+        )
+        .all(after.rowid, INSTAGRAM_HELD_PAGE)
+    : db
+        .query<Held & HeldPage, (string | number)[]>(
+          `select ${HELD_COLUMNS} from messages m where m.chat = ?1 and (m.at, m.rowid) > (?2, ?3) ${scope.to === undefined ? "" : "and m.at <= ?5"} and ${filter} order by m.at, m.rowid limit ?4`
+        )
+        .all(
+          scope.chat,
+          after.at,
+          after.rowid,
+          INSTAGRAM_HELD_PAGE,
+          ...(scope.to === undefined ? [] : [scope.to])
+        );
+};
+const heldRows = function* heldRows(
+  db: Database,
+  scope: HeldScope
+): Generator<Held & HeldPage> {
+  let after: HeldPage = { at: scope.from ?? "", rowid: 0 };
+  while (true) {
+    const page = readHeldPage(db, after, scope);
+    if (page.length === 0) {
+      return;
+    }
+    yield* page;
+    after = page.at(-1) ?? after;
+  }
+};
+
+/** Readable archive messages, released page by page; a chat uses its existing chat/time index. */
+const readHeld = function* readHeld(
+  dir: string,
+  scope: HeldScope = {}
+): Generator<Held & HeldPage> {
+  const file = archiveDb(NETWORK, dir);
+  if (!existsSync(file)) {
+    return;
+  }
+  const archive = openReadOnly(file);
+  try {
+    yield* heldRows(archive, scope);
+  } finally {
+    archive.close();
+  }
+};
+
+/** Only the export's message instants, matched to chats in one archive pass per import. */
+const readChatsAt = (
+  chats: ExportChat[],
+  dir: string
+): Map<number, Set<string>> => {
+  const times = new Set(chats.flatMap((c) => c.messages.map((m) => m.ms)));
+  const chatsAt = new Map<number, Set<string>>();
+  for (const h of readHeld(dir)) {
+    if (times.has(h.ms)) {
+      chatsAt.set(h.ms, (chatsAt.get(h.ms) ?? new Set()).add(h.chat));
+    }
+  }
+  return chatsAt;
+};
+const matchingChats = (
   c: ExportChat,
-  { byChat, chatsAt }: ReturnType<typeof readHeld>,
-  portal: { other: string | null; room: string } | undefined
-) {
+  chatsAt: Map<number, Set<string>>
+): string[] => {
   const shared = new Map<string, number>();
   for (const m of c.messages) {
-    for (const chat of chatsAt.get(m.ms) ?? []) {
+    const at = chatsAt.get(m.ms) ?? [];
+    for (const chat of at) {
       shared.set(chat, (shared.get(chat) ?? 0) + 1);
     }
   }
-  const same = [...shared]
+  return [...shared]
     .filter(([, n]) => n >= SAME_CHAT_AT)
     .sort((a, b) => b[1] - a[1])
     .map(([chat]) => chat);
-  const landing = portal?.room ?? same[0] ?? c.id;
-  const others = new Set(
-    (byChat.get(landing) ?? []).flatMap((h) =>
-      h.fromMe || !h.sender ? [] : [h.sender]
-    )
-  );
-  const known = portal?.other ?? (others.size === 1 ? [...others][0] : null);
+};
+function placeOf(
+  c: ExportChat,
+  o: {
+    dir: string;
+    chatsAt: Map<number, Set<string>>;
+    portal: { other: string | null; room: string } | undefined;
+  }
+) {
+  const same = matchingChats(c, o.chatsAt);
+  const landing = o.portal?.room ?? same[0] ?? c.id;
+  const others = new Set<string>();
+  const landingRows = readHeld(o.dir, { chat: landing });
+  for (const h of landingRows) {
+    if (!h.fromMe && h.sender) {
+      others.add(h.sender);
+    }
+  }
+  const known = o.portal?.other ?? (others.size === 1 ? [...others][0] : null);
   return {
     landing,
-    other: c.participants.length === 2 ? (known ?? undefined) : undefined,
-    theirs: [...new Set([portal?.room, ...same, c.id])].flatMap(
-      (chat) => (chat && byChat.get(chat)) || []
+    other: c.participants.length === 2 ? known : undefined,
+    chats: [...new Set([o.portal?.room, ...same, c.id])].filter(
+      (chat) => chat !== undefined
     ),
   };
 }
+const isHeld = (h: Held, m: ChatMessage, owner: string): boolean =>
+  h.fromMe === (m.senderName === owner ? 1 : 0) &&
+  (h.ms === m.ms ||
+    (m.text !== "" &&
+      h.text === m.text &&
+      Math.abs(h.ms - m.ms) <= SAME_WITHIN));
 
-/** Whether the archive already holds a message: the same side at the same millisecond, or within `SAME_WITHIN` with the same words. */
-const isHeld = (theirs: Held[], m: ChatMessage, fromMe: number) =>
-  theirs.some(
-    (h) =>
-      h.fromMe === fromMe &&
-      (h.ms === m.ms ||
-        (m.text !== "" &&
-          h.text === m.text &&
-          Math.abs(h.ms - m.ms) <= SAME_WITHIN))
-  );
+const markHeld = (
+  h: Held,
+  batch: ChatMessage[],
+  owner: string,
+  held: Set<ChatMessage>
+): void => {
+  for (const m of batch) {
+    if (isHeld(h, m, owner)) {
+      held.add(m);
+    }
+  }
+};
+
+/** Read only candidate chats inside this export batch's matching window. */
+const readHeldBatch = (
+  dir: string,
+  batch: ChatMessage[],
+  chats: string[],
+  owner: string
+): Set<ChatMessage> => {
+  const held = new Set<ChatMessage>();
+  const times = batch.map((m) => m.ms);
+  for (const chat of chats) {
+    const candidates = readHeld(dir, {
+      chat,
+      from: new Date(Math.min(...times) - SAME_WITHIN).toISOString(),
+      to: new Date(Math.max(...times) + SAME_WITHIN).toISOString(),
+    });
+    for (const h of candidates) {
+      markHeld(h, batch, owner, held);
+    }
+  }
+  return held;
+};
+
+/** Compare each export batch only with candidate chats in its time window. */
+function freshMessages(
+  c: ExportChat,
+  dir: string,
+  chats: string[],
+  owner: string
+) {
+  const fresh: ChatMessage[] = [];
+  for (let start = 0; start < c.messages.length; start += INSTAGRAM_HELD_PAGE) {
+    const batch = c.messages.slice(start, start + INSTAGRAM_HELD_PAGE);
+    const held = readHeldBatch(dir, batch, chats, owner);
+    fresh.push(...batch.filter((m) => !held.has(m)));
+  }
+  return fresh;
+}
 
 /** A message's files as its archive row says them, and those the export holds with where each clone goes. */
 function keptFiles(m: ChatMessage, chat: string, mediaDir: string) {
@@ -136,17 +252,15 @@ function chatRows(
   c: ExportChat,
   o: {
     dir: string;
-    held: ReturnType<typeof readHeld>;
+    chatsAt: Map<number, Set<string>>;
     owner: string;
     portal: { other: string | null; room: string } | undefined;
     seenAt: string;
   }
 ) {
-  const { landing, other, theirs } = placeOf(c, o.held, o.portal);
+  const { chats, landing, other } = placeOf(c, o);
   const mediaDir = join(o.dir, "media", NETWORK, "export", c.id);
-  const fresh = c.messages.filter(
-    (m) => !isHeld(theirs, m, m.senderName === o.owner ? 1 : 0)
-  );
+  const fresh = freshMessages(c, o.dir, chats, o.owner);
   const kept = fresh.map((m) => keptFiles(m, c.id, mediaDir));
   return {
     clones: kept.flatMap((k) => k.clones),
@@ -222,10 +336,10 @@ export function copyInstagramExport(
         `${otherNames} messages of one-to-one chats are under a name that is neither person's: whose they are can't be told`
       );
     }
-    const held = readHeld(dir);
+    const chatsAt = readChatsAt(chats, dir);
     const seenAt = new Date(o.now ?? clock().getTime()).toISOString();
     const made = chats.map((c) =>
-      chatRows(c, { dir, held, owner, portal: portals.get(c.id), seenAt })
+      chatRows(c, { dir, chatsAt, owner, portal: portals.get(c.id), seenAt })
     );
     const rows = made.flatMap((m) => m.rows);
     const clones = new Map(made.flatMap((m) => m.clones));
@@ -281,3 +395,5 @@ export const instagramExportDoor: ExportDoor = {
   },
   writesArchive: true,
 };
+
+export { INSTAGRAM_HELD_PAGE, readHeld };

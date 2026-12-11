@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { TurnSpent } from "../memory/runs/spends";
+import { spendOfTurn } from "../memory/runs/spends";
 import { DESK_RUN, HIS_ASK_CAUSES } from "./desk-read";
 
 // The desk store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
@@ -121,16 +122,39 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
 /** The turns a spending stop counts: ended, ran a model, not his own asks (`HIS_ASK_CAUSES`). */
 const COUNTED_TURNS = `ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
 
-/** The ended turns of assignment `id`, as spends read them: what its spending stop counts (`spentOf`); his own asks (`HIS_ASK_CAUSES`) never count toward it. */
-export const assignmentTurnsOf = (db: Database, id: string) =>
-  attachLegacyRuntimes(
-    db,
-    db
-      .query<RawTurnSpent, [string]>(
-        `select ${SPENT_COLS} from turn where ${COUNTED_TURNS} and assignment_id = ?`
-      )
-      .all(id)
+/** Assignment spending, summed inside SQLite; no historical turn array crosses into the caller. */
+export function assignmentSpendOf(
+  db: Database,
+  id: string,
+  through = -1
+): { stoppedAtUsd: number; usd: number } {
+  const groups = db.query<
+    Omit<TurnSpent, "id"> & { stopped: number },
+    [string, number]
+  >(
+    `select agent_id, assignment_id, model, substr(ended_at, 1, 10) as ended_at,
+      null as runtime,
+      sum(cost_usd) as cost_usd, sum(search_usd) as search_usd,
+      sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(tokens_cached) as tokens_cached,
+      id <= ?2 as stopped
+      from turn where ${COUNTED_TURNS} and assignment_id = ?1
+      group by model, substr(ended_at, 1, 10), runtime, cost_usd is null,
+        (tokens_in is null and tokens_out is null), id <= ?2`
   );
+  let usd = 0;
+  let stoppedAtUsd = 0;
+  // Price aggregated usage with the same historical model/runtime rule as every other spend reader.
+  for (const group of groups.iterate(id, through)) {
+    const amount =
+      (group.cost_usd ?? spendOfTurn(group).equivalentUsd ?? 0) +
+      (group.search_usd ?? 0);
+    usd += amount;
+    if (group.stopped) {
+      stoppedAtUsd += amount;
+    }
+  }
+  return { stoppedAtUsd, usd };
+}
 
 /** An assignment's `spending_stop_decision` rows, as `spendStampOf` reads them. */
 const BoundRows = z.array(

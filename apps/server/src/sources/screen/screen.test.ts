@@ -1,18 +1,13 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { describe, expect, it, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { readFile, truncate, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openScreen } from "../archive/archive-store";
 import { toAppleS } from "../shared/normalize";
 import { newestScreen, readScreen, stintsOf } from "./screen";
-import { copyScreen } from "./screen-copy";
+import { copyScreen, SCREEN_FILE_BYTES } from "./screen-copy";
 import { parseSegb } from "./screen-segb";
 
 // Made-up Biome files: protobuf records in a SEGB v2 file, as Biome writes them.
@@ -124,7 +119,7 @@ test("a SEGB file gives its kept records only, in order", () => {
     parseSegb(segb([{ data: a }, { data: b, pruned: true }, { data: c }])).map(
       (r) => Buffer.from(r).toString("hex")
     )
-  ).toEqual([a.toString("hex"), c.toString("hex")]);
+  ).toStrictEqual([a.toString("hex"), c.toString("hex")]);
   expect(() => parseSegb(Buffer.from("nope"))).toThrow();
   // Its count raised before its last entry is written.
   const torn = segb([{ data: a }, { data: b }]);
@@ -159,7 +154,7 @@ test("each device's records are copied once; one synced late with an older time 
   });
   expect(
     events.map((e) => [e.chat, e.chatName, e.text, e.at, e.until])
-  ).toEqual([
+  ).toStrictEqual([
     [
       PHONE,
       "iOS device",
@@ -210,7 +205,7 @@ test("stints preserve short switches and gaps without charging them to the app b
     ],
     "app"
   ).map((s) => [s.what, s.at.slice(11, 16), s.until.slice(11, 16)]);
-  expect(stints).toEqual([
+  expect(stints).toStrictEqual([
     ["com.example.chat", "02:00", "02:05"],
     ["com.example.chat", "02:06", "02:10"],
     ["com.apple.InCallService", "02:10", "02:20"],
@@ -244,7 +239,7 @@ test("a file that fails stops no other, and is copied once it reads", () => {
   expect(copyScreen(root, archive)).toBe(2);
 });
 
-test("a record written into a file of the same size and time is still copied", () => {
+test("a record written into a file of the same size and time is still copied", async () => {
   const path = `App.InFocus/remote/${PHONE}/1`;
   const first = { data: phoneApp(0, "com.example.chat", true) };
   const { archive, root, write } = biomeFixture({
@@ -252,13 +247,13 @@ test("a record written into a file of the same size and time is still copied", (
   });
   const full = join(root, "streams/restricted", path);
   const then = new Date(T0);
-  utimesSync(full, then, then);
+  await utimes(full, then, then);
   expect(copyScreen(root, archive)).toBe(1);
   write(
     path,
     segb([first, { data: phoneApp(10, "com.example.chat", false) }], 1024)
   );
-  utimesSync(full, then, then);
+  await utimes(full, then, then);
   expect(copyScreen(root, archive)).toBe(1);
 });
 
@@ -281,7 +276,7 @@ test("the card counts only devices still in use: a retired phone and one Biome n
   db.run("insert into DevicePeer values ('OLD-PHONE', 0, 2)");
   db.close();
   copyScreen(root, archive);
-  expect(newestScreen(archive, root).parts).toEqual([
+  expect(newestScreen(archive, root).parts).toStrictEqual([
     { at: new Date(at(-5)).toISOString(), label: "iOS device" },
     { at: new Date(at(-30)).toISOString(), label: "Mac" },
   ]);
@@ -311,7 +306,7 @@ test("month-end app and website stints contribute only their overlap with each m
     biome: root,
     dir: archive,
   });
-  expect(march.map((e) => [e.text, e.at, e.until])).toEqual([
+  expect(march.map((e) => [e.text, e.at, e.until])).toStrictEqual([
     [
       "com.example.editor",
       "2026-03-31T23:55:00.000Z",
@@ -329,7 +324,7 @@ test("month-end app and website stints contribute only their overlap with each m
   });
   expect(
     april.map((e) => [e.text, e.at.slice(11, 16), e.until?.slice(11, 16)])
-  ).toEqual([
+  ).toStrictEqual([
     ["com.example.editor", "00:00", "00:05"],
     ["web: example.org", "00:00", "00:05"],
     ["com.example.editor", "00:06", "00:10"],
@@ -338,7 +333,7 @@ test("month-end app and website stints contribute only their overlap with each m
   ]);
 });
 
-test("capture-incremental-copies: copyScreen persists SEGB counts across restarts and parses only records from the saved index forward", () => {
+test("capture-incremental-copies: copyScreen persists SEGB counts across restarts and parses only records from the saved index forward", async () => {
   const path = "ScreenTime.AppUsage/local/1";
   const r1 = { data: macApp(0, "com.example.editor", true) };
   const r2 = { data: macApp(10, "com.example.editor", false) };
@@ -349,7 +344,7 @@ test("capture-incremental-copies: copyScreen persists SEGB counts across restart
   const checkpoint = join(archive, "screen-cp.json");
   expect(copyScreen(root, archive, checkpoint)).toBe(2);
   // Persisted checkpoint records the exact SEGB record count for the file.
-  const persisted = JSON.parse(readFileSync(checkpoint, "utf8")) as Record<
+  const persisted = JSON.parse(await readFile(checkpoint, "utf8")) as Record<
     string,
     number
   >;
@@ -379,7 +374,22 @@ test("capture-screen-crash-mid-slice: a pass whose insert dies moves no file's i
   expect(() => copyScreen(root, archive)).toThrow("crash");
   db.run("drop trigger crash");
   db.close();
-  expect([copyScreen(root, archive), copyScreen(root, archive)]).toEqual([
+  expect([copyScreen(root, archive), copyScreen(root, archive)]).toStrictEqual([
     2, 0,
   ]);
+});
+
+describe("capture-bounded-ingest", () => {
+  it("oversized Screen Time files refuse visibly and remain retryable", async () => {
+    const file = "ScreenTime.AppUsage/local/1";
+    const bytes = segb([{ data: macApp(0, "com.example.Reader", true) }]);
+    const { archive, root, write } = biomeFixture({ [file]: bytes });
+    const path = join(root, "streams/restricted", file);
+    await truncate(path, SCREEN_FILE_BYTES + 1);
+    expect(() => copyScreen(root, archive)).toThrow(
+      `file exceeds ${SCREEN_FILE_BYTES} bytes`
+    );
+    write(file, bytes);
+    expect(copyScreen(root, archive)).toBe(1);
+  });
 });

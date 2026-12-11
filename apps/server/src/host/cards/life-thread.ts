@@ -12,6 +12,7 @@ import {
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
+  THREAD_PAGE,
   threadEntriesAskedIn,
   threadEntriesUpTo,
   threadEntryOf,
@@ -124,8 +125,21 @@ const UNDER_WAY_FOR = 10 * 60_000;
 export const STALLED = "Life did not answer.";
 
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
-function entriesOf(db: Database, from: string, to: string, now: Date) {
-  const rows = threadEntriesAskedIn(db, from, to);
+function entriesOf(
+  db: Database,
+  {
+    from,
+    to,
+    now,
+    beforeId,
+  }: {
+    from: string;
+    to: string;
+    now: Date;
+    beforeId?: number;
+  }
+) {
+  const rows = threadEntriesAskedIn(db, from, to, { beforeId });
   const isOlder = hasThreadEntryBefore(db, from);
   return {
     entries: rows.map((e) => ({
@@ -159,6 +173,7 @@ function entriesOf(db: Database, from: string, to: string, now: Date) {
       }),
     })),
     isOlder,
+    nextEntryId: rows.length === THREAD_PAGE ? rows[0]?.id : undefined,
   };
 }
 
@@ -297,17 +312,31 @@ const closedWhyOf = (d: AgentQuestion) => {
  * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
  * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
  */
-export async function readThread(o: { before?: string; ifNot?: string } = {}) {
+export async function readThread(
+  o: { beforeId?: number; before?: string; ifNot?: string } = {}
+) {
   const now = clock();
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
   const gone = deletionsNow().refs;
-  const desk = readDesk((db) => entriesOf(db, from, to, now), {
-    entries: [],
-    isOlder: false,
-  });
-  const { entries, isOlder } =
-    desk.state === "ok" ? desk.value : { entries: [], isOlder: false };
+  const desk = readDesk(
+    (db) =>
+      entriesOf(db, {
+        from,
+        to,
+        now,
+        beforeId: o.beforeId,
+      }),
+    {
+      entries: [],
+      isOlder: false,
+      nextEntryId: undefined,
+    }
+  );
+  const { entries, isOlder, nextEntryId } =
+    desk.state === "ok"
+      ? desk.value
+      : { entries: [], isOlder: false, nextEntryId: undefined };
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxDecision`).
@@ -417,6 +446,9 @@ export async function readThread(o: { before?: string; ifNot?: string } = {}) {
   const isOlderCard = all.some((d) => d.at < from);
   return {
     earlier: isOlder || isOlderCard ? from : null,
+    ...(nextEntryId === undefined
+      ? {}
+      : { nextEntries: { beforeId: nextEntryId, before: to } }),
     items: items.map(withFiles),
     opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
     version,
