@@ -3,7 +3,11 @@
 #
 # Secrets (`fly secrets set -a hostedbyme`): RELAY_KEY (its iroh key, 64 hex; the id Life.app pins), RELAY_SECRET (64
 # hex, signs its challenges), APP_ID
-# (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY.
+# (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY; for the new-name mail and its kill
+# switch (admin.ts): RELAY_ADMIN_SECRET (64 hex, signs the kill links), RELAY_ALERT_RESEND_KEY, RELAY_ALERT_EMAIL_FROM,
+# RELAY_ALERT_EMAIL_TO. The kill switch's page is served on 8443 behind Fly's TLS, under a Fly certificate for
+# relay.hostedbyme.app (`fly certs add relay.hostedbyme.app -a hostedbyme`, proved by the DNS-01 CNAME it prints, since
+# 80 and 443 reach the relay raw).
 # Deploy from the repo root, the image built from this folder alone and labelled with its commit:
 # `fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`. tools/release-main.sh
 # runs it after each merge that touches the relay (the owner's yes of 10 Dec 2026 to deploy it after merge), then checks
@@ -22,6 +26,7 @@ primary_region = "sin"
 
 [env]
   STORE_PATH = "/data/relay.sqlite"
+  RELAY_PUBLIC_ORIGIN = "https://relay.hostedbyme.app:8443"
 
 [mounts]
   source = "relay_data"
@@ -54,6 +59,16 @@ primary_region = "sin"
   min_machines_running = 1
   [[services.ports]]
     port = 80
+
+# The kill switch (admin.ts): Fly ends TLS here, so its links are HTTPS while 80 and 443 stay raw.
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  auto_stop_machines = "off"
+  min_machines_running = 1
+  [[services.ports]]
+    port = 8443
+    handlers = ["tls", "http"]
 
 [[vm]]
   size = "shared-cpu-1x"

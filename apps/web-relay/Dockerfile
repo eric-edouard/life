@@ -16,5 +16,5 @@ RUN bun install --frozen-lockfile --production \
 FROM oven/bun:1.4.2@sha256:9114c058aeae42162ee16dd5084b95fe9473970bb6bcb5b232ab1630f0546895
 WORKDIR /app
 COPY --from=build /app /app
-EXPOSE 80 443
+EXPOSE 80 443 8080
 CMD ["bun", "/app/relay.js"]

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { NewName } from "./admin";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
 import type { Dns } from "./dns";
 import { caaOf, isAccountUri } from "./dns";
@@ -21,10 +22,11 @@ import { MacRequest } from "./wire";
 const CHALLENGE_MS = 24 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
 /**
- * New names in all per week: under Let's Encrypt's 50 new certificates a week. No limit per IP address: Macs reach the
- * relay through iroh's relay server, so it never sees theirs; the App Attest proof, once per pairing, is the gate.
+ * New names in all per week (the owner's ruling on #3019: sign-ups are invite only), each one mailed to him with a kill
+ * switch (admin.ts). No limit per IP address: Macs reach the relay through iroh's relay server, so it never sees theirs;
+ * the App Attest proof, once per pairing, is the gate.
  */
-const NEW_PER_WEEK = 40;
+const NEW_PER_WEEK = 10;
 /** Keys a limit keeps before it drops the ones with nothing in their window. */
 const LIMIT_KEYS = 10_000;
 /** Requests per Mac per minute: the setup screen checks as he types. */
@@ -72,6 +74,8 @@ export interface SignupDeps {
   appId: string;
   dns: Dns;
   now?: () => Date;
+  /** Told of each new name once it is stored; never awaited, so it can't hold up or fail a sign-up. */
+  onNewName?: (name: NewName) => void;
   rootPem?: string;
   /** The relay's own key its challenges are signed with: nothing is kept per challenge, so a restart loses none. */
   secret: Uint8Array;
@@ -186,6 +190,9 @@ export function signupDesk(deps: SignupDeps) {
     if (held && held.account_uri === accountUri) {
       return addressOf(held.name);
     }
+    if (held === null && store.isSignupsPaused()) {
+      return { error: "signups paused" };
+    }
     const refused = refusalOf(request, macId);
     if (refused) {
       return { error: refused };
@@ -201,13 +208,21 @@ export function signupDesk(deps: SignupDeps) {
     }
     const at = now();
     const since = new Date(at.getTime() - 7 * DAY_MS).toISOString();
-    if (store.countCreatedSince(since) >= NEW_PER_WEEK) {
+    const count = store.countCreatedSince(since);
+    if (count >= NEW_PER_WEEK) {
       return { error: "too many new addresses, try later" };
     }
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
     await dns.setNameRecords(picked, caaOf(accountUri));
     store.add(picked, macId, accountUri, at.toISOString());
+    deps.onNewName?.({
+      at,
+      cap: NEW_PER_WEEK,
+      count: count + 1,
+      macId,
+      name: picked,
+    });
     return addressOf(picked);
   }
 

@@ -27,27 +27,31 @@ export function openStore(path: string) {
     own_domain TEXT UNIQUE,
     retired_at TEXT
   )`);
-  const now = () => new Date().toISOString();
+  // A row here pauses every new sign-up (the kill switch, admin.ts); the previous image ignores the table.
+  db.run("CREATE TABLE IF NOT EXISTS signups_paused (since TEXT NOT NULL)");
+  const now = (): string => new Date().toISOString();
   return {
-    add(name: string, macId: string, accountUri: string, at = now()) {
+    add(name: string, macId: string, accountUri: string, at = now()): void {
       db.query(
         "INSERT INTO names (name, mac_id, account_uri, created_at, last_seen) VALUES (?, ?, ?, ?, ?)"
       ).run(name, macId, accountUri, at, at);
     },
-    byMac: (macId: string) =>
+    byMac: (macId: string): NameRow | null =>
       db
         .query<NameRow, [string]>("SELECT * FROM names WHERE mac_id = ?")
         .get(macId),
-    byName: (name: string) =>
+    byName: (name: string): NameRow | null =>
       db
         .query<NameRow, [string]>("SELECT * FROM names WHERE name = ?")
         .get(name),
-    countCreatedSince: (since: string) =>
+    countCreatedSince: (since: string): number =>
       db
         .query<{ n: number }, [string]>(
           "SELECT COUNT(*) AS n FROM names WHERE created_at >= ?"
         )
         .get(since)?.n ?? 0,
+    isSignupsPaused: (): boolean =>
+      db.query("SELECT 1 FROM signups_paused").all().length > 0,
     /** The Mac a visitor's host reaches: a live name, or a live name's own domain. */
     macOfHost(name: string | null, host: string): string | null {
       const row = name
@@ -63,18 +67,26 @@ export function openStore(path: string) {
             .get(host);
       return row?.mac_id ?? null;
     },
-    retire(name: string) {
+    retire(name: string): void {
       db.query(
-        "UPDATE names SET retired_at = ?, own_domain = NULL WHERE name = ?"
+        "UPDATE names SET retired_at = COALESCE(retired_at, ?), own_domain = NULL WHERE name = ?"
       ).run(now(), name);
     },
-    setAccount(macId: string, accountUri: string) {
+    setAccount(macId: string, accountUri: string): void {
       db.query("UPDATE names SET account_uri = ? WHERE mac_id = ?").run(
         accountUri,
         macId
       );
     },
-    setOwnDomain(macId: string, domain: string | null) {
+    setSignupsPaused(isPaused: boolean): void {
+      db.transaction(() => {
+        db.run("DELETE FROM signups_paused");
+        if (isPaused) {
+          db.query("INSERT INTO signups_paused (since) VALUES (?)").run(now());
+        }
+      })();
+    },
+    setOwnDomain(macId: string, domain: string | null): void {
       db.query("UPDATE names SET own_domain = ? WHERE mac_id = ?").run(
         domain,
         macId
