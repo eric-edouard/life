@@ -164,7 +164,9 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
       }
       return result.code;
     }
-  );
+  )
+    .option("--build <hash>", "launchd's plist stamp: the Life build")
+    .option("--launch <digest>", "launchd's plist stamp: what it runs with");
   return cmd;
 }
 
