@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -67,27 +67,28 @@ const STRICT_FEATURES = [
   "InferIsolatedConformances",
   "MemberImportVisibility",
 ];
-const laxPackageErrors = (manifest: string) =>
+const laxPackageErrors = (manifest: string): string[] =>
   [".treatAllWarnings(as: .error)", ...STRICT_FEATURES].filter(
-    (setting) => !manifest.includes(setting)
+    (setting: string): boolean => !manifest.includes(setting)
   );
+const TARGET_CALL = /\.(?:target|testTarget|executableTarget)\(/gu;
 
-test("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", () => {
-  for (const [dir] of SWIFT_PACKAGES) {
-    const manifest = readFileSync(
-      `${LIFE_CODE_DIR}/${dir}/Package.swift`,
-      "utf8"
+describe("swift strictness", (): void => {
+  it("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", async (): Promise<void> => {
+    for (const [dir] of SWIFT_PACKAGES) {
+      // biome-ignore lint/performance/noAwaitInLoops: four small manifests
+      const manifest = await Bun.file(
+        `${LIFE_CODE_DIR}/${dir}/Package.swift`
+      ).text();
+      expect(laxPackageErrors(manifest)).toStrictEqual([]);
+      expect(manifest.match(/swiftSettings: kSettings/gu)).toHaveLength(
+        (manifest.match(TARGET_CALL) ?? []).length
+      );
+    }
+    expect(laxPackageErrors(".treatAllWarnings(as: .error)")).toStrictEqual(
+      STRICT_FEATURES
     );
-    expect(laxPackageErrors(manifest)).toEqual([]);
-    const targets =
-      manifest.match(/\.(?:target|testTarget|executableTarget)\(/g) ?? [];
-    expect(manifest.match(/swiftSettings: kSettings/g)).toHaveLength(
-      targets.length
-    );
-  }
-  expect(laxPackageErrors(".treatAllWarnings(as: .error)")).toEqual(
-    STRICT_FEATURES
-  );
+  });
 });
 
 const ESCAPE = /@unchecked\s+Sendable|nonisolated\(unsafe\)/;
@@ -260,12 +261,12 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
   LifeWire: ["Wire"],
 };
 // Imports are not code: MemberImportVisibility makes each file name every module it reads.
-const IMPORT_LINE = /^(?:@\w+ )?(?:public )?import /;
-const codeLinesOf = (text: string) =>
+const IMPORT_LINE = /^(?:@\w+ )?(?:public )?import /u;
+const codeLinesOf = (text: string): number =>
   text
     .trimEnd()
     .split("\n")
-    .filter((line) => !IMPORT_LINE.test(line)).length;
+    .filter((line: string): boolean => !IMPORT_LINE.test(line)).length;
 const lineBudgetErrors = (
   actual: Record<string, number>,
   limits: Record<string, number>
@@ -291,8 +292,7 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
       [".swift"]
     ).reduce(
       (sum, path) =>
-        sum +
-        codeLinesOf(readFileSync(`${LIFE_CODE_DIR}/${path}`, "utf8")),
+        sum + codeLinesOf(readFileSync(`${LIFE_CODE_DIR}/${path}`, "utf8")),
       0
     );
   }

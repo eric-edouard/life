@@ -1,32 +1,30 @@
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
+import ceilings from "./swift-ceilings.json" with { type: "json" };
 
 export const SWIFT_LINT_ZEROS = [
   "production/force_try",
   "production/force_unwrapping",
 ];
-/** The longest, most nested thing each size rule may meet, as [production, tests]: the codebase's worst on the day it was
- * set. The baseline only counts violations of SwiftLint's own limits, so without these one could grow without bound. */
-const SWIFT_CEILINGS: Record<string, [number, number]> = {
-  closure_body_length: [76, 30],
-  cyclomatic_complexity: [34, 17],
-  file_length: [787, 785],
-  function_body_length: [121, 604],
-  type_body_length: [636, 439],
-};
-const LAST_NUMBER = /(\d+)\D*$/;
+const LAST_NUMBER = /(?<size>\d+)\D*$/u;
+/** The longest, most nested thing each size rule may meet, production and tests apart: the codebase's worst on the day
+ * each was set. The baseline only counts violations of SwiftLint's own limits, so without these one could grow without
+ * bound. Never rises (baselines.ts). */
+const CEILINGS: Record<string, { production: number; tests: number }> =
+  ceilings;
 
-export function ceilingFindingsOf(findings: GateFinding[]): GateFinding[] {
-  return findings.flatMap((finding) => {
-    const rule = finding.key;
-    const ceiling = SWIFT_CEILINGS[rule]?.[isSwiftTest(finding.path) ? 1 : 0];
-    const size = Number(LAST_NUMBER.exec(finding.message)?.[1]);
+export const ceilingFindingsOf = (findings: GateFinding[]): GateFinding[] =>
+  findings.flatMap((finding: GateFinding): GateFinding[] => {
+    const ceiling =
+      CEILINGS[finding.key]?.[
+        isSwiftTest(finding.path) ? "tests" : "production"
+      ];
+    const size = Number(LAST_NUMBER.exec(finding.message)?.groups?.size);
     return ceiling === undefined || size <= ceiling
       ? []
-      : [{ ...finding, key: `ceiling/${rule}` }];
+      : [{ ...finding, key: `ceiling/${finding.key}` }];
   });
-}
 
 export function readSwiftLintFindings() {
   if (swiftCommand(["swiftlint", "version"]).trim() !== "0.65.1") {
@@ -40,9 +38,9 @@ export function readSwiftLintFindings() {
   ) as { file: string; line: number; reason: string; rule_id: string }[];
   const findings = rows.map((row) => {
     const path = swiftPath(row.file);
-    const safety = ["force_try", "force_unwrapping"].includes(row.rule_id);
+    const isSafety = ["force_try", "force_unwrapping"].includes(row.rule_id);
     return {
-      key: safety
+      key: isSafety
         ? `${isSwiftTest(path) ? "tests" : "production"}/${row.rule_id}`
         : row.rule_id,
       line: row.line,

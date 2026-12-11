@@ -45,7 +45,6 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   ],
   "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
   "scripts/gates/surfaces.test.ts": ["CAPS"],
-  "scripts/gates/swift-lint.ts": ["SWIFT_CEILINGS"],
   "scripts/gates/swift-suppressions.test.ts": ["SWIFT_SUPPRESSIONS"],
   "scripts/gates/swift-toolchain.test.ts": [
     "ESCAPES",
@@ -97,6 +96,7 @@ export const JSON_TABLES = [
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",
   "scripts/gates/swift-ast-baseline.json",
+  "scripts/gates/swift-ceilings.json",
   "scripts/gates/swiftlint-baseline.json",
   "scripts/gates/ui-copy-repeats.json",
 ];
@@ -346,18 +346,18 @@ export function isMovedOff(
 }
 
 export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
-const SWIFT_RULE_PREFIX = /^swift-([^:]+).*$/;
+const SWIFT_RULE_PREFIX = /^swift-(?<rule>[^:]+).*$/u;
 
 /** The ast-grep inventory without the rules the base did not have: a new rule's first count is nothing risen. Pure. */
 export const withoutNewSwiftRules = (
   file: string,
   inventory: Record<string, number>,
-  existedAtBase: (path: string) => boolean
+  hadAtBase: (path: string) => boolean
 ): Record<string, number> =>
   file === SWIFT_AST_BASELINE
     ? Object.fromEntries(
         Object.entries(inventory).filter(([key]) =>
-          existedAtBase(key.replace(SWIFT_RULE_PREFIX, "rules/swift/$1.yml"))
+          hadAtBase(key.replace(SWIFT_RULE_PREFIX, "rules/swift/$<rule>.yml"))
         )
       )
     : inventory;

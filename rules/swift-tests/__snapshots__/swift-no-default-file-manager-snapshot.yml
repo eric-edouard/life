@@ -2,7 +2,7 @@ id: swift-no-default-file-manager
 snapshots:
   "let there = FileManager.default.fileExists(atPath: path)":
     labels:
-    - source: FileManager.default
-      style: primary
-      start: 12
-      end: 31
+      - source: FileManager.default
+        style: primary
+        start: 12
+        end: 31

@@ -5,7 +5,7 @@ const PERIPHERY_INPUT =
 const AST_INPUT =
   /^sgconfig\.yml$|^rules\/swift|^scripts\/gates\/swift-(?:ast|baseline)/u;
 const LINT_INPUT =
-  /^\.swiftlint\.yml$|^scripts\/gates\/swift(?:-lint|lint-baseline|-baseline)/u;
+  /^\.swiftlint\.yml$|^scripts\/gates\/swift(?:-lint|-ceilings|lint-baseline|-baseline)/u;
 // Swift-only work pays for Swift gates; TypeScript pushes keep the fast path.
 export const swiftGateStepsOf = (
   files: string[] | null,

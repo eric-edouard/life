@@ -1,6 +1,6 @@
 // On demand (`bun run check:swiftlint-analyze`): SwiftLint's analyzer rules need the compiler's own commands, so each
 // package is built from nothing first; minutes, too slow for the gate.
-import { rmSync, writeFileSync } from "node:fs";
+import { rm, writeFile } from "node:fs/promises";
 import { execSyncResult } from "../shared/script-cli";
 import { SWIFT_PACKAGES } from "./swift-check-steps";
 
@@ -9,7 +9,8 @@ const RULES = ["capture_variable", "typesafe_array_init", "unused_import"];
 let hasFindings = false;
 for (const [dir, name] of SWIFT_PACKAGES) {
   const scratch = `.build/analyze-${name}`;
-  rmSync(scratch, { force: true, recursive: true });
+  // biome-ignore lint/performance/noAwaitInLoops: one package build at a time
+  await rm(scratch, { force: true, recursive: true });
   const build = execSyncResult([
     "swift",
     "build",
@@ -21,7 +22,7 @@ for (const [dir, name] of SWIFT_PACKAGES) {
     scratch,
   ]);
   const log = `${scratch}.log`;
-  writeFileSync(log, `${build.stdout}\n${build.stderr}`);
+  await writeFile(log, `${build.stdout}\n${build.stderr}`);
   if (build.code !== 0) {
     throw new Error(`${dir} failed to build: see ${log}`);
   }
@@ -34,7 +35,7 @@ for (const [dir, name] of SWIFT_PACKAGES) {
     ...RULES.flatMap((rule) => ["--only-rule", rule]),
     dir,
   ]);
-  console.log(`${dir}\n${lint.stdout}${lint.stderr}`);
+  process.stdout.write(`${dir}\n${lint.stdout}${lint.stderr}`);
   hasFindings ||= lint.code !== 0;
 }
 process.exitCode = hasFindings ? 1 : 0;
