@@ -21,6 +21,7 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
+import { buildHelper } from "./helper";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
@@ -30,7 +31,7 @@ import {
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so
 // it loses its Keychain items and Full Disk Access; one certificate keeps them (a Developer ID for a release).
-// What it downloads, and the git it builds, are kept in `BUILD_CACHE`: a second build downloads nothing.
+// What it downloads, and the git and bridges it builds, are kept in `BUILD_CACHE`: a second build downloads and compiles none of them.
 // Usage: `bun scripts/packaging/app.ts [out]`; `--sparkle` only fetches Sparkle (the gate's Swift build needs it).
 
 // An owner-facing build: the release lane.
@@ -58,6 +59,17 @@ const run = (cmd: string[], cwd = ROOT) =>
   execOk(cmd, { cwd, timeout: 900_000 });
 const sign = (file: string) =>
   run(["codesign", "--force", "--sign", identity, ...hardened, file]);
+const signWith = (entitlementsFile: string, file: string): Promise<string> =>
+  run([
+    "codesign",
+    "--force",
+    "--sign",
+    identity,
+    ...hardened,
+    "--entitlements",
+    entitlementsFile,
+    file,
+  ]);
 
 /**
  * The Google OAuth client this build carries: `LIFE_GOOGLE_CLIENT` (1Password's document, docs/releasing.md), checked
@@ -161,62 +173,50 @@ if (sparkleOnly) {
   await sparkle();
   process.exit(0);
 }
-await rm(app, { force: true, recursive: true });
-await mkdir(join(contents, "MacOS"), { recursive: true });
-await mkdir(join(contents, "Helpers"), { recursive: true });
-await mkdir(join(contents, "Resources"), { recursive: true });
-
-await sparkle();
-await run(["swift", "build", "-c", "release"], MAC);
-const bin = (
-  await run(["swift", "build", "-c", "release", "--show-bin-path"], MAC)
-).trim();
-await cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life"));
-await mkdir(join(contents, "Frameworks"), { recursive: true });
-const framework = join(contents, "Frameworks", "Sparkle.framework");
-await run(["ditto", join(bin, "Sparkle.framework"), framework]);
-await rm(join(framework, "Versions", "B", "XPCServices"), {
-  force: true,
-  recursive: true,
-});
-await cp(
-  join(bin, "life-eventkit"),
-  join(contents, "Helpers", "life-eventkit")
-);
-
-// Life's notice and the Apache licence of the logic it adapts (Apache-2.0 §4(d)).
-await cp(join(ROOT, "NOTICE"), join(contents, "Resources", "NOTICE"));
-await cp(
-  join(ROOT, "licenses", "Apache-2.0.txt"),
-  join(contents, "Resources", "Apache-2.0.txt")
-);
-
-// llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
-await bundleLlama(
-  join(contents, "Helpers", "llama"),
-  join(contents, "Resources", "llama.cpp-LICENSE"),
-  BUILD_CACHE,
-  sign
-);
-
-// Voice: its server (one Bun binary, its licenses to Resources: Helpers holds only code), the Mac helper (Swift),
-// restic and uv from their releases, speaker recognition's files (installed by `voice run identity`) and the
-// embedder's model.
 const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
-const quiet = ["--package-path", join(ROOT, "apps", "mac-quiet")];
-const scratch = ["--scratch-path", join(ROOT, ".build", "mac-quiet-release")];
-await run([
-  "swift",
-  "build",
-  "-c",
-  "release",
-  ...quiet,
-  ...scratch,
-  "--product",
-  "voice-quiet",
+const framework = join(contents, "Frameworks", "Sparkle.framework");
+const tools = join(helpers, "tools");
+const entitlements = join(out, "helper.entitlements");
+const appEntitlements = join(out, "app.entitlements");
+
+await rm(app, { force: true, recursive: true });
+await Promise.all([
+  mkdir(join(contents, "MacOS"), { recursive: true }),
+  mkdir(helpers, { recursive: true }),
+  mkdir(resources, { recursive: true }),
+  mkdir(join(contents, "Frameworks"), { recursive: true }),
+  writeFile(entitlements, HELPER_ENTITLEMENTS),
+  writeFile(appEntitlements, APP_ENTITLEMENTS),
 ]);
-const quietBin = (
+
+const buildMacApp = async (): Promise<void> => {
+  await sparkle();
+  await run(["swift", "build", "-c", "release"], MAC);
+  const bin = (
+    await run(["swift", "build", "-c", "release", "--show-bin-path"], MAC)
+  ).trim();
+  await Promise.all([
+    cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life")),
+    cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
+    run(["ditto", join(bin, "Sparkle.framework"), framework]),
+  ]);
+  await rm(join(framework, "Versions", "B", "XPCServices"), {
+    force: true,
+    recursive: true,
+  });
+  // Inside out (no --deep): Sparkle's Autoupdate and Updater.app in parallel, then Sparkle.framework.
+  await Promise.all([
+    signWith(appEntitlements, join(helpers, "life-eventkit")),
+    sign(join(framework, "Versions", "B", "Autoupdate")),
+    sign(join(framework, "Versions", "B", "Updater.app")),
+  ]);
+  await sign(framework);
+};
+
+const buildVoiceQuiet = async (): Promise<void> => {
+  const quiet = ["--package-path", join(ROOT, "apps", "mac-quiet")];
+  const scratch = ["--scratch-path", join(ROOT, ".build", "mac-quiet-release")];
   await run([
     "swift",
     "build",
@@ -224,97 +224,119 @@ const quietBin = (
     "release",
     ...quiet,
     ...scratch,
-    "--show-bin-path",
-  ])
-).trim();
-await cp(join(quietBin, "voice-quiet"), join(helpers, "voice-quiet"));
-await buildServer(helpers);
-await rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE"));
-const resticDest = resticBinaryPath(helpers, "darwin");
-await run([
-  "sh",
-  "-c",
-  'bunzip2 -c "$1" > "$2"',
-  "sh",
-  await fetched(resticRelease(arch)),
-  resticDest,
-]);
-const uv = uvRelease(arch);
-await run([
-  ...["tar", "-xzf", await fetched(uv), "-C", helpers],
-  ...["--strip-components", "1", `${basename(uv.url, ".tar.gz")}/uv`],
-]);
-await run(["chmod", "755", resticDest, join(helpers, "uv")]);
-await mkdir(join(resources, "embedder"));
-await cp(
-  await fetched(EMBEDDER_FILE),
-  join(resources, "embedder", "model.gguf")
-);
-await writeFile(
-  join(resources, "embedder", "NOTICE"),
-  "The model (EmbeddingGemma-300M) is Gemma, provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n"
-);
-await mkdir(join(resources, "identity"));
-for (const f of ["app.py", "pyproject.toml", "uv.lock"]) {
-  // biome-ignore lint/performance/noAwaitInLoops: three small copies
-  await cp(
-    join(ROOT, "apps", "voice-identity", f),
-    join(resources, "identity", f)
-  );
-}
+    "--product",
+    "voice-quiet",
+  ]);
+  const quietBin = (
+    await run([
+      "swift",
+      "build",
+      "-c",
+      "release",
+      ...quiet,
+      ...scratch,
+      "--show-bin-path",
+    ])
+  ).trim();
+  const dest = join(helpers, "voice-quiet");
+  await cp(join(quietBin, "voice-quiet"), dest);
+  await sign(dest);
+};
 
-// git and gog on one PATH folder, the bridges built for this chip, and where their sources are.
-const tools = join(helpers, "tools");
-await bundleGit(tools, BUILD_CACHE, sign);
-await bundleGog(tools, BUILD_CACHE, sign);
-await bundleBridges(
-  join(helpers, "bridges"),
-  join(BUILD_CACHE, "bridges-src"),
-  sign
-);
-await writeFile(join(resources, "bundled-tools-NOTICE"), bundledNotice());
+const buildVoiceServer = async (): Promise<void> => {
+  await buildServer(helpers);
+  await Promise.all([
+    rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE")),
+    // Voice's server is Bun too: the helper's entitlements.
+    signWith(entitlements, join(helpers, "voice-server")),
+  ]);
+};
 
-const helper = join(out, "helper");
-await run(["bun", join(ROOT, "scripts", "helper.ts"), helper]);
-await cp(join(helper, "life"), join(contents, "Helpers", "life"));
-await cp(join(helper, "resources"), join(contents, "Resources", "life"), {
-  recursive: true,
-});
-await googleClient(join(contents, "Resources", "life"));
-await writeFile(join(contents, "Info.plist"), PLIST);
+const buildLifeHelper = async (): Promise<void> => {
+  const lifeResources = join(resources, "life");
+  await buildHelper(join(helpers, "life"), lifeResources);
+  await Promise.all([
+    googleClient(lifeResources),
+    signWith(entitlements, join(helpers, "life")),
+  ]);
+};
 
-// Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
-// asks for.
-const ICON = join(ROOT, "assets", "icon");
-const iconset = join(out, "Life.iconset");
-await mkdir(iconset, { recursive: true });
-await Promise.all(
-  [16, 32, 128, 256, 512].flatMap((size) =>
-    [1, 2].map((scale) =>
-      run([
-        "rsvg-convert",
-        "-w",
-        String(size * scale),
-        "-h",
-        String(size * scale),
-        "-o",
-        join(iconset, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`),
-        join(ICON, "app.svg"),
-      ])
-    )
-  )
-);
-await run([
-  "iconutil",
-  "-c",
-  "icns",
-  "-o",
-  join(contents, "Resources", "Life.icns"),
-  iconset,
-]);
-// The L (the menu bar's and setup's), as a vector template image: at 72 dpi its 18 px high are 18 pt.
-await Promise.all(
-  ["life-l"].map((name) =>
+const unpackVoiceTools = async (): Promise<void> => {
+  const resticDest = resticBinaryPath(helpers, "darwin");
+  const uv = uvRelease(arch);
+  const [resticArchive, uvArchive] = await Promise.all([
+    fetched(resticRelease(arch)),
+    fetched(uv),
+  ]);
+  await Promise.all([
+    run([
+      "sh",
+      "-c",
+      'bunzip2 -c "$1" > "$2"',
+      "sh",
+      resticArchive,
+      resticDest,
+    ]),
+    run([
+      ...["tar", "-xzf", uvArchive, "-C", helpers],
+      ...["--strip-components", "1", `${basename(uv.url, ".tar.gz")}/uv`],
+    ]),
+  ]);
+  const uvDest = join(helpers, "uv");
+  await run(["chmod", "755", resticDest, uvDest]);
+  await Promise.all([sign(resticDest), sign(uvDest)]);
+};
+
+const copyResources = async (): Promise<void> => {
+  const [embedderModel] = await Promise.all([
+    fetched(EMBEDDER_FILE),
+    mkdir(join(resources, "embedder"), { recursive: true }),
+    mkdir(join(resources, "identity"), { recursive: true }),
+  ]);
+  await Promise.all([
+    // Life's notice and the Apache licence of the logic it adapts (Apache-2.0 §4(d)).
+    cp(join(ROOT, "NOTICE"), join(resources, "NOTICE")),
+    cp(
+      join(ROOT, "licenses", "Apache-2.0.txt"),
+      join(resources, "Apache-2.0.txt")
+    ),
+    cp(embedderModel, join(resources, "embedder", "model.gguf")),
+    writeFile(
+      join(resources, "embedder", "NOTICE"),
+      "The model (EmbeddingGemma-300M) is Gemma, provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n"
+    ),
+    ...["app.py", "pyproject.toml", "uv.lock"].map((f) =>
+      cp(
+        join(ROOT, "apps", "voice-identity", f),
+        join(resources, "identity", f)
+      )
+    ),
+    writeFile(join(resources, "bundled-tools-NOTICE"), bundledNotice()),
+    writeFile(join(contents, "Info.plist"), PLIST),
+  ]);
+};
+
+const buildIcons = async (): Promise<void> => {
+  // Life's icon from assets/icon (rsvg-convert, Homebrew's librsvg): app.svg as the bundle's icon at every size macOS
+  // asks for, plus the L (the menu bar's and setup's) as a vector template image at 72 dpi (18 px = 18 pt).
+  const Icon = join(ROOT, "assets", "icon");
+  const iconset = join(out, "Life.iconset");
+  await mkdir(iconset, { recursive: true });
+  await Promise.all([
+    ...[16, 32, 128, 256, 512].flatMap((size) =>
+      [1, 2].map((scale) =>
+        run([
+          "rsvg-convert",
+          "-w",
+          String(size * scale),
+          "-h",
+          String(size * scale),
+          "-o",
+          join(iconset, `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`),
+          join(Icon, "app.svg"),
+        ])
+      )
+    ),
     run([
       "rsvg-convert",
       "-f",
@@ -326,70 +348,42 @@ await Promise.all(
       "-h",
       "18",
       "-o",
-      join(contents, "Resources", `${name}.pdf`),
-      join(ROOT, "assets", "brand", `${name}.svg`),
-    ])
-  )
-);
+      join(resources, "life-l.pdf"),
+      join(ROOT, "assets", "brand", "life-l.svg"),
+    ]),
+  ]);
+  await run([
+    "iconutil",
+    "-c",
+    "icns",
+    "-o",
+    join(resources, "Life.icns"),
+    iconset,
+  ]);
+};
 
-// Inside out: the helper first, then the app around it.
-const entitlements = join(out, "helper.entitlements");
-await writeFile(entitlements, HELPER_ENTITLEMENTS);
-const appEntitlements = join(out, "app.entitlements");
-await writeFile(appEntitlements, APP_ENTITLEMENTS);
-await run([
-  "codesign",
-  "--force",
-  "--sign",
-  identity,
-  ...hardened,
-  "--entitlements",
-  entitlements,
-  join(contents, "Helpers", "life"),
+// Every independent part builds, unpacks and signs its own inner binaries concurrently; the outer app signs last.
+await Promise.all([
+  buildMacApp(),
+  buildVoiceQuiet(),
+  buildVoiceServer(),
+  buildLifeHelper(),
+  // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
+  bundleLlama(
+    join(helpers, "llama"),
+    join(resources, "llama.cpp-LICENSE"),
+    BUILD_CACHE,
+    sign
+  ),
+  unpackVoiceTools(),
+  copyResources(),
+  // git and gog on one PATH folder, and the bridges built/cached for this chip.
+  bundleGit(tools, BUILD_CACHE, sign),
+  bundleGog(tools, BUILD_CACHE, sign),
+  bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign),
+  buildIcons(),
 ]);
-await run([
-  "codesign",
-  "--force",
-  "--sign",
-  identity,
-  ...hardened,
-  "--entitlements",
-  appEntitlements,
-  join(contents, "Helpers", "life-eventkit"),
-]);
-// Voice's server is Bun too: the helper's entitlements.
-await run([
-  "codesign",
-  "--force",
-  "--sign",
-  identity,
-  ...hardened,
-  "--entitlements",
-  entitlements,
-  join(helpers, "voice-server"),
-]);
-for (const tool of ["voice-quiet", "restic", "uv"]) {
-  // biome-ignore lint/performance/noAwaitInLoops: signing order matters
-  await sign(join(helpers, tool));
-}
-// Sparkle's parts, inside out (no --deep): its Autoupdate tool and Updater.app, then the framework.
-for (const part of [
-  join(framework, "Versions", "B", "Autoupdate"),
-  join(framework, "Versions", "B", "Updater.app"),
-  framework,
-]) {
-  // biome-ignore lint/performance/noAwaitInLoops: signing order matters
-  await sign(part);
-}
-await run([
-  "codesign",
-  "--force",
-  "--sign",
-  identity,
-  ...hardened,
-  "--entitlements",
-  appEntitlements,
-  app,
-]);
+
+await signWith(appEntitlements, app);
 await run(["codesign", "--verify", "--deep", "--strict", app]);
 console.log(`Life.app: ${app} (${identity === "-" ? "ad hoc" : identity})`);

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { digest } from "@life/server/src/core/hash";
 import {
@@ -18,7 +18,8 @@ import { parseArgsOrThrow } from "../shared/script-cli";
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/messaging/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
-// bridge. A checkout builds the bridges alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
+// bridge. Built git and bridge binaries are cached unsigned under `<cache>` (`git-*`, `bridges-bin/*`) so repeat builds only copy and sign.
+// A checkout builds the bridges alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then `LIFE_BRIDGES_DIR=<folder>`.
 
 /** Programs git runs as separate files that we keep: the rest of its install is scripts, extra tools and the manual. */
 const GIT_KEPT = ["git", "git-remote-http", "git-http-fetch"];
@@ -84,19 +85,17 @@ export async function bundleGit(tools: string, cache: string, sign: Sign) {
     join(tools, "bin", "git"),
   ]);
   const kept = join(tools, "libexec", "git-core");
-  for (const f of await readdir(kept, { withFileTypes: true })) {
-    if (!(f.isSymbolicLink() || GIT_KEPT.includes(f.name))) {
-      // biome-ignore lint/performance/noAwaitInLoops: one small removal each
-      await rm(join(kept, f.name), { force: true, recursive: true });
-    }
-  }
-  for (const f of [
-    join(tools, "bin", "git"),
-    ...GIT_KEPT.map((k) => join(kept, k)),
-  ]) {
-    // biome-ignore lint/performance/noAwaitInLoops: signing order is not important, one file each
-    await sign(f);
-  }
+  const entries = await readdir(kept, { withFileTypes: true });
+  await Promise.all(
+    entries
+      .filter((f) => !(f.isSymbolicLink() || GIT_KEPT.includes(f.name)))
+      .map((f) => rm(join(kept, f.name), { force: true, recursive: true }))
+  );
+  await Promise.all(
+    [join(tools, "bin", "git"), ...GIT_KEPT.map((k) => join(kept, k))].map(
+      (f) => sign(f)
+    )
+  );
 }
 
 /** gog, from its pinned release, into `tools/bin`. */
@@ -146,35 +145,102 @@ export async function cloneAtRef(url: string, ref: string, src: string) {
   await rename(partial, src);
 }
 
-/** Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>`. */
+const BRIDGE_GO_BUILD = [
+  "go",
+  "build",
+  "-trimpath",
+  "-ldflags=-s -w",
+  "-tags",
+  "goolm",
+];
+const BRIDGE_KEY_HEX_LEN = 16;
+
+interface BridgePlan {
+  bin: string;
+  cachedBin: string;
+  cmd: string;
+  ref: string;
+  repo: string;
+  src: string;
+}
+
+const buildUncachedBridges = async (
+  uncached: BridgePlan[],
+  binCache: string
+): Promise<void> => {
+  const repos = new Map<string, { ref: string; repo: string }>();
+  for (const { ref, repo, src } of uncached) {
+    if (!repos.has(src)) {
+      repos.set(src, { ref, repo });
+    }
+  }
+  await Promise.all([
+    mkdir(binCache, { recursive: true }),
+    ...[...repos.entries()].map(([src, { ref, repo }]) =>
+      cloneAtRef(`https://github.com/${repo}`, ref, src)
+    ),
+  ]);
+  for (const { cachedBin, cmd, src } of uncached) {
+    const partial = `${cachedBin}.partial`;
+    // biome-ignore lint/performance/noAwaitInLoops: the builds share the machine's cores
+    await rm(partial, { force: true });
+    await execOk([...BRIDGE_GO_BUILD, "-o", partial, `./${cmd}`], {
+      cwd: src,
+      timeout: 900_000,
+    });
+    await rename(partial, cachedBin);
+  }
+};
+
+/**
+ * Every network's bridge, built from its pinned ref's source (Go, on this machine) into `dest/<network>`.
+ * Source clones live in `<cache>/bridges-src` and compiled unsigned binaries in `<cache>/bridges-bin`
+ * keyed by repo, ref, command, flags, chip, Go version and C compiler (matching `builtGit`).
+ */
 export async function bundleBridges(dest: string, cache: string, sign?: Sign) {
   await mkdir(dest, { recursive: true });
-  const cloned = new Set<string>();
-  for (const n of NETWORKS) {
-    const { ref } = n;
-    const src = join(cache, `${n.repo.replace("/", "-")}-${ref}`);
-    if (!cloned.has(src)) {
-      cloned.add(src);
-      // biome-ignore lint/performance/noAwaitInLoops: the builds share the machine's cores
-      await cloneAtRef(`https://github.com/${n.repo}`, ref, src);
-    }
-    const bin = join(dest, n.name);
-    await execOk(
-      [
-        "go",
-        "build",
-        "-trimpath",
-        "-ldflags=-s -w",
-        "-tags",
-        "goolm",
-        "-o",
-        bin,
-        `./${n.cmd}`,
-      ],
-      { cwd: src, timeout: 900_000 }
+  const srcCache = join(cache, "bridges-src");
+  const binCache = join(cache, "bridges-bin");
+  const [goVersion, compiler] = await Promise.all([
+    execOk(["go", "version"]),
+    execOk(["cc", "--version"]),
+  ]);
+  const plans: BridgePlan[] = NETWORKS.map((n) => {
+    const key = digest(
+      "sha256",
+      JSON.stringify([
+        n.repo,
+        n.ref,
+        n.cmd,
+        BRIDGE_GO_BUILD,
+        process.arch,
+        goVersion.trim(),
+        compiler.trim(),
+      ]),
+      BRIDGE_KEY_HEX_LEN
     );
-    await sign?.(bin);
+    return {
+      bin: join(dest, n.name),
+      cachedBin: join(binCache, `${n.name}-${key}`),
+      cmd: n.cmd,
+      ref: n.ref,
+      repo: n.repo,
+      src: join(srcCache, `${n.repo.replace("/", "-")}-${n.ref}`),
+    };
+  });
+  const present = await Promise.all(
+    plans.map((p) => Bun.file(p.cachedBin).exists())
+  );
+  const uncached = plans.filter((_, i) => !present[i]);
+  if (uncached.length > 0) {
+    await buildUncachedBridges(uncached, binCache);
   }
+  await Promise.all(
+    plans.map(async ({ bin, cachedBin }) => {
+      await copyFile(cachedBin, bin);
+      await sign?.(bin);
+    })
+  );
 }
 
 /** The licences and sources a copy of these programs carries (GPL v2 for git, AGPL for the mautrix bridges). */
