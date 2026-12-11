@@ -687,7 +687,7 @@ const codexSessionRow = (
   block: () => readCodexBlock(program, isOwn, probeWithin),
   canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
-  readExchanges: (ref) => readCodexExchanges(ref, isOwn),
+  readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
   readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
   readSessionState: (ref) => readCodexSessionState(ref, isOwn),
   readSpentSince: (ref, since) => readCodexSpentSince(ref, since, isOwn),

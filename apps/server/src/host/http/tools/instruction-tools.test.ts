@@ -214,6 +214,9 @@ test("a later narrower line overrides a broader one for its scope, and History k
   expect(history[0].replacedBy).toBe(replaced.json.line.id);
   // End: neither holds, both in History.
   await cli("end", replaced.json.line.id, "--said", "Stop that");
+  expect(
+    (await read({ history: true, limit: 1, cursor: "1" })).history
+  ).toStrictEqual((await read({ history: true })).history.slice(1, 2));
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
   // His later `direct` on Test Ana reads as a grant there (`effectOf`): his `quiet` on all is overridden for her.

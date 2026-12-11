@@ -1,4 +1,6 @@
 import { clock } from "../../core/clock";
+import type { CollectionPage } from "../../core/collection-page";
+import { collectionPageOf } from "../../core/collection-page";
 import { deletionsNow } from "../corrections/corrections";
 import { isGone } from "../corrections/deletions";
 import { directoryPartiesOf, loadTruth } from "../identity/read-truth";
@@ -234,7 +236,8 @@ async function readScopeNames() {
  */
 export async function readInstructionsView(
   q: { history?: boolean; query?: string; scope?: string } = {},
-  now = clock()
+  now = clock(),
+  page?: CollectionPage
 ) {
   const live = instructionsNow(now);
   const names = await readScopeNames();
@@ -296,10 +299,16 @@ export async function readInstructionsView(
   const inForce = new Set(live.map((i) => i.id));
   const history = all
     .filter((i) => !(inForce.has(i.id) || isGone(i.id, d)) && isFound(i))
-    .map((i) => {
+    .reverse();
+  const { items, next } = collectionPageOf(history, page);
+  return {
+    defaults,
+    effects: EFFECT_CHOICES,
+    groups,
+    history: items.map((i) => {
       const by = all.find((n) => n.replaces === i.id && !isGone(n.id, d));
       return { ...shown(i), ...(by ? { replacedBy: by.id } : {}) };
-    })
-    .reverse();
-  return { defaults, effects: EFFECT_CHOICES, groups, history };
+    }),
+    ...(next === undefined ? {} : { next }),
+  };
 }

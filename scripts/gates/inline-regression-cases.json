@@ -408,7 +408,11 @@
     "matter-arrival-busy-not-stamped-seen",
     "matter-watch-unchanged-preserves-since",
     "fallowrc-sync",
-    "workspace-design-typecheck"
+    "workspace-design-typecheck",
+    "desk-pi-spend-incremental-cursor",
+    "desk-session-exchanges-bounded-page",
+    "connector-budget-cursor-no-skip",
+    "mcp-json-well-formed-surrogates"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

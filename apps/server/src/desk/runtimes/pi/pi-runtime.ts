@@ -10,7 +10,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { clock, DAY } from "../../../core/clock";
-import { linesOf } from "../../../core/file-lines";
+import { readLinePage } from "../../../core/file-lines";
 import { writeWhole } from "../../../core/files";
 import { AGENT_ACTS, LIFE_CODE_DIR, PI_DIR } from "../../../core/paths";
 import { CLAUDE_HOME, HOME, isOwnLife } from "../../../core/platform";
@@ -41,7 +41,7 @@ import { RECORDED_ROOTS } from "../recorded-roots";
 import { LAUNCH_WITHIN_MS, sessionRuntime } from "../session-runtime";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import type { PiRow } from "./pi-connection";
-import { piOpenOf, spentSinceOf } from "./pi-connection";
+import { piOpenOf, readPiSpentSince } from "./pi-connection";
 import type { PiProvider } from "./pi-extension";
 import { PI_EXTENSION_ENV, PI_PROVIDER } from "./pi-extension";
 import { closeDanglingCalls } from "./pi-session-repair";
@@ -445,9 +445,9 @@ export function piRowOf(
     // pi has no app to open: its session stays in pi's own file on the Mac.
     link: () => "",
     // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
-    async readExchanges(ref) {
+    async readExchanges(ref, page) {
       const file = piSessionFileOf(sessions, ref);
-      return file === undefined ? [] : piExchangesOf(linesOf(file));
+      return file === undefined ? [] : piExchangesOf(readLinePage(file, page));
     },
     async readSessionState(ref): Promise<SessionState> {
       // A pi on this session that the desk does not drive (his terminal, an orphaned run): never a second one beside it.
@@ -460,9 +460,7 @@ export function piRowOf(
     },
     readSpentSince(ref, since) {
       const file = piSessionFileOf(sessions, ref);
-      return file === undefined
-        ? undefined
-        : spentSinceOf(linesOf(file), since);
+      return file === undefined ? undefined : readPiSpentSince(file, since);
     },
     async spawn(a, ref, isNew, isAsk) {
       const run = runOfMode(a, ref, isNew, true, isAsk);

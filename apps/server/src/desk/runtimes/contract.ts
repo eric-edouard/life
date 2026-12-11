@@ -3,6 +3,7 @@
 // `session-runtime.ts`). Each turn is one run the runtime starts: one subprocess whose turn end (`ended`) the desk's
 // turn lifecycle settles (`settleAgentTurn`, `desk/agent-turns/settle-agent-turn.ts`). The main session's runs (`talk`) share one process kept open across them.
 
+import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
 /** The variable pi's process gets its door's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
@@ -148,7 +149,7 @@ export interface Runtime {
    */
   paused?: (model: string | null) => string | undefined;
   /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
-  readExchanges: (ref: string) => Promise<Exchange[]>;
+  readExchanges: (ref: string, page?: LinePage) => Promise<Exchange[]>;
   /**
    * The folder session `ref` ran in, as its own file says (Claude's transcript, Codex's rollout: both find or keep a
    * session by its folder); none when unknown, or on a runtime whose session goes wherever it runs (pi). The wake starts
