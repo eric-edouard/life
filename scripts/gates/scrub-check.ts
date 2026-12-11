@@ -29,6 +29,7 @@ const CREDENTIAL_SOURCE = [
   "\\bAIza[0-9A-Za-z_-]{35}\\b", // Google
   "\\bhf_[A-Za-z0-9]{20,}", // Hugging Face
   "\\bnpm_[A-Za-z0-9]{36}\\b", // npm
+  "\\bops_[A-Za-z0-9_-]{40,}\\b", // 1Password service account
 ].join("|");
 const PRIVATE_KEY =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;

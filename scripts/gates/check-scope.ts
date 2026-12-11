@@ -71,6 +71,8 @@ const TS = /\.tsx?$/u;
 const PYTHON_APPS = /^(?:apps\/voice-identity|scripts\/bench\/stt-bench)\//u;
 const LINTABLE = /\.(?:tsx?|json)$/u;
 const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
+const SWIFT_GATE_CONFIG =
+  /^(?:rules\/swift\/|sgconfig\.yml$|\.swiftlint\.yml$|\.swift-format$|\.periphery\.yml$)/u;
 
 /** Non-import edges: each tool or hook and the test that runs it (no import links them). */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
@@ -150,8 +152,13 @@ export const nonProductionStepsOf = (
         (f) => f === ".fallowrc.json" || f.includes("fallow-dupes-baseline")
       ) && steps.dupes,
     "gate tests":
-      gate.some((f) => f.startsWith("scripts/")) &&
-      testStep([`--changed=${baseRef}`, "./scripts/"]),
+      (gate.some((f) => f.startsWith("scripts/")) ||
+        files.some((f) => SWIFT_GATE_CONFIG.test(f))) &&
+      testStep(
+        gate.some((f) => f.startsWith("scripts/"))
+          ? [`--changed=${baseRef}`, "./scripts/"]
+          : ["./scripts/gates/swift-gates.test.ts"]
+      ),
     // The scrub's command without its whole-tree pathspecs, on this diff's files.
     scrub: scrubbed.length > 0 && [...scrub.slice(0, 2), ...scrubbed],
     test:

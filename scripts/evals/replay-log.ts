@@ -14,10 +14,39 @@ import {
 } from "@life/server/src/core/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/corrections/status-folds";
 import type { Episode } from "@life/server/src/records/episode";
+import { z } from "zod";
 import type { Intent } from "../../apps/server/src/core/replay-intent";
 import type { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { withScratchDir } from "../shared/script-cli";
-import type { Row } from "./replay";
+
+const Day = z.iso.date();
+/** One step of an outcome: when, how he did it (`not done` when he did not) and the ids it rests on. */
+const Item = z.looseObject({
+  dates: z.array(Day),
+  evidence: z.array(z.string()),
+  how: z.enum(["by hand", "with an AI session", "not done"]),
+  outcome: z.string().optional(),
+});
+/**
+ * One outcome he can recognise as finished: its steps, Life's coverage on the replay's last day (`verdict`, the matters
+ * that cover it) and his answers (`act`: what Life may do; `when`; `group`: his word on its grouping).
+ */
+export const Row = z.looseObject({
+  answer: z
+    .object({
+      act: z.enum(["handle", "prepare", "tell", "out"]).optional(),
+      group: z.enum(["one", "fine"]).optional(),
+      when: z.string().optional(),
+    })
+    .strict(),
+  items: z.array(Item),
+  key: z.string(),
+  life: z.looseObject({
+    matters: z.array(z.looseObject({ id: z.string() })),
+    verdict: z.enum(["has it", "split", "partial", "missing"]),
+  }),
+});
+export type Row = z.infer<typeof Row>;
 
 /** Life's own column: its desk's agents, whose door claims are their ids (`agt_…`), and its wakes' pointers. */
 export const LIFE_COLUMN = "life";

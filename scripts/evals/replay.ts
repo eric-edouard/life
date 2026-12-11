@@ -63,6 +63,7 @@ import {
 import { alone, writeMeasuredSettings } from "./question-cases";
 import {
   decisionLogOf,
+  Row,
   readEpisodeUnitsAt,
   SESSION_READERS,
   wakeEndOf,
@@ -78,34 +79,6 @@ export const COPIES = join(MACHINE_DIR, "replay");
 /** A unit's sources that are not arrivals: the Mac's own screen time. */
 const NOT_ARRIVALS = new Set(["screen"]);
 
-const Day = z.iso.date();
-/** One step of an outcome: when, how he did it (`not done` when he did not) and the ids it rests on. */
-const Item = z.looseObject({
-  dates: z.array(Day),
-  evidence: z.array(z.string()),
-  how: z.enum(["by hand", "with an AI session", "not done"]),
-  outcome: z.string().optional(),
-});
-/**
- * One outcome he can recognise as finished: its steps, Life's coverage on the replay's last day (`verdict`, the matters
- * that cover it) and his answers (`act`: what Life may do; `when`; `group`: his word on its grouping).
- */
-const Row = z.looseObject({
-  answer: z
-    .object({
-      act: z.enum(["handle", "prepare", "tell", "out"]).optional(),
-      group: z.enum(["one", "fine"]).optional(),
-      when: z.string().optional(),
-    })
-    .strict(),
-  items: z.array(Item),
-  key: z.string(),
-  life: z.looseObject({
-    matters: z.array(z.looseObject({ id: z.string() })),
-    verdict: z.enum(["has it", "split", "partial", "missing"]),
-  }),
-});
-export type Row = z.infer<typeof Row>;
 /** Earliest replay window start: the matter-log enrichment commit (2026-12-06T21:14:08Z, before the first post-move nightly). */
 export const MIN_REPLAY_FROM = "2026-12-06T21:14:08.000Z";
 

@@ -15,7 +15,7 @@ typeset -A RELEASE_CREDENTIALS=(
 # the push relay's wire (push.ts), never the web relay.
 touches() {
   case $1 in
-  phone) grep -q '^apps/ios/' ;;
+  phone) grep -qE '^(apps/ios|assets/fonts)/' ;;
   relay) grep -vE '\.test\.ts$' | grep -q '^apps/push-relay/' ;;
   web) grep -vE '\.test\.ts$|/test-support/' | grep -q '^apps/web-relay/' ;;
   mac) grep -qvE '^(docs/|tools/|\.github/|\.claude/|apps/design/|apps/web-relay/|apps/(ios|android)/|apps/push-relay/(Dockerfile|fly\.toml|image/|\.dockerignore$))|\.md$' ;;
