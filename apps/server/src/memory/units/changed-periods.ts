@@ -256,7 +256,7 @@ export function readChatMonths(db: Database) {
   return new Map([...byChat].map(([k, list]) => [k, list.map((r) => r.month)]));
 }
 
-/** The chats both sides ever wrote in (`isTwoWay` over a chat's whole history), by `chatGroups`' key. */
+/** The chats both sides ever wrote in (both sides wrote over a chat's whole history), by `chatGroups`' key. */
 const readTwoWayChats = (db: Database) =>
   new Set(
     db
