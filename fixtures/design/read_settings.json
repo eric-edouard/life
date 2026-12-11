@@ -1305,10 +1305,10 @@
       "hasLiveDefault": true,
       "info": {
         "default": "Claude Code's default login on your Mac.",
-        "effect": "Keeps your agents pinned to one account. If that login is signed out or switched to another account, no Claude agent starts.",
+        "effect": "Keeps your agents and Life's Claude calls on one account. If that login is signed out or switched to another account, no Claude agent starts.",
         "note": "Needs your Mac to sign in or switch accounts.",
         "title": "Claude login",
-        "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions."
+        "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions and Life's own Claude calls."
       },
       "isChanged": false,
       "key": "desk.claudeLogin",

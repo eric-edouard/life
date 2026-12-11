@@ -58,6 +58,7 @@
     "card-acts-voided-row-deleted",
     "card-contradicts-itself",
     "caretaker-complaints-see-all-cards",
+    "claude-provider-uses-configured-login",
     "claude-quota-reserve-stops-heavy-work",
     "client-calls-have-producers",
     "closed-matters-invalid-date",
