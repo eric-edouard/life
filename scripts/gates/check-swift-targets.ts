@@ -1,42 +1,55 @@
 // The gate's Swift target selection, shared by coverage and the pre-queue lane decision.
-import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { isPhoneFile, isSwiftFile, isSwiftWire } from "./check-scope";
+
+const JSON_PATTERN = /"(?<capture1>[\w.-]+\/[\w./-]+\.(?:ts|json))"/gu;
 
 export const SWIFT_SERIAL = [
   "swift test",
   "swift test mac",
-  "swift build life",
   "swift test life",
   "xcodebuild",
 ] as const;
 
-export function readSwiftTestReads() {
-  return Array.from(
-    new Bun.Glob("apps/ios/{Kit,LifeWire}/Tests/**/*.swift").scanSync()
-  )
-    .flatMap((f) => [
-      ...readFileSync(f, "utf8").matchAll(
-        /"([\w.-]+\/[\w./-]+\.(?:ts|json))"/g
-      ),
+export const readSwiftTestReads = async (): Promise<string[]> => {
+  const files = await Array.fromAsync(
+    new Bun.Glob("apps/ios/{Kit,LifeWire}/Tests/**/*.swift").scan()
+  );
+  const sources = await Promise.all(
+    files.map((file: string): Promise<string> => readFile(file, "utf8"))
+  );
+  return sources
+    .flatMap((source: string): RegExpExecArray[] => [
+      ...source.matchAll(JSON_PATTERN),
     ])
-    .map((m) => m[1] as string);
-}
+    .map((match: RegExpExecArray): string => match[1] ?? "");
+};
 
-export function swiftTargetsOf(testReads: string[]) {
-  const contract = (f: string) => testReads.some((r) => f.endsWith(`/${r}`));
-  const allSwift = (f: string) => isSwiftWire(f) || contract(f);
-  const ios = (f: string) => allSwift(f) || isPhoneFile(f);
-  const mac = (f: string) => allSwift(f) || f.startsWith("apps/mac-quiet/");
-  const life = (f: string) => allSwift(f) || f.startsWith("apps/mac/");
+export const swiftTargetsOf = (): {
+  isSwiftRead: (f: string) => boolean;
+  targets: Record<
+    "swift test" | "swift test mac" | "swift test life" | "xcodebuild",
+    (file: string) => boolean
+  >;
+} => {
+  const isSharedSwift = (f: string): boolean =>
+    isSwiftWire(f) || f.startsWith("apps/ios/LifeWire/");
+  const isIos = (f: string): boolean => isSharedSwift(f) || isPhoneFile(f);
+  const isMac = (f: string): boolean =>
+    isSharedSwift(f) || f.startsWith("apps/mac-quiet/");
+  const isLife = (f: string): boolean =>
+    isSharedSwift(f) || f.startsWith("apps/mac/");
   const targets: Record<
     (typeof SWIFT_SERIAL)[number],
     (file: string) => boolean
   > = {
-    "swift build life": life,
-    "swift test": ios,
-    "swift test life": life,
-    "swift test mac": mac,
-    xcodebuild: ios,
+    "swift test": isIos,
+    "swift test life": isLife,
+    "swift test mac": isMac,
+    xcodebuild: isIos,
   };
-  return { isSwiftRead: (f: string) => isSwiftFile(f) || contract(f), targets };
-}
+  return {
+    isSwiftRead: (f: string): boolean => isSwiftFile(f),
+    targets,
+  };
+};

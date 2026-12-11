@@ -14,15 +14,16 @@ import {
   findingCountsOf,
   risingFindingsOf,
 } from "./findings-baseline";
-import { biomeFindingsOf } from "./ts-static";
+import { biomeFindingsOf, scopedBiomeProblemsOf } from "./ts-static";
 
-test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", () => {
+test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", (): void => {
   expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
   for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
     string,
     number
-  >[])
+  >[]) {
     expect(baselineProblemsOf({ rule: 2 }, actual)).not.toStrictEqual([]);
+  }
   expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
   expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
   const finding = biomeFindingsOf({
@@ -52,7 +53,7 @@ const fixtures = JSON.parse(
   plugin?: string;
 }[];
 for (const fixture of fixtures) {
-  test(`ts-grit-rejections: ${fixture.rule}`, () => {
+  test(`ts-grit-rejections: ${fixture.rule}`, (): void => {
     const dir = mkdtempSync(join(tmpdir(), "life-grit-"));
     try {
       const config = JSON.parse(readFileSync("biome.json", "utf8"));
@@ -60,13 +61,15 @@ for (const fixture of fixtures) {
       config.extends = [
         resolve("node_modules/ultracite/config/biome/core/biome.jsonc"),
       ];
-      for (const plugin of config.plugins) plugin.path = resolve(plugin.path);
+      for (const plugin of config.plugins) {
+        plugin.path = resolve(plugin.path);
+      }
       writeFileSync(join(dir, "biome.json"), JSON.stringify(config));
       const file = join(
         dir,
         fixture.path.endsWith(".ts")
           ? fixture.path
-          : fixture.path + "/fixture.ts"
+          : `${fixture.path}/fixture.ts`
       );
       mkdirSync(dirname(file), { recursive: true });
       for (const [source, fails] of [
@@ -86,13 +89,15 @@ for (const fixture of fixtures) {
           ],
           { cwd: dir }
         );
-        if (!result.stdout) throw new Error(result.stderr);
+        if (!result.stdout) {
+          throw new Error(result.stderr);
+        }
         const report = JSON.parse(result.stdout);
         const messages = report.diagnostics.filter(
-          (d: { category: string }) => d.category === "plugin"
+          (d: { category: string }): boolean => d.category === "plugin"
         );
         expect(
-          messages.map((d: { message: string }) => d.message)
+          messages.map((d: { message: string }): string => d.message)
         ).toStrictEqual(
           fails && fixture.message !== null ? [fixture.message] : []
         );
@@ -104,7 +109,7 @@ for (const fixture of fixtures) {
   });
 }
 
-test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", () => {
+test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", (): void => {
   const dir = mkdtempSync(join(tmpdir(), "life-fallow-"));
   try {
     const source = "apps/server/src/";
@@ -124,10 +129,12 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         entry: [`${source}**/*.ts`],
         rulePacks: ["policy.json"],
         boundaries: {
-          zones: ["core", "records", "wire", "memory-time"].map((name) => ({
-            name,
-            patterns: [`${source}${name}/**`],
-          })),
+          zones: ["core", "records", "wire", "memory-time"].map(
+            (name: string): { name: string; patterns: string[] } => ({
+              name,
+              patterns: [`${source}${name}/**`],
+            })
+          ),
           rules: [{ from: "core", allow: [] }],
         },
       })
@@ -162,7 +169,9 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
       dir,
     ]);
     const report = JSON.parse(result.stdout);
-    if (report.error) throw new Error(report.message);
+    if (report.error) {
+      throw new Error(report.message);
+    }
     for (const [rule, file] of [
       ["pure-filesystem", "core/effects-bad.ts"],
       ["pure-effects", "core/effects-bad.ts"],
@@ -172,13 +181,13 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
     ]) {
       expect(
         report.policy_violations.some(
-          (row: { rule_id: string; path: string }) =>
+          (row: { rule_id: string; path: string }): boolean =>
             row.rule_id === rule && row.path === source + file
         )
       ).toBe(true);
     }
     expect(
-      report.policy_violations.some((row: { path: string }) =>
+      report.policy_violations.some((row: { path: string }): boolean =>
         row.path.endsWith("-good.ts")
       )
     ).toBe(false);
@@ -187,17 +196,23 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
   }
 });
 
-describe("hygiene regressions", () => {
-  it("ts-gate-bounded-diagnostics: a growing rule reports changed files only, with a per-rule bound", () => {
+describe("hygiene regressions", (): void => {
+  it("ts-gate-bounded-diagnostics: a growing rule reports changed files only, with a per-rule bound", (): void => {
     // regression case: ts-gate-bounded-diagnostics
-    const finding = (path: string) => ({
+    const finding = (
+      path: string
+    ): { path: string; key: string; line: number; message: string } => ({
       path,
       key: "lint/rule",
       line: 1,
       message: "rule",
     });
     const candidateLimit = 5;
-    const old = Array.from({ length: 12_027 }, () => finding("old.ts"));
+    const old = Array.from(
+      { length: 12_027 },
+      (): { path: string; key: string; line: number; message: string } =>
+        finding("old.ts")
+    );
     const added = finding("changed.ts");
     expect(
       risingFindingsOf(
@@ -208,7 +223,14 @@ describe("hygiene regressions", () => {
     ).toStrictEqual([added]);
     expect(
       risingFindingsOf(
-        [...old, ...Array.from({ length: 8 }, () => added)],
+        [
+          ...old,
+          ...Array.from(
+            { length: 8 },
+            (): { path: string; key: string; line: number; message: string } =>
+              added
+          ),
+        ],
         { "lint/rule": old.length },
         new Set(["changed.ts"])
       )
@@ -216,5 +238,22 @@ describe("hygiene regressions", () => {
     expect(
       risingFindingsOf([added], { "lint/rule": 1 }, new Set(["changed.ts"]))
     ).toStrictEqual([]);
+  });
+});
+
+describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule", (): void => {
+  it("scoped-biome-keeps-local-allowances: global baselines cannot hide a new rule", (): void => {
+    const finding = {
+      key: "lint/rule",
+      path: "made-up.ts",
+      line: 1,
+      message: "rule",
+    };
+    expect(scopedBiomeProblemsOf([finding], [finding])).toStrictEqual([]);
+    expect(scopedBiomeProblemsOf([finding], [])).toStrictEqual([]);
+    expect(scopedBiomeProblemsOf([], [finding])).toHaveLength(1);
+    expect(scopedBiomeProblemsOf([finding], [finding, finding])).toHaveLength(
+      1
+    );
   });
 });

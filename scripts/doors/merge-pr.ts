@@ -1,11 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { checkBaselinesMerge } from "../gates/baselines";
-import { isNonProductionOnly } from "../gates/check-scope";
-import {
-  readSwiftTestReads,
-  swiftTargetsOf,
-} from "../gates/check-swift-targets";
+import { isNonProductionOnly, isSwiftFile } from "../gates/check-scope";
 import { hasPassedWhole } from "../gates/check-trees";
 import {
   checkRetiringMerge,
@@ -51,37 +47,37 @@ export interface PrMergeInput {
   title?: string;
 }
 
-const field = (name: string, val: string) =>
+const field = (name: string, val: string): RegExp =>
   new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
 
 const VERDICT_LINE = field("Verdict", "(debt reduced|debt added)\\b");
 const HEAD_LINE = field("Head", "([0-9a-f]{7,40})\\b");
-const FIX_STEP = /^Agent-Step:\s*(?:fix-\d+|review-fix)\s*$/im;
-const BOARD_REF = /board\.madworks\.ai\/[\w.-]+\/issue\/[A-Z][A-Z0-9]*-\d+\b/g;
+const FIX_STEP = /^Agent-Step:\s*(?:fix-\d+|review-fix)\s*$/imu;
+const BOARD_REF = /board\.madworks\.ai\/[\w.-]+\/issue\/[A-Z][A-Z0-9]*-\d+\b/gu;
 const VERDICT_FIELDS: [RegExp, string][] = [
   [VERDICT_LINE, "`Verdict: debt reduced` or `Verdict: debt added`"],
   [field("Reviewed-by", "(\\S+/\\S+)"), "`Reviewed-by: <provider>/<model>`"],
   [field("Plan", "\\S"), "`Plan:`"],
 ];
 const TRACKED = field("Tracked (?:debt )?issues", "");
-const INLINE_CODE = /`[^`]*`/g;
-const ISSUE_REF = /#(\d+)\b/g;
-const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(\d+)\b/gi;
+const INLINE_CODE = /`[^`]*`/gu;
+const ISSUE_REF = /#(?<capture1>\d+)\b/gu;
+const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(?<capture1>\d+)\b/giu;
 const CLOSING_REF =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(\d+)\b/gi;
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(?<capture1>\d+)\b/giu;
 const DEFERRAL_LABEL = field(DEFERRAL_WORDS, "");
 const DEFERRAL_HEADING = new RegExp(
   `${PREFIX}${DEFERRAL_WORDS}(?:\\*\\*)?[ \\t]*:?(?:\\*\\*)?[ \\t]*(.*)$`,
   "i"
 );
 
-function checkIssueRefs(
+const checkIssueRefs = (
   { line, text }: { line: number; text: string },
   parents: Set<string>,
   isOpenIssue: (id: string) => boolean,
   allowParent = false,
   required?: string
-): string[] {
+): string[] => {
   const errors: string[] = [];
   let valid = 0;
   for (const m of text.replace(INLINE_CODE, "").matchAll(ISSUE_REF)) {
@@ -104,21 +100,25 @@ function checkIssueRefs(
     errors.push(`line ${line} ${required}: ${text.trim()}`);
   }
   return errors;
-}
+};
 
-function checkVerdict(
+const checkVerdict = (
   hasVerdict: boolean,
   verdict: { line: number; text: string }[],
   lines: { line: number; text: string }[],
   parents: Set<string>,
   input: PrMergeInput
-): string[] {
+): string[] => {
   if (!hasVerdict) {
     return ["missing ## Debt verdict section in PR body"];
   }
-  const section = verdict.map((l) => l.text).join("\n");
-  const errors = VERDICT_FIELDS.filter(([re]) => !re.test(section)).map(
-    ([, msg]) => `## Debt verdict must contain ${msg}`
+  const section = verdict
+    .map((l: { line: number; text: string }): string => l.text)
+    .join("\n");
+  const errors = VERDICT_FIELDS.filter(
+    ([re]: [RegExp, string]): boolean => !re.test(section)
+  ).map(
+    ([, msg]: [RegExp, string]): string => `## Debt verdict must contain ${msg}`
   );
   const fixes = field("Fixes after review", "(.+)").exec(section)?.[1]?.trim();
   const hasFixes = Boolean(fixes && !NONE.test(fixes));
@@ -131,7 +131,7 @@ function checkVerdict(
     // [] = the head is the reviewed head rebased onto the base, nothing after it.
     const onlyFixes =
       !!later &&
-      later.every((m) => FIX_STEP.test(m)) &&
+      later.every((m: string): boolean => FIX_STEP.test(m)) &&
       (later.length === 0 || hasFixes);
     if (!onlyFixes) {
       errors.push(
@@ -147,7 +147,9 @@ function checkVerdict(
       "non-empty Fix now requires a substantive `Fixes after review:` answer"
     );
   }
-  const tracked = verdict.filter((l) => TRACKED.test(l.text));
+  const tracked = verdict.filter((l: { line: number; text: string }): boolean =>
+    TRACKED.test(l.text)
+  );
   if (needsTracked && tracked.length === 0) {
     errors.push("## Debt verdict must contain `Tracked issues: #N`");
   }
@@ -163,10 +165,10 @@ function checkVerdict(
     );
   }
   return errors;
-}
+};
 
-function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
-  return [...refs].flatMap((id) => {
+const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
+  [...refs].flatMap((id: string): string[] => {
     const body = input.issueBody?.(id);
     if (body === null) {
       return [`PR closes #${id}, which could not be read; refusing`];
@@ -185,13 +187,12 @@ function checkClosingRefs(refs: Set<string>, input: PrMergeInput): string[] {
         ]
       : [];
   });
-}
 
-function checkDeferrals(
+const checkDeferrals = (
   lines: { line: number; text: string }[],
   parents: Set<string>,
   input: PrMergeInput
-): string[] {
+): string[] => {
   const errors: string[] = [];
   let deferralHeading = false;
   for (const entry of lines) {
@@ -223,20 +224,26 @@ function checkDeferrals(
     }
   }
   return errors;
-}
+};
 
-export function checkPrForMerge(input: PrMergeInput): string[] {
+export const checkPrForMerge = (input: PrMergeInput): string[] => {
   const lines = unfencedLines(input.body);
-  const flat = lines.map((l) => l.text.replace(INLINE_CODE, "")).join("\n");
+  const flat = lines
+    .map((l: { line: number; text: string }): string =>
+      l.text.replace(INLINE_CODE, "")
+    )
+    .join("\n");
   const closingRefs = new Set([
     ...[...`${input.title ?? ""}\n${flat}`.matchAll(CLOSING_REF)].map(
-      (m) => m[1] ?? ""
+      (m: RegExpExecArray): string => m[1] ?? ""
     ),
     ...(input.closingIssues ?? []),
   ]);
   const parents = new Set([
     ...closingRefs,
-    ...[...flat.matchAll(PARENT_EPIC)].map((m) => m[1] ?? ""),
+    ...[...flat.matchAll(PARENT_EPIC)].map(
+      (m: RegExpExecArray): string => m[1] ?? ""
+    ),
   ]);
   const { hasVerdict, verdict, outside } = verdictSectionOf(lines);
   const errors = [
@@ -247,9 +254,11 @@ export function checkPrForMerge(input: PrMergeInput): string[] {
   ];
   errors.push(...checkDeferrals(outside, parents, input));
   return errors;
-}
+};
 
-function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
+const parseIssueJson = (
+  raw: string
+): { body: string | null; isOpen: boolean } => {
   try {
     const d = JSON.parse(raw) as {
       body?: string | null;
@@ -269,15 +278,18 @@ function parseIssueJson(raw: string): { body: string | null; isOpen: boolean } {
   } catch {
     return { body: null, isOpen: false };
   }
-}
+};
 
-export const isOpenIssueJson = (raw: string) => parseIssueJson(raw).isOpen;
+export const isOpenIssueJson = (raw: string): boolean =>
+  parseIssueJson(raw).isOpen;
 
-const gh = (...args: string[]) => runGhOrExit(args);
+const gh = (...args: string[]): string => runGhOrExit(args);
 
-function issueReaderOf(repository: string) {
+const issueReaderOf = (
+  repository: string
+): ((id: string) => { body: string | null; isOpen: boolean }) => {
   const cache = new Map<string, { body: string | null; isOpen: boolean }>();
-  return (id: string) => {
+  return (id: string): { body: string | null; isOpen: boolean } => {
     const hit = cache.get(id);
     if (hit) {
       return hit;
@@ -296,16 +308,16 @@ function issueReaderOf(repository: string) {
     cache.set(id, entry);
     return entry;
   };
-}
+};
 
 /** The commit in base..head whose tree is `reviewed` merged onto `base`: the reviewed head after a clean rebase. */
-export function rebasedReviewOf(
+export const rebasedReviewOf = (
   base: string,
   reviewed: string,
   head: string,
   cwd?: string
-): string | null {
-  const git = (...args: string[]) => {
+): string | null => {
+  const git = (...args: string[]): string | null => {
     const res = runGitProc(cwd ?? ".", args);
     return res.exitCode === 0 ? res.stdout.toString().trim() : null;
   };
@@ -324,31 +336,33 @@ export function rebasedReviewOf(
     "--no-commit-header",
     `${base}..${head}`
   );
-  const line = commits?.split("\n").find((l) => l.endsWith(` ${tree}`));
+  const line = commits
+    ?.split("\n")
+    .find((l: string): boolean => l.endsWith(` ${tree}`));
   return line ? (line.split(" ")[0] ?? null) : null;
-}
+};
 
 /** Each commit's message after `from`, up to `to`. */
-function messagesBetween(from: string, to: string): string[] {
+const messagesBetween = (from: string, to: string): string[] => {
   const res = runGitProc(".", ["log", "--format=%B%x00", `${from}..${to}`]);
   return res.stdout
     .toString()
     .split("\0")
-    .map((m) => m.trim())
+    .map((m: string): string => m.trim())
     .filter(Boolean);
-}
+};
 
 /**
  * Why a production head can't merge yet: it lacks the base, or its tree never passed the whole check. The pre-push gate
  * is the merge gate (owner: no CI); a non-production diff skips both (owner, 10 Dec 2026).
  */
-function readHeadProblems(
+const readHeadProblems = (
   files: string[],
   headRefOid: string,
   baseOid: string,
   baseRefName: string,
   ignoreBase: boolean
-) {
+): string[] => {
   if (ignoreBase || isNonProductionOnly(files)) {
     return [];
   }
@@ -361,25 +375,24 @@ function readHeadProblems(
   }
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
   const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
-  const { isSwiftRead } = swiftTargetsOf(readSwiftTestReads());
-  const swift = files.some(isSwiftRead);
+  const swift = files.some(isSwiftFile);
   if (!hasPassedWhole(repo, tree, { swift })) {
     problems.push(
-      `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push it from its worktree on the land lane (HEAVY_LANE=land) or with --full`
+      `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push it from its worktree on the land lane (HEAVY_LANE=land)`
     );
   }
   return problems;
-}
+};
 
 /**
  * Squash-merges over REST on the checked head, the message carrying the door's trailer (`merge-trace.ts`): a squash
  * without it came in some other way. `tree` is the head's passed tree, or null when no landing check applies.
  */
-function mergePullRequest(
+const mergePullRequest = (
   repository: string,
   data: { headRefOid: string; number: number; title?: string },
   tree: string | null
-): never {
+): never => {
   const merge = execGhWithRetry([
     "api",
     "-X",
@@ -413,9 +426,9 @@ function mergePullRequest(
     process.stderr.write(merge.stderr);
   }
   process.exit(merge.code);
-}
+};
 
-function main() {
+const main = (): void => {
   const usage = "Usage: tools/merge-pr.sh <pr> [--check-only [--ignore-base]]";
   const parsed = parseScriptArgs({
     allowPositionals: true,
@@ -454,8 +467,8 @@ function main() {
     title?: string;
     url?: string;
   };
-  const closingIssues = (data.closingIssuesReferences ?? []).map((i) =>
-    String(i.number)
+  const closingIssues = (data.closingIssuesReferences ?? []).map(
+    (i: { number: number }): string => String(i.number)
   );
   if (!(data.number && data.headRefOid)) {
     console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
@@ -483,7 +496,7 @@ function main() {
   let retiringIssues = new Set<number>();
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
-    const readRetiringSide = (ref: string) => {
+    const readRetiringSide = (ref: string): string => {
       const moved = runGitProc(".", [
         "show",
         `${ref}:scripts/gates/retiring.json`,
@@ -507,30 +520,51 @@ function main() {
         max: number;
       }[];
       const headKeys = new Set(
-        headList.map((e) => JSON.stringify([e.issue, e.args]))
+        headList.map(
+          (e: { issue: number; args: string[]; max: number }): string =>
+            JSON.stringify([e.issue, e.args])
+        )
       );
       const headByPat = new Map(
-        headList.map((e) => [`${e.issue}\0${e.args[0]}`, e])
+        headList.map(
+          (e: {
+            issue: number;
+            args: string[];
+            max: number;
+          }): [string, { issue: number; args: string[]; max: number }] => [
+            `${e.issue}\0${e.args[0]}`,
+            e,
+          ]
+        )
       );
       normBaseRaw = JSON.stringify(
-        baseList.map((e) => {
-          if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
-            return e;
+        baseList.map(
+          (e: {
+            issue: number;
+            args: string[];
+            max: number;
+          }): { issue: number; args: string[]; max: number } => {
+            if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+              return e;
+            }
+            const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+            return moved && moved.max === e.max
+              ? { ...e, args: moved.args }
+              : e;
           }
-          const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
-          return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
-        })
+        )
       );
     } catch {
       normBaseRaw = baseRaw;
     }
     const retiring = checkRetiringMerge(
-      (side) => (side === "base" ? normBaseRaw : headRaw),
-      (grepArgs, side) =>
+      (side: "base" | "head"): string =>
+        side === "base" ? normBaseRaw : headRaw,
+      (grepArgs: string[], side: "base" | "head") =>
         runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
           ref: side === "base" ? baseOid : tree,
         }),
-      (id) => readIssue(id).isOpen
+      (id: string): boolean => readIssue(id).isOpen
     );
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
@@ -542,7 +576,7 @@ function main() {
     ...checkPrForMerge({
       body,
       closingIssues,
-      commitsAfter: (head) => {
+      commitsAfter: (head: string): string[] | null => {
         // Rebased onto the base after review: the commit whose tree is the reviewed head merged onto the base stands
         // for it, so a clean rebase needs no re-review while any extra edit still does.
         const rebased = rebasedReviewOf(baseOid, head, headRefOid);
@@ -562,13 +596,15 @@ function main() {
           commits?: { commit: { message: string } }[];
         };
         return cmp.status === "ahead"
-          ? (cmp.commits ?? []).map((c) => c.commit.message)
+          ? (cmp.commits ?? []).map(
+              (c: { commit: { message: string } }): string => c.commit.message
+            )
           : null;
       },
       files,
       headRefOid: data.headRefOid,
-      isOpenIssue: (id) => readIssue(id).isOpen,
-      issueBody: (id) => readIssue(id).body,
+      isOpenIssue: (id: string): boolean => readIssue(id).isOpen,
+      issueBody: (id: string): string | null => readIssue(id).body,
       retiringIssues,
       title: data.title,
     })
@@ -600,7 +636,7 @@ function main() {
     { headRefOid: data.headRefOid, number: data.number, title: data.title },
     passedTree
   );
-}
+};
 
 if (import.meta.main) {
   main();

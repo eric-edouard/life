@@ -1,21 +1,21 @@
 // What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs Bun's import-graph
 // selection (`bun test --changed=<base>`) plus the small table of non-import edges below; a landing runs everything.
 
-const BRAND_FILE = /^assets\/brand\/.+\.(css|svg|png|jpe?g|webp)$/;
-const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/;
+const BRAND_FILE = /^assets\/brand\/.+\.(?<capture1>css|svg|png|jpe?g|webp)$/u;
+const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/u;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
 const VOICE_TS =
-  /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db|scripts\/bench\/stt-bench)\//;
-const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//;
+  /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db|scripts\/bench\/stt-bench)\//u;
+const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//u;
 const PRODUCTION_BUILD_SCRIPT =
-  /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/;
+  /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/u;
 const PRODUCTION_ROOT_FILE =
-  /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/;
+  /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/u;
 const FULL_SUITE =
-  /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/;
+  /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/u;
 
 /** The phone, the Mac helper and Life.app's Swift sources. */
-export const SWIFT_DIR = /^apps\/(?:mac|ios|mac-quiet)\//;
+export const SWIFT_DIR = /^apps\/(?:mac|ios|mac-quiet)\//u;
 
 /** Files Swift reads from the server (wire fixtures and OpenAPI schema). */
 export const isSwiftWire = (f: string) =>
@@ -61,22 +61,29 @@ export const isVendoredSkill = (f: string) =>
   !OWN_SKILLS.some((skill) => f.startsWith(`.claude/skills/${skill}/`));
 
 /** The gates' own code: a diff here runs biome, types and the gate tests. */
-const TS = /\.tsx?$/;
+const TS = /\.tsx?$/u;
 // The Python the check compiles: the identity service and the speech bench's runners.
-const PYTHON_APPS = /^(?:apps\/voice-identity|scripts\/bench\/stt-bench)\//;
-const LINTABLE = /\.(?:tsx?|json)$/;
-const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/;
+const PYTHON_APPS = /^(?:apps\/voice-identity|scripts\/bench\/stt-bench)\//u;
+const LINTABLE = /\.(?:tsx?|json)$/u;
+const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 
 /** Non-import edges: each tool or hook and the test that runs it (no import links them). */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
   "tools/build-and-swap.sh": ["./scripts/release/build-and-swap.test.ts"],
   "tools/close-epic.sh": ["./scripts/doors/close-epic.test.ts"],
-  "tools/heavy.sh": ["./scripts/gates/heavy-lane.test.ts"],
+  "tools/heavy.sh": [
+    "./scripts/gates/heavy-lane.test.ts",
+    "./scripts/gates/heavy-lane-slots.test.ts",
+  ],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
   "tools/merge-pr.sh": [
     "./scripts/doors/merge-pr.test.ts",
     "./scripts/gates/door-hardening.test.ts",
+    "./scripts/gates/door-hardening-base.test.ts",
+    "./scripts/gates/door-hardening-merge.test.ts",
+    "./scripts/gates/door-hardening-rebase.test.ts",
+    "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
   "tools/release-main.sh": [
@@ -96,7 +103,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
  * biome on its files, types, the gate tests its diff reaches and its tools' tests; `fallow` for `.fallowrc.json`,
  * biome over the repo for `biome.json`; the design tests for designs and brand tokens. Pure.
  */
-export function nonProductionStepsOf(
+export const nonProductionStepsOf = (
   steps: Record<string, string[]>,
   files: string[],
   {
@@ -108,7 +115,7 @@ export function nonProductionStepsOf(
     isPresent: (f: string) => boolean;
     testStep: (paths: string[]) => string[];
   }
-) {
+) => {
   const present = files.filter(isPresent);
   const scrubbed = present.filter((f) => !isVendoredSkill(f));
   const gate = files.filter((f) => GATE_CODE.test(f));
@@ -141,7 +148,10 @@ export function nonProductionStepsOf(
       testStep([`--changed=${baseRef}`, "./scripts/"]),
     // The scrub's command without its whole-tree pathspecs, on this diff's files.
     scrub: scrubbed.length > 0 && [...scrub.slice(0, 2), ...scrubbed],
-    test: files.some(isDesignFile) && testStep(DESIGN_TESTS),
+    test:
+      files.some(
+        (f: string): boolean => isDesignFile(f) || f.startsWith("apps/design/")
+      ) && testStep(DESIGN_TESTS),
     "tool tests": edges.length > 0 && testStep(edges),
     types: gate.some((f) => TS.test(f)) && steps.types,
     "what leaves": steps["what leaves"],
@@ -149,11 +159,11 @@ export function nonProductionStepsOf(
   return Object.fromEntries(
     Object.entries(kept).filter((e): e is [string, string[]] => !!e[1])
   );
-}
+};
 
 // An import or re-export statement, however many lines it spans.
 const IMPORT_STATEMENT =
-  /^(?:import|export)\b[^;]*?\bfrom\s*["'][^"']*["'];?|^import\s*["'][^"']*["'];?/gms;
+  /^(?:import|export)\b[^;]*?\bfrom\s*["'][^"']*["'];?|^import\s*["'][^"']*["'];?/gmsu;
 
 /**
  * Whether a renamed test file only moved (git's similarity at 90 or more, or nothing but its import lines changed): a
@@ -165,8 +175,8 @@ export const isPureMoveOf = (
   after: string
 ) =>
   similarity >= 90 ||
-  before.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gm, "") ===
-    after.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gm, "");
+  before.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gmu, "") ===
+    after.replace(IMPORT_STATEMENT, "").replace(/^\s*\n/gmu, "");
 
 /** `git diff -M --name-status`'s renames: `[similarity, from, to]`. Pure. */
 export const renamesOf = (nameStatus: string) =>
@@ -284,7 +294,7 @@ export interface TestScope {
   voice: boolean;
 }
 
-function scopeOfFile(f: string): TestScope | null {
+const scopeOfFile = (f: string): TestScope | null => {
   if (FULL_SUITE.test(f)) {
     return null;
   }
@@ -316,12 +326,12 @@ function scopeOfFile(f: string): TestScope | null {
     extra: PRODUCTION_STATIC_TESTS,
     voice: changed && f.startsWith("apps/server/src/core/"),
   };
-}
+};
 
 /**
  * The test scope a branch's changed files need, or null for the whole suite (prompts, root config, patches).
  */
-export function scopeOf(changed: string[]): TestScope | null {
+export const scopeOf = (changed: string[]): TestScope | null => {
   const extra = new Set<string>();
   let useChanged = false;
   let voice = false;
@@ -337,7 +347,7 @@ export function scopeOf(changed: string[]): TestScope | null {
     }
   }
   return { changed: useChanged, extra: [...extra], voice };
-}
+};
 
 /**
  * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
@@ -345,7 +355,7 @@ export function scopeOf(changed: string[]): TestScope | null {
  * and the `live` steps (reading the owner's data outside the tree) unless only non-production files changed (scrub
  * only, plus design tests when designs or brand tokens changed). The rest runs at landing.
  */
-export function scopedSteps(
+export const scopedSteps = (
   steps: Record<string, string[]>,
   files: string[],
   scope: TestScope,
@@ -364,7 +374,7 @@ export function scopedSteps(
     testStep: (paths: string[]) => string[];
     voiceTestStep: (extraArgs: string[]) => string[];
   }
-) {
+) => {
   const nonProductionOnly = isNonProductionOnly(files);
   const hasDesign = files.some(isDesignFile);
   const code = files.filter((f) => TS.test(f));
@@ -404,4 +414,44 @@ export function scopedSteps(
           (hasDesign && e[0] === "test"))
     )
   );
-}
+};
+
+const CHECK_INFRASTRUCTURE_TEST =
+  /(?:^|\/)scripts\/gates\/(?:door-hardening|heavy-lane)[^/]*\.test\.ts$/u;
+const CHECK_INFRASTRUCTURE_INPUT = /^(?:scripts|tools)\//u;
+const DESIGN_INPUT = /^(?:apps\/design|scripts|tools)\//u;
+
+/** Input-scoped development suites; --full retains every test root. */
+export const isCheckInfrastructureTest = (file: string): boolean =>
+  CHECK_INFRASTRUCTURE_TEST.test(file);
+export const testRootsOf = async (
+  roots: string[],
+  files: string[] | null
+): Promise<string[]> => {
+  const hasInfrastructure =
+    files === null ||
+    files.some((file: string): boolean =>
+      CHECK_INFRASTRUCTURE_INPUT.test(file)
+    );
+  const hasDesign =
+    files === null ||
+    files.some(
+      (file: string): boolean => isDesignFile(file) || DESIGN_INPUT.test(file)
+    );
+  const scripts = hasInfrastructure
+    ? []
+    : await Array.fromAsync(new Bun.Glob("scripts/**/*.test.{ts,tsx}").scan());
+  return roots.flatMap((root: string): string[] => {
+    if (root === "./apps/design/" && !hasDesign) {
+      return [];
+    }
+    if (root === "./scripts/" && !hasInfrastructure) {
+      return scripts
+        .filter((file: string): boolean => !isCheckInfrastructureTest(file))
+        .map((file: string): string => `./${file}`);
+    }
+    return [root];
+  });
+};
+
+STATIC_TESTS.push("./scripts/gates/swift-enums.test.ts");

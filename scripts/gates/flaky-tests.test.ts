@@ -1,15 +1,16 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import {
   confirmFlaky,
   flakyCommentOf,
   isOnlyFlaky,
+  isPureSyncTest,
   repeatsOf,
   reportedFailuresOf,
 } from "./flaky-tests";
 
 // Regression case: flaky-test-never-stalls-a-push. A test failing only at load 40+ blocked his pushes (Dec 2026).
 
-test("a failure is flaky only when every failing file passed alone twice and the push changed none", () => {
+test("a failure is flaky only when every failing file passed alone twice and the push changed none", (): void => {
   const files = ["scripts/a.test.ts", "scripts/b.test.ts"];
   const none = new Set<string>();
   const passed = { "scripts/a.test.ts": [true, true] };
@@ -38,7 +39,7 @@ test("a failure is flaky only when every failing file passed alone twice and the
 });
 
 // Regression case: flaky-rerun-waits-for-other-steps (#2709). The reruns ran while the Swift builds still loaded the Mac.
-test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other steps are done", async () => {
+test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other steps are done", async (): Promise<void> => {
   const output = [
     "scripts/made-up-missing.test.ts:",
     "error: expect(received).toBe(expected)",
@@ -52,7 +53,7 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   const excused = confirmFlaky(
     output,
     new Set(),
-    () => events.push("rerun"),
+    (): number => events.push("rerun"),
     othersDone,
     report.replaceAll("scripts/a.test.ts", "scripts/made-up-missing.test.ts")
   );
@@ -60,12 +61,12 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   release();
   // The missing file fails both runs alone: a real failure, nothing filed.
   expect(await excused).toBe(false);
-  expect(events).toEqual(["others done", "rerun", "rerun"]);
+  expect(events).toStrictEqual(["others done", "rerun", "rerun"]);
 });
 
 // Regression case: flaky-test-blocks-until-removed. A flake no longer passes the push: one comment on #3004 names each
 // file and the deletion rule 13 asks of this push (per-file issues are gone: one load spike filed 18 on 9 Dec).
-test("flaky-test-blocks-until-removed: one tracker comment names each flaky file and its deletion", () => {
+test("flaky-test-blocks-until-removed: one tracker comment names each flaky file and its deletion", (): void => {
   const assertion = "error: expect(received).toBe(expected)";
   const body = flakyCommentOf(
     [
@@ -83,13 +84,15 @@ test("flaky-test-blocks-until-removed: one tracker comment names each flaky file
   expect(body).toContain("- slow: no error printed (a time limit)");
 });
 
-test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one it edits 3", () => {
-  expect(repeatsOf(["a.test.ts", "--new", "b.test.ts"])).toEqual([
+test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one it edits 3", (): void => {
+  expect(repeatsOf(["a.test.ts", "--new", "b.test.ts"])).toStrictEqual([
     { file: "a.test.ts", runs: 3 },
     { file: "b.test.ts", runs: 10 },
   ]);
-  expect(repeatsOf(["a.test.ts"])).toEqual([{ file: "a.test.ts", runs: 3 }]);
-  expect(repeatsOf(["--new", "b.test.ts"])).toEqual([
+  expect(repeatsOf(["a.test.ts"])).toStrictEqual([
+    { file: "a.test.ts", runs: 3 },
+  ]);
+  expect(repeatsOf(["--new", "b.test.ts"])).toStrictEqual([
     { file: "b.test.ts", runs: 10 },
   ]);
 });
@@ -99,8 +102,8 @@ const parallelHeader = "bun test v1.4.2 (744846f84) 6x PARALLEL";
 const parallelOutput = `${parallelHeader}\nscripts/a.test.ts:\nscripts/b.test.ts:\n(fail) first worker\n 1 fail`;
 const report =
   '<testsuites failures="1"><testsuite><testcase file="scripts/a.test.ts" name="first &amp; worker"><failure message="bad&#10;value">bad</failure></testcase></testsuite></testsuites>';
-test("parallel-flaky-failure-file-identity: the report owns attribution, never the last header", async () => {
-  expect(reportedFailuresOf(parallelOutput, report)).toEqual([
+test("parallel-flaky-failure-file-identity: the report owns attribution, never the last header", async (): Promise<void> => {
+  expect(reportedFailuresOf(parallelOutput, report)).toStrictEqual([
     {
       assertion: "bad\nvalue",
       file: "scripts/a.test.ts",
@@ -111,7 +114,7 @@ test("parallel-flaky-failure-file-identity: the report owns attribution, never t
     await confirmFlaky(
       parallelOutput,
       new Set(["scripts/a.test.ts"]),
-      () => {
+      (): never => {
         throw new Error("must not rerun B");
       },
       Promise.resolve(),
@@ -130,4 +133,32 @@ test("parallel-flaky-failure-file-identity: the report owns attribution, never t
   expect(
     reportedFailuresOf(parallelOutput, report.replace("</testcase>", ""))
   ).toBeNull();
+});
+
+describe("pure-sync-repeats: unknown imports and every async primitive retain full coverage", (): void => {
+  it("pure-sync-repeats: unknown imports and every async primitive retain full coverage", (): void => {
+    const sync =
+      'import { test, expect } from "bun:test"; test("a", () => expect(1).toBe(1));';
+    expect(isPureSyncTest(sync)).toBe(true);
+    expect(repeatsOf(["a", "--new", "b"], (): string => sync)).toStrictEqual([
+      { file: "a", runs: 2 },
+      { file: "b", runs: 3 },
+    ]);
+    for (const source of [
+      `${sync} async`,
+      `${sync} setTimeout`,
+      `${sync} Promise`,
+      `${sync} spawn`,
+      `${sync} import { x } from "./helper";`,
+      `${sync} import "./helper";`,
+    ]) {
+      expect(isPureSyncTest(source)).toBe(false);
+      expect(
+        repeatsOf(["a", "--new", "b"], (): string => source)
+      ).toStrictEqual([
+        { file: "a", runs: 3 },
+        { file: "b", runs: 10 },
+      ]);
+    }
+  });
 });

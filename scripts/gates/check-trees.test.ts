@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,13 +12,16 @@ import {
   readCheckChanges,
   readCleanTree,
   recordPassed,
+  reusablePreflightOf,
   swiftSkipReason,
 } from "./check-trees";
 
 const parent = mkdtempSync(join(tmpdir(), "check-trees-"));
-afterAll(() => rmSync(parent, { force: true, recursive: true }));
+afterAll((): void => rmSync(parent, { force: true, recursive: true }));
 
-test("a clean tree that passed is known to every worktree; a dirty one never is", () => {
+const RECORDED_TREE_COUNT = 60;
+
+test("a clean tree that passed is known to every worktree; a dirty one never is", (): void => {
   const repo = join(parent, "repo");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -50,7 +53,7 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   expect(readCleanTree(repo)).toBeNull();
 
   // Nothing rolls out: the merge door reads a head's whole pass however many trees passed since.
-  for (const i of Array.from({ length: 60 }, (_, n) => n)) {
+  for (let i = 0; i < RECORDED_TREE_COUNT; i += 1) {
     recordPassed(repo, `t${i}`, false);
   }
   expect(hasPassed(repo, tree, true)).toBe(true);
@@ -72,7 +75,7 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   expect(hasPassedWhole(repo, "mac", { swift: true })).toBe(true);
 });
 
-test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", () => {
+test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", (): void => {
   const repo = join(parent, "repo-meta");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -82,7 +85,7 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / m
   gitOut(repo, ["commit", "-qm", "a"]);
 
   const tree = readCleanTree(repo) as string;
-  const isSwift = (f: string) => f.startsWith("apps/mac/");
+  const isSwift = (f: string): boolean => f.startsWith("apps/mac/");
 
   // On macOS, --full runs Swift even when no Swift files changed.
   expect(
@@ -167,7 +170,7 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / m
   ).toBe(true);
 });
 
-test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff picks light with swift=0", () => {
+test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff picks light with swift=0", (): void => {
   const repo = join(parent, "lane");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -199,7 +202,7 @@ test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff pick
   ).toBe("land");
 });
 
-test("the check and lane share changed files, including untracked files and a missing base", () => {
+test("the check and lane share changed files, including untracked files and a missing base", (): void => {
   const repo = join(parent, "changes");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -207,35 +210,49 @@ test("the check and lane share changed files, including untracked files and a mi
   writeFileSync(join(repo, "tracked.txt"), "before");
   gitOut(repo, ["add", "."]);
   gitOut(repo, ["commit", "-qm", "base"]);
-  expect(readCheckChanges(repo)).toEqual({ baseRef: "", changed: null });
+  expect(readCheckChanges(repo)).toStrictEqual({ baseRef: "", changed: null });
   gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
   writeFileSync(join(repo, "tracked.txt"), "after");
   writeFileSync(join(repo, "untracked.txt"), "new");
   const { baseRef, changed } = readCheckChanges(repo);
   expect(baseRef).toBe(gitOut(repo, ["rev-parse", "HEAD"]));
-  expect(changed).toEqual(["tracked.txt", "untracked.txt"]);
+  expect(changed).toStrictEqual(["tracked.txt", "untracked.txt"]);
 });
 
-test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touches, and none off macOS", () => {
-  const { targets } = swiftTargetsOf([]);
+test("check-mac-swift-on-push: a push runs the Mac Swift targets its diff touches, and none off macOS", (): void => {
+  const { targets } = swiftTargetsOf();
   expect(
     macPushTargetsOf(
       ["apps/mac/Sources/LifeApp/SetupWindow.swift"],
       targets,
       "darwin"
     )
-  ).toEqual(["swift build life", "swift test life"]);
+  ).toStrictEqual(["swift test life"]);
   expect(
     macPushTargetsOf(
       ["apps/mac-quiet/Sources/voice-quiet/main.swift"],
       targets,
       "darwin"
     )
-  ).toEqual(["swift test mac"]);
+  ).toStrictEqual(["swift test mac"]);
   expect(
     macPushTargetsOf(["apps/ios/Life/App.swift"], targets, "darwin")
-  ).toEqual([]);
+  ).toStrictEqual([]);
   expect(
     macPushTargetsOf(["apps/mac/Package.swift"], targets, "linux")
-  ).toEqual([]);
+  ).toStrictEqual([]);
+});
+
+describe("preflight-reuse-needs-identical-clean-tree: dirty and changed trees rerun", (): void => {
+  it("preflight-reuse-needs-identical-clean-tree: dirty and changed trees rerun", (): void => {
+    expect(
+      reusablePreflightOf("tree-a", "tree-a", "biome,types")
+    ).toStrictEqual(["biome", "types"]);
+    expect(reusablePreflightOf(null, "tree-a", "biome")).toStrictEqual([]);
+    expect(reusablePreflightOf("tree-b", "tree-a", "biome")).toStrictEqual([]);
+    expect(reusablePreflightOf("tree-a", undefined, "biome")).toStrictEqual([]);
+    expect(reusablePreflightOf("tree-a", "tree-a", undefined)).toStrictEqual(
+      []
+    );
+  });
 });

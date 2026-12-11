@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
 import { existedAtOf, risesOf } from "./baselines";
 
+const SOURCE_PATTERN = /\s*\n\s*/gu;
+
 const MAX_CANDIDATES = 5;
 
 export interface GateFinding {
@@ -11,22 +13,28 @@ export interface GateFinding {
   path: string;
 }
 
-export function findingCountsOf(findings: GateFinding[], zeros: string[] = []) {
+export const findingCountsOf = (
+  findings: GateFinding[],
+  zeros: string[] = []
+): Record<string, number> => {
   const counts: Record<string, number> = Object.fromEntries(
-    zeros.map((key) => [key, 0])
+    zeros.map((key: string): [string, number] => [key, 0])
   );
   for (const finding of findings) {
     counts[finding.key] = (counts[finding.key] ?? 0) + 1;
   }
   return Object.fromEntries(
-    Object.entries(counts).toSorted(([a], [b]) => a.localeCompare(b))
+    Object.entries(counts).toSorted(
+      ([a]: [string, number], [b]: [string, number]): number =>
+        a.localeCompare(b)
+    )
   );
-}
+};
 
-export function baselineProblemsOf(
+export const baselineProblemsOf = (
   baseline: Record<string, number>,
   actual: Record<string, number>
-) {
+): string[] => {
   const problems: string[] = [];
   for (const key of new Set([
     ...Object.keys(baseline),
@@ -46,18 +54,18 @@ export function baselineProblemsOf(
     }
   }
   return problems;
-}
+};
 
 /** Only changed files in a rising bucket, bounded per rule; a count alone cannot identify which old finding is new. */
 export const risingFindingsOf = (
   findings: GateFinding[],
   baseline: Record<string, number>,
   changed: Set<string>,
-  limit = MAX_CANDIDATES
+  limit: number = MAX_CANDIDATES
 ): GateFinding[] => {
   const actual = findingCountsOf(findings);
   const printed = new Map<string, number>();
-  return findings.filter((finding) => {
+  return findings.filter((finding: GateFinding): boolean => {
     if (
       !changed.has(finding.path) ||
       (actual[finding.key] ?? 0) <= (baseline[finding.key] ?? 0)
@@ -70,15 +78,23 @@ export const risingFindingsOf = (
   });
 };
 
-export function checkFindingBaseline(
+export const checkFindingBaseline = (
   file: string,
   findings: GateFinding[],
-  zeros: string[] = []
-) {
-  const baseline = JSON.parse(readFileSync(file, "utf8")) as Record<
+  zeros: string[] = [],
+  prefixes?: string[]
+): void => {
+  const inventory = JSON.parse(readFileSync(file, "utf8")) as Record<
     string,
     number
   >;
+  const baseline = prefixes
+    ? Object.fromEntries(
+        Object.entries(inventory).filter(([key]: [string, number]): boolean =>
+          prefixes.some((prefix: string): boolean => key.startsWith(prefix))
+        )
+      )
+    : inventory;
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   const old = git(".", ["show", `${base}:${file}`]);
   const actual = findingCountsOf(findings, zeros);
@@ -88,7 +104,7 @@ export function checkFindingBaseline(
     problems.push(
       ...risesOf(
         JSON.parse(old.stdout.toString()),
-        baseline,
+        inventory,
         "baseline",
         existedAtOf(base, ".")
       )
@@ -105,20 +121,20 @@ export function checkFindingBaseline(
   ]);
   for (const finding of risingFindingsOf(findings, baseline, changed)) {
     console.error(
-      `${finding.path}:${finding.line}: ${finding.message.replace(/\s*\n\s*/g, " ")}`
+      `${finding.path}:${finding.line}: ${finding.message.replace(SOURCE_PATTERN, " ")}`
     );
   }
   for (const problem of problems) {
     console.error(`${file}:1: ${problem}`);
   }
-  if (problems.length) {
+  if (problems.length > 0) {
     process.exitCode = 1;
   } else {
     console.log(`${file}: exact baseline (${findings.length} findings)`);
   }
-}
+};
 
-export function runFindingGate(run: () => void) {
+export const runFindingGate = (run: () => void): void => {
   try {
     run();
   } catch (error) {
@@ -127,4 +143,4 @@ export function runFindingGate(run: () => void) {
     );
     process.exitCode = 1;
   }
-}
+};

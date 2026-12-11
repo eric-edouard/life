@@ -12,7 +12,7 @@ import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { iso, realTime } from "@life/server/src/core/clock";
+import { iso, MIN, realTime, SECOND } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -25,12 +25,9 @@ import {
   renamesOf,
   scopedSteps,
   scopeOf,
+  testRootsOf,
 } from "./check-scope";
-import {
-  readSwiftTestReads,
-  SWIFT_SERIAL,
-  swiftTargetsOf,
-} from "./check-swift-targets";
+import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
@@ -38,19 +35,22 @@ import {
   readCheckChanges,
   readCleanTree,
   recordPassed,
+  reusablePreflightOf,
   swiftSkipReason,
 } from "./check-trees";
 import { confirmFlaky } from "./flaky-tests";
 import { inHeavyLane } from "./heavy-lane";
 import { startStep, TIMED_OUT } from "./run-step";
-import { swiftGateStepsOf } from "./swift-check-steps";
+import { prepareTestTimings } from "./slow-tests";
+import { swiftCacheArgs, swiftGateStepsOf } from "./swift-check-steps";
 
-// A landing (`HEAVY_LANE=land`) runs the whole TS/Python check and runs Swift when the diff touches Swift or what it
-// reads (`isSwiftRead`); `--full` runs everything unconditionally, Swift included. Any other run is scoped to the
-// branch's diff (check-scope.ts). An already-passed clean tree (`--unless-passed`) takes the light lane before queuing,
-// since it only runs the fast live steps.
+const checkEnvironment = process.env;
+
+// A landing runs all TS/Python checks and affected Swift; --full forces all. Other pushes use the diff.
+// An already-passed clean tree takes the light lane before queuing.
 const landing =
-  process.env.HEAVY_LANE === "land" || process.env.LIFE_CHECK_LANDING === "1";
+  checkEnvironment.HEAVY_LANE === "land" ||
+  checkEnvironment.LIFE_CHECK_LANDING === "1";
 const { values: cli } = parseScriptArgs({
   options: {
     full: { type: "boolean" },
@@ -62,25 +62,30 @@ const fullFlag = Boolean(cli.full);
 const unlessPassed = Boolean(cli["unless-passed"]);
 const full = landing || fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
+const cacheArgs = swiftCacheArgs();
+const cacheFlags = cacheArgs
+  .map((arg: string): string => `'${arg.replaceAll("'", "'\\''")}'`)
+  .join(" ");
 
+const STEP_MINUTES = { deferred: 30, test: 5, voice: 6, other: 10 } as const;
+const TEST_WORKERS = { landing: 8, push: 6 };
 const ios = "apps/ios";
 const mac = "apps/mac-quiet";
 const lifeMac = "apps/mac";
 const MATTER_EVAL_READS =
-  /^(apps\/server\/src\/memory\/matters\/matter-(observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/;
+  /^(?<capture1>apps\/server\/src\/memory\/matters\/matter-(?<capture2>observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/u;
 const AFTER_TS: ReadonlySet<string> = new Set([...SWIFT_SERIAL, "periphery"]);
 
 // Notes each test file as it starts, for the stuck report (`run-step.ts`).
 const noteTestFile = ["--preload", "./scripts/gates/note-test-file.ts"];
-// 6 workers on default pushes (up to 3 concurrent jobs) keeps Mac in the ~85-90% sweet spot; 8 on landing
-// (sole heavy-lane job) cuts ~8.6 s off the full suite without oversubscribing. 30 s a test:
-// bun's 5 s default timed out healthy tests whenever the Mac was loaded, failing whole pushes and trains (21 Nov).
-const testStep = (paths: string[]) => [
+// Default pushes use 6 workers; a sole landing uses 8. A 30 s test timeout tolerates Mac load.
+const testStep = (paths: string[]): string[] => [
   "bun",
   "test",
-  `--parallel=${landing ? 8 : 6}`,
+  `--parallel=${landing ? TEST_WORKERS.landing : TEST_WORKERS.push}`,
   "--timeout",
   "30000",
+  "--timings=derived/check/test-times.json",
   ...noteTestFile,
   ...paths,
 ];
@@ -92,7 +97,7 @@ const TEST_ROOTS = [
   "./apps/push-relay/",
   "./apps/design/",
 ];
-const voiceTestStep = (extraArgs: string[] = []) => [
+const voiceTestStep = (extraArgs: string[] = []): string[] => [
   "bun",
   "test",
   // A fresh global per file, so the preload runs for each (`--parallel` implies `--isolate`).
@@ -101,6 +106,7 @@ const voiceTestStep = (extraArgs: string[] = []) => [
   "--timeout",
   "60000",
   ...extraArgs,
+  "--timings=derived/check/voice-test-times.json",
   ...noteTestFile,
   "./apps/voice-server/",
   "./scripts/bench/stt-bench/",
@@ -108,6 +114,7 @@ const voiceTestStep = (extraArgs: string[] = []) => [
 ];
 
 mkdirSync(".build", { recursive: true });
+await prepareTestTimings();
 const BIOME = ["bun", "run", "check:biome"];
 let steps: Record<string, string[]> = {
   // Never rises against the merge base, nor holds a row past due or naming a closed issue (scripts/gates/baselines.ts).
@@ -153,8 +160,8 @@ let steps: Record<string, string[]> = {
     "bun",
     "scripts/gates/scrub-check.ts",
     ...readdirSync(".claude/skills")
-      .filter((skill) => !OWN_SKILLS.includes(skill))
-      .map((skill) => `:!.claude/skills/${skill}`),
+      .filter((skill: string): boolean => !OWN_SKILLS.includes(skill))
+      .map((skill: string): string => `:!.claude/skills/${skill}`),
   ],
   test: testStep(TEST_ROOTS),
   types: [
@@ -178,8 +185,10 @@ let steps: Record<string, string[]> = {
 // about a million entries, and every mkdtemp in it took seconds, so the desk runtime tests hung past the 5-minute limit
 // (10 Dec 2026). Set before the non-production steps, which run tests too.
 const runTmp = mkdtempSync("/private/tmp/life-check-");
-process.env.TMPDIR = `${runTmp}/`;
-process.on("exit", () => rmSync(runTmp, { force: true, recursive: true }));
+checkEnvironment.TMPDIR = `${runTmp}/`;
+process.on("exit", (): void =>
+  rmSync(runTmp, { force: true, recursive: true })
+);
 
 // Non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) never queue in the heavy
 // lane and never run the apps' checks, even on a landing push (`--full` still runs everything): what they run is
@@ -193,7 +202,6 @@ if (!fullFlag) {
       isPresent: existsSync,
       testStep,
     });
-    Object.assign(fast, swiftGateStepsOf(changed, false));
     const labels = Object.keys(fast);
     console.log(
       labels.length > 0
@@ -215,38 +223,39 @@ if (!fullFlag) {
         process.exit(1);
       }
       console.log(
-        `✓ ${name} (${((performance.now() - stepStarted) / 1000).toFixed(1)} s)`
+        `✓ ${name} (${((performance.now() - stepStarted) / SECOND).toFixed(1)} s)`
       );
     }
     process.exit(0);
   }
 }
 
-// Before queueing: lint and types on the diff (about 10 s, outside the lane), so a trivial error fails at once instead
-// of after minutes in the queue (10 Dec: 24 of 50 failed landings died within 30 s, after queueing). Not for an
-// already-passed tree, which takes the light lane. Guarded by LIFE_CHECK_PREFLIGHT_DONE (not HEAVY_HELD) so callers
-// that wrap check.ts in heavy.sh still run preflight once.
+// Preflight fails lint/types before queueing; a landing checks the whole repo.
+// LIFE_CHECK_PREFLIGHT_DONE also prevents reruns when callers wrap check.ts in heavy.sh.
 const lane = checkLaneOf(".", {
   full: fullFlag,
   landing,
   unlessPassed,
 });
-if (!process.env.LIFE_CHECK_PREFLIGHT_DONE) {
+if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
   if (lane !== "light") {
     const { baseRef, changed } = readCheckChanges(".");
     if (changed) {
       // A diff too broad to scope (a dependency, a config) lints and types everything.
       const quickScope = scopeOf(changed);
-      const quick = quickScope
-        ? scopedSteps(steps, changed, quickScope, {
-            baseRef,
-            isPresent: existsSync,
-            live: [],
-            testRoots: TEST_ROOTS,
-            testStep,
-            voiceTestStep,
-          })
-        : steps;
+      const quick =
+        !full && quickScope
+          ? scopedSteps(steps, changed, quickScope, {
+              baseRef,
+              isPresent: existsSync,
+              live: [],
+              testRoots: TEST_ROOTS,
+              testStep,
+              voiceTestStep,
+            })
+          : steps;
+      const preflightTree = readCleanTree(".");
+      const checked: string[] = [];
       for (const name of ["biome", "types", "design types"]) {
         const cmd = quick[name];
         if (!cmd) {
@@ -264,14 +273,19 @@ if (!process.env.LIFE_CHECK_PREFLIGHT_DONE) {
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
           process.exit(1);
         }
+        checked.push(name);
+      }
+      if (preflightTree !== null && preflightTree === readCleanTree(".")) {
+        checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE = preflightTree;
+        checkEnvironment.LIFE_CHECK_PREFLIGHT_STEPS = checked.join(",");
       }
     }
   }
-  process.env.LIFE_CHECK_PREFLIGHT_DONE = "1";
+  checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE = "1";
 }
-if (!process.env.HEAVY_HELD) {
+if (!checkEnvironment.HEAVY_HELD) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
-  process.env.LIFE_CHECK_LANDING = landing ? "1" : "";
+  checkEnvironment.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane);
 }
 
@@ -288,12 +302,6 @@ const macSteps: Record<
   (typeof SWIFT_SERIAL)[number] | "swift format",
   string[]
 > = {
-  // Life.app's Swift (Sparkle fetched first, as `scripts/packaging/app.ts` does).
-  "swift build life": [
-    "sh",
-    "-c",
-    `bun scripts/packaging/app.ts --sparkle && swift build --jobs 8 --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' --quiet`,
-  ],
   "swift format": [
     "swift",
     "format",
@@ -308,28 +316,21 @@ const macSteps: Record<
   "swift test": [
     "sh",
     "-c",
-    `swift test --jobs 8 --package-path ${ios}/LifeWire --scratch-path .build/life-wire --cache-path '${spmCache}' --quiet && swift test --jobs 8 --package-path ${ios}/Kit --scratch-path .build/kit --cache-path '${spmCache}' --quiet`,
+    `swift test --jobs 8 --package-path ${ios}/LifeWire --scratch-path .build/life-wire --cache-path '${spmCache}' ${cacheFlags} --quiet && swift test --jobs 8 --package-path ${ios}/Kit --scratch-path .build/kit --cache-path '${spmCache}' ${cacheFlags} --quiet`,
   ],
   // Every test target of Life.app: what it decodes (`LifeAppWire`, against the fixtures the server's tests write) and its
   // rules (`LifeAppCore`); after the build, so Sparkle is there.
   "swift test life": [
-    "swift",
-    "test",
-    "--jobs",
-    "8",
-    "--package-path",
-    lifeMac,
-    "--scratch-path",
-    ".build/life-mac",
-    "--cache-path",
-    spmCache,
-    "--quiet",
+    "sh",
+    "-c",
+    `bun scripts/packaging/app.ts --sparkle && swift build --target LifeEventKit --jobs 4 --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' ${cacheFlags} --quiet && swift test --jobs 4 --package-path ${lifeMac} --scratch-path .build/life-mac --cache-path '${spmCache}' ${cacheFlags} --quiet`,
   ],
   "swift test mac": [
     "swift",
     "test",
     "--jobs",
-    "8",
+    "4",
+    ...cacheArgs,
     "--package-path",
     mac,
     "--scratch-path",
@@ -341,7 +342,7 @@ const macSteps: Record<
   xcodebuild,
 };
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
-const { targets, isSwiftRead } = swiftTargetsOf(readSwiftTestReads());
+const { targets, isSwiftRead } = swiftTargetsOf();
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["baselines", "cases", "scrub", "voice eval"];
@@ -349,19 +350,21 @@ const LIVE = ["baselines", "cases", "scrub", "voice eval"];
 const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
+const testRoots = await testRootsOf(TEST_ROOTS, fullFlag ? null : changed);
+steps.test = testStep(testRoots);
 const scope = full || !changed ? null : scopeOf(files);
 if (scope) {
   steps = scopedSteps(steps, files, scope, {
     baseRef,
     isPresent: existsSync,
     live: LIVE,
-    testRoots: TEST_ROOTS,
+    testRoots,
     testStep,
     voiceTestStep,
   });
 }
 // Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/gates/flaky-tests.ts).
-const isTestFile = (f: string) =>
+const isTestFile = (f: string): boolean =>
   (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
 const changedTests = files.filter(isTestFile);
 const addedTests = new Set(
@@ -387,7 +390,15 @@ const movedTests = new Set(
         gitOut(".", ["diff", "-M", "--name-status", "--diff-filter=R", baseRef])
       )
         .filter(
-          ({ from, similarity, to }) =>
+          ({
+            from,
+            similarity,
+            to,
+          }: {
+            from: string;
+            similarity: number;
+            to: string;
+          }): boolean =>
             isTestFile(to) &&
             isPureMoveOf(
               similarity,
@@ -395,16 +406,21 @@ const movedTests = new Set(
               readFileSync(to, "utf8")
             )
         )
-        .map(({ to }) => to)
+        .map(
+          ({ to }: { from: string; similarity: number; to: string }): string =>
+            to
+        )
 );
-const repeatedTests = changedTests.filter((f) => !movedTests.has(f));
+const repeatedTests = changedTests.filter(
+  (f: string): boolean => !movedTests.has(f)
+);
 if (full && repeatedTests.length > 0) {
   steps["changed tests repeated"] = [
     "bun",
     "scripts/gates/flaky-tests.ts",
-    ...repeatedTests.filter((f) => !addedTests.has(f)),
+    ...repeatedTests.filter((f: string): boolean => !addedTests.has(f)),
     "--new",
-    ...repeatedTests.filter((f) => addedTests.has(f)),
+    ...repeatedTests.filter((f: string): boolean => addedTests.has(f)),
   ];
 }
 if (movedTests.size > 0) {
@@ -412,7 +428,7 @@ if (movedTests.size > 0) {
 }
 // Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts
 // beyond import-only edits (e.g. folder moves); never on landing.
-const isImportOnlyVsBase = (file: string) => {
+const isImportOnlyVsBase = (file: string): boolean => {
   if (!(baseRef && existsSync(file))) {
     return false;
   }
@@ -425,7 +441,7 @@ const isImportOnlyVsBase = (file: string) => {
 if (
   !landing &&
   files.some(
-    (f) =>
+    (f: string): boolean =>
       MATTER_EVAL_READS.test(f) &&
       !(f.startsWith("prompts/") && !existsSync(f)) &&
       !isImportOnlyVsBase(f)
@@ -460,7 +476,9 @@ if (passed) {
   // all starved at once (load 188 with 0% idle at a landing, 21 Nov). On a diff-aware landing (not --full), run only the
   // Swift packages touched by the diff (wire/contract changes still run all 5).
   const SERIAL = SWIFT_SERIAL.filter(
-    (name) => fullFlag || !changed || files.some(targets[name])
+    (
+      name: "swift test" | "swift test mac" | "swift test life" | "xcodebuild"
+    ): boolean => fullFlag || !changed || files.some(targets[name])
   );
   for (const [name, cmd] of Object.entries(macSteps)) {
     if (!AFTER_TS.has(name)) {
@@ -485,7 +503,7 @@ if (passed) {
     steps[name] = macSteps[name];
   }
   // A landing lints every Swift file whatever its diff touches (seconds): main never holds a file the next Swift push fails on.
-  if (process.platform === "darwin" && landing) {
+  if (process.platform === "darwin" && landing && files.some(isSwiftRead)) {
     steps["swift format"] = macSteps["swift format"];
   }
   for (const name of Object.keys(macSteps)) {
@@ -499,35 +517,70 @@ if (!passed) {
   Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
 }
 
-// Only the current failures stay in derived/check, and the flaky tests' log.
+if (!passed) {
+  const reused = reusablePreflightOf(
+    tree,
+    checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE,
+    checkEnvironment.LIFE_CHECK_PREFLIGHT_STEPS
+  );
+  steps = Object.fromEntries(
+    Object.entries(steps).filter(
+      ([name]: [string, string[]]): boolean => !reused.includes(name)
+    )
+  );
+  // Only indexes produced by this invocation are trusted without an incremental build.
+  if (Object.hasOwn(steps, "periphery")) {
+    const built = [
+      ...(Object.hasOwn(steps, "swift test") ? ["life-wire", "kit"] : []),
+      ...(Object.hasOwn(steps, "swift test mac") ? ["mac-quiet"] : []),
+      ...(Object.hasOwn(steps, "swift test life") ? ["life-mac"] : []),
+    ];
+    steps.periphery?.push(
+      ...built.flatMap((name: string): string[] => ["--built", name])
+    );
+  }
+}
+
+// Only the current failures stay in derived/check, alongside reusable timings and the flaky log.
 await Promise.all(
   (existsSync("derived/check") ? readdirSync("derived/check") : [])
-    .filter((entry) => entry !== "flaky.jsonl")
-    .map((entry) =>
-      rm(`derived/check/${entry}`, { force: true, recursive: true })
+    .filter(
+      (entry: string): boolean =>
+        ![
+          "flaky.jsonl",
+          "test-times.jsonl",
+          "test-times.json",
+          "voice-test-times.json",
+        ].includes(entry)
+    )
+    .map(
+      (entry: string): Promise<void> =>
+        rm(`derived/check/${entry}`, { force: true, recursive: true })
     )
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
 // loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
 // diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
-const limitMinutes = (name: string) => {
+const limitMinutes = (
+  name: string
+): (typeof STEP_MINUTES)[keyof typeof STEP_MINUTES] => {
   if (
     AFTER_TS.has(name) ||
     ["changed tests repeated", "attention eval"].includes(name)
   ) {
-    return 30;
+    return STEP_MINUTES.deferred;
   }
   if (name === "test") {
-    return 5;
+    return STEP_MINUTES.test;
   }
   if (name === "voice test") {
-    return 6;
+    return STEP_MINUTES.voice;
   }
-  return 10;
+  return STEP_MINUTES.other;
 };
 // Busy descendants extend the worker deadline; the worker's own CPU does not hide a synchronous spin (#2820).
-const workerStall = (name: string) => {
+const workerStall = (name: string): { maxMs: number } | undefined => {
   if (name === "test") {
     return { maxMs: 150_000 };
   }
@@ -548,7 +601,7 @@ const start = ([name, cmd]: [string, string[]]) => {
     startedAt: performance.now(),
     ...startStep(
       cmd,
-      limitMinutes(name) * 60_000,
+      limitMinutes(name) * MIN,
       `${process.cwd()}/derived/check/running/${name}`,
       undefined,
       workerStall(name),
@@ -556,12 +609,13 @@ const start = ([name, cmd]: [string, string[]]) => {
     ),
   };
 };
-// Swift builds/xcodebuild start after TS/Python checks pass: beside 26 bun test workers + tsc + fallow, Swift Testing's
-// 60 s per-test limit timed out healthy Kit tests (e.g. UploadDriverTests, 3 retries / 11 min lost on 9 Dec), and
-// failing fast on TS/lint saves the whole Swift compile. Attention eval still goes last.
+// Swift follows TS/Python to avoid compiler contention and wasted builds; attention eval stays last.
 const LAST = "attention eval";
 const procs = Object.entries(steps)
-  .filter(([name]) => !AFTER_TS.has(name) && name !== LAST)
+  .filter(
+    ([name]: [string, string[]]): boolean =>
+      !AFTER_TS.has(name) && name !== LAST
+  )
   .map(start);
 
 // The test step's reruns of its failing files (flaky-tests.ts), stopped with the steps.
@@ -569,24 +623,45 @@ const reruns: (() => unknown)[] = [];
 
 // A step leads its own process group and its descendants die with it (sh -> xcodebuild), so none is left holding a
 // lock for the next run.
-function killAll() {
-  for (const kill of [...procs.map((p) => p.kill), ...reruns]) {
+const killAll = (): void => {
+  for (const kill of [
+    ...procs.map(
+      (
+        p
+      ): ((signal?: NodeJS.Signals) => {
+        cpu: number;
+        cpuMillis: number;
+        group: number;
+        name: string;
+        parent: number;
+        pid: number;
+      }[]) => p.kill
+    ),
+    ...reruns,
+  ]) {
     kill();
   }
-}
+};
 
 // Each step's time, one line a step, so a slow or slowing step shows (derived/check/timings.jsonl).
-const recordTiming = (name: string, code: number, startedAt: number) => {
+const recordTiming = (name: string, code: number, startedAt: number): void => {
   mkdirSync("derived/check", { recursive: true });
   appendFileSync(
     "derived/check/timings.jsonl",
-    `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / 1000).toFixed(1)) })}\n`
+    `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)) })}\n`
   );
 };
 // The steps whose failures may be flakes (`confirmFlaky`): the server's tests and voice's.
-const isTestStep = (name: string) => name === "test" || name === "voice test";
+const isTestStep = (name: string): boolean =>
+  name === "test" || name === "voice test";
 
-const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
+let slowChecks: Promise<Awaited<ReturnType<typeof exec>> | undefined> =
+  Promise.resolve(undefined);
+const judge = async ({
+  name,
+  result,
+  startedAt,
+}: (typeof procs)[number]): Promise<void> => {
   const { code, output } = await result;
   recordTiming(name, code, startedAt);
   const reportPath = testReports.get(name);
@@ -594,23 +669,34 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
     isTestStep(name) && reportPath
       ? await Bun.file(reportPath)
           .text()
-          .catch(() => "")
+          .catch((): string => "")
       : "";
   // Per-file times, and a file over 5 s alone fails the step (rule 13; scripts/gates/slow-tests.ts).
   // Wait for sibling parallel steps before timing any file "alone" so CPU load from voice test / fallow doesn't inflate it.
   if (code === 0 && report) {
     await Promise.allSettled(
-      procs.filter((p) => p.name !== name).map((p) => p.result)
+      procs
+        .filter((p): boolean => p.name !== name)
+        .map((p): Promise<{ code: number; output: string }> => p.result)
     );
   }
-  const slow =
-    code === 0 && report
-      ? await exec(["bun", "scripts/gates/slow-tests.ts", String(reportPath)])
-      : undefined;
-  if (reportPath) {
+  let slow: Awaited<ReturnType<typeof exec>> | undefined;
+  if (code === 0 && report.length > 0) {
+    slowChecks = slowChecks.then(
+      (): Promise<{
+        code: number;
+        killed: number | NodeJS.Signals | null;
+        stderr: string;
+        stdout: string;
+        timedOut: boolean;
+      }> => exec(["bun", "scripts/gates/slow-tests.ts", String(reportPath)])
+    );
+    slow = await slowChecks;
+  }
+  if (reportPath !== undefined && reportPath.length > 0) {
     await Bun.file(reportPath)
       .delete()
-      .catch(() => undefined);
+      .catch((): undefined => undefined);
   }
   if (slow && slow.code !== 0) {
     console.error(`✗ ${name}: slow test files\n${slow.stderr.trim()}`);
@@ -620,7 +706,7 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
 
   if (code === 0) {
     console.log(
-      `✓ ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`
+      `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`
     );
     // A passed attention eval's skips, which its PR must report (docs/operations.md, "Attention eval").
     for (const line of output.split("\n")) {
@@ -640,9 +726,11 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
     (await confirmFlaky(
       output,
       new Set(changedTests),
-      (kill) => reruns.push(kill),
+      (kill: () => unknown): number => reruns.push(kill),
       Promise.allSettled(
-        procs.filter((p) => p.name !== name).map((p) => p.result)
+        procs
+          .filter((p): boolean => p.name !== name)
+          .map((p): Promise<{ code: number; output: string }> => p.result)
       ),
       report
     ))
@@ -662,19 +750,33 @@ const judge = async ({ name, result, startedAt }: (typeof procs)[number]) => {
 };
 
 // Detached steps no longer get the terminal's Ctrl-C, so pass it on.
-process.on("SIGINT", () => {
+process.on("SIGINT", (): never => {
   killAll();
   process.exit(130);
 });
 
 await Promise.all(procs.map(judge));
-for (const entry of Object.entries(steps).filter(([name]) =>
-  AFTER_TS.has(name)
-)) {
-  const proc = start(entry);
-  procs.push(proc);
-  // biome-ignore lint/performance/noAwaitInLoops: Swift targets use every core, so run sequentially.
-  await judge(proc);
+// The two small Mac packages share eight compiler jobs; all other Swift stages remain serialized.
+const after = Object.entries(steps).filter(
+  ([name]: [string, string[]]): boolean => AFTER_TS.has(name)
+);
+const macEntries = after.filter(([name]: [string, string[]]): boolean =>
+  ["swift test mac", "swift test life"].includes(name)
+);
+for (const entry of after) {
+  if (["swift test mac", "swift test life"].includes(entry[0])) {
+    if (entry !== macEntries[0]) {
+      continue;
+    }
+    const macProcs = macEntries.map(start);
+    procs.push(...macProcs);
+    // biome-ignore lint/performance/noAwaitInLoops: one bounded Swift stage at a time
+    await Promise.all(macProcs.map(judge));
+  } else {
+    const proc = start(entry);
+    procs.push(proc);
+    await judge(proc);
+  }
 }
 const last = steps[LAST];
 if (last) {
@@ -684,6 +786,11 @@ if (last) {
 }
 
 // Recorded only when nothing changed while it ran.
-if (!passed && tree && tree === readCleanTree(".")) {
+if (
+  !passed &&
+  tree !== null &&
+  tree.length > 0 &&
+  tree === readCleanTree(".")
+) {
   recordPassed(".", tree, run);
 }

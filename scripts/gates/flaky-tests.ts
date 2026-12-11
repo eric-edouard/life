@@ -4,29 +4,39 @@
 // every failing file passes alone twice is a flake: logged once on the rebuild's tracker (#3004) and still failing the
 // step until the push deletes it (rule 13, owner, 10 Dec 2026: a flaky test is removed in the same push).
 
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir, loadavg } from "node:os";
 import { relative } from "node:path";
 import process from "node:process";
-import { iso, realTime } from "@life/server/src/core/clock";
+import { iso, MIN, realTime } from "@life/server/src/core/clock";
 import { parseArgsOrThrow } from "../shared/script-cli";
+import { mapPool } from "../shared/worker-pool";
 import { startStep } from "./run-step";
 import { maskCredentials } from "./scrub-check";
+
+const IMPORT_PATTERN = /\bimport\s*["']/u;
+const ASYNC_AWAIT_PROMISE_PATTERN =
+  /\b(?:async|await|Promise|setTimeout|setInterval|spawn|spawnSync|watch|sleep|fetch|require|Bun|process|Date|performance|crypto|random|mock|spyOn|import\s*\()\b/u;
+const IMPORT_FROM_PATTERN =
+  /\b(?:import|export)\b[^;]*?\bfrom\s*["'](?<capture1>[^"']+)["']/gu;
 
 const FLAKY_LOG = "derived/check/flaky.jsonl";
 const RUNS_NEW = 10;
 const RUNS_EDITED = 3;
+const RUNS_SYNC_EDITED = 2;
+const RUNS_SYNC_NEW = 3;
 const AT_ONCE = 6;
 // bun's summary: its fail count includes the unhandled errors, which it also counts as errors.
-const SUMMARY_FAIL = /^\s*(\d+) fail$/m;
-const SUMMARY_ERROR = /^\s*(\d+) errors?$/m;
+const SUMMARY_FAIL = /^\s*(?<capture1>\d+) fail$/mu;
+const SUMMARY_ERROR = /^\s*(?<capture1>\d+) errors?$/mu;
 // A crashed `--parallel` worker prints only this, no `(fail)` line: `✗ <file> (worker crashed: exit code 1)`.
-const CRASHED = /^✗ /m;
-const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
-const FAILURE = /<failure\b([^>]*)(?:\/>|>[\s\S]*?<\/failure>)/;
-const FAILURE_START = /<failure\b/g;
-const RELATIVE_PREFIX = /^\.\//;
-const XML_ENTITY = /&(#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi;
+const CRASHED = /^✗ /mu;
+const TESTCASE =
+  /<testcase\b(?<capture1>[^>]*?)(?:\/>|>(?<capture2>[\s\S]*?)<\/testcase>)/gu;
+const FAILURE = /<failure\b(?<capture1>[^>]*)(?:\/>|>[\s\S]*?<\/failure>)/u;
+const FAILURE_START = /<failure\b/gu;
+const RELATIVE_PREFIX = /^\.\//u;
+const XML_ENTITY = /&(?<capture1>#x[\da-f]+|#\d+|amp|lt|gt|quot|apos);/gi;
 
 /** A failed test in Bun's report: its file, its name and its reported error. */
 interface FailedTest {
@@ -35,8 +45,8 @@ interface FailedTest {
   test: string;
 }
 
-const decodeXml = (value: string) =>
-  value.replace(XML_ENTITY, (_, entity: string) => {
+const decodeXml = (value: string): string =>
+  value.replace(XML_ENTITY, (_: string, entity: string): string => {
     if (entity.startsWith("#")) {
       return String.fromCodePoint(
         Number.parseInt(
@@ -54,16 +64,19 @@ const decodeXml = (value: string) =>
       )[entity] ?? ""
     );
   });
-const xmlAttributeOf = (text: string | undefined, key: string) => {
+const xmlAttributeOf = (
+  text: string | undefined,
+  key: string
+): string | undefined => {
   const value = new RegExp(`(?:^|\\s)${key}="([^"<>]*)"`).exec(text ?? "")?.[1];
   return value === undefined ? undefined : decodeXml(value);
 };
 
 /** Bun's own per-test file identity; console totals also cover errors its XML omits. */
-export function reportedFailuresOf(
+export const reportedFailuresOf = (
   output: string,
   report: string
-): FailedTest[] | null {
+): FailedTest[] | null => {
   const count = SUMMARY_FAIL.exec(output)?.[1];
   if (
     CRASHED.test(output) ||
@@ -84,7 +97,10 @@ export function reportedFailuresOf(
       const file = xmlAttributeOf(match[1], "file");
       const test = xmlAttributeOf(match[1], "name");
       if (
-        !(file && test) ||
+        file === undefined ||
+        file.length === 0 ||
+        test === undefined ||
+        test.length === 0 ||
         [
           "(worker crashed)",
           "(aborted)",
@@ -109,7 +125,7 @@ export function reportedFailuresOf(
     failed.length === [...report.matchAll(FAILURE_START)].length
     ? failed
     : null;
-}
+};
 
 /**
  * Whether a failed test step was only flaky: every failing file passed both of its runs alone (`alone`), and none is a
@@ -119,17 +135,18 @@ export const isOnlyFlaky = (
   failedFiles: string[],
   alone: Record<string, boolean[]>,
   changed: Set<string>
-) =>
+): boolean =>
   failedFiles.length > 0 &&
   failedFiles.every(
-    (f) =>
+    (f: string): boolean =>
       !changed.has(f) &&
       (alone[f]?.length ?? 0) >= 2 &&
       (alone[f] ?? []).every(Boolean)
   );
 
 /** A rerun's wall-clock limit: a test spinning in a synchronous loop outlives bun's `--timeout`. */
-const RERUN_LIMIT_MS = 5 * 60_000;
+const RERUN_MINUTES = 5;
+const RERUN_LIMIT_MS = RERUN_MINUTES * MIN;
 const GH_LIMIT_MS = 20_000;
 
 /**
@@ -138,13 +155,15 @@ const GH_LIMIT_MS = 20_000;
  */
 const passesAlone = async (
   file: string,
-  onStart: (kill: () => unknown) => void = () => undefined
-) => {
+  onStart: (kill: () => unknown) => void = (): undefined => undefined,
+  runs = 1
+): Promise<boolean> => {
   const { kill, result } = startStep(
     [
       "bun",
       "test",
       "--isolate",
+      `--rerun-each=${runs}`,
       "--timeout",
       file.startsWith("apps/voice-server/") ? "60000" : "30000",
       `./${file}`,
@@ -157,17 +176,17 @@ const passesAlone = async (
 };
 
 /** `gh`'s output, or null when it fails or outlives GH_LIMIT_MS. */
-async function runGh(args: string[]) {
+const runGh = async (args: string[]): Promise<string | null> => {
   const { code, output } = await startStep(
     ["gh", ...args],
     GH_LIMIT_MS,
     `${process.cwd()}/derived/check/running/gh`
   ).result;
   return code === 0 ? output : null;
-}
+};
 
 /** The assertion as filed or logged: his home folder, the checkout's path and any credential left out. */
-const redacted = (text: string) =>
+const redacted = (text: string): string =>
   maskCredentials(
     text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".")
   );
@@ -176,22 +195,22 @@ const redacted = (text: string) =>
 export const FLAKY_TRACKER = 3004;
 
 /** The tracker comment a flake writes: each failing file, its tests and errors, and what the push must do. Pure. */
-export function flakyCommentOf(failed: FailedTest[], load: string) {
-  const files = [...new Set(failed.map((f) => f.file))];
+export const flakyCommentOf = (failed: FailedTest[], load: string): string => {
+  const files = [...new Set(failed.map((f: FailedTest): string => f.file))];
   return files
-    .map((file) =>
+    .map((file: string): string =>
       [
         `\`${file}\` failed in the check, then passed alone twice (load ${load}): delete it in this push (rule 13).`,
         ...failed
-          .filter((f) => f.file === file)
+          .filter((f: FailedTest): boolean => f.file === file)
           .map(
-            (f) =>
+            (f: FailedTest): string =>
               `- ${f.test}: ${f.assertion ? `\`${f.assertion}\`` : "no error printed (a time limit)"}`
           ),
       ].join("\n")
     )
     .join("\n\n");
-}
+};
 
 /**
  * Whether the test step's failures (its `output`) were only flaky: each failing file runs alone twice; if all pass and
@@ -200,20 +219,34 @@ export function flakyCommentOf(failed: FailedTest[], load: string) {
  * A file the push changed fails at once; the reruns wait for `othersDone` (the check's other steps), so they run on a
  * quieter Mac (#2709). `onRerun` gets each rerun's kill, for the check to stop with the rest.
  */
-export async function confirmFlaky(
+export const confirmFlaky = async (
   output: string,
   changed: Set<string>,
   onRerun: (kill: () => unknown) => void,
   othersDone: Promise<unknown>,
   report: string
-) {
+): Promise<boolean> => {
   const found = reportedFailuresOf(output, report);
   if (!found) {
     return false;
   }
-  const failed = found.map((f) => ({ ...f, assertion: redacted(f.assertion) }));
-  const files = [...new Set(failed.map((f) => f.file))];
-  if (files.length === 0 || files.some((f) => changed.has(f))) {
+  const failed = found.map(
+    (f: FailedTest): { assertion: string; file: string; test: string } => ({
+      ...f,
+      assertion: redacted(f.assertion),
+    })
+  );
+  const files = [
+    ...new Set(
+      failed.map(
+        (f: { assertion: string; file: string; test: string }): string => f.file
+      )
+    ),
+  ];
+  if (
+    files.length === 0 ||
+    files.some((f: string): boolean => changed.has(f))
+  ) {
     return false;
   }
   await othersDone;
@@ -226,7 +259,7 @@ export async function confirmFlaky(
     return false;
   }
   const load = loadavg()
-    .map((l) => l.toFixed(1))
+    .map((l: number): string => l.toFixed(1))
     .join(" ");
   mkdirSync("derived/check", { recursive: true });
   for (const f of failed) {
@@ -249,10 +282,13 @@ export async function confirmFlaky(
     console.error(`  could not log the flake on #${FLAKY_TRACKER}`);
   }
   return true;
-}
+};
 
 /** Each file's runs: a file the push adds `RUNS_NEW`, one it edits `RUNS_EDITED`, from the step's `<edited…> --new <added…>`. Pure. */
-export function repeatsOf(argv: string[]) {
+export const repeatsOf = (
+  argv: string[],
+  sourceOf?: (file: string) => string
+): { file: string; runs: number }[] => {
   const { tokens } = parseArgsOrThrow(
     {
       allowPositionals: true,
@@ -264,45 +300,68 @@ export function repeatsOf(argv: string[]) {
     argv
   );
   const at = tokens.findIndex(
-    (token) => token.kind === "option" && token.name === "new"
+    (token): boolean => token.kind === "option" && token.name === "new"
   );
-  const filesOf = (slice: typeof tokens) =>
-    slice.flatMap((token) =>
+  const filesOf = (slice: typeof tokens): string[] =>
+    slice.flatMap((token): string[] =>
       token.kind === "positional" ? [token.value] : []
     );
   const edited = filesOf(at === -1 ? tokens : tokens.slice(0, at));
   const added = at === -1 ? [] : filesOf(tokens.slice(at + 1));
   return [
-    ...edited.map((file) => ({ file, runs: RUNS_EDITED })),
-    ...added.map((file) => ({ file, runs: RUNS_NEW })),
+    ...edited.map((file: string): { file: string; runs: number } => ({
+      file,
+      runs:
+        sourceOf !== undefined && isPureSyncTest(sourceOf(file))
+          ? RUNS_SYNC_EDITED
+          : RUNS_EDITED,
+    })),
+    ...added.map((file: string): { file: string; runs: number } => ({
+      file,
+      runs:
+        sourceOf !== undefined && isPureSyncTest(sourceOf(file))
+          ? RUNS_SYNC_NEW
+          : RUNS_NEW,
+    })),
   ];
-}
+};
 
-/** Runs each file its runs, AT_ONCE at a time; the files with any failed run, as "<file>: 3/10 failed: flaky". */
-async function repeatTests(repeats: { file: string; runs: number }[]) {
-  const runs = repeats.flatMap((r) =>
-    Array.from({ length: r.runs }, () => r.file)
+/** Only local, synchronous tests qualify: any dependency outside bun:test or a concurrency primitive keeps full repeats. */
+export const isPureSyncTest = (source: string): boolean =>
+  !(IMPORT_PATTERN.test(source) || ASYNC_AWAIT_PROMISE_PATTERN.test(source)) &&
+  [...source.matchAll(IMPORT_FROM_PATTERN)].every(
+    (match: RegExpExecArray): boolean => match[1] === "bun:test"
   );
-  const of = new Map(repeats.map((r) => [r.file, r.runs]));
-  const failures = new Map<string, number>();
-  for (let i = 0; i < runs.length; i += AT_ONCE) {
-    const batch = runs.slice(i, i + AT_ONCE);
-    // biome-ignore lint/performance/noAwaitInLoops: one batch at a time bounds the load
-    const passed = await Promise.all(batch.map((f) => passesAlone(f)));
-    batch.forEach((f, j) => {
-      if (!passed[j]) {
-        failures.set(f, (failures.get(f) ?? 0) + 1);
-      }
-    });
-  }
-  return [...failures].map(
-    ([f, n]) =>
-      `${f}: ${n}/${of.get(f)} failed: flaky (inject a clock or a trigger)`
+
+/** One process per file, with fresh globals on every --rerun-each iteration; workers take the next file immediately. */
+const repeatTests = async (
+  repeats: { file: string; runs: number }[]
+): Promise<string[]> => {
+  const passed = await mapPool(
+    repeats,
+    AT_ONCE,
+    async ({ file, runs }: { file: string; runs: number }): Promise<boolean> =>
+      passesAlone(file, undefined, runs)
   );
-}
+  return repeats.flatMap(
+    (
+      { file, runs }: { file: string; runs: number },
+      index: number
+    ): string[] =>
+      passed[index] === true
+        ? []
+        : [
+            `${file}: failed during ${runs} repeats: flaky (inject a clock or a trigger)`,
+          ]
+  );
+};
 
 if (import.meta.main) {
-  const flaky = await repeatTests(repeatsOf(process.argv.slice(2)));
+  const flaky = await repeatTests(
+    repeatsOf(process.argv.slice(2), (file: string): string =>
+      readFileSync(file, "utf8")
+    )
+  );
   console.log(flaky.join("\n"));
   process.exit(flaky.length > 0 ? 1 : 0);
 }

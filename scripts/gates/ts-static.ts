@@ -1,61 +1,226 @@
 // Each tool owns one inventory; no network, build, live data or automatic baseline rewrite.
-import { relative } from "node:path";
+
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { join, relative, resolve } from "node:path";
+import { gitOut } from "@life/server/src/core/git";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
-import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import {
+  checkFindingBaseline,
+  findingCountsOf,
+  runFindingGate,
+} from "./findings-baseline";
 
 type Diagnostic = {
   category: string;
   message: string;
   severity: string;
-  location: { path?: string; start?: { line: number } };
+  location?: { path?: string; start?: { line: number } };
 };
-const pathOf = (path: string) =>
+const pathOf = (path: string): string =>
   path.startsWith("/") ? relative(process.cwd(), path) : path;
-function reportOf(command: string[]) {
-  const result = execSyncResult(command);
-  if (![0, 1].includes(result.code))
+const reportOf = (command: string[], cwd?: string) => {
+  const result = execSyncResult(command, { cwd });
+  if (![0, 1].includes(result.code)) {
     throw new Error(`${command.join(" ")} (${result.code}): ${result.stderr}`);
+  }
   const report = JSON.parse(result.stdout);
-  if (report.error) throw new Error(report.message);
-  if (report.summary?.diagnosticsNotPrinted)
+  if (report.error) {
+    throw new Error(report.message);
+  }
+  if (report.summary?.diagnosticsNotPrinted) {
     throw new Error("Biome omitted diagnostics");
+  }
   for (const diagnostic of report.workspace_diagnostics ?? []) {
     // Native app directories have no npm manifest; manual TS entries are still analyzed.
     if (
       diagnostic.degrades_analysis &&
       diagnostic.kind !== "glob-matched-no-package-json"
-    )
+    ) {
       throw new Error(`${diagnostic.path}:1: ${diagnostic.message}`);
+    }
   }
   return report;
-}
-export function biomeFindingsOf(report: {
+};
+export const biomeFindingsOf = (report: {
   diagnostics: Diagnostic[];
-}): GateFinding[] {
-  return report.diagnostics
-    .filter((d) => ["error", "warning", "fatal"].includes(d.severity))
-    .map((d) => {
-      const path = pathOf(d.location?.path ?? "biome.json");
-      return {
-        path,
-        line: Math.max(1, d.location?.start?.line ?? 1),
-        message: `${d.category}: ${d.message}`,
-        key: d.category === "plugin" ? `${path}:${d.message}` : d.category,
-      };
-    });
-}
-export function readBiomeFindings() {
-  return biomeFindingsOf(
-    reportOf([
-      "node_modules/.bin/biome",
-      "check",
-      "--reporter=json",
-      "--max-diagnostics=none",
-    ])
+}): GateFinding[] =>
+  report.diagnostics
+    .filter((d: Diagnostic): boolean =>
+      ["error", "warning", "fatal"].includes(d.severity)
+    )
+    .map(
+      (
+        d: Diagnostic
+      ): { path: string; line: number; message: string; key: string } => {
+        const path = pathOf(d.location?.path ?? "biome.json");
+        return {
+          path,
+          line: Math.max(1, d.location?.start?.line ?? 1),
+          message: `${d.category}: ${d.message}`,
+          key: d.category === "plugin" ? `${path}:${d.message}` : d.category,
+        };
+      }
+    );
+export const readBiomeFindings = (
+  paths: string[] = [],
+  cwd?: string
+): GateFinding[] =>
+  biomeFindingsOf(
+    reportOf(
+      [
+        resolve("node_modules/.bin/biome"),
+        "check",
+        "--reporter=json",
+        "--max-diagnostics=none",
+        ...paths,
+      ],
+      cwd
+    )
   );
-}
-export function readFallowFindings(): GateFinding[] {
+/** A scoped lint cannot spend a whole-repo allowance: each rule stays at or below its base-file count. */
+export const scopedBiomeProblemsOf = (
+  before: GateFinding[],
+  after: GateFinding[]
+): string[] => {
+  const previous = findingCountsOf(before);
+  return Object.entries(findingCountsOf(after)).flatMap(
+    ([key, count]: [string, number]): string[] =>
+      count > (previous[key] ?? 0)
+        ? [
+            `${key}: ${count} findings, base files ${previous[key] ?? 0}; remove new findings`,
+          ]
+        : []
+  );
+};
+
+const isPresent = async (path: string): Promise<boolean> => {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const presentPathsOf = async (
+  paths: string[],
+  snapshot: string
+): Promise<string[]> => {
+  const statuses = await Promise.all(
+    paths.map(
+      async (path: string): Promise<{ path: string; isPresent: boolean }> => ({
+        path,
+        isPresent: await isPresent(join(snapshot, path)),
+      })
+    )
+  );
+  return statuses
+    .filter(
+      (status: { path: string; isPresent: boolean }): boolean =>
+        status.isPresent
+    )
+    .map((status: { path: string; isPresent: boolean }): string => status.path);
+};
+
+const exportBiomeBase = async (
+  base: string,
+  staging: string
+): Promise<void> => {
+  const archive = `${staging}.tar`;
+  try {
+    for (const command of [
+      ["git", "archive", "--format=tar", "--output", archive, base],
+      ["tar", "-xf", archive, "-C", staging],
+    ]) {
+      const result = execSyncResult(command);
+      if (result.code !== 0) {
+        throw new Error(result.stderr);
+      }
+    }
+  } finally {
+    await rm(archive, { force: true });
+  }
+};
+
+const configureBiomeBase = async (staging: string): Promise<void> => {
+  await symlink(resolve("node_modules"), join(staging, "node_modules"), "dir");
+  const file = join(staging, "biome.json");
+  const config = JSON.parse(await readFile(file, "utf8"));
+  config.vcs = { ...config.vcs, enabled: false };
+  await writeFile(file, JSON.stringify(config));
+};
+
+const publishBiomeBase = async (
+  base: string,
+  staging: string,
+  snapshot: string
+): Promise<void> => {
+  await exportBiomeBase(base, staging);
+  await configureBiomeBase(staging);
+  try {
+    await rename(staging, snapshot);
+  } catch (error) {
+    if (!(await isPresent(snapshot))) {
+      throw error;
+    }
+  }
+};
+
+const readBiomeBaseSnapshot = async (base: string): Promise<string> => {
+  // Immutable source snapshot, using this checkout's pinned tools; never edit the builder's files.
+  const snapshots = resolve(".build/biome-base");
+  const snapshot = join(snapshots, base);
+  if (await isPresent(snapshot)) {
+    return snapshot;
+  }
+  await mkdir(snapshots, { recursive: true });
+  const staging = await mkdtemp(join(snapshots, "building-"));
+  try {
+    await publishBiomeBase(base, staging, snapshot);
+  } finally {
+    await rm(staging, { force: true, recursive: true });
+  }
+  return snapshot;
+};
+
+const reportScopedBiome = (problems: string[], count: number): void => {
+  for (const problem of problems) {
+    process.stderr.write(`${problem}\n`);
+  }
+  if (problems.length > 0) {
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(
+      `Scoped Biome: ${count} files, no rising findings (full inventory checked on landing)\n`
+    );
+  }
+};
+
+const checkScopedBiome = async (paths: string[]): Promise<void> => {
+  const findings = readBiomeFindings(paths);
+  const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
+  if (!base) {
+    throw new Error(
+      "Scoped Biome needs a comparison base; run the whole check"
+    );
+  }
+  const snapshot = await readBiomeBaseSnapshot(base);
+  const previous = await presentPathsOf(paths, snapshot);
+  const before =
+    previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
+  reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
+};
+
+export const readFallowFindings = (): GateFinding[] => {
   const report = reportOf([
     "node_modules/.bin/fallow",
     "dead-code",
@@ -65,10 +230,13 @@ export function readFallowFindings(): GateFinding[] {
   const findings: GateFinding[] = [];
   // All summary categories are consumed; a new tool category cannot silently bypass the gate.
   for (const [category, count] of Object.entries(report.summary)) {
-    if (category === "total_issues" || !count) continue;
+    if (category === "total_issues" || !count) {
+      continue;
+    }
     const rows = report[category];
-    if (!Array.isArray(rows))
+    if (!Array.isArray(rows)) {
       throw new Error(`Unmapped Fallow category ${category}`);
+    }
     for (const row of rows) {
       const path = pathOf(row.path ?? row.used_in?.[0]?.path ?? "package.json");
       const message = row.message ?? row.name ?? row.export_name ?? category;
@@ -91,23 +259,25 @@ export function readFallowFindings(): GateFinding[] {
     "--format",
     "json",
   ]);
-  for (const row of health.findings)
+  for (const row of health.findings) {
     findings.push({
       path: pathOf(row.path),
       line: row.line,
       message: `health/${row.exceeded}: ${row.name}`,
       key: `${pathOf(row.path)}:health/${row.exceeded}:${row.name}`,
     });
-  for (const row of health.shallow_directories.directories)
+  }
+  for (const row of health.shallow_directories.directories) {
     findings.push({
       path: row.anchor_file,
       line: 1,
       message: `shallow directory ${row.path}`,
       key: `${row.path}:shallow-directory`,
     });
+  }
   return findings;
-}
-export function readDupeFindings(): GateFinding[] {
+};
+export const readDupeFindings = (): GateFinding[] => {
   const report = reportOf([
     "node_modules/.bin/fallow",
     "dupes",
@@ -123,15 +293,19 @@ export function readDupeFindings(): GateFinding[] {
     (group: {
       fingerprint: string;
       instances: { file: string; start_line: number }[];
-    }) =>
-      group.instances.map((row) => ({
-        path: row.file,
-        line: row.start_line,
-        message: `semantic clone ${group.fingerprint}`,
-        key: `${row.file}:${group.fingerprint}`,
-      }))
+    }): { path: string; line: number; message: string; key: string }[] =>
+      group.instances.map(
+        (
+          row: (typeof group.instances)[number]
+        ): { path: string; line: number; message: string; key: string } => ({
+          path: row.file,
+          line: row.start_line,
+          message: `semantic clone ${group.fingerprint}`,
+          key: `${row.file}:${group.fingerprint}`,
+        })
+      )
   );
-}
+};
 export const TS_BASELINES = {
   biome: "scripts/gates/biome-baseline.json",
   fallow: "scripts/gates/fallow-baseline.json",
@@ -142,14 +316,26 @@ if (import.meta.main) {
     allowPositionals: true,
     usage: "Usage: bun scripts/gates/ts-static.ts <biome|fallow|dupes>",
   });
-  runFindingGate(() => {
-    const kind = positionals[0];
-    if (kind === "biome")
-      checkFindingBaseline(TS_BASELINES.biome, readBiomeFindings());
-    else if (kind === "fallow")
-      checkFindingBaseline(TS_BASELINES.fallow, readFallowFindings());
-    else if (kind === "dupes")
-      checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings());
-    else throw new Error("Expected biome, fallow or dupes");
-  });
+  try {
+    if (positionals[0] === "biome" && positionals.length > 1) {
+      await checkScopedBiome(positionals.slice(1));
+    } else {
+      runFindingGate((): void => {
+        const kind = positionals[0];
+        if (kind === "biome") {
+          checkFindingBaseline(TS_BASELINES.biome, readBiomeFindings());
+        } else if (kind === "fallow") {
+          checkFindingBaseline(TS_BASELINES.fallow, readFallowFindings());
+        } else if (kind === "dupes") {
+          checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings());
+        } else {
+          throw new Error("Expected biome, fallow or dupes");
+        }
+      });
+    }
+  } catch (error) {
+    runFindingGate((): never => {
+      throw error;
+    });
+  }
 }
