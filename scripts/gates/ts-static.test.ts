@@ -133,12 +133,15 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
         entry: [`${source}**/*.ts`],
         rulePacks: ["policy.json"],
         boundaries: {
-          zones: ["core-pure", "records", "wire", "memory-time"].map(
-            (name: string): { name: string; patterns: string[] } => ({
-              name,
-              patterns: [`${source}${name.replace("-pure", "")}/**`],
-            })
-          ),
+          // Every zone a rule names must exist, or Fallow refuses the pack.
+          zones: [
+            ...new Set<string>(
+              pack.rules.flatMap((r: { zones?: string[] }) => r.zones ?? [])
+            ),
+          ].map((name): { name: string; patterns: string[] } => ({
+            name,
+            patterns: [`${source}${name.replace("-pure", "")}/**`],
+          })),
           rules: [{ from: "core-pure", allow: [] }],
         },
       })

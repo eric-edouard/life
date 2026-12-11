@@ -222,34 +222,38 @@ const checkScopedBiome = async (paths: string[]): Promise<void> => {
   reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
 };
 
-const readFallowFindings = (): GateFinding[] => {
+/** A row of Fallow's JSON report. */
+type DeadCodeRow = ReturnType<typeof JSON.parse>;
+const deadCodeFindingOf = (category: string, row: DeadCodeRow): GateFinding => {
+  const path = pathOf(row.path ?? row.used_in?.[0]?.path ?? "package.json");
+  const message = row.message ?? row.name ?? row.export_name ?? category;
+  return {
+    path,
+    line: row.line ?? row.used_in?.[0]?.line ?? 1,
+    message: `${category}: ${message}`,
+    key: `${path}:${category}:${row.rule_id ?? row.name ?? row.export_name ?? row.binary_name ?? ""}:${row.matched ?? ""}`,
+  };
+};
+const deadCodeFindings = (): GateFinding[] => {
   const report = reportOf([
     "node_modules/.bin/fallow",
     "dead-code",
     "--format",
     "json",
   ]);
-  const findings: GateFinding[] = [];
   // All summary categories are consumed; a new tool category cannot silently bypass the gate.
-  for (const [category, count] of Object.entries(report.summary)) {
-    if (category === "total_issues" || !count) {
-      continue;
+  return Object.entries(report.summary).flatMap(([category, count]) => {
+    if (category === "total_issues" || count === 0) {
+      return [];
     }
     const rows = report[category];
     if (!Array.isArray(rows)) {
       throw new Error(`Unmapped Fallow category ${category}`);
     }
-    for (const row of rows) {
-      const path = pathOf(row.path ?? row.used_in?.[0]?.path ?? "package.json");
-      const message = row.message ?? row.name ?? row.export_name ?? category;
-      findings.push({
-        path,
-        line: row.line ?? row.used_in?.[0]?.line ?? 1,
-        message: `${category}: ${message}`,
-        key: `${path}:${category}:${row.rule_id ?? row.name ?? row.export_name ?? row.binary_name ?? ""}:${row.matched ?? ""}`,
-      });
-    }
-  }
+    return rows.map((row) => deadCodeFindingOf(category, row));
+  });
+};
+const healthFindings = (): GateFinding[] => {
   const health = reportOf([
     "node_modules/.bin/fallow",
     "health",
@@ -261,6 +265,7 @@ const readFallowFindings = (): GateFinding[] => {
     "--format",
     "json",
   ]);
+  const findings: GateFinding[] = [];
   for (const row of health.findings) {
     findings.push({
       path: pathOf(row.path),
@@ -278,6 +283,38 @@ const readFallowFindings = (): GateFinding[] => {
     });
   }
   return findings;
+};
+interface SuppressionFile {
+  path: string;
+  suppressions: { line?: number; kind?: string }[];
+}
+/** Every `fallow-ignore` marker is a finding, so the shrinking baseline ratchets them. */
+const suppressionFindingsOf = (files: SuppressionFile[]): GateFinding[] =>
+  files.flatMap((file) =>
+    file.suppressions.map((marker) => ({
+      path: pathOf(file.path),
+      line: marker.line ?? 1,
+      message: `fallow-ignore ${marker.kind ?? "all"}: fix the finding instead`,
+      key: `${pathOf(file.path)}:suppression:${marker.kind ?? "all"}`,
+    }))
+  );
+const readFallowFindings = (): GateFinding[] => [
+  ...deadCodeFindings(),
+  ...healthFindings(),
+  ...suppressionFindingsOf(
+    reportOf(["node_modules/.bin/fallow", "suppressions", "--format", "json"])
+      .files
+  ),
+];
+/** Rule-pack findings have their own shrinking inventory: it is where a new rule's legacy sites are listed. */
+const checkFallowBaselines = (findings: GateFinding[]): void => {
+  const isPolicy = (f: GateFinding): boolean =>
+    f.key.includes(":policy_violations:");
+  checkFindingBaseline(
+    TS_BASELINES.fallow,
+    findings.filter((f) => !isPolicy(f))
+  );
+  checkFindingBaseline(TS_BASELINES.fallowPolicy, findings.filter(isPolicy));
 };
 const readDupeFindings = (): GateFinding[] => {
   const report = reportOf([
@@ -312,6 +349,7 @@ const TS_BASELINES = {
   biome: "scripts/gates/biome-baseline.json",
   fallow: "scripts/gates/fallow-baseline.json",
   dupes: "scripts/gates/fallow-dupes-baseline.json",
+  fallowPolicy: "scripts/gates/fallow-policy-baseline.json",
 };
 if (import.meta.main) {
   const { positionals } = parseScriptArgs({
@@ -327,7 +365,7 @@ if (import.meta.main) {
         if (kind === "biome") {
           checkFindingBaseline(TS_BASELINES.biome, readBiomeFindings());
         } else if (kind === "fallow") {
-          checkFindingBaseline(TS_BASELINES.fallow, readFallowFindings());
+          checkFallowBaselines(readFallowFindings());
         } else if (kind === "dupes") {
           checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings());
         } else {
@@ -348,5 +386,6 @@ export {
   readDupeFindings,
   readFallowFindings,
   scopedBiomeProblemsOf,
+  suppressionFindingsOf,
   TS_BASELINES,
 };

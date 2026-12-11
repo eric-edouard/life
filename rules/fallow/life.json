@@ -67,10 +67,141 @@
     {
       "id": "pure-bun-shell",
       "kind": "banned-call",
-      "callees": ["Bun.spawn", "Bun.spawnSync"],
-      "zones": ["core-pure", "records", "wire", "memory-time"],
+      "callees": ["Bun.spawn", "Bun.spawnSync", "Bun.$"],
+      "zones": [
+        "core-pure",
+        "records",
+        "wire",
+        "memory-time",
+        "memory-corrections",
+        "memory-identity",
+        "memory-refs",
+        "memory-asks",
+        "memory-reads",
+        "desk-wakes",
+        "desk-moves"
+      ],
       "exclude": ["**/*.test.ts"],
       "message": "Keep subprocesses in their owning adapter."
+    },
+    {
+      "id": "desk-sql",
+      "kind": "banned-call",
+      "callees": ["db.*", "tx.*", "desk.db.*", "d.db.*"],
+      "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],
+      "message": "Stores own SQL: call a function of the owning store.",
+      "zones": [
+        "desk-runtimes",
+        "desk-t3",
+        "desk-decisions",
+        "desk-assignments",
+        "desk-agent-turns",
+        "desk-moves",
+        "desk-wakes",
+        "desk-caretaker",
+        "desk-main-session",
+        "desk-door",
+        "desk",
+        "wake-rule",
+        "runtime-contract"
+      ]
+    },
+    {
+      "id": "voice-sql",
+      "kind": "banned-call",
+      "callees": ["db.*", "tx.*", "desk.db.*", "d.db.*"],
+      "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],
+      "message": "Stores own SQL: call a function of the owning store.",
+      "zones": [
+        "voice-shared",
+        "voice-workers",
+        "voice-wiring",
+        "voice-entry",
+        "voice-phone",
+        "voice-push",
+        "voice-mac",
+        "voice-cut",
+        "voice-thin-phone",
+        "voice-speakers",
+        "voice-transcribe",
+        "voice-intelligence",
+        "voice-naming",
+        "voice-search",
+        "voice-backup",
+        "voice-reads",
+        "voice-routes",
+        "voice-voices"
+      ]
+    },
+    {
+      "id": "store-driver",
+      "kind": "banned-import",
+      "specifiers": ["bun:sqlite", "drizzle-orm"],
+      "ignoreTypeOnly": true,
+      "zones": [
+        "desk-runtimes",
+        "desk-t3",
+        "desk-decisions",
+        "desk-assignments",
+        "desk-agent-turns",
+        "desk-moves",
+        "desk-wakes",
+        "desk-caretaker",
+        "desk-main-session",
+        "desk-door",
+        "desk",
+        "wake-rule",
+        "runtime-contract",
+        "voice-shared",
+        "voice-workers",
+        "voice-wiring",
+        "voice-entry",
+        "voice-phone",
+        "voice-push",
+        "voice-mac",
+        "voice-cut",
+        "voice-thin-phone",
+        "voice-speakers",
+        "voice-transcribe",
+        "voice-intelligence",
+        "voice-naming",
+        "voice-search",
+        "voice-backup",
+        "voice-reads",
+        "voice-routes",
+        "voice-voices"
+      ],
+      "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],
+      "message": "Stores own SQL: call a function of the owning store."
+    },
+    {
+      "id": "read-effects",
+      "kind": "banned-effect",
+      "effects": ["network", "shell"],
+      "zones": [
+        "memory-corrections",
+        "memory-identity",
+        "memory-refs",
+        "memory-asks",
+        "memory-reads",
+        "desk-wakes",
+        "desk-moves"
+      ],
+      "exclude": ["**/*.test.ts"],
+      "message": "Folds and reads stay pure; perform effects through an owning I/O layer."
+    },
+    {
+      "id": "clock",
+      "kind": "banned-call",
+      "callees": ["Date.now"],
+      "files": ["apps/*/src/**", "packages/*/src/**"],
+      "exclude": [
+        "**/*.test.ts",
+        "**/fixtures/**",
+        "**/test-support/**",
+        "apps/server/src/core/clock.ts"
+      ],
+      "message": "Read time through core/clock."
     }
   ]
 }

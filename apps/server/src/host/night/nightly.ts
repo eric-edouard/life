@@ -69,6 +69,7 @@ import { snapshot } from "../status/snapshot";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
 import { readDecisionsFor } from "./night-reads";
+import type { NightOutcome } from "./processing-steps";
 import { runNightProcessing } from "./processing-steps";
 
 /** The report's Actions: what Life did in the last 24 h and what stops it from acting. Never fails the night: a failure is one more problem. */
@@ -158,6 +159,30 @@ export async function archiveLine(since: string) {
   return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
 }
 
+/** Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
+ * that day. After the turn, so no run waits on it; a failure only logs. */
+const alertRedCards = async (): Promise<void> => {
+  try {
+    const red = redCards(await snapshot());
+    if (red.length > 0) {
+      await sendReport(
+        red.map((c) => alertKeyOf(c, clock())),
+        redReport(clock().toISOString(), red)
+      );
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "alert" });
+  }
+};
+
+const isBackfillTurn = (
+  tick: ReturnType<typeof scheduleAt>,
+  night: ReturnType<typeof readState>
+): boolean =>
+  tick.hour >= FIRST_HOUR &&
+  tick.hour < AFTER_NIGHT_HOUR &&
+  isDoneFor(tick, night);
+
 /**
  * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
  * step stops the run with nothing committed; the next run resumes (every step caches). launchd starts it every 30
@@ -223,19 +248,7 @@ async function runNightly(
     );
     recordState(tick, healed, "bridges");
   }
-  // Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
-  // that day. After the turn, so no run waits on it; a failure only logs.
-  try {
-    const red = redCards(await snapshot());
-    if (red.length > 0) {
-      await sendReport(
-        red.map((c) => alertKeyOf(c, clock())),
-        redReport(clock().toISOString(), red)
-      );
-    }
-  } catch (e) {
-    log("run.error", { ...errorOf(e), step: "alert" });
-  }
+  await alertRedCards();
   if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
     // Recorded even when it throws, so a day never tries more than 3 times.
     let backedUp = 1;
@@ -253,12 +266,7 @@ async function runNightly(
   // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`isDoneFor`,
   // never while a failed try waits its turn) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
   // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
-  if (
-    !force &&
-    tick.hour >= FIRST_HOUR &&
-    tick.hour < AFTER_NIGHT_HOUR &&
-    isDoneFor(tick, night)
-  ) {
+  if (!force && isBackfillTurn(tick, night)) {
     await backfill(now).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "backfill" })
     );
@@ -334,6 +342,13 @@ const closedDays = (window: Window, today: string) => {
 
 /** The open matters for Life's icons: from the night's records when they were read, else read again. */
 
+const reportInputOf = <T>(outcome: NightOutcome<T> | undefined): T => {
+  if (outcome?.state !== "ok") {
+    throw new Error("night processing did not produce its report inputs");
+  }
+  return outcome.result;
+};
+
 export async function runNight(
   days: number,
   tick: ReturnType<typeof scheduleAt>,
@@ -364,24 +379,12 @@ export async function runNight(
       window,
     };
     const results = await runNightProcessing(steps, stepCtx);
-    const {
-      gather: gathered,
-      episodes: found,
-      extract: extracted,
-      pages: paged,
-      "report-facts": facts,
-    } = results;
-    if (
-      gathered?.state !== "ok" ||
-      found?.state !== "ok" ||
-      extracted?.state !== "ok" ||
-      paged?.state !== "ok" ||
-      facts?.state !== "ok"
-    ) {
-      throw new Error("night processing did not produce its report inputs");
-    }
-    const evidence = gathered.result;
-    const { keyObservations, marked, observed, retired } = facts.result;
+    const evidence = reportInputOf(results.gather);
+    const found = reportInputOf(results.episodes);
+    const extracted = reportInputOf(results.extract);
+    const paged = reportInputOf(results.pages);
+    const facts = reportInputOf(results["report-facts"]);
+    const { keyObservations, marked, observed, retired } = facts;
     steps.at = "actions";
     const report = await acted(now, rec);
     const archive = await archiveLine(since);
@@ -405,14 +408,14 @@ export async function runNight(
       ),
       decisions: await readDecisionsFor(rec),
       done: await readDoneFor(rec, day),
-      episodes: found.result,
-      extracted: extracted.result,
+      episodes: found,
+      extracted,
       files: evidence.files,
       from: window.from,
       keyObservations,
       marked,
       observed,
-      paged: paged.result,
+      paged,
       quota: hasQuota() ? quotaLine(q) : undefined,
       retired,
       screen: screenYesterday(day, rec),

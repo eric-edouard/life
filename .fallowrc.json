@@ -29,7 +29,7 @@
   "health": {
     "maxCyclomatic": 20,
     "maxCognitive": 25,
-    "maxCrap": 420
+    "maxCrap": 350
   },
   "ignoreExportsUsedInFile": true,
   "boundaries": {
@@ -4234,9 +4234,6 @@
     "require": "complete"
   },
   "rules": {
-    "private-type-leaks": "off",
-    "complexity-cognitive": "off",
-    "complexity-cyclomatic": "off",
-    "complexity-crap": "off"
+    "private-type-leaks": "off"
   }
 }
