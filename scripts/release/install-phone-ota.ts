@@ -352,6 +352,20 @@ export function parseCliArgs(argv: string[]) {
   };
 }
 
+const readServedOtaBuild = async (
+  baseUrl: string
+): Promise<Partial<OtaBuild> | undefined> => {
+  const response = await fetch(`${baseUrl}/status.json`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    return undefined;
+  }
+  const served: { latest?: Partial<OtaBuild> } = await response.json();
+  return served.latest;
+};
+
 async function main() {
   await inHeavyLane("release");
 
@@ -534,15 +548,10 @@ async function main() {
           throw new Error("download verification failed: wrong local build");
         }
         const expectedIpa = `${baseUrl}/${APP.ipaPrefix}-${expected.build}.ipa`;
-        const response = await fetch(`${baseUrl}/build.json`, {
-          signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-          cache: "no-store",
-        });
-        const served: OtaBuild = await response.json();
+        const served = await readServedOtaBuild(baseUrl);
         if (
-          !response.ok ||
-          served.build !== expected.build ||
-          served.commit !== expected.commit
+          served?.build !== expected.build ||
+          served?.commit !== expected.commit
         ) {
           throw new Error("download verification failed: wrong build");
         }
