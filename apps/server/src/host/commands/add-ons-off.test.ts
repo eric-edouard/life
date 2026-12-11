@@ -35,7 +35,7 @@ import {
 } from "../../personal/personas";
 import { buildIndex } from "../../test-data/build-index";
 import { hostObserverReaders } from "../matters/observer-readers";
-import { runProcessingStep } from "../night/processing-steps";
+import { processingStepOf } from "../night/processing-steps";
 import { runCommander } from "./cli-output";
 import { buildMemoryCommand } from "./memory-command";
 
@@ -299,7 +299,7 @@ it("addons-off-every-entry-point: every add-on in PERSONAL_ADD_ONS, off, starts 
       if (step && "prepare" in step) {
         await step.prepare(ctx, NIGHT_DEPS);
       }
-      expect(await runProcessingStep(spec.step, ctx)).toMatchObject({
+      expect(await processingStepOf(spec.step).run(ctx)).toMatchObject({
         failed: 0,
       });
     }

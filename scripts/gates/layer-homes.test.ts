@@ -603,10 +603,7 @@ test("memory/'s pure modules take their context from their callers", (): void =>
   ).toStrictEqual([]);
   const at = `${MEMORY}time/zone-time.ts`;
   expect(
-    impurityOf(
-      at,
-      'import { zoneAt } from "../../apps/server/src/memory/time/zone-store";'
-    )
+    impurityOf(at, 'import { zoneAt } from "./zone-store";')
   ).toStrictEqual([`${at} imports ./zone-store`]);
   expect(
     impurityOf(at, "export const wall = (iso: string, tz = zoneAt(iso)) => tz;")

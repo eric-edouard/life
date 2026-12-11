@@ -125,7 +125,7 @@ export const watchMessagesArrived = () => [
 /**
  * When a message arrives (`watchMessagesArrived`), else on its timer, one at a time: today's units read outside the
  * lock, written (passages prepared) and indexed under it, then the files that arrived described un-awaited
- * (`startFileDescriptions`): the next run shows them. When a run holds the lock this one is skipped; the other way
+ * (`fileDescriptions.start`): the next run shows them. When a run holds the lock this one is skipped; the other way
  * round, a night that finds the lock held waits for the next.
  */
 async function syncToday() {
@@ -159,12 +159,11 @@ function voiceOnce(truth: Truth) {
 }
 
 /** Arrival work shares the same durable status and no-overlap guard as the timed jobs. */
-const fileDescriptions = supervisedJob({
+export const fileDescriptions = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.files",
   run: (events: SourceEvent[]) => describeFilesOnArrival(events),
 });
-export const startFileDescriptions = fileDescriptions.run;
 
 const startArrivalReader = supervisedJob({
   every: TODAY_EVERY,

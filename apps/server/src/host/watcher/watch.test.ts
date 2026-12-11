@@ -42,7 +42,7 @@ import type { Pending } from "./hearing-queue";
 import { hearings, holdFor, resumed } from "./hearing-queue";
 import {
   afterPoll,
-  startFileDescriptions,
+  fileDescriptions,
   watch,
   watchMessagesArrived,
 } from "./watch";
@@ -264,12 +264,12 @@ test("a file pass already running: the tick starts no second one; the next start
       })
   );
   try {
-    const first = startFileDescriptions([]);
-    await startFileDescriptions([]);
+    const first = fileDescriptions.run([]);
+    await fileDescriptions.run([]);
     expect(pass).toHaveBeenCalledTimes(1);
     release?.();
     await first;
-    const second = startFileDescriptions([]);
+    const second = fileDescriptions.run([]);
     expect(pass).toHaveBeenCalledTimes(2);
     release?.();
     await second;

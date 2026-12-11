@@ -650,24 +650,6 @@ function processingStepOf<K extends ProcessingStepName>(
   return step as ProcessingStep<K>;
 }
 
-/** Runs `name` with `ctx` and `opts`, catching and logging errors when `logStep` is set. */
-async function runProcessingStep<K extends ProcessingStepName>(
-  name: K,
-  ctx: NightProcessingContext,
-  opts?: ProcessingStepOptions
-): Promise<ProcessingStepResults[K] | undefined> {
-  const step = processingStepOf(name);
-  if (step.logStep) {
-    try {
-      return await step.run(ctx, opts);
-    } catch (e) {
-      log("run.error", { ...errorOf(e), step: step.logStep });
-      return undefined;
-    }
-  }
-  return await step.run(ctx, opts);
-}
-
 interface NightStepTracker {
   at: string;
   step: <T extends { failed: number }>(
@@ -746,7 +728,6 @@ export {
   prepareYearWork,
   processingStepOf,
   runNightProcessing,
-  runProcessingStep,
   stepContext,
   windowFromOptions,
 };
