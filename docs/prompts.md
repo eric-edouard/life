@@ -1740,7 +1740,7 @@ figure its cites don't hold.
 | File | [prompts/memory-appointments.v2.md](../prompts/memory-appointments.v2.md), v2 |
 | Used when | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/memory/appointments/appointments.ts](../apps/server/src/memory/appointments/appointments.ts) |
+| Called from | [apps/server/src/memory/appointments/build-appointments.ts](../apps/server/src/memory/appointments/build-appointments.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `held` appointments, upcoming `observations`, the owner's zone (`here`), `today`. |
 | Parts | none |

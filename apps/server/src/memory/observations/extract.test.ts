@@ -12,9 +12,10 @@ import {
   standingReadings,
 } from "../corrections/status-folds";
 import { episodeNow } from "../people/who";
+import { messageUnits } from "../units/build-units";
 import { locate } from "../units/quote-check";
 import type { Built } from "../units/units";
-import { linesHashOf, messageUnits } from "../units/units";
+import { linesHashOf } from "../units/units";
 import {
   byDays,
   closedConversations,

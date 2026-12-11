@@ -5,7 +5,13 @@ import type { SourceEvent } from "../../records/source";
 import { addressBeyond, ocrText, WEB } from "../../sources/shared/contract";
 import { deletionsNow } from "../corrections/corrections";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
-import { localDate, offsetAt, time, windowRanges } from "../time/zone-store";
+import {
+  localDate,
+  offsetAt,
+  readZones,
+  time,
+  windowRanges,
+} from "../time/zone-store";
 import { kindOf } from "./sources";
 import { dayUnitId } from "./unit-ids";
 
@@ -51,7 +57,7 @@ export function screenDayStintRuns(
       const day = localDate(at);
       let ranges = dates.get(day);
       if (!ranges) {
-        ranges = windowRanges({ from: day, to: day });
+        ranges = windowRanges({ from: day, to: day }, readZones());
         dates.set(day, ranges);
       }
       const range = ranges.find((r) => (!r.from || r.from <= at) && at < r.to);

@@ -15,9 +15,11 @@ import {
 import { claudeExport } from "../../test-data/store-fixtures";
 import { foldsOf } from "../people/who";
 import { IMPORTED } from "../store/memory-paths";
+import { messageUnits } from "./build-units";
 import { LIFE_MAIL } from "./email";
-import { keptConversations } from "./read-units";
-import { applyRules, lifeChat, messageUnits } from "./units";
+import { readKeptConversations } from "./read-units";
+import { applyRules } from "./unit-rules";
+import { lifeChat } from "./units";
 
 // The code rules on built units (`applyRules`), names, mail filtering, imports and device-days, apart from `units.test.ts`.
 
@@ -206,7 +208,7 @@ test("his pruned messages are read; only the conversations the import kept becom
   const unit = () =>
     applyRules(
       messageUnits(events, () => null),
-      keptConversations()
+      readKeptConversations()
     )[0]?.unit;
   expect([unit()?.source, unit()?.key, unit()?.drop]).toEqual([
     "claude",

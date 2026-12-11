@@ -1,6 +1,6 @@
 import type { Unit } from "../../records/unit";
+import { readBuiltFor } from "./build-units";
 import { chatLines } from "./unit-words";
-import { builtFor } from "./units";
 
 // The words of units: for the memory steps (`voiceLines`, `chatLines`), and on demand for `bun life memory fetch|chats` and the Chats section of `search`: Life stores no transcript text, so the spoken words are fetched
 // from the voice server when asked for and printed, never written to disk; chats are read from the archives (WhatsApp and
@@ -18,9 +18,9 @@ export const asData = (lines: string[]) => [HEADER, "", ...lines].join("\n");
  */
 export function unitLines(
   unit: Unit,
-  { resolve }: { resolve: Parameters<typeof builtFor>[1] }
+  { resolve }: { resolve: Parameters<typeof readBuiltFor>[1] }
 ) {
-  const built = builtFor(unit, resolve);
+  const built = readBuiltFor(unit, resolve);
   return built ? { built, lines: chatLines(built, resolve) } : null;
 }
 

@@ -9,7 +9,13 @@ import {
   readPersonUnitFiles,
 } from "../people/person-units";
 import type { People } from "../people/read-people";
-import { dayRanges, localDate, wall, windowRanges } from "../time/zone-store";
+import {
+  dayRanges,
+  localDate,
+  readZones,
+  wall,
+  windowRanges,
+} from "../time/zone-store";
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
 import type { Tables } from "../units/sources";
@@ -137,7 +143,7 @@ function personChats(
     );
   const today = localDate(new Date(end.getTime() - 1).toISOString());
   // The end's day is read whole, so who a chat is with is known before it is cut to the range asked.
-  const fresh = windowRanges({ from: today, to: today })
+  const fresh = windowRanges({ from: today, to: today }, readZones())
     .filter(({ from }) => !!from && from < end.toISOString())
     .map((r) => readChats(r, sources));
   const failed = new Set(fresh.flatMap((r) => r.failed));

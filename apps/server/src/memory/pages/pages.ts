@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { daysBefore } from "../../core/clock";
+import { readChangeStamp } from "../../core/file-stamp";
 import { git } from "../../core/git";
 import { within } from "../../core/lists";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -13,7 +14,6 @@ import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import type { Unit } from "../../records/unit";
-import { KEEP_AT } from "../../records/unit";
 import { recordCorrections } from "../corrections/record-corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
@@ -23,7 +23,7 @@ import {
   projectHeaderOf,
 } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
-import { readObservationsForSubjects } from "../index/memory-reads";
+import { readPageObservations } from "../index/page-observation-reads";
 import {
   contextPeopleBy,
   levelsWith,
@@ -32,13 +32,20 @@ import {
   readWaiting,
 } from "../people/closeness";
 import { peopleReadsOf } from "../people/people-reads";
+import { readPeopleStamp } from "../people/people-stamp";
 import type { People, Shown } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { who } from "../people/who";
 import { involvedOf, refContext } from "../runs/model-context";
 import type { Step } from "../runs/run";
 import { begin, inBatches, readsOf } from "../runs/run";
-import { PAGE_KINDS, PAGES, pagePath } from "../store/memory-paths";
+import {
+  CLOSENESS,
+  PAGE_KINDS,
+  PAGES,
+  pagePath,
+  UNRESOLVED,
+} from "../store/memory-paths";
 import { readUnits, readUnitsFor } from "../units/read-units";
 import { unitNow } from "../units/unit-now";
 import type { Verdicts } from "../units/unit-verdicts";
@@ -71,6 +78,8 @@ import {
 // whose observations are unchanged stay word for word, the model only adds lines for new observations, finishes
 // lines or fixes lines whose observations changed, and code ages lines into Earlier and keeps the page within
 // its word budget. Code checks every citation. Nothing is sent.
+
+import { readParsedPages } from "./status-inputs";
 
 const PAGES_PROMPT = "memory-pages.v6";
 /** "Often talk about" counts the topics of the units of this many days. */
@@ -505,15 +514,23 @@ export async function pages(opts: PagesOptions) {
   const step = await begin("pages", "main", { prompt: PAGES_PROMPT });
   const { now, today: day } = step;
 
+  const inputs = `${readPeopleStamp()}/${readChangeStamp([CLOSENESS, UNRESOLVED])}`;
+  const stamp = (): string => `${inputs}/${readChangeStamp([PAGES])}`;
   const [people, units, verdicts] = await Promise.all([
     readPeople(),
     readUnits(daysBefore(day, OFTEN_DAYS)),
     readVerdicts(),
   ]);
-  const current = await readObservationsForSubjects(peopleReadsOf(people), {
-    includeAllKeepAt: true,
-    minImportance: KEEP_AT,
-    subjects: [],
+  const parsedPages = await readParsedPages();
+  const current = await readPageObservations(peopleReadsOf(people), {
+    ids: parsedPages.flatMap(({ meta }) =>
+      Object.values(meta.lines)
+        .flat()
+        .concat(meta.offered ?? [])
+    ),
+    recentFrom: daysBefore(day, OFTEN_DAYS),
+    rebuild: opts.rebuild === true || opts.only !== undefined,
+    stamp: stamp(),
   });
   const {
     close,
@@ -576,6 +593,9 @@ export async function pages(opts: PagesOptions) {
   await recordCorrections(
     gone.flatMap((g) => newCorrections(g.meta.page, g, r))
   );
+  if (!only && step.stats.failed === 0) {
+    current.advance(stamp());
+  }
   return {
     dropped: gone.map(
       (g) =>

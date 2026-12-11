@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 import { iso, MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { dayStart } from "../time/zone-store";
+import { messageUnits } from "./build-units";
 import { callLine, callSpanOf, callWindowsOf } from "./call-line";
-import { messageUnits } from "./units";
 
 test("conflicting call clocks keep both possible windows and the same stored unit hash", () => {
   const at = "2026-10-09T10:00:00.000Z";

@@ -11,11 +11,11 @@ import { deleteFromMemory } from "../delete-from-memory";
 import { loadTruth } from "../identity/read-truth";
 import { reindex } from "../search/index-writer";
 import { search } from "../search/search";
+import { readBuiltFor } from "./build-units";
 import { gather } from "./gather";
 import { readUnitDays } from "./read-units";
 import { hasReader, sourceOf } from "./sources";
 import { publishUnits } from "./unit-writer";
-import { builtFor } from "./units";
 
 for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
   [
@@ -82,7 +82,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
         throw new Error("missing reaction unit");
       }
       expect(before.quotes).toEqual([fixture.target.id]);
-      expect(builtFor(before, () => null)?.text).toContain(
+      expect(readBuiltFor(before, () => null)?.text).toContain(
         "Secret beacon rendezvous"
       );
       expect(await search("beacon", {}, deletionsNow, () => [])).toContain(
@@ -136,7 +136,7 @@ for (const [name, fixtureOf, targetDay, reactionDay, regression] of [
         throw new Error("missing scrubbed reaction unit");
       }
       expect(after.quotes ?? []).toEqual([]);
-      expect(builtFor(after, () => null)?.text).not.toContain(
+      expect(readBuiltFor(after, () => null)?.text).not.toContain(
         "Secret beacon rendezvous"
       );
       expect(await search("beacon", {}, deletionsNow, () => [])).not.toContain(

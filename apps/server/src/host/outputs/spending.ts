@@ -25,7 +25,12 @@ import {
   spendsOf,
   spendsOfVoice,
 } from "../../memory/runs/spends";
-import { dayNow, dayRanges, windowRanges } from "../../memory/time/zone-store";
+import {
+  dayNow,
+  dayRanges,
+  readZones,
+  windowRanges,
+} from "../../memory/time/zone-store";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { readVoiceSpending } from "../../sources/voice-server/voice-server-spending";
 
@@ -217,7 +222,7 @@ export async function writeSpendingDays(
     day = daysBefore(day, 1)
   ) {
     // A day is closed only after the end of its final interval. A UTC log file must intersect a real interval.
-    const ranges = windowRanges({ from: day, to: day });
+    const ranges = windowRanges({ from: day, to: day }, readZones());
     const from = ranges[0]?.from;
     const to = ranges.at(-1)?.to;
     const isHeld =

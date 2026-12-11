@@ -23,7 +23,7 @@ import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
 import { spareQuota } from "../runs/schedule";
 import { localDate, wall, wallClockAt } from "../time/zone-store";
 import { describeFiles } from "../units/message-files";
-import { keptConversations, readJudgments } from "../units/read-units";
+import { readJudgments, readKeptConversations } from "../units/read-units";
 import { SOURCES, sourceOf } from "../units/sources";
 import { clip } from "../units/units";
 import { ownerNamesOf } from "./arrival-intake";
@@ -266,7 +266,7 @@ async function importJudged(
     });
   });
   // Model eligibility counts kept conversations; search collects every pruned owner message.
-  const keptKeys = keptConversations();
+  const keptKeys = readKeptConversations();
   const days = [
     ...new Set([
       ...plan.changed.flatMap((c) => [

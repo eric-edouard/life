@@ -193,7 +193,7 @@ function unreadableCopiesOf(source: Assistant, dir = exportsDir(source)) {
 
 /**
  * The export copies kept for an assistant, in copy order, each with his messages and update times. Each is parsed once
- * per process (and again only when its file changes): a unit's `builtFor` reads its source again. A copy whose
+ * per process (and again only when its file changes): a unit's `readBuiltFor` reads its source again. A copy whose
  * structure is not recognized is skipped, never a failed night: nothing is stored, and the next process (an update)
  * reads it again, so a fixed parser resumes it by itself.
  */

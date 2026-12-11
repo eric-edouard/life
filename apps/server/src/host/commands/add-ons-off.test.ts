@@ -6,7 +6,7 @@ import { writeJson } from "../../core/files";
 import { setSettings, settings } from "../../core/settings";
 import { OWNER } from "../../memory/identity/read-truth";
 import { layoutOf } from "../../memory/pages/page-format";
-import { readSituationNow } from "../../memory/pages/situations";
+import { readSituationNow } from "../../memory/pages/situation-reads";
 import { readPeople } from "../../memory/people/read-people";
 // biome-ignore lint/performance/noNamespaceImport: test spies on run.begin
 import * as run from "../../memory/runs/run";

@@ -15,10 +15,12 @@ import {
   dayStart,
   lastDays,
   localDate,
+  readZones,
   windowRanges,
 } from "../time/zone-store";
 import type { InstantRange, Window } from "../time/zone-time";
 import { unitDays } from "../time/zone-time";
+import { readEventsOf } from "./build-units";
 import {
   asChatOrNot,
   describeFiles,
@@ -26,7 +28,7 @@ import {
   readFiles,
   showFiles,
 } from "./message-files";
-import { keptConversations, readUnitDays, readUnits } from "./read-units";
+import { readKeptConversations, readUnitDays, readUnits } from "./read-units";
 import {
   enabledSources,
   hasReader,
@@ -37,14 +39,9 @@ import {
   SOURCES,
   safely,
 } from "./sources";
+import { frozenBuilt, frozenUnits } from "./unit-chapters";
+import { applyRules, sourceUnitsOf } from "./unit-rules";
 import type { Built, Resolve } from "./units";
-import {
-  applyRules,
-  frozenBuilt,
-  frozenUnits,
-  readEventsOf,
-  sourceUnitsOf,
-} from "./units";
 import { voiceNames, voiceUnitsOf } from "./voice-units";
 
 /**
@@ -76,7 +73,7 @@ export async function gather(
     voice?: false;
   } = {}
 ) {
-  const ranges = windowRanges(window);
+  const ranges = windowRanges(window, readZones());
   const since = ranges[0]?.from
     ? new Date(ranges[0].from)
     : dayStart(window.from);
@@ -136,7 +133,7 @@ export async function gather(
       .filter((u) => stored.has(u.source))
       .map(frozenBuilt),
     ...chapters.map(frozenBuilt),
-    ...applyRules(voice, keptConversations()),
+    ...applyRules(voice, readKeptConversations()),
     ...sourceUnitsOf(
       shown.flatMap(({ events }) => events),
       resolve
@@ -208,7 +205,7 @@ export async function readSourceEvents(
  * note is a file of its message, its words kept as a line of memory/files.jsonl (a synchronous append, so no lock).
  */
 export async function hearChatVoiceNotes(window: Window) {
-  const { read } = await readSourceEvents(windowRanges(window));
+  const { read } = await readSourceEvents(windowRanges(window, readZones()));
   const heard = await hearVoiceNotes(
     read.flatMap(({ events, s }) => (s.kind === "chat" ? events : []))
   );

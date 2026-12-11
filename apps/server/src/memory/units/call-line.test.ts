@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SourceEvent } from "../../records/source";
+import { messageUnits } from "./build-units";
 import { isAnsweredCall } from "./call-line";
-import { messageUnits } from "./units";
 
 // A phone call's line in its chat (`callLine`, `storedCallLine`) and whether it counts as answered (`isAnsweredCall`).
 

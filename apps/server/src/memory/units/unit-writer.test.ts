@@ -17,6 +17,7 @@ import { PUBLICATIONS, UNITS } from "../store/memory-paths";
 import { gather } from "./gather";
 import { showFiles } from "./message-files";
 import { readUnitDays, readUnits } from "./read-units";
+import { sourceUnitsOf } from "./unit-rules";
 import {
   diffUnits,
   publishTodayUnits,
@@ -24,7 +25,6 @@ import {
   writeUnits,
 } from "./unit-writer";
 import type { Built } from "./units";
-import { sourceUnitsOf } from "./units";
 
 /** The sources of the units in memory/units/, by day. */
 const sourcesByDay = async () =>

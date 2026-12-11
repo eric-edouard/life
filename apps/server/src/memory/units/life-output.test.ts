@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { writeImessageAutomation } from "../../core/imessage-automation";
 import type { SourceEvent } from "../../records/source";
-import { isLifeOutput, messageUnits } from "./units";
+import { messageUnits } from "./build-units";
+import { isLifeOutput } from "./units";
 
 // iMessage automation's live test writes into his note-to-self chat: its rows leave memory by id, never by their text.
 test("imessage-automation-test-rows: isLifeOutput and the units leave out exactly the test's rows, not his own message saying the same", () => {

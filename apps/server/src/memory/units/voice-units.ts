@@ -12,7 +12,7 @@ import type { Deletions } from "../corrections/deletions";
 import { cutsOn, isGone, NO_DELETIONS } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
-import { localDate, windowRanges } from "../time/zone-store";
+import { localDate, readZones, windowRanges } from "../time/zone-store";
 import { voiceUnitId } from "./unit-ids";
 import type { Built } from "./units";
 import { contentHash, conversationLabel, UNKNOWN } from "./units";
@@ -86,7 +86,9 @@ export function voiceUnitsOf(
     .flatMap((c) =>
       [...turnsByDayOf(c)].map(([date, turns]): Built => {
         const first = turns[0] as (typeof turns)[number];
-        const endOfDay = windowRanges({ from: date, to: date }).at(-1)?.to;
+        const endOfDay = windowRanges({ from: date, to: date }, readZones()).at(
+          -1
+        )?.to;
         const marked = turns.flatMap((t) => t.marks);
         const refs = turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at));
         return {

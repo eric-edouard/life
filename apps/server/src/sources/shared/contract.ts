@@ -538,7 +538,7 @@ export type Descriptor = {
         | "repo";
       /**
        * Called with `since` alone, so a reader may take its own optional arguments. None for a source Life no longer
-       * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `builtFor`).
+       * reads (`git`): its stored units stay, and their text is what the unit kept (`units.ts` `readBuiltFor`).
        */
       read?: (since: Date, before?: Date) => SourceEvent[];
       /** Optional hangup-indexed call reader for desk recovery when a call's start predates its end window. */

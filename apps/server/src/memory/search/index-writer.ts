@@ -35,7 +35,7 @@ import { frozenOnlyOf } from "../pages/page-format";
 import { hasFrozen, readParsedPages } from "../pages/status-inputs";
 import type { HeldSummary } from "../people/conversation-summaries";
 import {
-  currentSummaries,
+  readSummaryValidationStamp,
   summaryTextOf,
 } from "../people/conversation-summaries";
 import { projectObservationsNow } from "../people/people-reads";
@@ -83,6 +83,10 @@ import {
   OBSERVATION_TEXT,
   UNIT_TEXT,
 } from "./index-rows";
+import {
+  readSummaryIndexWork,
+  SUMMARY_VALIDATION_STAMP,
+} from "./summary-index-work";
 
 // derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).
@@ -457,6 +461,7 @@ const stampsNow = (lids: Map<string, string>) => ({
   frozen_switches: frozenSwitchesOf(),
   pages_stamp: hasFrozen() ? readChangeStamp([PAGES]) : "",
   summaries_stamp: readChangeStamp([READ_REPLIES]),
+  [SUMMARY_VALIDATION_STAMP]: readSummaryValidationStamp(),
   truth_mtime: String(newestIn(TRUTH)),
 });
 
@@ -633,16 +638,19 @@ export async function reindex(path = INDEX) {
           changedPeople
         );
     const read = await readProjection(db, dirty, people, frozen?.now);
-    const summaries =
-      full || pass.moved.has("summaries_stamp")
-        ? await currentSummaries()
+    const summaryWork =
+      full ||
+      pass.moved.has("summaries_stamp") ||
+      pass.moved.has(SUMMARY_VALIDATION_STAMP)
+        ? await readSummaryIndexWork(db, full)
         : null;
     db.transaction(() => {
       frozen?.write();
       writeProjection(db, dirty, read, full, people);
-      if (summaries) {
-        writeSummaries(db, summaries);
+      if (summaryWork?.summaries) {
+        writeSummaries(db, summaryWork.summaries);
       }
+      summaryWork?.advance();
       if (entries) {
         if (full) {
           db.run("delete from person_digests");

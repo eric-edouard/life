@@ -7,7 +7,7 @@
   {
     "locked": "always",
     "stored": "appointments.json",
-    "writers": ["memory/appointments/appointments.ts:appointments"]
+    "writers": ["memory/appointments/build-appointments.ts:appointments"]
   },
   {
     "locked": "always",

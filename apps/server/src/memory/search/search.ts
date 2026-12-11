@@ -17,7 +17,7 @@ import {
   readEpisodesOverlapping,
 } from "../index/memory-reads";
 import { situationBlock } from "../pages/situation-parts";
-import { readSituationNow, situated } from "../pages/situations";
+import { readSituationNow, readSituationRefs } from "../pages/situation-reads";
 import {
   currentSummaries,
   summaryLine,
@@ -463,7 +463,7 @@ export async function readSituations(
   const aliases = (ref: string) =>
     directoryPartiesOf(truth).find((p) => `person:${p.id}` === ref)?.aliases ??
     [];
-  const refs = await situated();
+  const refs = await readSituationRefs();
   const mentioned = refs.filter(
     (ref) =>
       ref !== OWNER && holdsName(words, [names.get(ref), ...aliases(ref)])

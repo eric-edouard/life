@@ -32,7 +32,7 @@ let cache = { list: [] as ZoneLine[], mtime: -1 };
  * The records by `from` (a later line at the same `from` replaces an earlier one: the sort is stable), read again
  * when the file changed (the watcher runs for days; a tick may append meanwhile).
  */
-export function zones() {
+export function readZones() {
   const mtime = statSync(ZONES, { throwIfNoEntry: false })?.mtimeMs ?? -1;
   if (mtime !== cache.mtime) {
     const list = (mtime === -1 ? [] : rowsOf(ZONES, Zone))
@@ -45,7 +45,7 @@ export function zones() {
 
 /** The owner's time zone at `iso`: the latest record from before it (the first one before them all). */
 export function zoneAt(iso: string) {
-  const zone = zoneOf(Date.parse(iso));
+  const zone = zoneOf(Date.parse(iso), readZones());
   if (!zone) {
     throw new Error("No time zone for this instant");
   }
@@ -61,11 +61,10 @@ export function readEventZone(iso?: string | null) {
   if (!Number.isFinite(at)) {
     return;
   }
-  return zoneOf(at);
+  return zoneOf(at, readZones());
 }
 
-function zoneOf(at: number) {
-  const list = zones();
+function zoneOf(at: number, list: ZoneLine[]) {
   return (list.findLast((z) => z.from <= at) ?? list[0])?.tz;
 }
 
@@ -73,7 +72,7 @@ function zoneOf(at: number) {
  * The zone he is in now: the latest move noticed, even one whose `from` is still ahead. `cutAt` keeps the days of what
  * was recorded whole; the present ("today", "in 3 days") follows him at once.
  */
-export const zoneNow = () => zones().at(-1)?.tz;
+export const zoneNow = () => readZones().at(-1)?.tz;
 
 /** His local day now, where he is: for the present only, never to date a recorded line (that is `localDate`). */
 export const dayNow = (now = clock()) => wall(now.toISOString(), zoneNow()).day;
@@ -184,7 +183,7 @@ function localRanges(
   to: number | undefined,
   first: number,
   last: number,
-  runs?: ZoneLine[],
+  history: ZoneLine[],
   splitAtOffsetChange = false
 ) {
   const ranges: InstantRange[] = [];
@@ -217,7 +216,6 @@ function localRanges(
   if (from === undefined) {
     add(first, Math.min(lower, last));
   }
-  const history = runs ?? zones();
   for (const [index, run] of history.entries()) {
     let at = index === 0 ? lower : Math.max(lower, run.from);
     const until = Math.min(upper, history[index + 1]?.from ?? upper);
@@ -252,16 +250,21 @@ export function dayRanges(from?: string, to?: string, limit = clock()) {
     Math.min(
       to && toDay === undefined ? Date.parse(to) : Number.POSITIVE_INFINITY,
       limit.getTime()
-    )
+    ),
+    readZones()
   );
 }
 
 /** Every instant that could be the given historical local minute's start. */
 export function wallInstants(local: string) {
   const edge = Date.parse(`${local.replace(" ", "T")}:00Z`);
-  return localRanges(edge, edge + 1, edge - DAY, edge + DAY).flatMap(
-    ({ from }) => (from ? [from] : [])
-  );
+  return localRanges(
+    edge,
+    edge + 1,
+    edge - DAY,
+    edge + DAY,
+    readZones()
+  ).flatMap(({ from }) => (from ? [from] : []));
 }
 
 /** The concrete occurrences of a historical local minute, even if the zone changed during it. */
@@ -275,7 +278,7 @@ export function wallMinuteRanges(
     end,
     start - DAY,
     end + DAY,
-    undefined,
+    readZones(),
     true
   ).flatMap(({ from, to }) => (from ? [{ from, to }] : []));
 }
@@ -296,7 +299,7 @@ export const localTime = (iso: string) => `${localDate(iso)} ${time(iso)}`;
 export const time = (iso: string) => wall(iso).hms.slice(0, 5);
 
 /** Full days of a processing window, including the part of today's local day still ahead. */
-export const windowRanges = ({ from, to }: Window, history?: ZoneLine[]) =>
+export const windowRanges = ({ from, to }: Window, history: ZoneLine[]) =>
   localRanges(
     Date.parse(from),
     Date.parse(daysBefore(to, -1)),

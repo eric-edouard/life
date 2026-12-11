@@ -6,10 +6,10 @@ import type { Truth } from "../identity/read-truth";
 import { closedConversations } from "../observations/extract";
 import { dayStart } from "../time/zone-store";
 import { voiceUnits } from "../units/gather";
-import { keptConversations } from "../units/read-units";
+import { readKeptConversations } from "../units/read-units";
 import { voiceUnitId } from "../units/unit-ids";
+import { applyRules } from "../units/unit-rules";
 import type { Built } from "../units/units";
-import { applyRules } from "../units/units";
 import { turnsByDayOf } from "../units/voice-units";
 
 // Stage 0 deterministic arrival intake helpers shared by watch, archive, cli,
@@ -67,7 +67,7 @@ export const readRecentVoice = (
   withStore(async (store) => {
     const v = await voiceUnits(store, dayStart(daysBefore(day, 1)), truth);
     return {
-      built: applyRules(v.built, keptConversations()),
+      built: applyRules(v.built, readKeptConversations()),
       closed: closedConversations(v.conversations),
       turns: new Map(
         v.conversations.flatMap((c) =>

@@ -13,9 +13,9 @@ import type { ZoneLine } from "../time/zone-store";
 import {
   dayStart,
   localDate,
+  readZones,
   wall,
   windowRanges,
-  zones,
 } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
 import { unitDays } from "../time/zone-time";
@@ -215,7 +215,7 @@ export function readEvidence(): ZoneEvidence {
 
 /** Where the derived era ends: the first recorded zone, one without a `source`, and the day before its local day. */
 function derivedEraEnd() {
-  const recorded = zones().find((z) => !z.source);
+  const recorded = readZones().find((z) => !z.source);
   if (!recorded) {
     return {};
   }
@@ -361,7 +361,7 @@ export async function prepareHistoricalZones(
     const to = era.lastDay ?? window.to;
     noteZones(
       supersedingRuns(
-        zones(),
+        readZones(),
         report.runs,
         await settledDays(
           { from: window.from, to },

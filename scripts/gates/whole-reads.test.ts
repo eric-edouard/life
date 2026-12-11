@@ -229,9 +229,6 @@ const UNRANGED = new Set([
   "readObservationsForSubjects",
 ]);
 const UNRANGED_BASELINE: typeof BASELINE = {
-  "apps/server/src/memory/pages:readObservationsForSubjects": {
-    "apps/server/src/memory/pages/pages.ts": 1,
-  },
   "apps/server/src/memory/people:currentSummaries": {
     "apps/server/src/memory/people/conversation-summaries.ts": 2,
   },
@@ -240,7 +237,7 @@ const UNRANGED_BASELINE: typeof BASELINE = {
     "apps/server/src/memory/reads/read-day.ts": 1,
   },
   "apps/server/src/memory/search:currentSummaries": {
-    "apps/server/src/memory/search/index-writer.ts": 1,
+    "apps/server/src/memory/search/summary-index-work.ts": 1,
     "apps/server/src/memory/search/search.ts": 1,
   },
 };

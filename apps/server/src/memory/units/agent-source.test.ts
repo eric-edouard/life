@@ -9,8 +9,8 @@ import { action } from "../../test-data/record-fixtures";
 import { importanceOf } from "../episodes/episode-reply";
 import { LEDGER } from "../store/memory-paths";
 import { newestAgent, readAgent } from "./agent-source";
+import { messageUnits } from "./build-units";
 import { chatLines } from "./unit-words";
-import { messageUnits } from "./units";
 
 const NON_DIGIT = /\D/g;
 
