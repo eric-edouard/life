@@ -58,7 +58,7 @@ test("baselines: a moved path keeps its allowance only when the path is new and 
       "R",
       isOld
     )
-  ).toEqual([]);
+  ).toStrictEqual([]);
 });
 
 const readerOf =
