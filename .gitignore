@@ -6,6 +6,7 @@ node_modules
 .claude/worktrees/
 /memory/
 /truth/
+/babysit/
 dist/
 apps/mac/.build/
 apps/mac/Frameworks/
