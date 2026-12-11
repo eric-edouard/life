@@ -415,22 +415,28 @@ function* correctionActsGen(
   }
 }
 
-/** Visibility is supplied to the indexed reader before it applies its page limit. */
+/** Visibility is supplied to the indexed reader before it applies its page limit; pages read on while `more` (a page never splits an instant). */
 function* answeredCorrectionActsGen(
   before: string | undefined,
   deleted: Deletions,
   limit: number
 ): Generator<Act> {
-  const { corrections } = readAnsweredCorrectionsPage({
-    before,
-    keep: (c) => correctionActOf(c, deleted) !== undefined,
-    limit: limit + 1,
-  });
-  for (const c of corrections) {
-    const act = correctionActOf(c, deleted);
-    if (act) {
-      yield act;
+  let cursor = before;
+  let isMore = true;
+  while (isMore) {
+    const page = readAnsweredCorrectionsPage({
+      before: cursor,
+      keep: (c) => correctionActOf(c, deleted) !== undefined,
+      limit: limit + 1,
+    });
+    for (const c of page.corrections) {
+      const act = correctionActOf(c, deleted);
+      if (act) {
+        yield act;
+      }
     }
+    cursor = page.corrections.at(-1)?.at;
+    isMore = page.more && cursor !== undefined;
   }
 }
 

@@ -459,17 +459,17 @@ const openOf =
           heardInTurn(method, params, turn);
           return;
         }
-        if (compacting) {
+        // Between turns only its own thread speaks: a helper's end or totals never settle a compaction or the thread's total.
+        if (compacting && params.threadId === ref) {
           heardCompaction(compacting, method, params);
         }
         // The thread's lifetime totals, replayed by `thread/resume` before its first turn.
-        const total = totalOf(params);
+        const total = params.threadId === ref ? totalOf(params) : undefined;
         if (method === "thread/tokenUsage/updated" && total) {
           lastThreadTotal = total;
         }
       },
     };
-    /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
     /** A notice of its running turn: its own thread's, or a helper's (a subagent's thread), whose tokens alone count toward it. */
     const heardInTurn = (
       method: string,
@@ -478,9 +478,9 @@ const openOf =
     ): void => {
       const helper = String(params.threadId);
       const total = totalOf(params);
-      if (!helperTotals.has(helper)) {
+      if (helper === ref) {
         handleNotification(method, params, turn);
-      } else if (total) {
+      } else if (helperTotals.has(helper) && total) {
         turn.helpers.set(helper, total);
       }
       onNotified(method, params, turn);
@@ -490,7 +490,7 @@ const openOf =
       const spawned = SpawnedHelpers.safeParse(params.item);
       const ids =
         params.threadId === ref && spawned.success
-          ? spawned.data.receiverThreadIds
+          ? spawned.data.receiverThreadIds.filter((helper) => helper !== ref)
           : [];
       for (const id of ids) {
         helperTotals.set(id, helperTotals.get(id) ?? {});

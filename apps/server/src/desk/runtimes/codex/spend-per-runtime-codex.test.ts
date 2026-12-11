@@ -62,9 +62,12 @@ process.stdin.on("data", (chunk) => {
       const text = msg.params.input?.[0]?.text ?? "";
       send({ id: msg.id, result: { turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/agentMessage/delta", params: { delta: "working", itemId: "i1", ...t } });
-      input += 100;
-      output += 10;
-      send({ method: "thread/tokenUsage/updated", params: { ...t, tokenUsage: { last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 }, total: { cachedInputTokens: 0, inputTokens: input, outputTokens: output, totalTokens: input + output } } } });
+      const isLate = text.includes("[late helper]");
+      if (!isLate) {
+        input += 100;
+        output += 10;
+        send({ method: "thread/tokenUsage/updated", params: { ...t, tokenUsage: { last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 }, total: { cachedInputTokens: 0, inputTokens: input, outputTokens: output, totalTokens: input + output } } } });
+      }
       if (text.includes("[helper]")) {
         // A subagent: its own thread, announced by the spawning item, spends on its own total.
         send({ method: "item/started", params: { ...t, item: { id: "c1", receiverThreadIds: ["thr_helper"], type: "collabAgentToolCall" } } });
@@ -73,6 +76,10 @@ process.stdin.on("data", (chunk) => {
       if (text.includes("[hang]")) active = t;
       else if (text.includes("[fail]")) end(t, "failed", { message: "provider down" });
       else end(t, "completed");
+      if (isLate) {
+        // A subagent still spending once its parent's turn (which spent nothing of its own) ended: heard between turns.
+        send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h2", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 5000, outputTokens: 500, totalTokens: 5500 } } } });
+      }
     } else if (msg.method === "turn/interrupt") {
       send({ id: msg.id, result: {} });
       if (active) end(active, "interrupted");
@@ -171,5 +178,18 @@ describe("codex-subagent-tokens-count", () => {
       in: end.usage?.tokensIn,
       out: end.usage?.tokensOut,
     }).toStrictEqual(WITH_HELPER);
+  });
+
+  it("a subagent's totals heard between turns never become its parent thread's total", async () => {
+    const rt = runtime();
+    const first = await rt.start(agent, "Go");
+    await first.ended;
+    await (await rt.send(agent, first.ref, "[helper] [late helper]")).ended;
+    const next = await (await rt.send(agent, first.ref, "Next")).ended;
+    await rt.stop(first.ref);
+    expect({
+      in: next.usage?.tokensIn,
+      out: next.usage?.tokensOut,
+    }).toStrictEqual({ in: 100, out: 10 });
   });
 });

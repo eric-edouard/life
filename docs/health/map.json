@@ -195,7 +195,6 @@
         "apps/server/src/desk/wakes/**",
         "apps/server/src/desk-reads/**",
         "apps/server/src/events/**",
-        "apps/server/src/desk/tests/**",
         "apps/server/src/desk/wakes/wake-rule.ts"
       ],
       "owns": [

@@ -1,5 +1,13 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { AgentAct } from "../../core/agent-acts";
@@ -366,6 +374,30 @@ test("an act stamped before a later-appended line still sorts in at order and is
 
 const PAGE_SIZE = 50;
 
+/** Two pages of his answered fact checks, one each: the newer says more remain, the older ends. */
+const ANSWERED_PAGES = [
+  { at: "2026-12-01T10:00:00.000Z", obs: "obs_00000000aa01" },
+  { at: "2026-12-01T09:00:00.000Z", obs: "obs_00000000aa02" },
+];
+const answeredPageOf = (q: {
+  before?: string;
+}): { corrections: Correction[]; more: boolean } => {
+  const rows: typeof ANSWERED_PAGES = ANSWERED_PAGES.filter(
+    (r) => q.before === undefined || Date.parse(r.at) < Date.parse(q.before)
+  ).slice(0, 1);
+  return {
+    corrections: rows.map(
+      (r): Correction => ({
+        at: r.at,
+        kind: "wrong",
+        observations: [r.obs],
+        schemaVersion: 1,
+      })
+    ),
+    more: rows[0]?.at === ANSWERED_PAGES[0]?.at,
+  };
+};
+
 const actionReaderSpies = async () => {
   const [cards, checks] = await Promise.all([
     import("../../memory/decisions/card-acts"),
@@ -411,6 +443,21 @@ describe("action reader contracts", () => {
     } finally {
       readers.cards.mockRestore();
       readers.checks.mockRestore();
+    }
+  });
+
+  it("action-log-answered-reads-on: the answered fact checks read their next page while the first says more remain", async (): Promise<void> => {
+    const checks = await import("../../memory/index/answered-checks");
+    const spy = spyOn(checks, "readAnsweredCorrectionsPage").mockImplementation(
+      answeredPageOf
+    );
+    try {
+      const page = readActionLog({ limit: ANSWERED_PAGES.length });
+      expect(page.acts.map((a) => a.at)).toStrictEqual(
+        ANSWERED_PAGES.map((r) => r.at)
+      );
+    } finally {
+      spy.mockRestore();
     }
   });
 });
