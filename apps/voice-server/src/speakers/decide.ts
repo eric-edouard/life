@@ -12,9 +12,9 @@
 // Measured on the owner's corrections, this is as good as the label rules it replaced on other
 // people and better on the owner. The caller leaves out what the owner answered: his answers win.
 
+import { dotOf } from "@life/server/src/core/embedder";
 import type { Candidates } from "@voice/db/schema";
 import type { Vector } from "../shared/index";
-import { cosine } from "../shared/index";
 import { RECOGNITION } from "./recognition";
 import { averageLinkageSync } from "./voice-linkage";
 
@@ -87,7 +87,7 @@ export const centroid = (vectors: Vector[]): Vector =>
 // blurs a phone voice into the room it was learned in.
 export function likeness(vector: Vector, exemplars: Vector[]) {
   const top = exemplars
-    .map((e) => cosine(vector, e))
+    .map((e) => dotOf(vector, e))
     .sort((a, b) => b - a)
     .slice(0, RECOGNITION.bestExemplars);
   return top.reduce((sum, x) => sum + x, 0) / (top.length || 1);
@@ -221,7 +221,7 @@ export function nearbyPerson(
     .filter((n) => n.model === r.model)
     .map((n) => ({
       personId: n.personId,
-      score: cosine(n.vector, r.vector ?? []),
+      score: dotOf(n.vector, r.vector ?? []),
     }))
     .sort((a, b) => b.score - a.score);
   const [best] = scores;
@@ -363,7 +363,7 @@ export function decide(
         g.seconds < RECOGNITION.minSpeakerSeconds ||
         groups
           .slice(i + 1)
-          .some((other) => cosine(g.vector, other.vector) > RECOGNITION.notThem)
+          .some((other) => dotOf(g.vector, other.vector) > RECOGNITION.notThem)
     )
   ) {
     return { ...initial, turns };

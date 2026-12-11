@@ -4,7 +4,7 @@
 // transcripts, names, places, coordinates or request bodies. Kept RETENTION_DAYS after arrival.
 
 import { z } from "@hono/zod-openapi";
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import { diagnosticKinds, diagnostics, heartbeats } from "@voice/db/schema";
 import { and, desc, eq, gte, lt } from "drizzle-orm";
@@ -215,11 +215,9 @@ export function signatureOf(d: DiagnosticUpload): string {
   return [d.kind, cause, ...frames].filter(Boolean).join(" | ");
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 // Drops what is older than the retention. Run after every upload: cheap at this volume.
 export function pruneDeviceReports(db: Db, now = clock()) {
-  const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY_MS);
+  const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY);
   db.delete(diagnostics).where(lt(diagnostics.receivedAt, cutoff)).run();
   db.delete(heartbeats).where(lt(heartbeats.receivedAt, cutoff)).run();
 }

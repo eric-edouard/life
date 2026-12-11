@@ -1,3 +1,4 @@
+import { dotOf } from "@life/server/src/core/embedder";
 // Three principal components of centered group centroids, preserving their distance from the mean.
 import type { Vector } from "../shared/index";
 
@@ -41,7 +42,7 @@ function axisOf(
     const next = productOf(matrix, vector);
     // Reorthogonalize to keep numerical residue from reviving an earlier axis.
     for (const previous of axes) {
-      const along = dot(next, previous);
+      const along = dotOf(next, previous);
       for (let i = 0; i < n; i += 1) {
         next[i] = (next[i] ?? 0) - along * (previous[i] ?? 0);
       }
@@ -51,7 +52,7 @@ function axisOf(
       break;
     }
     const unit = next.map((x) => x / norm);
-    const change = Math.abs(1 - Math.abs(dot(unit, vector)));
+    const change = Math.abs(1 - Math.abs(dotOf(unit, vector)));
     vector = unit;
     if (change < 1e-12) {
       break;
@@ -77,7 +78,7 @@ function axesOf(matrix: Float64Array, n: number) {
     const length = Math.hypot(...vector);
     vector = vector.map((x) => x / length);
     vector = axisOf(matrix, vector, axes, scale);
-    const value = dot(vector, productOf(matrix, vector));
+    const value = dotOf(vector, productOf(matrix, vector));
     if (value <= scale * 1e-12 || value === 0) {
       break;
     }
@@ -92,9 +93,6 @@ function axesOf(matrix: Float64Array, n: number) {
   }
   return axes;
 }
-
-const dot = (a: Vector, b: Vector) =>
-  a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
 
 export function pcaOf(
   vectors: Vector[],
@@ -113,8 +111,8 @@ export function pcaOf(
   return project
     .map((v) => v.map((x, i) => x - (mean[i] ?? 0)))
     .map((v) => [
-      dot(v, top[0] ?? []),
-      dot(v, top[1] ?? []),
-      dot(v, top[2] ?? []),
+      dotOf(v, top[0] ?? []),
+      dotOf(v, top[1] ?? []),
+      dotOf(v, top[2] ?? []),
     ]);
 }

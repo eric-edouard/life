@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { dotOf } from "@life/server/src/core/embedder";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
 import type { Vector } from "../shared/voice-vectors";
-import { cosine } from "../shared/voice-vectors";
 import { seedTranscript, testDb } from "../test-support/testing";
 import { assign } from "./owner-actions";
 import { regroup } from "./upkeep";
@@ -25,7 +25,7 @@ function linkedByPairs(vectors: Vector[], threshold: number) {
           (sum, i) =>
             sum +
             right.reduce(
-              (s, j) => s + cosine(vectors[i] ?? [], vectors[j] ?? []),
+              (s, j) => s + dotOf(vectors[i] ?? [], vectors[j] ?? []),
               0
             ),
           0

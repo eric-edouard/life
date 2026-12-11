@@ -1,7 +1,7 @@
 // What comes back for a sent job, and what settles it: the send's answer, an ElevenLabs webhook, and the 5-minute
 // reconcile, each storing a transcript through the one `complete`. A job's send changes only through job-sends.ts.
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, DAY } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { transcriptionJobs as jobs } from "@voice/db/schema";
 import type { z } from "zod";
@@ -169,7 +169,7 @@ function readWebhook(body: string) {
 }
 
 // A send ElevenLabs may have taken without giving an id to ask by waits this long for its webhook.
-const UNANSWERED_MS = 24 * 3600 * 1000;
+const UNANSWERED_MS: number = DAY;
 // A block at the speech service is done well within this from its claim (its audio read, its
 // answer, a wait for a Scribe slot), and its routed turns within this from their POST; still
 // submitted after it, a restart cut it off.

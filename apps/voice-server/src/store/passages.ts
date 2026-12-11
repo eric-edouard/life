@@ -7,7 +7,7 @@
 
 import type { Database } from "bun:sqlite";
 import { clock } from "@life/server/src/core/clock";
-import { CANDIDATES, vectorOf } from "@life/server/src/core/embedder";
+import { CANDIDATES, dotOf, vectorOf } from "@life/server/src/core/embedder";
 import type { Db } from "@voice/db";
 import {
   conversations,
@@ -30,14 +30,6 @@ const PAGE = 1000;
 const CHUNK = 64;
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
-// Centroids are unit vectors, so the plain dot product ranks them as cosine similarity does.
-const dotOf = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  let dot = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    dot += (a[i] as number) * (b[i] as number);
-  }
-  return dot;
-};
 const unitOf = (v: Float32Array) => {
   const norm = Math.hypot(...v);
   return norm > 0 ? v.map((x) => x / norm) : v;
