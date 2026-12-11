@@ -679,7 +679,6 @@ test("every model call is made in a known file, and every memory call goes throu
   expect(importers(["askOnce"], "llm", withScripts()).toSorted()).toEqual([
     "apps/server/src/memory/runs/run.ts",
     "apps/server/src/memory/runs/tally.ts",
-    "scripts/evals/memory-pilot.ts",
     "scripts/evals/prompt-versions.ts",
   ]);
   expect(

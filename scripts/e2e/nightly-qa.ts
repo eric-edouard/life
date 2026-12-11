@@ -99,9 +99,6 @@ export async function runCmd(cmd: string[], cwd: string) {
   };
 }
 
-const escapeHtml = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
 /** Launch without a login shell; only the executable search path is needed. */
 export const nightlyArgs = (bun = process.execPath): string[] => [
   "/usr/bin/env",
@@ -207,7 +204,7 @@ async function runNightly(repo: string) {
     const subject = `Life nightly QA failed: ${failedStep} (${sha.slice(0, 8)})`;
     const text = `Step "${failedStep}" failed on origin/main (${sha.slice(0, 8)}).\n\nLast lines:\n${failureTail}`;
     await sendReport(`nightly-qa/${sha.slice(0, 8)}/${failedStep}`, {
-      html: `<pre>${escapeHtml(text)}</pre>`,
+      html: `<pre>${Bun.escapeHTML(text)}</pre>`,
       subject,
       text,
     });

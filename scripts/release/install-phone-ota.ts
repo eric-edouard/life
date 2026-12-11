@@ -123,14 +123,6 @@ const publishOtaFeed = async (
   }
 };
 
-const escapeXml = (value: string) =>
-  value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-
 export function exportOptionsPlist(opts: {
   profiles: Record<string, string>;
   teamId: string;
@@ -139,7 +131,7 @@ export function exportOptionsPlist(opts: {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(
       ([bundleId, profileName]) =>
-        `    <key>${escapeXml(bundleId)}</key>\n    <string>${escapeXml(profileName)}</string>`
+        `    <key>${Bun.escapeHTML(bundleId)}</key>\n    <string>${Bun.escapeHTML(profileName)}</string>`
     )
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -163,7 +155,7 @@ ${entries}
   <key>stripSwiftSymbols</key>
   <false/>
   <key>teamID</key>
-  <string>${escapeXml(opts.teamId)}</string>
+  <string>${Bun.escapeHTML(opts.teamId)}</string>
   <key>thinning</key>
   <string>&lt;none&gt;</string>
 </dict>
@@ -190,19 +182,19 @@ export function otaManifestPlist(opts: {
           <key>kind</key>
           <string>software-package</string>
           <key>url</key>
-          <string>${escapeXml(opts.ipaUrl)}</string>
+          <string>${Bun.escapeHTML(opts.ipaUrl)}</string>
         </dict>
       </array>
       <key>metadata</key>
       <dict>
         <key>bundle-identifier</key>
-        <string>${escapeXml(opts.bundleId)}</string>
+        <string>${Bun.escapeHTML(opts.bundleId)}</string>
         <key>bundle-version</key>
-        <string>${escapeXml(opts.version)}</string>
+        <string>${Bun.escapeHTML(opts.version)}</string>
         <key>kind</key>
         <string>software</string>
         <key>title</key>
-        <string>${escapeXml(opts.title)}</string>
+        <string>${Bun.escapeHTML(opts.title)}</string>
       </dict>
     </dict>
   </array>
@@ -567,9 +559,7 @@ async function main() {
         if (
           !(
             manifest.ok &&
-            (await manifest.text()).includes(
-              expectedIpa.replaceAll("&", "&amp;")
-            ) &&
+            (await manifest.text()).includes(Bun.escapeHTML(expectedIpa)) &&
             ipa.ok
           ) ||
           Number(ipa.headers.get("content-length")) !== expected.bytes

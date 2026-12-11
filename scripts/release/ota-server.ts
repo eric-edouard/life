@@ -48,8 +48,8 @@ export function otaLandingHtml(opts: { hint: string; title: string }): string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="${escapeHtml(opts.title)}">
-  <title>${escapeHtml(opts.title)}</title>
+  <meta name="apple-mobile-web-app-title" content="${Bun.escapeHTML(opts.title)}">
+  <title>${Bun.escapeHTML(opts.title)}</title>
   <style>
     :root { color-scheme: light dark; }
     body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: max(32px, env(safe-area-inset-top)) 20px 32px; }
@@ -72,15 +72,15 @@ export function otaLandingHtml(opts: { hint: string; title: string }): string {
 </head>
 <body>
   <main>
-    <h1>${escapeHtml(opts.title)}</h1>
+    <h1>${Bun.escapeHTML(opts.title)}</h1>
     <p class="state" id="state">Checking…</p>
     <p class="meta" id="meta"></p>
     <p class="notes" id="notes" hidden></p>
-    <a class="install" id="install" href="#">Install ${escapeHtml(opts.title)}</a>
+    <a class="install" id="install" href="#">Install ${Bun.escapeHTML(opts.title)}</a>
     <p class="progress" id="progress"></p>
     <h2 id="changesTitle"></h2>
     <ul id="changes"></ul>
-    <p class="hint">${escapeHtml(opts.hint)}</p>
+    <p class="hint">${Bun.escapeHTML(opts.hint)}</p>
   </main>
   <script>${OTA_PAGE_SCRIPT}</script>
 </body>
@@ -157,9 +157,6 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 addEventListener("pageshow", refresh);
 refresh();
 `;
-
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function statusOf(
   latest: OtaBuild | null,

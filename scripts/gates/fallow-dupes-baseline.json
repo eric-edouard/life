@@ -53,7 +53,6 @@
   "apps/server/src/memory/people/spoken-conversations.ts:dup:1cde197d": 1,
   "apps/server/src/memory/people/spoken-conversations.ts:dup:35061c35": 1,
   "apps/server/src/memory/people/spoken-conversations.ts:dup:f3d108d1": 1,
-  "apps/server/src/memory/reads/instructions-view.ts:dup:44b3b8c8": 1,
   "apps/server/src/memory/reads/read-day.ts:dup:1403f4b2": 1,
   "apps/server/src/memory/reads/read-day.ts:dup:1cde197d": 1,
   "apps/server/src/memory/reads/read-day.ts:dup:6a36a449": 1,
@@ -110,7 +109,6 @@
   "apps/server/src/sources/imessage/imessage-chats.ts:dup:7a7638a3": 1,
   "apps/server/src/sources/imessage/imessage.ts:dup:13eee095": 1,
   "apps/server/src/sources/mail/gmail-copy.ts:dup:0bb8eddd": 1,
-  "apps/server/src/sources/matrix/matrix-content.ts:dup:824379a7": 1,
   "apps/server/src/sources/notes/notes.ts:dup:8034fe56": 1,
   "apps/server/src/sources/notes/notes.ts:dup:f4ed6e07": 1,
   "apps/server/src/sources/screen/screen-biome.ts:dup:067d028d": 1,
@@ -177,7 +175,6 @@
   "scripts/evals/matter-eval.ts:dup:163f70ff": 1,
   "scripts/evals/matter-eval.ts:dup:6a36a449": 1,
   "scripts/evals/matter-eval.ts:dup:d09930ed": 1,
-  "scripts/evals/pilot-set.ts:dup:44b3b8c8": 1,
   "scripts/evals/replay.ts:dup:0db0a95d": 1,
   "scripts/gates/check-scope.ts:dup:289787a6": 1,
   "scripts/gates/check-scope.ts:dup:724ef957": 1,
@@ -185,6 +182,5 @@
   "scripts/gates/check-scope.ts:dup:c67ad59d": 1,
   "scripts/gates/check-scope.ts:dup:f03046b6": 1,
   "scripts/gen/prompts-doc.ts:dup:8034fe56": 1,
-  "scripts/gen/shown-kinds.ts:dup:c9a78740": 1,
-  "scripts/release/install-phone-ota.ts:dup:824379a7": 1
+  "scripts/gen/shown-kinds.ts:dup:c9a78740": 1
 }

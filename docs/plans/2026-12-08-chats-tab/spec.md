@@ -2295,8 +2295,7 @@ Then it runs:
 **Prompt.** `prompts/messaging-quick-suggestions.v1.md` (new). It names `{{owner}}`, never a pronoun, and has no tools.
 It goes through his chosen provider by the metered seam every memory call uses: `begin("messaging-suggestions", …)`
 and `step.ask` with reads made by `readsOf` (`memory/run.ts`), so its spend reaches `read_spending` under the run's
-step name (`spendsOfLine`, `memory/spends.ts`). `scripts/imports.test.ts`'s `askOnce` pin (`run.ts`, `tally.ts`,
-`memory-pilot.ts`) is **not** widened. It is catalogued in `scripts/prompts-doc.ts`. `translate_text`
+step name (`spendsOfLine`, `memory/spends.ts`). `scripts/imports.test.ts`'s `askOnce` pin (`run.ts`, `tally.ts`) is **not** widened. It is catalogued in `scripts/prompts-doc.ts`. `translate_text`
 (`messaging-translate`) and the chat-style prompt (`chat-style`) go the same way. `begin` makes one folder under
 `derived/memory/runs/` per call (`memory/run.ts:148`); at 40 to 60 suggestions and a few Better wording taps a day,
 the existing nightly sweep `dropOld` (`host/nightly.ts:562`, runs over 30 days) bounds them at about 2,000 folders. No

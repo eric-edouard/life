@@ -467,24 +467,6 @@ first.
   timeline (about 40 minutes;
   writes nothing of the owner's). `--models` takes one model per flag (an allmodels host list has commas of its own);
   `--judge` keeps one judge across benches when his engine changes; a store a run could not read fails that run.
-- **Exchange sizes:** `bun scripts/evals/exchange-sizes.ts [person…]` counts how his chats and mail with people cut into
-  exchanges, over every year, by source and year: messages, exchanges, their size, how many have one side only, and
-  for the chats both sides wrote in their characters, at most how many tokens that is, and the calls that read them
-  a batch at a time; then the quiet between messages by band. With people named, one table for each one's
-  one-to-one chats and mail, in the order given. Counts only, by code, no model; it reads the sources as the night
-  does and writes nothing of his. Run it before sizing a read of his history.
-- **The memory rework's pilot:** `bun scripts/evals/memory-pilot.ts --set <name> [--run] [--engine <engine>] [--model <m>] [--effort <e>] [--label <l>]`
-  tries the mentions read, the one exchange read, on a saved
-  test set (`pilot-set.ts`, which picks batches from the replies memory stores, or `pilot-voice-set.ts` for recorded
-  conversations), so a wording is tried in minutes; `--model`, `--effort` and `--label` name another model of the
-  engine and the trial folder its replies are kept in. `pilot-agree.ts <label> <label> [--set <name>]` prints how
-  far two readers of the mentions read agree, by code and side. Without `--run` it asks nothing: how many batches it would make and at
-  most how many tokens. With `--run` it asks his engine at the main tier (or `--engine`'s, for the checking pass by
-  another family), as one `memory.pilot` run, and appends each reply that is one, as the exchange reads do, to a trial
-  folder in his data, `docs/memory-rework/pilot/<read>/<label>-<wording>/`: a reworded prompt is a new folder, so it
-  is asked again. It writes nothing in `memory/`, so it holds no lock; `LIFE_LLM` stays refused on his data. It prints
-  counts only. A run spends: on either subscription engine it is refused over the quota reserve, like an eval; an API engine has no such
-  reserve, so the dry run's numbers, shown to him first, are the only guard on cash.
 - **Voice naming score:** `bun scripts/evals/voice-naming-score.ts` scores the stored voice guesses against the voices he
   answered (`basis: owner` in the voice server's `GET /speakers/voices`: a person, `not_relevant` or "A stranger", `ownAnswerOf`); the voice server gives no date, but a
   guess is only made for a voice no one had answered, so an answer there is since. `--hidden --trial <folder> [--from YYYY-MM-DD] [--run]`

@@ -102,9 +102,12 @@ it("otaManifestPlist escapes XML and includes bundle id, version, and ipa url", 
   const xml = otaManifestPlist({
     bundleId: "com.example.life",
     ipaUrl: "https://mac.example.test:8445/Life-1.ipa?a=1&b=2",
-    title: "Life",
+    title: 'Life <&> "phone\'s"',
     version: "1.0.20261202.0300",
   });
+  expect(xml).toContain(
+    "<string>Life &lt;&amp;&gt; &quot;phone&#x27;s&quot;</string>"
+  );
   expect(xml).toContain("<string>com.example.life</string>");
   expect(xml).toContain("<string>1.0.20261202.0300</string>");
   expect(xml).toContain(
@@ -121,9 +124,13 @@ it("otaInstallLink encodes the manifest URL inside itms-services", () => {
 });
 
 it("otaLandingHtml reads status.json on every show and writes only text", () => {
-  const html = otaLandingHtml({ hint: "Tailscale <only>", title: "Life" });
+  const html = otaLandingHtml({
+    hint: "Tailscale <only>",
+    title: 'Life "phone\'s"',
+  });
   expect(html).toContain("Install Life");
-  expect(html).toContain("Tailscale &#60;only&#62;");
+  expect(html).toContain('content="Life &quot;phone&#x27;s&quot;"');
+  expect(html).toContain("Tailscale &lt;only&gt;");
   expect(html).toContain('fetch("/status.json"');
   expect(html).toContain("visibilitychange");
   expect(html).not.toContain("innerHTML");
