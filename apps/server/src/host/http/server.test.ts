@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
-import { createHash, randomBytes } from "node:crypto";
+import { expect, it } from "bun:test";
 import { Hono } from "hono";
 import { setSettings, settings } from "../../core/settings";
+import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import {
   connector,
   connectorOrigin,
@@ -9,59 +9,19 @@ import {
   PUBLIC_PORT,
   portOf,
 } from "../connector/connector-http";
-import { pair } from "./oauth";
 import { listenWithRetry, publicPortRoutes } from "./server";
 
 // The issuer as served opens /mcp: its keys and its owner are the ones the connector checks.
-test("an app paired on the public port reads /mcp with the token it gets", async () => {
+it("an app paired on the public port reads /mcp with the token it gets", async () => {
   const app = publicPortRoutes();
   const at = (path: string, init?: RequestInit) =>
     app.request(`https://life.example.test${path}`, init);
-  const form = (fields: Record<string, string>) => ({
-    body: new URLSearchParams(fields),
-    method: "POST",
-  });
-  const callback = "https://claude.ai/api/mcp/auth_callback";
-  const { client_id } = (await (
-    await at("/auth/oauth2/register", {
-      body: JSON.stringify({ redirect_uris: [callback] }),
-      method: "POST",
-    })
-  ).json()) as { client_id: string };
-  const verifier = randomBytes(32).toString("base64url");
-  const resource = "https://life.example.test/mcp";
-  const back = await at(
-    "/auth/oauth2/authorize",
-    form({
-      client_id,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-      pairing: pair(),
-      redirect_uri: callback,
-      resource,
-      response_type: "code",
-    })
-  );
-  const code = new URL(back.headers.get("location") ?? "").searchParams.get(
-    "code"
-  );
-  const { access_token } = (await (
-    await at(
-      "/auth/oauth2/token",
-      form({
-        client_id,
-        code: code ?? "",
-        code_verifier: verifier,
-        grant_type: "authorization_code",
-        redirect_uri: callback,
-      })
-    )
-  ).json()) as { access_token: string };
+  const accessToken = await pairedAccessTokenOf(at);
   const mcp = await at("/mcp", {
     body: JSON.stringify({ id: 1, jsonrpc: "2.0", method: "tools/list" }),
     headers: {
       accept: "application/json, text/event-stream",
-      authorization: `Bearer ${access_token}`,
+      authorization: `Bearer ${accessToken}`,
       "content-type": "application/json",
     },
     method: "POST",
@@ -70,7 +30,7 @@ test("an app paired on the public port reads /mcp with the token it gets", async
 });
 
 // The public port's app as served, its parts mounted in order: nothing of his before a token, and no route but theirs.
-test("the public port refuses /mcp without a token, serves Life's brand to anyone, and answers 404 for anything else", async () => {
+it("the public port refuses /mcp without a token, serves Life's brand to anyone, and answers 404 for anything else", async () => {
   const app = publicPortRoutes();
   const get = (path: string, init?: RequestInit) =>
     app.request(`https://life.example.test${path}`, init);
@@ -87,7 +47,7 @@ test("the public port refuses /mcp without a token, serves Life's brand to anyon
   expect([none.status, await none.text()]).toEqual([404, "not found"]);
 });
 
-test("the connector's origin is the one a tunnel set, else this Mac's loopback, never written; off, none", () => {
+it("the connector's origin is the one a tunnel set, else this Mac's loopback, never written; off, none", () => {
   const set = settings().connector;
   try {
     setSettings({ connector: null });
@@ -111,7 +71,7 @@ test("the connector's origin is the one a tunnel set, else this Mac's loopback, 
   }
 });
 
-test("LIFE_PORT: Life's own port unset, a whole port for a second Life, never another port with his own data", () => {
+it("LIFE_PORT: Life's own port unset, a whole port for a second Life, never another port with his own data", () => {
   expect(portOf(undefined, true)).toBe(OWN_PORT);
   expect(portOf("46500", false)).toBe(46_500);
   for (const bad of ["", "x", "46500.5", "80", "65533"]) {
@@ -120,7 +80,7 @@ test("LIFE_PORT: Life's own port unset, a whole port for a second Life, never an
   expect(() => portOf("46500", true)).toThrow("second Life");
 });
 
-test("listenWithRetry binds once an occupied port frees up, and stop() cancels pending retries", async () => {
+it("listenWithRetry binds once an occupied port frees up, and stop() cancels pending retries", async () => {
   const blocker = Bun.serve({
     fetch: () => new Response("blocker"),
     hostname: "127.0.0.1",
@@ -181,7 +141,7 @@ test("listenWithRetry binds once an occupied port frees up, and stop() cancels p
   }
 });
 
-test("settings-switches-preserve-config: a running gateway refuses paused connector requests and resumes with the same issuer", async () => {
+it("settings-switches-preserve-config: a running gateway refuses paused connector requests and resumes with the same issuer", async () => {
   const before = settings().connector;
   const origin = connectorOrigin();
   const app = publicPortRoutes();

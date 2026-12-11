@@ -1,0 +1,56 @@
+import "../only-in-tests";
+import { createHash, randomBytes } from "node:crypto";
+import { connector } from "../../host/connector/connector-http";
+import { pair } from "../../host/http/oauth";
+
+type Request = (
+  path: string,
+  init?: RequestInit
+) => Promise<Response> | Response;
+
+const formOf = (fields: Record<string, string>): RequestInit => ({
+  body: new URLSearchParams(fields),
+  method: "POST",
+  // The authorize answer redirects to the app: read it, never follow it.
+  redirect: "manual",
+});
+
+/** Pairs a made-up app on the public port, as claude.ai does (register, authorize with a pairing, token), and returns its access token. */
+export const pairedAccessTokenOf = async (at: Request): Promise<string> => {
+  const callback = "https://claude.ai/api/mcp/auth_callback";
+  const { client_id } = (await (
+    await at("/auth/oauth2/register", {
+      body: JSON.stringify({ redirect_uris: [callback] }),
+      method: "POST",
+    })
+  ).json()) as { client_id: string };
+  const verifier = randomBytes(32).toString("base64url");
+  const back = await at(
+    "/auth/oauth2/authorize",
+    formOf({
+      client_id,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      pairing: pair(),
+      redirect_uri: callback,
+      resource: connector().resource,
+      response_type: "code",
+    })
+  );
+  const code = new URL(back.headers.get("location") ?? "").searchParams.get(
+    "code"
+  );
+  const { access_token } = (await (
+    await at(
+      "/auth/oauth2/token",
+      formOf({
+        client_id,
+        code: code ?? "",
+        code_verifier: verifier,
+        grant_type: "authorization_code",
+        redirect_uri: callback,
+      })
+    )
+  ).json()) as { access_token: string };
+  return access_token;
+};

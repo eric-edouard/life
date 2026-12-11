@@ -161,6 +161,11 @@ test("the send guard answers his turn's calls, and refuses when it can't be aske
   expect(await guardRefusalOf(down, door, "Bash", { command: "ls" })).toContain(
     "refused"
   );
+  // A 200 that names no refusal is a malformed answer: refused, never let through.
+  const empty: Fetch = () => Promise.resolve({ status: 200, text: "{}" });
+  expect(
+    await guardRefusalOf(empty, door, "Bash", { command: "ls" })
+  ).toContain("refused");
   // The guard is asked at the door the file names, whatever Life's port.
   const asked: string[] = [];
   const elsewhere = {
