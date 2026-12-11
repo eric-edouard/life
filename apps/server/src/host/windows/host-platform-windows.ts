@@ -46,6 +46,7 @@ export const WINDOWS_HOST: HostPlatform = {
   },
   pairAddress: () => Promise.resolve(undefined),
   readBackupPassword: () => Promise.resolve(undefined),
+  readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
   resources: (helpers) => join(helpers, "resources"),
   resticPlatform: "win32",
@@ -58,6 +59,8 @@ export const WINDOWS_HOST: HostPlatform = {
     }).exited,
   sampleResources: false,
   sectionTitle: (id, title) => (id === "mac" ? "Computer" : title),
+  // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.
+  setTerminalEcho: () => undefined,
   setupPage: (page) => WINDOWS_PAGES.has(page),
   startVoice: () => Promise.resolve("running"),
   stopVoice: () => Promise.resolve(),

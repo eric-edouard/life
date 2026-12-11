@@ -2,7 +2,6 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Command } from "commander";
 import { forgetCached } from "../../core/cached";
-import { execOk } from "../../core/proc";
 import { forgetSignIn } from "../../memory/decisions/fix-decisions";
 import type {
   MatrixCookieStep as CookieStep,
@@ -58,13 +57,6 @@ function drawQr(data: string) {
   );
 }
 
-function echo(isOn: boolean) {
-  return Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], {
-    stdin: "inherit",
-    windowsHide: true,
-  });
-}
-
 async function add(n: Network): Promise<void> {
   const { needsKeys: keys } = await ensureBridgeAdded(n);
   if (!keys) {
@@ -90,16 +82,16 @@ function ask(name: string, isHidden: boolean): string {
   }
   // Ctrl-C still ends the CLI, its echo given back first.
   const abort = (): never => {
-    echo(true);
+    hostPlatform.setTerminalEcho(true);
     process.exit(INTERRUPTED);
   };
   process.once("SIGINT", abort);
-  echo(false);
+  hostPlatform.setTerminalEcho(false);
   try {
     // biome-ignore lint/suspicious/noAlert: the CLI asks him in his terminal
     return prompt(`${name}:`) ?? "";
   } finally {
-    echo(true);
+    hostPlatform.setTerminalEcho(true);
     process.off("SIGINT", abort);
     console.log("");
   }
@@ -141,7 +133,7 @@ async function signIn(step: CookieStep) {
   );
   return cookieValues(
     step.fields ?? [],
-    pastedValues(await execOk(["pbpaste"]))
+    pastedValues(await hostPlatform.readClipboard())
   );
 }
 
