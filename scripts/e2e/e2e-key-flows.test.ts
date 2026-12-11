@@ -4,6 +4,7 @@ import { HOUR } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { setSettings } from "@life/server/src/core/settings";
+import { recordCorrections } from "@life/server/src/memory/corrections/record-corrections";
 import { agentQuestionsNow } from "@life/server/src/memory/decisions/agent-questions";
 import { answerAgentQuestion } from "@life/server/src/memory/decisions/answer-agent-question";
 import { requestDecision } from "@life/server/src/memory/decisions/decision-ask";
@@ -188,7 +189,7 @@ const capture = async (): Promise<{
       endStepsOnRecords: () => [],
       mattersSince: () => [],
     }),
-    await pages({ only: "garden" }),
+    await pages({ only: "garden", recordCorrections }),
   ];
   return {
     stages,

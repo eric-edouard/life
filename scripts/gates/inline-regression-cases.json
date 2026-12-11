@@ -395,7 +395,10 @@
     "what-leaves-json-and-template-hosts",
     "whatisnew-same-as-before",
     "workflow-scripts-run",
-    "write-list-doc"
+    "write-list-doc",
+    "matters-arrival-bounded-reads",
+    "matter-arrival-busy-not-stamped-seen",
+    "matter-watch-unchanged-preserves-since"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",

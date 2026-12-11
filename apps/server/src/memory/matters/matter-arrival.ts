@@ -21,8 +21,8 @@ import { arrivalsDue } from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
 import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
 import { matterRulesNow } from "../ledger/instructions";
-import type { Asked } from "../people/read-replies";
-import { makeReplies } from "../people/read-replies";
+import type { Asked } from "../people/store-reply";
+import { makeReplies } from "../people/store-reply";
 import { begin, readsOf } from "../runs/run";
 import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
 import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
@@ -35,10 +35,14 @@ import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
 import { openIndexOfMatters } from "./matter-candidates";
 import type { FilterAsk } from "./matter-filter";
-import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
+  filterMatterBatch,
+  REOPEN_WINDOW_MS,
+  relevantMattersOf,
+} from "./matter-filter";
+import {
+  readArrivalMatters,
   readOpenMatters,
-  readUnmergedMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
 import type { ObserverAsk } from "./matter-observer";
@@ -366,9 +370,11 @@ export async function screenChunk(
   }
 ): Promise<{ applied: number; isSeen: boolean; reviewed: boolean }> {
   const d = deletionsNow();
-  const all = readUnmergedMatters(d, file).map((m) =>
-    resolveMatterPeople(m, refOf)
-  );
+  const all = readArrivalMatters(
+    opts.now.getTime() - REOPEN_WINDOW_MS,
+    d,
+    file
+  ).map((m) => resolveMatterPeople(m, refOf));
   const filter = await filterMatterBatch(chunk, all, {
     ask: opts.filterAsk,
     now: opts.now,
@@ -413,7 +419,8 @@ export async function screenChunk(
   });
   const stale = new Set(
     written.refused
-      .filter((r) => r.reason === "stale")
+      // A busy index wrote none of them either: retried like a stale one, never stamped seen (case matter-arrival-busy-not-stamped-seen).
+      .filter((r) => r.reason === "stale" || r.reason === "busy")
       .map((r) => r.draft.matterId)
   );
   const isStale = stale.size > 0;

@@ -2,14 +2,18 @@ import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
 import {
   MAX_CHUNKS_PER_TICK,
   runMatterArrival,
+  screenChunk,
   screenChunks,
 } from "./matter-arrival";
+import * as matterReads from "./matter-index-reads";
 import { readOpenMatters } from "./matter-index-reads";
+import type { ObserverReaders } from "./matter-observer-readers";
 import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
@@ -416,4 +420,123 @@ describe("arrival crashes (finding 2)", () => {
     );
     expect(res.items).toBe(0);
   });
+});
+
+const NOW = new Date("2026-12-02T10:00:00Z");
+const ASK_TEXT = "Please send the signed contract today.";
+const askItem = {
+  at: "2026-12-02T09:00:00.000Z",
+  channel: "whatsapp",
+  people: ["person:p-one"],
+  ref: "msg:whatsapp|m1",
+  text: ASK_TEXT,
+};
+const contractAsk = () =>
+  Promise.resolve({
+    actions: [
+      {
+        action: "open",
+        delivery: "offer",
+        evidence: "strong",
+        goal: "Send signed contract to P One",
+        impact: "high",
+        matterKey: "signed-contract-p-one",
+        people: ["person:p-one"],
+        sources: [
+          {
+            at: askItem.at,
+            channel: askItem.channel,
+            quote: ASK_TEXT,
+            ref: askItem.ref,
+          },
+        ],
+        steps: [
+          { kind: "to_do", ref: askItem.ref, text: "Send signed contract" },
+        ],
+        title: "Send signed contract",
+        watch: {
+          ends: false,
+          expects: "Contract sent",
+          triggers: [{ person: "person:p-one" }],
+        },
+      },
+    ],
+  });
+const stubReaders: ObserverReaders = {
+  appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
+  openSteps: () => Promise.resolve(new Map()),
+  payments: (req) => Promise.resolve(unavailable(req)),
+  projects: () => Promise.resolve([]),
+  search: (req) => Promise.resolve(unavailable(req)),
+  source: () => Promise.resolve(undefined),
+  unit: (req) => Promise.resolve(unavailable(req)),
+};
+
+// Regression case: matters-arrival-bounded-reads: an arrival reads open, recently changed and marked matters only,
+// never the closed history.
+test("matters-arrival-bounded-reads: an arrival chunk reads no matter closed long ago", async () => {
+  const file = join(tempDir(), "matter-log.jsonl");
+  const old = "2026-06-01T10:00:00.000Z";
+  seedMatterEvents(
+    [
+      { id: "matter_00000000000a" },
+      { closed: { ending: "done" }, id: "matter_00000000000b" },
+      { at: old, closed: { ending: "done" }, id: "matter_00000000000c" },
+      {
+        at: old,
+        closed: { ending: "done" },
+        feedback: "useful",
+        id: "matter_00000000000d",
+      },
+    ],
+    file
+  );
+  const whole = spyOn(matterReads, "readUnmergedMatters");
+  const bounded = spyOn(matterReads, "readArrivalMatters");
+  try {
+    await screenChunk(
+      [{ ...askItem, people: ["person:p-two"] }],
+      file,
+      (r) => r,
+      {
+        filterAsk: () => Promise.resolve({ review: false }),
+        now: NOW,
+      }
+    );
+    expect(whole).not.toHaveBeenCalled();
+    expect(
+      (bounded.mock.results[0]?.value as { id: string }[]).map((m) => m.id)
+    ).toEqual([
+      "matter_00000000000a",
+      "matter_00000000000b",
+      "matter_00000000000d",
+    ]);
+  } finally {
+    whole.mockRestore();
+    bounded.mockRestore();
+  }
+});
+
+// Regression case: matter-arrival-busy-not-stamped-seen: an index another process holds refuses every draft as busy;
+// the chunk is not seen, so the next pass screens it again and writes the matter.
+test("matter-arrival-busy-not-stamped-seen: a chunk whose drafts were refused busy is screened again", async () => {
+  const file = join(tempDir(), "matter-log.jsonl");
+  const screen = () =>
+    screenChunk([askItem], file, (r) => r, {
+      filterAsk: () => Promise.resolve({ review: true }),
+      now: NOW,
+      observerAsk: contractAsk,
+      readers: stubReaders,
+    });
+  const locks = await import("../../core/lock");
+  const lock = spyOn(locks, "withSyncLock").mockImplementation(() => {
+    throw new locks.SyncLockTimeout("held");
+  });
+  try {
+    expect(await screen()).toMatchObject({ applied: 0, isSeen: false });
+  } finally {
+    lock.mockRestore();
+  }
+  expect(await screen()).toMatchObject({ applied: 1, isSeen: true });
+  expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
 });

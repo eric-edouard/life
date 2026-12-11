@@ -12,8 +12,9 @@ import { dayUnitId } from "../units/unit-ids";
 import type { WithPeople } from "./closeness";
 import { batchesOf, batchLines, exchangesOf, isFinished } from "./exchanges";
 import type { People } from "./read-people";
-import type { Asked } from "./read-replies";
-import { makeReplies, READS, readReplyIndex, replyOf } from "./read-replies";
+import { READS, readReplyIndex, replyOf } from "./read-replies";
+import type { Asked } from "./store-reply";
+import { makeReplies } from "./store-reply";
 
 // The exchange reads (docs/glossary.md): the mentions read of every finished exchange of a person's two-way one-to-one
 // chats, each reply stored by `memory/people/read-replies.ts`; the moves are worked out from it when read (`checkedMoves`),

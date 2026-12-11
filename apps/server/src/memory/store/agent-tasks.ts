@@ -2,9 +2,9 @@ import type { Database } from "bun:sqlite";
 import { readLogSince } from "../../core/jsonl";
 import type { Instruction } from "../../records/ledger-entry";
 import { LedgerEntry } from "../../records/ledger-entry";
-import { LEDGER } from "../store/memory-paths";
-import { peekFile } from "../store/projection";
-import { readIndex } from "../store/read-index";
+import { LEDGER } from "./memory-paths";
+import { peekFile } from "./projection";
+import { readIndex } from "./read-index";
 
 // The actions ledger's asks as tasks, each with its own lines: what the agent source reads, below the ledger's stage.
 

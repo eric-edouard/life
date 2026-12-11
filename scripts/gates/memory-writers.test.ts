@@ -270,10 +270,11 @@ function memoryPathsOf({ mods, resolve }: Code) {
       (x) => !x.map.has(x.key)
     )) {
       const stored = storedOf(paths, resolve, mod, expr);
-      if (stored !== undefined) {
-        map.set(key, stored);
-        changed = true;
+      if (stored === undefined) {
+        continue;
       }
+      map.set(key, stored);
+      changed = true;
     }
   }
   return (mod: Module, n: SyntaxNode | undefined) =>
@@ -671,7 +672,7 @@ const RECORD_CORRECTIONS = fixture(
   'import { appendJsonl } from "../../core/files";\nimport { CORRECTIONS } from "../store/memory-paths";\nexport const recordCorrections = (list) => appendJsonl(CORRECTIONS, C, list);'
 );
 const RECORD_INFERRED = fixture(
-  "memory/people/record-inferred.ts",
+  "memory/episodes/record-inferred.ts",
   'import { INFERRED } from "../store/memory-paths";\nexport const recordInferred = (rows) => appendJsonl(INFERRED, P, rows);'
 );
 const NOTE_ZONES = fixture(
@@ -680,7 +681,7 @@ const NOTE_ZONES = fixture(
 );
 const NIGHT = fixture(
   "host/night/night.ts",
-  'import { locked } from "../../memory/store/memory-lock";\nimport { noteZones } from "../../memory/time/note-zones";\nimport { recordInferred } from "../../memory/people/record-inferred";\nexport const night = () => locked(async () => { noteZones([]); recordInferred([]); });'
+  'import { locked } from "../../memory/store/memory-lock";\nimport { noteZones } from "../../memory/time/note-zones";\nimport { recordInferred } from "../../memory/episodes/record-inferred";\nexport const night = () => locked(async () => { noteZones([]); recordInferred([]); });'
 );
 const DOOR = fixture(
   "host/acts/deletion-door.ts",

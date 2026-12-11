@@ -292,10 +292,16 @@ const APPLY: {
       return owed;
     }),
   }),
-  watch: (m, e) =>
-    e.watch
-      ? { ...m, watch: { ...e.watch, since: e.at } }
-      : without(m, "watch"),
+  // The same watch again keeps its `since`: a reply that came between the two is still heard (case
+  // matter-watch-unchanged-preserves-since).
+  watch: (m, e) => {
+    if (!e.watch) {
+      return without(m, "watch");
+    }
+    const { since, ...was } = m.watch ?? {};
+    const isSame = since !== undefined && Bun.deepEquals(was, e.watch);
+    return { ...m, watch: { ...e.watch, since: isSame ? since : e.at } };
+  },
 };
 
 const openedOf = ({

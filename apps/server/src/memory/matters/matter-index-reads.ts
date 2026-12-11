@@ -71,6 +71,24 @@ export const readSweepMatters = (
     closedSince
   );
 
+/**
+ * What an arrival can touch (`relevantMattersOf`'s shown matters): open and closing, those whose last event is since
+ * `since` (ms), and those he marked; never the closed history (case matters-arrival-bounded-reads).
+ */
+export const readArrivalMatters = (
+  since: number,
+  d: Deletions = deletionsNow(),
+  file = MATTER_LOG
+): MatterNow[] =>
+  readMattersWhere(
+    "status in ('open', 'closing') or (status = 'closed' and (changed_at >= ? or json_extract(matter_json, '$.feedback') is not null))",
+    d,
+    file,
+    indexFileOf(file),
+    DEFAULT_BUSY_MS,
+    since
+  );
+
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
 export const readMattersSince = (
   from: number,

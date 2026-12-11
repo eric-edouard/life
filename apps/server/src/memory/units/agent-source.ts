@@ -6,8 +6,8 @@ import type {
   Holding,
   Newest,
 } from "../../sources/shared/contract";
+import { lastUpdate, readIndexedTasks } from "../store/agent-tasks";
 import { localTime } from "../time/zone-store";
-import { lastUpdate, readIndexedTasks } from "./agent-tasks";
 
 // The agent's tasks closed done (apps/server/src/host/agent.ts), each one event: its outcome with the words he asked in. The agent's own report,
 // not checked by Life and not his words: extraction reads it only to close a prior to-do it shows done, never as a fact

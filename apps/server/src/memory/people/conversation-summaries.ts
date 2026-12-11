@@ -32,14 +32,15 @@ import { clip } from "../units/units";
 import { turnKey, turnRefOf, voiceNames } from "../units/voice-units";
 import { exchangesOf } from "./exchanges";
 import type { People } from "./read-people";
-import type { Asked } from "./read-replies";
-import { makeReplies, READS, readReplies } from "./read-replies";
+import { READS, readReplies } from "./read-replies";
 import type { SpokenPart, SpokenTurn } from "./spoken-conversations";
 import {
   isSummarised,
   readSpokenParts,
   spokenConversationsOf,
 } from "./spoken-conversations";
+import type { Asked } from "./store-reply";
+import { makeReplies } from "./store-reply";
 
 // The conversation summaries (docs/glossary.md): one per long conversation recorded in person, written by a model
 // from every line, stored by `memory/people/read-replies.ts` as one more read. What is pending and what shows is derived from

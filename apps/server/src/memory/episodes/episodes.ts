@@ -29,7 +29,6 @@ import {
 } from "../people/closeness";
 import { readStays, where } from "../people/places";
 import { readPeople } from "../people/read-people";
-import { recordInferred } from "../people/record-inferred";
 import { episodeNow, namedIn, nearNames } from "../people/who";
 import {
   emailNameOf,
@@ -61,6 +60,7 @@ import {
   unknownIn,
 } from "./episode-people";
 import { parseDay } from "./episode-reply";
+import { recordInferred } from "./record-inferred";
 
 // `bun life memory episodes`: what happened in the owner's life, day by day. For each day of the window with a unit not yet
 // judged on its current content, the deep-tier model reads the day (`EPISODES_PROMPT`): those units in full, the ones
