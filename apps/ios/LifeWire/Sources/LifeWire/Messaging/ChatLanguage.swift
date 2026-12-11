@@ -1,4 +1,10 @@
 import NaturalLanguage
+import os
+
+/// What `ChatLanguage.detect` already answered, by text (nil: it could not say): views ask per message on every draw,
+/// and each detection runs a language model. Emptied whole at `detectedMax` texts.
+private let detected = OSAllocatedUnfairLock<[String: String?]>(initialState: [:])
+private let detectedMax = 4096
 
 /// The chat's language and whether it is translated for him (§6.3), worked out on the phone, never stored: the
 /// server sends data (`chat.languages`, his languages), never a guess.
@@ -21,13 +27,19 @@ public enum ChatLanguage {
         return most ?? languages?.first
     }
 
-    /// One language detection for all Messaging reads and composers; uncertain text stays untranslated.
+    /// One language detection for all Messaging reads and composers, run once per text (`detected`); uncertain text
+    /// stays untranslated.
     public static func detect(_ text: String) -> String? {
+        if let known = detected.withLock({ $0[text] }) { return known }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
-        else { return nil }
-        return language.rawValue
+        let top = recognizer.languageHypotheses(withMaximum: 1).first
+        let language = top.flatMap { $0.value >= 0.8 ? $0.key.rawValue : nil }
+        detected.withLock {
+            if $0.count >= detectedMax { $0.removeAll(keepingCapacity: true) }
+            $0.updateValue(language, forKey: text)
+        }
+        return language
     }
 
     private static func indexOf(_ language: String, _ list: [String]) -> Int { list.firstIndex(of: language) ?? 0 }

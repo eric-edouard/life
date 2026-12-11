@@ -50,7 +50,7 @@ public final class MessagingStore {
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let calendar: Calendar
     /// Every chat page opened under this pairing, each keeping its newest page while closed.
-    private var recentChats: [ChatPageTarget] = []
+    @ObservationIgnored private var recentChats: [ChatPageTarget] = []
     public static let maxClosedChats = 8
     @ObservationIgnored private var pages: [ChatPageTarget: ChatPageStore] = [:]
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]

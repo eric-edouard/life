@@ -678,3 +678,17 @@ func messaging(_ life: FakeLife, clock: FakeClock = FakeClock(), generation: Pai
         ))
     #expect(store.list.typing(in: row).isEmpty)
 }
+
+/// Case `chat-page-read-observes-no-bookkeeping` (demo, 11 Dec 2026): a view that read a chat's page while drawing
+/// observed the store's list of recent chats, so every other page read redrew it.
+@Test @MainActor func aChatPageReadObservesNoBookkeeping() {
+    let store = messaging(FakeLife())
+    let redrawn = Mutex(false)
+    withObservationTracking {
+        _ = store.page(.person("person:ben"))
+    } onChange: {
+        redrawn.withLock { $0 = true }
+    }
+    _ = store.page(.person("person:cleo"))
+    #expect(!redrawn.withLock { $0 })
+}

@@ -13,6 +13,9 @@ import Wire
     #expect(!ChatLanguage.isTranslated("th", owner: nil))
     #expect(ChatLanguage.detect("สวัสดีครับ วันนี้เป็นอย่างไรบ้าง") == "th")
     #expect(ChatLanguage.detect("") == nil)
+    // Asked again (every draw asks), a text answers the same, the one it could not say too.
+    #expect(ChatLanguage.detect("สวัสดีครับ วันนี้เป็นอย่างไรบ้าง") == "th")
+    #expect(ChatLanguage.detect("") == nil)
     #expect(ChatLanguage.of(theirs: ["ok", "👍"], languages: ["fr"]) == "fr")
 }
 
