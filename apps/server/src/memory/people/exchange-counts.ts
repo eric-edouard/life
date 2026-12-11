@@ -17,6 +17,7 @@ import {
   readPeriodEvents,
   readPersonMonthTokens,
 } from "../units/changed-periods";
+import { prepareChangedPeriods } from "../units/period-writer";
 import { tables } from "../units/sources";
 import { exchangesOf } from "./exchanges";
 import { readPeopleStamp } from "./people-stamp";
@@ -158,7 +159,10 @@ export function writeExchangeCounts(
   resolve: (s: string) => string | null,
   deps?: PeriodDeps
 ) {
-  const periods = readChangedPeriods("exchange-counts", {}, deps);
+  const periods = readChangedPeriods(
+    "exchange-counts",
+    prepareChangedPeriods("exchange-counts", {}, deps)
+  );
   try {
     if (periods.failed.length > 0) {
       throw new Error(`sources failed: ${periods.failed.join(", ")}`);

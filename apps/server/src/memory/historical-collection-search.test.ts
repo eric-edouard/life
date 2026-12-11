@@ -16,7 +16,7 @@ import { INDEX, UNITS, ZONES } from "./store/memory-paths";
 import { noteZones } from "./time/note-zones";
 import { localDate } from "./time/zone-store";
 import { messageUnits } from "./units/build-units";
-import { writePassages } from "./units/passages";
+import { writePassages } from "./units/passage-writer";
 import { lifeChat } from "./units/units";
 
 // Midday in the test zone (Lagos), and still: a message minutes before "now" is on today's date whatever the real hour

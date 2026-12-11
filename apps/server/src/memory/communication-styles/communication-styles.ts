@@ -21,6 +21,7 @@ import {
 import { localTime } from "../time/zone-store";
 import type { PeriodDeps } from "../units/changed-periods";
 import { readChangedPeriods } from "../units/changed-periods";
+import { prepareChangedPeriods } from "../units/period-writer";
 import { foundQuotesAt } from "../units/quote-check";
 import {
   communicationStylePath,
@@ -163,7 +164,10 @@ export async function communicationStyles(
     prompt: COMMUNICATION_STYLE_PROMPT,
   });
   const people = await readPeople();
-  const periods = readChangedPeriods("communication-styles", {}, deps);
+  const periods = readChangedPeriods(
+    "communication-styles",
+    prepareChangedPeriods("communication-styles", {}, deps)
+  );
   const sent = sentDrafts();
   const read =
     periods.failed.length > 0

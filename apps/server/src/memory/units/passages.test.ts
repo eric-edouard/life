@@ -13,13 +13,11 @@ import { cutOf } from "../corrections/deletions";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
 import { dayStart } from "../time/zone-store";
 import {
-  passagesOf,
   preparePassages,
-  readPassageCandidates,
-  readPassages,
-  readPassageTexts,
+  preparePassageTexts,
   writePassages,
-} from "./passages";
+} from "./passage-writer";
+import { passagesOf, readPassageCandidates, readPassages } from "./passages";
 import { dayUnitId } from "./unit-ids";
 
 const pathOf = () =>
@@ -267,7 +265,7 @@ test("embedding passage selection shares the enabled filter even when a source i
       setSettings({ sources: enabled ? ["line"] : [] });
       const db = new Database(":memory:");
       try {
-        readPassageTexts(db);
+        preparePassageTexts(db);
         const rows = db
           .query<{ text: string }, []>("select text from passage_texts")
           .all();

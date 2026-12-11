@@ -9,9 +9,9 @@ import { searchFor } from "../../apps/voice-server/src/search/search";
 import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";
 import { memoryAudioStore } from "../../apps/voice-server/src/store/audio-store";
 import { recordedOn } from "../../apps/voice-server/src/store/events";
+import { claimDueJobs } from "../../apps/voice-server/src/store/job-claim";
 import { jobPipeline } from "../../apps/voice-server/src/store/job-status";
 import {
-  claimDueJobs,
   completedJobTimes,
   earliestBusyCapture,
   readPendingJobExcerpts,

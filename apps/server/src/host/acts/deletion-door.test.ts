@@ -22,7 +22,7 @@ import {
 } from "../../memory/store/memory-paths";
 import { readIndex } from "../../memory/store/read-index";
 import { dayRange } from "../../memory/time/zone-store";
-import { writePassages } from "../../memory/units/passages";
+import { writePassages } from "../../memory/units/passage-writer";
 import { readUnitDays } from "../../memory/units/read-units";
 import { deletedReadOf, tablesOf } from "../../memory/units/sources";
 import { transcripts } from "../../memory/units/unit-words";

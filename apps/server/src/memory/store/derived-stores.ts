@@ -1,6 +1,7 @@
 import { MATTER_INDEX } from "../matters/matter-index";
 import { CHAT_SEARCH } from "../search/chat-search-index";
-import { forgetPeriodConsumer, PERIOD_CURSORS } from "../units/changed-periods";
+import { PERIOD_CURSORS } from "../units/changed-periods";
+import { forgetPeriodConsumer } from "../units/period-writer";
 import {
   EXCHANGE_COUNTS,
   INDEX,

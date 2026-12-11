@@ -46,6 +46,8 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `publications.jsonl` | `memory/units/record-publication.ts:recordPublication` | always |
 | `read-replies/*` | `memory/people/store-reply.ts:storeReply` | single synchronous append calls |
 | `situations/*` | `memory/pages/situations.ts:situations` | always |
+| `state:passages.sqlite` | `memory/units/passage-writer.ts:preparePassages`, `memory/units/passage-writer.ts:publishPassageRows`, `memory/units/passage-writer.ts:preparePassageTexts` | always |
+| `state:period-cursors.sqlite` | `memory/units/period-writer.ts:openPeriodCursors`, `memory/units/period-writer.ts:writeChats`, `memory/units/period-writer.ts:writeCursor`, `memory/units/period-writer.ts:refreshDirectory`, `memory/units/period-writer.ts:writeCells`, `memory/units/period-writer.ts:prepareChangedPeriods`, `memory/units/period-writer.ts:forgetPeriodConsumer`, `memory/units/period-writer.ts:dropDryCopy` | always |
 | `supersessions.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
 | `told-life.jsonl` | `memory/units/record-told-life.ts:recordToldLife` | single synchronous append calls |
 | `unresolved.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
@@ -189,6 +191,8 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 
 ## Reading
+
+- `passages.ts` and memory `read-*.ts` modules never write. `passage-writer.ts` publishes passages; `period-writer.ts` prepares or refreshes the directory before `readChangedPeriods` or `readChatDirectory`, with consumer cursors advanced only by the explicit commit. `state:` rows above name rebuildable stores in the state folder, never the append-only memory repo.
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.

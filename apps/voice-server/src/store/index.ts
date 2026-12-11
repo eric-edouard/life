@@ -136,6 +136,7 @@ export {
   storeHeartbeat,
 } from "./heartbeats";
 export { inTransaction } from "./in-transaction";
+export { claimDueJobs } from "./job-claim";
 export {
   insertJobTranscript,
   markExcerptAttempted,
@@ -148,7 +149,6 @@ export {
   type BlockIdentity,
   bought,
   changeUnbilledSend,
-  claimDueJobs,
   claimForSpeech,
   completedJobTimes,
   completeJobRow,

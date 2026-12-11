@@ -31,7 +31,7 @@ import {
   PASSAGES,
   UNITS,
 } from "../store/memory-paths";
-import { writePassages } from "../units/passages";
+import { writePassages } from "../units/passage-writer";
 import { SOURCES } from "../units/sources";
 import { dayUnitId } from "../units/unit-ids";
 import { deletionsNow, readCorrections } from "./corrections";

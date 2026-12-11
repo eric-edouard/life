@@ -4,7 +4,7 @@ import { dayNow, dayRanges } from "../time/zone-store";
 import type { Window } from "../time/zone-time";
 import { isDay, monthsOf } from "../time/zone-time";
 import { readEvidence, readHistoricalZones } from "./historical-zones";
-import { preparePassages } from "./passages";
+import { preparePassages } from "./passage-writer";
 import type { Tables } from "./sources";
 import { tables } from "./sources";
 

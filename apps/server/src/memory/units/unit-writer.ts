@@ -10,7 +10,7 @@ import { UNITS, VOICE_TRUTH_STAMP } from "../store/memory-paths";
 import { unitDays } from "../time/zone-time";
 import type { Evidence } from "./gather";
 import { voiceUnits } from "./gather";
-import { preparePassages } from "./passages";
+import { preparePassages } from "./passage-writer";
 import { readUnitDays } from "./read-units";
 import { recordPublication } from "./record-publication";
 import { isStoredOnly, kindOf, sourceOf } from "./sources";

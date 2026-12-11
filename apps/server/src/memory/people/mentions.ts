@@ -22,6 +22,7 @@ import {
   readChangedPeriods,
   readPeriodEvents,
 } from "../units/changed-periods";
+import { prepareChangedPeriods } from "../units/period-writer";
 import { dayUnitId } from "../units/unit-ids";
 import { textOf } from "../units/units";
 import { checkedOf } from "./moves";
@@ -96,8 +97,7 @@ export function mentionsOf(
 export function writeMentions(deps?: PeriodDeps) {
   const periods = readChangedPeriods(
     "mentions",
-    { files: [READ_REPLIES] },
-    deps
+    prepareChangedPeriods("mentions", { files: [READ_REPLIES] }, deps)
   );
   try {
     if (periods.failed.length > 0) {

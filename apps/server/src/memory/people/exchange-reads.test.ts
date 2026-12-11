@@ -11,6 +11,7 @@ import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
 import { readChatDirectory } from "../units/changed-periods";
+import { refreshPeriodDirectory } from "../units/period-writer";
 import { callOf, readExchangeReadWork } from "./exchange-reads";
 import { exchangesOf } from "./exchanges";
 import { checkedOf } from "./moves";
@@ -94,7 +95,7 @@ const FROM = "2026-09-01";
 const directoryOf = (events: SourceEvent[]) => {
   const world = periodWorld();
   world.set(events);
-  return readChatDirectory(people.resolve, world.deps);
+  return readChatDirectory(people.resolve, refreshPeriodDirectory(world.deps));
 };
 const workOf = (events: SourceEvent[], now = LATER) =>
   readExchangeReadWork(

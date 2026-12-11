@@ -7,6 +7,7 @@ import { periodWorld } from "../../test-data/period-world";
 import type { AgentQuestion } from "../decisions/agent-question-lines";
 import { directChats } from "../people/closeness";
 import { readChangedPeriods } from "../units/changed-periods";
+import { prepareChangedPeriods } from "../units/period-writer";
 import { lifeChat } from "../units/units";
 import {
   communicationStyleBlock,
@@ -314,7 +315,10 @@ test("styles-due-same-with-cursor: each night's samples and due set through the 
   const night = (day: string) => {
     const now = new Date(`${day}T23:00:00.000Z`);
     world.set(events);
-    const periods = readChangedPeriods("communication-styles", {}, world.deps);
+    const periods = readChangedPeriods(
+      "communication-styles",
+      prepareChangedPeriods("communication-styles", {}, world.deps)
+    );
     const cursor = readNightStyleSamples(
       periods,
       { paged, resolve, sent },

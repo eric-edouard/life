@@ -39,6 +39,7 @@ import {
   readChatSenders,
   readPeriodEvents,
 } from "../memory/units/changed-periods";
+import { prepareChangedPeriods } from "../memory/units/period-writer";
 import { foundQuotesAt } from "../memory/units/quote-check";
 import {
   earliestOf,
@@ -560,7 +561,10 @@ export async function personas(
   if (timeEligible.length === 0) {
     return await pruneOnly();
   }
-  const periods = readChangedPeriods("personas", {}, deps);
+  const periods = readChangedPeriods(
+    "personas",
+    prepareChangedPeriods("personas", {}, deps)
+  );
   const unread = [...periods.failed];
   if (unread.length > 0) {
     return step.end({ unread, written: 0 });
