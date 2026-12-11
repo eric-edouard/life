@@ -18,6 +18,7 @@ import {
 } from "../archive/archived";
 import { fieldsOf } from "../formats/protobuf";
 import { BRIDGES } from "../matrix/matrix-homeserver";
+import type { Newest } from "../shared/contract";
 import {
   fromAppleS,
   idPartsOf,
@@ -364,7 +365,7 @@ export function readEndedWhatsappCalls(
            order by x.seenAt desc, x.rowid desc limit 1)
          union all
          select ${identity}, 0 as candidate from (select distinct chat from candidates) c
-         join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1
+         join messages m on m.chat = c.chat where m.type not in (6, 14) and m.at >= ?1 and m.at < ?3
            and not exists (select 1 from candidates call where call.chat = m.chat and call.id = m.id)
        )
        select distinct id, chat, chatName, sender, fromMe, at, type, '' as text, 0 as deleted,
@@ -380,7 +381,10 @@ export function readEndedWhatsappCalls(
     {
       archive,
       before: new Date(through.getTime() + 1),
-      bindings: [JSON.stringify([...history.keys()])],
+      bindings: [
+        JSON.stringify([...history.keys()]),
+        new Date(through.getTime() + 1).toISOString(),
+      ],
       more: (r) => ({
         files: [],
         ...(r.type === CALL && {
@@ -396,11 +400,8 @@ export function readEndedWhatsappCalls(
 }
 
 /** The newest message the archive holds, and when it last copied one (the status snapshot). */
-export const newestWhatsapp = () =>
-  newestArchived(
-    "whatsapp",
-    "select at from messages order by at desc limit 1"
-  );
+export const newestWhatsapp = (dir = ARCHIVE): Newest =>
+  newestArchived("whatsapp", "select max(at) as at from messages", dir);
 
 /** An archived message's versions, or an encoded reaction's instant through its archived target. */
 export function readWhatsappMessageAt(id: string, archive = ARCHIVE) {

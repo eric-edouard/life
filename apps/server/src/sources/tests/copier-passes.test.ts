@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -233,4 +233,41 @@ test("capture-copier-resumes-after-crash-without-replay: a pass that dies mid-sl
   expect(() => copy(1)).toThrow("crash");
   liftWhatsapp();
   expect([copy(2), copy(3), copy(4)]).toEqual([SLICE, 0, 0]);
+});
+
+const malformedPhoneFixture = (): ReturnType<typeof phoneFixture> => {
+  const phone = phoneFixture();
+  const pks = pksTo(2 * SLICE);
+  for (const pk of pks) {
+    phone.add(pk);
+  }
+  phone.db.run(
+    "update ZCALLRECORD set ZUNIQUE_ID = '' where Z_PK = 1; update ZCALLRECORD set ZUNIQUE_ID = null where Z_PK = 2; update ZCALLRECORD set ZDURATION = -1 where Z_PK = 3"
+  );
+  return phone;
+};
+
+describe("malformed phone rows", () => {
+  it("capture-phone-malformed-rows-advance: invalid ids and durations never poison either slice", () => {
+    const phone = malformedPhoneFixture();
+    const last = 2 * SLICE;
+    const editedDuration = 22;
+    expect([phone.copy(), phone.copy(), phone.copy()]).toStrictEqual([
+      1,
+      SLICE,
+      0,
+    ]);
+    expect(phone.versions().map(([id]) => id)).toStrictEqual(
+      pksTo(last)
+        .slice(SLICE - 1)
+        .map((pk) => `call-${pk}`)
+    );
+    phone.edit(last, editedDuration);
+    expect([phone.copy(), phone.copy(), phone.copy()]).toStrictEqual([0, 1, 0]);
+    expect(phone.versions().at(-1)).toStrictEqual([
+      `call-${last}`,
+      editedDuration,
+    ]);
+    phone.db.close();
+  });
 });

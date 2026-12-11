@@ -111,12 +111,10 @@ export function readImessageHolding(path = DB): Holding {
         "select min(date) as at, count(*) as count from message where item_type = 0"
       )
       .get();
+    const at = r?.at ?? undefined;
     return {
       count: r?.count ?? 0,
-      earliest:
-        r?.at === null || r?.at === undefined
-          ? null
-          : fromAppleNs(r.at).toISOString(),
+      earliest: at === undefined ? null : fromAppleNs(at).toISOString(),
       noun: "messages",
     };
   } finally {
@@ -375,15 +373,16 @@ export function incomingImessage(
 }
 
 /** When the newest message in Messages came. */
-export function newestImessage(): Newest {
-  const db = openNativeStore(DB, "imessage", IMESSAGE_READ_SHAPE);
+export function newestImessage(path = DB): Newest {
+  const db = openNativeStore(path, "imessage", IMESSAGE_READ_SHAPE);
   try {
     const r = db
-      .query<{ date: number | bigint }, []>(
-        "select date from message order by date desc limit 1"
+      .query<{ date: number | bigint | null }, []>(
+        "select max(date) as date from message"
       )
       .get();
-    return { at: r ? fromAppleNs(r.date).toISOString() : null };
+    const at = r?.date ?? undefined;
+    return { at: at === undefined ? null : fromAppleNs(at).toISOString() };
   } finally {
     db.close();
   }

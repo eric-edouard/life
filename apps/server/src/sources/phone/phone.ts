@@ -5,12 +5,13 @@ import {
   newestArchived,
   openArchiveReadOnly,
 } from "../archive/archived";
+import { MAX_CALL } from "../bridges/bridged-reads";
 import {
   handleKey,
   readContacts,
   writtenContactKeyOf,
 } from "../contacts/contacts";
-import type { Descriptor } from "../shared/contract";
+import type { Descriptor, Newest } from "../shared/contract";
 import { Call, copyPhone } from "./phone-copy";
 
 /** Explicit remote participant sets name groups; a group UUID alone says nothing about who joined. */
@@ -25,7 +26,7 @@ export function readPhone(
   return readCalls(since, before, dir, contacts, "start");
 }
 
-/** End window, including both bounds, for recovery after a late recording arrives. */
+/** End window, including both bounds, for recovery after a late recording arrives (calls up to two days long). */
 export function readEndedPhoneCalls(
   since: Date,
   through: Date,
@@ -60,7 +61,7 @@ function readCalls(
           where n = 1 and at >= ?1 and (?2 is null or at < ?2)
           order by at, id`
         : `with touched as materialized (
-            select distinct +id as id from calls where at <= ?2
+            select distinct +id as id from calls where at between ?3 and ?2
           ),
           ranked as (
             select c.at, c.id, c.payload, json_extract(c.payload, '$.duration') as duration,
@@ -81,9 +82,15 @@ function readCalls(
           payload: string;
           seconds: number | null;
         },
-        [string, string | null]
+        [string, string | null, ...string[]]
       >(sql)
-      .all(since.toISOString(), before?.toISOString() ?? null)
+      .all(
+        since.toISOString(),
+        before?.toISOString() ?? null,
+        ...(by === "end"
+          ? [new Date(since.getTime() - MAX_CALL).toISOString()]
+          : [])
+      )
       .map((r) => {
         const c = Call.parse(JSON.parse(r.payload));
         const handles = c.participants.length
@@ -139,8 +146,8 @@ export function readPhoneCallsWith(
   });
 }
 
-export const newestPhone = () =>
-  newestArchived("phone", "select at from calls order by at desc limit 1");
+export const newestPhone = (dir = ARCHIVE): Newest =>
+  newestArchived("phone", "select max(at) as at from calls", dir);
 
 export const phoneSource: Descriptor = {
   callsWith: (keys, since, before) => readPhoneCallsWith(keys, since, before),

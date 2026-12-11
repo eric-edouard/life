@@ -66,19 +66,16 @@ export function readMailHolding(root = mailRoot()): Holding {
 }
 
 /** When the newest message in Mail's store came. */
-export function newestMail(): Newest {
-  const db = openNativeStore(
-    mailIndexFileOf(mailRoot()),
-    "mail",
-    MAIL_INDEX_SHAPE
-  );
+export function newestMail(root = mailRoot()): Newest {
+  const db = openNativeStore(mailIndexFileOf(root), "mail", MAIL_INDEX_SHAPE);
   try {
     const r = db
-      .query<{ at: number }, []>(
-        "select date_received as at from messages order by date_received desc limit 1"
+      .query<{ at: number | null }, []>(
+        "select max(date_received) as at from messages"
       )
       .get();
-    return { at: r ? new Date(r.at * 1000).toISOString() : null };
+    const at = r?.at ?? undefined;
+    return { at: at === undefined ? null : new Date(at * 1000).toISOString() };
   } finally {
     db.close();
   }

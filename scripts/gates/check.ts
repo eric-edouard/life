@@ -546,6 +546,7 @@ await Promise.all(
       (entry: string): boolean =>
         ![
           "flaky.jsonl",
+          "timings.jsonl",
           "test-times.jsonl",
           "test-times.json",
           "voice-test-times.json",

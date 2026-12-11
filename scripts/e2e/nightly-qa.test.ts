@@ -5,7 +5,9 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   hasNightlyFailedAt,
   lastPassedDemoSha,
+  nightlyArgs,
   readNightlyLog,
+  runCmd,
   shouldRunDemo,
 } from "./nightly-qa";
 
@@ -73,5 +75,35 @@ describe("nightly-qa 3", () => {
     expect(
       hasNightlyFailedAt([record("a", false), record("a", true)], "a")
     ).toBe(false);
+  });
+});
+
+describe("nightly-qa launch", () => {
+  it("nightly-qa-no-shell-secrets: launch uses an explicit path and no shell initialization", () => {
+    expect(nightlyArgs("/example/bin/bun")).toStrictEqual([
+      "/usr/bin/env",
+      "PATH=/example/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+      "/example/bin/bun",
+      "scripts/e2e/nightly-qa.ts",
+      "run",
+    ]);
+  });
+  it("nightly-qa-no-child-secrets: the step subprocess does not inherit unrelated environment variables", async () => {
+    using ws = testWorkspace();
+    Bun.env.NIGHTLY_QA_FIXTURE = "synthetic";
+    try {
+      const result = await runCmd(
+        [
+          process.execPath,
+          "-e",
+          "console.log('NIGHTLY_QA_FIXTURE' in process.env)",
+        ],
+        ws.path
+      );
+      expect(result.code).toBe(0);
+      expect(result.output.trim()).toBe("false");
+    } finally {
+      Reflect.deleteProperty(Bun.env, "NIGHTLY_QA_FIXTURE");
+    }
   });
 });

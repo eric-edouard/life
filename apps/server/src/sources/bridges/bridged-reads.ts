@@ -200,7 +200,7 @@ function bridgeFiles(files: string | null, bridge: string) {
 
 const NOTICE = "type like '%notice%'";
 /** Upper bound on a call's length, so a poll never scans unbounded history. */
-const MAX_CALL = 2 * DAY;
+export const MAX_CALL = 2 * DAY;
 
 /** When the call a notice says ended: an end notice at its own time, a whole call (LINE) its length after. */
 const callEndOf = (call: CallNotice | undefined, at: number) => {

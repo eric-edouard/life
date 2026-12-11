@@ -2,6 +2,7 @@ import { clock, HOUR } from "../../core/clock";
 import type { StoreShape } from "../../core/sqlite";
 import { StoreShapeError } from "../../core/sqlite";
 import {
+  ARCHIVE,
   incomingArchived,
   newestArchived,
   readArchivedMessageAt,
@@ -15,7 +16,7 @@ import {
 } from "../matrix/matrix-homeserver";
 import { isBridgeAdded } from "../matrix/matrix-login";
 import { matrixSend } from "../matrix/matrix-send";
-import type { Descriptor } from "../shared/contract";
+import type { Descriptor, Newest } from "../shared/contract";
 import type { ChatOpenFacts, Network } from "../shared/networks";
 import { copyBridged } from "./bridged-copy";
 import { readBridged, readEndedBridgedCalls } from "./bridged-reads";
@@ -137,6 +138,9 @@ function readPortalRows(bridge: string, bridges: string) {
   );
 }
 
+export const newestBridged = (name: Network["name"], dir = ARCHIVE): Newest =>
+  newestArchived(name, "select max(at) as at from messages", dir);
+
 /** A bridged network as a source: its archive's copy, its reading and newest. */
 export const bridgedSource = (network: Network): Descriptor => {
   const { appOpenUrl, chatLinkOf, chatOpenOf, label, name } = network;
@@ -157,8 +161,7 @@ export const bridgedSource = (network: Network): Descriptor => {
     label,
     messageAt: (id) => readArchivedMessageAt(name, id),
     name,
-    newest: () =>
-      newestArchived(name, "select at from messages order by at desc limit 1"),
+    newest: () => newestBridged(name),
     pictures: () =>
       isBridgeAdded(name)
         ? [...ghostPicturesOf(name), ...chatPicturesOf(name)]

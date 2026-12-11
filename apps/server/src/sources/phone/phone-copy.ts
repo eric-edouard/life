@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
 import { APP_DATA } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore, readStoreStamp } from "../../core/sqlite";
@@ -141,17 +142,34 @@ export function copyPhone(
     const rows = [...freshRows, ...lapRows];
     const added = withPhoneArchive(dir, (archive) =>
       archive.appendCalls(
-        rows.map(({ pk: _pk, ...r }) => {
-          const call = Call.parse({
+        rows.flatMap(({ pk, ...r }) => {
+          const parsed = Call.safeParse({
             ...r,
             participants: JSON.parse(r.participants),
           });
-          return {
-            at: fromAppleS(call.at).toISOString(),
-            id: call.id,
-            payload: JSON.stringify(call),
-            seenAt: now.toISOString(),
-          };
+          if (
+            !(
+              parsed.success &&
+              Number.isFinite(fromAppleS(parsed.data.at).getTime())
+            )
+          ) {
+            log("source.read", {
+              ok: false,
+              pk,
+              reason: "invalid call row",
+              source: "phone",
+            });
+            return [];
+          }
+          const call = parsed.data;
+          return [
+            {
+              at: fromAppleS(call.at).toISOString(),
+              id: call.id,
+              payload: JSON.stringify(call),
+              seenAt: now.toISOString(),
+            },
+          ];
         })
       )
     );

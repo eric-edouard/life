@@ -5,6 +5,8 @@ import { describe, expect, test as it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
+import { parseFrontmatter } from "@life/server/src/core/markdown-frontmatter";
+import { z } from "zod";
 
 const WHITESPACE = /\s+/u;
 const ROOTED =
@@ -173,5 +175,44 @@ describe("instructions-paths 5", () => {
       patterns: ["apps/design/**"],
     });
     expect(boundaries.rules).toContainEqual({ from: "design", allow: [] });
+  });
+});
+
+/** A rule glob has to match a tracked file, except the one rule for generated state. */
+const RulePaths = z.array(z.string()).min(1);
+const unmatchedRuleGlobs = (text: string, files: string[]): string[] => {
+  const paths = RulePaths.safeParse(parseFrontmatter(text)?.data?.paths);
+  if (!paths.success) {
+    return ["missing or invalid paths"];
+  }
+  return paths.data.filter((path) => {
+    const glob = new Bun.Glob(path);
+    return files.every((file) => !glob.match(file));
+  });
+};
+
+describe("rule frontmatter", () => {
+  it("rule-globs-must-match: every rule frontmatter glob matches a repo file", async () => {
+    const rules = tracked(".claude/rules/*.md");
+    expect(rules.length).toBeGreaterThan(0);
+    const failures = await Promise.all(
+      rules.map(async (file): Promise<string[]> => {
+        const files =
+          file === ".claude/rules/derived.md"
+            ? [...allTracked, "derived/settings.json"] // generated state is deliberately not tracked
+            : allTracked;
+        return unmatchedRuleGlobs(await Bun.file(file).text(), files).map(
+          (path) => `${file}: ${path}`
+        );
+      })
+    );
+    expect(failures.flat()).toStrictEqual([]);
+    const fixture = '---\npaths: ["apps/server/**", "apps/gone/**"]\n---\n';
+    expect(
+      unmatchedRuleGlobs(fixture, ["apps/server/src/index.ts"])
+    ).toStrictEqual(["apps/gone/**"]);
+    expect(unmatchedRuleGlobs("---\npaths: []\n---\n", [])).toStrictEqual([
+      "missing or invalid paths",
+    ]);
   });
 });

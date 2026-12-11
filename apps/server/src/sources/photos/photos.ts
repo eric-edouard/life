@@ -417,25 +417,24 @@ export function readPhotoOffsets(since: Date, before: Date, library = LIBRARY) {
   }
 }
 
+const photoInstantOf = (at: number | null | undefined): string | null =>
+  typeof at === "number" ? iso(fromAppleS(at).getTime()) : null;
+
 /** What the library holds: how many photos it shows and the first, in one read; videos are not counted. */
 export function readPhotoHolding(library = LIBRARY): Holding {
-  const { first, photos } = readShown(library);
-  return { count: photos, earliest: first, noun: "photos" };
-}
-
-/** The library's first and last photo or video, and how many photos (not videos) it shows, in one read. */
-function readShown(library: string) {
   const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
   try {
     const r = db
-      .query<{ first: number | null; last: number | null; photos: number }, []>(
-        `select min(a.ZDATECREATED) as first, max(a.ZDATECREATED) as last,
+      .query<{ first: number | null; photos: number }, []>(
+        `select min(a.ZDATECREATED) as first,
           count(case when a.ZKIND != ${VIDEO} then 1 end) as photos from ZASSET a where ${SHOWN}`
       )
       .get();
-    const at = (n: number | null | undefined) =>
-      n === null || n === undefined ? null : iso(fromAppleS(n).getTime());
-    return { first: at(r?.first), last: at(r?.last), photos: r?.photos ?? 0 };
+    return {
+      count: r?.photos ?? 0,
+      earliest: photoInstantOf(r?.first),
+      noun: "photos",
+    };
   } finally {
     db.close();
   }
@@ -467,15 +466,17 @@ export function waitingPhotos(
     PHOTOS_ASSET_SHAPE
   );
   try {
-    return db
+    const rows = db
       .query<{ directory: string; file: string; uuid: string }, [number]>(
         `select a.ZUUID as uuid, a.ZDIRECTORY as directory, a.ZFILENAME as file from ZASSET a
           where ${SHOWN} and a.ZKIND != ${VIDEO} and a.ZDATECREATED >= ? order by a.ZDATECREATED desc`
       )
-      .all(toAppleS(since.getTime()))
+      .iterate(toAppleS(since.getTime()));
+    return Iterator.from(rows)
       .filter((r) => !handled.has(r.uuid))
-      .slice(0, limit)
-      .map((r) => ({ ...imageFilesOf(root, r), uuid: r.uuid }));
+      .take(Math.max(0, limit))
+      .map((r) => ({ ...imageFilesOf(root, r), uuid: r.uuid }))
+      .toArray();
   } finally {
     db.close();
   }
@@ -589,7 +590,17 @@ export function readSlips(
 
 /** When the newest photo in Photos was taken. */
 export function newestPhoto(library = LIBRARY): Newest {
-  return { at: readShown(library).last };
+  const db = openNativeStore(join(library, STORE), "photos", PHOTOS_READ_SHAPE);
+  try {
+    const row = db
+      .query<{ at: number | null }, []>(
+        `select a.ZDATECREATED as at from ZASSET a where ${SHOWN} and a.ZDATECREATED is not null order by a.ZDATECREATED desc limit 1`
+      )
+      .get();
+    return { at: photoInstantOf(row?.at) };
+  } finally {
+    db.close();
+  }
 }
 
 // His photo library, read in place from Photos' own store: Photos keeps its history, so nothing is copied.

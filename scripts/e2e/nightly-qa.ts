@@ -12,8 +12,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import process from "node:process";
+import { cliEnv } from "@life/server/src/core/cli-env";
 import { iso, realTime } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec, execOk } from "@life/server/src/core/proc";
@@ -84,9 +85,13 @@ export const hasNightlyFailedAt = (
   sha: string
 ): boolean => records.findLast((record) => record.sha === sha)?.ok === false;
 
-async function runCmd(cmd: string[], cwd: string) {
+export async function runCmd(cmd: string[], cwd: string) {
   const started = performance.now();
-  const proc = await exec(cmd, { cwd, timeout: STEP_TIMEOUT_MS });
+  const proc = await exec(cmd, {
+    cwd,
+    env: cliEnv(),
+    timeout: STEP_TIMEOUT_MS,
+  });
   return {
     code: proc.code,
     output: maskCredentials(proc.stdout + proc.stderr),
@@ -97,16 +102,21 @@ async function runCmd(cmd: string[], cwd: string) {
 const escapeHtml = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+/** Launch without a login shell; only the executable search path is needed. */
+export const nightlyArgs = (bun = process.execPath): string[] => [
+  "/usr/bin/env",
+  `PATH=${dirname(bun)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+  bun,
+  "scripts/e2e/nightly-qa.ts",
+  "run",
+];
+
 async function installAgent(repo: string) {
   mkdirSync(STATE_DIR, { recursive: true });
   const { path, text } = plistOf(
     { label: LABEL, output: join(STATE_DIR, "agent.log") },
     repo,
-    [
-      "/bin/zsh",
-      "-lc",
-      "source ~/.zshrc >/dev/null 2>&1; bun scripts/e2e/nightly-qa.ts run",
-    ],
+    nightlyArgs(),
     {
       calendar: { hour: 3, minute: 30 },
     }
