@@ -49,7 +49,7 @@ describe("desk-pi-spend-incremental-cursor", () => {
     try {
       expect(readPiSpentSince(fixture.file, SINCE)?.tokensIn).toBe(TOTAL);
       expect(read).not.toHaveBeenCalled();
-      await appendFile(fixture.file, `${rowOf()}\n`);
+      await appendFile(fixture.file, `{"type":\n${rowOf()}\n`);
       expect(readPiSpentSince(fixture.file, SINCE)?.tokensIn).toBe(
         TOTAL + INPUT
       );
@@ -76,6 +76,16 @@ describe("desk-pi-spend-incremental-cursor", () => {
     expect(
       readPiSpentSince(fixture.file, "2026-12-02T00:00:00Z")
     ).toBeUndefined();
+  });
+  it("skips damaged rows and the cut-off row completed by session repair", async () => {
+    await using fixture = await fixtureOf();
+    const total: number = TOTAL + INPUT + INPUT;
+    await appendFile(fixture.file, `{"type":\n${rowOf()}\n{"message":`);
+    expect(readPiSpentSince(fixture.file, SINCE)?.tokensIn).toBe(TOTAL + INPUT);
+    // Repair adds a newline after the cut-off row; a later call must still count.
+    await appendFile(fixture.file, `\n${rowOf()}\n`);
+    expect(readPiSpentSince(fixture.file, SINCE)?.tokensIn).toBe(total);
+    expect(readPiSpentSince(fixture.file, SINCE)?.tokensIn).toBe(total);
   });
   it("resets on truncation, replacement and removal", async () => {
     await using fixture = await fixtureOf();

@@ -1,9 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { z } from "zod";
 import { BoundedCache } from "../../../core/cached";
 import type { FileCursor } from "../../../core/jsonl";
-import { readLogSince } from "../../../core/jsonl";
+import { readLogLinesSince } from "../../../core/jsonl";
 import { log } from "../../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
@@ -161,18 +160,16 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensOut += m.output;
 }
 
-/** What pi's raw or already-parsed session rows spent after since (empty: from the start); none when none. */
+/** What pi's session lines spent after since (empty: from the start); malformed lines are skipped, none when no calls. */
 export const spentSinceOf = (
-  rows: readonly unknown[],
+  rows: readonly string[],
   since: string,
   u = noUsage()
 ): Usage | undefined => {
   const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
   let calls = 0;
   for (const row of rows) {
-    const e = (typeof row === "string" ? parseLine(row) : row) as
-      | (PiLine & { timestamp?: string })
-      | undefined;
+    const e = parseLine(row) as (PiLine & { timestamp?: string }) | undefined;
     if (
       e?.type === "message" &&
       e.message?.role === "assistant" &&
@@ -188,7 +185,7 @@ export const spentSinceOf = (
 
 const SPEND_SESSIONS_MAX = 64;
 
-/** One bounded fold per session and spending window; readLogSince resets it on replacement or truncation. */
+/** One bounded fold per session and spending window; readLogLinesSince resets it on replacement or truncation. */
 const spendReads = new BoundedCache<
   string,
   { cursor: FileCursor; usage?: Usage }
@@ -201,7 +198,7 @@ export const readPiSpentSince = (
 ): Usage | undefined => {
   const key = `${file}\0${since}`;
   const last = spendReads.get(key);
-  const { cursor, reset, rows } = readLogSince(file, last?.cursor, z.unknown());
+  const { cursor, reset, rows } = readLogLinesSince(file, last?.cursor);
   if (!cursor) {
     spendReads.delete(key);
     return undefined;
