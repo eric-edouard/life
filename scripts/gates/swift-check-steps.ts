@@ -1,5 +1,3 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { isSwiftWire } from "./check-scope";
 
 const PERIPHERY_INPUT =
@@ -82,12 +80,8 @@ export const peripheryPackagesOf = (
       | "life-mac" => name
   );
 
-/** SwiftPM and Xcode share CAS objects; test #filePath stays local to its checkout. */
-export const swiftCacheArgs = (): string[] => [
-  "-Xswiftc",
-  "-cache-compile-job",
-  "-Xswiftc",
-  "-cas-path",
-  "-Xswiftc",
-  join(homedir(), "Library/Developer/Xcode/life-cas"),
-];
+/**
+ * SwiftPM's SwiftBuild backend manages its own SDKStatCaches; passing manual `-Xswiftc -cache-compile-job` /
+ * `-cas-path` fails with missing `SDKStatCaches.noindex/*.sdkstatcache`. Keep SwiftPM cache flags empty.
+ */
+export const swiftCacheArgs = (): string[] => [];

@@ -84,13 +84,6 @@ describe("periphery-scopes-packages-and-reuses-spm-cache: shared wire reaches ev
     ).toHaveLength(4);
     expect(peripheryPackagesOf(["fixtures/a.json"])).toHaveLength(4);
     expect(peripheryPackagesOf(null)).toHaveLength(4);
-    expect(swiftCacheArgs().slice(0, 5)).toStrictEqual([
-      "-Xswiftc",
-      "-cache-compile-job",
-      "-Xswiftc",
-      "-cas-path",
-      "-Xswiftc",
-    ]);
-    expect(swiftCacheArgs().join(" ")).not.toContain("file-prefix-map");
+    expect(swiftCacheArgs()).toStrictEqual([]);
   });
 });
