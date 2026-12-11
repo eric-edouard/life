@@ -1,11 +1,11 @@
 import type { z } from "zod";
 
 /** External JSON text validated with `schema`; throws when it is not JSON or does not match. */
-export const parseJsonWith = <T>(
+export const parseJsonWith = <S extends z.ZodType>(
   raw: string,
-  schema: z.ZodType<T>,
+  schema: S,
   label: string
-): T => {
+): z.infer<S> => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
