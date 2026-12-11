@@ -109,7 +109,7 @@
   "lint/nursery/noConfusingArraySplice": 2,
   "lint/nursery/noDanglingUnderscore": 13,
   "lint/nursery/noDynamicDelete": 22,
-  "lint/nursery/noEagerArrayMethodsInLoops": 82,
+  "lint/nursery/noEagerArrayMethodsInLoops": 81,
   "lint/nursery/noExcessiveNestedBlocks": 4,
   "lint/nursery/noExcessiveStatementsPerFunction": 2959,
   "lint/nursery/noFloatingPromises": 70,

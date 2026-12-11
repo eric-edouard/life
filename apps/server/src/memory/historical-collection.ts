@@ -2,7 +2,6 @@ import { daysBefore } from "../core/clock";
 import { readPeople } from "./people/read-people";
 import { reindex } from "./search/index-writer";
 import { dayNow, localDate, wall } from "./time/zone-store";
-import type { Window } from "./time/zone-time";
 import {
   contiguousDayWindows,
   isDay,

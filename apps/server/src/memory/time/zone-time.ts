@@ -79,7 +79,7 @@ export function unitDays(window: { from: string; to: string }) {
 }
 
 /** Sorted unique days merged into contiguous windows (each gap starts a new window). */
-export function contiguousDayWindows(days: Iterable<string>): Window[] {
+export const contiguousDayWindows = (days: Iterable<string>): Window[] => {
   const windows: Window[] = [];
   for (const day of [...new Set(days)].sort()) {
     const last = windows.at(-1);
@@ -90,7 +90,7 @@ export function contiguousDayWindows(days: Iterable<string>): Window[] {
     }
   }
   return windows;
-}
+};
 
 /** The first and last day an episode covers: its start (else the day that read it) to its end (else its start). */
 const dayPrefix = (s: string) => s.slice(0, 10);

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import { clock, daysBefore } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { filesIn } from "../../core/files";
 import { digest } from "../../core/hash";
 import { oneAtATimeAcross } from "../../core/lock";
