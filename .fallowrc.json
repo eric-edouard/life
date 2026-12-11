@@ -144,7 +144,12 @@
       },
       {
         "name": "memory-entry",
-        "patterns": ["apps/server/src/memory/historical-collection.ts"]
+        "patterns": [
+          "apps/server/src/memory/historical-collection.ts",
+          "apps/server/src/memory/corrections/delete-from-memory.ts",
+          "apps/server/src/memory/corrections/deletion-targets.ts",
+          "apps/server/src/memory/store/derived-stores.ts"
+        ]
       },
       {
         "name": "memory-store",
@@ -1413,7 +1418,13 @@
           "personal",
           "records",
           "events",
-          "wire"
+          "wire",
+          "desk-assignments",
+          "desk-agent-turns",
+          "desk-store-writes",
+          "desk-tests",
+          "desk",
+          "host-agents"
         ]
       },
       {
@@ -1676,6 +1687,7 @@
           "desk-store-writes",
           "wake-rule",
           "desk-runtimes",
+          "desk-assignments",
           "wire",
           "host-settings",
           "host-design",

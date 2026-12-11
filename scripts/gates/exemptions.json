@@ -466,5 +466,61 @@
     "issue": 3004,
     "path": "apps/server/src/desk/runtimes/pi/pi-runtime-talk.test.ts",
     "reason": "6.2 s alone: B-DESK splits/speeds it up, case re-homed (rule 13)"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->desk-assignments",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: desk-reads gate tests moved from desk/ and import assignment helpers"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->desk-store-writes",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: agent-health-reads test moved to desk-reads/ and opens the desk store"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->desk-tests",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: desk-reads gate tests share desk/test-support harnesses"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->desk",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: held-by-agents test moved to desk-reads/ and ticks the desk"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->host-agents",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: agent-health-reads test reads Claude app listing beside the desk"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-t3->desk-assignments",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: coding-worktree lives in desk/assignments for all runtimes"
+  },
+  {
+    "due": "2026-12-31",
+    "gate": "fallow",
+    "issue": 3005,
+    "match": "desk-reads->desk-agent-turns",
+    "path": ".fallowrc.json",
+    "reason": "Wave 3-A: agent-health-reads test moved to desk-reads/ and records spend turns"
   }
 ]
