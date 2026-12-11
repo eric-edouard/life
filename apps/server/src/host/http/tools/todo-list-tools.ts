@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { collectionPageOf } from "../../../core/collection-page";
 import { isOn } from "../../../core/outputs";
 import { notDone, Refused } from "../../../core/refused";
 import { readObservation } from "../../../memory/reads/changes";
@@ -84,12 +85,18 @@ export const TODO_LIST_TOOLS = [
     isOffered: () => isOn("todoList"),
     name: "read_open_todo_items",
     paged: "todoItems",
-    run: async ({ list }) => {
+    pagesInRun: true,
+    run: async ({ list }, caller) => {
       const [items, sections] = await Promise.all([
         openItemsNow(list),
         sectionsOf(list),
       ]);
-      return { sections, todoItems: items.map(openOf) };
+      const { items: page, next } = collectionPageOf(items, caller.page);
+      return {
+        sections,
+        todoItems: page.map(openOf),
+        ...(next === undefined ? {} : { next }),
+      };
     },
     says: "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
     surfaces: ["connector", "reads"],

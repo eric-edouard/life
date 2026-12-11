@@ -1,4 +1,8 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readLinePage } from "./file-lines";
 import type { Exchange } from "./session-exchanges";
 import {
   claudeExchangesOf,
@@ -490,4 +494,69 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       text: "exec",
     },
   ]);
+});
+
+const fs: typeof import("node:fs") = await import("node:fs");
+const SESSION_ROWS = 10_000;
+const PAGE_BYTES_MAX = 150_000;
+const sessionRowOf = (n: number): string =>
+  JSON.stringify({
+    type: "message",
+    timestamp: AT,
+    message: { role: "user", content: `row ${n}` },
+  });
+const sessionFixtureOf = async (): Promise<{
+  file: string;
+  [Symbol.asyncDispose]: () => Promise<void>;
+}> => {
+  const dir = await mkdtemp(join(tmpdir(), "session-page-"));
+  const file = join(dir, "session.jsonl");
+  await writeFile(
+    file,
+    `${Array.from({ length: SESSION_ROWS }, (_, i) => sessionRowOf(i)).join("\n")}\n`
+  );
+  return {
+    file,
+    [Symbol.asyncDispose]: () => rm(dir, { recursive: true, force: true }),
+  };
+};
+
+describe("desk-session-exchanges-bounded-page", () => {
+  it("parses a tail page and only appended bytes plus its sparse block after growth", async () => {
+    await using fixture = await sessionFixtureOf();
+    const sessionFile = fixture.file;
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { limit: 2 })).map((e) => e.text)
+    ).toStrictEqual(["row 9998", "row 9999"]);
+    const read = spyOn(fs, "readSync");
+    try {
+      await appendFile(sessionFile, `${sessionRowOf(SESSION_ROWS)}\n`);
+      expect(
+        piExchangesOf(readLinePage(sessionFile, { limit: 1 })).map(
+          (e) => e.text
+        )
+      ).toStrictEqual([`row ${SESSION_ROWS}`]);
+      expect(
+        read.mock.calls.reduce(
+          (sum, call): number => sum + Number(Reflect.get(call, "3")),
+          0
+        )
+      ).toBeLessThan(PAGE_BYTES_MAX);
+    } finally {
+      read.mockRestore();
+    }
+  });
+  it("reads an explicit cursor and ignores a torn tail", async () => {
+    await using fixture = await sessionFixtureOf();
+    const sessionFile = fixture.file;
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { cursor: 100, limit: 2 })).map(
+        (e) => e.text
+      )
+    ).toStrictEqual(["row 100", "row 101"]);
+    await appendFile(sessionFile, sessionRowOf(SESSION_ROWS));
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { limit: 1 }))[0]?.text
+    ).toBe(`row ${SESSION_ROWS - 1}`);
+  });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { insideDataTagOf } from "../../core/data-tag";
 import { CONNECTOR_TOOLS } from "./mcp";
 import type { ToolAnswer } from "./mcp-tool";
 import { answerPageOf, lifeServerOf, tool, withinBudgetOf } from "./mcp-tool";
@@ -204,7 +205,13 @@ const callFixture = async (
   mode: "connector" | "door" | "reads",
   access: "read" | "write",
   data: ToolAnswer,
-  args: { input?: object; agent?: boolean } = {}
+  args: {
+    input?: object;
+    agent?: boolean;
+    budget?: number;
+    pagesInRun?: true;
+    versioned?: true;
+  } = {}
 ): Promise<{ result: FixtureResult; validations: number; own: unknown }> => {
   const server = lifeServerOf(
     mode,
@@ -216,6 +223,9 @@ const callFixture = async (
   };
   tool(server, {
     access,
+    budget: args.budget,
+    pagesInRun: args.pagesInRun,
+    versioned: args.versioned,
     name: "bounded_fixture",
     says: "Fixture",
     paged: "items",
@@ -225,9 +235,13 @@ const callFixture = async (
         return word.toUpperCase();
       }),
     }),
-    run: (input: { word: string }) => {
+    run: (input: { word: string }, caller) => {
       seen.own = input;
-      return Promise.resolve(data);
+      return Promise.resolve(
+        args.pagesInRun
+          ? answerPageOf(data, "items", caller.page?.limit, caller.page?.cursor)
+          : data
+      );
     },
   });
   const response = await createMcpHandler(() => server.mcp).fetch(
@@ -304,5 +318,107 @@ describe("connector-budgets-and-no-cast", () => {
     expect(result.isError).toBe(true);
     expect(own).toBeUndefined();
     expect(result.content[0].text).toContain("Unknown argument");
+  });
+});
+
+const PAGE_BUDGET = 1000;
+const PAGE_ROW_CHARS = 150;
+const LONE_SURROGATE_ESCAPE = /\\u[dD][89a-fA-F][0-9a-fA-F]{2}/u;
+const pageData = {
+  items: Array.from({ length: 20 }, (_, id) => ({
+    id,
+    text: "x".repeat(PAGE_ROW_CHARS),
+  })),
+};
+interface FixturePage {
+  chars: number;
+  from: number;
+  items: { id: number }[];
+  next?: string;
+}
+const collectPages = async (
+  isPagedInRun: true | undefined,
+  cursor?: string
+): Promise<FixturePage[]> => {
+  const { result } = await callFixture("connector", "read", pageData, {
+    agent: true,
+    budget: PAGE_BUDGET,
+    pagesInRun: isPagedInRun,
+    input: { cursor, limit: 8 },
+  });
+  const page: FixturePage = {
+    ...JSON.parse(insideDataTagOf(result.content[0].text)),
+    from: Number(cursor ?? 0),
+    chars: result.content[0].text.length,
+  };
+  return [
+    page,
+    ...(page.next !== undefined &&
+    Number(page.next) > page.from &&
+    Number(page.next) < pageData.items.length
+      ? await collectPages(isPagedInRun, page.next)
+      : []),
+  ];
+};
+
+describe("connector-budget-cursor-no-skip", () => {
+  it.each([undefined, true] as const)(
+    "continues after kept rows including final pages (reader paging: %s)",
+    async (isPagedInRun) => {
+      const pages = await collectPages(isPagedInRun);
+      expect(
+        pages.flatMap((page) => page.items.map((row) => row.id))
+      ).toStrictEqual(pageData.items.map((row) => row.id));
+      expect(pages.every((page) => page.chars <= PAGE_BUDGET)).toBe(true);
+      expect(
+        pages
+          .slice(0, -1)
+          .every((page) => Number(page.next) === page.from + page.items.length)
+      ).toBe(true);
+      const { result } = await callFixture("connector", "read", pageData, {
+        budget: PAGE_BUDGET,
+        pagesInRun: isPagedInRun,
+      });
+      expect(JSON.parse(result.content[0].text).items).toStrictEqual(
+        pageData.items
+      );
+    }
+  );
+});
+
+const malformed = {
+  text: "before \ud835 after \udfff",
+  nested: ["\ud835", "😀"],
+};
+const wellFormed = { text: "before � after �", nested: ["�", "😀"] };
+describe("mcp-json-well-formed-surrogates", () => {
+  it.each([false, true])(
+    "sanitizes responses and versions (agent: %s)",
+    async (agent) => {
+      const [bad, clean] = await Promise.all([
+        callFixture("connector", "read", malformed, { agent, versioned: true }),
+        callFixture("connector", "read", wellFormed, {
+          agent,
+          versioned: true,
+        }),
+      ]);
+      const text = insideDataTagOf(bad.result.content[0].text);
+      const parsed = JSON.parse(text);
+      expect(text).not.toMatch(LONE_SURROGATE_ESCAPE);
+      expect(parsed.text).toBe(wellFormed.text);
+      expect(parsed.nested).toStrictEqual(wellFormed.nested);
+      expect(
+        JSON.parse(insideDataTagOf(clean.result.content[0].text)).version
+      ).toBe(parsed.version);
+    }
+  );
+  it("sanitizes plain words and budget cuts too", () => {
+    expect(withinBudgetOf("\ud835", WORDS_BUDGET)).toBe("�");
+    expect(
+      withinBudgetOf(
+        { items: Array.from({ length: 20 }, () => malformed) },
+        WORDS_BUDGET
+      )
+    ).not.toMatch(LONE_SURROGATE_ESCAPE);
   });
 });

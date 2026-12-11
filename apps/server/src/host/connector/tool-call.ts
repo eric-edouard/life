@@ -1,3 +1,4 @@
+import type { CollectionPage } from "../../core/collection-page";
 import type { Reader } from "../../memory/corrections/visibility";
 import type { CardStep } from "../../memory/decisions/draft-send-parts";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -56,5 +57,7 @@ export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
   can: CallerCapabilities;
   isBudgeted?: boolean;
   isHisPhone?: boolean;
+  /** Requested collection page; absent limit keeps owner reads whole. */
+  page?: CollectionPage;
   server: S;
 }

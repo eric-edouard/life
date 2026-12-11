@@ -7,6 +7,8 @@ import type {
 } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, isMeasuredCopy, isReplayedCopy } from "../../core/clock";
+import type { CollectionPage } from "../../core/collection-page";
+import { collectionPageOf } from "../../core/collection-page";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { IDS, refusalClassOf } from "../../core/log-line";
@@ -64,6 +66,8 @@ export type Tool<S extends z.ZodObject> = (
  */
 export interface ToolDefinition<S extends z.ZodObject> {
   access: keyof typeof ANNOTATIONS;
+  /** Character budget for agent answers; owner apps always receive whole answers. */
+  budget?: number;
   /** A read's Life-side state it may change (paths under the state dir), never his data: anything else a read changes fails `reads-cannot-write.test.ts`. */
   effects?: readonly string[];
   input: S;
@@ -73,6 +77,8 @@ export interface ToolDefinition<S extends z.ZodObject> {
   name: string;
   /** The list in its answer a caller may page (`limit`, `cursor`); unpaged, the answer stays whole. */
   paged?: string;
+  /** Its run applies caller.page before building rows; transport must not slice it again. */
+  pagesInRun?: true;
   run: Tool<S>;
   says: string | readonly [says: string, page: string | (() => string)];
   /** Its answer carries `version`, and `ifNot` with that version answers only `{version, unchanged: true}` (`versionedOf`). */
@@ -103,7 +109,8 @@ const respond = (body: string, isError: boolean, refusal?: RefusalKind) => ({
 async function answer(
   run: () => ReturnType<Tool<z.ZodObject>>,
   budget: number,
-  dataOf?: string
+  dataOf?: string,
+  page?: { field?: string; cursor?: string }
 ) {
   const shown = (text: string) => (dataOf ? asDataOf(dataOf, text) : text);
   try {
@@ -111,7 +118,10 @@ async function answer(
     if (a === null) {
       return respond("Give more to look for.", true);
     }
-    return respond(shown(withinBudgetOf(a, budget - shown("").length)), false);
+    return respond(
+      shown(withinBudgetOf(a, budget - shown("").length, page)),
+      false
+    );
   } catch (e) {
     return respond(
       withinBudgetOf((e as Error).message, budget),
@@ -150,12 +160,11 @@ export function answerPageOf<A>(
   if ((limit === undefined && cursor === undefined) || !Array.isArray(list)) {
     return a;
   }
-  const from = Number(cursor ?? 0);
-  const to = limit === undefined ? list.length : from + limit;
+  const { items, next } = collectionPageOf(list, { cursor, limit });
   return {
     ...a,
-    [field]: list.slice(from, to),
-    ...(to < list.length ? { next: String(to) } : {}),
+    [field]: items,
+    ...(next === undefined ? {} : { next }),
   };
 }
 
@@ -164,24 +173,35 @@ const READ_BUDGET = 30_000;
 /** Default rows in an agent's paged list, within its response's character budget. */
 const AGENT_PAGE = 100;
 
+/** Well-formed strings at the JSON wire boundary, also used for version digests. */
+const jsonOf = (value: unknown): string =>
+  JSON.stringify(value, (_, v) =>
+    typeof v === "string" ? v.toWellFormed() : v
+  );
+
 /**
  * Read `a` as JSON within `budget` characters: past it, the head of its longest list (a read lists in its own order,
  * the most pressing first) halved until it fits, and `cut` says what was left out. A read with no list answers a refusal to narrow the read when it exceeds the budget. A read in words keeps its head, a last line saying what was cut. Pure.
  */
-export function withinBudgetOf(a: object | string, budget: number): string {
+export function withinBudgetOf(
+  a: object | string,
+  budget: number,
+  page?: { field?: string; cursor?: string }
+): string {
   if (typeof a === "string") {
-    if (a.length <= budget) {
-      return a;
+    const words = a.toWellFormed();
+    if (words.length <= budget) {
+      return words;
     }
-    const note = `\n\n[cut: of ${a.length} characters: narrow the read (a shorter range, a filter)]`;
-    return `${a.slice(0, Math.max(0, budget - note.length))}${note}`;
+    const note = `\n\n[cut: of ${words.length} characters: narrow the read (a shorter range, a filter)]`;
+    return `${words.slice(0, Math.max(0, budget - note.length))}${note}`.toWellFormed();
   }
-  const whole = JSON.stringify(a);
+  const whole = jsonOf(a);
   if (whole.length <= budget) {
     return whole;
   }
   const refusal = (): string =>
-    JSON.stringify({
+    jsonOf({
       cut: {
         why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
       },
@@ -189,13 +209,13 @@ export function withinBudgetOf(a: object | string, budget: number): string {
   const read = (Array.isArray(a) ? { items: a } : a) as Record<string, unknown>;
   const [longest] = Object.entries(read)
     .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
-    .map((e) => [e, JSON.stringify(e[1]).length] as const)
+    .map((e) => [e, jsonOf(e[1]).length] as const)
     .sort((x, y) => y[1] - x[1]);
   if (!longest) {
     return refusal();
   }
   const [field, all] = longest[0];
-  const cutOf = (count: number) => ({
+  const cutOf = (count: number): Record<string, unknown> => ({
     ...read,
     cut: {
       field,
@@ -204,19 +224,26 @@ export function withinBudgetOf(a: object | string, budget: number): string {
       why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
     },
     [field]: all.slice(0, count),
+    ...(page?.field === field
+      ? { next: String(Number(page.cursor ?? 0) + count) }
+      : {}),
   });
   // Each item's length once: a cut's length is its frame's, its items' and the commas between them.
-  const lengths = all.map((x) => JSON.stringify(x).length);
-  const frame = JSON.stringify(cutOf(0)).length - 1;
-  const lengthOf = (count: number) =>
+  const lengths = all.map((x) => jsonOf(x).length);
+  const frame = jsonOf(cutOf(0)).length - 1;
+  const lengthOf = (count: number): number =>
     frame +
     String(count).length +
+    (page?.field === field
+      ? String(Number(page.cursor ?? 0) + count).length -
+        String(Number(page.cursor ?? 0)).length
+      : 0) +
     lengths.slice(0, count).reduce((n, l) => n + l + 1, -1);
   let kept = all.length;
   while (kept > 1 && lengthOf(kept) > budget) {
     kept = Math.ceil(kept / 2);
   }
-  const result = kept === all.length ? whole : JSON.stringify(cutOf(kept));
+  const result = kept === all.length ? whole : jsonOf(cutOf(kept));
   return result.length <= budget ? result : refusal();
 }
 
@@ -294,7 +321,7 @@ export function readerOf(auth?: AuthInfo): Reader {
   const readsFor = auth?.extra?.readsFor;
   const agent =
     agentIn(auth) ?? (typeof readsFor === "string" ? readsFor : undefined);
-  return agent
+  return agent !== undefined && agent !== ""
     ? { id: agent, kind: "agent" }
     : { clientId: auth?.clientId ?? "", kind: "app" };
 }
@@ -432,6 +459,15 @@ export const descriptionOf = (
 ) =>
   `${isHisOnly ? "His token only. " : ""}${line}${hasPage ? ` More: \`fetch("ask/${name}")\`.` : ""}`;
 
+/** Agent defaults apply before the reader runs; owner paging is only what its app asked for. */
+const pageArgsOf = (
+  page: CollectionPage | undefined,
+  isBudgeted: boolean
+): CollectionPage => ({
+  cursor: page?.cursor,
+  limit: page?.limit ?? (isBudgeted ? AGENT_PAGE : undefined),
+});
+
 /**
  * Registers one tool (`ToolDefinition`), unless it is not offered or not on this server's `mode` (a connector tool's
  * `surfaces`); a tool that is not a read on the reads-only server is a mistake, thrown. Each call logs
@@ -484,20 +520,15 @@ export function tool<S extends z.ZodObject>(
   const withTransport = (
     a: ToolAnswer,
     pageArgs: z.infer<typeof PAGE>,
-    version: string | undefined,
-    isBudgeted: boolean
+    version: string | undefined
   ): ToolAnswer => {
     const pagedAnswer =
-      typeof def.paged === "string"
-        ? answerPageOf(
-            a,
-            def.paged,
-            pageArgs.limit ?? (isBudgeted ? AGENT_PAGE : undefined),
-            pageArgs.cursor
-          )
+      typeof def.paged === "string" && !def.pagesInRun
+        ? answerPageOf(a, def.paged, pageArgs.limit, pageArgs.cursor)
         : a;
     return def.versioned ? versionedOf(pagedAnswer, version) : pagedAnswer;
   };
+  const budget = def.budget ?? READ_BUDGET;
   const isBudgetedOn = (agent: string | undefined) =>
     server.mode !== "connector" || agent !== undefined;
   server.mcp.registerTool(
@@ -518,11 +549,14 @@ export function tool<S extends z.ZodObject>(
       const steps: { count?: number; ms: number; step: unknown }[] = [];
       const agent = agentIn(ctx.http?.authInfo);
       const isBudgeted = isBudgetedOn(agent);
+      const isReplayed = isReplayedCopy();
+      const { parsed, paging, version } = parsedOf(args, isReplayed);
       const caller: Caller<LifeServer> = {
         agent,
         can: capabilitiesAtConnector(server, agent),
         isBudgeted,
         isHisPhone: phoneIn(server, ctx.http?.authInfo),
+        page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
         reader: readerOf(ctx.http?.authInfo),
@@ -554,8 +588,6 @@ export function tool<S extends z.ZodObject>(
         },
       };
       const isDataCall = isData ?? (access === "read" && !caller.can.isHisRead);
-      const isReplayed = isReplayedCopy();
-      const { parsed, paging, version } = parsedOf(args, isReplayed);
       const result = await answer(
         () => {
           // A replayed copy keeps every write as an intent, as sent (what an agent tried is the replay's score); only a
@@ -574,17 +606,16 @@ export function tool<S extends z.ZodObject>(
                 : `Invalid arguments: ${z.prettifyError(parsed.error)}`
             );
           }
-          if (isHisOnly && agent) {
+          if (isHisOnly && agent !== undefined && agent !== "") {
             throw notHis();
           }
           return def
             .run(parsed.data, caller)
-            .then((a) =>
-              withTransport(a, paging.data, version.data, isBudgeted)
-            );
+            .then((a) => withTransport(a, caller.page ?? {}, version.data));
         },
-        isBudgeted ? READ_BUDGET : Number.POSITIVE_INFINITY,
-        isDataCall ? name : undefined
+        isBudgeted ? budget : Number.POSITIVE_INFINITY,
+        isDataCall ? name : undefined,
+        { field: def.paged, cursor: caller.page?.cursor }
       );
       await sent;
       const body = result.content.map((c) => c.text).join("");
@@ -659,7 +690,7 @@ const versionedOf = (
   if (typeof read === "string" || read === null || Array.isArray(read)) {
     return read;
   }
-  const version = answerVersionOf(JSON.stringify(read));
+  const version = answerVersionOf(jsonOf(read));
   return version === ifNot ? unchangedOf(version) : { ...read, version };
 };
 

@@ -218,3 +218,18 @@ export function lastNewlineEnd(fd: number, size: number) {
 
 /** Forgets a repaired file's sparse line checkpoints. */
 export const forgetLines = (path: string) => lineIndexes.delete(path);
+
+/** A raw session-line page; no cursor starts at the newest limit lines, a cursor names its first line. */
+export interface LinePage {
+  cursor?: number;
+  limit: number;
+}
+
+/** A bounded line page; the shared sparse index advances only on appended bytes. */
+export const readLinePage = (file: string, page?: LinePage): string[] => {
+  if (!page) {
+    return linesOf(file);
+  }
+  const from = page.cursor ?? Math.max(0, readLineCount(file) - page.limit);
+  return [...readLines(file, from, from + page.limit)];
+};

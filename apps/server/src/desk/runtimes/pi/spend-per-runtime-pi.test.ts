@@ -144,24 +144,23 @@ const nextCallAfterSubagent = async (id: string): Promise<unknown> => {
 };
 
 describe("the pi runtime's spend per turn", () => {
-  it("desk-spend-every-end-per-runtime: pi's completed, failed, cancelled and stopped turns record their usage", async () => {
-    const ends = [
-      await endOf("Go"),
-      await endOf("[fail]"),
-      await endOf("[hang]", true),
-      await endOf("[wrong]"),
-    ];
-    expect(ends.map((e) => e.why)).toStrictEqual([
-      undefined,
-      "500 upstream",
-      "cancelled",
-      "read was called wrong 5 times",
-    ]);
-    const rows = await Promise.all(ends.map(readRecordedSpend));
-    for (const row of rows) {
-      expectSpendRecorded(row);
+  it.each([
+    { prompt: "Go", isCancelled: false, why: undefined },
+    { prompt: "[fail]", isCancelled: false, why: "500 upstream" },
+    { prompt: "[hang]", isCancelled: true, why: "cancelled" },
+    {
+      prompt: "[wrong]",
+      isCancelled: false,
+      why: "read was called wrong 5 times",
+    },
+  ])(
+    "desk-spend-every-end-per-runtime: pi records usage for $prompt",
+    async ({ prompt, isCancelled, why }) => {
+      const end = await endOf(prompt, isCancelled);
+      expect(end.why).toBe(why);
+      expectSpendRecorded(await readRecordedSpend(end));
     }
-  });
+  );
 
   it("desk-spend-every-end-per-runtime: a pi turn a restart cut keeps what its session file says it spent since it started", async () => {
     const row = await readCutSpend(

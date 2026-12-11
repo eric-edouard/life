@@ -113,6 +113,8 @@ const turnWindowsOf = (db: Desk["db"], s: string, ref: string) =>
  * share (`deltaTextOf`, `MOVE_DELTA_CHARS`), as data. Read by code from the session's own file (`Runtime.readExchanges`),
  * no model; none when nothing is new or the file can't be read.
  */
+const EXCHANGE_PAGE_LINES = 2000;
+
 async function deltaOf(
   desk: Desk,
   from: { agent: string; isMatter: boolean; ref: string; runtime: string },
@@ -122,7 +124,7 @@ async function deltaOf(
   const read = async (r: string, session: string | null) =>
     session
       ? ((await runtimeFor(desk, r)
-          ?.readExchanges(session)
+          ?.readExchanges(session, { limit: EXCHANGE_PAGE_LINES })
           .catch(() => [])) ?? [])
       : [];
   // A switch back reopens a parked session: it knows the work up to when it last spoke.
@@ -150,7 +152,7 @@ async function deltaOf(
   }
   const { isWhole, text } = deltaTextOf(exchanges, MOVE_DELTA_CHARS);
   return [
-    `What its last session did since those notes (${isWhole ? "all of it" : "the newest of it"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session:`,
+    `What its last session did since those notes (${isWhole ? "its newest session page" : "the newest of its session page"}: the files it changed, the commands it ran, what it was told, what it said, what it did), read from that session:`,
     asDataOf("move_delta", text),
   ];
 }

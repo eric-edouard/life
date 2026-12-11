@@ -138,6 +138,18 @@ function tailDigestOf(fd: number, offset: number): string {
   return digest("sha256", readBytes(fd, from, offset), 16);
 }
 
+interface LogRead<T> {
+  cursor: FileCursor | undefined;
+  reset: boolean;
+  rows: T[];
+}
+
+/** Complete raw lines since the byte cursor, for foreign logs whose parser may skip damaged rows. */
+export const readLogLinesSince = (
+  path: string,
+  cursor: FileCursor | undefined
+): LogRead<string> => readLogWith(path, cursor, (text: string): string => text);
+
 /**
  * Reads complete JSONL rows of `path` appended past `cursor` (built on `readLinesAt` and `Seen`).
  * Advances `offset` only to the last `\n`; detects replacement (`ino`/`birthtimeMs`), truncation (`size < offset`),
@@ -146,11 +158,20 @@ function tailDigestOf(fd: number, offset: number): string {
  * ponytail: an in-place edit is seen only within the last 4,096 bytes before `offset` (`TAIL_DIGEST_BYTES`); an
  * earlier same-size edit keeps the cursor. Appends only is the contract; a whole-file digest is the upgrade.
  */
-export function readLogSince<T>(
+export const readLogSince = <T>(
   path: string,
   cursor: FileCursor | undefined,
   schema: z.ZodType<T>
-): { cursor: FileCursor | undefined; reset: boolean; rows: T[] } {
+): LogRead<T> =>
+  readLogWith(path, cursor, (text, at, fd) =>
+    parseLineAt(path, fd, at, text, schema)
+  );
+
+const readLogWith = <T>(
+  path: string,
+  cursor: FileCursor | undefined,
+  rowOf: (text: string, at: number, fd: number) => T
+): LogRead<T> => {
   const st = statSync(path, { throwIfNoEntry: false });
   if (!st) {
     return { cursor: undefined, reset: cursor !== undefined, rows: [] };
@@ -174,7 +195,7 @@ export function readLogSince<T>(
     const rows: T[] = [];
     const end = readLinesAt(fd, from, s.size, (at, bytes) => {
       if (bytes.length > 0) {
-        rows.push(parseLineAt(path, fd, at, bytes.toString("utf8"), schema));
+        rows.push(rowOf(bytes.toString("utf8"), at, fd));
       }
     });
     const next: FileCursor = {
@@ -187,7 +208,7 @@ export function readLogSince<T>(
   } finally {
     closeSync(fd);
   }
-}
+};
 
 /** New/replaced JSONL files and removed names; an unchanged file costs one stat. */
 export function readFolderSince<T>(

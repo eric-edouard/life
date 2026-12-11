@@ -1,5 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { BoundedCache } from "../../../core/cached";
+import type { FileCursor } from "../../../core/jsonl";
+import { readLogLinesSince } from "../../../core/jsonl";
 import { log } from "../../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
@@ -157,13 +160,16 @@ function addSpent(u: Usage, m: CallUsage) {
   u.tokensOut += m.output;
 }
 
-/** What pi's session file lines `lines` spent after `since` (ISO; empty: from its start): its assistant messages' calls (`addSpent`); none when none. */
-export function spentSinceOf(lines: string[], since: string) {
+/** What pi's session lines spent after since (empty: from the start); malformed lines are skipped, none when no calls. */
+export const spentSinceOf = (
+  rows: readonly string[],
+  since: string,
+  u = noUsage()
+): Usage | undefined => {
   const sinceMs = since ? Date.parse(since) : Number.NEGATIVE_INFINITY;
-  const u = noUsage();
   let calls = 0;
-  for (const l of lines) {
-    const e = parseLine(l) as (PiLine & { timestamp?: string }) | undefined;
+  for (const row of rows) {
+    const e = parseLine(row) as (PiLine & { timestamp?: string }) | undefined;
     if (
       e?.type === "message" &&
       e.message?.role === "assistant" &&
@@ -175,7 +181,39 @@ export function spentSinceOf(lines: string[], since: string) {
     }
   }
   return calls > 0 ? u : undefined;
-}
+};
+
+const SPEND_SESSIONS_MAX = 64;
+
+/** One bounded fold per session and spending window; readLogLinesSince resets it on replacement or truncation. */
+const spendReads = new BoundedCache<
+  string,
+  { cursor: FileCursor; usage?: Usage }
+>(SPEND_SESSIONS_MAX);
+
+/** The spending window's totals, folding only newly completed session rows after the first read. */
+export const readPiSpentSince = (
+  file: string,
+  since: string
+): Usage | undefined => {
+  const key = `${file}\0${since}`;
+  const last = spendReads.get(key);
+  const { cursor, reset, rows } = readLogLinesSince(file, last?.cursor);
+  if (!cursor) {
+    spendReads.delete(key);
+    return undefined;
+  }
+  const usage =
+    spentSinceOf(
+      rows,
+      since,
+      !reset && last?.usage ? { ...last.usage } : noUsage()
+    ) ?? (reset ? undefined : last?.usage);
+  if (cursor !== last?.cursor) {
+    spendReads.set(key, { cursor, usage });
+  }
+  return usage && { ...usage };
+};
 
 /** A line pi printed, read as JSON; none when it is not. */
 const parseLine = (text: string): PiLine | undefined => {

@@ -2,7 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
-import { linesOf } from "../../../core/file-lines";
+import type { LinePage } from "../../../core/file-lines";
+import { linesOf, readLinePage } from "../../../core/file-lines";
 import { firstFileOf, isMissing } from "../../../core/files";
 import { HOME } from "../../../core/platform";
 import { exec, firstLine } from "../../../core/proc";
@@ -159,9 +160,25 @@ export const readCodexSessionFolder = (ref: string, isOwn: boolean) => {
 
 /** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
 // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
-export async function readCodexExchanges(ref: string, isOwn: boolean) {
+export async function readCodexExchanges(
+  ref: string,
+  isOwn: boolean,
+  page?: LinePage
+) {
   const file = codexRolloutOf(ref, isOwn);
-  return file === undefined ? [] : codexExchangesOf(rolloutLinesOf(file));
+  if (file === undefined) {
+    return [];
+  }
+  if (!file.endsWith(".zst")) {
+    return codexExchangesOf(readLinePage(file, page));
+  }
+  // Compressed historical rollouts must decompress whole; only the selected page is parsed.
+  const lines = rolloutLinesOf(file);
+  const from =
+    page?.cursor ?? (page ? Math.max(0, lines.length - page.limit) : 0);
+  return codexExchangesOf(
+    lines.slice(from, page ? from + page.limit : undefined)
+  );
 }
 
 /** `key` in camelCase: Codex's rollout writes snake_case. */

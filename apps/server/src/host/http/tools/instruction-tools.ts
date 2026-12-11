@@ -30,7 +30,8 @@ export const READ_INSTRUCTIONS = connectorTool({
   }),
   name: "read_instructions",
   paged: "history",
-  run: (q) => readInstructionsView(q),
+  pagesInRun: true,
+  run: (q, caller) => readInstructionsView(q, undefined, caller.page),
   says: [
     "How he told Life to behave, in force now, grouped by scope (JSON); `history` adds the lines replaced or ended.",
     "How he told Life to behave, in force now (JSON `groups`: Everything, People and organizations, Projects, Matters, Chats, an empty one left out). Each line: `id`, `scope` and its `name`, `label` (its effect as he reads it; none: Life follows his words), `text`, `said` (his words), `at`, `until`, `via` (`tap`: set on his screen), `deciding` (it holds on its scope), `overriddenFor` (narrower scopes where a later line holds instead). `history`: the lines replaced (`replacedBy`) or ended. " +

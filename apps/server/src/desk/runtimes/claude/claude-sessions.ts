@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMeasuredCopy } from "../../../core/clock";
-import { linesOf } from "../../../core/file-lines";
+import type { LinePage } from "../../../core/file-lines";
+import { linesOf, readLinePage } from "../../../core/file-lines";
 import { firstFileOf } from "../../../core/files";
 import { log } from "../../../core/log";
 import { exec } from "../../../core/proc";
@@ -85,9 +86,9 @@ export async function listInClaudeApp(a: Agent, ref: string) {
 
 /** Claude session `ref`'s exchanges (`claudeExchangesOf`), none when it has no transcript. */
 // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
-export async function readClaudeExchanges(ref: string) {
+export async function readClaudeExchanges(ref: string, page?: LinePage) {
   const file = transcriptOf(ref);
-  return file === undefined ? [] : claudeExchangesOf(linesOf(file));
+  return file === undefined ? [] : claudeExchangesOf(readLinePage(file, page));
 }
 
 /** An answer's `usage`, as Claude's API counts it (cache reads apart, cache writes billed as input). */
