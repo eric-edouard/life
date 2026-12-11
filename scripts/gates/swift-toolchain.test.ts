@@ -75,11 +75,13 @@ const TARGET_CALL = /\.(?:target|testTarget|executableTarget)\(/gu;
 
 describe("swift strictness", (): void => {
   it("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", async (): Promise<void> => {
-    for (const [dir] of SWIFT_PACKAGES) {
-      // biome-ignore lint/performance/noAwaitInLoops: four small manifests
-      const manifest = await Bun.file(
-        `${LIFE_CODE_DIR}/${dir}/Package.swift`
-      ).text();
+    const manifests = await Promise.all(
+      SWIFT_PACKAGES.map(
+        ([dir]: readonly [string, string]): Promise<string> =>
+          Bun.file(`${LIFE_CODE_DIR}/${dir}/Package.swift`).text()
+      )
+    );
+    for (const manifest of manifests) {
       expect(laxPackageErrors(manifest)).toStrictEqual([]);
       expect(manifest.match(/swiftSettings: kSettings/gu)).toHaveLength(
         (manifest.match(TARGET_CALL) ?? []).length

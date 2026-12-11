@@ -6,10 +6,9 @@ import { SWIFT_PACKAGES } from "./swift-check-steps";
 
 const RULES = ["capture_variable", "typesafe_array_init", "unused_import"];
 
-let hasFindings = false;
-for (const [dir, name] of SWIFT_PACKAGES) {
+// A package built from nothing, with every compiler command written to the returned log.
+const compilerLogOf = async (dir: string, name: string): Promise<string> => {
   const scratch = `.build/analyze-${name}`;
-  // biome-ignore lint/performance/noAwaitInLoops: one package build at a time
   await rm(scratch, { force: true, recursive: true });
   const build = execSyncResult([
     "swift",
@@ -26,16 +25,31 @@ for (const [dir, name] of SWIFT_PACKAGES) {
   if (build.code !== 0) {
     throw new Error(`${dir} failed to build: see ${log}`);
   }
+  return log;
+};
+
+// One package at a time: each is a whole build. Returns whether any has findings.
+const analyze = async ([first, ...rest]: (readonly [
+  string,
+  string,
+])[]): Promise<boolean> => {
+  if (!first) {
+    return false;
+  }
+  const [dir, name] = first;
+  const log = await compilerLogOf(dir, name);
   const lint = execSyncResult([
     "swiftlint",
     "analyze",
     "--strict",
     "--compiler-log-path",
     log,
-    ...RULES.flatMap((rule) => ["--only-rule", rule]),
+    ...RULES.flatMap((rule: string): string[] => ["--only-rule", rule]),
     dir,
   ]);
   process.stdout.write(`${dir}\n${lint.stdout}${lint.stderr}`);
-  hasFindings ||= lint.code !== 0;
-}
-process.exitCode = hasFindings ? 1 : 0;
+  const hasRest = await analyze(rest);
+  return hasRest || lint.code !== 0;
+};
+
+process.exitCode = (await analyze([...SWIFT_PACKAGES])) ? 1 : 0;
