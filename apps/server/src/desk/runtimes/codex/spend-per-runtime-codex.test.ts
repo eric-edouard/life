@@ -35,7 +35,8 @@ const SILENT_WITHIN_MS = 300;
 
 /**
  * A made-up `codex app-server`: each turn spends 100 in and 10 out on the thread's total, then ends by its prompt's mark:
- * `[fail]`, `[hang]` (until interrupted), else completed.
+ * `[fail]`, `[hang]` (until interrupted), else completed. A `[late helper]` turn spends nothing of its own and hangs; its
+ * interrupt writes the turn's end, then its helper's totals, then the reply.
  */
 const FAKE_CODEX = runtimeFakeProgram(`
 let input = 0;
@@ -73,26 +74,28 @@ process.stdin.on("data", (chunk) => {
         send({ method: "item/started", params: { ...t, item: { id: "c1", receiverThreadIds: ["thr_helper"], type: "collabAgentToolCall" } } });
         send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h1", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 1000, outputTokens: 100, totalTokens: 1100 } } } });
       }
-      if (text.includes("[hang]")) active = t;
+      if (isLate) active = { ...t, isLate };
+      else if (text.includes("[hang]")) active = t;
       else if (text.includes("[fail]")) end(t, "failed", { message: "provider down" });
       else end(t, "completed");
-      if (isLate) {
-        // A subagent still spending once its parent's turn (which spent nothing of its own) ended: heard between turns.
+    } else if (msg.method === "turn/interrupt") {
+      if (active) end(active, "interrupted");
+      if (active?.isLate) {
+        // A subagent still spending once its parent's turn ended: heard between turns.
         send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h2", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 5000, outputTokens: 500, totalTokens: 5500 } } } });
       }
-    } else if (msg.method === "turn/interrupt") {
-      send({ id: msg.id, result: {} });
-      if (active) end(active, "interrupted");
       active = null;
+      // Last: the client's cancel waits for it, so it has heard every line above.
+      send({ id: msg.id, result: {} });
     }
   }
 });
 `);
 
-const runtime = (): Runtime =>
+const runtime = (silentWithin = SILENT_WITHIN_MS): Runtime =>
   codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, MIN, {
     readProgram: (): string => FAKE_CODEX,
-    silentWithin: SILENT_WITHIN_MS,
+    silentWithin,
   });
 
 /** A made-up `token_count` line of a rollout, `ms` after `after`: the thread's total then. */
@@ -168,28 +171,40 @@ describe("the codex runtime's spend per turn", () => {
 const WITH_HELPER = { in: 1100, out: 110 };
 
 describe("codex-subagent-tokens-count", () => {
-  it("a Codex turn's usage counts the tokens its subagent's thread spent", async () => {
-    const rt = runtime();
-    const first = await rt.start(agent, "Go");
-    await first.ended;
-    const end = await (await rt.send(agent, first.ref, "[helper]")).ended;
-    await rt.stop(first.ref);
-    expect({
-      in: end.usage?.tokensIn,
-      out: end.usage?.tokensOut,
-    }).toStrictEqual(WITH_HELPER);
-  });
+  it(
+    "a Codex turn's usage counts the tokens its subagent's thread spent",
+    async () => {
+      const rt = runtime();
+      const first = await rt.start(agent, "Go");
+      await first.ended;
+      const end = await (await rt.send(agent, first.ref, "[helper]")).ended;
+      await rt.stop(first.ref);
+      expect({
+        in: end.usage?.tokensIn,
+        out: end.usage?.tokensOut,
+      }).toStrictEqual(WITH_HELPER);
+    },
+    TEST_RUNTIME_TIMEOUT_MS
+  );
 
-  it("a subagent's totals heard between turns never become its parent thread's total", async () => {
-    const rt = runtime();
-    const first = await rt.start(agent, "Go");
-    await first.ended;
-    await (await rt.send(agent, first.ref, "[helper] [late helper]")).ended;
-    const next = await (await rt.send(agent, first.ref, "Next")).ended;
-    await rt.stop(first.ref);
-    expect({
-      in: next.usage?.tokensIn,
-      out: next.usage?.tokensOut,
-    }).toStrictEqual({ in: 100, out: 10 });
-  });
+  it(
+    "a subagent's totals heard between turns never become its parent thread's total",
+    async () => {
+      // Never the silent-model stop: only the cancel below may end the hung turn.
+      const rt = runtime(MIN);
+      const first = await rt.start(agent, "Go");
+      await first.ended;
+      const late = await rt.send(agent, first.ref, "[helper] [late helper]");
+      await late.begun;
+      await rt.cancel(first.ref);
+      await late.ended;
+      const next = await (await rt.send(agent, first.ref, "Next")).ended;
+      await rt.stop(first.ref);
+      expect({
+        in: next.usage?.tokensIn,
+        out: next.usage?.tokensOut,
+      }).toStrictEqual({ in: 100, out: 10 });
+    },
+    TEST_RUNTIME_TIMEOUT_MS
+  );
 });
