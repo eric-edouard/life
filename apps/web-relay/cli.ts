@@ -1,4 +1,5 @@
-import { CAA_NONE, porkbunDns } from "./dns";
+import { retireName } from "./admin";
+import { porkbunDns } from "./dns";
 import { openStore } from "./store";
 
 // The relay's one hand command, run on its machine (`fly ssh console -a hostedbyme`): `bun cli.js retire <name>` takes a
@@ -14,9 +15,12 @@ if (!store.byName(name)) {
   console.error(`no name ${name}`);
   process.exit(1);
 }
-store.retire(name);
-await porkbunDns(
-  process.env.PORKBUN_API_KEY ?? "",
-  process.env.PORKBUN_SECRET_API_KEY ?? ""
-).setNameRecords(name, CAA_NONE);
+await retireName(
+  store,
+  porkbunDns(
+    process.env.PORKBUN_API_KEY ?? "",
+    process.env.PORKBUN_SECRET_API_KEY ?? ""
+  ),
+  name
+);
 console.log(`retired ${name}`);

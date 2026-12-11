@@ -1,4 +1,5 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, test as it, spyOn, test } from "bun:test";
+import type { NewName } from "./admin";
 import { clientDataHashOf } from "./app-attest";
 import type { Dns } from "./dns";
 // biome-ignore lint/performance/noNamespaceImport: test spies on randomName
@@ -26,7 +27,7 @@ function fakeDns(txt: Txt = {}) {
   return { caa, dns };
 }
 
-function deskWith(txt?: Txt) {
+function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
   const { caa, dns } = fakeDns(txt);
   const store = openStore(":memory:");
   let root = "";
@@ -39,6 +40,7 @@ function deskWith(txt?: Txt) {
     appId,
     dns,
     now: current,
+    onNewName,
     get rootPem() {
       return root;
     },
@@ -77,7 +79,7 @@ function deskWith(txt?: Txt) {
   return { caa, current, desk, later, signUp, store };
 }
 
-test("relay-signup-random-name-caa: a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
+it("relay-signup-random-name-caa: a signed-up Mac gets a random name, its CAA record naming its account, HTTP-01 only", async () => {
   const { caa, signUp, store } = deskWith();
   const answer = (await signUp(mac)) as { address: string; name: string };
   expect(answer.name).toMatch(RANDOM_NAME);
@@ -121,7 +123,31 @@ test("relay-signup-name-not-free: a picked name is checked live, then kept; a re
   expect(back).toMatchObject({ name: "sam-notes" });
 });
 
-test("relay-signup-new-account-moves-caa: a returning Mac with a new account proves itself again and its CAA record moves", async () => {
+describe("new names", (): void => {
+  test("relay-signup-new-name-alert: only a newly stored name is announced, with the week's count; paused sign-ups refuse new Macs only", async (): Promise<void> => {
+    const alerts: NewName[] = [];
+    const { signUp, store } = deskWith(undefined, (name: NewName): void => {
+      alerts.push(name);
+    });
+    await signUp(mac, { name: "sam-notes" });
+    // The same Mac reading its address back is no new name.
+    await signUp(mac);
+    const [kim = "", newcomer = ""] = ["b", "c"].map((c: string): string =>
+      c.repeat(mac.length)
+    );
+    await signUp(kim, { name: "kim-notes" });
+    store.setSignupsPaused(true);
+    expect(await signUp(newcomer)).toStrictEqual({
+      error: "signups paused",
+    });
+    expect(await signUp(mac)).toMatchObject({ name: "sam-notes" });
+    expect(
+      alerts.map((a: NewName): string => `${a.name} ${a.count}/${a.cap}`)
+    ).toStrictEqual(["sam-notes 1/10", "kim-notes 2/10"]);
+  });
+});
+
+it("relay-signup-new-account-moves-caa: a returning Mac with a new account proves itself again and its CAA record moves", async () => {
   const { caa, signUp } = deskWith();
   await signUp(mac, { name: "sam-notes" });
   const other = "https://acme-v02.api.letsencrypt.org/acme/acct/999";
@@ -131,7 +157,7 @@ test("relay-signup-new-account-moves-caa: a returning Mac with a new account pro
   expect(caa.get("sam-notes")).toContain("acct/999");
 });
 
-test("relay-check-name-status: check answers blocked with its reason, malformed, and retired", async () => {
+it("relay-check-name-status: check answers blocked with its reason, malformed, and retired", async () => {
   const { desk, signUp, store } = deskWith();
   expect(await desk.answer({ name: "my-login", op: "check" }, mac)).toEqual({
     reason: "sign-in",
@@ -259,9 +285,9 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
     pick.mockRestore();
   }
 
-  // Weekly cap (40/week) is backed by SQLite created_at, so a fresh signupDesk on the same store enforces it.
+  // Weekly cap (10/week) is backed by SQLite created_at, so a fresh signupDesk on the same store enforces it.
   const now = current();
-  for (let i = 1; i < 40; i += 1) {
+  for (let i = 1; i < 10; i += 1) {
     store.add(
       `name${String(i).padStart(4, "0")}`,
       i.toString(16).padStart(64, "0"),
@@ -281,14 +307,14 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
     secret: Buffer.alloc(32, 2),
     store,
   } as never);
-  const mac41 = "f".repeat(64);
+  const mac11 = "f".repeat(64);
   const { challenge } = (await restarted.answer(
     { op: "challenge" },
-    mac41
+    mac11
   )) as { challenge: string };
   const made = makeAttestation(
     appId,
-    clientDataHashOf(Buffer.from(challenge, "base64"), mac41, account)
+    clientDataHashOf(Buffer.from(challenge, "base64"), mac11, account)
   );
   root2 = made.rootPem;
   expect(
@@ -300,13 +326,13 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
         keyId: made.keyId.toString("base64"),
         op: "signup",
       },
-      mac41
+      mac11
     )
   ).toEqual({ error: "too many new addresses, try later" });
 
   // After 7 days pass, the cap lifts cleanly.
   later(7 * 24 * 3_600_000 + 1000);
-  expect(await signUp(mac41)).toMatchObject({
+  expect(await signUp(mac11)).toMatchObject({
     address: expect.stringContaining(".hostedbyme.app"),
   });
   expect(desk).toBeDefined();

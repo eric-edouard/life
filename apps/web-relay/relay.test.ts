@@ -1,7 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, test as it, test } from "bun:test";
 import { once } from "node:events";
 import type { AddressInfo, Socket } from "node:net";
 import { connect as tcp } from "node:net";
+import { ADMIN_PORT } from "./admin";
 import {
   ACME_ALPN,
   acmeHandler,
@@ -148,7 +149,7 @@ async function until(check: () => boolean) {
   expect(check()).toBe(true);
 }
 
-test("relay-tls-routes-by-name: a known name's TLS bytes go to its Mac unopened, ClientHello first, and the Mac's bytes come back", async () => {
+it("relay-tls-routes-by-name: a known name's TLS bytes go to its Mac unopened, ClientHello first, and the Mac's bytes come back", async () => {
   const hello = await helloFor("sam.hostedbyme.app");
   const fake = fakeStream("server bytes", hello.length + 5);
   const dialed: string[] = [];
@@ -669,7 +670,7 @@ test("relay-signup-streams-capped: a connection's fifth stream waits until one o
   await until(() => asks.every((ask) => ask.written.length === 1));
 });
 
-test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw, and Fly lets the relay see past its total", async () => {
+test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw, the kill switch sits behind Fly's TLS, and Fly lets the relay see past its total", async () => {
   const configProblemsOf = (toml: string) => {
     const config = Bun.TOML.parse(toml) as {
       services: {
@@ -680,7 +681,11 @@ test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw,
     };
     const tls = config.services.find((s) => s.internal_port === 443);
     const web = config.services.find((s) => s.internal_port === 80);
+    const admin = config.services.find((s) => s.internal_port === ADMIN_PORT);
     return [
+      ...(admin?.ports.every((p) => p.handlers?.join() === "tls,http")
+        ? []
+        : ["the kill switch needs Fly's TLS"]),
       ...(tls?.ports.every((p) => p.handlers?.join() === "proxy_proto")
         ? []
         : ["443 needs the proxy_proto handler"]),

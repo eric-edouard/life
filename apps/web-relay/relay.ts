@@ -1,6 +1,7 @@
 import type { Socket } from "node:net";
 import { createServer } from "node:net";
 import type { Connection, Endpoint, Incoming } from "@number0/iroh";
+import { ADMIN_PORT, adminHandler, newNameAlertOf } from "./admin";
 
 type Iroh = typeof import("@number0/iroh");
 
@@ -50,7 +51,7 @@ const PER_MAC = 4;
 /** A sign-up connection's whole life: a Mac asks once and closes (`web-address.ts` `askRelay`). */
 const SIGNUP_LIFETIME_MS = 30_000;
 const STREAMS_PER_CONNECTION = 4;
-/** Open connections to Macs (two ALPNs each), above the names a year of sign-ups gives (40 a week). */
+/** Open connections to Macs (two ALPNs each), above the names years of sign-ups give (10 a week). */
 const MAX_DIALED = 4096;
 /** Let's Encrypt's challenge asks on 80 at once: per host (its vantage points ask together), and in all. */
 const ACME_PER_HOST = 8;
@@ -58,9 +59,10 @@ const ACME_IN_FLIGHT = 64;
 const ACME_WAIT_MS = 5000;
 const ACME_TOKEN = /^\/\.well-known\/acme-challenge\/([A-Za-z0-9_-]{16,128})$/;
 
+const envOf = (key: string): string | undefined => process.env[key];
 const need = (key: string) => {
-  const value = process.env[key];
-  if (!value) {
+  const value = envOf(key) ?? "";
+  if (value === "") {
     throw new Error(`${key} is not set`);
   }
   return value;
@@ -94,6 +96,20 @@ export function macDialer(
     return connection;
   };
   return {
+    /** Closes every connection to the Mac, so each visitor's tunnel to it ends now (the kill switch). */
+    close(macId: string): void {
+      const keys = [...open.keys()].filter((key) =>
+        key.startsWith(`${macId} `)
+      );
+      for (const key of keys) {
+        // A connection that never opened has nothing to close.
+        open.get(key)?.then(
+          (c) => c.close(0n, [...Buffer.from("retired")]),
+          () => undefined
+        );
+        open.delete(key);
+      }
+    },
     /** A new stream to the Mac on `alpn`, over its open connection or a fresh one if that one failed. */
     async stream(macId: string, alpn: number[]) {
       try {
@@ -121,7 +137,7 @@ export interface Timings {
  */
 export function serveTls(
   store: Store,
-  dialer: Dialer,
+  dialer: Pick<Dialer, "stream">,
   { helloMs = HELLO_WAIT_MS, idleMs = IDLE_MS }: Timings = {},
   slots = visitorSlotsOf()
 ) {
@@ -492,9 +508,14 @@ async function main() {
   const iroh = await import("@number0/iroh");
   const { Endpoint: EndpointClass, presetMinimal, RelayMode } = iroh;
   const store = openStore(process.env.STORE_PATH ?? "/data/relay.sqlite");
+  const dns = porkbunDns(
+    need("PORKBUN_API_KEY"),
+    need("PORKBUN_SECRET_API_KEY")
+  );
   const desk = signupDesk({
     appId: need("APP_ID"),
-    dns: porkbunDns(need("PORKBUN_API_KEY"), need("PORKBUN_SECRET_API_KEY")),
+    dns,
+    onNewName: newNameAlertOf(envOf),
     secret: Buffer.from(need("RELAY_SECRET"), "hex"),
     store,
   });
@@ -509,6 +530,18 @@ async function main() {
   const dialer = macDialer(endpoint, iroh);
   serveTls(store, dialer).listen(443);
   Bun.serve({ fetch: acmeHandler(store, dialer), port: 80 });
+  const adminSecret = envOf("RELAY_ADMIN_SECRET");
+  if (adminSecret !== undefined && adminSecret !== "") {
+    Bun.serve({
+      fetch: adminHandler({
+        closeMac: dialer.close,
+        dns,
+        secret: adminSecret,
+        store,
+      }),
+      port: ADMIN_PORT,
+    });
+  }
   console.log(`web relay for ${DOMAIN}: iroh id ${endpoint.id()}`);
   await serveSignups(endpoint, desk);
 }

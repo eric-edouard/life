@@ -27,10 +27,11 @@ minute per Mac, and holds one sign-up or domain change per Mac and 32 in all wai
 its address back with no proof. Otherwise the challenge must be this Mac's, within its day, and the App Attest
 `attestation` (from the iPhone app, over the challenge, the Mac's id and the account) must verify. A returning Mac with a
 new account keeps its name, and its CAA record is moved to the new account. A new Mac takes `name` when it is free (else
-`name not free`), or a random one; at most 40 new names a week in all (`too many new addresses, try later`). The name's
-CAA record, naming that Mac's account, is written before the name is stored. Errors: `not a Let's Encrypt account`,
-`this Mac's address was retired`, `challenge unknown or expired`, `attestation refused: …`. Sign-ups and domain changes
-run one at a time.
+`name not free`), or a random one; at most 10 new names a week in all (`too many new addresses, try later`), none while
+the kill switch has paused sign-ups (`signups paused`, checked before the proof). The name's CAA record, naming that
+Mac's account, is written before the name is stored; each new name is then mailed to the relay's operator (below).
+Errors: `not a Let's Encrypt account`, `this Mac's address was retired`, `challenge unknown or expired`,
+`attestation refused: …`. Sign-ups and domain changes run one at a time.
 
 `own-domain`: the Mac must already hold an address (`no address yet`), the domain must not be one of the relay's own
 (`not a domain`), and the TXT record `_hostedbyme.<domain>` must hold this Mac's id; whichever Mac that record names
@@ -56,6 +57,22 @@ At most 2,000 visitors' connections are open; a new one closes the idlest connec
 counts against its address (an IPv6 address by its /64), 64 at most; once routed, against its address and name, 256 at
 most, so many installs behind one address never crowd each other out. The relay holds at most 4,096 connections to
 Macs.
+
+## The kill switch: the relay's operator
+
+Sign-ups are invite only (the owner's ruling on #3019), so each new name sends one mail through Resend (`admin.ts`):
+the address, the time in UTC, the week's count out of 10, the Mac id's first 12 characters, and a kill link. The mail
+is never awaited and gives up after 5 seconds; with its settings unset it is off, said once at start.
+
+The link is `https://relay.hostedbyme.app:8443/_admin/kill?token=<token>`, served on its own port behind Fly's TLS, so
+it never meets a Mac's name on 443 or an ACME path on 80. A token is `<kind>.<name>.<expiry ms>.<HMAC-SHA256>` under
+`RELAY_ADMIN_SECRET`, for 30 days; `kill` allows `revoke` and `revoke-pause`, `resume` allows `resume`.
+
+- `GET` checks the token and shows its buttons, changing nothing (a mail client may open links on its own).
+- `POST` (form fields `token`, `action`) does the one pressed: `revoke` retires the name (its route and own domain gone,
+  never given out again), writes its no-issue CAA record and closes every connection to its Mac; `revoke-pause` also
+  pauses all new sign-ups in the store, across restarts, and answers with a signed "Resume sign-ups" button.
+- A missing, tampered or expired token, or an action its kind doesn't allow, is a bare `403`.
 
 ## Rules
 
@@ -85,7 +102,11 @@ names).
 | Name shape | `relay-name-shape` |
 | Blocked names | `relay-name-blocked` |
 | A host is a name one label under the domain | `relay-host-one-label` |
-| 40 new names a week; an empty name or the apex is never written to DNS (A5) | `relay-empty-name-apex` |
+| 10 new names a week; an empty name or the apex is never written to DNS (A5) | `relay-empty-name-apex` |
+| Only a newly stored name is mailed; paused sign-ups refuse new Macs only | `relay-signup-new-name-alert` |
+| The mail: its subject, count, kill link and timeout | `relay-new-name-alert` |
+| Kill switch: `GET` never acts; `revoke-pause` retires, closes, pauses across a reopen | `relay-kill-switch` |
+| Kill switch: a bad token is a bare 403 | `relay-kill-switch-bad-token` |
 | An own domain needs an address, a domain shape and its TXT record | `relay-own-domain` |
 | Port 80: only a challenge path is asked of a Mac, anything else redirects | `relay-acme-token-shape` |
 | Port 80: an unknown host is 404 | `relay-acme-unknown-host` |

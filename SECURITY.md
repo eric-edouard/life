@@ -171,7 +171,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
     (Apple's certificate for the app's key: no person, no device name). Visitors' traffic to the address passes through it
     encrypted: TLS ends on this Mac, which alone holds the certificate's key, so the relay sees which name was asked,
     IP addresses, when and how much, never content. The domain's owner could get a certificate for the address against
-    its per-name CAA record; Cert Spotter below finds one within a day.
+    its per-name CAA record; Cert Spotter below finds one within a day. The relay mails its operator each new name
+    (Resend, `api.resend.com`, from the relay on Fly, never from a Mac): the address, when, the week's count and the
+    first 12 characters of this Mac's id, with a kill switch to retire it (`apps/web-relay/admin.ts`; off with
+    `RELAY_ALERT_RESEND_KEY` unset).
   - to Let's Encrypt (`acme-v02.api.letsencrypt.org`, through acme-client): the address, for its certificate, about every
     60 days. Every certificate is public in Certificate Transparency logs: the address is public, nothing else.
   - to Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it whose key isn't this

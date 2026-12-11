@@ -7165,7 +7165,7 @@
         {
           "id": "limited",
           "grade": "B",
-          "ask": "Is sign-up rate-limited?"
+          "ask": "Is sign-up bounded by a global weekly cap, each new name mailed to the operator with a one-click kill switch (the owner's ruling on #3019, in place of a per-device limit)?"
         },
         {
           "id": "no-repoint",
