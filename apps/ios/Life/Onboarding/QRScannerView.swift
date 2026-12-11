@@ -92,13 +92,13 @@ final class CameraQRController: UIViewController, DataScannerViewControllerDeleg
         view.addSubview(note)
     }
 
-    func dataScanner(
+    internal func dataScanner(
         _: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems _: [RecognizedItem]
     ) {
         receive(addedItems)
     }
 
-    func dataScanner(
+    internal func dataScanner(
         _: DataScannerViewController, didUpdate updatedItems: [RecognizedItem], allItems _: [RecognizedItem]
     ) {
         receive(updatedItems)
