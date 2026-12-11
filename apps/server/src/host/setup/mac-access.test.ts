@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { DAY } from "../../core/clock";
+import { TCC_DB } from "../../core/file-access";
 import {
   readImessageAutomation,
   writeImessageAutomation,
@@ -35,7 +36,6 @@ import {
   automationCheckAnswerOf,
   automationReadOf,
   startMessagesAutomationCheck,
-  TCC_DB,
 } from "./mac-access";
 
 // An access card (his decision of 28 Nov 2026): one card of steps Life ticks itself from the Mac's statuses, read by

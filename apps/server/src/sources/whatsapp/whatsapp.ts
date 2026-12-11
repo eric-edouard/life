@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, SECOND } from "../../core/clock";
+import { hasFullDiskAccessFor } from "../../core/file-access";
 import { digitsOf } from "../../core/phone-digits";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore, StoreShapeError } from "../../core/sqlite";
@@ -273,7 +274,7 @@ export function readCallHistory(
 ) {
   const history = new Map<string, { at: string; seconds: number }>();
   const file = join(whatsapp, "CallHistory.sqlite");
-  if (!existsSync(file)) {
+  if (!(hasFullDiskAccessFor(file) && existsSync(file))) {
     return history;
   }
   let db: Database | undefined;

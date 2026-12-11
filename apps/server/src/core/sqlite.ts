@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { BoundedCache } from "./cached";
 import { clock } from "./clock";
+import { fullDiskErrorOf, hasFullDiskAccessFor } from "./file-access";
 
 /**
  * A SQLite store opened to write, in WAL mode. The wait comes first: a reader rebuilding the WAL index just after
@@ -23,9 +24,13 @@ export function openWritable(
 /**
  * A SQLite store opened to read, never to write: an app's store, Life's archive or its search index, which their
  * writers update meanwhile. It waits up to 5 s for a writer instead of failing at once with "database is locked",
- * which readers running side by side (the bench's runs, the night beside the archive) otherwise hit.
+ * which readers running side by side (the bench's runs, the night beside the archive) otherwise hit. A store macOS
+ * guards is refused before the open while Full Disk Access is off (`hasFullDiskAccessFor`).
  */
 export function openReadOnly(path: string) {
+  if (!hasFullDiskAccessFor(path)) {
+    throw fullDiskErrorOf(basename(path));
+  }
   const db = new Database(path, { readonly: true });
   db.run("pragma busy_timeout = 5000");
   db.run("pragma cache_size = -2048");
@@ -199,9 +204,14 @@ const schemaVersionOf = (db: Database) =>
   db.query<{ schema_version: number }, []>("pragma schema_version").get()
     ?.schema_version ?? 0;
 
-/** The kept connection to `path`, opened again when the file was replaced or its tables changed; none when it is gone. */
+/**
+ * The kept connection to `path`, opened again when the file was replaced or its tables changed; none when it is gone,
+ * or macOS guards it and Full Disk Access is off (`hasFullDiskAccessFor`: asked first, its stat alone would throw).
+ */
 function keptStoreOf(path: string) {
-  const s = statSync(path, { throwIfNoEntry: false });
+  const s = hasFullDiskAccessFor(path)
+    ? statSync(path, { throwIfNoEntry: false })
+    : undefined;
   const kept = keptOpen.get(path);
   if (
     kept &&
