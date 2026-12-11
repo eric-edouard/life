@@ -355,7 +355,13 @@
     "release-exact-sha-e2e-required",
     "phone-ota-restores-previous-feed",
     "release-repeated-rollback-alert-once",
-    "script-process-lifecycle"
+    "script-process-lifecycle",
+    "guarded-store-without-full-disk-access-reads-absent",
+    "voice-run-takes-launchd-stamps",
+    "chat-row-draft-shows-stored-suggestion",
+    "unplaced-chat-shows-network-picture",
+    "chat-row-suggestion-draft-decodes",
+    "chat-page-read-observes-no-bookkeeping"
   ],
   "retired": {
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",
