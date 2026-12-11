@@ -122,6 +122,16 @@ func gate() -> (wait: @Sendable () async -> Void, open: () -> Void) {
     open()
     await wanting.value
     #expect(life.pictureCalls.withLock { $0.count } == 1)
+    // Regression case `kit-bounded-client-state`: the party book never holds more than its cap.
+    let cappedParties = PartyBook(
+        pictures: PictureCache(directory: nil), generation: PairingGeneration(), maxEntries: 3)
+    let capPairing: Int = cappedParties.generation.current
+    for capIndex in 0..<4 {
+        cappedParties.remember(
+            [Party(ref: "person:p\(capIndex)", name: "P\(capIndex)", kind: .person, line: nil, picture: nil)],
+            at: later, pairing: capPairing)
+    }
+    #expect(cappedParties.byRef.count == 3)
 }
 
 @MainActor @Test func aNewPairingOfTheSameLifeTellsTheScreensToReadAgain() {
