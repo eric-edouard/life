@@ -1,6 +1,7 @@
 import AppKit
 import LifeAppCore
 import LifeAppWire
+import LifeWire
 import SwiftUI
 import WebKit
 

@@ -1,8 +1,11 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
+import { withoutNewSwiftRules } from "./baselines";
 import { baselineProblemsOf } from "./findings-baseline";
 import { isPreviewDebugOnly } from "./swift-ast";
 import { isSwiftTest } from "./swift-baseline";
+import ceilings from "./swift-ceilings.json" with { type: "json" };
 import { swiftGateStepsOf } from "./swift-check-steps";
+import { ceilingFindingsOf } from "./swift-lint";
 
 it("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", (): void => {
   expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
@@ -67,4 +70,54 @@ it("swift gates run on Swift/config changes and full checks, never plain TS push
       swiftGateStepsOf(["rules/swift/no-detached-task.yml"], false, "darwin")
     )
   ).toStrictEqual(["swift ast", "swift ast fixtures"]);
+});
+
+describe("swift ratchets", (): void => {
+  it("swift-size-ceilings: a size past the codebase's worst fails, production and tests apart", (): void => {
+    const found = (key: string, path: string, size: number): string[] =>
+      ceilingFindingsOf([
+        { key, line: 1, message: `${key}: currently spans ${size}`, path },
+      ]).map((finding): string => finding.key);
+    const limit = ceilings.function_body_length.production;
+    const source = "apps/ios/Kit/Sources/A/A.swift";
+    const tests = "apps/ios/Kit/Tests/ATests/A.swift";
+    expect(found("function_body_length", source, limit)).toStrictEqual([]);
+    expect(found("function_body_length", source, limit + 1)).toStrictEqual([
+      "ceiling/function_body_length",
+    ]);
+    expect(found("function_body_length", tests, limit + 1)).toStrictEqual([]);
+    expect(found("force_try", source, Number.MAX_SAFE_INTEGER)).toStrictEqual(
+      []
+    );
+  });
+
+  it("swift-new-ast-rule: only a rule the base lacked may add its count", (): void => {
+    const kept = {
+      // No `swift-` prefix, and a rule with no file at the head: neither is a new rule.
+      "made-up": 1,
+      "swift-fake": 1,
+      "swift-unchecked-sendable:a/b.swift:x": 1,
+    };
+    const inventory = { ...kept, "swift-new": 1 };
+    const isAtBase = (path: string): boolean =>
+      path === "rules/swift/unchecked-sendable.yml";
+    const hasAtHead = (path: string): boolean =>
+      path !== "rules/swift/fake.yml";
+    expect(
+      withoutNewSwiftRules(
+        "scripts/gates/swift-ast-baseline.json",
+        inventory,
+        isAtBase,
+        hasAtHead
+      )
+    ).toStrictEqual(kept);
+    expect(
+      withoutNewSwiftRules(
+        "scripts/gates/other.json",
+        inventory,
+        isAtBase,
+        hasAtHead
+      )
+    ).toStrictEqual(inventory);
+  });
 });

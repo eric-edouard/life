@@ -1,3 +1,5 @@
+import Foundation
+
 /// A chat's network as he knows it ("WhatsApp", "iMessage"), from the source Life names it by; "The chat" when none.
 public enum NetworkName {
     public static func name(_ source: String?) -> String {

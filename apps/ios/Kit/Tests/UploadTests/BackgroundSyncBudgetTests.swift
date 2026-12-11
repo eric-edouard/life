@@ -3,6 +3,7 @@ import BackgroundWork
 import CaptureTypes
 import Foundation
 import Library
+import SourceStore
 import Synchronization
 import Testing
 @testable import Upload

@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
-import { existedAtOf, risesOf } from "./baselines";
+import { existedAtOf, risesOf, withoutNewSwiftRules } from "./baselines";
 
 const SOURCE_PATTERN = /\s*\n\s*/gu;
 
@@ -101,12 +101,13 @@ export const checkFindingBaseline = (
   const problems = baselineProblemsOf(baseline, actual);
   // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
   if (old.exitCode === 0) {
+    const existedAtBase = existedAtOf(base, ".");
     problems.push(
       ...risesOf(
         JSON.parse(old.stdout.toString()),
-        inventory,
+        withoutNewSwiftRules(file, inventory, existedAtBase, existsSync),
         "baseline",
-        existedAtOf(base, ".")
+        existedAtBase
       )
     );
   }

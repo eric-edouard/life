@@ -49,14 +49,11 @@ extension OnboardingFlowView {
     }
 
     var pairTitle: String {
-        if let offer = life.pairOffer {
-            switch offer.phase {
-            case .confirming: return "Confirm your computer"
-            case .pairing: return "Connecting…"
-            case .done: return offer.isAllKept ? "Paired with your computer" : "Could not pair"
-            }
-        } else {
-            return GlanceCopy.pairWithYourComputer
+        guard let offer = life.pairOffer else { return GlanceCopy.pairWithYourComputer }
+        switch offer.phase {
+        case .confirming: return "Confirm your computer"
+        case .pairing: return "Connecting…"
+        case .done: return offer.isAllKept ? "Paired with your computer" : "Could not pair"
         }
     }
 
@@ -68,19 +65,16 @@ extension OnboardingFlowView {
     }
 
     var pairLead: String {
-        if let offer = life.pairOffer {
-            // The Mac's address shows once, on the card under this line.
-            let addresses = uniqueAddresses(for: offer)
-            switch offer.phase {
-            case .confirming: return "Connect this iPhone privately\nto your computer."
-            case .pairing: return "Checking \(addresses)\nand opening your private thread."
-            case .done:
-                return offer.isAllKept
-                    ? "Your computer is connected."
-                    : "Something interrupted the connection.\nYou can try again."
-            }
-        } else {
-            return ""
+        guard let offer = life.pairOffer else { return "" }
+        // The Mac's address shows once, on the card under this line.
+        let addresses = uniqueAddresses(for: offer)
+        switch offer.phase {
+        case .confirming: return "Connect this iPhone privately\nto your computer."
+        case .pairing: return "Checking \(addresses)\nand opening your private thread."
+        case .done:
+            return offer.isAllKept
+                ? "Your computer is connected."
+                : "Something interrupted the connection.\nYou can try again."
         }
     }
 

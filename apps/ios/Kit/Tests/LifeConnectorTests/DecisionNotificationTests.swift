@@ -5,6 +5,7 @@
 import Foundation
 import Synchronization
 import Testing
+import UserNotifications
 
 /// A `read_inbox` reply holding `decisions`, as JSON.
 func inbox(_ decisions: [String]) -> String {

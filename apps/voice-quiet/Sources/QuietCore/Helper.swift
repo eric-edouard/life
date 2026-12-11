@@ -38,9 +38,9 @@ public final class Helper: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     private var backoff = Backoff()
     private var reconnecting = false
     // periphery:ignore - retains the timer
-    private var pinger: DispatchSourceTimer?
+    private var pinger: (any DispatchSourceTimer)?
     // periphery:ignore - retains the timer
-    var checker: DispatchSourceTimer?
+    var checker: (any DispatchSourceTimer)?
     var checks = 0
     private let network = NWPathMonitor()
     /// Calls running now, by id: the hello lists them.

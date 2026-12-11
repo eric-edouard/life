@@ -1,0 +1,32 @@
+id: swift-no-legacy-observation
+snapshots:
+  "final class Store { @Published var count = 0 }":
+    labels:
+      - source: Published
+        style: primary
+        start: 21
+        end: 30
+  "final class Store: ObservableObject {}":
+    labels:
+      - source: ObservableObject
+        style: primary
+        start: 19
+        end: 35
+  "struct V: View { @EnvironmentObject var store: Store }":
+    labels:
+      - source: EnvironmentObject
+        style: primary
+        start: 18
+        end: 35
+  "struct V: View { @ObservedObject var store: Store }":
+    labels:
+      - source: ObservedObject
+        style: primary
+        start: 18
+        end: 32
+  "struct V: View { @StateObject var store = Store() }":
+    labels:
+      - source: StateObject
+        style: primary
+        start: 18
+        end: 29

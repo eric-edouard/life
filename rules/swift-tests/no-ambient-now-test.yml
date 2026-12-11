@@ -1,0 +1,7 @@
+id: swift-no-ambient-now
+valid:
+  - "Date(timeIntervalSince1970: 0)"
+  - "now()"
+invalid:
+  - "let at = Date()"
+  - "let at = Date.now"

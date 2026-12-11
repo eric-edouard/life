@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 
 /// Steps 5 and 6, what Life reads: the sources and messaging apps setup offers, his ticks, Google's sign-in and Full
 /// Disk Access. Their state lives on `Setup` (`Setup.swift`).

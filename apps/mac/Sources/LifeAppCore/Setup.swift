@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import LifeAppWire
+import LifeWire
 import Observation
 
 /// The setup's whole state: his answers, each flow's lines, what this Mac and the helper say, and the step he is on. The

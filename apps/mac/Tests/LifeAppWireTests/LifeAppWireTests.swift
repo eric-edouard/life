@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 import Testing
 
 /// What the server's tests write (`fixtures/wire/life/`, `expectWire`), read with the app's own types: a

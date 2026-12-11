@@ -1,7 +1,11 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
-let settings: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+private let kSettings: [SwiftSetting] =
+    [.treatAllWarnings(as: .error)]
+    + [
+        "ExistentialAny", "InferIsolatedConformances", "MemberImportVisibility",
+    ].map { .enableUpcomingFeature($0) }
 
 // The pure wire types shared by Life's Apple clients, without transport or runtime dependencies.
 let package = Package(
@@ -12,14 +16,14 @@ let package = Package(
         .library(name: "LifeWire", targets: ["LifeWire"]),
     ],
     targets: [
-        .target(name: "Wire", swiftSettings: settings),
+        .target(name: "Wire", swiftSettings: kSettings),
         .target(
             name: "LifeWire", dependencies: ["Wire"],
             resources: [
                 .copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json"),
                 .copy("Resources/life-catalog.json"),
-            ], swiftSettings: settings),
-        .testTarget(name: "WireTests", dependencies: ["Wire"], swiftSettings: settings),
-        .testTarget(name: "LifeWireTests", dependencies: ["LifeWire", "Wire"], swiftSettings: settings),
+            ], swiftSettings: kSettings),
+        .testTarget(name: "WireTests", dependencies: ["Wire"], swiftSettings: kSettings),
+        .testTarget(name: "LifeWireTests", dependencies: ["LifeWire", "Wire"], swiftSettings: kSettings),
     ]
 )

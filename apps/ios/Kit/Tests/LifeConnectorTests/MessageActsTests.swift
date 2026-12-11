@@ -4,6 +4,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 // A long-pressed message's acts (§10.5, §5.5): which the menu offers, and what each asks, with a fake Life.
 

@@ -1,4 +1,5 @@
 import Foundation
+import IrohLib
 import Synchronization
 import Testing
 

@@ -7,7 +7,7 @@ import WebKit
 enum NetworkSignInWindow {
     @MainActor private static var window: NSWindow?
     @MainActor private static var flow: NetworkSignIn?
-    @MainActor private static var closeObserver: NSObjectProtocol?
+    @MainActor private static var closeObserver: (any NSObjectProtocol)?
 
     @MainActor
     static func show(network: String, title: String, supervisor: Supervisor, onDone: (@MainActor () -> Void)? = nil) {

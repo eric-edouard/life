@@ -61,11 +61,8 @@ public struct LifeActions: Sendable {
                 emit(Self.ending(of: result)); return
             } catch {
                 let failure = MCPError.of(error)
-                if failure.isTransient {
-                    dropped = ActionFailure(failure)
-                } else {
-                    emit(.failed(ActionFailure(failure))); return
-                }
+                guard failure.isTransient else { emit(.failed(ActionFailure(failure))); return }
+                dropped = ActionFailure(failure)
             }
         }
         emit(.failed(dropped))

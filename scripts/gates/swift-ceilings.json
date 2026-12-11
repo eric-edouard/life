@@ -1,0 +1,22 @@
+{
+  "closure_body_length": {
+    "production": 76,
+    "tests": 30
+  },
+  "cyclomatic_complexity": {
+    "production": 34,
+    "tests": 17
+  },
+  "file_length": {
+    "production": 787,
+    "tests": 785
+  },
+  "function_body_length": {
+    "production": 121,
+    "tests": 604
+  },
+  "type_body_length": {
+    "production": 636,
+    "tests": 439
+  }
+}

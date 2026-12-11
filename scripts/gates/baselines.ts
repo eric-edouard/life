@@ -45,6 +45,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   ],
   "scripts/gates/script-helpers.test.ts": ["ARGV_EXEMPT", "SPAWN_SYNC_EXEMPT"],
   "scripts/gates/surfaces.test.ts": ["CAPS"],
+  "scripts/gates/swift-suppressions.test.ts": ["SWIFT_SUPPRESSIONS"],
   "scripts/gates/swift-toolchain.test.ts": [
     "ESCAPES",
     "APPLE_TARGET_LIMITS",
@@ -95,6 +96,7 @@ export const JSON_TABLES = [
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",
   "scripts/gates/swift-ast-baseline.json",
+  "scripts/gates/swift-ceilings.json",
   "scripts/gates/swiftlint-baseline.json",
   "scripts/gates/ui-copy-repeats.json",
 ];
@@ -343,6 +345,29 @@ export function isMovedOff(
   );
 }
 
+export const SWIFT_AST_BASELINE = "scripts/gates/swift-ast-baseline.json";
+const SWIFT_RULE_PREFIX = /^swift-(?<rule>[^:]+).*$/u;
+
+/** The ast-grep inventory without the new rules (a rule file the head has and the base did not): a new rule's first
+ * count is nothing risen. Any other key stays and is compared. Pure. */
+export const withoutNewSwiftRules = (
+  file: string,
+  inventory: Record<string, number>,
+  hadAtBase: (path: string) => boolean,
+  hasAtHead: (path: string) => boolean
+): Record<string, number> => {
+  if (file !== SWIFT_AST_BASELINE) {
+    return inventory;
+  }
+  return Object.fromEntries(
+    Object.entries(inventory).filter(([key]) => {
+      const rule = SWIFT_RULE_PREFIX.exec(key)?.groups?.rule;
+      const path = `rules/swift/${rule}.yml`;
+      return !(rule && !hadAtBase(path) && hasAtHead(path));
+    })
+  );
+};
+
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue, entry.args]);
 const exemptionKey = (row: Exemption) =>
@@ -396,7 +421,12 @@ export function baselineRisesOf(
       problems.push(
         ...risesOf(
           JSON.parse(sides.base),
-          JSON.parse(sides.head),
+          withoutNewSwiftRules(
+            file,
+            JSON.parse(sides.head),
+            existedAtBase,
+            (path) => headFiles().includes(path)
+          ),
           file,
           existedAtBase
         )

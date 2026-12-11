@@ -16,7 +16,7 @@ public final class MicCapture {
     private let engine = AVAudioEngine()
     private var feed: Task<Void, Never>?
     private var sink: Buffers.Continuation?
-    private var configChange: NSObjectProtocol?
+    private var configChange: (any NSObjectProtocol)?
     private var failure: (any Error)?
 
     public init() throws { recording = try DictationRecording() }

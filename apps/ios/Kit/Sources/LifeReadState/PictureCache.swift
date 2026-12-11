@@ -1,6 +1,7 @@
 import LifeTransport
 import Foundation
 import ImageIO
+import LifeWire
 import Observation
 
 /// The pictures people and organizations show (`read_person_pictures`), on disk by id in the app group's caches, where

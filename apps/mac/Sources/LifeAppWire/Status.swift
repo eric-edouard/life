@@ -1,4 +1,5 @@
 import Foundation
+import LifeWire
 
 /// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
 /// that opens them.

@@ -116,7 +116,7 @@ public struct ChatSignalsResult: Decodable, Sendable, Equatable {
 
     let settings: [Kept]
 
-    public init(from decoder: Decoder) throws { settings = try [Kept](from: decoder) }
+    public init(from decoder: any Decoder) throws { settings = try [Kept](from: decoder) }
 
     /// Whether Life now keeps `signal` on in `source`'s chats; nil when the answer doesn't name the signal.
     public func isOn(_ signal: ChatSignal, source: String) -> Bool? {

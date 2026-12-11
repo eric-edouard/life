@@ -1,5 +1,6 @@
 import AppKit
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 extension Integration {

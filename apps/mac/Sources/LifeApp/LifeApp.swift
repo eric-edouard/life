@@ -18,7 +18,7 @@ import os
 /// opens setup by itself while Life isn't set up or no phone is paired.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var workspaceObservers: [NSObjectProtocol] = []
+    private var workspaceObservers: [any NSObjectProtocol] = []
     private var loginChange: Task<Void, Never>?
     let supervisor: Supervisor
 

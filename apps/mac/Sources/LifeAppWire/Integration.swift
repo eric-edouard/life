@@ -1,8 +1,6 @@
 import LifeWire
 
-/// Life's shared integration shape, with the Mac's setup and menu projections below.
-public typealias Integration = LifeWire.Integration
-
+/// The Mac's setup and menu projections of Life's shared integration shape.
 extension Integration {
     /// Whether he turned it on: anything but off has a row in the menu.
     public var isSwitchedOn: Bool { state != .off }

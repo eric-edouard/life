@@ -1,6 +1,7 @@
 import CaptureTypes
 import Foundation
 import Glance
+import PendantProtocol
 
 /// The one reading of the Pendant that the sheet and the top-bar item share: which state it is in, whether that needs
 /// the owner, and the problems with it, one each. No words: the app says them (`CaptureCondition+Copy`). It is built

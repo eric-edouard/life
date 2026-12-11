@@ -105,7 +105,7 @@ public struct DesignCatalog: Decodable, Equatable, Sendable, ParsedRead, NamesPa
         case basics, blocks, components, draft, version
     }
 
-    public init(from decoder: Decoder) throws {
+    public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // An older reader draws what this build knows: a catalog with no components is the basics alone.
         (version, basics, blocks) = (

@@ -1,6 +1,7 @@
 @testable import LifeWire
 import Foundation
 import Testing
+import Wire
 
 /// `read_settings`' parts beside its settings: Mac steps by section with their shared words, a setting's own step,
 /// paired apps, his profile and the repos agents may post to; an older Life's read has none of them.

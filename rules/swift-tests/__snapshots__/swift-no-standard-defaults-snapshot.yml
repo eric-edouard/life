@@ -1,0 +1,8 @@
+id: swift-no-standard-defaults
+snapshots:
+  "let a = UserDefaults.standard.object(forKey: key)":
+    labels:
+      - source: UserDefaults.standard
+        style: primary
+        start: 8
+        end: 29

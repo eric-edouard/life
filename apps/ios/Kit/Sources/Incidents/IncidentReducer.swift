@@ -1,5 +1,6 @@
 import CaptureTypes
 import Foundation
+import PendantProtocol
 
 /// One owner-facing alert. Each is notified at most once, and cleared only when that specific problem recovers.
 public enum IncidentAlert: String, Sendable, Codable, CaseIterable {

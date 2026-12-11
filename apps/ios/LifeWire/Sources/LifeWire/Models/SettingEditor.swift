@@ -1,3 +1,5 @@
+import Foundation
+
 /// The editable shape Life derives from a setting's validator. Values still go through change_setting.
 public indirect enum SettingEditor: Decodable, Hashable, Sendable {
     public struct Field: Decodable, Hashable, Sendable {

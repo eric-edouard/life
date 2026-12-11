@@ -1,0 +1,18 @@
+id: swift-no-default-file-manager
+language: Swift
+severity: error
+message: Inject the FileManager this target uses
+ignores:
+  - "**/Tests/**"
+  - "**/*Tests.swift"
+  - "**/.build/**"
+  - "**/DerivedData/**"
+  - "**/Frameworks/**"
+files:
+  - apps/ios/Kit/Sources/**
+  - apps/ios/LifeWire/Sources/**
+  - apps/mac/Sources/LifeAppCore/**
+  - apps/mac/Sources/LifeAppWire/**
+  - apps/voice-quiet/Sources/QuietCore/**
+rule:
+  pattern: FileManager.default

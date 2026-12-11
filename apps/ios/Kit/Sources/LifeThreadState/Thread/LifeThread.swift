@@ -466,7 +466,7 @@ public final class LifeThread {
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
         // A matter's words go to its worker alone: his phone's changes wait for his next ask of Life.
         let sent = e.matter == nil ? changes : []
-        let outcome: Result<MainSessionResult, Error>
+        let outcome: Result<MainSessionResult, any Error>
         do {
             let text = try await api.askMainSession(
                 .ask(

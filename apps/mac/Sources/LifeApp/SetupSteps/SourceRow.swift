@@ -1,4 +1,5 @@
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// A source's row (the design's `.irow`): its tick, its app's icon, its name, the ask it answers, its privacy line or its

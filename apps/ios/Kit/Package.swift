@@ -2,7 +2,11 @@
 import PackageDescription
 
 // Platform-independent logic lives here so it builds and tests fast on macOS.
-let settings: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+private let kSettings: [SwiftSetting] =
+    [.treatAllWarnings(as: .error)]
+    + [
+        "ExistentialAny", "InferIsolatedConformances", "MemberImportVisibility",
+    ].map { .enableUpcomingFeature($0) }
 
 let package = Package(
     name: "LifeKit",
@@ -48,67 +52,67 @@ let package = Package(
     targets: [
         .testTarget(
             name: "LifeOnboardingTests",
-            dependencies: ["LifeOnboarding", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: settings),
+            dependencies: ["LifeOnboarding", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: kSettings),
         .testTarget(
             name: "LifeReadStateTests",
-            dependencies: ["LifeReadState", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: settings),
+            dependencies: ["LifeReadState", .product(name: "LifeWire", package: "LifeWire")], swiftSettings: kSettings),
         .target(
             name: "LifeOnboarding", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "LifeActions",
             dependencies: [.product(name: "LifeWire", package: "LifeWire"), "LifeTransport", "LifeReadState"],
-            swiftSettings: settings),
-        .target(name: "CaptureTypes", dependencies: ["PendantProtocol"], swiftSettings: settings),
-        .target(name: "BackgroundWork", swiftSettings: settings),
-        .testTarget(name: "BackgroundWorkTests", dependencies: ["BackgroundWork"], swiftSettings: settings),
-        .target(name: "PendantProtocol", exclude: ["PROVENANCE.md"], swiftSettings: settings),
+            swiftSettings: kSettings),
+        .target(name: "CaptureTypes", dependencies: ["PendantProtocol"], swiftSettings: kSettings),
+        .target(name: "BackgroundWork", swiftSettings: kSettings),
+        .testTarget(name: "BackgroundWorkTests", dependencies: ["BackgroundWork"], swiftSettings: kSettings),
+        .target(name: "PendantProtocol", exclude: ["PROVENANCE.md"], swiftSettings: kSettings),
         .target(
             name: "SourceStore",
             dependencies: [.product(name: "Wire", package: "LifeWire"), "CaptureTypes", "Timeline"],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "Capture",
             dependencies: ["BackgroundWork", "CaptureTypes", "PendantProtocol", "SourceStore", "Timeline"],
-            swiftSettings: settings),
-        .target(name: "Timeline", swiftSettings: settings),
-        .target(name: "Glance", swiftSettings: settings),
+            swiftSettings: kSettings),
+        .target(name: "Timeline", swiftSettings: kSettings),
+        .target(name: "Glance", swiftSettings: kSettings),
         .target(
-            name: "Incidents", dependencies: ["CaptureTypes", "PendantProtocol", "Glance"], swiftSettings: settings),
+            name: "Incidents", dependencies: ["CaptureTypes", "PendantProtocol", "Glance"], swiftSettings: kSettings),
         .target(
             name: "OwnerSettings", dependencies: [.product(name: "Wire", package: "LifeWire"), "Incidents"],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
-            name: "OwnerSettingsTests", dependencies: ["OwnerSettings", "Incidents"], swiftSettings: settings),
-        .executableTarget(name: "DurabilityCrashHelper", dependencies: ["SourceStore"], swiftSettings: settings),
+            name: "OwnerSettingsTests", dependencies: ["OwnerSettings", "Incidents"], swiftSettings: kSettings),
+        .executableTarget(name: "DurabilityCrashHelper", dependencies: ["SourceStore"], swiftSettings: kSettings),
         .testTarget(
-            name: "SourceStoreTests", dependencies: ["SourceStore", "DurabilityCrashHelper"], swiftSettings: settings),
+            name: "SourceStoreTests", dependencies: ["SourceStore", "DurabilityCrashHelper"], swiftSettings: kSettings),
         .testTarget(
             name: "PendantProtocolTests", dependencies: ["PendantProtocol"], resources: [.copy("Fixtures")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
             name: "CaptureTests",
             dependencies: ["CaptureTypes", "Capture", "PendantProtocol", "SourceStore", "Timeline", "Upload"],
-            swiftSettings: settings),
-        .testTarget(name: "TimelineTests", dependencies: ["Timeline"], swiftSettings: settings),
+            swiftSettings: kSettings),
+        .testTarget(name: "TimelineTests", dependencies: ["Timeline"], swiftSettings: kSettings),
         .testTarget(
             name: "IncidentsTests",
             dependencies: ["Incidents", "CaptureTypes", "Capture", "Glance", "PendantProtocol"],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "Library", dependencies: ["SourceStore", "Timeline", .product(name: "Wire", package: "LifeWire")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "Export",
             dependencies: [
                 .product(name: "Wire", package: "LifeWire"), "AudioPipeline", "Library", "SourceStore", "Timeline",
             ],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
-            name: "LibraryTests", dependencies: ["Library", "SourceStore", "Timeline"], swiftSettings: settings),
+            name: "LibraryTests", dependencies: ["Library", "SourceStore", "Timeline"], swiftSettings: kSettings),
         .testTarget(
             name: "ExportTests", dependencies: ["Export", "AudioPipeline", "Library", "SourceStore", "Timeline"],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "AudioPipeline",
             dependencies: [
@@ -116,22 +120,22 @@ let package = Package(
                 "Timeline",
             ],
             exclude: ["Resources/SILERO.md"], resources: [.copy("Resources/silero-vad-unified-v6.0.0.mlmodelc")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
             name: "AudioPipelineTests", dependencies: ["AudioPipeline", "PendantProtocol", "SourceStore", "Timeline"],
-            resources: [.copy("Fixtures")], swiftSettings: settings),
+            resources: [.copy("Fixtures")], swiftSettings: kSettings),
         // The server's API, for every store that talks to it: one file per domain, as in `apps/server/src/routes`.
         .target(
             name: "ServerAPI",
             dependencies: ["Library", "MacLink", "Timeline", .product(name: "Wire", package: "LifeWire")],
-            swiftSettings: settings),
-        .target(name: "FieldDictation", dependencies: ["ServerAPI"], swiftSettings: settings),
+            swiftSettings: kSettings),
+        .target(name: "FieldDictation", dependencies: ["ServerAPI"], swiftSettings: kSettings),
         .testTarget(
-            name: "FieldDictationTests", dependencies: ["FieldDictation", "ServerAPI"], swiftSettings: settings),
+            name: "FieldDictationTests", dependencies: ["FieldDictation", "ServerAPI"], swiftSettings: kSettings),
         // How the phone reaches the Mac from anywhere: the pairing link, and requests over iroh to a Mac with a key.
         .target(
-            name: "MacLink", dependencies: [.product(name: "IrohLib", package: "iroh-ffi")], swiftSettings: settings),
-        .testTarget(name: "MacLinkTests", dependencies: ["MacLink"], swiftSettings: settings),
+            name: "MacLink", dependencies: [.product(name: "IrohLib", package: "iroh-ffi")], swiftSettings: kSettings),
+        .testTarget(name: "MacLinkTests", dependencies: ["MacLink"], swiftSettings: kSettings),
         // The phone's side after capture: the scanned timeline, its facts, blocks and their uploader, edit replay.
         .target(
             name: "Upload",
@@ -140,7 +144,7 @@ let package = Package(
                 "BackgroundWork", "AudioPipeline", "CaptureTypes", "Capture", "Library", "ServerAPI", "SourceStore",
                 "Timeline",
             ],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
             name: "UploadTests",
             dependencies: [
@@ -148,29 +152,29 @@ let package = Package(
                 "SourceStore",
                 "Timeline", "Upload", .product(name: "Wire", package: "LifeWire"),
             ],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "Health",
             dependencies: [
                 .product(name: "Wire", package: "LifeWire"), "BackgroundWork", "CaptureTypes", "Capture", "Incidents",
                 "PendantProtocol",
             ],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .testTarget(
             name: "HealthTests", dependencies: ["Health", "CaptureTypes", "Capture", "PendantProtocol"],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "LifeMessaging",
             dependencies: [
                 "BackgroundWork", "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
-            ], swiftSettings: settings),
+            ], swiftSettings: kSettings),
         .target(
             name: "LifeNavigation", dependencies: [.product(name: "LifeWire", package: "LifeWire")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "LifeReadState", dependencies: ["LifeTransport", .product(name: "LifeWire", package: "LifeWire")],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "LifeThreadState",
             dependencies: [
@@ -178,12 +182,12 @@ let package = Package(
                 "LifeActions", "LifeNavigation", "LifeReadState", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ],
-            swiftSettings: settings),
+            swiftSettings: kSettings),
         .target(
             name: "LifeTransport",
             dependencies: [
                 .product(name: "LifeWire", package: "LifeWire"), "MacLink", .product(name: "Wire", package: "LifeWire"),
-            ], swiftSettings: settings),
+            ], swiftSettings: kSettings),
         .testTarget(
             name: "LifeConnectorTests",
             dependencies: [
@@ -191,10 +195,10 @@ let package = Package(
                 "LifeTransport", .product(name: "LifeWire", package: "LifeWire"), "MacLink", "ServerAPI",
                 .product(name: "Wire", package: "LifeWire"),
             ],
-            resources: [.copy("Fixtures")], swiftSettings: settings),
+            resources: [.copy("Fixtures")], swiftSettings: kSettings),
         .target(
             name: "ContextMarkdown", dependencies: [.product(name: "Markdown", package: "swift-markdown")],
-            swiftSettings: settings),
-        .testTarget(name: "ContextMarkdownTests", dependencies: ["ContextMarkdown"], swiftSettings: settings),
+            swiftSettings: kSettings),
+        .testTarget(name: "ContextMarkdownTests", dependencies: ["ContextMarkdown"], swiftSettings: kSettings),
     ]
 )

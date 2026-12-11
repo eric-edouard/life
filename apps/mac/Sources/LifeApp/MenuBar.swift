@@ -1,6 +1,7 @@
 import LifeAppCore
 import AppKit
 import LifeAppWire
+import LifeWire
 import SwiftUI
 
 /// The menu bar's window (the design's `.menu`): one row per integration he turned on, what needs him first, then what

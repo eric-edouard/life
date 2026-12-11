@@ -38,7 +38,7 @@ public struct MCPClient: Sendable {
     /// `target`: the Life the call targets (`PairingTarget`); it goes there with that Life's bearer or not at all.
     /// Nil: the Life paired now. `timeout`: optional override (e.g. `NotificationService`'s 20 s budget).
     public func call(
-        _ tool: String, _ arguments: some Encodable & Sendable = [String: String](), answerKey: String? = nil,
+        _ tool: String, _ arguments: some Encodable & Sendable = [:] as [String: String], answerKey: String? = nil,
         for target: PairingTarget? = nil, timeout: TimeInterval? = nil, onProgress: (@Sendable (Data) -> Void)? = nil
     ) async throws -> String {
         let token = onProgress == nil ? nil : UUID().uuidString

@@ -1,5 +1,6 @@
 import Foundation
 import LifeAppWire
+import LifeWire
 
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).

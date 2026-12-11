@@ -1,0 +1,20 @@
+id: swift-no-ambient-now
+language: Swift
+severity: error
+message: Inject the time this target reads
+ignores:
+  - "**/Tests/**"
+  - "**/*Tests.swift"
+  - "**/.build/**"
+  - "**/DerivedData/**"
+  - "**/Frameworks/**"
+files:
+  - apps/ios/Kit/Sources/**
+  - apps/ios/LifeWire/Sources/**
+  - apps/mac/Sources/LifeAppCore/**
+  - apps/mac/Sources/LifeAppWire/**
+  - apps/voice-quiet/Sources/QuietCore/**
+rule:
+  any:
+    - pattern: Date()
+    - pattern: Date.now

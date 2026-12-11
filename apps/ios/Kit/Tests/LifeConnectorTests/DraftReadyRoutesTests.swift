@@ -2,7 +2,9 @@
 @testable import LifeNavigation
 @testable import LifeWire
 import Foundation
+import Synchronization
 import Testing
+import UserNotifications
 import Wire
 
 private let origin = URL(string: "https://life.example")!

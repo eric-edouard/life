@@ -1,0 +1,14 @@
+id: swift-no-ambient-now
+snapshots:
+  let at = Date():
+    labels:
+      - source: Date()
+        style: primary
+        start: 9
+        end: 15
+  let at = Date.now:
+    labels:
+      - source: Date.now
+        style: primary
+        start: 9
+        end: 17
