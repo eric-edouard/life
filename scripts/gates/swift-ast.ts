@@ -128,7 +128,7 @@ export function readSwiftAstFindings(): GateFinding[] {
         "--json=compact",
         "apps/ios",
         "apps/mac",
-        "apps/mac-quiet",
+        "apps/voice-quiet",
       ],
       [0, 1]
     )

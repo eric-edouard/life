@@ -246,7 +246,7 @@
     {
       "key": "mac",
       "kinds": ["frontend", "native"],
-      "scope": ["apps/mac/**", "apps/mac-quiet/**"]
+      "scope": ["apps/mac/**", "apps/voice-quiet/**"]
     },
     {
       "key": "android",

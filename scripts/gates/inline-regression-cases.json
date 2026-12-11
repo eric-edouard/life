@@ -121,7 +121,7 @@
     "mac-failure-visible-decode",
     "mac-failure-visible-start",
     "mac-failure-visible-unreachable",
-    "mac-quiet-fifo-ordering",
+    "voice-quiet-fifo-ordering",
     "mac-secondary-failures-visible",
     "mac-supervisor-backoff",
     "mac-supervisor-crash-loop",

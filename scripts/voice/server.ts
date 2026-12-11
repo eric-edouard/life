@@ -1,6 +1,6 @@
 // Your server's API for the scripts: VOICE_SERVER_URL (required), with the device token in the file
 // VOICE_TOKEN_FILE names (the root checkout's .env.device-token without it).
-import { checkouts } from "./dsyms";
+import { checkouts } from "../release/dsyms";
 
 async function deviceToken() {
   const file =

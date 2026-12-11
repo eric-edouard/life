@@ -28,7 +28,7 @@
     "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
     "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
     "events": "bun scripts/voice/events.ts",
-    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/mac-quiet apps/mac",
+    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
     "install:phone": "bun scripts/release/install-phone.ts",
     "install:phone:dev": "bun scripts/release/install-phone-ota.ts --dev",
     "install:phone:ota": "bun scripts/release/install-phone-ota.ts",

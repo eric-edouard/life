@@ -123,7 +123,7 @@ func helperAnswersAndHeartbeat() throws {
     #expect(frames.dropLast().contains { $0["seq"] as? Int == seq })
 }
 
-@Test("mac-quiet-fifo-ordering: capture edges persist and leave the socket in the queue's exact order")
+@Test("voice-quiet-fifo-ordering: capture edges persist and leave the socket in the queue's exact order")
 func captureEdgesKeepFIFOOrder() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

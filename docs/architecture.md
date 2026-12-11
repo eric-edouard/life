@@ -298,7 +298,7 @@ The repo around it is a Bun workspace:
 | `apps/claude-plugin` | The Life plugin for his Claude app: hooks that give a session he opens himself on an agent its door and the send guard (`hooks/`), and the skills Life ships to it (`skills/`). Self-contained: Claude Code runs a copy of it, so it imports nothing outside its folder; the server reads its wire contract from `hooks/door.ts` |
 | `apps/design` | The designs app over `docs/design` (`bun run design`) |
 | `apps/ios`, `apps/android` | Voice’s phone apps; iPhone includes Watch, widgets, Kit and LifeWire. Android remains outside the gate |
-| `apps/voice-server`, `apps/voice-identity`, `apps/mac-quiet` | The pendant pipeline’s server, optional speech service and Mac helper ([pipeline rules](../apps/voice-server/AGENTS.md)) |
+| `apps/voice-server`, `apps/voice-identity`, `apps/voice-quiet` | The pendant pipeline’s server, optional speech service and Mac helper ([pipeline rules](../apps/voice-server/AGENTS.md)) |
 | `packages/` | `voice-db/`: Voice’s database schema, migrations and connection (`@voice/db`) |
 | `fixtures/` | Shared made-up wire, audio and phone fixtures |
 | `apps/push-relay` | The push relay on Fly (`life-push`): holds the app's APNs key and forwards an install's ids-only pushes to Apple; its wire is `apps/push-relay/WIRE.md`. Also the home of the `Push` schema (`push.ts`) and the APNs request (`apns-request.ts`) that Life and the voice server import as `@life/push-relay/push` and `@life/push-relay/apns-request`, the only two it exports (`scripts/gates/relay-wire.test.ts`). Self-contained: it imports nothing outside its folder (deploy steps in `fly.toml`) |

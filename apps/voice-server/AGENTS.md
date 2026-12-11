@@ -7,7 +7,7 @@ records and turns it into searchable, listenable conversations, with a server th
 - `apps/android`: the thin Android app: pairs, drains an Omi, sends raw pages; the server renders them by Kit's
   rules, ported in `apps/voice-server/src/thin-phone/` (kept on purpose: Android is in the pipeline).
 - `apps/voice-server`: Bun, Hono, Drizzle and one SQLite file, plus an audio folder.
-- `apps/mac-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
+- `apps/voice-quiet`: the Mac helper (dictation ranges, model calls), run by Life.app's voice jobs (`apps/server/src/host/processes/voice.ts`).
 - `apps/voice-identity`: the optional Python speaker-embedding service.
 - `scripts/bench/stt-bench`: the transcription bench, Scribe against open models on the Mac (`docs/voice/research/transcription-bench.md`).
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
@@ -32,7 +32,7 @@ bun run check                                      # the gate: lint, types, ever
 bun run fix                                        # format (Biome and swift format)
 bun run --cwd apps/voice-server test src/reads/feed.test.ts   # one server test file
 swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
-swift test --package-path apps/mac-quiet --scratch-path .build/mac-quiet  # the Mac helper
+swift test --package-path apps/voice-quiet --scratch-path .build/voice-quiet  # the Mac helper
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)
 bun run ios:project                                # regenerate the Xcode project after editing project.yml
 bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order

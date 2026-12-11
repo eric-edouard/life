@@ -36,7 +36,7 @@ test("a push touching the phone app or its Kit compiles the phone (#2539)", (): 
     [
       "apps/ios/Life/Sync/SyncStore.swift",
       "apps/ios/Kit/Sources/A.swift",
-      "apps/mac-quiet/A.swift",
+      "apps/voice-quiet/A.swift",
       "apps/server/src/core/clock.ts",
     ].map(isPhoneFile)
   ).toStrictEqual([true, true, false, false]);

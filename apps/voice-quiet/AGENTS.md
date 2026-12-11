@@ -1,9 +1,9 @@
-# apps/mac-quiet
+# apps/voice-quiet
 
 A LaunchAgent on the owner's Mac, a sensor and a runner: it reports on its socket which processes have the microphone
 on and when the Mac sleeps, and runs the server's model calls with Codex or `claude -p` on the selected subscription,
 reporting their raw output. `README.md` explains how it works and how to install it. The tested logic is in
-`QuietCore`; test it with `swift test --package-path apps/mac-quiet --scratch-path .build/mac-quiet`. Its log is
+`QuietCore`; test it with `swift test --package-path apps/voice-quiet --scratch-path .build/voice-quiet`. Its log is
 `~/Library/Logs/com.ericedouard.life.voice-quiet.log` (Life's launchd job), and `bun run events mac` reads it
 alongside the server's events.
 

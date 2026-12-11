@@ -5,7 +5,7 @@ import PackageDescription
 let settings: [SwiftSetting] = [.treatAllWarnings(as: .error)]
 
 let package = Package(
-    name: "MacQuiet",
+    name: "VoiceQuiet",
     platforms: [.macOS("15.0")],
     dependencies: [.package(path: "../ios/LifeWire")],
     targets: [

@@ -8,7 +8,7 @@ import type { Late, MacRunner } from "./mac-types";
 import { MacGone } from "./mac-types";
 
 const MAX_OUTPUT_TOKENS = 16_000;
-// What the Mac helper runs (apps/mac-quiet): Sonnet for every call (owner, October 11: one
+// What the Mac helper runs (apps/voice-quiet): Sonnet for every call (owner, October 11: one
 // model for titles, recaps and who's who; Haiku named people too unreliably).
 const MAC_MODELS = {
   claude: "claude-sonnet-5-5",

@@ -64,6 +64,6 @@
   "apps/ios/Kit/Sources/ServerAPI/Outbox.swift:var.instance:startedAt:assignOnlyProperty": 1,
   "apps/ios/LifeWire/Sources/LifeWire/Models/DesignCatalog.swift:var.instance:blocks:assignOnlyProperty": 1,
   "apps/ios/LifeWire/Sources/LifeWire/Models/Need.swift:var.instance:currency:assignOnlyProperty": 1,
-  "apps/mac-quiet/Sources/QuietCore/Helper.swift:var.instance:checker:assignOnlyProperty": 1,
-  "apps/mac-quiet/Sources/QuietCore/Helper.swift:var.instance:pinger:assignOnlyProperty": 1
+  "apps/voice-quiet/Sources/QuietCore/Helper.swift:var.instance:checker:assignOnlyProperty": 1,
+  "apps/voice-quiet/Sources/QuietCore/Helper.swift:var.instance:pinger:assignOnlyProperty": 1
 }

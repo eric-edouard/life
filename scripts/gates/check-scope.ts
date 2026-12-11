@@ -15,7 +15,7 @@ const FULL_SUITE =
   /^(?:prompts\/|patches\/|(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$)/u;
 
 /** The phone, the Mac helper and Life.app's Swift sources. */
-export const SWIFT_DIR = /^apps\/(?:mac|ios|mac-quiet)\//u;
+export const SWIFT_DIR = /^apps\/(?:mac|ios|voice-quiet)\//u;
 
 /** Files Swift reads from the server (wire fixtures and OpenAPI schema). */
 export const isSwiftWire = (f: string) =>

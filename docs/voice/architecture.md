@@ -40,7 +40,7 @@ flowchart TB
 
   subgraph host["The owner's Mac (Life.app)"]
     Server["apps/server<br/>Bun · Hono · SQLite · audio folder"]
-    Mac["apps/mac-quiet<br/>Mac helper"]
+    Mac["apps/voice-quiet<br/>Mac helper"]
   end
   Identity["apps/identity<br/>speaker embeddings (optional)"]
   Android["Android phone (apps/android)<br/>drains an Omi, sends raw pages"]

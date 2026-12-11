@@ -112,10 +112,10 @@ export const readPeripheryFindings = async (
       | readonly ["apps/ios/LifeWire", "life-wire"]
       | readonly ["apps/ios/Kit", "kit"]
       | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/mac-quiet", "mac-quiet"]):
+      | readonly ["apps/voice-quiet", "voice-quiet"]):
       | "life-wire"
       | "kit"
-      | "mac-quiet"
+      | "voice-quiet"
       | "life-mac" => name
   ),
   built: string[] = []
@@ -128,7 +128,7 @@ export const readPeripheryFindings = async (
       | readonly ["apps/ios/LifeWire", "life-wire"]
       | readonly ["apps/ios/Kit", "kit"]
       | readonly ["apps/mac", "life-mac"]
-      | readonly ["apps/mac-quiet", "mac-quiet"]): boolean =>
+      | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
       names.includes(name)
   );
   return (
@@ -138,7 +138,7 @@ export const readPeripheryFindings = async (
           | readonly ["apps/ios/LifeWire", "life-wire"]
           | readonly ["apps/ios/Kit", "kit"]
           | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/mac-quiet", "mac-quiet"]): Promise<GateFinding[]> =>
+          | readonly ["apps/voice-quiet", "voice-quiet"]): Promise<GateFinding[]> =>
           readPackageFindings(root, name, built)
       )
     )
@@ -160,10 +160,10 @@ if (import.meta.main) {
             | readonly ["apps/ios/LifeWire", "life-wire"]
             | readonly ["apps/ios/Kit", "kit"]
             | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/mac-quiet", "mac-quiet"]):
+            | readonly ["apps/voice-quiet", "voice-quiet"]):
             | "life-wire"
             | "kit"
-            | "mac-quiet"
+            | "voice-quiet"
             | "life-mac" => name
         );
   if (
@@ -173,7 +173,7 @@ if (import.meta.main) {
           | readonly ["apps/ios/LifeWire", "life-wire"]
           | readonly ["apps/ios/Kit", "kit"]
           | readonly ["apps/mac", "life-mac"]
-          | readonly ["apps/mac-quiet", "mac-quiet"]): boolean => name !== known
+          | readonly ["apps/voice-quiet", "voice-quiet"]): boolean => name !== known
       )
     )
   ) {
@@ -191,14 +191,14 @@ if (import.meta.main) {
             | readonly ["apps/ios/LifeWire", "life-wire"]
             | readonly ["apps/ios/Kit", "kit"]
             | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/mac-quiet", "mac-quiet"]): boolean =>
+            | readonly ["apps/voice-quiet", "voice-quiet"]): boolean =>
             names.includes(name)
         ).map(
           ([root]:
             | readonly ["apps/ios/LifeWire", "life-wire"]
             | readonly ["apps/ios/Kit", "kit"]
             | readonly ["apps/mac", "life-mac"]
-            | readonly ["apps/mac-quiet", "mac-quiet"]): string => `${root}/`
+            | readonly ["apps/voice-quiet", "voice-quiet"]): string => `${root}/`
         )
       )
     );

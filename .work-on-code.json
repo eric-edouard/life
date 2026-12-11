@@ -33,7 +33,7 @@
     "apps/ios/**",
     "apps/voice-server/**",
     "apps/voice-identity/**",
-    "apps/mac-quiet/**",
+    "apps/voice-quiet/**",
     "apps/android/**",
     "apps/web-relay/**",
     "apps/claude-plugin/**",

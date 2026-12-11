@@ -491,7 +491,7 @@
       "-p",
       "catch { $$$B }",
       "apps/mac",
-      "apps/mac-quiet"
+      "apps/voice-quiet"
     ]
   },
   {
@@ -503,7 +503,7 @@
       "-n",
       "@Test|func test",
       "apps/mac/Tests",
-      "apps/mac-quiet/Tests"
+      "apps/voice-quiet/Tests"
     ]
   },
   {
@@ -515,7 +515,7 @@
       "-n",
       "crash|sleep|update|rollback",
       "apps/mac/Tests",
-      "apps/mac-quiet/Tests"
+      "apps/voice-quiet/Tests"
     ]
   },
   {

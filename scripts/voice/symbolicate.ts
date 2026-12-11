@@ -1,7 +1,7 @@
 // Symbolicates one diagnostic from the phone or the Watch:
 //   bun run symbolicate <diagnostic id>
 // It reads the diagnostic from the server's GET /diagnostics (scripts/server.ts: VOICE_SERVER_URL and the
-// device token). Each binary's dSYM is found by UUID in the store (scripts/dsyms.ts). Frames with a dSYM go through `atos`; the rest (system libraries) stay
+// device token). Each binary's dSYM is found by UUID in the store (scripts/release/dsyms.ts). Frames with a dSYM go through `atos`; the rest (system libraries) stay
 // binary+offset. Crashes, hangs and exceptions carry MetricKit stacks, app errors the stack where
 // they were caught, server errors their own symbolic stack. Ids come from diagnostics:recent.
 import { parseArgs } from "node:util";
@@ -12,7 +12,7 @@ import {
   frameLabel,
   problemLines,
 } from "../../apps/voice-server/src/store/diagnostics";
-import { findDwarfs } from "./dsyms";
+import { findDwarfs } from "../release/dsyms";
 import { serverFetch } from "./server";
 
 const {

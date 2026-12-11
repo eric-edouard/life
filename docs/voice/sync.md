@@ -163,7 +163,7 @@ covers. How ids are made and how a block maps back to capture time: `docs/voice/
 
 ## The Mac helper's socket
 
-The Mac helper (`apps/mac-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=3` with the Mac's token
+The Mac helper (`apps/voice-quiet`) opens one WebSocket at `GET /quiet-ranges/socket?protocol=3` with the Mac's token
 as a bearer (`MAC_TOKEN_HASH`). Its hello and an ordered heartbeat every 10 s carry its time (`at`) and the last event it sent (`lastSeq`); a ping
 every 30 s is liveness only and never moves the watermark. The server's side is `mac-socket.ts`. Another protocol (a
 helper older or newer than the server; no `protocol` is 1) gets `426` with what to install, and `mac.refused`.

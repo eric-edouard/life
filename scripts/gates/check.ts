@@ -70,7 +70,7 @@ const cacheFlags = cacheArgs
 const STEP_MINUTES = { deferred: 30, test: 5, voice: 6, other: 10 } as const;
 const TEST_WORKERS = { landing: 8, push: 6 };
 const ios = "apps/ios";
-const mac = "apps/mac-quiet";
+const mac = "apps/voice-quiet";
 const lifeMac = "apps/mac";
 const MATTER_EVAL_READS =
   /^(?<capture1>apps\/server\/src\/memory\/matters\/matter-(?<capture2>observer|observer-actions|filter)\.ts|prompts\/memory-matter-)/u;
@@ -334,7 +334,7 @@ const macSteps: Record<
     "--package-path",
     mac,
     "--scratch-path",
-    ".build/mac-quiet",
+    ".build/voice-quiet",
     "--cache-path",
     spmCache,
     "--quiet",
@@ -532,7 +532,7 @@ if (!passed) {
   if (Object.hasOwn(steps, "periphery")) {
     const built = [
       ...(Object.hasOwn(steps, "swift test") ? ["life-wire", "kit"] : []),
-      ...(Object.hasOwn(steps, "swift test mac") ? ["mac-quiet"] : []),
+      ...(Object.hasOwn(steps, "swift test mac") ? ["voice-quiet"] : []),
       ...(Object.hasOwn(steps, "swift test life") ? ["life-mac"] : []),
     ];
     steps.periphery?.push(
