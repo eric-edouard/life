@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 // biome-ignore lint/performance/noNamespaceImport: observe real log writes without a polling clock.
 import * as fs from "node:fs";
-import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -32,8 +32,9 @@ const untilGone = (pid: number) =>
 
 // Fire the real watchdog callback when the fixture signals readiness. A broken fixture still has a deadline.
 const LIMIT = 8000;
+const SHORT_LIMIT_MS = 50;
 async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
-  const watcher = watch(dir);
+  let ready: ReturnType<typeof setInterval> | undefined;
   try {
     const result = await startStep(
       cmd,
@@ -45,16 +46,16 @@ async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
           if (isPending) {
             isPending = false;
             clearTimeout(timer);
-            watcher.close();
+            clearInterval(ready);
             fire();
           }
         };
         const timer = setTimeout(trigger, ms);
-        watcher.on("change", (_, name) => {
-          if (name === "ready") {
+        ready = setInterval(() => {
+          if (existsSync(join(dir, "ready"))) {
             trigger();
           }
-        });
+        }, 10);
         return timer;
       },
       undefined,
@@ -63,7 +64,7 @@ async function runToLimit(cmd: string[], dir: string, limitMs = LIMIT) {
     expect(readFileSync(join(dir, "step.log"), "utf8")).toContain("stuck:");
     return result;
   } finally {
-    watcher.close();
+    clearInterval(ready);
   }
 }
 
@@ -119,7 +120,7 @@ test("a step that ends in time gives its exit code and output", async () => {
 test("a process a step leaves behind, holding its output open, is killed at the limit", async () => {
   const { result } = startStep(
     ["sh", "-c", "sleep 60 & echo left"],
-    1000,
+    SHORT_LIMIT_MS,
     tmpdir()
   );
   const { code, output } = await result;
@@ -145,7 +146,7 @@ await child.exited;`,
     dir.path
   );
   expect(
-    await untilGone(Number(readFileSync(join(dir.path, "ready"), "utf8")))
+    await untilGone(Number(await Bun.file(join(dir.path, "ready")).text()))
   ).toBe(true);
   expect(output).not.toContain("sleep 60");
 }, 20_000);
@@ -154,9 +155,9 @@ test("a worker that never signals readiness is killed at the fallback deadline",
   using dir = testWorkspace();
   const spawn = spyOn(Bun, "spawn");
   try {
-    expect((await runToLimit(["sleep", "60"], dir.path, 200)).code).toBe(
-      TIMED_OUT
-    );
+    expect(
+      (await runToLimit(["sleep", "60"], dir.path, SHORT_LIMIT_MS)).code
+    ).toBe(TIMED_OUT);
     const step = spawn.mock.results[0]?.value as Bun.Subprocess;
     expect(await untilGone(step.pid)).toBe(true);
   } finally {
@@ -170,7 +171,7 @@ test("without `ps` a step past its limit is still killed", async () => {
   });
   const spawn = spyOn(Bun, "spawn");
   try {
-    const { result } = startStep(["sleep", "60"], 200, tmpdir());
+    const { result } = startStep(["sleep", "60"], SHORT_LIMIT_MS, tmpdir());
     expect((await result).code).toBe(TIMED_OUT);
     const step = spawn.mock.results[0]?.value as Bun.Subprocess;
     await step.exited;
@@ -212,7 +213,7 @@ test("spins", () => {
     60_000,
     dir.path,
     undefined,
-    { maxMs: 500, pollMs: 100 }
+    { maxMs: SHORT_LIMIT_MS, pollMs: 10 }
   ).result;
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("stalled");
@@ -348,14 +349,14 @@ test("stall-without-ps: a live worker still fails by file age when the sandbox r
   const spawn = spyOn(Bun, "spawn");
   try {
     const { result } = startStep(["sleep", "60"], 60_000, dir.path, undefined, {
-      maxMs: 100,
-      pollMs: 25,
+      maxMs: SHORT_LIMIT_MS,
+      pollMs: 10,
     });
     const step = spawn.mock.results[0]?.value as Bun.Subprocess;
     writeFileSync(join(dir.path, String(step.pid)), "sandboxed.test.ts");
     const end = await result;
     expect(end.code).toBe(TIMED_OUT);
-    expect(end.output).toContain("sandboxed.test.ts (limit 0.1 s)");
+    expect(end.output).toContain("sandboxed.test.ts (limit 0.05 s)");
     await step.exited;
     expect(() => process.kill(step.pid, 0)).toThrow();
   } finally {
