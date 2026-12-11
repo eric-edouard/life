@@ -11,7 +11,7 @@ import {
   SPENDING_STOP,
   selectQueuedEvents,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   DECISION_ANSWERED,
   decisionAnswerEventIdOf,

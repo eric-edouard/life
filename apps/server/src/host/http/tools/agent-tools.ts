@@ -2,7 +2,7 @@ import { z } from "zod";
 import { errorOf } from "../../../core/log-line";
 import { off } from "../../../core/outputs";
 import { notDone } from "../../../core/refused";
-import { hasAskFiles } from "../../../desk-store/ask-files";
+import { hasAskFiles } from "../../../desk-reads/ask-files";
 import { BLOCKS } from "../../../wire/answer-blocks";
 import type {
   MainSessionAnswer,

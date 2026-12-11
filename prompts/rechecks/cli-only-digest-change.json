@@ -175,5 +175,29 @@
       "apps/server/src/desk/assignments/agent-packet.ts",
       "apps/server/src/desk/main-session/main-session-prompt.ts"
     ]
+  },
+  "deskReadsRename": {
+    "kind": "desk-packet-receipt-reattestation",
+    "reason": "Wave 2B: desk-store/ renamed desk-reads/ and wake-rule moved to desk/wakes/; agent-packet.ts and main-session-prompt.ts change only their import paths. No rendered text changes. Prompt text, cases, outputs and provider logs unchanged; no paid model calls.",
+    "beforeCodeSha256": "b83b6f2a5f8a42470c9563da7726434cd831062be03c408ad982c4a997b3e988",
+    "afterCodeSha256": "fd6342cf5bbf1f5140238ae62c075a7e23427491dbb1962fce49596f918c007c",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts"
+    ]
   }
 }

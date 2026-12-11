@@ -9,8 +9,8 @@ import {
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { setSettings } from "../../core/settings";
-import { lastTurns, openTurn } from "../../desk-store/desk-read";
-import { tokensSince } from "../../desk-store/desk-turn-reads";
+import { lastTurns, openTurn } from "../../desk-reads/desk-read";
+import { tokensSince } from "../../desk-reads/desk-turn-reads";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
 import type { TestDesk } from "../test-support/test-desk";

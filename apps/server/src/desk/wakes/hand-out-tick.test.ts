@@ -9,7 +9,7 @@ import {
 import { rmSync } from "node:fs";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { agentOf, assignmentOf } from "../../desk-store/desk-read";
+import { agentOf, assignmentOf } from "../../desk-reads/desk-read";
 import { ASK_TOLD, DECISION_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/cards/answer-result";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -47,9 +47,12 @@ import {
   withBook,
   withMatters,
 } from "../test-support/test-desk";
+import {
+  endAgentsOnOverMatters,
+  MATTER_DONE_OUTCOME,
+} from "./close-over-matter-assignments";
 import { NO_DECISION_OUTCOME, WORKING_AT_ONCE } from "./hand-out";
 import { endAgentsWithoutDecision, handOutNext } from "./hand-out-tick";
-import { endAgentsOnOverMatters, MATTER_DONE_OUTCOME } from "./matter-net";
 import { wakeDue } from "./wake-due";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.

@@ -6,9 +6,9 @@ import {
   failedInARowOf,
   latestTurnOfAgent,
   waitingSinceOf,
-} from "../../desk-store/agent-reads";
-import { CONTINUED_ON_MAC, lastTurns } from "../../desk-store/desk-read";
-import { tokensSince } from "../../desk-store/desk-turn-reads";
+} from "../../desk-reads/agent-reads";
+import { CONTINUED_ON_MAC, lastTurns } from "../../desk-reads/desk-read";
+import { tokensSince } from "../../desk-reads/desk-turn-reads";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { seeding } from "../test-support/test-desk";
 import { openDesk } from "./desk-writes";

@@ -4,10 +4,10 @@ import { DESK_AGENT } from "../../core/life-names";
 import {
   decisionAssignmentsOf,
   ownedDecisionsOf,
-} from "../../desk-store/decision-owner-reads";
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { agentOf, assignmentOf, siblingOn } from "../../desk-store/desk-read";
-import { countsAsAskedOf } from "../../desk-store/move-read";
+} from "../../desk-reads/decision-owner-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { agentOf, assignmentOf, siblingOn } from "../../desk-reads/desk-read";
+import { countsAsAskedOf } from "../../desk-reads/move-read";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {
   askerStateOf,

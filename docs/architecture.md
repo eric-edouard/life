@@ -226,7 +226,7 @@ someone else is capped at 0.6 confidence.
 The server's code (`apps/server/src`) is in layers, and dependencies point one way:
 
 ```
-core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-search, apify  ←  memory  ←  personal, events  ←  desk-store  ←  host  ←  desk
+core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-search, apify  ←  memory  ←  personal, events  ←  desk-reads  ←  host  ←  desk
 ```
 
 | Folder | What it holds |
@@ -243,7 +243,7 @@ core  ←  wire  ←  records  ←  models, sources, todo-list, payments, web-se
 | `memory/` | The pipeline and its reads, one folder per stage, each importing only those above it (fallow zones, in this order): `store/` (paths, the lock, appended reads, the commit), `corrections/` (his corrections and deletions), `time/` (day math, his zones), `identity/` (`truth/` and the names it gives), `asks/` (what an ask needs), `refs/` (references into the memory), `runs/` (run logs and spends), `units/` (sources into units), `index/` (the memory index), `people/` (who someone is, naming, closeness), `episodes/`, `observations/`, `ledger/` (the ledger and his instructions), `pages/` (person, area and project pages, situations), `intake/` (arrivals), `communication-styles/`, `appointments/`, `search/`, `matters/` (matters, stored in the matter log `memory/matter-log.jsonl`: `matter-events.ts`, written through `matter-writer.ts`, indexed by `matter-index.ts`; their observer, filter, sweep and reads), `decisions/` (cards and their drafts), `reads/` (what the connector, the CLI and the agents read). The root holds the cross-stage entry points only: `delete-from-memory.ts`, `deletion-targets.ts`, `historical-collection.ts` |
 | `personal/` | The add-ons' code (`docs/glossary.md`, "add-on"): personas, histories and the person read's parts they supply (`person-parts.ts`, with `readPerson`, the person read as the connector and the command give it). Imports `memory/`; `memory/` never imports it, so the core runs with every add-on off |
 | `events/` | What wakes an agent: the events (MCP's Events extension, `events.ts`), the event channels (`event-channels.ts`) and their poll (`channel-events-poll.ts`), ended calls, the one matcher (`event-match.ts`) and the wait filters' checks. Imports `memory/` and below, never `host/` or `desk/` |
-| `desk-store/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/gates/imports.test.ts`) |
+| `desk-reads/` | The desk store's schema (`desk-schema.ts`) and reads, never a write to it: `readDesk` (`desk-read.ts`), whether its columns are `SCHEMA`'s (`desk-shape.ts`), a move's (`move-read.ts`), his thread's entries, waiting asks and quiet lines (`thread-reads.ts`), an agent's turns, events and matters as read now (`agent-reads.ts`), turns for spending (`desk-turn-reads.ts`) and the bytes of his ask files beside it (`ask-files.ts`); work on a copy of the store, never the live one: a restore's staged copy (`store-copies.ts`). Imports `events/` and what `host/` may; only the desk writes the store; no SQL in `host/` or `events/` names a desk table (`scripts/gates/imports.test.ts`) |
 | `host/` | What runs, and the only layer that knows which host it is on. The root holds the entry points only (`cli.ts`, `gateway.ts`); one folder per job family: `connector/` (the connector's calls and event streams), `commands/` (the CLI's commands), `watcher/` (watch, hear, the watcher's jobs), `night/` (the nightly run, backfill), `processes/` (the long-running jobs Life supervises: launchd jobs, the voice server, the archive copier), `backups/` (backup, restore, export), `messaging/` (bridges, sign-ins, chats, quick suggestions), `cards/` (the inbox, answers, asks), `agents/` (his registered agents and their health), `matters/`, `setup/` (init, Mac steps), `settings/`, `outputs/` (report, the Past calendar, the appointments, spending), `integrations/`, `acts/` (`changeTodoItem`, `changeDirectoryEntry`, the deletion door), `search/` (the search worker), `status/` (the status snapshot), `design/`, `http/` (the connector's routes, the issuer, the brand), `platform/` (the selected Mac/Windows operations), `release-steps/` (guarded resumable one-time work), `windows/` |
 | `desk/` | The desk, which starts and wakes his registered agents: its folders, in their order, are listed below the table |
 | `test-data/` | The made-up data tests read, and the fixtures and harnesses tests share (`connector/`: the connector's). No production file imports it, nor names a file as a fixture, fake or harness outside it (`scripts/gates/imports.test.ts`) |
@@ -261,7 +261,7 @@ Sources are grouped by source family (`imessage/`, `whatsapp/`, `mail/`, `matrix
 `voice-server/`). `archive/` owns the shared archive, `shared/` the contract and cross-source helpers, `formats/`
 the binary formats, and `tests/` the cross-source tests. These folders remain one `sources` boundary zone.
 The small capability folders (`apify/`, `payments/`, `web-search/`, `todo-list/`, `personal/`) keep their distinct
-contracts and dependency zones. `desk-store/` stays separate from `desk/store/`: host reads it without importing
+contracts and dependency zones. `desk-reads/` stays separate from `desk/store/`: host reads it without importing
 the dispatcher or writable store. `tools/` keeps the entrypoints people and agents run; `scripts/` keeps their implementation, gates and dev scripts.
 
 The desk's folders, bottom up: each imports only the ones before it (one fallow zone each; its tests and
@@ -269,7 +269,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 
 1. `runtimes/contract.ts`: the contract every runtime implements.
 2. `store/`: the store's writes and its one opener, query-only outside `writing` (`desk-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
-3. `wake-rule/wake-rule.ts`: the wake rule and wait contract, pure.
+3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure: a file of `wakes/` in its own zone, below the turns.
 4. `runtimes/`: the layer every runtime shares (the send guard, the door's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
 5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
 6. `decisions/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
@@ -280,7 +280,7 @@ The desk's folders, bottom up: each imports only the ones before it (one fallow 
 11. `caretaker/`: the caretaker's complaint intake.
 12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).
 13. `door/`: the door and its tools (`desk-door.ts`, `door-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
-14. Tests sit beside their owning modules; cross-cutting tests are in `tests/`, all in the `desk-tests` zone.
+14. Tests sit beside the module they test (a tick's beside `desk-tick.ts`), all in the `desk-tests` zone.
 15. The top level: the helper and its tick (`desk-helper.ts`, `desk-tick.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's desk and a question case's ask (`replay-desk.ts`, `ask-in-copy.ts`).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an

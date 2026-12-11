@@ -1,13 +1,13 @@
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
-import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
+import { lastActiveWorkerOnMatter } from "../../desk-reads/agent-reads";
 import {
   handedOutActive,
   heldByAgents,
   readCursor,
   standingAgents,
-} from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
+} from "../../desk-reads/desk-read";
+import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { intentionsNow } from "../../memory/ledger/instructions";

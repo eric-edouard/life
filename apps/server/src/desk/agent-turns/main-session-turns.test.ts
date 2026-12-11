@@ -6,7 +6,7 @@ import {
   currentAssignmentOf,
   MAIN_ASK,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
 import { requestDecision } from "../../memory/decisions/decision-ask";
@@ -29,7 +29,7 @@ import {
 import { sessionRuntime } from "../runtimes/session-runtime";
 import { openDesk } from "../store/desk-writes";
 import { advance, flush, seeding, setup } from "../test-support/test-desk";
-import { BEGIN_WITHIN_MS } from "../wake-rule/wake-rule";
+import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

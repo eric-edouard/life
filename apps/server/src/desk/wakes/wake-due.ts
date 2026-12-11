@@ -1,13 +1,13 @@
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
-import { lastEndOnSession } from "../../desk-store/agent-reads";
+import { lastEndOnSession } from "../../desk-reads/agent-reads";
 import type {
   AgentRow,
   AssignmentRow,
   EventRow,
   SelectedEvent,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
@@ -17,7 +17,7 @@ import {
   openAssignments,
   openTurn,
   SPENDING_STOP,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
@@ -41,14 +41,14 @@ import {
   isSessionElsewhere,
   matterCodingRepoOf,
 } from "../t3/coding-worktree";
-import type { WakeCause } from "../wake-rule/wake-rule";
+import { unreadLinesOf } from "./desk-polls";
+import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,
   eventsDataOf,
   readIsHeld,
   STARTS_PER_TICK,
-} from "../wake-rule/wake-rule";
-import { unreadLinesOf } from "./desk-polls";
+} from "./wake-rule";
 
 // The due wakes (the desk spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what
 // each one starts: a fresh session's packet, or the message that wakes a resumed one.

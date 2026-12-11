@@ -1,6 +1,6 @@
 import { readRun } from "../../apify/backend";
 import { notDone } from "../../core/refused";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { assignmentDecisionsOf } from "../decisions/decision-asks";
 import type { Desk } from "../store/desk-writes";

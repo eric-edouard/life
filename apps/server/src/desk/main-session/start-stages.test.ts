@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { DESK_STORE } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import { setSettings } from "../../core/settings";
-import { openAssignmentOfMatter, openTurn } from "../../desk-store/desk-read";
+import { openAssignmentOfMatter, openTurn } from "../../desk-reads/desk-read";
 import { ASK_TOLD } from "../../events/events";
 import { changeRegisteredAgent } from "../../host/agents/change-registered-agent";
 import { readCorrections } from "../../memory/corrections/corrections";

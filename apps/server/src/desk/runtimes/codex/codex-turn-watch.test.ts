@@ -1,10 +1,10 @@
-import { expect, jest, onTestFinished, test } from "bun:test";
+import { describe, expect, it, jest, onTestFinished, test } from "bun:test";
 import { flush } from "../../test-support/test-desk";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
-import { watchTurnOf } from "./codex-turn-watch";
+import { turnUsageOf, watchTurnOf } from "./codex-turn-watch";
 
 /** The desk's answer in memory, not over a socket (#2422). */
 const askDesk = (_door: unknown, usd: number) =>
@@ -22,6 +22,7 @@ const turnOf = (ends: unknown[] = []) =>
   ({
     calls: 0,
     first: null,
+    helpers: new Map(),
     invalidCalls: invalidCallsOf(),
     isCancelled: false,
     last: null,
@@ -171,4 +172,30 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
   expect(sent.at(-1)?.[0]).not.toBe("turn/interrupt");
   tool("thr_1");
   expect(sent.at(-1)?.[0]).toBe("turn/interrupt");
+});
+
+/** A helper's thread total at the turn's start, and what it spent in the turn: past the stop on its own. */
+const HELPER_BEFORE = 5;
+const HELPER_SPENT = 10_000_000;
+
+describe("codex-subagent-tokens-count", () => {
+  it("a helper thread's tokens count toward the turn's spending stop and its usage, from its total at the turn's start", async () => {
+    const sent: string[] = [];
+    const turn = turnOf();
+    turn.helpers.set("thr_helper", {
+      outputTokens: HELPER_BEFORE + HELPER_SPENT,
+    });
+    turn.helpersBefore = new Map([
+      ["thr_helper", { outputTokens: HELPER_BEFORE }],
+    ]);
+    watchOf(sent)(
+      "thread/tokenUsage/updated",
+      { threadId: "thr_helper" },
+      turn
+    );
+    await flush();
+    expect(sent).toStrictEqual(["turn/steer"]);
+    expect(turnUsageOf(turn)?.tokensOut).toBe(HELPER_SPENT);
+    expect(turn.calls).toBe(0);
+  });
 });

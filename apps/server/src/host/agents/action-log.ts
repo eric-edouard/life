@@ -4,9 +4,9 @@ import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import type { ActTurn } from "../../desk-store/agent-reads";
-import { actTurnsOf, agentChangesOf } from "../../desk-store/agent-reads";
-import { readDesk } from "../../desk-store/desk-read";
+import type { ActTurn } from "../../desk-reads/agent-reads";
+import { actTurnsOf, agentChangesOf } from "../../desk-reads/agent-reads";
+import { readDesk } from "../../desk-reads/desk-read";
 import { readAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
@@ -415,22 +415,28 @@ function* correctionActsGen(
   }
 }
 
-/** Visibility is supplied to the indexed reader before it applies its page limit. */
+/** Visibility is supplied to the indexed reader before it applies its page limit; pages read on while `more` (a page never splits an instant). */
 function* answeredCorrectionActsGen(
   before: string | undefined,
   deleted: Deletions,
   limit: number
 ): Generator<Act> {
-  const { corrections } = readAnsweredCorrectionsPage({
-    before,
-    keep: (c) => correctionActOf(c, deleted) !== undefined,
-    limit: limit + 1,
-  });
-  for (const c of corrections) {
-    const act = correctionActOf(c, deleted);
-    if (act) {
-      yield act;
+  let cursor = before;
+  let isMore = true;
+  while (isMore) {
+    const page = readAnsweredCorrectionsPage({
+      before: cursor,
+      keep: (c) => correctionActOf(c, deleted) !== undefined,
+      limit: limit + 1,
+    });
+    for (const c of page.corrections) {
+      const act = correctionActOf(c, deleted);
+      if (act) {
+        yield act;
+      }
     }
+    cursor = page.corrections.at(-1)?.at;
+    isMore = page.more && cursor !== undefined;
   }
 }
 
@@ -507,33 +513,41 @@ const nextOf = (gen: Generator<Act>) => {
   return step.done ? undefined : step.value;
 };
 
-/** Merges newest-first generators k-way (ties broken by generator rank), pulling at most `limit + 1` acts. */
+/** The index of the newest head (ties broken by generator rank); -1 when every cursor ran out. */
+const newestOf = (heads: readonly (Act | undefined)[]): number => {
+  let best = -1;
+  for (let i = 0; i < heads.length; i += 1) {
+    const h = heads[i];
+    if (h && (best < 0 || (heads[best] as Act).at.localeCompare(h.at) < 0)) {
+      best = i;
+    }
+  }
+  return best;
+};
+
+/**
+ * Merges newest-first generators k-way: `limit` acts, then every act sharing the last one's instant, so a page never
+ * splits one instant and reading on with `before` (strict) loses none (action-log-tie-across-pages).
+ */
 function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
   const heads = cursors.map(nextOf);
-  const collected: Act[] = [];
-  while (collected.length <= limit) {
-    let best = -1;
-    for (let i = 0; i < heads.length; i += 1) {
-      const h = heads[i];
-      if (h && (best < 0 || (heads[best] as Act).at.localeCompare(h.at) < 0)) {
-        best = i;
-      }
+  const acts: Act[] = [];
+  let best = newestOf(heads);
+  while (best >= 0) {
+    const head = heads[best] as Act;
+    if (acts.length >= limit && head.at !== acts.at(-1)?.at) {
+      return { acts, more: true };
     }
-    if (best < 0) {
-      break;
-    }
-    collected.push(heads[best] as Act);
-    if (collected.length > limit) {
-      break;
-    }
+    acts.push(head);
     heads[best] = nextOf(cursors[best] as Generator<Act>);
+    best = newestOf(heads);
   }
-  return collected;
+  return { acts, more: false };
 }
 
 /**
- * The action log, newest first: at most `limit` acts before `before` (an instant, ISO; default: every one), and whether older
- * ones remain (`more`: read on with `before` the last one's `at`).
+ * The action log, newest first: `limit` acts before `before` (an instant, ISO; default: every one), more only to finish
+ * the last one's instant, and whether older ones remain (`more`: read on with `before` the last one's `at`).
  */
 function readActionLog(
   q: { before?: string; limit?: number } = {},
@@ -551,19 +565,18 @@ function readActionLog(
     appointmentActsGen(q.before, deleted),
     agentActsGen(q.before, deleted, limit),
   ];
-  let collected: Act[];
+  let page: ReturnType<typeof mergeCursors>;
   try {
-    collected = mergeCursors(cursors, limit);
+    page = mergeCursors(cursors, limit);
   } finally {
     for (const c of cursors) {
       c.return(undefined);
     }
   }
-  const acts = withAgentChangeOutcomes(
-    collected.slice(0, limit),
-    pendingChanges
-  );
-  return { acts, more: collected.length > limit };
+  return {
+    acts: withAgentChangeOutcomes(page.acts, pendingChanges),
+    more: page.more,
+  };
 }
 
 export type { Act };

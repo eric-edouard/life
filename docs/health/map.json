@@ -193,10 +193,9 @@
         "apps/server/src/desk/t3/**",
         "apps/server/src/desk/test-support/**",
         "apps/server/src/desk/wakes/**",
-        "apps/server/src/desk-store/**",
+        "apps/server/src/desk-reads/**",
         "apps/server/src/events/**",
-        "apps/server/src/desk/tests/**",
-        "apps/server/src/desk/wake-rule/**"
+        "apps/server/src/desk/wakes/wake-rule.ts"
       ],
       "owns": [
         "the desk store (desk.sqlite)",

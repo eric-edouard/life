@@ -4,14 +4,13 @@ import { dirname } from "node:path";
 import { DESK_AGENT } from "../../core/life-names";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { agentOf, openAssignmentOfMatter } from "../../desk-store/desk-read";
-import { matterWorkOf } from "../../desk-store/move-read";
+import { agentOf, openAssignmentOfMatter } from "../../desk-reads/desk-read";
+import { matterWorkOf } from "../../desk-reads/move-read";
 import { changeRegisteredAgent } from "../../host/agents/change-registered-agent";
 import { readRegisteredAgents } from "../../host/agents/registered-agents";
 import { asksFor } from "../../host/cards/asks";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { register } from "../assignments/assignment-writes";
-import { startOnHisWords } from "../moves/agent-changes";
 import type { Desk } from "../store/desk-writes";
 import { openDesk, saveCursor } from "../store/desk-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -22,6 +21,7 @@ import {
   withMatters,
 } from "../test-support/test-desk";
 import { ticking } from "../test-support/test-ticker";
+import { startOnHisWords } from "./agent-changes";
 
 // The matter he chose (life#826), kept on its assignment (`matter_id`): a made-up store at the desk's own path, where
 // the connector reads it, and two made-up matters sharing one step.

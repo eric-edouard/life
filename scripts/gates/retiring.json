@@ -323,7 +323,7 @@
   {
     "args": [
       "left join \\(select ref, min\\(runtime\\) as runtime from session group by ref\\) legacy",
-      "apps/server/src/desk-store/desk-turn-reads.ts"
+      "apps/server/src/desk-reads/desk-turn-reads.ts"
     ],
     "due": "2026-12-24",
     "issue": 2872,
@@ -444,7 +444,7 @@
   {
     "args": [
       "\\b(attachLegacyRuntimes|legacyRefs)\\b",
-      "apps/server/src/desk-store"
+      "apps/server/src/desk-reads"
     ],
     "due": "2026-12-24",
     "issue": 2872,

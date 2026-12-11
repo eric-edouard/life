@@ -6,7 +6,7 @@ import {
   MAIN_ASK,
   openTurn,
   SPENDING_STOP,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { recordDelivered } from "../../memory/decisions/decision-delivery";
 import { register, setWait } from "../assignments/assignment-writes";

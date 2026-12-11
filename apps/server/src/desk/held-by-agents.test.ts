@@ -1,10 +1,10 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { clock, DAY } from "../../core/clock";
-import { agentOf, HOLD_DAYS, heldByAgents } from "../../desk-store/desk-read";
-import { agentsNow } from "../../host/agents/agents-now";
-import { register } from "../assignments/assignment-writes";
-import { tick } from "../desk-tick";
-import { seeding, setup, started } from "../test-support/test-desk";
+import { clock, DAY } from "../core/clock";
+import { agentOf, HOLD_DAYS, heldByAgents } from "../desk-reads/desk-read";
+import { agentsNow } from "../host/agents/agents-now";
+import { register } from "./assignments/assignment-writes";
+import { tick } from "./desk-tick";
+import { seeding, setup, started } from "./test-support/test-desk";
 
 afterEach(() => {
   setSystemTime();

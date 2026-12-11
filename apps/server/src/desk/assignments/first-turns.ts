@@ -1,4 +1,4 @@
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {

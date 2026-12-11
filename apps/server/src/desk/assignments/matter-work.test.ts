@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, HOUR, iso } from "../../core/clock";
 import { gitOut } from "../../core/git";
-import { agentOf, openTurn } from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
-import { holderOfMatter, matterWorkOf } from "../../desk-store/move-read";
+import { agentOf, openTurn } from "../../desk-reads/desk-read";
+import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
+import { holderOfMatter, matterWorkOf } from "../../desk-reads/move-read";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,

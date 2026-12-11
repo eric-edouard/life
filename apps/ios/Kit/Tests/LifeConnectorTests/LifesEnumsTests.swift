@@ -105,8 +105,8 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(AppointmentChange.Result.self))
     #expect(try quoted("records/project.ts", /status: z\.enum\(\[([^\]]*)\]/) == client(ProjectStatus.self))
     #expect(
-        try quoted("desk-store/desk-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
-            .union(quoted("desk-store/desk-turn-reads.ts", /type HandedKind = ([^;]*);/))
+        try quoted("desk-reads/desk-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
+            .union(quoted("desk-reads/desk-turn-reads.ts", /type HandedKind = ([^;]*);/))
             == client(ThreadWireEntry.Handed.Kind.self))
     // `wait_decision` is worked out when read (`nextStepNow`), never stored.
     #expect(
@@ -141,9 +141,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(
         try quoted("records/matter-event.ts", /MatterEventBy = z\.enum\(\[([^\]]*)\]/).union(["legacy"])
             == client(Matter.Closed.Proof.self))
-    #expect(try quoted("desk-store/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
+    #expect(try quoted("desk-reads/move-read.ts", /MatterWorkLease = ([^;]*);/) == client(Matter.Work.Lease.self))
     #expect(
-        try quoted("desk-store/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
+        try quoted("desk-reads/desk-read.ts", /(?s)export type DeskRead<T> =(.*?value: T \});/)
             == client(RegisteredAgents.Desk.self))
     #expect(try quoted("host/agents/registered-agents.ts", /helper: ([^;]*);/) == client(RegisteredAgents.Helper.self))
     #expect(

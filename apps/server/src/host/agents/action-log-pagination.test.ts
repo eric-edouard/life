@@ -7,7 +7,7 @@ import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl, rowsOf } from "../../core/jsonl";
 import { AGENT_ACTS, DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
@@ -54,6 +54,8 @@ import type { Act } from "./action-log";
 import { readActionLog } from "./action-log";
 
 const PAGE_SIZE = 50;
+/** A page size small enough that pages end inside the history's shared instants. */
+const TIE_PAGE_LIMIT = 3;
 const BASE_HISTORY_ROWS = 200;
 const HISTORY_GROWTH = 10;
 const ROW_STRIDE = 10;
@@ -350,7 +352,12 @@ function referenceActionLog(
           !isGone(a.ref, deleted)
       )
       .sort((a, b) => b.at.localeCompare(a.at));
-    return { acts: all.slice(0, limit), more: all.length > limit };
+    // A page never splits one instant (action-log-tie-across-pages).
+    let end = limit;
+    while (end > 0 && end < all.length && all[end]?.at === all[end - 1]?.at) {
+      end += 1;
+    }
+    return { acts: all.slice(0, end), more: all.length > end };
   } finally {
     db.close();
   }
@@ -589,6 +596,21 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     acts: [],
     more: true,
   });
+
+  // action-log-tie-across-pages: reading on with `before` the last act's `at` loses no act sharing that instant.
+  expect(new Set(fullRef.acts.map((a) => a.at)).size).toBeLessThan(
+    fullRef.acts.length
+  );
+  for (const limit of [1, TIE_PAGE_LIMIT]) {
+    const walked: Act[] = [];
+    let page = readActionLog({ limit }, deleted);
+    walked.push(...page.acts);
+    while (page.more) {
+      page = readActionLog({ before: walked.at(-1)?.at, limit }, deleted);
+      walked.push(...page.acts);
+    }
+    expect(walked).toStrictEqual(fullRef.acts);
+  }
 
   // Walk page by page with `before` and confirm exact parity at every step.
   const distinctInstants = [...new Set(fullRef.acts.map((a) => a.at))];

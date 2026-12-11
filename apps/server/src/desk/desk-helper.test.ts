@@ -9,11 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Command } from "commander";
-import { repoFiles } from "../../core/git";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { buildProgram } from "../../host/cli";
-import { buildDeskCommand } from "../../host/commands/desk-command";
-import { postDeskReportLine, runDeskDaemon } from "../desk-helper";
+import { repoFiles } from "../core/git";
+import { LIFE_CODE_DIR } from "../core/paths";
+import { buildProgram } from "../host/cli";
+import { buildDeskCommand } from "../host/commands/desk-command";
+import { postDeskReportLine, runDeskDaemon } from "./desk-helper";
 
 it("a frozen copy runs no desk: its deadlines would never come", (): void => {
   const dir = mkdtempSync(join(tmpdir(), "frozen-desk-"));
@@ -23,7 +23,7 @@ it("a frozen copy runs no desk: its deadlines would never come", (): void => {
     [
       "bun",
       "-e",
-      'require("../../core/platform"); require("../../host/commands/cli-output").runCommander((slot) => require("../../host/commands/desk-command").buildDeskCommand(slot, {run: require("../desk-helper").runDeskDaemon, reportLine: require("../desk-helper").postDeskReportLine}), []).then((c) => process.exit(c))',
+      'require("../core/platform"); require("../host/commands/cli-output").runCommander((slot) => require("../host/commands/desk-command").buildDeskCommand(slot, {run: require("./desk-helper").runDeskDaemon, reportLine: require("./desk-helper").postDeskReportLine}), []).then((c) => process.exit(c))',
     ],
     {
       cwd: import.meta.dir,

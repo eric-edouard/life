@@ -5,7 +5,7 @@ import type {
   AgentRow,
   SelectedEvent,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
@@ -14,7 +14,7 @@ import {
   openClaimOf,
   turnModelOf,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { TurnOutcome } from "../../records/registered-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";

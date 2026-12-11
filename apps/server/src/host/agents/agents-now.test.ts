@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_WOKE } from "../matters/matter-waits";
 import { agentsNow } from "./agents-now";

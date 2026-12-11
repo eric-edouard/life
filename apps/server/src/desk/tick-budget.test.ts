@@ -1,24 +1,22 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, it, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
-import { clock, HOUR, iso } from "../../core/clock";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { requestDecision } from "../../memory/decisions/decision-ask";
+import { clock, HOUR, iso } from "../core/clock";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { requestDecision } from "../memory/decisions/decision-ask";
 // biome-ignore lint/performance/noNamespaceImport: the gate's model call is stubbed
-import * as run from "../../memory/runs/run";
-import type { ExplainedQuery } from "../../test-data/query-plan-fixture";
-import {
-  explainedOf,
-  queryProblemsOf,
-} from "../../test-data/query-plan-fixture";
-import { register } from "../assignments/assignment-writes";
+import * as run from "../memory/runs/run";
+import type { ExplainedQuery } from "../test-data/query-plan-fixture";
+import { explainedOf, queryProblemsOf } from "../test-data/query-plan-fixture";
+import { countReads } from "../test-data/read-counter";
+import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
-import * as decisionAsks from "../decisions/decision-asks";
-import { tick } from "../desk-tick";
-import { queue, recordDecisionOwner } from "../store/desk-writes";
-import type { TestDesk } from "../test-support/test-desk";
-import { asgOf, seeding, setup } from "../test-support/test-desk";
-import { STARTS_PER_TICK } from "../wake-rule/wake-rule";
+import * as decisionAsks from "./decisions/decision-asks";
+import { tick } from "./desk-tick";
+import { queue, recordDecisionOwner } from "./store/desk-writes";
+import type { TestDesk } from "./test-support/test-desk";
+import { asgOf, seeding, setup } from "./test-support/test-desk";
+import { STARTS_PER_TICK } from "./wakes/wake-rule";
 
 // Regression case: desk-tick-budget-history-flat. One poll tick runs the same statements over a small desk and one with
 // 100 times its history (closed assignments, consumed events, settled turns and cards, thread entries): history never
@@ -42,7 +40,7 @@ const TICK_TABLES = [
 
 /**
  * Tick statements flagged here whose files this suite's change does not own, each to its owner: the moves' anti-joins
- * (`desk-store/move-read.ts`, `desk/moves/agent-moves.ts`: a correlated `not exists`) and the thread deletions' writes
+ * (`desk-reads/move-read.ts`, `desk/moves/agent-moves.ts`: a correlated `not exists`) and the thread deletions' writes
  * by `entry` (`desk/store/thread-writes.ts`: no index on `main_question.entry`, `life_work_follow.entry`).
  */
 const OWNED_ELSEWHERE = [
@@ -327,4 +325,54 @@ describe("desk-tick-budget-history-flat", () => {
       t.desk.db.close();
     }
   });
+});
+
+/** A live agent whose assignment has `turns` ended turns behind it. */
+const seedLiveTurns = (t: TestDesk, turns: number): void => {
+  const agent = register(t.desk, {
+    brief: "live",
+    folder: "/",
+    runtime: "fake",
+  });
+  const at = clock().toISOString();
+  t.desk.db.transaction(() => {
+    for (let i = 0; i < turns; i += 1) {
+      seeding(t.desk.db).run(
+        "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at, ended_at, outcome, model, cost_usd) values (?, ?, 'ses_live', 'event', ?, ?, ?, 'waited', 'fake', 0.01)",
+        [agent, asgOf(t.desk, agent), at, at, at]
+      );
+    }
+  })();
+};
+
+/** Rows an unchanged tick reads (every statement's rows, and records decoded) with a live assignment of `turns` ended turns. */
+const liveTurnReadsOf = async (
+  turns: number
+): Promise<{ decoded: number; rows: number }> => {
+  const t = await freshDesk();
+  const model = spyOn(run, "begin").mockRejectedValue(new Error("no model"));
+  try {
+    seedLiveTurns(t, turns);
+    await tick(t.desk, true);
+    const count = await countReads(() => tick(t.desk, false));
+    return {
+      decoded: count.decoded,
+      rows: count.statements.reduce((n, s) => n + s.rows, 0),
+    };
+  } finally {
+    model.mockRestore();
+    t.desk.db.close();
+  }
+};
+
+describe("desk-tick-read-budget", () => {
+  it(
+    "an unchanged tick reads the same rows and records whether its live assignment has 10 or 1,000 turns behind it",
+    async () => {
+      const small = await liveTurnReadsOf(SMALL_HISTORY);
+      const large = await liveTurnReadsOf(SMALL_HISTORY * HISTORY_SCALE);
+      expect(large).toStrictEqual(small);
+    },
+    SLOW_TEST_MS
+  );
 });

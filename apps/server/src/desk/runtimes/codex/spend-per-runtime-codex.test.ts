@@ -1,21 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { iso, MIN } from "../../core/clock";
-import { CODEX_HOME } from "../../models/runtime-auth";
-import { codexAppRuntime } from "../runtimes/codex/codex-app-runtime";
-import type { Agent, RunEnd, Runtime } from "../runtimes/contract";
-import { doorOf } from "../runtimes/door-keys";
-import { runtimeFakeProgram } from "../test-support/runtime-fakes";
+import { iso, MIN } from "../../../core/clock";
+import { CODEX_HOME } from "../../../models/runtime-auth";
+import { runtimeFakeProgram } from "../../test-support/runtime-fakes";
 import {
   expectSpendRecorded,
   readCutSpend,
   readRecordedSpend,
-} from "../test-support/spend-checks";
+} from "../../test-support/spend-checks";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
-} from "../test-support/test-launch";
+} from "../../test-support/test-launch";
+import type { Agent, RunEnd, Runtime } from "../contract";
+import { doorOf } from "../door-keys";
+import { codexAppRuntime } from "./codex-app-runtime";
 
 // desk-spend-every-end-per-runtime, Codex: a completed, failed, cancelled and stopped turn of the Codex runtime (over a
 // made-up `codex app-server`) and one a restart cut (its rollout read) each record what it spent on the turn's row, each
@@ -62,12 +62,24 @@ process.stdin.on("data", (chunk) => {
       const text = msg.params.input?.[0]?.text ?? "";
       send({ id: msg.id, result: { turn: { id: t.turnId, status: "inProgress" } } });
       send({ method: "item/agentMessage/delta", params: { delta: "working", itemId: "i1", ...t } });
-      input += 100;
-      output += 10;
-      send({ method: "thread/tokenUsage/updated", params: { ...t, tokenUsage: { last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 }, total: { cachedInputTokens: 0, inputTokens: input, outputTokens: output, totalTokens: input + output } } } });
+      const isLate = text.includes("[late helper]");
+      if (!isLate) {
+        input += 100;
+        output += 10;
+        send({ method: "thread/tokenUsage/updated", params: { ...t, tokenUsage: { last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 }, total: { cachedInputTokens: 0, inputTokens: input, outputTokens: output, totalTokens: input + output } } } });
+      }
+      if (text.includes("[helper]")) {
+        // A subagent: its own thread, announced by the spawning item, spends on its own total.
+        send({ method: "item/started", params: { ...t, item: { id: "c1", receiverThreadIds: ["thr_helper"], type: "collabAgentToolCall" } } });
+        send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h1", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 1000, outputTokens: 100, totalTokens: 1100 } } } });
+      }
       if (text.includes("[hang]")) active = t;
       else if (text.includes("[fail]")) end(t, "failed", { message: "provider down" });
       else end(t, "completed");
+      if (isLate) {
+        // A subagent still spending once its parent's turn (which spent nothing of its own) ended: heard between turns.
+        send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h2", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 5000, outputTokens: 500, totalTokens: 5500 } } } });
+      }
     } else if (msg.method === "turn/interrupt") {
       send({ id: msg.id, result: {} });
       if (active) end(active, "interrupted");
@@ -149,5 +161,35 @@ describe("the codex runtime's spend per turn", () => {
         )
     );
     expect(row).toStrictEqual({ outcome: "cut", tokensIn: 400, tokensOut: 40 });
+  });
+});
+
+/** A turn's own thread spends 100 in and 10 out; its subagent's thread 1,000 in and 100 out (`FAKE_CODEX`). */
+const WITH_HELPER = { in: 1100, out: 110 };
+
+describe("codex-subagent-tokens-count", () => {
+  it("a Codex turn's usage counts the tokens its subagent's thread spent", async () => {
+    const rt = runtime();
+    const first = await rt.start(agent, "Go");
+    await first.ended;
+    const end = await (await rt.send(agent, first.ref, "[helper]")).ended;
+    await rt.stop(first.ref);
+    expect({
+      in: end.usage?.tokensIn,
+      out: end.usage?.tokensOut,
+    }).toStrictEqual(WITH_HELPER);
+  });
+
+  it("a subagent's totals heard between turns never become its parent thread's total", async () => {
+    const rt = runtime();
+    const first = await rt.start(agent, "Go");
+    await first.ended;
+    await (await rt.send(agent, first.ref, "[helper] [late helper]")).ended;
+    const next = await (await rt.send(agent, first.ref, "Next")).ended;
+    await rt.stop(first.ref);
+    expect({
+      in: next.usage?.tokensIn,
+      out: next.usage?.tokensOut,
+    }).toStrictEqual({ in: 100, out: 10 });
   });
 });

@@ -3,7 +3,7 @@ paths:
   - "apps/server/src/desk/**"
   - "apps/server/src/host/**"
   - "apps/server/src/events/**"
-  - "apps/server/src/desk-store/**"
+  - "apps/server/src/desk-reads/**"
   - "apps/server/src/memory/intake/arrival-*.ts"
   - "apps/server/src/memory/matters/matter-arrival*.ts"
   - "apps/claude-plugin/**"
@@ -135,7 +135,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` door. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
-  desk's store and the settle preference (it reads them, never writes), `desk/wake-rule/wake-rule.ts`, its own fallow zone
+  desk's store and the settle preference (it reads them, never writes), `desk/wakes/wake-rule.ts`, its own fallow zone
   below the turns; it reads in three places (`isHoldingHisWords`'s query, `readIsHeld`, `assignmentWakeOf`'s settle
   preference); `wakes/wake-due.ts` starts the turns it says are due,
   `wakes/desk-polls.ts` queues what the polls read, and the tick (`desk/desk-tick.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `desk-tick.test.ts` checks the order).
@@ -145,7 +145,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `desk/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The desk's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
-  above them all): `runtimes/contract.ts`, `store/`, `wake-rule/wake-rule.ts`, `runtimes/`, `t3/`, `decisions/`,
+  above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `t3/`, `decisions/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `caretaker/`, `main-session/`, `door/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its door alone: none of his settings, tools or environment
@@ -204,7 +204,7 @@ His yes. The desk (`apps/server/src/desk/`, off until his `desk` setting) is the
   `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matters/matter-waits.ts` tests every open matter's
   watch: a narrow ending match closes by code; any other match emits one facts-only `matter.woke`, routed to the worker
   holding its live lease (`pollMatterWakes`, a match its wait already heard skipped) and offered otherwise; a watch's `until` (the model's: `set_wait` writes a watch with no deadline, `wait_until` is the one) wakes
-  its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/matter-net.ts` wakes nothing: it only closes an
+  its leased worker, else is offered. `set_wait` writes or clears the matter's `watch`; finish and close clear it. `desk/wakes/close-over-matter-assignments.ts` wakes nothing: it only closes an
   assignment whose matter is over (`endAgentsOnOverMatters`); candidates by meaning are `matter-candidates.ts`'s.
 
 ## Every spoken ask ends with something he sees

@@ -6,7 +6,7 @@ import {
   assignmentOfDecision,
   eventHeard,
   readDesk,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { decisionAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
 import type { StoredDraft } from "../../memory/asks/draft";

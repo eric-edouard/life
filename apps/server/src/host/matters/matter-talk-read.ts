@@ -1,10 +1,10 @@
-import { readDesk } from "../../desk-store/desk-read";
+import { readDesk } from "../../desk-reads/desk-read";
 import type {
   MatterWorkLease,
   MatterWorkRow,
-} from "../../desk-store/move-read";
-import { matterWorkOf } from "../../desk-store/move-read";
-import { toldOnMatterOf } from "../../desk-store/thread-reads";
+} from "../../desk-reads/move-read";
+import { matterWorkOf } from "../../desk-reads/move-read";
+import { toldOnMatterOf } from "../../desk-reads/thread-reads";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
 import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { readMatterById } from "../../memory/matters/matter-index-reads";

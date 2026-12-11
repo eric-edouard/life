@@ -14,12 +14,12 @@ import { DESK_AGENT } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
 import { CLAUDE_HOME } from "../../core/platform";
 import { untilAnswers } from "../../core/proc";
-import type { AgentRow } from "../../desk-store/desk-read";
+import type { AgentRow } from "../../desk-reads/desk-read";
 import {
   agentChangeOf,
   agentInRole,
   agentOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { requested } from "../../host/acts/change-todo-item";
 import { agentsNow } from "../../host/agents/agents-now";
 import {

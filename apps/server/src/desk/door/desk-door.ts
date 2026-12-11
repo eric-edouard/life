@@ -6,7 +6,7 @@ import {
 } from "../../../../claude-plugin/door-wire";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
-import { agentOf } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
 import {
   DOOR_PORT,
   MAIN_SESSION_PATH,

@@ -1,7 +1,7 @@
 import { readJson } from "../../core/files";
 import { holder } from "../../core/lock";
 import { DESK_PARKED } from "../../core/paths";
-import { readDesk } from "../../desk-store/desk-read";
+import { readDesk } from "../../desk-reads/desk-read";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 import { agentsNow } from "../agents/agents-now";
 import type { Card } from "./card";

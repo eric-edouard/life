@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exec, execOk, untilAnswers } from "@life/server/src/core/proc";
-import { endedTurnsCount } from "@life/server/src/desk-store/desk-turn-reads";
+import { endedTurnsCount } from "@life/server/src/desk-reads/desk-turn-reads";
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { removeClaudeTranscriptsOf } from "../evals/claude-transcripts";
 import { inHeavyLane } from "../gates/heavy-lane";

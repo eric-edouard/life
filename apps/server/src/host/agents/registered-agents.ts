@@ -3,7 +3,7 @@ import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
 import { capabilitiesOf } from "../../core/runtimes";
 import type { SourceName } from "../../core/source-name";
-import type { AssignmentRow, DeskRead } from "../../desk-store/desk-read";
+import type { AssignmentRow, DeskRead } from "../../desk-reads/desk-read";
 import {
   assignmentOf,
   assignmentOfDecision,
@@ -14,10 +14,10 @@ import {
   readDesk,
   reportLinesSince,
   standingAgents,
-} from "../../desk-store/desk-read";
-import type { TurnTokens } from "../../desk-store/desk-turn-reads";
-import { tokensSince } from "../../desk-store/desk-turn-reads";
-import { liveMatterWorks } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import type { TurnTokens } from "../../desk-reads/desk-turn-reads";
+import { tokensSince } from "../../desk-reads/desk-turn-reads";
+import { liveMatterWorks } from "../../desk-reads/move-read";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";

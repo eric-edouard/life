@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { tokensSince } from "../../desk-store/desk-turn-reads";
+import { tokensSince } from "../../desk-reads/desk-turn-reads";
 import {
   handOutRowsOf,
   readAgentSection,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apifyToken, findActors } from "../../apify/backend";
-import { agentOf } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
 import { ANY_TURN } from "../../host/http/tools/shared-write";
 import type { Desk } from "../store/desk-writes";
 import { inQuietLineOrder } from "../store/desk-writes";

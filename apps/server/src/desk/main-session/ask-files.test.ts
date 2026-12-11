@@ -17,7 +17,7 @@ import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { DESK_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
-import { askFilePathOf, sweepAskFiles } from "../../desk-store/ask-files";
+import { askFilePathOf, sweepAskFiles } from "../../desk-reads/ask-files";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
 import {

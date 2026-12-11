@@ -4,7 +4,7 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import {
   agentWakesSince,
   isChatWatchedByAgent,
-} from "../../desk-store/agent-reads";
+} from "../../desk-reads/agent-reads";
 import {
   MESSAGE_RECEIVED,
   messageMatchableOf,

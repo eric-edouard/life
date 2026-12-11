@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
-import { queuedEvents } from "../../desk-store/desk-read";
+import { queuedEvents } from "../../desk-reads/desk-read";
 import { paymentsChannelOf } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";

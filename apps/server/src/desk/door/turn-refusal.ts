@@ -1,25 +1,25 @@
 import { clock } from "../../core/clock";
 import type { Refused } from "../../core/refused";
 import { notDone } from "../../core/refused";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
+import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
 import type {
   AgentRow,
   AssignmentRow,
   TurnRow,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   agentOf,
   assignmentOf,
   MAIN_ASK,
   openTurn,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import type { TurnRules } from "../../host/http/tools/shared-write";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { drivenTurnOf, refusedStepAt } from "../agent-turns/active-turns";
 import { hasUnreadQuestion } from "../main-session/main-questions";
 import type { Desk } from "../store/desk-writes";
 import { markTurnEventInputsApplied } from "../store/turn-writes";
-import { isHoldingHisWords } from "../wake-rule/wake-rule";
+import { isHoldingHisWords } from "../wakes/wake-rule";
 import { doorCapabilitiesOf } from "./door-tool";
 
 // What an agent's turn may call at the door (`door-mcp.ts` asks it before each tool): one rule over its turn's state,

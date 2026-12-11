@@ -1,13 +1,13 @@
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import type { AssignmentRow } from "../../desk-store/desk-read";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
 import {
   caretakerReceiptOf,
   complaintReceiptOf,
   complaintsAtWork,
   readCursor,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/integrations/paused-imports";
 import { recordComplaints } from "../../memory/ledger/complaint-record";

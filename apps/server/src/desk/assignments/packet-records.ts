@@ -1,7 +1,7 @@
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { decisionAssignmentsOf } from "../../desk-store/decision-owner-reads";
-import type { AgentRow, AssignmentRow } from "../../desk-store/desk-read";
+import { decisionAssignmentsOf } from "../../desk-reads/decision-owner-reads";
+import type { AgentRow, AssignmentRow } from "../../desk-reads/desk-read";
 import {
   agentOf,
   handedSteps,
@@ -11,8 +11,8 @@ import {
   openAssignments,
   readNotes,
   resolveNotesPath,
-} from "../../desk-store/desk-read";
-import { toldOnMatterOf } from "../../desk-store/thread-reads";
+} from "../../desk-reads/desk-read";
+import { toldOnMatterOf } from "../../desk-reads/thread-reads";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
 import { isPending } from "../../memory/decisions/draft-contest";
 import { intentionsNow } from "../../memory/ledger/instructions";

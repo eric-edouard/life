@@ -1,6 +1,6 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { HOUR } from "../../core/clock";
-import { agentOf } from "../../desk-store/desk-read";
+import { agentOf } from "../../desk-reads/desk-read";
 import { setWait } from "../assignments/assignment-writes";
 import {
   advance,

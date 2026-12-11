@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { CONNECTOR_TOOLS } from "./mcp";
@@ -130,4 +130,21 @@ test("versioned-read-if-not: a versioned read answers its version, only {version
     "read_registered_agents",
     "read_settings",
   ]);
+});
+
+/** A read's budget in characters, and how far past it a cut answer may run (its note). */
+const WORDS_BUDGET = 1000;
+const NOTE_ROOM = 200;
+
+describe("connector-string-answers-budgeted", () => {
+  it("a read in words past the budget keeps its head and says what was cut; within it, whole", () => {
+    const words = "a long range of payments ".repeat(WORDS_BUDGET);
+    const cut = withinBudgetOf(words, WORDS_BUDGET);
+    expect(cut.startsWith(words.slice(0, WORDS_BUDGET))).toBe(true);
+    expect(cut.length).toBeLessThan(WORDS_BUDGET + NOTE_ROOM);
+    expect(cut).toContain(
+      `[cut: ${WORDS_BUDGET} of ${words.length} characters kept`
+    );
+    expect(withinBudgetOf("short", WORDS_BUDGET)).toBe("short");
+  });
 });

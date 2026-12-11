@@ -11,18 +11,18 @@ import {
 import { appendFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { clock as lifeClock, MIN } from "../../core/clock";
-import { logEvents, logFileOf } from "../../core/log";
+import { clock as lifeClock, MIN } from "../core/clock";
+import { logEvents, logFileOf } from "../core/log";
 import {
   readSettings,
   SETTINGS,
   setSettings,
   writeSettings,
-} from "../../core/settings";
-import { crashCard, TICK_STEP } from "../../host/status/crash-card";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { scriptedWatch } from "../../test-data/file-trigger-test-watch";
-import { runPhases, TICK_PHASES, tickIfOn, tickOnWrites } from "../desk-tick";
+} from "../core/settings";
+import { crashCard, TICK_STEP } from "../host/status/crash-card";
+import { DECISIONS } from "../memory/decisions/agent-question-lines";
+import { scriptedWatch } from "../test-data/file-trigger-test-watch";
+import { runPhases, TICK_PHASES, tickIfOn, tickOnWrites } from "./desk-tick";
 
 // Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 

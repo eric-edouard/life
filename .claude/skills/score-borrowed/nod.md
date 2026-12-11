@@ -49,7 +49,7 @@ One file is GPL-3.0-or-later and must not be touched: `src/providers/local-speec
 | A reaction in place of a reply | `src/server/agent-reactions.ts` | Reactions both ways: Life's on the owner's bubble, the owner's on Life's lines | B |
 | What must hold on every turn is added to every request, outside compaction | `src/providers/pi/index.ts` (the `nod-owner-context` message, near 190-300) | Life's voice and the `style` and `sensitive` instructions, through `inForceOf` | A, C |
 
-Already Life's, so nothing to take: idempotent wakes (`unique (assignment_id, event_id)`, `desk-store/desk-schema.ts`),
+Already Life's, so nothing to take: idempotent wakes (`unique (assignment_id, event_id)`, `desk-reads/desk-schema.ts`),
 a stranded turn never replayed (`endLostTurns`, "may have gone"), an approval bound to the exact content and used
 once (a card's stored draft), the owner's words as the only authority (`hisWordsIn`), a cheap sieve before the
 model (the arrival reader), one endless thread, drafts in the owner's voice (communication styles).

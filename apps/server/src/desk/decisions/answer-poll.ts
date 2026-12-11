@@ -2,8 +2,8 @@ import { DESK_AGENT } from "../../core/life-names";
 import {
   decisionAssignmentsOf,
   openAssignmentAgentsOf,
-} from "../../desk-store/decision-owner-reads";
-import { readCursor } from "../../desk-store/desk-read";
+} from "../../desk-reads/decision-owner-reads";
+import { readCursor } from "../../desk-reads/desk-read";
 import {
   DECISION_ANSWERED,
   DECISION_EVENTS,

@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { clock } from "../../core/clock";
-import { isQuietLineDeleted } from "../../desk-store/thread-reads";
+import { isQuietLineDeleted } from "../../desk-reads/thread-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { parseThreadEntryRef } from "../../memory/refs/refs";
 import { blankThreadEntries } from "../store/thread-writes";

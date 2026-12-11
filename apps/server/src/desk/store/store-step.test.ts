@@ -5,13 +5,13 @@ import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openWritable } from "../../core/sqlite";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import {
   isOldShape,
   NOT_MIGRATED,
   STORE_VERSION,
   storeVersionOf,
-} from "../../desk-store/desk-shape";
+} from "../../desk-reads/desk-shape";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { openDesk, queue, writing } from "./desk-writes";

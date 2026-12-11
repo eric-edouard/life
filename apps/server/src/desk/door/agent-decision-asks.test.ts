@@ -2,8 +2,8 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
-import type { EventRow } from "../../desk-store/desk-read";
-import { assignmentOf } from "../../desk-store/desk-read";
+import type { EventRow } from "../../desk-reads/desk-read";
+import { assignmentOf } from "../../desk-reads/desk-read";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
 import { decisionOfAgentQuestion } from "../../memory/decisions/agent-question-card";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -39,7 +39,7 @@ import {
   setup,
   withMatters,
 } from "../test-support/test-desk";
-import { nextWakeOf } from "../wake-rule/wake-rule";
+import { nextWakeOf } from "../wakes/wake-rule";
 import { refusalOf } from "./turn-refusal";
 
 // An agent's cards (bundle A of v4): no plan card; every card writes `ask` and `recommended`; a plan is an

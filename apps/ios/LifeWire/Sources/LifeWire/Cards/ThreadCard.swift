@@ -193,7 +193,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// Work handed on from it: what kind, since when, how long that kind takes (a median of the last, ms), its agent's
     /// quiet line and the matter it works on.
     public struct Handed: Codable, Sendable, Equatable {
-        /// `HandedKind` (`desk-store/desk-turn-reads.ts`): `HANDED_KINDS` and `project`.
+        /// `HandedKind` (`desk-reads/desk-turn-reads.ts`): `HANDED_KINDS` and `project`.
         public enum Kind: String, UnknownTolerant, Codable, Sendable {
             case booking, lookup, other, project, redraft, reply, research
             case unknown

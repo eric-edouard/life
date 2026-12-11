@@ -1,7 +1,7 @@
 import "../../test-data/only-in-tests";
 import { HOUR } from "../../core/clock";
-import type { TurnRow } from "../../desk-store/desk-read";
-import { openTurn } from "../../desk-store/desk-read";
+import type { TurnRow } from "../../desk-reads/desk-read";
+import { openTurn } from "../../desk-reads/desk-read";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { register, setWait } from "../assignments/assignment-writes";

@@ -4,8 +4,8 @@ import {
   liveAskFileOf,
   MAX_ASK_FILE_BYTES,
   storeAskFile,
-} from "../../desk-store/ask-files";
-import { readDesk } from "../../desk-store/desk-read";
+} from "../../desk-reads/ask-files";
+import { readDesk } from "../../desk-reads/desk-read";
 import { MAX_FILES } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import {

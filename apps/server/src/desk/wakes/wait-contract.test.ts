@@ -10,8 +10,8 @@ import {
   currentAssignmentOf,
   heldByAgents,
   openTurn,
-} from "../../desk-store/desk-read";
-import { holderOfMatter } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { holderOfMatter } from "../../desk-reads/move-read";
 import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
 import { flagsOf } from "../../host/agents/agents-now";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
@@ -41,13 +41,9 @@ import {
   setup,
   started,
 } from "../test-support/test-desk";
-import {
-  BEGIN_WITHIN_MS,
-  DEFAULT_SETTLE_MS,
-  nextWakeOf,
-} from "../wake-rule/wake-rule";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
+import { BEGIN_WITHIN_MS, DEFAULT_SETTLE_MS, nextWakeOf } from "./wake-rule";
 
 /** Whether the hold rule holds matter `id`, whose newest step is at `at` (the start of time by default). */
 const holds = (desk: Desk, id: string, at = "") =>

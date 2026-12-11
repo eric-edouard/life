@@ -20,7 +20,7 @@ import {
   complaintReceiptOf,
   complaintsAtWork,
   currentAssignmentOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask, asksFor } from "../../host/cards/asks";
 import { complainThroughAskLife } from "../../host/cards/complaints";

@@ -57,7 +57,7 @@ Also check the live log counts: items per run, matters per run, run time, runs t
 
 ## 5. Switching between runtimes (Cindy)
 
-Life: `desk/runtimes/`, `desk/moves/agent-moves.ts`, `desk-store/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
+Life: `desk/runtimes/`, `desk/moves/agent-moves.ts`, `desk-reads/move-read.ts`. Cindy: `packages/maker-core/src/agents/`,
 `sessionAgentSwitchHandler.ts`, `agentHandoff.ts`, `codex/app-server/client.ts`, `maker-ipc/agent-input-coordinator.ts`.
 
 1. Native Claude SDK adapter.

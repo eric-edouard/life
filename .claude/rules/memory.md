@@ -4,7 +4,7 @@ paths:
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
   - "apps/server/src/host/**"
-  - "apps/server/src/desk-store/**"
+  - "apps/server/src/desk-reads/**"
   - "apps/server/src/desk/store/store-step*.ts"
   - "prompts/**"
 ---
@@ -153,7 +153,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
   made in `SCHEMA`, run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction,
   never on the app's state from a checkout (`isAppState`); steps are kept forever. `openDesk` never migrates: it makes a
   fresh store from `SCHEMA` and refuses one below `STORE_VERSION` or of another shape (`isOldShape`,
-  `desk-store/desk-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
+  `desk-reads/desk-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
   query-only: every write goes through `writing` (`desk/store/desk-writes.ts`). A failed step parks the helper and turns
   the Agents card red.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);

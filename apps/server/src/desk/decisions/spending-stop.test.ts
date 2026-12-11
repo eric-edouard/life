@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { clock, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { MAIN_ASK, openTurn, SPENDING_STOP } from "../../desk-store/desk-read";
+import { MAIN_ASK, openTurn, SPENDING_STOP } from "../../desk-reads/desk-read";
 import { DECISION_ANSWERED } from "../../events/events";
 import { register } from "../assignments/assignment-writes";
 import { advance, on, seeding, setup } from "../test-support/test-desk";

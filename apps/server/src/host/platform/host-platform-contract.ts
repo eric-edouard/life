@@ -18,6 +18,8 @@ export interface HostPlatform {
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   pairAddress: <T>(read: () => Promise<T>) => Promise<T | undefined>;
   readBackupPassword: (command: string) => Promise<string | undefined>;
+  /** The clipboard's text (a copied request the bridge sign-in reads). */
+  readClipboard: () => Promise<string>;
   readComputer: () =>
     | {
         capable: boolean;
@@ -34,6 +36,8 @@ export interface HostPlatform {
   ) => Promise<number>;
   sampleResources: boolean;
   sectionTitle: (id: string, title: string) => string;
+  /** The terminal shows what he types again (`true`) or hides it (a pasted secret). */
+  setTerminalEcho: (isOn: boolean) => void;
   setupPage: (page: string) => boolean;
   startVoice: (
     job: string,

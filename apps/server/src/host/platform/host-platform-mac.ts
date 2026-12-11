@@ -37,6 +37,7 @@ export const MAC_HOST: HostPlatform = {
     const result = await exec(["sh", "-c", command]);
     return result.code === 0 ? result.stdout.trim() || undefined : undefined;
   },
+  readClipboard: () => execOk(["pbpaste"]),
   readComputer: readComputerOnMac,
   resources: (helpers) => resolve(helpers, "..", "Resources"),
   resticPlatform: "darwin",
@@ -50,6 +51,9 @@ export const MAC_HOST: HostPlatform = {
   },
   sampleResources: true,
   sectionTitle: (_id, title) => title,
+  setTerminalEcho: (isOn: boolean): void => {
+    Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });
+  },
   setupPage: () => true,
   startVoice: async (job, dir, args, ops) => {
     if (await MAC_JOBS.isKeptAs(job, dir, args, ops.loaded)) {

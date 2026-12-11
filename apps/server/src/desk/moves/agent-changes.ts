@@ -5,7 +5,7 @@ import { clock, MIN } from "../../core/clock";
 import { DESK_AGENT } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { lastActiveWorkerOnMatter } from "../../desk-store/agent-reads";
+import { lastActiveWorkerOnMatter } from "../../desk-reads/agent-reads";
 import {
   agentChangeOf,
   agentOf,
@@ -15,8 +15,8 @@ import {
   readCursor,
   runtimeOf,
   standingAgents,
-} from "../../desk-store/desk-read";
-import { holderOfMatter } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { holderOfMatter } from "../../desk-reads/move-read";
 import { asksFor } from "../../host/cards/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {

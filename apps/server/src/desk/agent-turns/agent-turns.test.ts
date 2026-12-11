@@ -2,7 +2,7 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
-import { isEventHandedToTurn } from "../../desk-store/agent-reads";
+import { isEventHandedToTurn } from "../../desk-reads/agent-reads";
 import {
   agentOf,
   assignmentOf,
@@ -12,7 +12,7 @@ import {
   queuedEvents,
   selectQueuedEvents,
   turnOf,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import { answerAgentQuestion } from "../../memory/decisions/answer-agent-question";
 import { withdrawAnswer } from "../../memory/decisions/decision-after-answer";
@@ -35,12 +35,8 @@ import {
   seeding,
   setup,
 } from "../test-support/test-desk";
-import {
-  BEGIN_WITHIN_MS,
-  MAX_HANDED,
-  nextWakeOf,
-} from "../wake-rule/wake-rule";
 import { wakeDue } from "../wakes/wake-due";
+import { BEGIN_WITHIN_MS, MAX_HANDED, nextWakeOf } from "../wakes/wake-rule";
 import {
   endLostTurns,
   endTurnsCutByRestart,

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { HOME, isOwnLife } from "../../../core/platform";
@@ -42,6 +43,7 @@ import {
   isSpent,
   itemUpdateOf,
   stoppedEndOf,
+  totalOf,
   turnUsageOf,
   watchTurnOf,
 } from "./codex-turn-watch";
@@ -236,6 +238,12 @@ export function approvalReplyOf(
   }
 }
 
+/** A Codex item that spawned or reached helpers (`collabAgentToolCall`): their thread ids. */
+const SpawnedHelpers = z.object({
+  receiverThreadIds: z.array(z.string()),
+  type: z.literal("collabAgentToolCall"),
+});
+
 function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   const tu = params.tokenUsage as
     | { last?: TokenBreakdown; total?: TokenBreakdown }
@@ -243,6 +251,7 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   if (!tu) {
     return;
   }
+
   const { last, total } = tu;
   if (last) {
     // OpenAI/Codex `inputTokens` already includes `cachedInputTokens`.
@@ -419,6 +428,8 @@ const openOf =
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
     let lastThreadTotal: TokenBreakdown | undefined;
+    /** Its helpers' (subagent threads') totals at the last turn's end, by thread id. */
+    const helperTotals = new Map<string, TokenBreakdown>();
     let ref = resume ?? "";
     let inForce = "";
     const spending = inTurnSpendingStop(a.door);
@@ -443,22 +454,48 @@ const openOf =
       },
       onNotice: (method: string, params: Record<string, unknown>) => {
         const turn = turns.current;
+        subscribeHelpers(params);
         if (turn) {
-          handleNotification(method, params, turn);
-          onNotified(method, params, turn);
+          heardInTurn(method, params, turn);
           return;
         }
-        if (compacting) {
+        // Between turns only its own thread speaks: a helper's end or totals never settle a compaction or the thread's total.
+        if (compacting && params.threadId === ref) {
           heardCompaction(compacting, method, params);
         }
         // The thread's lifetime totals, replayed by `thread/resume` before its first turn.
-        const total = (
-          params.tokenUsage as { total?: TokenBreakdown } | undefined
-        )?.total;
+        const total = params.threadId === ref ? totalOf(params) : undefined;
         if (method === "thread/tokenUsage/updated" && total) {
           lastThreadTotal = total;
         }
       },
+    };
+    /** A notice of its running turn: its own thread's, or a helper's (a subagent's thread), whose tokens alone count toward it. */
+    const heardInTurn = (
+      method: string,
+      params: Record<string, unknown>,
+      turn: ActiveTurn
+    ): void => {
+      const helper = String(params.threadId);
+      const total = totalOf(params);
+      if (helper === ref) {
+        handleNotification(method, params, turn);
+      } else if (helperTotals.has(helper) && total) {
+        turn.helpers.set(helper, total);
+      }
+      onNotified(method, params, turn);
+    };
+    /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
+    const subscribeHelpers = (params: Record<string, unknown>): void => {
+      const spawned = SpawnedHelpers.safeParse(params.item);
+      const ids =
+        params.threadId === ref && spawned.success
+          ? spawned.data.receiverThreadIds.filter((helper) => helper !== ref)
+          : [];
+      for (const id of ids) {
+        helperTotals.set(id, helperTotals.get(id) ?? {});
+        server.subscribe(id, ear);
+      }
     };
     /** Set by `close`: a thread `thread/start` gives after it is let go at once. */
     let isClosed = false;
@@ -469,6 +506,9 @@ const openOf =
       compacting?.reject(new Error("cancelled"));
       if (ref) {
         server.release(ref);
+      }
+      for (const [id] of helperTotals) {
+        server.release(id);
       }
       gone.resolve();
       return Promise.resolve();
@@ -505,6 +545,8 @@ const openOf =
       const { begun, ended, turn } = turns.begin(onUpdate, {
         calls: 0,
         first: null,
+        helpers: new Map(),
+        helpersBefore: new Map(helperTotals),
         invalidCalls: invalidCallsOf(),
         last: null,
         openItems: new Set(),
@@ -553,6 +595,9 @@ const openOf =
         const usage = turnUsageOf(turn);
         if (turn.total) {
           lastThreadTotal = turn.total;
+        }
+        for (const [id, total] of turn.helpers) {
+          helperTotals.set(id, total);
         }
         return { ...end, usage };
       });

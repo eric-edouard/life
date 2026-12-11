@@ -1,6 +1,6 @@
-import type { AssignmentRow } from "../../desk-store/desk-read";
-import { openAssignments } from "../../desk-store/desk-read";
-import { canonicalAssignmentOf } from "../../desk-store/matter-wake-reads";
+import type { AssignmentRow } from "../../desk-reads/desk-read";
+import { openAssignments } from "../../desk-reads/desk-read";
+import { canonicalAssignmentOf } from "../../desk-reads/matter-wake-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
 import {

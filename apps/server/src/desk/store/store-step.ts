@@ -6,13 +6,13 @@ import { errorOf } from "../../core/log-line";
 import { DESK_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
-import { eventRefOf } from "../../desk-store/desk-read";
-import { SCHEMA } from "../../desk-store/desk-schema";
+import { eventRefOf } from "../../desk-reads/desk-read";
+import { SCHEMA } from "../../desk-reads/desk-schema";
 import {
   isBeforeAskTold,
   isBeforeDeskAnchors,
   storeVersionOf,
-} from "../../desk-store/desk-shape";
+} from "../../desk-reads/desk-shape";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 import { closeOpenAssignment, endWhenIdle, writing } from "./desk-writes";
 

@@ -1,7 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
-import { agentOf, assignmentOf } from "../../desk-store/desk-read";
+import { agentOf, assignmentOf } from "../../desk-reads/desk-read";
 import { MAIN_QUESTION } from "../../events/events";
 import type { Desk } from "../store/desk-writes";
 import { queue } from "../store/desk-writes";

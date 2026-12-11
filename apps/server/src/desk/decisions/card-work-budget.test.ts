@@ -10,18 +10,18 @@ import {
   isEventHandedToAssignment,
   isEventHandedToTurn,
   seenEventIdsOf,
-} from "../../desk-store/agent-reads";
+} from "../../desk-reads/agent-reads";
 import {
   assignmentOf,
   decisionOwnersOf,
   queuedEvents,
   readCursor,
   selectQueuedEvents,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import {
   hasPendingEventMatching,
   reactedThreadEntriesSince,
-} from "../../desk-store/thread-reads";
+} from "../../desk-reads/thread-reads";
 import { MESSAGE_RECEIVED } from "../../events/events";
 import { DECISIONS } from "../../memory/decisions/agent-question-lines";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

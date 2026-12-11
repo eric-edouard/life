@@ -564,15 +564,15 @@ test("nothing outside the desk imports it", () => {
   expect(
     outsideDeskImportersOf([
       [
-        "apps/server/src/desk-store/x.ts",
+        "apps/server/src/desk-reads/x.ts",
         `import { openDesk } from "../${DESK}/store/desk-writes";`,
       ],
       [
         "apps/server/src/desk/wakes/x.ts",
-        'import { readCursor } from "../../desk-store/desk-read";',
+        'import { readCursor } from "../../desk-reads/desk-read";',
       ],
     ])
-  ).toEqual(["apps/server/src/desk-store/x.ts"]);
+  ).toEqual(["apps/server/src/desk-reads/x.ts"]);
   expect(outsideDeskImportersOf(codeOf())).toEqual([]);
 });
 

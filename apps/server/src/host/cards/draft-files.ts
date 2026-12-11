@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { z } from "zod";
 import { clock, DAY, HOUR } from "../../core/clock";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { askFilePathOf } from "../../desk-store/ask-files";
+import { askFilePathOf } from "../../desk-reads/ask-files";
 import { MAX_FILES, MessageDraft } from "../../memory/asks/draft";
 import type { AgentQuestion } from "../../memory/decisions/agent-question-lines";
 import {

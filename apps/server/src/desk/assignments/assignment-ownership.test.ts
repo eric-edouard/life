@@ -7,7 +7,7 @@ import {
   decisionOwnersOf,
   openAssignments,
   readStartFacts,
-} from "../../desk-store/desk-read";
+} from "../../desk-reads/desk-read";
 import { agentsNow, agentsOnMatter } from "../../host/agents/agents-now";
 import { decisionHoldersOf } from "../../host/cards/inbox";
 import { agentQuestionsNow } from "../../memory/decisions/agent-questions";

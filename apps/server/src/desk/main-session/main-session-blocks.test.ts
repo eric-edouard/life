@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { setSettings } from "../../core/settings";
-import { agentInRole } from "../../desk-store/desk-read";
+import { agentInRole } from "../../desk-reads/desk-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeThread from "../../host/cards/life-thread";
 import { readCorrections } from "../../memory/corrections/corrections";

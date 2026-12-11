@@ -15,9 +15,9 @@ import {
   assignmentOf,
   currentAssignmentOf,
   queuedEvents,
-} from "../../desk-store/desk-read";
-import { leasedAssignmentOf } from "../../desk-store/matter-wake-reads";
-import { matterWorkOf } from "../../desk-store/move-read";
+} from "../../desk-reads/desk-read";
+import { leasedAssignmentOf } from "../../desk-reads/matter-wake-reads";
+import { matterWorkOf } from "../../desk-reads/move-read";
 import type { ListenedSource } from "../../events/events";
 import { asksFor } from "../../host/cards/asks";
 import { MATTER_OVER_OUTCOME } from "../../memory/matters/held-matters";
@@ -44,20 +44,20 @@ import {
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { on } from "../test-support/test-desk";
 import { asgOf, seeding } from "../test-support/test-desk";
-import { pollMessages, readPeopleOnce } from "./desk-polls";
-import { handOutNext } from "./hand-out-tick";
 import {
   endAgentsOnOverMatters,
   MATTER_DONE_OUTCOME,
   MATTER_MERGED_DUPLICATE_OUTCOME,
   MATTER_MISSING_OUTCOME,
   matterEndOutcomeOf,
-} from "./matter-net";
+} from "./close-over-matter-assignments";
+import { pollMessages, readPeopleOnce } from "./desk-polls";
+import { handOutNext } from "./hand-out-tick";
 
 /** The by-id matter read these tests spy on. */
 const READ_BY_ID = "readMatterById";
 
-// `matter-net.ts` is retired as a waker (#2443, C2): no more embedding `matter.related` wakes.
+// `close-over-matter-assignments.ts` is retired as a waker (#2443, C2): no more embedding `matter.related` wakes.
 // Only `endAgentsOnOverMatters` remains to release worker leases once their matter closes or goes missing.
 
 const T0 = Date.UTC(2026, 10, 18, 9, 0);
@@ -654,7 +654,7 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats a direct des
   ).toEqual([]);
   expect(reads).toBe(1);
   expect(matterWorkOf(desk.db, MATTER_A)?.lease).toBe("idle");
-  const wakeReads = await import("../../desk-store/matter-wake-reads");
+  const wakeReads = await import("../../desk-reads/matter-wake-reads");
   spies.push(spyOn(wakeReads, "leasedAssignmentOf").mockReturnValue(undefined));
   setSystemTime(new Date(clock().getTime() + 11 * MIN));
   expect(
@@ -679,7 +679,7 @@ for (const chained of [false, true]) {
     test(`merged-aliases-keep-one-assignment: hand-out refuses ${id} (${chained ? "chain" : "parallel"})`, async () => {
       const { desk, first } = mergedAssignments(chained);
       await endAgentsOnOverMatters(desk);
-      const deskRead = await import("../../desk-store/desk-read");
+      const deskRead = await import("../../desk-reads/desk-read");
       // Isolate the lease guard even for the carrier's own id, which also has an assignment hold.
       spies.push(spyOn(deskRead, "heldByAgents").mockReturnValue([]));
       expect(matterWorkOf(desk.db, MATTER_A)?.lease).toBe("idle");
@@ -689,7 +689,7 @@ for (const chained of [false, true]) {
           handOutBookOf(id, clock().toISOString())
         )
       ).toEqual([]);
-      const wakeReads = await import("../../desk-store/matter-wake-reads");
+      const wakeReads = await import("../../desk-reads/matter-wake-reads");
       spies.push(
         spyOn(wakeReads, "leasedAssignmentOf").mockReturnValue(undefined)
       );

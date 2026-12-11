@@ -12,9 +12,9 @@ import {
   on,
   setup,
 } from "../test-support/test-desk";
-import { DEFAULT_SETTLE_MS } from "../wake-rule/wake-rule";
 import { pollMessages, readPeopleOnce } from "./desk-polls";
 import { wakeDue } from "./wake-due";
+import { DEFAULT_SETTLE_MS } from "./wake-rule";
 
 // An agent's wait may test a message's words (`text_matches`): a wake by a sender nobody knows, handing no text.
 
