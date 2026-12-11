@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +15,7 @@ import {
 } from "./matter-arrival";
 import type { MatterBatchItem } from "./matter-candidates";
 import { readOpenMatters } from "./matter-index-reads";
+import { MARKED_WHERE, SCHEMA } from "./matter-index-schema";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult, ReadRequest } from "./matter-reread";
 import { unavailable } from "./matter-reread";
@@ -526,6 +528,21 @@ describe("matters-arrival-bounded-reads", () => {
     } finally {
       bounded.mockRestore();
     }
+  });
+});
+
+describe("matters-arrival-bounded-reads plan", () => {
+  it("reads his marked closed matters by index", () => {
+    const db = new Database(":memory:");
+    db.exec(SCHEMA);
+    const plan = db
+      .query<{ detail: string }, []>(
+        `explain query plan select matter_json from matters where status = 'closed' and ${MARKED_WHERE}`
+      )
+      .all();
+    expect(plan.map((r) => r.detail)).toContain(
+      "SEARCH matters USING INDEX matters_by_feedback (status=?)"
+    );
   });
 });
 

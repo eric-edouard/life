@@ -13,6 +13,7 @@ import {
   MATTER_INDEX,
   syncAndRead,
 } from "./matter-index";
+import { MARKED_WHERE } from "./matter-index-schema";
 
 const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
   (a.openedAt ?? "").localeCompare(b.openedAt ?? "") ||
@@ -20,6 +21,7 @@ const byOpenedThenId = (a: MatterNow, b: MatterNow) =>
 
 const IN_REACH: string =
   "status in ('open', 'closing') or (status = 'closed' and changed_at >= ?)";
+const ARRIVAL_REACH = `${IN_REACH} or (status = 'closed' and ${MARKED_WHERE})`;
 
 /** The index's matters matching `where`, by position; null when the log is unavailable or the index holds none. */
 const queryMatters = (
@@ -80,12 +82,7 @@ export const readArrivalMatters = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG
 ): MatterNow[] =>
-  readMattersWhere(
-    `${IN_REACH} or (status = 'closed' and json_extract(matter_json, '$.feedback') is not null)`,
-    d,
-    file,
-    [now.getTime() - REOPEN_WINDOW_MS]
-  );
+  readMattersWhere(ARRIVAL_REACH, d, file, [now.getTime() - REOPEN_WINDOW_MS]);
 
 /** Matters citing records at or after `from`, so extraction decodes only those that can confirm its input window. */
 export const readMattersSince = (
