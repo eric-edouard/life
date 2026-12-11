@@ -54,6 +54,8 @@ import type { Act } from "./action-log";
 import { readActionLog } from "./action-log";
 
 const PAGE_SIZE = 50;
+/** A page size small enough that pages end inside the history's shared instants. */
+const TIE_PAGE_LIMIT = 3;
 const BASE_HISTORY_ROWS = 200;
 const HISTORY_GROWTH = 10;
 const ROW_STRIDE = 10;
@@ -599,7 +601,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
   expect(new Set(fullRef.acts.map((a) => a.at)).size).toBeLessThan(
     fullRef.acts.length
   );
-  for (const limit of [1, 3]) {
+  for (const limit of [1, TIE_PAGE_LIMIT]) {
     const walked: Act[] = [];
     let page = readActionLog({ limit }, deleted);
     walked.push(...page.acts);

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { z } from "zod";
 import { RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { HOME, isOwnLife } from "../../../core/platform";
@@ -42,6 +43,7 @@ import {
   isSpent,
   itemUpdateOf,
   stoppedEndOf,
+  totalOf,
   turnUsageOf,
   watchTurnOf,
 } from "./codex-turn-watch";
@@ -236,6 +238,12 @@ export function approvalReplyOf(
   }
 }
 
+/** A Codex item that spawned or reached helpers (`collabAgentToolCall`): their thread ids. */
+const SpawnedHelpers = z.object({
+  receiverThreadIds: z.array(z.string()),
+  type: z.literal("collabAgentToolCall"),
+});
+
 function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   const tu = params.tokenUsage as
     | { last?: TokenBreakdown; total?: TokenBreakdown }
@@ -243,6 +251,7 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   if (!tu) {
     return;
   }
+
   const { last, total } = tu;
   if (last) {
     // OpenAI/Codex `inputTokens` already includes `cachedInputTokens`.
@@ -447,39 +456,47 @@ const openOf =
         const turn = turns.current;
         subscribeHelpers(params);
         if (turn) {
-          if (!helperTotals.has(String(params.threadId))) {
-            handleNotification(method, params, turn);
-          }
-          onNotified(method, params, turn);
+          heardInTurn(method, params, turn);
           return;
         }
         if (compacting) {
           heardCompaction(compacting, method, params);
         }
         // The thread's lifetime totals, replayed by `thread/resume` before its first turn.
-        const total = (
-          params.tokenUsage as { total?: TokenBreakdown } | undefined
-        )?.total;
+        const total = totalOf(params);
         if (method === "thread/tokenUsage/updated" && total) {
           lastThreadTotal = total;
         }
       },
     };
     /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
-    function subscribeHelpers(params: Record<string, unknown>) {
-      const item = params.item as
-        | { receiverThreadIds?: string[]; type?: string }
-        | undefined;
-      if (params.threadId !== ref || item?.type !== "collabAgentToolCall") {
-        return;
+    /** A notice of its running turn: its own thread's, or a helper's (a subagent's thread), whose tokens alone count toward it. */
+    const heardInTurn = (
+      method: string,
+      params: Record<string, unknown>,
+      turn: ActiveTurn
+    ): void => {
+      const helper = String(params.threadId);
+      const total = totalOf(params);
+      if (!helperTotals.has(helper)) {
+        handleNotification(method, params, turn);
+      } else if (total) {
+        turn.helpers.set(helper, total);
       }
-      for (const id of item.receiverThreadIds ?? []) {
-        if (!helperTotals.has(id)) {
-          helperTotals.set(id, {});
-          server.subscribe(id, ear);
-        }
+      onNotified(method, params, turn);
+    };
+    /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
+    const subscribeHelpers = (params: Record<string, unknown>): void => {
+      const spawned = SpawnedHelpers.safeParse(params.item);
+      const ids =
+        params.threadId === ref && spawned.success
+          ? spawned.data.receiverThreadIds
+          : [];
+      for (const id of ids) {
+        helperTotals.set(id, helperTotals.get(id) ?? {});
+        server.subscribe(id, ear);
       }
-    }
+    };
     /** Set by `close`: a thread `thread/start` gives after it is let go at once. */
     let isClosed = false;
     /** Lets the thread go: unsubscribed, the server kept for the others. */
@@ -487,7 +504,10 @@ const openOf =
       isClosed = true;
       // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
       compacting?.reject(new Error("cancelled"));
-      for (const id of [ref, ...helperTotals.keys()].filter(Boolean)) {
+      if (ref) {
+        server.release(ref);
+      }
+      for (const [id] of helperTotals) {
         server.release(id);
       }
       gone.resolve();

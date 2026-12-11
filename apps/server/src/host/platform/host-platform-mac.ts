@@ -51,7 +51,7 @@ export const MAC_HOST: HostPlatform = {
   },
   sampleResources: true,
   sectionTitle: (_id, title) => title,
-  setTerminalEcho: (isOn) => {
+  setTerminalEcho: (isOn: boolean): void => {
     Bun.spawnSync(["stty", isOn ? "echo" : "-echo"], { stdin: "inherit" });
   },
   setupPage: () => true,

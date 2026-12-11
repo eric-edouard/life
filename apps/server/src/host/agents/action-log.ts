@@ -507,31 +507,36 @@ const nextOf = (gen: Generator<Act>) => {
   return step.done ? undefined : step.value;
 };
 
+/** The index of the newest head (ties broken by generator rank); -1 when every cursor ran out. */
+const newestOf = (heads: readonly (Act | undefined)[]): number => {
+  let best = -1;
+  for (let i = 0; i < heads.length; i += 1) {
+    const h = heads[i];
+    if (h && (best < 0 || (heads[best] as Act).at.localeCompare(h.at) < 0)) {
+      best = i;
+    }
+  }
+  return best;
+};
+
 /**
- * Merges newest-first generators k-way (ties broken by generator rank): `limit` acts, then every act sharing the last
- * one's instant, so a page never splits one instant and `before` (strict) loses none (action-log-tie-across-pages).
+ * Merges newest-first generators k-way: `limit` acts, then every act sharing the last one's instant, so a page never
+ * splits one instant and reading on with `before` (strict) loses none (action-log-tie-across-pages).
  */
 function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
   const heads = cursors.map(nextOf);
   const acts: Act[] = [];
-  for (;;) {
-    let best = -1;
-    for (let i = 0; i < heads.length; i += 1) {
-      const h = heads[i];
-      if (h && (best < 0 || (heads[best] as Act).at.localeCompare(h.at) < 0)) {
-        best = i;
-      }
-    }
-    if (best < 0) {
-      return { acts, more: false };
-    }
+  let best = newestOf(heads);
+  while (best >= 0) {
     const head = heads[best] as Act;
     if (acts.length >= limit && head.at !== acts.at(-1)?.at) {
       return { acts, more: true };
     }
     acts.push(head);
     heads[best] = nextOf(cursors[best] as Generator<Act>);
+    best = newestOf(heads);
   }
+  return { acts, more: false };
 }
 
 /**

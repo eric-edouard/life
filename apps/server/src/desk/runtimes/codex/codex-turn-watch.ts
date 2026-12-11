@@ -121,6 +121,12 @@ export function codexTurnUsageOf(
   };
 }
 
+/** A `thread/tokenUsage/updated` notice's thread totals. */
+export const totalOf = (
+  params: Record<string, unknown>
+): TokenBreakdown | undefined =>
+  (params.tokenUsage as { total?: TokenBreakdown } | undefined)?.total;
+
 /** Whether usage `u` spent anything: a replayed or no-op total spends nothing. */
 export const isSpent = (u: Usage): boolean =>
   u.tokensIn + u.tokensCached + u.tokensOut > 0;
@@ -136,21 +142,20 @@ const usagesOf = (turn: ActiveTurn): Usage[] => [
 ];
 
 /** What turn `turn` spent so far, its helpers' tokens included; none before Codex reported any. */
-export function turnUsageOf(turn: ActiveTurn): Usage | undefined {
+export const turnUsageOf = (turn: ActiveTurn): Usage | undefined => {
   const usages = usagesOf(turn);
-  if (usages.length === 0) {
-    return;
-  }
-  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut") =>
-    usages.reduce((n, u) => n + u[k], 0);
-  return {
-    contextFirst: turn.first,
-    contextLast: turn.last,
-    tokensCached: sum("tokensCached"),
-    tokensIn: sum("tokensIn"),
-    tokensOut: sum("tokensOut"),
-  };
-}
+  const sum = (k: "tokensCached" | "tokensIn" | "tokensOut"): number =>
+    usages.reduce((n: number, u: Usage): number => n + u[k], 0);
+  return usages.length === 0
+    ? undefined
+    : {
+        contextFirst: turn.first,
+        contextLast: turn.last,
+        tokensCached: sum("tokensCached"),
+        tokensIn: sum("tokensIn"),
+        tokensOut: sum("tokensOut"),
+      };
+};
 
 /** The end of a turn the runtime stopped itself. */
 export const stoppedEndOf = ({
@@ -257,48 +262,48 @@ export function watchTurnOf(
       }).catch(() => undefined);
     }
   };
-  /** Prices what the turn spent so far, its helpers' tokens at the agent's model; past the stop, its line is steered in once. */
-  const heardSpend = (turn: ActiveTurn) =>
-    spending
-      .heard(runningUsdOf("codex", a.model, usagesOf(turn)))
-      .then((line) => {
-        if (line && !turn.isStopSteered) {
-          turn.isStopSteered = true;
-          if (turn.turnId) {
-            markTurnStopped(turn.turnId, line);
-          }
-          steer(turn, line);
-        }
-      });
-  return (
+  /** A notice of the turn's own thread: it resets the silent-model timer and is heard by the invalid-call stop. */
+  const heardOwn = (
     method: string,
-    params: Record<string, unknown>,
+    item: Record<string, unknown> | undefined,
     turn: ActiveTurn
-  ) => {
-    const isSpendNotice = method === "thread/tokenUsage/updated";
-    if (params.threadId !== thread()) {
-      // A helper (a subagent's thread): only its tokens count, toward this turn's stop (codex-subagent-tokens-count).
-      const total = (
-        params.tokenUsage as { total?: TokenBreakdown } | undefined
-      )?.total;
-      if (isSpendNotice && total) {
-        turn.helpers.set(String(params.threadId), total);
-        heardSpend(turn);
-      }
-      return;
-    }
-    const item = params.item as Record<string, unknown> | undefined;
+  ): void => {
     watchSilence(method, item, turn);
     const why = method === "item/completed" && invalidCallHeard(item, turn);
     if (why) {
       stopTurn(turn, why, false);
     }
-    if (isSpendNotice && turn.total) {
-      heardSpend(turn);
+  };
+  return (
+    method: string,
+    params: Record<string, unknown>,
+    turn: ActiveTurn
+  ) => {
+    // A helper's (a subagent's thread) tokens, recorded by its runtime, count toward this turn's stop
+    // (codex-subagent-tokens-count); none of its items or tools do.
+    const isOwn = params.threadId === thread();
+    const item = params.item as Record<string, unknown> | undefined;
+    if (isOwn) {
+      heardOwn(method, item, turn);
+    }
+    if (method === "thread/tokenUsage/updated" && (turn.total || !isOwn)) {
+      spending
+        .heard(runningUsdOf("codex", a.model, usagesOf(turn)))
+        .then((line) => {
+          if (line && !turn.isStopSteered) {
+            turn.isStopSteered = true;
+            if (turn.turnId) {
+              markTurnStopped(turn.turnId, line);
+            }
+            steer(turn, line);
+          }
+        });
       return;
     }
     const u =
-      method === "item/started" && item ? itemUpdateOf(item, "") : undefined;
+      isOwn && method === "item/started" && item
+        ? itemUpdateOf(item, "")
+        : undefined;
     if (u?.kind !== "working") {
       return;
     }

@@ -327,25 +327,32 @@ describe("desk-tick-budget-history-flat", () => {
   });
 });
 
+/** A live agent whose assignment has `turns` ended turns behind it. */
+const seedLiveTurns = (t: TestDesk, turns: number): void => {
+  const agent = register(t.desk, {
+    brief: "live",
+    folder: "/",
+    runtime: "fake",
+  });
+  const at = clock().toISOString();
+  t.desk.db.transaction(() => {
+    for (let i = 0; i < turns; i += 1) {
+      seeding(t.desk.db).run(
+        "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at, ended_at, outcome, model, cost_usd) values (?, ?, 'ses_live', 'event', ?, ?, ?, 'waited', 'fake', 0.01)",
+        [agent, asgOf(t.desk, agent), at, at, at]
+      );
+    }
+  })();
+};
+
 /** Rows an unchanged tick reads (every statement's rows, and records decoded) with a live assignment of `turns` ended turns. */
-const liveTurnReadsOf = async (turns: number) => {
+const liveTurnReadsOf = async (
+  turns: number
+): Promise<{ decoded: number; rows: number }> => {
   const t = await freshDesk();
   const model = spyOn(run, "begin").mockRejectedValue(new Error("no model"));
   try {
-    const agent = register(t.desk, {
-      brief: "live",
-      folder: "/",
-      runtime: "fake",
-    });
-    const at = clock().toISOString();
-    t.desk.db.transaction(() => {
-      for (let i = 0; i < turns; i += 1) {
-        seeding(t.desk.db).run(
-          "insert into turn (agent_id, assignment_id, session, cause, started_at, begun_at, ended_at, outcome, model, cost_usd) values (?, ?, 'ses_live', 'event', ?, ?, ?, 'waited', 'fake', 0.01)",
-          [agent, asgOf(t.desk, agent), at, at, at]
-        );
-      }
-    })();
+    seedLiveTurns(t, turns);
     await tick(t.desk, true);
     const count = await countReads(() => tick(t.desk, false));
     return {
@@ -358,12 +365,14 @@ const liveTurnReadsOf = async (turns: number) => {
   }
 };
 
-it(
-  "desk-tick-read-budget: an unchanged tick reads the same rows and records whether its live assignment has 10 or 1,000 turns behind it",
-  async () => {
-    const small = await liveTurnReadsOf(SMALL_HISTORY);
-    const large = await liveTurnReadsOf(SMALL_HISTORY * HISTORY_SCALE);
-    expect(large).toStrictEqual(small);
-  },
-  SLOW_TEST_MS
-);
+describe("desk-tick-read-budget", () => {
+  it(
+    "an unchanged tick reads the same rows and records whether its live assignment has 10 or 1,000 turns behind it",
+    async () => {
+      const small = await liveTurnReadsOf(SMALL_HISTORY);
+      const large = await liveTurnReadsOf(SMALL_HISTORY * HISTORY_SCALE);
+      expect(large).toStrictEqual(small);
+    },
+    SLOW_TEST_MS
+  );
+});

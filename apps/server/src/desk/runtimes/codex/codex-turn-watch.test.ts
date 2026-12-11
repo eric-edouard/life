@@ -1,4 +1,4 @@
-import { expect, jest, onTestFinished, test } from "bun:test";
+import { describe, expect, it, jest, onTestFinished, test } from "bun:test";
 import { flush } from "../../test-support/test-desk";
 import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
@@ -174,23 +174,28 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
   expect(sent.at(-1)?.[0]).toBe("turn/interrupt");
 });
 
-test("codex-subagent-tokens-count: a helper thread's tokens count toward the turn's spending stop and its usage, from its total at the turn's start", async () => {
-  const sent: string[] = [];
-  const turn = {
-    ...turnOf(),
-    helpersBefore: new Map([["thr_helper", { outputTokens: 5 }]]),
-  } as Turn;
-  const hear = watchOf(sent);
-  hear(
-    "thread/tokenUsage/updated",
-    {
-      threadId: "thr_helper",
-      tokenUsage: { total: { inputTokens: 0, outputTokens: 10_000_005 } },
-    },
-    turn
-  );
-  await flush();
-  expect(sent).toEqual(["turn/steer"]);
-  expect(turnUsageOf(turn)?.tokensOut).toBe(10_000_000);
-  expect(turn.calls).toBe(0);
+/** A helper's thread total at the turn's start, and what it spent in the turn: past the stop on its own. */
+const HELPER_BEFORE = 5;
+const HELPER_SPENT = 10_000_000;
+
+describe("codex-subagent-tokens-count", () => {
+  it("a helper thread's tokens count toward the turn's spending stop and its usage, from its total at the turn's start", async () => {
+    const sent: string[] = [];
+    const turn = turnOf();
+    turn.helpers.set("thr_helper", {
+      outputTokens: HELPER_BEFORE + HELPER_SPENT,
+    });
+    turn.helpersBefore = new Map([
+      ["thr_helper", { outputTokens: HELPER_BEFORE }],
+    ]);
+    watchOf(sent)(
+      "thread/tokenUsage/updated",
+      { threadId: "thr_helper" },
+      turn
+    );
+    await flush();
+    expect(sent).toStrictEqual(["turn/steer"]);
+    expect(turnUsageOf(turn)?.tokensOut).toBe(HELPER_SPENT);
+    expect(turn.calls).toBe(0);
+  });
 });

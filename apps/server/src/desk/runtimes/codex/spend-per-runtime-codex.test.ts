@@ -65,6 +65,11 @@ process.stdin.on("data", (chunk) => {
       input += 100;
       output += 10;
       send({ method: "thread/tokenUsage/updated", params: { ...t, tokenUsage: { last: { inputTokens: 100, outputTokens: 10, totalTokens: 110 }, total: { cachedInputTokens: 0, inputTokens: input, outputTokens: output, totalTokens: input + output } } } });
+      if (text.includes("[helper]")) {
+        // A subagent: its own thread, announced by the spawning item, spends on its own total.
+        send({ method: "item/started", params: { ...t, item: { id: "c1", receiverThreadIds: ["thr_helper"], type: "collabAgentToolCall" } } });
+        send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_helper", turnId: "h1", tokenUsage: { total: { cachedInputTokens: 0, inputTokens: 1000, outputTokens: 100, totalTokens: 1100 } } } });
+      }
       if (text.includes("[hang]")) active = t;
       else if (text.includes("[fail]")) end(t, "failed", { message: "provider down" });
       else end(t, "completed");
@@ -149,5 +154,22 @@ describe("the codex runtime's spend per turn", () => {
         )
     );
     expect(row).toStrictEqual({ outcome: "cut", tokensIn: 400, tokensOut: 40 });
+  });
+});
+
+/** A turn's own thread spends 100 in and 10 out; its subagent's thread 1,000 in and 100 out (`FAKE_CODEX`). */
+const WITH_HELPER = { in: 1100, out: 110 };
+
+describe("codex-subagent-tokens-count", () => {
+  it("a Codex turn's usage counts the tokens its subagent's thread spent", async () => {
+    const rt = runtime();
+    const first = await rt.start(agent, "Go");
+    await first.ended;
+    const end = await (await rt.send(agent, first.ref, "[helper]")).ended;
+    await rt.stop(first.ref);
+    expect({
+      in: end.usage?.tokensIn,
+      out: end.usage?.tokensOut,
+    }).toStrictEqual(WITH_HELPER);
   });
 });
