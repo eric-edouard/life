@@ -526,12 +526,6 @@ extension Decision {
         public var id: String { markdown }
     }
 
-    /// The card's own context, as its link opens it.
-    public var ownContext: OpenedContext {
-        OpenedContext(
-            title: contextLinkTitle ?? "", markdown: context ?? "", lifeLinks: lifeLinks ?? [], session: session)
-    }
-
     /// The caretaker's open question's context, under that question; nil with none.
     public var fixContext: OpenedContext? {
         guard let line = beingFixed?.line, let context = beingFixed?.context else { return nil }
@@ -579,12 +573,6 @@ extension Decision {
 
     /// The option the card fills (the first in order): the one answer it asks for, the others sit quieter.
     public var filled: Option? { optionsInOrder.first }
-
-    /// The person a guess row asks about: who Life holds the account to be, else the name the question gives.
-    public var guessedName: String {
-        if let name = networkIdentity?.party?.name ?? suggestedParty?.name { return name }
-        return question.replacingOccurrences(of: "Is this ", with: "").replacingOccurrences(of: "?", with: "")
-    }
 
     /// The option he picks by naming someone (`takes` a person, or a person or a name), when the card has one.
     public var namingOption: Option? { options.first { $0.takes == .person || $0.takes == .personOrName } }

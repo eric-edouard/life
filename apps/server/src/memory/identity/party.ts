@@ -17,10 +17,12 @@ export const pictureFileOf = (id: string) => `${id}-${PICTURE_PX}.jpg`;
 
 /**
  * The index of kept pictures: each person's, by their ref as placed when kept (Contacts' first, then each source's), and
- * each group chat's own image (a chat picture), by its chat ref (`chat:<source>|<chat key>`).
+ * each group chat's own image (a chat picture), by its chat ref (`chat:<source>|<chat key>`), and each handle's Life
+ * places nowhere (a handle picture), by its source then the handle.
  */
 const PictureIndexFile = z.object({
   chats: z.record(z.string(), z.string()).optional(),
+  handles: z.record(z.string(), z.record(z.string(), z.string())).optional(),
   people: z.record(
     z.string(),
     z.array(z.object({ id: z.string(), source: z.string() }))
@@ -29,6 +31,8 @@ const PictureIndexFile = z.object({
 export type PictureIndex = z.infer<typeof PictureIndexFile>["people"];
 /** Each group chat's own picture id, by its chat ref. */
 export type ChatPictureIndex = Record<string, string>;
+/** Each unplaced handle's picture id (glossary "handle picture"), by its source then the handle. */
+export type HandlePictureIndex = Record<string, Record<string, string>>;
 
 const keptIndexFile = keptReader((path) => {
   try {
@@ -53,6 +57,13 @@ const NO_CHAT_PICTURES: ChatPictureIndex = {};
 /** Each group chat's own picture, as last kept (glossary "chat picture"): the same object until the index file moves. */
 export function readChatPictureIndex(): ChatPictureIndex {
   return readIndexFile()?.chats ?? NO_CHAT_PICTURES;
+}
+
+const NO_HANDLE_PICTURES: HandlePictureIndex = {};
+
+/** Each unplaced handle's picture, as last kept (glossary "handle picture"): the same object until the index file moves. */
+export function readHandlePictureIndex(): HandlePictureIndex {
+  return readIndexFile()?.handles ?? NO_HANDLE_PICTURES;
 }
 
 /** His picks in his directory (`pictureFrom`), by ref: the one place a pick can be written. */

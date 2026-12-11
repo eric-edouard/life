@@ -67,6 +67,7 @@ export const deps: ChatReadDeps = {
   deletions: () => deletions,
   fileTexts: () =>
     new Map([[`${id("0")}#1`, { text: "On arrive dans 10 minutes" }]]),
+  handlePictures: () => ({}),
   now: () => new Date("2026-12-09T12:00:00.000Z"),
   people: () =>
     Promise.resolve(

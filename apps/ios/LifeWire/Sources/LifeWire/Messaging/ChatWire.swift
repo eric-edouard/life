@@ -206,9 +206,8 @@ public struct ChatRow: Decodable, Sendable, Equatable {
         public let takes: ReadReceipts?
     }
 
-    /// A chat's open card, as its row previews it.
+    /// A chat's draft, as its row previews it: an agent's open card, or a suggestion Life made (no card).
     public struct Draft: Decodable, Sendable, Equatable {
-        public let decision: String
         public let by: ChatDraftBy
         public let preview: String
     }

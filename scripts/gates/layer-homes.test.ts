@@ -42,6 +42,7 @@ const CORE_USED_BY_VOICE = [
   "clock",
   "distance",
   "embedder",
+  "file-access",
   "fusion",
   "hash",
   "log-line",

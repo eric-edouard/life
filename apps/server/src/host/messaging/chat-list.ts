@@ -141,14 +141,27 @@ export function chatOpenLinkOf(
   return d.appOpenUrl ? { label: `Open ${d.label}`, url: d.appOpenUrl } : null;
 }
 
-/** A chat's picture: a 1:1's person's, a group's own, else its members' stacked; none when nothing shows one. */
+/** A 1:1's member's handle picture (glossary): what its row shows while Life places that member nowhere. */
+const handlePictureOf = (
+  e: ChatEntry,
+  handles: ChatFoldNow["handlePictures"]
+): string | undefined =>
+  e.summary.isGroup
+    ? undefined
+    : e.summary.members
+        .map((h) => handles[e.source]?.[h])
+        .find((id) => id !== undefined);
+
+/** A chat's picture: a 1:1's person's, else its member's handle picture; a group's own, else its members' stacked; none when nothing shows one. */
 export function chatPictureOf(
   e: ChatEntry,
-  fold: Pick<ChatFoldNow, "people" | "pictures">
+  fold: Pick<ChatFoldNow, "handlePictures" | "people" | "pictures">
 ): RowPicture | null {
   const person = personOfChat(e, fold.people);
   if (!e.summary.isGroup) {
-    return person ? (fold.people.partyOf(person).picture ?? null) : null;
+    const placed = person ? fold.people.partyOf(person).picture : undefined;
+    const unplaced = handlePictureOf(e, fold.handlePictures);
+    return placed ?? (unplaced === undefined ? null : { id: unplaced });
   }
   const own = fold.pictures[e.ref];
   if (own) {
@@ -202,7 +215,7 @@ const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
     : null;
 };
 
-/** The chats with a suggestion Life made (`readSuggestedChats`): its words, and the message it answers. */
+/** The chats with a stored suggestion of Life's (`readSuggestedChats`): its words, and the message it answers. */
 export type SuggestedChats = ReadonlyMap<
   string,
   { forMessage: string; preview: string }
@@ -288,6 +301,7 @@ function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
     fold.cards.get(entry.ref),
     JSON.stringify(fold.marks[entry.ref]),
     fold.pictures[entry.ref],
+    handlePictureOf(entry, fold.handlePictures),
   ];
   const kept = keptRows.get(entry);
   if (kept && key.every((v, i) => v === kept.key[i])) {
@@ -566,7 +580,8 @@ function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
  */
 export function chatListReader(
   readFold: () => Promise<ChatFoldNow>,
-  readSuggested: () => SuggestedChats = () => new Map()
+  readSuggested: () => Promise<SuggestedChats> | SuggestedChats = () =>
+    new Map()
 ) {
   let kept: { version: string; answer: ChatListAnswer } | undefined;
   return async (
@@ -585,7 +600,7 @@ export function chatListReader(
     const signals = Object.fromEntries(
       fold.sources.map((d) => [d.name, readMessagingSignals(d.name)])
     );
-    const suggested = readSuggested();
+    const suggested = await readSuggested();
     const version = `v_${digest("sha256", JSON.stringify([fold.stamp, asked, owner, signals, [...suggested]]), 12)}`;
     if (request.ifNot === version) {
       return { unchanged: true, version };

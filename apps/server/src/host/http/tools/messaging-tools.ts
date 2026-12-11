@@ -173,7 +173,7 @@ export function messagingToolsOf(
   },
   readFold = chatFoldReader(deps),
   readList = chatListReader(readFold, () =>
-    readSuggestedChats(model.pushes, model.suggestions.dir)
+    readSuggestedChats(model.suggestions.dir)
   )
 ) {
   const readPage = chatPageReader(readFold);
@@ -480,7 +480,7 @@ export function messagingToolsOf(
 
 const liveFold = chatFoldReader();
 const liveList = chatListReader(liveFold, () =>
-  readSuggestedChats(SUGGESTION_PUSHES, suggestionDepsNow.dir)
+  readSuggestedChats(suggestionDepsNow.dir)
 );
 export const MESSAGING_TOOLS = messagingToolsOf(
   undefined,

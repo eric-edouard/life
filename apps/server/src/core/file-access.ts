@@ -1,4 +1,21 @@
 import { closeSync, openSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/**
+ * Every folder of his home Life reads that only Full Disk Access opens (Mail and its accounts, the phone's calls,
+ * Biome, the other apps' group containers, Messages): without it a touch of one (a stat, a listing, an open) fails,
+ * or stops the process on the system's prompt. Not AddressBook, which Contacts' own permission opens. The real
+ * home's, never `HOME`: a test's made-up home is not guarded.
+ */
+const GUARDED_FOLDERS = [
+  "Accounts",
+  "Application Support/CallHistoryDB",
+  "Biome",
+  "Group Containers",
+  "Mail",
+  "Messages",
+].map((folder) => join(homedir(), "Library", folder));
 
 /** `why`, unless this process can open `path` (macOS refuses a protected file without Full Disk Access). */
 export function unreadable(path: string, why: string) {
@@ -9,3 +26,26 @@ export function unreadable(path: string, why: string) {
   }
 }
 export const FULL_DISK = "Full Disk Access for Life";
+
+/** A file only Full Disk Access opens: the system's privacy database, on every Mac (the user's own is gone on macOS 27). */
+export const TCC_DB = "/Library/Application Support/com.apple.TCC/TCC.db";
+
+/** The error of a read Full Disk Access would open, naming `what` it could not read. */
+export const fullDiskErrorOf = (what: string): Error =>
+  new Error(`${what} is not readable: Life needs Full Disk Access`);
+
+/**
+ * Whether Life may touch `path`: no only for a guarded folder (`guarded`), or a path under one, while Full Disk Access
+ * is off (`probe` does not open). Asked before the touch, so a store Life may not read is absent, never an error or a
+ * prompt.
+ */
+// ponytail: one open of the probe per ask; keep a yes for the process if a hot read ever shows it.
+export const hasFullDiskAccessFor = (
+  path: string,
+  guarded: readonly string[] = GUARDED_FOLDERS,
+  probe = TCC_DB
+): boolean =>
+  !(
+    guarded.some((g) => path === g || path.startsWith(`${g}/`)) &&
+    typeof unreadable(probe, FULL_DISK) === "string"
+  );

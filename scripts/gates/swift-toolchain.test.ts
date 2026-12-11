@@ -201,7 +201,7 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeReadState: 558,
   LifeThreadState: 1950,
   LifeTransport: 1545,
-  LifeWire: 10_022,
+  LifeWire: 10_021,
 };
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import { fullDiskErrorOf } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
 import { withScreenArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath, archiveDb } from "../archive/archived";
@@ -124,7 +125,7 @@ export function copyScreen(
   slice = SCREEN_SLICE
 ) {
   if (!existsSync(join(biome, "sync/sync.db"))) {
-    throw new Error("Biome is not readable: Life needs Full Disk Access");
+    throw fullDiskErrorOf("Biome");
   }
   const mac = readPeers(biome).find((p) => p.me)?.id;
   if (!mac) {

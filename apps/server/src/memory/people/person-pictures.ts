@@ -18,13 +18,18 @@ import {
   readContactRecords,
 } from "../../sources/contacts/contacts";
 import type { Picture } from "../../sources/shared/contract";
-import type { ChatPictureIndex, PictureIndex } from "../identity/party";
+import type {
+  ChatPictureIndex,
+  HandlePictureIndex,
+  PictureIndex,
+} from "../identity/party";
 import {
   PERSON_PICTURES,
   PERSON_PICTURES_INDEX,
   PICTURE_PX,
   pictureFileOf,
   readChatPictureIndex,
+  readHandlePictureIndex,
   readPictureIndex,
 } from "../identity/party";
 import { chatRefOf, parseRef } from "../refs/refs";
@@ -34,11 +39,17 @@ import type { Resolve } from "../units/units";
 import { readPeople } from "./read-people";
 
 // The person pictures (docs/glossary.md): every picture a person shows, from his Contacts (his own choice) first, then
-// each source in `SOURCES`' order, and each group chat's own (a chat picture), kept per Mac (`MACHINE_DIR`, never exported or backed up) for the apps, each once as
+// each source in `SOURCES`' order, each group chat's own (a chat picture) and each unplaced handle's (a handle picture), kept per Mac (`MACHINE_DIR`, never exported or backed up) for the apps, each once as
 // a `PICTURE_PX` JPEG named by its id (`pictureIdOf`). Derived and rebuilt whole by the watcher each hour, never by the
 // night; nothing in memory/. A picture someone changes is a new id, and the old file goes.
 
 const CONTACTS = "contacts";
+/** The index of kept pictures (`PERSON_PICTURES_INDEX`): each chat's, each unplaced handle's, each person's. */
+interface PicturesKept {
+  chats: ChatPictureIndex;
+  handles: HandlePictureIndex;
+  people: PictureIndex;
+}
 /** A picture's id: its original bytes' digest. */
 export const pictureIdOf = (bytes: Uint8Array) =>
   digest("sha256", Buffer.from(bytes), 32);
@@ -46,7 +57,8 @@ export const pictureIdOf = (bytes: Uint8Array) =>
 /**
  * Each person's pictures, Contacts' first then each source's in the order given, the same picture once per person, each
  * group chat's own picture (a `Picture` with `chat`) by its chat ref, and the files they name. A card goes to its owner
- * (`decisionOwnerOf`), a source's picture to the first of its handles `resolve` places (`who.ts`); one neither places is dropped.
+ * (`decisionOwnerOf`), a source's picture to the first of its handles `resolve` places (`who.ts`); a card neither places
+ * is dropped, a source's picture no handle places is each of its handles' on that source (a handle picture).
  */
 export function personPicturesOf(
   cards: { bytes: Uint8Array; card: { handles: string[]; id: string } }[],
@@ -61,6 +73,7 @@ export function personPicturesOf(
 ) {
   const index: PictureIndex = {};
   const chats: ChatPictureIndex = {};
+  const handles: HandlePictureIndex = {};
   const files = new Map<string, Uint8Array>();
   const add = (
     person: string | null | undefined,
@@ -78,6 +91,18 @@ export function personPicturesOf(
       files.set(id, bytes);
     }
   };
+  // No one's yet: each of its handles' on that source, a handle keeping its first.
+  const addForHandles = (source: string, p: Picture): void => {
+    const id = pictureIdOf(p.bytes);
+    for (const h of p.handles) {
+      const kept = handles[source] ?? {};
+      handles[source] = kept;
+      kept[h] ??= id;
+      if (kept[h] === id) {
+        files.set(id, p.bytes);
+      }
+    }
+  };
   for (const c of cards) {
     add(people.ownerOfCard(c.card), CONTACTS, c.bytes);
   }
@@ -89,29 +114,32 @@ export function personPicturesOf(
         files.set(id, p.bytes);
         continue;
       }
-      add(
-        p.handles.map((h) => people.resolve(h, s.source)).find(Boolean),
-        s.source,
-        p.bytes
-      );
+      const person = p.handles
+        .map((h) => people.resolve(h, s.source))
+        .find(Boolean);
+      if (typeof person === "string") {
+        add(person, s.source, p.bytes);
+      } else {
+        addForHandles(s.source, p);
+      }
     }
   }
-  return { chats, files, index };
+  return { chats, files, handles, index };
 }
 
 /**
  * Preserves previously saved pictures for any source whose reader threw this run: carries over each entry whose source
  * is in `failed` and whose JPEG file still exists on disk, a person's only while they are a person now (`isPersonNow`:
- * not merged or removed since), a chat's whatever (a chat ref names no person), so one failing reader never wipes
- * earlier avatars or group pictures.
+ * not merged or removed since), a chat's or a handle's whatever (neither names a person), so one failing reader never
+ * wipes earlier avatars or group pictures.
  */
 export function mergeFailedPictureSources(
-  shown: { chats: ChatPictureIndex; people: PictureIndex },
-  previous: { chats: ChatPictureIndex; people: PictureIndex },
+  shown: PicturesKept,
+  previous: PicturesKept,
   failed: ReadonlySet<string>,
   hasFile: (file: string) => boolean,
   isPersonNow: (ref: string) => boolean
-): { chats: ChatPictureIndex; kept: Set<string>; people: PictureIndex } {
+): PicturesKept & { kept: Set<string> } {
   const kept = new Set<string>();
   const people: PictureIndex = {};
   for (const [ref, list] of Object.entries(shown.people)) {
@@ -134,11 +162,23 @@ export function mergeFailedPictureSources(
       chats[ref] = id;
     }
   }
-  for (const id of Object.values(chats)) {
+  // A failed source read none this pass: its handles' pictures stay as they were.
+  const handles: HandlePictureIndex = { ...shown.handles };
+  for (const [source, byHandle] of Object.entries(previous.handles)) {
+    if (failed.has(source)) {
+      handles[source] = Object.fromEntries(
+        Object.entries(byHandle).filter(([, id]) => hasFile(pictureFileOf(id)))
+      );
+    }
+  }
+  for (const id of [
+    ...Object.values(chats),
+    ...Object.values(handles).flatMap((byHandle) => Object.values(byHandle)),
+  ]) {
     kept.add(pictureFileOf(id));
   }
   if (failed.size === 0) {
-    return { chats, kept, people };
+    return { chats, handles, kept, people };
   }
   const carried = Object.entries(previous.people)
     .filter(([ref]) => isPersonNow(ref))
@@ -154,18 +194,19 @@ export function mergeFailedPictureSources(
     }
     kept.add(pictureFileOf(entry.id));
   }
-  return { chats, kept, people };
+  return { chats, handles, kept, people };
 }
 
 /**
  * Finds every person's pictures and keeps them: each new one made a `PICTURE_PX` JPEG (`toJpeg`; one it can't make is
- * left out of the index), the index (`{ built, people }`) replaced whole, then the files no one shows any more removed.
+ * left out of the index), the index (`{ built, chats, handles, people }`) replaced whole, then the files no one shows any more removed.
  * A card is placed as Life places it (`readPeople`'s folds: an ambiguous card stays its own). One failing reader logs
  * its error and carries over its previous index entries instead of aborting or wiping other sources.
  */
 export async function writePersonPictures() {
   const previous = {
     chats: readChatPictureIndex(),
+    handles: readHandlePictureIndex(),
     people: readPictureIndex(),
   };
   const failed = new Set<string>();
@@ -223,12 +264,23 @@ export async function writePersonPictures() {
       freshKept.has(pictureFileOf(id))
     )
   );
+  const freshHandles = Object.fromEntries(
+    Object.entries(found.handles).map(([source, byHandle]) => [
+      source,
+      Object.fromEntries(
+        Object.entries(byHandle).filter(([, id]) =>
+          freshKept.has(pictureFileOf(id))
+        )
+      ),
+    ])
+  );
   const {
     chats,
+    handles,
     kept,
     people: shown,
   } = mergeFailedPictureSources(
-    { chats: freshChats, people: freshShown },
+    { chats: freshChats, handles: freshHandles, people: freshShown },
     previous,
     failed,
     (file) => existsSync(join(PERSON_PICTURES, file)),
@@ -237,6 +289,7 @@ export async function writePersonPictures() {
   writeJson(`${PERSON_PICTURES_INDEX}.tmp`, {
     built: iso(clock().getTime()),
     chats,
+    handles,
     people: shown,
   });
   renameSync(`${PERSON_PICTURES_INDEX}.tmp`, PERSON_PICTURES_INDEX);

@@ -1,8 +1,14 @@
 import NaturalLanguage
+import os
 
 /// The chat's language and whether it is translated for him (§6.3), worked out on the phone, never stored: the
 /// server sends data (`chat.languages`, his languages), never a guess.
 public enum ChatLanguage {
+    /// What `detect` already answered, by text (nil: it could not say): views ask per message on every draw, and
+    /// each detection runs a language model. Emptied whole at `answeredMax` texts.
+    private static let answered: OSAllocatedUnfairLock<[String: String?]> = .init(initialState: [:])
+    private static let answeredMax: Int = 4096
+
     /// How many of their newest messages the language is read from.
     static let theirs = 30
 
@@ -21,13 +27,19 @@ public enum ChatLanguage {
         return most ?? languages?.first
     }
 
-    /// One language detection for all Messaging reads and composers; uncertain text stays untranslated.
+    /// One language detection for all Messaging reads and composers, run once per text (`answered`); uncertain text
+    /// stays untranslated.
     public static func detect(_ text: String) -> String? {
+        if let known = answered.withLock({ $0[text] }) { return known }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
-        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first, confidence >= 0.8
-        else { return nil }
-        return language.rawValue
+        let top: (key: NLLanguage, value: Double)? = recognizer.languageHypotheses(withMaximum: 1).first
+        let language: String? = top.flatMap { $0.value >= 0.8 ? $0.key.rawValue : nil }
+        answered.withLock { memo in
+            if memo.count >= answeredMax { memo.removeAll(keepingCapacity: true) }
+            memo.updateValue(language, forKey: text)
+        }
+        return language
     }
 
     private static func indexOf(_ language: String, _ list: [String]) -> Int { list.firstIndex(of: language) ?? 0 }

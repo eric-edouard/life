@@ -82,6 +82,7 @@ const deps: ChatReadDeps = {
   deletions: () => deletions,
   fileTexts: () =>
     new Map([["f-voice", { durationMs: 12_345, text: "meet at Joe's bar" }]]),
+  handlePictures: () => ({}),
   now: () => new Date(NOW),
   people: () =>
     Promise.resolve(
