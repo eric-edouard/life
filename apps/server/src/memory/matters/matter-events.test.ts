@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -310,17 +310,19 @@ test("matter-event-merge-split-guards: a merged matter is never reopened; none m
 
 // Regression case: matter-watch-unchanged-preserves-since: the same watch again keeps its `since`, so a reply between
 // the two is still heard; Life's re-emit changes nothing and is refused, his own is kept; a changed watch moves it.
-test("matter-watch-unchanged-preserves-since: the same watch again keeps its since", () => {
-  const first = watch("2026-12-01T12:00:00Z");
-  const again = watch("2026-12-01T14:00:00Z");
-  const hisAgain = { ...watch("2026-12-01T15:00:00Z"), by: "owner" as const };
-  const { m, refused } = fold([opened(), first, again, hisAgain]);
-  expect(refused).toEqual([again.id]);
-  expect(m?.watch?.since).toBe("2026-12-01T12:00:00Z");
-  const moved = watch("2026-12-01T16:00:00Z", "2026-12-20T00:00:00Z");
-  expect(fold([opened(), first, moved]).m?.watch?.since).toBe(
-    "2026-12-01T16:00:00Z"
-  );
+describe("matter-watch-unchanged-preserves-since", () => {
+  it("keeps since on the same watch again and moves it on a changed one", () => {
+    const first = watch("2026-12-01T12:00:00Z");
+    const again = watch("2026-12-01T14:00:00Z");
+    const hisAgain = { ...watch("2026-12-01T15:00:00Z"), by: "owner" as const };
+    const { m, refused } = fold([opened(), first, again, hisAgain]);
+    expect(refused).toStrictEqual([again.id]);
+    expect(m?.watch?.since).toBe("2026-12-01T12:00:00Z");
+    const moved = watch("2026-12-01T16:00:00Z", "2026-12-20T00:00:00Z");
+    expect(fold([opened(), first, moved]).m?.watch?.since).toBe(
+      "2026-12-01T16:00:00Z"
+    );
+  });
 });
 
 test("a matter's events fold its steps and watch; refused: events before it opens, a second open, Life on a reading alone", () => {
@@ -442,10 +444,8 @@ test("matter-event-ending-watch-needs-ending-filter: Life cites a ref, only his 
     deposit(true, { ...landlord, text_matches: "deposit (sent|transferred)" })
   ).toBe(true);
   // Blank or match-all words match any reply ("Hello" too): no ending.
-  for (const textMatches of ["", "  ", ".*", "deposit|", "x?"]) {
-    expect(deposit(true, { ...landlord, text_matches: textMatches })).toBe(
-      false
-    );
+  for (const text_matches of ["", "  ", ".*", "deposit|", "x?"]) {
+    expect(deposit(true, { ...landlord, text_matches })).toBe(false);
   }
 });
 

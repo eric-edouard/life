@@ -270,11 +270,10 @@ function memoryPathsOf({ mods, resolve }: Code) {
       (x) => !x.map.has(x.key)
     )) {
       const stored = storedOf(paths, resolve, mod, expr);
-      if (stored === undefined) {
-        continue;
+      if (stored !== undefined) {
+        map.set(key, stored);
+        changed = true;
       }
-      map.set(key, stored);
-      changed = true;
     }
   }
   return (mod: Module, n: SyntaxNode | undefined) =>

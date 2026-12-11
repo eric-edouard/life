@@ -9,16 +9,6 @@ import { inBatches } from "../runs/run";
 import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { promptDigestOf, READS } from "./read-replies";
 
-/**
- * Stores one reply line in the month file of its batch's first message (`firstAt`): the one writer of
- * memory/read-replies/ (or of a trial folder).
- */
-export const storeReply = (
-  line: ReadReply,
-  firstAt: string,
-  where = READ_REPLIES
-) => appendJsonl(readReplyPath(firstAt, where), ReadReply, [line]);
-
 /** One call: what the model is shown (`input`), the key of each message its lines are, the instant of the first, and where each item starts in them. */
 interface Call {
   /** What a reply must pass before it is stored (the voice naming's `checkedVoices`); it may throw, so nothing is stored. */
@@ -38,6 +28,16 @@ interface Call {
   /** The unit its lines are of, for the reads that store it (the arrival reader's). */
   unit?: string;
 }
+
+/**
+ * Stores one reply line in the month file of its batch's first message (`firstAt`): the one writer of
+ * memory/read-replies/ (or of a trial folder).
+ */
+export const storeReply = (
+  line: ReadReply,
+  firstAt: string,
+  where = READ_REPLIES
+) => appendJsonl(readReplyPath(firstAt, where), ReadReply, [line]);
 
 /** A call to make, with the instant of its newest exchange (the night asks the newest first). */
 export interface Asked {

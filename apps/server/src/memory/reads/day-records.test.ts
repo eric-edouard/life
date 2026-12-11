@@ -17,8 +17,8 @@ import * as matters from "../matters/matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as summaries from "../people/conversation-summaries";
 import { readPeople } from "../people/read-people";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import { readReplies } from "../people/read-replies";
+// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as storeReplyFile from "../people/store-reply";
 import { makeReplies, storeReply } from "../people/store-reply";
 import type { Step } from "../runs/run";
